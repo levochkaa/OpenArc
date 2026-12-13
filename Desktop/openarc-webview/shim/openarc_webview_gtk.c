@@ -210,6 +210,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(webkit_web_inspector_detach)                       \
   X(webkit_web_inspector_close)                        \
   X(webkit_web_inspector_get_web_view)                 \
+  X(webkit_web_resource_get_uri)                       \
   X(webkit_web_resource_get_data)                      \
   X(webkit_web_resource_get_data_finish)               \
   X(webkit_web_view_call_async_javascript_function)    \
@@ -314,6 +315,8 @@ typedef struct {
   void* context;
   void (*page_created)(void*, oa_page_id);
   void (*address_changed)(void*, oa_page_id, const char*);
+  void (*security_changed)(void*, oa_page_id, const char* uri, const char* resource_uri, bool certificate,
+                           bool errors, bool ran_insecure, bool displayed_insecure);
   void (*title_changed)(void*, oa_page_id, const char*);
   void (*loading_changed)(void*, oa_page_id, bool, bool, bool);
   void (*open_requested)(void*, oa_page_id, const char*, bool);
@@ -369,6 +372,12 @@ typedef struct Page {
   unsigned long holder;
   // The layer loads the page's source at its `view-source:` address: that one load goes through.
   bool showing_source;
+  // TLS info can still belong to the previous document during a provisional load.
+  bool committed;
+  bool finished;
+  bool ran_insecure;
+  bool displayed_insecure;
+  char* tls_failure;
   // Tries at putting the page into a holder the server does not know yet.
   int reparent_tries;
   bool watches_inspector;
@@ -968,11 +977,72 @@ void oa_wv_page_download(oa_page_id id, const char* url) {
   }
 }
 
+static void ResetSecurity(Page* page) {
+  page->committed = page->finished = false;
+  page->ran_insecure = page->displayed_insecure = false;
+  free(page->tls_failure);
+  page->tls_failure = NULL;
+}
+
+static void ReportSecurity(Page* page) {
+  if (!g_callbacks.security_changed) {
+    return;
+  }
+  WebKitWebView* view = page->view;
+  const char* uri = F(webkit_web_view_get_uri)(view);
+  bool failed = page->tls_failure && uri && !strcmp(page->tls_failure, uri);
+  bool ready = page->committed && page->finished;
+  WebKitWebResource* resource = ready ? F(webkit_web_view_get_main_resource)(view) : NULL;
+  GTlsCertificate* certificate = NULL;
+  GTlsCertificateFlags errors = 0;
+  bool tls = resource && F(webkit_web_view_get_tls_info)(view, &certificate, &errors);
+  g_callbacks.security_changed(g_callbacks.context, page->id, uri,
+                               resource ? F(webkit_web_resource_get_uri)(resource) : NULL,
+                               tls && certificate, failed || (tls && errors), ready && page->ran_insecure,
+                               ready && page->displayed_insecure);
+}
+
+static gboolean OnLoadFailed(WebKitWebView* view, WebKitLoadEvent event, const char* uri, GError* error,
+                             gpointer data) {
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  if (page) {
+    // A TLS failure also raises load-failed. Keep its verdict through the trailing LOAD_FINISHED.
+    page->committed = false;
+    ReportSecurity(page);
+  }
+  return FALSE;
+}
+
+static gboolean OnTlsFailed(WebKitWebView* view, const char* uri, GTlsCertificate* certificate,
+                            GTlsCertificateFlags errors, gpointer data) {
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  if (page) {
+    ResetSecurity(page);
+    page->tls_failure = uri ? strdup(uri) : NULL;
+    ReportSecurity(page);
+  }
+  return FALSE;
+}
+
+static void OnInsecureContent(WebKitWebView* view, WebKitInsecureContentEvent event, gpointer data) {
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  if (page && page->committed) {
+    page->ran_insecure |= event == WEBKIT_INSECURE_CONTENT_RUN;
+    page->displayed_insecure |= event == WEBKIT_INSECURE_CONTENT_DISPLAYED;
+    ReportSecurity(page);
+  }
+}
+
 static void OnUri(WebKitWebView* view, GParamSpec* spec, gpointer data) {
   (void)spec;
   Page* page = FindPage((oa_page_id)(uintptr_t)data);
   if (page && g_callbacks.address_changed) {
+    // notify::uri can precede LOAD_STARTED. Never read the old document's TLS info for a provisional URI.
+    if (F(webkit_web_view_is_loading)(view)) {
+      page->finished = false;
+    }
     g_callbacks.address_changed(g_callbacks.context, page->id, F(webkit_web_view_get_uri)(view));
+    ReportSecurity(page);
   }
 }
 
@@ -991,14 +1061,23 @@ static void OnLoadChanged(WebKitWebView* view, WebKitLoadEvent event, gpointer d
   if (!page) {
     return;
   }
-  if ((event == WEBKIT_LOAD_STARTED || event == WEBKIT_LOAD_REDIRECTED) && g_callbacks.navigation_started) {
-    g_callbacks.navigation_started(g_callbacks.context, page->id, F(webkit_web_view_get_uri)(view));
+  if (event == WEBKIT_LOAD_STARTED || event == WEBKIT_LOAD_REDIRECTED) {
+    ResetSecurity(page);
+    ReportSecurity(page);
+    if (g_callbacks.navigation_started) {
+      g_callbacks.navigation_started(g_callbacks.context, page->id, F(webkit_web_view_get_uri)(view));
+    }
   }
   if (event == WEBKIT_LOAD_COMMITTED) {
+    page->committed = true;
     page->showing_source = false;
     // A new document: the old one's prompts go, as Chrome withdraws them.
     WithdrawPrompts(page->id);
     CloseDialogs(page->id);
+  }
+  if (event == WEBKIT_LOAD_FINISHED) {
+    page->finished = true;
+    ReportSecurity(page);
   }
   ReportLoadingAs(page, event == WEBKIT_LOAD_FINISHED);
   if (event == WEBKIT_LOAD_FINISHED && g_callbacks.load_finished) {
@@ -1338,6 +1417,8 @@ static gboolean OnWebProcessTerminated(WebKitWebView* view, WebKitWebProcessTerm
   (void)reason;
   Page* page = FindPage((oa_page_id)(uintptr_t)data);
   if (page) {
+    ResetSecurity(page);
+    ReportSecurity(page);
     F(webkit_web_view_reload)(view);
   }
   return FALSE;
@@ -1357,6 +1438,9 @@ static void SetUp(Page* page) {
   ConnectSignal(view, "notify::uri", G_CALLBACK(OnUri), data);
   ConnectSignal(view, "notify::title", G_CALLBACK(OnTitle), data);
   ConnectSignal(view, "load-changed", G_CALLBACK(OnLoadChanged), data);
+  ConnectSignal(view, "load-failed", G_CALLBACK(OnLoadFailed), data);
+  ConnectSignal(view, "load-failed-with-tls-errors", G_CALLBACK(OnTlsFailed), data);
+  ConnectSignal(view, "insecure-content-detected", G_CALLBACK(OnInsecureContent), data);
   ConnectSignal(F(webkit_web_view_get_back_forward_list)(view), "changed", G_CALLBACK(OnBackForward), data);
   ConnectSignal(view, "decide-policy", G_CALLBACK(OnDecidePolicy), data);
   ConnectSignal(view, "create", G_CALLBACK(OnCreate), data);
@@ -1605,6 +1689,7 @@ void oa_wv_page_close(oa_page_id id) {
     F(gtk_widget_destroy)(pip);
   }
   page->closed = true;
+  ResetSecurity(page);
   WithdrawPrompts(id);
   CloseDialogs(id);
   ForgetMenu(id);
@@ -2576,7 +2661,8 @@ void oa_wv_page_certificates(oa_page_id id, oa_done_bytes add, void* list) {
   Page* page = FindPage(id);
   GTlsCertificate* certificate = NULL;
   GTlsCertificateFlags flags = 0;
-  if (!page || !F(webkit_web_view_get_tls_info)(page->view, &certificate, &flags)) {
+  if (!page || !page->committed || !page->finished ||
+      !F(webkit_web_view_get_tls_info)(page->view, &certificate, &flags)) {
     return;
   }
   for (GTlsCertificate* item = certificate; item; item = F(g_tls_certificate_get_issuer)(item)) {

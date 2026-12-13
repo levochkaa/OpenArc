@@ -67,6 +67,7 @@ struct Page {
     /// The `view-source:` address the page was sent to: WebView2 shows the source but reports the page's own
     /// address, which the shell gets with the prefix back while it is the page's.
     view_source: Option<String>,
+    security: crate::security::EdgeSecurity,
     /// Between a navigation's start and its content's: the focus the shell asked for meanwhile waits, as WebView2
     /// moving it while it makes the next document's window can hold the navigation until the system's input arrives.
     navigating: bool,
@@ -93,8 +94,6 @@ struct State {
     extensions: HashMap<String, Vec<(String, String, bool)>>,
     /// The profiles whose WebView2 profile has the extensions above.
     extensions_applied: std::collections::HashSet<String>,
-    /// Each page's certificate chain, leaf first, as DER, read as its navigations complete.
-    certificates: HashMap<PageId, Vec<Vec<u8>>>,
 }
 
 thread_local! {
@@ -397,6 +396,7 @@ pub unsafe fn create_page(
         find_text: String::new(),
         url: url.to_owned(),
         view_source: url.starts_with(VIEW_SOURCE).then(|| url.to_owned()),
+        security: Default::default(),
         navigating: false,
         focus_waiting: false,
     };
@@ -579,11 +579,15 @@ fn set_up(
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
         );
         let _ = webview.add_SourceChanged(
-            &SourceChangedEventHandler::create(Box::new(move |sender, _| {
+            &SourceChangedEventHandler::create(Box::new(move |sender, args| {
                 if let Some(sender) = sender {
                     let url = take(|value| sender.Source(value));
-                    let shown = with_state(|state| {
-                        let page = state.pages.get_mut(&id)?;
+                    let mut new_document = BOOL(1);
+                    if let Some(args) = args {
+                        let _ = args.IsNewDocument(&mut new_document);
+                    }
+                    with_state(|state| {
+                        let Some(page) = state.pages.get_mut(&id) else { return };
                         page.url = url.clone();
                         // WebView2 reports a source view at the address of the page it shows.
                         let source_shown = page
@@ -593,10 +597,12 @@ fn set_up(
                         if !source_shown {
                             page.view_source = None;
                         }
-                        page.view_source.clone()
+                        let shown = page.view_source.clone().unwrap_or(url);
+                        log::debug!("web view page {id} shows {shown}");
+                        emit(PageEvent::AddressChanged(id, shown.clone()));
+                        page.security.source_changed(shown, new_document.as_bool());
+                        emit(page.security.event(id));
                     });
-                    log::debug!("web view page {id} shows {url}");
-                    emit(PageEvent::AddressChanged(id, shown.unwrap_or(url)));
                 }
                 Ok(())
             })),
@@ -629,9 +635,17 @@ fn set_up(
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
                 log::debug!("web view page {id} starts navigating to {url}");
+                let mut navigation = 0;
+                let navigation = args.NavigationId(&mut navigation).ok().map(|_| navigation);
                 close_dialogs(id);
                 with_state(|state| {
                     if let Some(page) = state.pages.get_mut(&id) {
+                        // A web app still displays the previous address until SourceChanged.
+                        if page.url != url {
+                            emit(crate::security::event(id, &page.url, crate::security::NONE));
+                        }
+                        page.security.start(navigation, url.clone());
+                        emit(page.security.event(id));
                         page.navigating = true;
                     }
                 });
@@ -661,11 +675,35 @@ fn set_up(
         let completed_loading = loading.clone();
         let _ = webview.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
-                if let Some(args) = &args {
+                if let (Some(sender), Some(args)) = (&sender, &args) {
+                    let mut navigation = 0;
                     let mut success = BOOL(0);
                     let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                     let _ = args.IsSuccess(&mut success);
                     let _ = args.WebErrorStatus(&mut status);
+                    if args.NavigationId(&mut navigation).is_ok() {
+                        let certificate_error = matches!(
+                            status,
+                            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT
+                                | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
+                                | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID
+                                | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
+                                | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS
+                        );
+                        let source = take(|value| sender.Source(value));
+                        let refresh = with_state(|state| {
+                            let Some(page) = state.pages.get_mut(&id) else { return false };
+                            let refresh =
+                                page.security.complete(navigation, &source, success.as_bool(), certificate_error);
+                            if !refresh {
+                                emit(page.security.event(id));
+                            }
+                            refresh
+                        });
+                        if refresh {
+                            watch_security(id, navigation);
+                        }
+                    }
                     log::debug!(
                         "web view page {id} navigation completed: success {} status {}",
                         success.as_bool(),
@@ -676,13 +714,6 @@ fn set_up(
                 if let Some(sender) = sender {
                     completed_loading.set(false);
                     report_loading(&sender, false);
-                    // The security domain reports the page's state again as it is turned on, which another DevTools
-                    // client (the page's own DevTools window) may have turned off since.
-                    let _ = sender.CallDevToolsProtocolMethod(
-                        w!("Security.enable"),
-                        w!("{}"),
-                        &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
-                    );
                 }
                 Ok(())
             })),
@@ -794,6 +825,19 @@ fn set_up(
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                 let _ = args.ProcessFailedKind(&mut kind);
+                if matches!(
+                    kind,
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+                        | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
+                        | COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                ) {
+                    with_state(|state| {
+                        if let Some(page) = state.pages.get_mut(&id) {
+                            page.security.start(None, page.url.clone());
+                            emit(page.security.event(id));
+                        }
+                    });
+                }
                 if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                     || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
                 {
@@ -883,27 +927,25 @@ fn set_up(
             let _ = args.SetHandled(true);
             let _ = deferral.Complete();
         }
-        // The page's certificate chain, as DevTools' security domain reports the page's visible security state at
-        // each change (the network domain's `getCertificate` answers WebView2 with no chain). Watched once a page
-        // another page opened is that page's: a receiver added before `SetNewWindow` heard nothing after it, so such
-        // a page never had a chain.
+        // Register after SetNewWindow: a receiver on the initial blank page stops receiving events when the
+        // opener takes it over. NavigationCompleted enables the stream for each document.
         if let Ok(receiver) = webview.GetDevToolsProtocolEventReceiver(w!("Security.visibleSecurityStateChanged")) {
             let _ = receiver.add_DevToolsProtocolEventReceived(
-                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
-                    if let Some(args) = args {
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |sender, args| {
+                    if let (Some(sender), Some(args)) = (sender, args) {
+                        let source = take(|value| sender.Source(value));
                         let json = take(|value| args.ParameterObjectAsJson(value));
-                        let chain = certificates_of(&json);
-                        log::debug!("web view page {id} security state: {} certificates", chain.len());
-                        with_state(|state| state.certificates.insert(id, chain));
+                        with_state(|state| {
+                            if let Some(page) = state.pages.get_mut(&id)
+                                && page.security.update(&source, &json)
+                            {
+                                emit(page.security.event(id));
+                            }
+                        });
                     }
                     Ok(())
                 })),
                 &mut token,
-            );
-            let _ = webview.CallDevToolsProtocolMethod(
-                w!("Security.enable"),
-                w!("{}"),
-                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
             );
         }
         for work in pending.unwrap_or_default() {
@@ -1054,6 +1096,7 @@ fn new_window(opener: PageId, args: ICoreWebView2NewWindowRequestedEventArgs) {
                     find_text: String::new(),
                     url: url.clone(),
                     view_source: None,
+                    security: Default::default(),
                     navigating: false,
                     focus_waiting: false,
                 },
@@ -1580,7 +1623,6 @@ pub fn set_bounds(page: PageId, (x, y, width, height): (i32, i32, i32, i32)) {
 }
 
 pub fn close(page: PageId) {
-    with_state(|state| state.certificates.remove(&page));
     withdraw_prompts(page);
     close_dialogs(page);
     if let Some((_, deferral)) = with_state(|state| state.menus.remove(&page)) {
@@ -1833,21 +1875,28 @@ pub fn process_id(_page: PageId) -> Option<u32> {
     None
 }
 
-/// The page's certificate chain, leaf first, as its visible security state last gave it.
-pub fn certificate_chain(page: PageId) -> Vec<Vec<u8>> {
-    with_state(|state| state.certificates.get(&page).cloned()).unwrap_or_default()
+/// Drain notifications for the old document before enabling a new stream. A reload can have the same URL,
+/// so check the navigation id again after the asynchronous disable.
+fn watch_security(id: PageId, navigation: u64) {
+    devtools(
+        id,
+        "Security.disable",
+        "{}",
+        Box::new(move |result| {
+            let (Some(_), Some(sender)) = (result, webview(id)) else { return };
+            // SAFETY: a live web view.
+            let source = take(|value| unsafe { sender.Source(value) });
+            if with_state(|state| state.pages.get_mut(&id).is_some_and(|page| page.security.watch(navigation, &source)))
+            {
+                devtools(id, "Security.enable", "{}", Box::new(|_| {}));
+            }
+        }),
+    );
 }
 
-/// The chain in `Security.visibleSecurityStateChanged`'s parameters (each certificate as base64 DER); none for a page
-/// without one.
-fn certificates_of(json: &str) -> Vec<Vec<u8>> {
-    serde_json::from_str::<serde_json::Value>(json)
-        .ok()
-        .and_then(|value| value["visibleSecurityState"]["certificateSecurityState"]["certificate"].as_array().cloned())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|entry| entry.as_str().and_then(crate::base64_decode))
-        .collect()
+/// The page's certificate chain, leaf first, as its visible security state last gave it.
+pub fn certificate_chain(page: PageId) -> Vec<Vec<u8>> {
+    with_state(|state| state.pages.get(&page).map(|page| page.security.certificates.clone())).unwrap_or_default()
 }
 
 /// The profile's extensions (the core's `webkit_pages::page_extensions` as JSON): its pages run them from their next

@@ -11,6 +11,8 @@ use std::cell::RefCell;
 
 mod common;
 mod scripts;
+#[cfg(any(windows, openarc_webview_gtk, test))]
+mod security;
 
 pub use common::{clear_reserved_keys, reserve_key};
 pub(crate) use common::{permissions, *};
@@ -56,6 +58,12 @@ pub struct Download {
 pub enum PageEvent {
     Created(PageId),
     AddressChanged(PageId, String),
+    /// The engine's verdict for this exact address, or zero while unconfirmed.
+    SecurityChanged {
+        page: PageId,
+        url: String,
+        level: i32,
+    },
     TitleChanged(PageId, String),
     FaviconChanged(PageId, String),
     LoadingChanged {

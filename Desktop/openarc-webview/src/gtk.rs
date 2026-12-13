@@ -19,6 +19,7 @@ struct Callbacks {
     context: *mut c_void,
     page_created: extern "C" fn(*mut c_void, PageId),
     address_changed: extern "C" fn(*mut c_void, PageId, *const c_char),
+    security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, bool, bool, bool, bool),
     title_changed: extern "C" fn(*mut c_void, PageId, *const c_char),
     loading_changed: extern "C" fn(*mut c_void, PageId, bool, bool, bool),
     open_requested: extern "C" fn(*mut c_void, PageId, *const c_char, bool),
@@ -162,6 +163,21 @@ extern "C" fn page_created(_: *mut c_void, page: PageId) {
 }
 extern "C" fn address_changed(_: *mut c_void, page: PageId, url: *const c_char) {
     emit(PageEvent::AddressChanged(page, text(url)));
+}
+extern "C" fn security_changed(
+    _: *mut c_void,
+    page: PageId,
+    url: *const c_char,
+    resource: *const c_char,
+    certificate: bool,
+    errors: bool,
+    ran_insecure: bool,
+    displayed_insecure: bool,
+) {
+    let url = text(url);
+    let level =
+        crate::security::gtk_level(&url, &text(resource), certificate, errors, ran_insecure, displayed_insecure);
+    emit(crate::security::event(page, &url, level));
 }
 extern "C" fn title_changed(_: *mut c_void, page: PageId, title: *const c_char) {
     emit(PageEvent::TitleChanged(page, text(title)));
@@ -477,6 +493,7 @@ fn start() -> bool {
         context: std::ptr::null_mut(),
         page_created,
         address_changed,
+        security_changed,
         title_changed,
         loading_changed,
         open_requested,
