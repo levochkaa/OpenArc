@@ -1,0 +1,12 @@
+diff --git a/Meta/CMake/vcpkg/overlay-ports/libvpx/portfile.cmake b/Meta/CMake/vcpkg/overlay-ports/libvpx/portfile.cmake
+--- a/Meta/CMake/vcpkg/overlay-ports/libvpx/portfile.cmake
++++ b/Meta/CMake/vcpkg/overlay-ports/libvpx/portfile.cmake
+@@ -252,6 +252,8 @@
+         if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
+             set(LIBVPX_TARGET "arm64-darwin20-gcc")
+             if(DEFINED VCPKG_OSX_DEPLOYMENT_TARGET)
++                # libvpx links its dylib with LDFLAGS alone. Without a minimum it picks the build host's OS.
++                set(ENV{LDFLAGS} "$ENV{LDFLAGS} -mmacosx-version-min=${VCPKG_OSX_DEPLOYMENT_TARGET}")
+                 set(MAC_OSX_MIN_VERSION_CFLAGS --extra-cflags=-mmacosx-version-min=${VCPKG_OSX_DEPLOYMENT_TARGET} --extra-cxxflags=-mmacosx-version-min=${VCPKG_OSX_DEPLOYMENT_TARGET})
+             endif()
+         else()

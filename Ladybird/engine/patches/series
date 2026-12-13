@@ -8,3 +8,4 @@ openarc-windows.patch
 windows-root-trust.patch
 drop-from-other-apps.patch
 rosetta-audio.patch
+macos-libvpx-ldflags.patch
