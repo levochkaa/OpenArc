@@ -86,6 +86,13 @@ actions!(
     ]
 );
 
+/// The small window launcher has its own field and can belong to another profile.
+struct SuggestionInput {
+    field: String,
+    completion_removed: bool,
+    show_known_addresses: bool,
+}
+
 struct OpenDownloadsTray {
     view: Entity<downloads::DownloadsTray>,
     popup: Option<WindowHandle<downloads::DownloadsTray>>,
@@ -3190,7 +3197,7 @@ impl BrowserWindow {
     }
 
     /// What typed text would open: its address or a search, then open tabs that match it.
-    fn suggestions(&self, mode: &CommandBarMode, query: &str, in_window: bool) -> Vec<Suggestion> {
+    fn suggestions(&self, mode: &CommandBarMode, query: &str, launcher: Option<SuggestionInput>) -> Vec<Suggestion> {
         // The address the bar opened with, unedited: that page, then the latest ones.
         if let CommandBarMode::Location(tab) = mode
             && let Some(page) = self.session.tab(tab)
@@ -3230,12 +3237,17 @@ impl BrowserWindow {
                 })
                 .collect();
         }
-        self.typed_suggestions(mode, query, in_window)
+        self.typed_suggestions(mode, query, launcher)
     }
 
     /// The list for typed text, as the AppKit interface makes it: the text's own page or search, open tabs that
     /// match it, and the search engine's suggestions, put in order by the Rust core (`core_command_bar_assemble`).
-    fn typed_suggestions(&self, mode: &CommandBarMode, query: &str, in_window: bool) -> Vec<Suggestion> {
+    fn typed_suggestions(
+        &self,
+        mode: &CommandBarMode,
+        query: &str,
+        launcher: Option<SuggestionInput>,
+    ) -> Vec<Suggestion> {
         use openarc_core::{
             command_bar::{
                 CoreCommandBarInput, CoreCommandSuggestion, CoreCommandSuggestionKind, CoreCommandSuggestionSource,
@@ -3359,6 +3371,7 @@ impl BrowserWindow {
         // Actions on things the text names (Focus on Work, Pin to Reading) first, then the app's commands, then the
         // actions found by their verb alone (Undo Close Tab for "undo"), then those of plugins that are on, as
         // actions after the pages.
+        let in_window = launcher.is_none();
         let maximum_actions = openarc_core::command_actions::action_limit(query.to_owned()) as usize;
         let named = if in_window { self.named_action_rows(query, maximum_actions) } else { Vec::new() };
         let (named_first, named_after): (Vec<_>, Vec<_>) = named.into_iter().partition(|action| action.names_target);
@@ -3427,10 +3440,16 @@ impl BrowserWindow {
                 Some(suggestion(kind, text.clone(), resolution.resolved_url, Vec::new()))
             })
             .collect();
+        let input = launcher.unwrap_or_else(|| SuggestionInput {
+            field: self.command_bar_field.clone(),
+            completion_removed: self.command_bar_completion_removed,
+            show_known_addresses: crate::ui::settings::prefs::active_profile_settings().search_suggestions,
+        });
         let rows = command_bar_assemble(CoreCommandBarInput {
             query: query.to_owned(),
-            field: if in_window { self.command_bar_field.clone() } else { query.to_owned() },
-            completion_removed: in_window && self.command_bar_completion_removed,
+            field: input.field,
+            completion_removed: input.completion_removed,
+            show_known_addresses: !self.is_incognito() && input.show_known_addresses,
             local: local.clone(),
             primary: primary.clone(),
             ai_search: self.asks_chat(query).then(|| CoreCommandSuggestion {
@@ -3450,6 +3469,14 @@ impl BrowserWindow {
                     CoreCommandSuggestionSource::Local { index } => local.get(index as usize)?,
                     CoreCommandSuggestionSource::Primary => primary.as_ref()?,
                     CoreCommandSuggestionSource::Remote { index } => remote.get(index as usize)?,
+                    CoreCommandSuggestionSource::KnownAddress { display_text, resolved_url } => {
+                        return Some(Suggestion::Open {
+                            url: resolved_url,
+                            title: display_text,
+                            kind: OpenKind::KnownAddress,
+                            detail: None,
+                        });
+                    }
                     CoreCommandSuggestionSource::AiSearch => {
                         return Some(Suggestion::Ask { prompt: query.to_owned() });
                     }

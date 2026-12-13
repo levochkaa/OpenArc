@@ -97,6 +97,8 @@ pub enum CommandBarMode {
 pub enum OpenKind {
     /// A typed or suggested address.
     Url,
+    /// A built-in suggestion. Its row never requests a site icon.
+    KnownAddress,
     /// A command that opens an internal page or a new document.
     ActionUrl,
     /// A visited page, or a tab open on the account's phones.
@@ -112,7 +114,7 @@ impl OpenKind {
     /// The kind's name as the Mac app gives it, in a row's accessibility identifier and to agents.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Url | Self::ActionUrl => "url",
+            Self::Url | Self::KnownAddress | Self::ActionUrl => "url",
             Self::History => "history",
             Self::Bookmark => "bookmark",
             Self::Search => "search",
@@ -245,6 +247,15 @@ pub fn row_id(suggestion: &Suggestion) -> String {
     format!("{kind}|{command}|{title}|{url}|{tab}")
 }
 
+/// Only these rows may ask the icon service for a missing favicon.
+fn page_icon_url(suggestion: &Suggestion) -> Option<&str> {
+    match suggestion {
+        Suggestion::SwitchToTab { url, .. } => Some(url),
+        Suggestion::Open { url, kind, .. } if !kind.is_search() && *kind != OpenKind::KnownAddress => Some(url),
+        _ => None,
+    }
+}
+
 /// What the field shows for a row chosen in the list, as the Rust core's `field_text`: a page's address, a search's
 /// text, a note's title; an action (an internal page or new document, listed with its address after its name), a
 /// command and Ask in Chat leave the typed text.
@@ -253,7 +264,7 @@ fn field_text(suggestion: &Suggestion) -> Option<String> {
     match suggestion {
         Suggestion::Open { url, title, kind: OpenKind::History | OpenKind::Bookmark, .. } => Some(address(url, title)),
         Suggestion::Open { title, kind: OpenKind::Search | OpenKind::SearchSuggestion, .. } => Some(title.clone()),
-        Suggestion::Open { title, kind: OpenKind::Url, .. } => Some(title.clone()),
+        Suggestion::Open { title, kind: OpenKind::Url | OpenKind::KnownAddress, .. } => Some(title.clone()),
         Suggestion::Open { kind: OpenKind::ActionUrl, .. } => None,
         Suggestion::SwitchToTab { url, title, .. } => Some(address(url, title)),
         Suggestion::Note { title, .. } => Some(title.clone()),
@@ -667,15 +678,7 @@ impl CommandBar {
         let theme = &self.theme;
         let selected = index == self.selected && !self.answer_selected();
         let white: gpui::Rgba = gpui::white().into();
-        let page_icon = match suggestion {
-            Suggestion::SwitchToTab { url, .. } => favicons::shown_icon(url),
-            Suggestion::Open { url, kind, .. } if !kind.is_search() => favicons::shown_icon(url),
-            Suggestion::Open { .. }
-            | Suggestion::Note { .. }
-            | Suggestion::Command { .. }
-            | Suggestion::Named { .. }
-            | Suggestion::Ask { .. } => None,
-        };
+        let page_icon = page_icon_url(suggestion).and_then(favicons::shown_icon);
         let tiled = matches!(suggestion, Suggestion::Command { .. } | Suggestion::Named { .. });
         // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
         let badge = match suggestion {
@@ -1547,6 +1550,21 @@ impl Render for CommandBar {
 #[cfg(test)]
 mod group_tests {
     use super::{OpenKind, Suggestion, field_text, list_groups};
+
+    #[test]
+    fn a_known_address_previews_as_a_page_without_requesting_an_icon() {
+        let row = Suggestion::Open {
+            url: "https://www.youtube.com/".into(),
+            title: "youtube.com".into(),
+            kind: OpenKind::KnownAddress,
+            detail: None,
+        };
+        assert_eq!(super::page_icon_url(&row), None);
+        assert_eq!(super::row_id(&row), "url||youtube.com|https://www.youtube.com/|");
+        let text = field_text(&row).unwrap();
+        assert_eq!(super::inline_completion_suffix(&text, "you").as_deref(), Some("tube.com"));
+        assert_eq!(list_groups(&[row]), [0]);
+    }
 
     #[test]
     fn group_navigation_preserves_pages_between_commands_and_leaves_the_query_for_actions() {

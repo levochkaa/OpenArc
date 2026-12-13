@@ -1758,11 +1758,26 @@ pub(crate) fn archive_did_change(cx: &mut App) {
 }
 
 /// What the front window's command bar suggests for `query` in a new tab, for the small window's launcher.
-pub(crate) fn front_suggestions(query: &str, cx: &App) -> Vec<crate::ui::command_bar::Suggestion> {
+pub(crate) fn front_suggestions(
+    query: &str,
+    bar: &crate::ui::command_bar::CommandBar,
+    source: &SmallWindowSource,
+    cx: &App,
+) -> Vec<crate::ui::command_bar::Suggestion> {
+    use crate::ui::settings::prefs;
     let Some(front) = front(cx) else { return Vec::new() };
+    let input = super::SuggestionInput {
+        field: bar.field(cx),
+        completion_removed: bar.completion_removed(cx),
+        show_known_addresses: match source {
+            SmallWindowSource::Browser { profile, .. } => prefs::profile_settings(profile).search_suggestions,
+            SmallWindowSource::Detached => prefs::active_profile_settings().search_suggestions,
+            SmallWindowSource::Incognito(_) | SmallWindowSource::SignIn => false,
+        },
+    };
     front
         .read(cx)
-        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query, false))
+        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query, Some(input)))
         .unwrap_or_default()
 }
 
@@ -2126,7 +2141,7 @@ impl BrowserWindow {
         cx: &App,
     ) -> Vec<crate::ui::command_bar::Suggestion> {
         use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
-        let mut suggestions = self.suggestions(mode, query, true);
+        let mut suggestions = self.suggestions(mode, query, None);
         if !self.windows.blank || !query.is_empty() {
             return suggestions;
         }
