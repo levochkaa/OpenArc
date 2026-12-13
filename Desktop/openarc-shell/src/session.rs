@@ -2608,6 +2608,24 @@ mod tests {
     }
 
     #[test]
+    fn restored_calendar_tabs_keep_their_home_while_showing_another_page() {
+        let home = "https://outlook.live.com/calendar/team/";
+        let away = "https://example.org/away";
+        for placement in [CoreTabPlacement::App, CoreTabPlacement::SpacePinned] {
+            let mut saved = tab("calendar", "s", placement, away);
+            saved.pinned_url_string = Some(home.to_owned());
+            let session = Session::new(Some(CoreSessionSnapshot {
+                spaces: Some(vec![space("s", None)]),
+                tabs: vec![saved],
+                ..Default::default()
+            }));
+            let restored = session.tab("calendar").unwrap();
+            assert_eq!(restored.url(), away);
+            assert_eq!(restored.record.pinned_url_string.as_deref(), Some(home));
+        }
+    }
+
+    #[test]
     fn closing_a_pinned_tab_or_favorite_keeps_it_on_its_pinned_page() {
         let mut pinned = tab("p", "s", CoreTabPlacement::SpacePinned, "https://away.example/");
         pinned.pinned_url_string = Some("https://home.example/".to_owned());

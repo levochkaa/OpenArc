@@ -175,8 +175,7 @@ pub struct CoreTabFolderFix {
     pub pinned_folder_id: Option<String>,
 }
 
-/// The tabs whose ties change: a pinned tab keeps the page it comes back to and every other tab none, and a
-/// tab stays in a folder only as a pinned tab of that folder's Space.
+/// Pinned rows and Favorites keep their home page. Only a pinned row can belong to a folder in its Space.
 pub(crate) fn tab_folder_fixes(folders: &[CoreFolderPlace], tabs: &[Listed]) -> Vec<CoreTabFolderFix> {
     let spaces: FastMap<String, &str> =
         folders.iter().map(|folder| (canonical(&folder.id).into_owned(), folder.space_id.as_str())).collect();
@@ -184,14 +183,14 @@ pub(crate) fn tab_folder_fixes(folders: &[CoreFolderPlace], tabs: &[Listed]) -> 
         .enumerate()
         .filter_map(|(index, listed)| {
             let tab = &listed.tab;
-            let pinned = tab.placement == CoreTabPlacement::SpacePinned;
-            let pinned_url = if pinned {
-                effective_pinned_url(tab.placement, listed.pinned_url.clone(), listed.url.clone())
-            } else {
+            let pinned_url = if tab.placement == CoreTabPlacement::Temporary {
                 None
+            } else {
+                effective_pinned_url(tab.placement, listed.pinned_url.clone(), listed.url.clone())
             };
             let pinned_folder_id = tab.pinned_folder_id.clone().filter(|folder| {
-                pinned && spaces.get(canonical(folder).as_ref()).is_some_and(|space| same(space, &tab.space_id))
+                tab.placement == CoreTabPlacement::SpacePinned
+                    && spaces.get(canonical(folder).as_ref()).is_some_and(|space| same(space, &tab.space_id))
             });
             let unchanged = same_option(pinned_url.as_deref(), listed.pinned_url.as_deref())
                 && same_option(pinned_folder_id.as_deref(), tab.pinned_folder_id.as_deref());
@@ -291,8 +290,43 @@ mod tests {
         value.as_str().map(str::to_owned)
     }
 
-    /// The Swift model's restored Spaces and folders and its folder ties for made-up sessions
-    /// (`tests/fixtures/session-restore-cases.json.gz`). The harness's app gives "Space N", "default.icon" and
+    #[test]
+    fn restored_calendar_keeps_its_home_while_showing_another_page() {
+        use crate::calendar::{CoreCalendarSite, calendar_site};
+        use crate::tab_selection::CoreTabList;
+
+        let home = "https://outlook.live.com:47731/calendar/team/";
+        let away = "http://localhost:47731/page.html";
+        for placement in [CoreTabPlacement::SpacePinned, CoreTabPlacement::App] {
+            let tabs = CoreTabList::new();
+            let listed = CoreListedTab {
+                tab: CoreSplitTab {
+                    id: "runtime".to_owned(),
+                    sync_id: "calendar".to_owned(),
+                    space_id: "home".to_owned(),
+                    placement,
+                    pinned_folder_id: None,
+                },
+                ready: true,
+                last_activity: 0.0,
+                url: away.to_owned(),
+                pinned_url: Some(home.to_owned()),
+            };
+            let mut pinned = listed.pinned_url.clone();
+            tabs.replace(0, 0, vec![listed]);
+            for fix in tabs.folder_fixes(vec![]) {
+                pinned = fix.pinned_url;
+            }
+            assert_eq!(
+                calendar_site(pinned.unwrap_or_else(|| away.to_owned())),
+                Some(CoreCalendarSite::Outlook),
+                "{placement:?}"
+            );
+        }
+    }
+
+    /// The Swift model's restored Spaces and folders for made-up sessions, with Favorite homes corrected
+    /// to follow the same URL rules as pinned rows. The harness gives "Space N", "default.icon" and
     /// "Untitled Folder" as defaults.
     #[test]
     fn sessions_match_the_swift_model() {

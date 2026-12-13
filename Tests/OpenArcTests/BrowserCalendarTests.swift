@@ -18,7 +18,11 @@ import Testing
     }
 }
 
-@MainActor private func makeModel(placement: BrowserTabPlacement = .spacePinned)
+@MainActor private func makeModel(
+    placement: BrowserTabPlacement = .spacePinned,
+    page: String = "https://calendar.google.com/calendar/u/0/r",
+    home: String? = nil,
+)
 -> (BrowserChromeModel, FakeBrowserTabDriver, FakeCalendarFeedLoader) {
     let driver = FakeBrowserTabDriver()
     let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("OpenArcCalendarTests"))!
@@ -32,7 +36,9 @@ import Testing
             ],
             tabs: [
                 .init(
-                    urlString: "https://calendar.google.com/calendar/u/0/r",
+                    id: "calendar",
+                    urlString: page,
+                    pinnedURLString: home,
                     placement: placement,
                     spaceID: placement == .app ? nil : "home",
                 ),
@@ -88,6 +94,19 @@ private func feed(start: Date, overlapping: Bool = false) -> String {
     END:VEVENT
     END:VCALENDAR
     """
+}
+
+@Test(arguments: [BrowserTabPlacement.app, .spacePinned])
+@MainActor func restoredCalendarReadsItsFeedWhileShowingAnotherPage(placement: BrowserTabPlacement) throws {
+    let home = "https://outlook.live.com/calendar/team/"
+    let away = "https://example.org/away"
+    let (model, _, loader) = makeModel(placement: placement, page: away, home: home)
+    let tab = try #require(model.tabs.first { $0.syncID == "calendar" })
+    #expect(tab.urlString == away)
+    #expect(tab.pinnedURLString == home)
+    model.userPreferencesStore.calendarFeeds = #"{"calendar":"https://example.org/team.ics"}"#
+    model.tickCalendars()
+    #expect(loader.requests == ["https://example.org/team.ics"])
 }
 
 @Test @MainActor func aPinnedCalendarShowsItsNextMeetingAndJoinsIt() throws {

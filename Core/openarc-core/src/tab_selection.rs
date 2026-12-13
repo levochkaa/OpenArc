@@ -428,9 +428,8 @@ impl CoreTabList {
         switcher_cards(&self.tabs(), selected_tab_id.as_deref(), &recent, &unavailable, &split_groups, limit as usize)
     }
 
-    /// The tabs whose folder or kept page changes, given the window's folders: a pinned tab keeps the page it
-    /// comes back to and every other tab none, and a tab stays in a folder only as a pinned tab of that
-    /// folder's Space.
+    /// The tabs whose folder or home page changes. Pinned rows and Favorites keep their home page,
+    /// but only pinned rows can belong to folders.
     pub fn folder_fixes(
         &self,
         folders: Vec<crate::session_restore::CoreFolderPlace>,
