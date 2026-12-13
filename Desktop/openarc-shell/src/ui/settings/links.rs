@@ -130,10 +130,8 @@ fn protocol_handlers(colors: &Colors) -> Vec<AnyElement> {
         rows.push(controls::note(t("browser.settings.protocol_handlers_empty"), colors));
     }
     for handler in handlers {
-        let detail = super::tf(
-            "browser.settings.protocol_handler_kind",
-            &[&crate::protocol_handlers::kind(&handler.scheme)],
-        );
+        let detail =
+            super::tf("browser.settings.protocol_handler_kind", &[&crate::protocol_handlers::kind(&handler.scheme)]);
         let title = handler.host.clone();
         let button = controls::button(
             "browser.settings.protocol-handlers.remove",
