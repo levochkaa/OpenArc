@@ -320,7 +320,9 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         // apart, the engine pages open on) reach it through Chrome's command line, and so do unpacked extensions to
         // load and a check's silent output (pages play into a stand-in stream, which still measures their sound).
         .args(options.args.iter().skip(1).filter(|arg| {
-            (arg.starts_with("--openarc-shell-") && !arg.starts_with("--openarc-shell-open=") && !arg.starts_with("--openarc-shell-task="))
+            (arg.starts_with("--openarc-shell-")
+                && !arg.starts_with("--openarc-shell-open=")
+                && !arg.starts_with("--openarc-shell-task="))
                 || arg.starts_with("--openarc-engine=")
                 || arg.starts_with("--ladybird-")
                 || *arg == "--no-activate"

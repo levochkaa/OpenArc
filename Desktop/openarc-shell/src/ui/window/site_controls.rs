@@ -1619,11 +1619,9 @@ impl SiteControlsHost for BrowserWindow {
                 match key {
                     Key::NewBoost => self.edit_current_site_boost(&super::EditBoost, window, cx),
                     // Option-click: the page in Portrait Mode instead.
-                    Key::CaptureFullPage if cfg!(target_os = "macos") && window.modifiers().alt => self.capture_in_portrait_mode(
-                        &super::portrait::CaptureInPortraitMode,
-                        window,
-                        cx,
-                    ),
+                    Key::CaptureFullPage if cfg!(target_os = "macos") && window.modifiers().alt => {
+                        self.capture_in_portrait_mode(&super::portrait::CaptureInPortraitMode, window, cx)
+                    }
                     Key::CaptureFullPage => SiteControlsHost::capture_full_page(self, window, cx),
                     Key::Reader => self.toggle_reader(&ToggleReader, window, cx),
                     Key::DarkMode => self.toggle_site_dark_mode(&ToggleSiteDarkMode, window, cx),

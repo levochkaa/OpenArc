@@ -84,11 +84,9 @@ pub(super) fn command_bar(cx: &gpui::AsyncApp, params: &Params) -> Answer {
                 Suggestion::Ask { prompt } => {
                     ("aiSearch", "Ask in Chat".to_owned(), format!("openarc://chat/?ask={prompt}"))
                 }
-                Suggestion::Named { action, .. } => (
-                    "command",
-                    action.title.clone(),
-                    openarc_core::command_actions::named_action_identity(action),
-                ),
+                Suggestion::Named { action, .. } => {
+                    ("command", action.title.clone(), openarc_core::command_actions::named_action_identity(action))
+                }
             })
             .collect();
         Ok(json!({

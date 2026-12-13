@@ -244,7 +244,8 @@ impl BrowserWindow {
             .items_center()
             .justify_center()
             .child({
-                let glyph = crate::ui::symbols::symbol("square.and.arrow.down", 13., crate::ui::symbols::Weight::Regular);
+                let glyph =
+                    crate::ui::symbols::symbol("square.and.arrow.down", 13., crate::ui::symbols::Weight::Regular);
                 gpui::svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(gpui::rgba(0xffffffd9))
             })
             .active(|style| style.bg(rgb(0x3a3a3a)))

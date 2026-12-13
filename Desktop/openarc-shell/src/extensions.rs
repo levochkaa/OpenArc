@@ -134,7 +134,9 @@ mod tests {
 
     #[test]
     fn commands_are_optional_and_belong_to_their_extension() {
-        let listed = parse(r#"[{"id":"old"},{"id":"notes","commands":[{"name":"save","description":"Save note"},{"description":"invalid"}]}]"#);
+        let listed = parse(
+            r#"[{"id":"old"},{"id":"notes","commands":[{"name":"save","description":"Save note"},{"description":"invalid"}]}]"#,
+        );
         assert!(listed[0].commands.is_empty());
         assert_eq!(listed[1].commands, [("save".into(), "Save note".into())]);
     }

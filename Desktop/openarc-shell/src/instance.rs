@@ -152,10 +152,10 @@ pub fn forward(args: &[String]) -> bool {
     #[cfg(any(target_os = "linux", windows))]
     {
         use std::io::Write;
-        #[cfg(windows)]
-        use uds_windows::UnixStream;
         #[cfg(target_os = "linux")]
         use std::os::unix::net::UnixStream;
+        #[cfg(windows)]
+        use uds_windows::UnixStream;
         let Ok(mut stream) = UnixStream::connect(socket_path()) else { return false };
         let current_dir = std::env::current_dir().ok();
         let mut requests = requests(args, current_dir.as_deref());
