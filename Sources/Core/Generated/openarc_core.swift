@@ -38940,6 +38940,30 @@ public func FfiConverterTypeCoreWebSignInCallbackError_lift(_ buf: RustBuffer) t
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt8: FfiConverterRustBuffer {
+    typealias SwiftType = UInt8?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt8.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt8.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt16: FfiConverterRustBuffer {
     typealias SwiftType = UInt16?
 
@@ -49851,6 +49875,18 @@ public func coreInstantAnswerQuery(text: String) -> CoreInstantAnswerQuery?  {
 })
 }
 /**
+ * Full weeks since the item, for the four weekly headings. Count local calendar
+ * days, not elapsed hours: a day at a daylight saving transition can be shorter or longer.
+ */
+public func coreLibraryWeeksAgo(daysAgo: Int64) -> UInt8?  {
+    return try!  FfiConverterOptionUInt8.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_library_weeks_ago(
+        FfiConverterInt64.lower(daysAgo),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether two web addresses belong to one site: the same registrable domain, such as `mail.google.com` and
  * `docs.google.com`. Without the public suffix list, a two-letter country domain keeps its common second
  * level (`bbc.co.uk`).
@@ -55246,6 +55282,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_instant_answer_query() != 47456) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_library_weeks_ago() != 52239) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_is_same_site() != 5035) {

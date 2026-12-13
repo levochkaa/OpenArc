@@ -1,6 +1,6 @@
 //! The Library, as the AppKit interface's `BrowserLibraryNSView`: it takes the sidebar's place (sliding in on
 //! a critically damped 0.2 s spring while the sidebar fades), with a column of sections, Exit Library, a search
-//! field and, for Downloads and Archived Tabs, a filter; the section's rows grouped by day; and for Spaces a card
+//! field and, for Downloads and Archived Tabs, a filter; rows grouped by date or week; and for Spaces a card
 //! per Space drawn like its sidebar; Boosts lists each Boost on its site's tile with its switch. Sections the shell
 //! has nothing for yet show the Library's empty state.
 
@@ -248,19 +248,29 @@ fn line(size: f32) -> Pixels {
     px(size * 1.193)
 }
 
-/// "Today", "Yesterday" or the date, over the rows of that day.
-fn day_header(time: SystemTime) -> String {
-    let days = |time: SystemTime| {
-        time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| {
-            let seconds = since.as_secs() as i64;
-            (seconds + openarc_native::utc_offset_seconds_at(seconds)).div_euclid(86_400)
-        })
-    };
-    let (day, today) = (days(time), days(SystemTime::now()));
+/// Use the offset at each instant so days with a clock change still count as one local day.
+fn local_day(time: SystemTime) -> i64 {
+    time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| {
+        let seconds = since.as_secs() as i64;
+        (seconds + openarc_native::utc_offset_seconds_at(seconds)).div_euclid(86_400)
+    })
+}
+
+fn day_header(day: i64, today: i64, section: LibrarySection) -> String {
+    use crate::ui::settings::t;
     match today - day {
-        0 => "Today".to_owned(),
-        1 => "Yesterday".to_owned(),
-        _ => {
+        0 => t("browser.library.today"),
+        1 => t("browser.library.yesterday"),
+        days => {
+            if matches!(section, LibrarySection::Archive | LibrarySection::Downloads)
+                && let Some(weeks) = openarc_core::library::weeks_ago(days)
+            {
+                return if weeks == 1 {
+                    t("browser.library.one_week_ago")
+                } else {
+                    t("browser.library.weeks_ago").replace("%ld", &weeks.to_string())
+                };
+            }
             let (year, month, date) = civil_from_days(day);
             const MONTHS: [&str; 12] =
                 ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -339,7 +349,7 @@ fn download_detail(download: &Download) -> String {
     format!("{kind} from {site}")
 }
 
-/// A row of a list section: a day's header, or an item.
+/// A date or week heading, or an item.
 enum Row {
     Header(String),
     /// Two of Media's pictures, or one at the end.
@@ -641,11 +651,12 @@ impl BrowserWindow {
     fn library_rows(&mut self, section: LibrarySection, cx: &Context<Self>) -> Vec<Row> {
         let query = self.library_query(cx);
         let mut rows = Vec::new();
+        let today = local_day(SystemTime::now());
         if section == LibrarySection::Archive {
             let mut last: Option<String> = None;
             for entry in self.archived_entries(&query) {
-                let day =
-                    day_header(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(entry.archived_at.max(0.)));
+                let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(entry.archived_at.max(0.));
+                let day = day_header(local_day(time), today, section);
                 if last.as_ref() != Some(&day) {
                     rows.push(Row::Header(day.clone()));
                     last = Some(day);
@@ -665,7 +676,8 @@ impl BrowserWindow {
                     continue;
                 }
                 let used = record.last_activity_at.unwrap_or(record.created_at).max(0.);
-                let day = day_header(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(used));
+                let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(used);
+                let day = day_header(local_day(time), today, section);
                 if last.as_ref() != Some(&day) {
                     rows.push(Row::Header(day.clone()));
                     last = Some(day);
@@ -709,7 +721,7 @@ impl BrowserWindow {
                 {
                     continue;
                 }
-                let day = day_header(download.date);
+                let day = day_header(local_day(download.date), today, section);
                 if last.as_ref() != Some(&day) {
                     rows.push(Row::Header(day.clone()));
                     last = Some(day);
@@ -903,7 +915,7 @@ impl BrowserWindow {
                     .relative()
                     .w(px(list_width))
                     .h(px(HEADER_HEIGHT))
-                    // A day's label over its rows, in a band of its own.
+                    // The date or week above its rows.
                     .child(
                         div()
                             .absolute()
@@ -2481,10 +2493,28 @@ mod tests {
     }
 
     #[test]
+    fn archive_and_downloads_group_weeks_but_mobile_keeps_calendar_dates() {
+        let today = 20_428; // Dec 6, 2025
+        for section in [LibrarySection::Archive, LibrarySection::Downloads] {
+            let heading = |age| day_header(today - age, today, section);
+            assert_eq!(heading(1), "Yesterday");
+            assert_eq!(heading(6), "Nov 30, 2025");
+            assert_eq!(heading(7), "1 week ago");
+            assert_eq!(heading(13), heading(7));
+            assert_eq!(heading(14), "2 weeks ago");
+            assert_eq!(heading(21), "3 weeks ago");
+            assert_eq!(heading(34), "4 weeks ago");
+            assert_eq!(heading(35), "Nov 1, 2025");
+        }
+        assert_eq!(day_header(today - 7, today, LibrarySection::Mobile), "Nov 29, 2025");
+    }
+
+    #[test]
     fn days_and_kinds_read_as_the_mac_shows_them() {
         assert_eq!(civil_from_days(0), (1970, 1, 1));
         assert_eq!(civil_from_days(20_428), (2025, 12, 6));
-        assert_eq!(day_header(SystemTime::now()), "Today");
+        let today = local_day(SystemTime::now());
+        assert_eq!(day_header(today, today, LibrarySection::Downloads), "Today");
         assert!(matches_kind("photo.JPG", "image"));
         assert!(matches_kind("paper.pdf", "document"));
         assert!(!matches_kind("paper.pdf", "archive"));

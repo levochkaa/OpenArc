@@ -5361,6 +5361,19 @@ enum BrowserStrings {
         )
     }
 
+    static func libraryWeeksAgo(_ weeks: UInt8) -> String {
+        if weeks == 1 {
+            return NSLocalizedString("browser.library.one_week_ago", comment: "Library heading for one week ago.")
+        }
+        return String(
+            format: NSLocalizedString(
+                "browser.library.weeks_ago",
+                comment: "Library heading for two to four weeks ago.",
+            ),
+            Int(weeks),
+        )
+    }
+
     static func librarySearch(_ section: String) -> String {
         String(
             format: NSLocalizedString(

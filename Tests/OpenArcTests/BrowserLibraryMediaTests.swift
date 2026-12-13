@@ -69,10 +69,33 @@ import Testing
         }
     }
 
-    @Test func downloadsAreGroupedByDay() {
-        let now = Date()
-        #expect(BrowserLibraryNSView.dayHeader(for: now) == BrowserStrings.libraryToday)
-        #expect(BrowserLibraryNSView.dayHeader(for: now.addingTimeInterval(-86400)) == BrowserStrings.libraryYesterday)
+    @Test func libraryWeeksFollowLocalCalendarDaysAcrossClockChanges() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+
+        for (month, day) in [(3, 9), (11, 2)] {
+            let now = try #require(calendar.date(from: DateComponents(year: 2026, month: month, day: day)))
+            func header(_ age: Int, weekly: Bool = true) throws -> String {
+                let date = try #require(calendar.date(byAdding: .day, value: -age, to: now))
+                return BrowserLibraryNSView.dayHeader(for: date, calendar: calendar, now: now, groupWeeks: weekly)
+            }
+            #expect(try header(0) == BrowserStrings.libraryToday)
+            #expect(try header(1) == BrowserStrings.libraryYesterday)
+            #expect(try header(7) == "1 week ago")
+            #expect(try header(13) == "1 week ago")
+            #expect(try header(14) == "2 weeks ago")
+            #expect(try header(21) == "3 weeks ago")
+            #expect(try header(34) == "4 weeks ago")
+            for age in [2, 6, 35] {
+                let date = try #require(calendar.date(byAdding: .day, value: -age, to: now))
+                #expect(try header(age) == formatter.string(from: date))
+            }
+            let mobileDate = try #require(calendar.date(byAdding: .day, value: -7, to: now))
+            #expect(try header(7, weekly: false) == formatter.string(from: mobileDate))
+        }
     }
 
     @Test func archivedPagesListTheirAddressWithoutTheScheme() {

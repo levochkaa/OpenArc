@@ -412,13 +412,23 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         return media.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 
-    /// "Today", "Yesterday" or the date, over the rows of that day.
-    static func dayHeader(for date: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDateInToday(date) {
-            return BrowserStrings.libraryToday
-        }
-        if calendar.isDateInYesterday(date) {
-            return BrowserStrings.libraryYesterday
+    /// Downloads and Archived Tabs combine recent dates into weeks. Mobile keeps one heading per day.
+    static func dayHeader(
+        for date: Date,
+        calendar: Calendar = .current,
+        now: Date = Date(),
+        groupWeeks: Bool = false,
+    ) -> String {
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: date),
+            to: calendar.startOfDay(for: now),
+        )
+        .day
+        if days == 0 { return BrowserStrings.libraryToday }
+        if days == 1 { return BrowserStrings.libraryYesterday }
+        if groupWeeks, let days, let weeks = coreLibraryWeeksAgo(daysAgo: Int64(days)) {
+            return BrowserStrings.libraryWeeksAgo(weeks)
         }
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
@@ -718,10 +728,11 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         var result = [Row]()
         var lastHeader: String?
         let model = model
+        let now = Date()
         let icons = model.pageIcons(for: archiveEntries.map(\.tab.urlString))
         for entry in archiveEntries {
             let date = Date(timeIntervalSince1970: entry.archivedAt)
-            let header = Self.dayHeader(for: date)
+            let header = Self.dayHeader(for: date, now: now, groupWeeks: true)
             if header != lastHeader {
                 result.append(.header(header))
                 lastHeader = header
@@ -769,12 +780,13 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let files = downloads.items.compactMap { item in
             item.state == .completed ? item.fileURL : nil
         }
+        let now = Date()
         // A canceled download left nothing behind to list.
         for item in downloads.items where item.state != .canceled {
             let name = item.fileName
             if !query.isEmpty, !name.lowercased().contains(query) { continue }
             if let filter, !Self.matches(fileName: name, kind: filter) { continue }
-            let header = Self.dayHeader(for: item.finishedAt ?? item.startedAt)
+            let header = Self.dayHeader(for: item.finishedAt ?? item.startedAt, now: now, groupWeeks: true)
             if header != lastHeader {
                 result.append(.header(header))
                 lastHeader = header
@@ -989,7 +1001,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         for row in rows {
             switch row {
             case .header(let title):
-                // A day's label over its rows, in a band of its own.
+                // The date or week above its rows.
                 let label = NSTextField(labelWithString: title)
                 label.font = .systemFont(ofSize: 12, weight: .semibold)
                 label.textColor = BrowserChromeColors.librarySectionText

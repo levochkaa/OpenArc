@@ -888,6 +888,8 @@
 "browser.library.filter_archives" = "Archives";
 "browser.library.today" = "Today";
 "browser.library.yesterday" = "Yesterday";
+"browser.library.one_week_ago" = "1 week ago";
+"browser.library.weeks_ago" = "%ld weeks ago";
 "browser.library.reveal_in_finder" = "Show in Finder";
 "browser.library.empty_title" = "Nothing here yet!";
 "browser.library.empty_detail" = "Come back after you've found some cool stuff to save.";

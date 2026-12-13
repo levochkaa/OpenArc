@@ -3376,6 +3376,11 @@ int8_t uniffi_openarc_core_fn_func_core_instant_answer_continues_query(RustBuffe
 RustBuffer uniffi_openarc_core_fn_func_core_instant_answer_query(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_LIBRARY_WEEKS_AGO
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_LIBRARY_WEEKS_AGO
+RustBuffer uniffi_openarc_core_fn_func_core_library_weeks_ago(int64_t days_ago, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IS_SAME_SITE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IS_SAME_SITE
 int8_t uniffi_openarc_core_fn_func_core_is_same_site(RustBuffer first, RustBuffer second, RustCallStatus *_Nonnull out_status
@@ -7495,6 +7500,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_instant_answer_continues_query(v
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_INSTANT_ANSWER_QUERY
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_INSTANT_ANSWER_QUERY
 uint16_t uniffi_openarc_core_checksum_func_core_instant_answer_query(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_LIBRARY_WEEKS_AGO
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_LIBRARY_WEEKS_AGO
+uint16_t uniffi_openarc_core_checksum_func_core_library_weeks_ago(void
     
 );
 #endif
