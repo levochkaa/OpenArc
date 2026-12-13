@@ -34,6 +34,7 @@ use openarc_core::{
 mod import;
 pub use import::{ProfileChoice, SidebarImportCounts};
 mod live;
+pub(crate) mod profile;
 mod share;
 pub use share::ShareNode;
 mod split;
@@ -289,13 +290,20 @@ pub(crate) fn runtime_suffix(arguments: impl IntoIterator<Item = String>) -> Opt
 
 impl ProfileStorage {
     pub fn open(session_directory: &Path) -> Result<Self> {
-        let path: PathBuf = session_directory.join(DATABASE_FILE_NAME);
-        prepare_restore_points(&path);
+        let path = session_directory.join(DATABASE_FILE_NAME);
+        if let Err(error) = prepare_restore_points(&path) {
+            log::error!("restore points of {}: {error}", path.display());
+        }
+        Self::open_database(session_directory, crate::profiles::WINDOW_PROFILE)
+    }
+
+    fn open_database(session_directory: &Path, directory: &str) -> Result<Self> {
+        let path = session_directory.join(DATABASE_FILE_NAME);
         let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), DEFAULT_SPACE_TITLE.to_owned())
             .with_context(|| format!("opening {}", path.display()))?;
         let today_groups = if cfg!(target_os = "macos") {
             let suffix = runtime_suffix(crate::launch::args()).map(|suffix| format!(".{suffix}")).unwrap_or_default();
-            TodayGroupsPlace::Defaults(format!("browser.max.todayGroups.Default{suffix}"))
+            TodayGroupsPlace::Defaults(format!("browser.max.todayGroups.{directory}{suffix}"))
         } else {
             TodayGroupsPlace::File(session_directory.join("today-groups.json"))
         };
@@ -306,17 +314,16 @@ impl ProfileStorage {
 /// Before a profile's database opens, once a process: a dated copy at most once a day, and the copy Help ▸ Restore
 /// Data chose put in place, as the Mac app's `BrowserSessionSnapshots.prepareForLaunch` does. A failure leaves
 /// things as they are.
-fn prepare_restore_points(database: &Path) {
+fn prepare_restore_points(database: &Path) -> Result<()> {
     static PREPARED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
     let mut prepared = PREPARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if prepared.iter().any(|known| known == database) {
-        return;
+        return Ok(());
     }
-    prepared.push(database.to_owned());
     let snapshots = openarc_core::store::snapshots::CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
-    if let Err(error) = snapshots.prepare_for_launch(now()) {
-        log::error!("restore points of {}: {error}", database.display());
-    }
+    snapshots.prepare_for_launch(now())?;
+    prepared.push(database.to_owned());
+    Ok(())
 }
 
 impl SessionStorage for ProfileStorage {
@@ -463,6 +470,8 @@ impl SessionStorage for ProfileStorage {
 /// A window's session: Spaces, folders, tabs and which ones are shown.
 #[derive(Clone)]
 pub struct Session {
+    /// The directory owning this database. It never comes from a saved or synced snapshot.
+    window_profile: String,
     /// Set before even the initial bookmark opens. Private sessions never expose URLs to plugins.
     allow_opening_hooks: bool,
     pub spaces: Vec<CoreSpaceSnapshot>,
@@ -505,6 +514,15 @@ impl Session {
     }
 
     pub fn new(snapshot: Option<CoreSessionSnapshot>) -> Self {
+        Self::for_profile(crate::profiles::WINDOW_PROFILE, snapshot)
+    }
+
+    pub(crate) fn window_profile(&self) -> &str {
+        &self.window_profile
+    }
+
+    /// The caller supplies the profile directory selected when opening this session's store.
+    pub(crate) fn for_profile(window_profile: &str, snapshot: Option<CoreSessionSnapshot>) -> Self {
         let snapshot = snapshot.unwrap_or_default();
         let mut spaces = snapshot.spaces.unwrap_or_default();
         if spaces.is_empty() {
@@ -530,6 +548,7 @@ impl Session {
             .collect();
         let selected_space = spaces[0].id.clone();
         let mut session = Self {
+            window_profile: window_profile.to_owned(),
             allow_opening_hooks: true,
             spaces,
             folders: snapshot.pinned_tab_folders.unwrap_or_default(),
@@ -1253,9 +1272,15 @@ impl Session {
         }
     }
 
+    /// In storage, no assignment means the window profile. At the engine boundary only Default has no path.
+    pub(crate) fn page_profile(&self, assignment: Option<&str>) -> Option<String> {
+        let directory = assignment.unwrap_or(self.window_profile());
+        (directory != crate::profiles::WINDOW_PROFILE).then(|| directory.to_owned())
+    }
+
     /// A Favorite belongs to every Space and uses the window's profile.
     pub fn tab_profile(&self, tab: &Tab) -> Option<String> {
-        if tab.is_favorite() { None } else { self.space_profile(tab.space_id()) }
+        if tab.is_favorite() { self.page_profile(None) } else { self.space_profile(tab.space_id()) }
     }
 
     /// The Library and links opened in a small window follow the page. An empty Space uses its own profile.
@@ -1267,25 +1292,15 @@ impl Session {
         .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
     }
 
-    /// The profile a Space's pages use, by folder name; `None` is the window's own.
+    /// The profile a Space's pages use, by folder name. Only Default uses the engine's default store.
     pub fn space_profile(&self, space_id: &str) -> Option<String> {
-        self.spaces
-            .iter()
-            .find(|space| space.id == space_id)?
-            .profile_directory
-            .clone()
-            .filter(|directory| directory != crate::profiles::WINDOW_PROFILE)
+        let space = self.spaces.iter().find(|space| space.id == space_id);
+        self.page_profile(space.and_then(|space| space.profile_directory.as_deref()))
     }
 
     /// Remember the storage profile before a move, Undo, or a peer's replacement of the session.
     pub fn tab_profiles(&self) -> HashMap<TabId, Option<String>> {
-        self.tabs()
-            .iter()
-            .map(|tab| {
-                let profile = if tab.is_favorite() { None } else { self.space_profile(tab.space_id()) };
-                (tab.id().to_owned(), profile)
-            })
-            .collect()
+        self.tabs().iter().map(|tab| (tab.id().to_owned(), self.tab_profile(tab))).collect()
     }
 
     pub fn changed_profiles(&self, before: &HashMap<TabId, Option<String>>) -> Vec<TabId> {
@@ -1298,7 +1313,7 @@ impl Session {
     /// Set Profile: the Space's pages use another profile; the window's own is kept as none, as the Mac app's
     /// `setProfile` keeps it.
     pub fn set_space_profile(&mut self, space_id: &str, directory: &str) -> bool {
-        let next = (directory != crate::profiles::WINDOW_PROFILE).then(|| directory.to_owned());
+        let next = (directory != self.window_profile).then(|| directory.to_owned());
         match self.spaces.iter_mut().find(|space| space.id == space_id) {
             Some(space) if space.profile_directory != next => {
                 space.profile_directory = next;
@@ -2866,29 +2881,33 @@ mod tests {
 
     #[test]
     fn moving_a_split_across_profiles_replaces_both_pages_on_move_and_undo() {
-        let mut session = sample();
-        session.set_space_profile("home", "Other");
-        session.open_in_split("c", "b").unwrap();
-        let before = session.tab_profiles();
-        assert!(session.move_tab_to_top(
-            "c",
-            CoreSidebarContainer {
-                section: CoreSidebarSection::Temporary,
-                space_id: Some("home".into()),
-                folder_id: None,
-            }
-        ));
-        let mut moved = session.changed_profiles(&before);
-        moved.sort();
-        assert_eq!(moved, ["b", "c"]);
-        let after = session.tab_profiles();
-        let entry = session.take_undo(false).unwrap();
-        let UndoStep::Arrange { target, changed } = entry.step else { panic!("expected a move") };
-        session.apply_arrangement(&target, &changed);
-        let mut restored = session.changed_profiles(&after);
-        restored.sort();
-        assert_eq!(restored, moved);
-        assert!(session.changed_profiles(&before).is_empty());
+        for (owner, target) in [("Default", "Other"), ("Profile 1", "Default"), ("Profile 1", "Profile 2")] {
+            let mut session = Session::for_profile(owner, Some(sample().snapshot()));
+            session.set_space_profile("home", target);
+            session.open_in_split("c", "b").unwrap();
+            let before = session.tab_profiles();
+            assert!(session.move_tab_to_top(
+                "c",
+                CoreSidebarContainer {
+                    section: CoreSidebarSection::Temporary,
+                    space_id: Some("home".into()),
+                    folder_id: None,
+                }
+            ));
+            let mut moved = session.changed_profiles(&before);
+            moved.sort();
+            assert_eq!(moved, ["b", "c"]);
+            let after = session.tab_profiles();
+            assert_eq!(after["f"], before["f"]);
+            assert_eq!(after["b"].as_deref().unwrap_or("Default"), target);
+            let entry = session.take_undo(false).unwrap();
+            let UndoStep::Arrange { target, changed } = entry.step else { panic!("expected a move") };
+            session.apply_arrangement(&target, &changed);
+            let mut restored = session.changed_profiles(&after);
+            restored.sort();
+            assert_eq!(restored, moved);
+            assert!(session.changed_profiles(&before).is_empty());
+        }
     }
 
     #[test]
@@ -3616,6 +3635,71 @@ mod tests {
         assert!(session.set_space_profile(&empty, "Profile 2"));
         assert!(session.shown_tab().is_none());
         assert_eq!(session.shown_page_profile(), "Profile 2");
+    }
+
+    #[test]
+    fn a_window_profile_survives_switches_and_the_stored_space_overrides() {
+        let mut session = Session::for_profile("Profile 1", Some(sample().snapshot()));
+        let storage = ProfileStorage {
+            store: CoreSessionStore::new(":memory:".into(), DEFAULT_SPACE_TITLE.into()).unwrap(),
+            path: PathBuf::new(),
+            today_groups: TodayGroupsPlace::File(PathBuf::new()),
+        };
+        session.select_tab("b");
+        assert_eq!(session.shown_page_profile(), "Profile 1");
+        assert!(!session.set_space_profile("work", "Profile 1"));
+        let original = session.tab_profiles();
+        assert_eq!(original["a"].as_deref(), Some("Profile 1"));
+        assert_eq!(original["b"].as_deref(), Some("Profile 1"));
+        assert_eq!(original["f"].as_deref(), Some("Profile 1"));
+
+        for (target, stored, page) in [
+            ("Default", Some("Default"), None),
+            ("Profile 2", Some("Profile 2"), Some("Profile 2")),
+            ("Profile 1", None, Some("Profile 1")),
+        ] {
+            let before = session.tab_profiles();
+            assert!(session.set_space_profile("work", target));
+            assert!(!session.set_space_profile("work", target));
+            let mut changed = session.changed_profiles(&before);
+            changed.sort();
+            assert_eq!(changed, ["a", "b", "c"]);
+            storage.save(session.snapshot()).unwrap();
+            session = Session::for_profile("Profile 1", storage.load().unwrap());
+            assert_eq!(session.selected_space().profile_directory.as_deref(), stored);
+            assert_eq!(session.space_profile("work").as_deref(), page);
+            assert_eq!(session.tab_profile(session.tab("a").unwrap()).as_deref(), page);
+            session.select_tab("b");
+            assert_eq!(session.shown_page_profile(), target);
+            session.select_tab("f");
+            assert_eq!(session.shown_page_profile(), "Profile 1");
+            assert_eq!(session.tab_profile(session.tab("f").unwrap()).as_deref(), Some("Profile 1"));
+            assert_eq!(session.space_profile("home").as_deref(), Some("Profile 1"));
+        }
+        assert_eq!(session.tab_profiles(), original);
+    }
+
+    #[test]
+    fn a_stored_default_and_an_unassigned_space_are_distinct_in_another_window_profile() {
+        let mut snapshot = sample().snapshot();
+        snapshot.spaces.as_mut().unwrap()[0].profile_directory = Some("Default".into());
+        let mut session = Session::for_profile("Profile 1", Some(snapshot.clone()));
+        assert_eq!(session.space_profile("work"), None);
+        assert_eq!(session.space_profile("home").as_deref(), Some("Profile 1"));
+        session.show_nothing();
+        assert_eq!(session.shown_page_profile(), "Default");
+        session.select_space("home");
+        session.show_nothing();
+        assert_eq!(session.shown_page_profile(), "Profile 1");
+        let mut peer = session.clone();
+        assert!(peer.set_space_profile("home", "Profile 2"));
+        session.follow_peer(peer.snapshot(), Vec::new());
+        assert_eq!(session.shown_page_profile(), "Profile 2");
+        assert_eq!(session.tab_profiles()["f"].as_deref(), Some("Profile 1"));
+        let default = Session::new(Some(snapshot));
+        assert_eq!(default.space_profile("work"), None);
+        assert_eq!(default.space_profile("home"), None);
+        assert_eq!(default.tab_profiles()["f"], None);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use std::{
 
 use openarc_core::profiles::{CoreProfile, CoreProfileStore, display_name};
 
-/// The window's own profile: Favorites and every Space without one of its own use it.
+/// The primary profile, whose pages use the engine's default data store.
 pub const WINDOW_PROFILE: &str = "Default";
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -22,6 +22,20 @@ pub fn set_root(root: PathBuf, session: Option<PathBuf>) {
     if let Some(session) = session {
         let _ = SESSION_ROOT.set(session);
     }
+}
+
+pub(crate) fn session_root() -> Option<&'static std::path::Path> {
+    SESSION_ROOT.get().map(PathBuf::as_path)
+}
+
+/// Open only a profile still registered on disk, never a replacement link or an orphaned session.
+pub(crate) fn registered(directory: &str) -> bool {
+    use crate::session::profile::{checked_entry, secondary_directory};
+    let Some(root) = ROOT.get() else { return false };
+    if !secondary_directory(directory) || !read().iter().any(|profile| profile.directory_name == directory) {
+        return false;
+    }
+    root.metadata().is_ok_and(|parent| checked_entry(&root.join(directory), &parent, true).unwrap_or(false))
 }
 
 /// Even a closed window can have a Space assigned to another profile on disk.
@@ -69,7 +83,7 @@ pub fn name(profile: &CoreProfile) -> String {
     display_name(&profile.directory_name, &profile.name)
 }
 
-/// Where the pages of a profile other than the window's keep their data; `None` for the window's own, which the
+/// Where pages of a secondary profile keep their data; `None` for the primary profile, which the
 /// engine opens by itself.
 pub fn path(directory: Option<&str>) -> Option<String> {
     let directory = directory.filter(|directory| *directory != WINDOW_PROFILE)?;

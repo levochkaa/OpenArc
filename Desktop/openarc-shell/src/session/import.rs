@@ -80,7 +80,7 @@ impl Session {
             if !profiles.includes(profile) {
                 continue;
             }
-            let target = profiles.targets.get(profile).filter(|target| *target != crate::profiles::WINDOW_PROFILE);
+            let target = profiles.targets.get(profile).filter(|target| *target != &self.window_profile);
             let title = trimmed_title(imported.title.clone());
             let urls: Vec<String> = imported
                 .pinned
@@ -260,7 +260,8 @@ impl Session {
     /// A Space for an imported profile no imported Space went to, so its sign-ins have pages to use them, titled
     /// with the profile's name; `false` when a Space already uses the profile.
     pub fn add_profile_space(&mut self, title: &str, profile: &str) -> bool {
-        if self.spaces.iter().any(|space| space.profile_directory.as_deref() == Some(profile)) {
+        if self.spaces.iter().any(|space| space.profile_directory.as_deref().unwrap_or(&self.window_profile) == profile)
+        {
             return false;
         }
         self.spaces.push(CoreSpaceSnapshot {
@@ -270,7 +271,7 @@ impl Session {
             is_pinned_section_collapsed: false,
             selected_tab_index: None,
             color_name: None,
-            profile_directory: Some(profile.to_owned()),
+            profile_directory: (profile != self.window_profile).then(|| profile.to_owned()),
         });
         true
     }
@@ -500,6 +501,23 @@ mod tests {
         assert!(!session.add_profile_space("Personal", "Profile 1"));
         assert!(session.add_profile_space("Personal", "Profile 3"));
         assert_eq!(session.spaces.last().unwrap().title, "Personal");
+    }
+
+    #[test]
+    fn sidebar_targets_are_relative_to_the_destination_window_profile() {
+        let mut session = Session::for_profile("Profile 1", None);
+        let mut choice = ProfileChoice::default();
+        choice.targets.insert("Default".into(), "Profile 1".into());
+        choice.targets.insert("Profile 2".into(), "Default".into());
+        assert_eq!(session.import_sidebar(&sidebar(), &choice, &|_| true).spaces, 2);
+        let work = session.spaces.iter().find(|space| space.title == "Work").unwrap();
+        assert_eq!(work.profile_directory, None);
+        assert_eq!(session.space_profile(&work.id).as_deref(), Some("Profile 1"));
+        let other = session.spaces.iter().find(|space| space.title == "Other profile").unwrap();
+        assert_eq!(other.profile_directory.as_deref(), Some("Default"));
+        assert_eq!(session.space_profile(&other.id), None);
+        assert!(!session.add_profile_space("Work", "Profile 1"));
+        assert!(session.import_sidebar(&sidebar(), &choice, &|_| true).is_empty());
     }
 
     #[test]
