@@ -3925,6 +3925,12 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
     func hasCompletedSessionImport(identifier: String) throws  -> Bool
     
     /**
+     * Adds entries brought from another browser, in one transaction, skipping any this archive held before
+     * (a receipt outlives a removed entry, so a second import brings nothing back). Returns how many it added.
+     */
+    func importArchiveEntries(entries: [CoreTabArchiveEntry]) throws  -> UInt32
+    
+    /**
      * Imports a session once: the marker and the imported state commit together, so a retry after a
      * crash cannot bring back tabs the user has since closed. Returns whether it imported.
      */
@@ -4333,6 +4339,20 @@ open func hasCompletedSessionImport(identifier: String)throws  -> Bool  {
     uniffi_openarc_core_fn_method_coresessionstore_has_completed_session_import(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(identifier),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds entries brought from another browser, in one transaction, skipping any this archive held before
+     * (a receipt outlives a removed entry, so a second import brings nothing back). Returns how many it added.
+     */
+open func importArchiveEntries(entries: [CoreTabArchiveEntry])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_import_archive_entries(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreTabArchiveEntry.lower(entries),uniffiCallStatus
     )
 })
 }
@@ -10657,6 +10677,174 @@ public func FfiConverterTypeCoreCssVariable_lift(_ buf: RustBuffer) throws -> Co
 }
 
 
+public struct CoreDefaultBrowserPromptAnswer: Equatable, Hashable {
+    public var state: CoreDefaultBrowserPromptState
+    public var change: CoreDefaultBrowserChange
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(state: CoreDefaultBrowserPromptState, change: CoreDefaultBrowserChange) {
+        self.state = state
+        self.change = change
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserPromptAnswer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserPromptAnswer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserPromptAnswer {
+        return
+            try CoreDefaultBrowserPromptAnswer(
+                state: FfiConverterTypeCoreDefaultBrowserPromptState.read(from: &buf), 
+                change: FfiConverterTypeCoreDefaultBrowserChange.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDefaultBrowserPromptAnswer, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreDefaultBrowserPromptState.write(value.state, into: &buf)
+        FfiConverterTypeCoreDefaultBrowserChange.write(value.change, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserPromptAnswer_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserPromptAnswer {
+    return try FfiConverterTypeCoreDefaultBrowserPromptAnswer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserPromptAnswer_lower(_ value: CoreDefaultBrowserPromptAnswer) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserPromptAnswer.lower(value)
+}
+
+
+/**
+ * What a check leaves stored, and the question to ask now, if any.
+ */
+public struct CoreDefaultBrowserPromptCheck: Equatable, Hashable {
+    public var state: CoreDefaultBrowserPromptState
+    public var ask: CoreDefaultBrowserAsk?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(state: CoreDefaultBrowserPromptState, ask: CoreDefaultBrowserAsk?) {
+        self.state = state
+        self.ask = ask
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserPromptCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserPromptCheck: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserPromptCheck {
+        return
+            try CoreDefaultBrowserPromptCheck(
+                state: FfiConverterTypeCoreDefaultBrowserPromptState.read(from: &buf), 
+                ask: FfiConverterOptionTypeCoreDefaultBrowserAsk.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDefaultBrowserPromptCheck, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreDefaultBrowserPromptState.write(value.state, into: &buf)
+        FfiConverterOptionTypeCoreDefaultBrowserAsk.write(value.ask, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserPromptCheck_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserPromptCheck {
+    return try FfiConverterTypeCoreDefaultBrowserPromptCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserPromptCheck_lower(_ value: CoreDefaultBrowserPromptCheck) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserPromptCheck.lower(value)
+}
+
+
+/**
+ * The stage and when it began, in seconds since 1970.
+ */
+public struct CoreDefaultBrowserPromptState: Equatable, Hashable {
+    public var stage: CoreDefaultBrowserPromptStage
+    public var since: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(stage: CoreDefaultBrowserPromptStage, since: Double) {
+        self.stage = stage
+        self.since = since
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserPromptState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserPromptState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserPromptState {
+        return
+            try CoreDefaultBrowserPromptState(
+                stage: FfiConverterTypeCoreDefaultBrowserPromptStage.read(from: &buf), 
+                since: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDefaultBrowserPromptState, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreDefaultBrowserPromptStage.write(value.stage, into: &buf)
+        FfiConverterDouble.write(value.since, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserPromptState_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserPromptState {
+    return try FfiConverterTypeCoreDefaultBrowserPromptState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserPromptState_lower(_ value: CoreDefaultBrowserPromptState) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserPromptState.lower(value)
+}
+
+
 /**
  * A browser found on this device, on its newest profile.
  */
@@ -13227,6 +13415,146 @@ public func FfiConverterTypeCoreImportProfile_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+/**
+ * Boosts read from the browser, ready for the store.
+ */
+public struct CoreImportedBoosts: Equatable, Hashable {
+    public var boosts: [CoreBoost]
+    /**
+     * How many came over turned off because they run JavaScript.
+     */
+    public var scriptsTurnedOff: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(boosts: [CoreBoost], 
+        /**
+         * How many came over turned off because they run JavaScript.
+         */scriptsTurnedOff: UInt32) {
+        self.boosts = boosts
+        self.scriptsTurnedOff = scriptsTurnedOff
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedBoosts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedBoosts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedBoosts {
+        return
+            try CoreImportedBoosts(
+                boosts: FfiConverterSequenceTypeCoreBoost.read(from: &buf), 
+                scriptsTurnedOff: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedBoosts, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreBoost.write(value.boosts, into: &buf)
+        FfiConverterUInt32.write(value.scriptsTurnedOff, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedBoosts_lift(_ buf: RustBuffer) throws -> CoreImportedBoosts {
+    return try FfiConverterTypeCoreImportedBoosts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedBoosts_lower(_ value: CoreImportedBoosts) -> RustBuffer {
+    return FfiConverterTypeCoreImportedBoosts.lower(value)
+}
+
+
+/**
+ * A capture whose picture is on disk.
+ */
+public struct CoreImportedCapture: Equatable, Hashable {
+    /**
+     * Seconds since 1970.
+     */
+    public var createdAt: Double
+    public var pageUrl: String?
+    public var title: String?
+    /**
+     * The picture's file; PNG, or another format the platform reads.
+     */
+    public var imagePath: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Seconds since 1970.
+         */createdAt: Double, pageUrl: String?, title: String?, 
+        /**
+         * The picture's file; PNG, or another format the platform reads.
+         */imagePath: String) {
+        self.createdAt = createdAt
+        self.pageUrl = pageUrl
+        self.title = title
+        self.imagePath = imagePath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedCapture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedCapture: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedCapture {
+        return
+            try CoreImportedCapture(
+                createdAt: FfiConverterDouble.read(from: &buf), 
+                pageUrl: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                imagePath: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedCapture, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.pageUrl, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterString.write(value.imagePath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedCapture_lift(_ buf: RustBuffer) throws -> CoreImportedCapture {
+    return try FfiConverterTypeCoreImportedCapture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedCapture_lower(_ value: CoreImportedCapture) -> RustBuffer {
+    return FfiConverterTypeCoreImportedCapture.lower(value)
+}
+
+
 public struct CoreImportedCookie: Equatable, Hashable {
     public var host: String
     public var name: String
@@ -13308,6 +13636,236 @@ public func FfiConverterTypeCoreImportedCookie_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreImportedCookie_lower(_ value: CoreImportedCookie) -> RustBuffer {
     return FfiConverterTypeCoreImportedCookie.lower(value)
+}
+
+
+/**
+ * An exported Easel, ready for the store: its document and the pictures it names.
+ */
+public struct CoreImportedEasel: Equatable, Hashable {
+    public var title: String
+    public var document: CoreEaselDocument
+    public var files: [CoreImportedEaselFile]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, document: CoreEaselDocument, files: [CoreImportedEaselFile]) {
+        self.title = title
+        self.document = document
+        self.files = files
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedEasel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedEasel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedEasel {
+        return
+            try CoreImportedEasel(
+                title: FfiConverterString.read(from: &buf), 
+                document: FfiConverterTypeCoreEaselDocument.read(from: &buf), 
+                files: FfiConverterSequenceTypeCoreImportedEaselFile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedEasel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterTypeCoreEaselDocument.write(value.document, into: &buf)
+        FfiConverterSequenceTypeCoreImportedEaselFile.write(value.files, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedEasel_lift(_ buf: RustBuffer) throws -> CoreImportedEasel {
+    return try FfiConverterTypeCoreImportedEasel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedEasel_lower(_ value: CoreImportedEasel) -> RustBuffer {
+    return FfiConverterTypeCoreImportedEasel.lower(value)
+}
+
+
+public struct CoreImportedEaselFile: Equatable, Hashable {
+    public var fileName: String
+    public var data: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fileName: String, data: Data) {
+        self.fileName = fileName
+        self.data = data
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedEaselFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedEaselFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedEaselFile {
+        return
+            try CoreImportedEaselFile(
+                fileName: FfiConverterString.read(from: &buf), 
+                data: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedEaselFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterData.write(value.data, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedEaselFile_lift(_ buf: RustBuffer) throws -> CoreImportedEaselFile {
+    return try FfiConverterTypeCoreImportedEaselFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedEaselFile_lower(_ value: CoreImportedEaselFile) -> RustBuffer {
+    return FfiConverterTypeCoreImportedEaselFile.lower(value)
+}
+
+
+public struct CoreImportedLinkRule: Equatable, Hashable {
+    public var kind: CoreLinkRouteMatch
+    public var pattern: String
+    public var destination: CoreImportedLinkDestination
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreLinkRouteMatch, pattern: String, destination: CoreImportedLinkDestination) {
+        self.kind = kind
+        self.pattern = pattern
+        self.destination = destination
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedLinkRule: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedLinkRule: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedLinkRule {
+        return
+            try CoreImportedLinkRule(
+                kind: FfiConverterTypeCoreLinkRouteMatch.read(from: &buf), 
+                pattern: FfiConverterString.read(from: &buf), 
+                destination: FfiConverterTypeCoreImportedLinkDestination.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedLinkRule, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreLinkRouteMatch.write(value.kind, into: &buf)
+        FfiConverterString.write(value.pattern, into: &buf)
+        FfiConverterTypeCoreImportedLinkDestination.write(value.destination, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedLinkRule_lift(_ buf: RustBuffer) throws -> CoreImportedLinkRule {
+    return try FfiConverterTypeCoreImportedLinkRule.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedLinkRule_lower(_ value: CoreImportedLinkRule) -> RustBuffer {
+    return FfiConverterTypeCoreImportedLinkRule.lower(value)
+}
+
+
+/**
+ * Rules read from the browser, and how many had no place in OpenArc's.
+ */
+public struct CoreImportedLinkRules: Equatable, Hashable {
+    public var rules: [CoreImportedLinkRule]
+    public var skipped: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rules: [CoreImportedLinkRule], skipped: UInt32) {
+        self.rules = rules
+        self.skipped = skipped
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedLinkRules: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedLinkRules: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedLinkRules {
+        return
+            try CoreImportedLinkRules(
+                rules: FfiConverterSequenceTypeCoreImportedLinkRule.read(from: &buf), 
+                skipped: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedLinkRules, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreImportedLinkRule.write(value.rules, into: &buf)
+        FfiConverterUInt32.write(value.skipped, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedLinkRules_lift(_ buf: RustBuffer) throws -> CoreImportedLinkRules {
+    return try FfiConverterTypeCoreImportedLinkRules.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedLinkRules_lower(_ value: CoreImportedLinkRules) -> RustBuffer {
+    return FfiConverterTypeCoreImportedLinkRules.lower(value)
 }
 
 
@@ -13426,6 +13984,75 @@ public func FfiConverterTypeCoreImportedNoteText_lift(_ buf: RustBuffer) throws 
 #endif
 @Sendable public func FfiConverterTypeCoreImportedNoteText_lower(_ value: CoreImportedNoteText) -> RustBuffer {
     return FfiConverterTypeCoreImportedNoteText.lower(value)
+}
+
+
+/**
+ * Shortcuts read from the browser: those OpenArc has a command for, and the names of the rest.
+ */
+public struct CoreImportedShortcuts: Equatable, Hashable {
+    /**
+     * A cleared shortcut has an empty key.
+     */
+    public var shortcuts: [CoreCommandShortcut]
+    /**
+     * The commands OpenArc has no equivalent for, by the names the browser gave them.
+     */
+    public var unmapped: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A cleared shortcut has an empty key.
+         */shortcuts: [CoreCommandShortcut], 
+        /**
+         * The commands OpenArc has no equivalent for, by the names the browser gave them.
+         */unmapped: [String]) {
+        self.shortcuts = shortcuts
+        self.unmapped = unmapped
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedShortcuts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedShortcuts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedShortcuts {
+        return
+            try CoreImportedShortcuts(
+                shortcuts: FfiConverterSequenceTypeCoreCommandShortcut.read(from: &buf), 
+                unmapped: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedShortcuts, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreCommandShortcut.write(value.shortcuts, into: &buf)
+        FfiConverterSequenceString.write(value.unmapped, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedShortcuts_lift(_ buf: RustBuffer) throws -> CoreImportedShortcuts {
+    return try FfiConverterTypeCoreImportedShortcuts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedShortcuts_lower(_ value: CoreImportedShortcuts) -> RustBuffer {
+    return FfiConverterTypeCoreImportedShortcuts.lower(value)
 }
 
 
@@ -16387,6 +17014,78 @@ public func FfiConverterTypeCoreProfile_lift(_ buf: RustBuffer) throws -> CorePr
 
 
 /**
+ * One profile's settings, with the values the platform stores (`BrowserSearchEngine`'s and
+ * `BrowserNewDocumentsApp`'s raw values).
+ */
+public struct CoreProfileSettings: Equatable, Hashable {
+    public var searchEngine: String
+    public var searchSuggestions: Bool
+    /**
+     * The folder downloads go to; empty for the system's Downloads folder.
+     */
+    public var downloadDirectory: String
+    public var newDocumentsApp: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(searchEngine: String, searchSuggestions: Bool, 
+        /**
+         * The folder downloads go to; empty for the system's Downloads folder.
+         */downloadDirectory: String, newDocumentsApp: String) {
+        self.searchEngine = searchEngine
+        self.searchSuggestions = searchSuggestions
+        self.downloadDirectory = downloadDirectory
+        self.newDocumentsApp = newDocumentsApp
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProfileSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProfileSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProfileSettings {
+        return
+            try CoreProfileSettings(
+                searchEngine: FfiConverterString.read(from: &buf), 
+                searchSuggestions: FfiConverterBool.read(from: &buf), 
+                downloadDirectory: FfiConverterString.read(from: &buf), 
+                newDocumentsApp: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProfileSettings, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.searchEngine, into: &buf)
+        FfiConverterBool.write(value.searchSuggestions, into: &buf)
+        FfiConverterString.write(value.downloadDirectory, into: &buf)
+        FfiConverterString.write(value.newDocumentsApp, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProfileSettings_lift(_ buf: RustBuffer) throws -> CoreProfileSettings {
+    return try FfiConverterTypeCoreProfileSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProfileSettings_lower(_ value: CoreProfileSettings) -> RustBuffer {
+    return FfiConverterTypeCoreProfileSettings.lower(value)
+}
+
+
+/**
  * Where pending creations go in the session this window writes: each before its next remote sibling the
  * session has, else last. Returns `(pending index, insertion position)` pairs, applied in order.
  */
@@ -16839,6 +17538,142 @@ public func FfiConverterTypeCoreProtobufField_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeCoreProtobufField_lower(_ value: CoreProtobufField) -> RustBuffer {
     return FfiConverterTypeCoreProtobufField.lower(value)
+}
+
+
+/**
+ * A site that opens links of a scheme: `url` holds `%s` where the link goes.
+ */
+public struct CoreProtocolHandler: Equatable, Hashable {
+    public var scheme: String
+    public var url: String
+    /**
+     * The site's host, as the prompt and Settings name it.
+     */
+    public var host: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(scheme: String, url: String, 
+        /**
+         * The site's host, as the prompt and Settings name it.
+         */host: String) {
+        self.scheme = scheme
+        self.url = url
+        self.host = host
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProtocolHandler: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProtocolHandler: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProtocolHandler {
+        return
+            try CoreProtocolHandler(
+                scheme: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                host: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProtocolHandler, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.scheme, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterString.write(value.host, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProtocolHandler_lift(_ buf: RustBuffer) throws -> CoreProtocolHandler {
+    return try FfiConverterTypeCoreProtocolHandler.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProtocolHandler_lower(_ value: CoreProtocolHandler) -> RustBuffer {
+    return FfiConverterTypeCoreProtocolHandler.lower(value)
+}
+
+
+/**
+ * A page's `registerProtocolHandler` call, as the page script hands it over.
+ */
+public struct CoreProtocolHandlerCall: Equatable, Hashable {
+    public var scheme: String
+    public var url: String
+    /**
+     * The page that called, by its own word: the rules check the handler against it, and the prompt names the
+     * handler's own host, so a page that lies gains nothing.
+     */
+    public var page: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(scheme: String, url: String, 
+        /**
+         * The page that called, by its own word: the rules check the handler against it, and the prompt names the
+         * handler's own host, so a page that lies gains nothing.
+         */page: String) {
+        self.scheme = scheme
+        self.url = url
+        self.page = page
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProtocolHandlerCall: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProtocolHandlerCall: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProtocolHandlerCall {
+        return
+            try CoreProtocolHandlerCall(
+                scheme: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                page: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProtocolHandlerCall, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.scheme, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterString.write(value.page, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProtocolHandlerCall_lift(_ buf: RustBuffer) throws -> CoreProtocolHandlerCall {
+    return try FfiConverterTypeCoreProtocolHandlerCall.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProtocolHandlerCall_lower(_ value: CoreProtocolHandlerCall) -> RustBuffer {
+    return FfiConverterTypeCoreProtocolHandlerCall.lower(value)
 }
 
 
@@ -23991,6 +24826,140 @@ public func FfiConverterTypeCoreToolbarSpan_lift(_ buf: RustBuffer) throws -> Co
 
 
 /**
+ * A site offered from the history: its most visited page, under that page's title.
+ */
+public struct CoreTopSite: Equatable, Hashable {
+    public var title: String
+    public var urlString: String
+    /**
+     * The site's host, without a leading `www.`.
+     */
+    public var host: String
+    /**
+     * Its pages' visits, typed visits counting twice.
+     */
+    public var score: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, urlString: String, 
+        /**
+         * The site's host, without a leading `www.`.
+         */host: String, 
+        /**
+         * Its pages' visits, typed visits counting twice.
+         */score: Int64) {
+        self.title = title
+        self.urlString = urlString
+        self.host = host
+        self.score = score
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTopSite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTopSite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTopSite {
+        return
+            try CoreTopSite(
+                title: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf), 
+                host: FfiConverterString.read(from: &buf), 
+                score: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTopSite, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterInt64.write(value.score, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTopSite_lift(_ buf: RustBuffer) throws -> CoreTopSite {
+    return try FfiConverterTypeCoreTopSite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTopSite_lower(_ value: CoreTopSite) -> RustBuffer {
+    return FfiConverterTypeCoreTopSite.lower(value)
+}
+
+
+/**
+ * The welcome's offer: the most visited sites as Favorites, the next ones as pinned tabs.
+ */
+public struct CoreTopSiteSuggestions: Equatable, Hashable {
+    public var favorites: [CoreTopSite]
+    public var pinned: [CoreTopSite]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(favorites: [CoreTopSite], pinned: [CoreTopSite]) {
+        self.favorites = favorites
+        self.pinned = pinned
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTopSiteSuggestions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTopSiteSuggestions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTopSiteSuggestions {
+        return
+            try CoreTopSiteSuggestions(
+                favorites: FfiConverterSequenceTypeCoreTopSite.read(from: &buf), 
+                pinned: FfiConverterSequenceTypeCoreTopSite.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTopSiteSuggestions, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreTopSite.write(value.favorites, into: &buf)
+        FfiConverterSequenceTypeCoreTopSite.write(value.pinned, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTopSiteSuggestions_lift(_ buf: RustBuffer) throws -> CoreTopSiteSuggestions {
+    return try FfiConverterTypeCoreTopSiteSuggestions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTopSiteSuggestions_lower(_ value: CoreTopSiteSuggestions) -> RustBuffer {
+    return FfiConverterTypeCoreTopSiteSuggestions.lower(value)
+}
+
+
+/**
  * One unread message.
  */
 public struct CoreUnreadMail: Equatable, Hashable {
@@ -25597,6 +26566,252 @@ public func FfiConverterTypeCoreConfigPlatform_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * A question to put to the person.
+ */
+
+public enum CoreDefaultBrowserAsk: Equatable, Hashable {
+    
+    /**
+     * "Try for a week" or "Not now".
+     */
+    case tryForAWeek
+    /**
+     * "Keep" or "Switch back".
+     */
+    case keepAsDefault
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserAsk: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserAsk: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDefaultBrowserAsk
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserAsk {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .tryForAWeek
+        
+        case 2: return .keepAsDefault
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDefaultBrowserAsk, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .tryForAWeek:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .keepAsDefault:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserAsk_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserAsk {
+    return try FfiConverterTypeCoreDefaultBrowserAsk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserAsk_lower(_ value: CoreDefaultBrowserAsk) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserAsk.lower(value)
+}
+
+
+
+/**
+ * Only an explicit button press can change a system preference.
+ */
+
+public enum CoreDefaultBrowserChange: Equatable, Hashable {
+    
+    case unchanged
+    case startTrial
+    case switchBack
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserChange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserChange: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDefaultBrowserChange
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserChange {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .unchanged
+        
+        case 2: return .startTrial
+        
+        case 3: return .switchBack
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDefaultBrowserChange, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .unchanged:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .startTrial:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .switchBack:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserChange_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserChange {
+    return try FfiConverterTypeCoreDefaultBrowserChange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserChange_lower(_ value: CoreDefaultBrowserChange) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserChange.lower(value)
+}
+
+
+
+/**
+ * Where the asking stands.
+ */
+
+public enum CoreDefaultBrowserPromptStage: Equatable, Hashable {
+    
+    /**
+     * The welcome has not run.
+     */
+    case none
+    /**
+     * The welcome's step was passed over.
+     */
+    case skipped
+    /**
+     * The person chose to try OpenArc as the default for a week.
+     */
+    case trial
+    /**
+     * Nothing more to ask.
+     */
+    case done
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserPromptStage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserPromptStage: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDefaultBrowserPromptStage
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserPromptStage {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .skipped
+        
+        case 3: return .trial
+        
+        case 4: return .done
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDefaultBrowserPromptStage, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .skipped:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .trial:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserPromptStage_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserPromptStage {
+    return try FfiConverterTypeCoreDefaultBrowserPromptStage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserPromptStage_lower(_ value: CoreDefaultBrowserPromptStage) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserPromptStage.lower(value)
+}
+
+
+
+/**
  * What an exception with a document option turns off on matching pages.
  */
 
@@ -26403,6 +27618,83 @@ public func FfiConverterTypeCoreEaselHandle_lift(_ buf: RustBuffer) throws -> Co
     return FfiConverterTypeCoreEaselHandle.lower(value)
 }
 
+
+
+public 
+enum CoreEaselImportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Missing
+    case Unreadable
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselImportError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselImportError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselImportError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselImportError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Missing
+        case 2: return .Unreadable
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselImportError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Missing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .Unreadable:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselImportError_lift(_ buf: RustBuffer) throws -> CoreEaselImportError {
+    return try FfiConverterTypeCoreEaselImportError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselImportError_lower(_ value: CoreEaselImportError) -> RustBuffer {
+    return FfiConverterTypeCoreEaselImportError.lower(value)
+}
 
 
 
@@ -27664,6 +28956,30 @@ public enum CoreImportItem: Equatable, Hashable {
     case signIns
     case extensions
     case siteSearches
+    /**
+     * Site styles and scripts.
+     */
+    case boosts
+    /**
+     * Rules that send links from other apps to a Space or the small window.
+     */
+    case linkRules
+    /**
+     * Keyboard shortcuts the person set for commands.
+     */
+    case shortcuts
+    /**
+     * Archived tabs.
+     */
+    case archive
+    /**
+     * Sites in Developer Mode.
+     */
+    case developerSites
+    /**
+     * Captures saved to the Library.
+     */
+    case captures
 
 
 
@@ -27699,6 +29015,18 @@ public struct FfiConverterTypeCoreImportItem: FfiConverterRustBuffer {
         
         case 7: return .siteSearches
         
+        case 8: return .boosts
+        
+        case 9: return .linkRules
+        
+        case 10: return .shortcuts
+        
+        case 11: return .archive
+        
+        case 12: return .developerSites
+        
+        case 13: return .captures
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -27733,6 +29061,30 @@ public struct FfiConverterTypeCoreImportItem: FfiConverterRustBuffer {
         
         case .siteSearches:
             writeInt(&buf, Int32(7))
+        
+        
+        case .boosts:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .linkRules:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .shortcuts:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .archive:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .developerSites:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .captures:
+            writeInt(&buf, Int32(13))
         
         }
     }
@@ -27974,6 +29326,82 @@ public func FfiConverterTypeCoreImportSource_lift(_ buf: RustBuffer) throws -> C
 #endif
 @Sendable public func FfiConverterTypeCoreImportSource_lower(_ value: CoreImportSource) -> RustBuffer {
     return FfiConverterTypeCoreImportSource.lower(value)
+}
+
+
+
+/**
+ * Where an imported rule sends links.
+ */
+
+public enum CoreImportedLinkDestination: Equatable, Hashable {
+    
+    /**
+     * The imported Space of this title, in the profile the browser kept it in (`None` for its first).
+     */
+    case space(title: String, profileDirectory: String?
+    )
+    case littleWindow
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreImportedLinkDestination: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedLinkDestination: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportedLinkDestination
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedLinkDestination {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .space(title: try FfiConverterString.read(from: &buf), profileDirectory: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 2: return .littleWindow
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreImportedLinkDestination, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .space(title,profileDirectory):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(title, into: &buf)
+            FfiConverterOptionString.write(profileDirectory, into: &buf)
+            
+        
+        case .littleWindow:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedLinkDestination_lift(_ buf: RustBuffer) throws -> CoreImportedLinkDestination {
+    return try FfiConverterTypeCoreImportedLinkDestination.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedLinkDestination_lower(_ value: CoreImportedLinkDestination) -> RustBuffer {
+    return FfiConverterTypeCoreImportedLinkDestination.lower(value)
 }
 
 
@@ -30137,6 +31565,88 @@ public func FfiConverterTypeCoreQueuedMutation_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * The question Quit asks first, if any.
+ */
+
+public enum CoreQuitWarning: Equatable, Hashable {
+    
+    case none
+    /**
+     * "Downloads in progress": quitting cancels them.
+     */
+    case downloads
+    /**
+     * "Quit OpenArc?": tabs are open and Warn Before Quitting is on.
+     */
+    case openTabs
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreQuitWarning: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreQuitWarning: FfiConverterRustBuffer {
+    typealias SwiftType = CoreQuitWarning
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreQuitWarning {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .downloads
+        
+        case 3: return .openTabs
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreQuitWarning, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .downloads:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .openTabs:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreQuitWarning_lift(_ buf: RustBuffer) throws -> CoreQuitWarning {
+    return try FfiConverterTypeCoreQuitWarning.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreQuitWarning_lower(_ value: CoreQuitWarning) -> RustBuffer {
+    return FfiConverterTypeCoreQuitWarning.lower(value)
+}
+
+
+
+/**
  * The engine choice in Settings ▸ Search.
  */
 
@@ -31125,6 +32635,81 @@ public func FfiConverterTypeCoreSidebarPinnedRow_lift(_ buf: RustBuffer) throws 
 #endif
 @Sendable public func FfiConverterTypeCoreSidebarPinnedRow_lower(_ value: CoreSidebarPinnedRow) -> RustBuffer {
     return FfiConverterTypeCoreSidebarPinnedRow.lower(value)
+}
+
+
+
+/**
+ * What a tab's hover preview lists.
+ */
+
+public enum CoreSidebarPreviewKind: Equatable, Hashable {
+    
+    /**
+     * Unread mail, from the account's feed.
+     */
+    case mail
+    /**
+     * The pages visited on the site last.
+     */
+    case recentPages
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSidebarPreviewKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarPreviewKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSidebarPreviewKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarPreviewKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .mail
+        
+        case 2: return .recentPages
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSidebarPreviewKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .mail:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .recentPages:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarPreviewKind_lift(_ buf: RustBuffer) throws -> CoreSidebarPreviewKind {
+    return try FfiConverterTypeCoreSidebarPreviewKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarPreviewKind_lower(_ value: CoreSidebarPreviewKind) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarPreviewKind.lower(value)
 }
 
 
@@ -35042,6 +36627,54 @@ fileprivate struct FfiConverterOptionTypeCoreExtensionManifest: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreImportedLinkRules: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportedLinkRules?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreImportedLinkRules.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreImportedLinkRules.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreImportedShortcuts: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportedShortcuts?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreImportedShortcuts.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreImportedShortcuts.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuffer {
     typealias SwiftType = CoreImportedTheme?
 
@@ -35202,6 +36835,54 @@ fileprivate struct FfiConverterOptionTypeCoreProfile: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreProfile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreProtocolHandler: FfiConverterRustBuffer {
+    typealias SwiftType = CoreProtocolHandler?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreProtocolHandler.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreProtocolHandler.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreProtocolHandlerCall: FfiConverterRustBuffer {
+    typealias SwiftType = CoreProtocolHandlerCall?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreProtocolHandlerCall.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreProtocolHandlerCall.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -36026,6 +37707,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreDefaultBrowserAsk: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDefaultBrowserAsk?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDefaultBrowserAsk.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDefaultBrowserAsk.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreDropPosition: FfiConverterRustBuffer {
     typealias SwiftType = CoreDropPosition?
 
@@ -36210,6 +37915,30 @@ fileprivate struct FfiConverterOptionTypeCoreSidebarItem: FfiConverterRustBuffer
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSidebarItem.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSidebarPreviewKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSidebarPreviewKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSidebarPreviewKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSidebarPreviewKind.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -37846,6 +39575,31 @@ fileprivate struct FfiConverterSequenceTypeCoreImportProfile: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedCapture: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedCapture]
+
+    public static func write(_ value: [CoreImportedCapture], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedCapture.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedCapture] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedCapture]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedCapture.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreImportedCookie: FfiConverterRustBuffer {
     typealias SwiftType = [CoreImportedCookie]
 
@@ -37863,6 +39617,81 @@ fileprivate struct FfiConverterSequenceTypeCoreImportedCookie: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreImportedCookie.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedEasel: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedEasel]
+
+    public static func write(_ value: [CoreImportedEasel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedEasel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedEasel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedEasel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedEasel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedEaselFile: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedEaselFile]
+
+    public static func write(_ value: [CoreImportedEaselFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedEaselFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedEaselFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedEaselFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedEaselFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedLinkRule: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedLinkRule]
+
+    public static func write(_ value: [CoreImportedLinkRule], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedLinkRule.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedLinkRule] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedLinkRule]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedLinkRule.read(from: &buf))
         }
         return seq
     }
@@ -38588,6 +40417,31 @@ fileprivate struct FfiConverterSequenceTypeCoreProtobufField: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreProtobufField.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProtocolHandler: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProtocolHandler]
+
+    public static func write(_ value: [CoreProtocolHandler], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProtocolHandler.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProtocolHandler] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProtocolHandler]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProtocolHandler.read(from: &buf))
         }
         return seq
     }
@@ -39738,6 +41592,31 @@ fileprivate struct FfiConverterSequenceTypeCoreToolbarSpan: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreToolbarSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTopSite: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTopSite]
+
+    public static func write(_ value: [CoreTopSite], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTopSite.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTopSite] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTopSite]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTopSite.read(from: &buf))
         }
         return seq
     }
@@ -41948,6 +43827,86 @@ public func coreHidingStyleSheet(selectors: [String]) -> String  {
 })
 }
 /**
+ * The state after the welcome closed at `now`: a person who did not make OpenArc the default is asked again later,
+ * once. A state already past the start stays.
+ */
+public func coreDefaultBrowserPromptAfterWelcome(state: CoreDefaultBrowserPromptState, isDefault: Bool, now: Double) -> CoreDefaultBrowserPromptState  {
+    return try!  FfiConverterTypeCoreDefaultBrowserPromptState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_prompt_after_welcome(
+        FfiConverterTypeCoreDefaultBrowserPromptState_lower(state),
+        FfiConverterBool.lower(isDefault),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The first button tries or keeps OpenArc, the second declines or switches back. Closing has no effect.
+ */
+public func coreDefaultBrowserPromptAnswered(ask: CoreDefaultBrowserAsk, button: UInt32?, now: Double) -> CoreDefaultBrowserPromptAnswer  {
+    return try!  FfiConverterTypeCoreDefaultBrowserPromptAnswer_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_prompt_answered(
+        FfiConverterTypeCoreDefaultBrowserAsk_lower(ask),
+        FfiConverterOptionUInt32.lower(button),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether to ask now. A question asked is stored as answered before it shows, so a question closed without an
+ * answer, or a quit, never brings it back. With the setting off (`enabled`) nothing is asked and the stage waits.
+ * A person who made OpenArc the default themselves is not asked to try it; one who moved to another browser during
+ * the trial is not asked to keep it.
+ */
+public func coreDefaultBrowserPromptCheck(state: CoreDefaultBrowserPromptState, isDefault: Bool, enabled: Bool, now: Double) -> CoreDefaultBrowserPromptCheck  {
+    return try!  FfiConverterTypeCoreDefaultBrowserPromptCheck_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_prompt_check(
+        FfiConverterTypeCoreDefaultBrowserPromptState_lower(state),
+        FfiConverterBool.lower(isDefault),
+        FfiConverterBool.lower(enabled),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a question may be due at `now`, before asking the system whether OpenArc is the default, which can be
+ * slow: callers that check often skip [`check`] until this says so.
+ */
+public func coreDefaultBrowserPromptDue(state: CoreDefaultBrowserPromptState, enabled: Bool, now: Double) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_prompt_due(
+        FfiConverterTypeCoreDefaultBrowserPromptState_lower(state),
+        FfiConverterBool.lower(enabled),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stage's stored name.
+ */
+public func coreDefaultBrowserPromptStageName(stage: CoreDefaultBrowserPromptStage) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_prompt_stage_name(
+        FfiConverterTypeCoreDefaultBrowserPromptStage_lower(stage),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stage a stored name names; none for anything else.
+ */
+public func coreDefaultBrowserPromptStageNamed(name: String?) -> CoreDefaultBrowserPromptStage  {
+    return try!  FfiConverterTypeCoreDefaultBrowserPromptStage_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_prompt_stage_named(
+        FfiConverterOptionString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
  * A download after the engine reports on it at `now` (seconds since 2001); `existing` is the list's entry
  * for it, if any, and a new one goes first in the list. The file on disk has the name that counts; negative
  * counts read as zero.
@@ -43244,6 +45203,62 @@ public func corePasswordOrigin(url: String) -> String?  {
 })
 }
 /**
+ * Archived tabs, newest first, at most [`ARCHIVE_LIMIT`].
+ */
+public func coreImportArcArchive(locations: CoreImportLocations) -> [CoreTabArchiveEntry]  {
+    return try!  FfiConverterSequenceTypeCoreTabArchiveEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_archive(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+/**
+ * Boosts from the server client's cache beside the browser's folder; those that run JavaScript come over off.
+ */
+public func coreImportArcBoosts(locations: CoreImportLocations) -> CoreImportedBoosts  {
+    return try!  FfiConverterTypeCoreImportedBoosts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_boosts(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+/**
+ * Captures whose pictures are on disk.
+ */
+public func coreImportArcCaptures(locations: CoreImportLocations) -> [CoreImportedCapture]  {
+    return try!  FfiConverterSequenceTypeCoreImportedCapture.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_captures(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sites in Developer Mode; `None` when the browser keeps none.
+ */
+public func coreImportArcDeveloperHosts(locations: CoreImportLocations) -> CoreDeveloperModeHosts?  {
+    return try!  FfiConverterOptionTypeCoreDeveloperModeHosts.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_developer_hosts(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Easels of an export (a folder or a ZIP), with new upper-case identities; `now` is in seconds since 2001.
+ */
+public func coreImportArcEasels(path: String, now: Double)throws  -> [CoreImportedEasel]  {
+    return try  FfiConverterSequenceTypeCoreImportedEasel.lift(try rustCallWithError(FfiConverterTypeCoreEaselImportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_easels(
+        FfiConverterString.lower(path),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
  * Arc's icon names and the symbols they read as.
  */
 public func coreImportArcIconSymbols() -> [String: String]  {
@@ -43253,11 +45268,55 @@ public func coreImportArcIconSymbols() -> [String: String]  {
     )
 })
 }
+/**
+ * Link rules, their Spaces named from the sidebar file; `None` when the browser keeps none.
+ */
+public func coreImportArcLinkRules(locations: CoreImportLocations) -> CoreImportedLinkRules?  {
+    return try!  FfiConverterOptionTypeCoreImportedLinkRules.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_link_rules(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+/**
+ * Keyboard shortcuts the person set, as OpenArc commands' shortcuts; `None` when the browser keeps none.
+ */
+public func coreImportArcShortcuts(locations: CoreImportLocations) -> CoreImportedShortcuts?  {
+    return try!  FfiConverterOptionTypeCoreImportedShortcuts.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_shortcuts(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
 public func coreImportChromiumKeywords(webData: String) -> [CoreChromiumKeyword]?  {
     return try!  FfiConverterOptionSequenceTypeCoreChromiumKeyword.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_import_chromium_keywords(
         FfiConverterString.lower(webData),uniffiCallStatus
+    )
+})
+}
+/**
+ * Saved passwords of a Firefox-family profile; none when a Primary Password locks them.
+ */
+public func coreImportFirefoxLogins(directory: String) -> [CoreImportedLogin]  {
+    return try!  FfiConverterSequenceTypeCoreImportedLogin.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_firefox_logins(
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a Primary Password locks a Firefox-family profile's saved passwords.
+ */
+public func coreImportFirefoxLoginsLocked(directory: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_firefox_logins_locked(
+        FfiConverterString.lower(directory),uniffiCallStatus
     )
 })
 }
@@ -43625,6 +45684,20 @@ public func coreMaxInstantLinksPlan(plan: CoreInstantLinksPlan, query: String) -
     uniffi_openarc_core_fn_func_core_max_instant_links_plan(
         FfiConverterTypeCoreInstantLinksPlan_lower(plan),
         FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+/**
+ * A 5-Second Preview's summary as text to share: the page's title, the headline, the points as a list and the link,
+ * in blocks apart.
+ */
+public func coreMaxLinkSummaryShareText(url: String, title: String?, summary: CoreMaxLinkSummary) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_link_summary_share_text(
+        FfiConverterString.lower(url),
+        FfiConverterOptionString.lower(title),
+        FfiConverterTypeCoreMaxLinkSummary_lower(summary),uniffiCallStatus
     )
 })
 }
@@ -44590,6 +46663,44 @@ public func coreSessionSnapshotCurrentVersion() -> Int64  {
     )
 })
 }
+/**
+ * The settings of `profile`: its own values where it has them, else `fallback`'s (the app-wide values).
+ */
+public func coreProfileSettingsRead(stored: String?, profile: String, fallback: CoreProfileSettings) -> CoreProfileSettings  {
+    return try!  FfiConverterTypeCoreProfileSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_settings_read(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(profile),
+        FfiConverterTypeCoreProfileSettings_lower(fallback),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored object without a deleted profile's settings.
+ */
+public func coreProfileSettingsRemove(stored: String?, profile: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_settings_remove(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(profile),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored object with `profile`'s settings set to `settings`, the other profiles' kept.
+ */
+public func coreProfileSettingsWrite(stored: String?, profile: String, settings: CoreProfileSettings) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_settings_write(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(profile),
+        FfiConverterTypeCoreProfileSettings_lower(settings),uniffiCallStatus
+    )
+})
+}
 public func coreProfileCreateBackup(root: String, backups: String, directoryName: String, displayName: String, appVersion: String, now: Double)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreProfileBackupError_lift) {
         uniffiCallStatus in
@@ -44609,6 +46720,154 @@ public func coreProfileDisplayName(directoryName: String, name: String) -> Strin
     uniffi_openarc_core_fn_func_core_profile_display_name(
         FfiConverterString.lower(directoryName),
         FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * The profiles Settings ▸ Profiles' Delete Unused Profiles takes, in `directories`' order: each but Default and the
+ * window's own (`current`) that no Space or window uses (`used`, by directory name).
+ */
+public func coreUnusedProfiles(directories: [String], used: [String], current: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_unused_profiles(
+        FfiConverterSequenceString.lower(directories),
+        FfiConverterSequenceString.lower(used),
+        FfiConverterString.lower(current),uniffiCallStatus
+    )
+})
+}
+/**
+ * The call a page script handed over: the `scheme`, `url` and `page` of an `openarc://protocol-handler` address, or
+ * `None` for any other address.
+ */
+public func coreProtocolHandlerHandoff(address: String) -> CoreProtocolHandlerCall?  {
+    return try!  FfiConverterOptionTypeCoreProtocolHandlerCall.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handler_handoff(
+        FfiConverterString.lower(address),uniffiCallStatus
+    )
+})
+}
+/**
+ * What links of a scheme are, for the prompt and Settings: "email" for `mailto`, else the scheme.
+ */
+public func coreProtocolHandlerKind(scheme: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handler_kind(
+        FfiConverterString.lower(scheme),uniffiCallStatus
+    )
+})
+}
+/**
+ * The prompt's question: "mail.example.com wants to open email links".
+ */
+public func coreProtocolHandlerPrompt(handler: CoreProtocolHandler) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handler_prompt(
+        FfiConverterTypeCoreProtocolHandler_lower(handler),uniffiCallStatus
+    )
+})
+}
+/**
+ * The handler a page's `registerProtocolHandler(scheme, url)` asks for, or `None` when the standard refuses it.
+ * `url` comes resolved against the page by the page script.
+ */
+public func coreProtocolHandlerRequest(scheme: String, url: String, pageUrl: String) -> CoreProtocolHandler?  {
+    return try!  FfiConverterOptionTypeCoreProtocolHandler.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handler_request(
+        FfiConverterString.lower(scheme),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(pageUrl),uniffiCallStatus
+    )
+})
+}
+public func coreProtocolHandlerScript() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handler_script(uniffiCallStatus
+    )
+})
+}
+/**
+ * The page that opens `link` (`mailto:someone@example.com`): its scheme's default handler with `%s` replaced by
+ * the link, percent-encoded as `encodeURIComponent` does. `None` without a handler for the scheme.
+ */
+public func coreProtocolHandlerTarget(handlers: [CoreProtocolHandler], link: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handler_target(
+        FfiConverterSequenceTypeCoreProtocolHandler.lower(handlers),
+        FfiConverterString.lower(link),uniffiCallStatus
+    )
+})
+}
+/**
+ * The handlers once the person allowed `handler`: it becomes its scheme's default, and an earlier copy of it goes.
+ */
+public func coreProtocolHandlersAdding(handlers: [CoreProtocolHandler], handler: CoreProtocolHandler) -> [CoreProtocolHandler]  {
+    return try!  FfiConverterSequenceTypeCoreProtocolHandler.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handlers_adding(
+        FfiConverterSequenceTypeCoreProtocolHandler.lower(handlers),
+        FfiConverterTypeCoreProtocolHandler_lower(handler),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a page already has the handler, so its call asks nothing again.
+ */
+public func coreProtocolHandlersContains(handlers: [CoreProtocolHandler], handler: CoreProtocolHandler) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handlers_contains(
+        FfiConverterSequenceTypeCoreProtocolHandler.lower(handlers),
+        FfiConverterTypeCoreProtocolHandler_lower(handler),uniffiCallStatus
+    )
+})
+}
+/**
+ * Reads the handlers kept in the preferences: a JSON list of `{scheme, url, host}`, the default for each scheme
+ * first. Anything unreadable reads as none.
+ */
+public func coreProtocolHandlersDecode(json: String) -> [CoreProtocolHandler]  {
+    return try!  FfiConverterSequenceTypeCoreProtocolHandler.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handlers_decode(
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+public func coreProtocolHandlersEncode(handlers: [CoreProtocolHandler]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handlers_encode(
+        FfiConverterSequenceTypeCoreProtocolHandler.lower(handlers),uniffiCallStatus
+    )
+})
+}
+/**
+ * The handlers without `handler`, which Settings removes.
+ */
+public func coreProtocolHandlersRemoving(handlers: [CoreProtocolHandler], handler: CoreProtocolHandler) -> [CoreProtocolHandler]  {
+    return try!  FfiConverterSequenceTypeCoreProtocolHandler.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protocol_handlers_removing(
+        FfiConverterSequenceTypeCoreProtocolHandler.lower(handlers),
+        FfiConverterTypeCoreProtocolHandler_lower(handler),uniffiCallStatus
+    )
+})
+}
+public func coreQuitWarning(warnsBeforeQuitting: Bool, openTabCount: UInt64, activeDownloadCount: UInt64) -> CoreQuitWarning  {
+    return try!  FfiConverterTypeCoreQuitWarning_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_quit_warning(
+        FfiConverterBool.lower(warnsBeforeQuitting),
+        FfiConverterUInt64.lower(openTabCount),
+        FfiConverterUInt64.lower(activeDownloadCount),uniffiCallStatus
     )
 })
 }
@@ -45013,6 +47272,46 @@ public func coreSidebarDropTarget(item: CoreSyncEntityRef, position: CoreDropPos
 })
 }
 /**
+ * The preview a tab on `url` can show, whatever the switches say.
+ */
+public func coreSidebarPreviewKind(url: String) -> CoreSidebarPreviewKind?  {
+    return try!  FfiConverterOptionTypeCoreSidebarPreviewKind.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_preview_kind(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored object with the site's choice set, or with `None` dropped so the switch decides again.
+ */
+public func coreSidebarPreviewSet(stored: String?, url: String, tab: String?, shows: Bool?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_preview_set(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(url),
+        FfiConverterOptionString.lower(tab),
+        FfiConverterOptionBool.lower(shows),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a tab on `url` shows its hover preview: the site's own choice, else the switch of its kind.
+ */
+public func coreSidebarPreviewShows(stored: String?, url: String, tab: String?, mailPreviews: Bool, recentPagesPreviews: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_preview_shows(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(url),
+        FfiConverterOptionString.lower(tab),
+        FfiConverterBool.lower(mailPreviews),
+        FfiConverterBool.lower(recentPagesPreviews),uniffiCallStatus
+    )
+})
+}
+/**
  * The tabs ⌘W archives: the pick when it holds more than one tab still open (`open`), else the shown tab.
  */
 public func coreSidebarArchiveTabs(pick: CoreSidebarPick, shown: String?, `open`: [String]) -> [String]  {
@@ -45155,6 +47454,45 @@ public func coreSitePermissionRemembered(requestOrigin: String, kinds: [CoreSite
         FfiConverterSequenceTypeCoreSitePermissionKind.lower(kinds),
         FfiConverterString.lower(profileId),
         FfiConverterSequenceTypeCoreSitePermissionDecision.lower(decisions),uniffiCallStatus
+    )
+})
+}
+/**
+ * The profile remembered for the site of `url`, its own host's first, then its parent domains'; only one of
+ * `profiles`, so a deleted profile's choice is ignored.
+ */
+public func coreSiteProfileForUrl(stored: String?, url: String, profiles: [String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_profile_for_url(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(url),
+        FfiConverterSequenceString.lower(profiles),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored object without the choices of a deleted profile.
+ */
+public func coreSiteProfileForgetProfile(stored: String?, profile: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_profile_forget_profile(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(profile),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored object with `profile` remembered for the site of `url`.
+ */
+public func coreSiteProfileRemember(stored: String?, url: String, profile: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_profile_remember(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(profile),uniffiCallStatus
     )
 })
 }
@@ -46617,6 +48955,19 @@ public func coreToolbarUnique(items: [String]) -> [String]  {
 })
 }
 /**
+ * Suggestions come only from the current import. Keep the offer within the remaining Favorite slots.
+ */
+public func coreImportedTopSites(documents: [CoreSearchDocument], excludedUrls: [String], availableFavorites: UInt32) -> CoreTopSiteSuggestions  {
+    return try!  FfiConverterTypeCoreTopSiteSuggestions_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_imported_top_sites(
+        FfiConverterSequenceTypeCoreSearchDocument.lower(documents),
+        FfiConverterSequenceString.lower(excludedUrls),
+        FfiConverterUInt32.lower(availableFavorites),uniffiCallStatus
+    )
+})
+}
+/**
  * The file of an installed script by its slug or its name, or `None`.
  */
 public func coreUserscriptFileFor(scripts: [CoreUserScript], name: String) -> String?  {
@@ -47607,6 +49958,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_hiding_style_sheet() != 26148) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_after_welcome() != 28876) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_answered() != 59316) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_check() != 27716) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_due() != 47636) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_stage_name() != 46821) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_stage_named() != 60090) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_download_applied() != 28438) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -47946,10 +50315,37 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_password_origin() != 53421) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_archive() != 54170) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_boosts() != 29623) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_captures() != 41337) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_developer_hosts() != 8399) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_easels() != 42777) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_import_arc_icon_symbols() != 34280) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_link_rules() != 36033) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_shortcuts() != 62891) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_keywords() != 29584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_firefox_logins() != 10492) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_firefox_logins_locked() != 10848) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_netscape_bookmarks() != 25870) {
@@ -48067,6 +50463,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_max_instant_links_plan() != 15126) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_link_summary_share_text() != 7674) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_max_page_content() != 27079) {
@@ -48333,10 +50732,58 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_session_snapshot_current_version() != 36502) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_profile_settings_read() != 10482) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_settings_remove() != 16995) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_settings_write() != 64650) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_profile_create_backup() != 33078) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_profile_display_name() != 54439) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_unused_profiles() != 49991) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handler_handoff() != 61261) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handler_kind() != 25509) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handler_prompt() != 41716) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handler_request() != 40562) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handler_script() != 35132) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handler_target() != 32076) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handlers_adding() != 22446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handlers_contains() != 53660) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handlers_decode() != 38674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handlers_encode() != 29055) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protocol_handlers_removing() != 45265) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_quit_warning() != 44878) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_remote_projection_insertions() != 30908) {
@@ -48453,6 +50900,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sidebar_drop_target() != 48123) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_preview_kind() != 44033) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_preview_set() != 1132) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_preview_shows() != 22351) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_sidebar_archive_tabs() != 6889) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -48484,6 +50940,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_permission_remembered() != 53596) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_profile_for_url() != 51808) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_profile_forget_profile() != 2344) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_profile_remember() != 49976) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_defaults() != 49002) {
@@ -48886,6 +51351,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_toolbar_unique() != 2704) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_imported_top_sites() != 45374) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_userscript_file_for() != 31075) {
@@ -49363,6 +51831,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_has_completed_session_import() != 20411) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_import_archive_entries() != 17585) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_import_session_once() != 36800) {
