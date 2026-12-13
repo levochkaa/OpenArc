@@ -108,7 +108,7 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State { next_page: 1, next_prompt: 1, next_download: 1, ..State::default() });
-    static FILTER: RefCell<Option<Box<dyn Fn(&str, &str, i64) -> bool>>> = const { RefCell::new(None) };
+    static FILTER: RefCell<Option<crate::RequestFilter>> = const { RefCell::new(None) };
     static MESSAGES: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static PARKING: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static INSTALLED: Cell<Option<bool>> = const { Cell::new(None) };
@@ -1785,8 +1785,15 @@ fn resource_requested(id: PageId, args: ICoreWebView2WebResourceRequestedEventAr
             return;
         }
         let page_url = with_state(|state| state.pages.get(&id).map(|page| page.url.clone())).unwrap_or_default();
+        let source = request.Headers().ok().and_then(|headers| {
+            let origin = take(|value| headers.GetHeader(w!("Origin"), value));
+            crate::request_source(origin, || take(|value| headers.GetHeader(w!("Referer"), value)))
+        });
         let blocked = FILTER.with(|filter| {
-            filter.borrow().as_ref().is_some_and(|filter| filter(&url, &page_url, resource_type(context)))
+            filter
+                .borrow()
+                .as_ref()
+                .is_some_and(|filter| filter(&url, source.as_deref(), &page_url, resource_type(context)))
         });
         if blocked {
             respond(403, "Blocked", None);
@@ -1800,7 +1807,7 @@ fn memory_stream(data: &[u8]) -> Option<windows::Win32::System::Com::IStream> {
     unsafe { windows::Win32::UI::Shell::SHCreateMemStream(Some(data)) }
 }
 
-pub fn set_request_filter(filter: Box<dyn Fn(&str, &str, i64) -> bool>) {
+pub fn set_request_filter(filter: crate::RequestFilter) {
     FILTER.with(|slot| *slot.borrow_mut() = Some(filter));
 }
 

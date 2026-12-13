@@ -171,6 +171,7 @@ type Sink = Box<dyn Fn(PageEvent)>;
 /// What a frame's new document runs as it starts: from the page, its frame's address, the page's address and whether
 /// it is the main frame.
 type ScriptProvider = Box<dyn Fn(PageId, &str, &str, bool) -> Vec<String>>;
+type RequestFilter = Box<dyn Fn(&str, Option<&str>, &str, i64) -> bool>;
 /// The blocker's lists for a page at an address, by the names given to [`set_content_rules`].
 type RuleListProvider = Box<dyn Fn(PageId, &str) -> Vec<String>>;
 type InternalPageProvider = Box<dyn Fn(&str) -> InternalPage>;
@@ -432,9 +433,9 @@ pub fn uses_content_rules() -> bool {
     cfg!(target_os = "linux")
 }
 
-/// What decides whether a request is blocked, from its address, its page's address and its resource type
+/// What decides whether a request is blocked, given its URL, the source frame's origin if known, the page URL and type
 /// (numbered as CEF's `cef_resource_type_t`), for web views that filter requests themselves (WebView2).
-pub fn set_request_filter(filter: impl Fn(&str, &str, i64) -> bool + 'static) {
+pub fn set_request_filter(filter: impl Fn(&str, Option<&str>, &str, i64) -> bool + 'static) {
     platform::set_request_filter(Box::new(filter));
 }
 

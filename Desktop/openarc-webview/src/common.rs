@@ -136,6 +136,23 @@ pub(crate) fn context_menu_json(
     .to_string()
 }
 
+/// A subresource can come from a frame on a different site. WebView2 exposes its Origin or,
+/// for requests that omit it, a Referer. Keep only the origin and leave opaque sources unknown.
+#[cfg(any(windows, test))]
+pub(crate) fn request_source(origin: String, referer: impl FnOnce() -> String) -> Option<String> {
+    let mut source = if origin.is_empty() { referer() } else { origin };
+    let (scheme, rest) = source.split_once("://")?;
+    if !matches!(scheme, "http" | "https") {
+        return None;
+    }
+    let host = rest.split(['/', '?', '#']).next()?;
+    if host.is_empty() || host.contains('@') {
+        return None;
+    }
+    source.truncate(scheme.len() + 3 + host.len());
+    Some(source)
+}
+
 /// FNV-1a, the same on every launch.
 pub(crate) fn digest(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
@@ -345,6 +362,15 @@ pub(crate) fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_keeps_its_frames_origin_but_not_the_referrer_path() {
+        let origin = "https://frame.example:8443";
+        assert_eq!(request_source(origin.into(), || unreachable!()).as_deref(), Some(origin));
+        assert_eq!(request_source(String::new(), || format!("{origin}/page?q=1")).as_deref(), Some(origin));
+        assert!(request_source("null".into(), || unreachable!()).is_none());
+        assert!(request_source(String::new(), String::new).is_none());
+    }
 
     #[test]
     fn base64_pads() {

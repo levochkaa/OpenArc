@@ -425,6 +425,14 @@ On Mac, [Raycast Script Commands](../script/raycast/README.md) use Apple Events 
 
 On Windows and Linux, file previews use system icons and background thumbnails for supported raster images. On Windows, opening Find or editing an address can temporarily defer unloading hidden WebView2 pages in the same window. The shell checks popup ownership before and after the asynchronous capture.
 
+When ad blocking is enabled, GPUI and AppKit add RU AdList to EasyList if any preferred language has the code
+`ru`, `uk`, `be`, `kk`, `tt` or `uz`. The Rust core makes this choice. Each list can fall back to its own
+bundled copy when the cached download is missing or invalid.
+
+On Windows, WebView2 passes the request's `Origin` to the blocker for third-party rules. If the header is missing,
+it uses only the origin from `Referer`. An opaque or unknown source stays unknown. Site exceptions still use the
+top-level page URL.
+
 On Windows, an iframe targeting `_top` reaches WebView2's main navigation handler. For `openarc://share/<id>`,
 the handler cancels navigation before asking the shell to import. It requires a matching trusted click on a
 link in the top document, recorded once in an isolated script world. Private tabs and redirects never

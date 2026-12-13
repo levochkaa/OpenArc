@@ -77,7 +77,7 @@ pub fn has_content_rules(_: &str, done: Callback<bool>) {
 }
 pub fn answer_dialog(_: u64, _: bool, _: Option<&str>) {}
 pub fn context_command(_: PageId, _: &str, _: &str) {}
-pub fn set_request_filter(_: Box<dyn Fn(&str, &str, i64) -> bool>) {}
+pub fn set_request_filter(_: crate::RequestFilter) {}
 pub fn add_cookies(_: Option<&str>, _: bool, _: &str, done: Box<dyn FnOnce()>) {
     done();
 }

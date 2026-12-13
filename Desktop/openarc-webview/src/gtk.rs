@@ -836,7 +836,7 @@ pub fn has_content_rules(identifier: &str, done: Callback<bool>) {
 }
 
 /// WebKitGTK blocks with content rules; nothing filters requests one by one.
-pub fn set_request_filter(_filter: Box<dyn Fn(&str, &str, i64) -> bool>) {}
+pub fn set_request_filter(_filter: crate::RequestFilter) {}
 
 pub fn add_cookies(profile_key: Option<&str>, ephemeral: bool, cookies_json: &str, done: Box<dyn FnOnce()>) {
     if !start() {
