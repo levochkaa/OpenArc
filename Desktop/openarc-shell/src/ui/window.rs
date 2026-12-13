@@ -467,6 +467,10 @@ pub struct BrowserWindow {
     /// The window profile's extensions and the ones pinned beside Copy Link, read again as the window comes forward.
     extensions: Vec<crate::extensions::Extension>,
     pinned_extensions: Vec<crate::extensions::Extension>,
+    /// Open Extensions held: when the last ⌘E came, the pinned extension it opened (none: the control center), and
+    /// whether Command was let go since.
+    extension_cycle: Option<(std::time::Instant, Option<String>)>,
+    extension_cycle_released: bool,
     /// The open extension action's panel.
     extension_popup: Option<gpui::AnyWindowHandle>,
     /// Live folders: the round under way, and when the last one began.
@@ -794,6 +798,8 @@ impl BrowserWindow {
             command_bar_completion_removed: false,
             extensions: Vec::new(),
             pinned_extensions: Vec::new(),
+            extension_cycle: None,
+            extension_cycle_released: false,
             extension_popup: None,
             live_fetch: None,
             live_refreshed: None,
@@ -4236,7 +4242,12 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::view_easels))
             .on_action(cx.listener(Self::edit_current_site_boost))
             .on_action(cx.listener(Self::view_boosts))
-            .on_action(cx.listener(Self::open_extensions))
+            .on_action(cx.listener(Self::open_extensions_held))
+            .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, _, cx| {
+                if !event.modifiers.secondary(cx) {
+                    this.extension_cycle_released = true;
+                }
+            }))
             .on_action(cx.listener(Self::install_current_site))
             .on_action(cx.listener(Self::toggle_reader))
             .on_action(cx.listener(Self::capture_area))

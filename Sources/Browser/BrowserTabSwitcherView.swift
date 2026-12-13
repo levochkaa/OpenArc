@@ -68,6 +68,10 @@ final class BrowserTabSwitcherEventNSView: NSView {
                 return onTab(event.modifierFlags.contains(.shift)) ? nil : event
             }
 
+            if BrowserTabSwitcherKeys.isSwitcherBack(event) {
+                return onTab(true) ? nil : event
+            }
+
             if event.keyCode == Self.escapeKeyCode {
                 return onCancel() ? nil : event
             }

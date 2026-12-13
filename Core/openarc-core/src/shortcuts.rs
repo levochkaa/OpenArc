@@ -242,6 +242,29 @@ pub fn escape_runs_exit(target: CoreEscapeTarget, since_previous: Option<f64>) -
     }
 }
 
+// MARK: - Open Extensions held
+
+/// How long a held Command may wait between presses of E for the next one to go on to the next extension.
+pub const EXTENSION_CYCLE_SECONDS: f64 = 1.5;
+
+/// What a press of Open Extensions (⌘E) opens: the control center (`None`), or, with Command held since the press
+/// before (`cycling`), the pinned extension after `current`, from the first, wrapping around. With no pinned
+/// extension it stays on the control center.
+#[uniffi::export(name = "core_extension_cycle_next")]
+pub fn extension_cycle_next(pinned: Vec<String>, current: Option<String>, cycling: bool) -> Option<String> {
+    if !cycling || pinned.is_empty() {
+        return None;
+    }
+    let next = current.and_then(|current| pinned.iter().position(|id| *id == current)).map_or(0, |index| index + 1);
+    pinned.get(next % pinned.len()).cloned()
+}
+
+/// Whether a press of ⌘E goes on cycling: Command was not let go since the press before, which came soon enough.
+#[uniffi::export(name = "core_extension_cycle_continues")]
+pub fn extension_cycle_continues(since_previous: Option<f64>, command_released_since: bool) -> bool {
+    !command_released_since && since_previous.is_some_and(|seconds| seconds < EXTENSION_CYCLE_SECONDS)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -268,6 +291,21 @@ mod tests {
         assert!(escape_runs_exit(CoreEscapeTarget::Page, Some(0.3)));
         assert!(!escape_runs_exit(CoreEscapeTarget::TextField, Some(0.1)));
         assert!(escape_runs_exit(CoreEscapeTarget::Browser, None));
+    }
+
+    #[test]
+    fn held_open_extensions_steps_through_the_pinned_ones() {
+        let pinned = vec!["a".to_owned(), "b".to_owned()];
+        assert_eq!(extension_cycle_next(pinned.clone(), None, false), None);
+        assert_eq!(extension_cycle_next(pinned.clone(), None, true).as_deref(), Some("a"));
+        assert_eq!(extension_cycle_next(pinned.clone(), Some("a".into()), true).as_deref(), Some("b"));
+        assert_eq!(extension_cycle_next(pinned.clone(), Some("b".into()), true).as_deref(), Some("a"));
+        assert_eq!(extension_cycle_next(pinned, Some("gone".into()), true).as_deref(), Some("a"));
+        assert_eq!(extension_cycle_next(Vec::new(), None, true), None);
+        assert!(extension_cycle_continues(Some(0.4), false));
+        assert!(!extension_cycle_continues(Some(0.4), true));
+        assert!(!extension_cycle_continues(Some(3.), false));
+        assert!(!extension_cycle_continues(None, false));
     }
 
     /// `BrowserShortcutStore`'s answers (`tests/fixtures/shortcut-cases.json.gz`); `OPENARC_SHORTCUT_FIXTURE` names a

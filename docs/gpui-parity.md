@@ -1820,7 +1820,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   as used when the window restored it; pinned tabs closed back to their rows left out; a Split View one card of its
   panes) 50 ms later, centered over the window: AppKit's 180 × 156 pt cards in a panel sized to them, the chosen card
   in the Space's key color at 30 % or the plain selection with its ring, a page without an icon showing a globe. Tab
-  and Shift-Tab move the choice, letting go of Control shows the chosen tab, Escape leaves it. Each card shows the page
+  and Shift-Tab (or Control-`) move the choice, letting go of Control shows the chosen tab, Escape leaves it
+  (`tab-switcher-grave`, by name). Each card shows the page
   as its engine drew it when the window left the tab or opened the switcher (the Chrome engine's
   `capturePreviewWithMaximumPixelWidth:` at 480 pixels, turned to sRGB), cut around its middle to its frame; a tab
   never shown has the outline of a page with its title (`tab-switcher`, `tab-switcher-next`, `tab-switcher-back`

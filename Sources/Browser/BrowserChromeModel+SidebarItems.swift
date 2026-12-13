@@ -1,6 +1,6 @@
 // BrowserChromeModel+SidebarItems.swift
 
-import Foundation
+import AppKit
 
 // MARK: - Sidebar items
 
@@ -94,9 +94,25 @@ extension BrowserChromeModel {
     /// Open Extensions: the site control center with its extension list.
     var canOpenExtensions: Bool { selectedTabID != nil && onOpenExtensions != nil }
 
+    /// Open Extensions: the control center; with Command held from the ⌘E before, the next pinned extension's popup,
+    /// wrapping around (`core_extension_cycle_next`).
     @discardableResult func openExtensionsControlCenter() -> Bool {
         guard canOpenExtensions else { return false }
-        onOpenExtensions?()
+        let now = ProcessInfo.processInfo.systemUptime
+        let held = NSEvent.modifierFlags.contains(.command)
+        let cycling = held && coreExtensionCycleContinues(
+            sincePrevious: extensionCycle.map { now - $0.at },
+            commandReleasedSince: extensionCycleReleased,
+        )
+        let pinned = pinnedExtensionIDs.filter { id in browserExtensions.contains { $0.id == id && $0.isEnabled } }
+        let next = coreExtensionCycleNext(pinned: pinned, current: extensionCycle?.id, cycling: cycling)
+        extensionCycle = held ? (now, next) : nil
+        extensionCycleReleased = false
+        if let next, let onOpenPinnedExtension {
+            onOpenPinnedExtension(next)
+        } else {
+            onOpenExtensions?()
+        }
         return true
     }
 

@@ -45,6 +45,8 @@ final class BrowserRootView: NSView {
     private var portraitCapture: BrowserPortraitCaptureView?
     private var portraitCaptureMonitor: Any?
     private var captureDragMonitor: Any?
+    /// Notes Command let go for Open Extensions held, in any of the app's windows (an extension's popup has the keys).
+    private var extensionCycleMonitor: Any?
     private var captureDragStart: NSEvent?
     private var isCaptureDragging = false
     private let bookmarks: BrowserBookmarksBarNSView
@@ -375,6 +377,17 @@ final class BrowserRootView: NSView {
             CATransaction.flush()
         }
         model.onOpenExtensions = { [weak self] in self?.openExtensions() }
+        model.onOpenPinnedExtension = { [weak self] id in
+            guard let self else { return }
+            (showsSiteToolbar ? toolbar : sidebar.header.urlControls).openExtensionFromMenu(id: id)
+        }
+        model.escapeTarget = { [weak self] in
+            guard let self, let window, window.isKeyWindow else { return nil }
+            let responder = window.firstResponder
+            if responder is NSText { return .textField }
+            if let view = responder as? NSView, view.isDescendant(of: content) { return .page }
+            return .browser
+        }
         model.onSystemNotificationsTurnedOff = { [weak self] in self?.showSystemNotificationsOff(origin: $0) }
         model.onOpenExtensionRequest = { [weak self] id in
             guard let self else { return }
@@ -499,9 +512,22 @@ final class BrowserRootView: NSView {
         if window == nil {
             pageTopDrag.stop()
             navigationButtons.stop()
+            if let extensionCycleMonitor {
+                NSEvent.removeMonitor(extensionCycleMonitor)
+                self.extensionCycleMonitor = nil
+            }
         } else {
             pageTopDrag.start(in: window)
             if let window { navigationButtons.start(in: window) }
+            if extensionCycleMonitor == nil {
+                extensionCycleMonitor = NSEvent
+                    .addLocalMonitorForEvents(matching: .flagsChanged) { [weak model] event in
+                        if !event.modifierFlags.contains(.command) {
+                            model?.extensionCycleReleased = true
+                        }
+                        return event
+                    }
+            }
         }
     }
 

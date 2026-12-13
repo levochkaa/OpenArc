@@ -3483,6 +3483,9 @@ GAP_POLISH_STEPS: list[dict] = [
      "by_name": True},
     {"name": "space-header-shown", "relaunch_defaults": {"browser.settings.showsSpaceHeader": None}, "settle": 3.0,
      "by_name": True},
+    {"name": "tab-switcher-grave", "keys": ["ctrl", "`"], "flags": "ctrl", "settle": 1.5, "by_name": True},
+    {"name": "tab-switcher-grave-back", "keys": ["ctrl", "`"], "settle": 0.8, "by_name": True},
+    {"name": "tab-switcher-grave-chosen", "flags": "", "settle": 1.2, "by_name": True},
 ]
 SCENARIO.extend(GAP_POLISH_STEPS)
 

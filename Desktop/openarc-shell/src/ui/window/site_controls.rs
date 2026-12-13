@@ -1341,6 +1341,29 @@ impl BrowserWindow {
         self.open_site_panel(window, cx);
     }
 
+    /// Open Extensions as a key: the first ⌘E opens the control center, and each further E while Command stays down
+    /// opens the next pinned extension, wrapping around (`core_extension_cycle_next`).
+    pub(super) fn open_extensions_held(&mut self, _: &OpenExtensions, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_core::shortcuts::{extension_cycle_continues, extension_cycle_next};
+        let now = std::time::Instant::now();
+        let since = self.extension_cycle.as_ref().map(|(at, _)| (now - *at).as_secs_f64());
+        let held = window.modifiers().secondary(cx);
+        let cycling = held && extension_cycle_continues(since, self.extension_cycle_released);
+        let current = self.extension_cycle.as_ref().and_then(|(_, id)| id.clone());
+        self.refresh_extensions(cx);
+        let pinned = self.pinned_extensions.iter().filter(|e| e.enabled).map(|e| e.id.clone()).collect();
+        let next = extension_cycle_next(pinned, current, cycling);
+        self.extension_cycle = held.then(|| (now, next.clone()));
+        self.extension_cycle_released = false;
+        match next {
+            Some(id) => {
+                self.close_site_controls(cx);
+                self.open_extension(&id, window, cx);
+            }
+            None => self.open_extensions(&OpenExtensions, window, cx),
+        }
+    }
+
     /// The site button: the control center opens under it, or goes when it shows, also when the button's press
     /// already dismissed it as a click outside, as a transient popover's button does.
     pub(super) fn toggle_site_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {

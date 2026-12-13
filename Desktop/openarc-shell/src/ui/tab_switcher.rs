@@ -1,5 +1,5 @@
 //! The tab switcher: Control-Tab shows the latest tabs as cards over the page, Tab moves through them while Control
-//! is held, Shift goes back, letting go of Control shows the chosen tab and Escape leaves it. The Mac app's
+//! is held, Shift (or Control-`) goes back, letting go of Control shows the chosen tab and Escape leaves it. The Mac app's
 //! `BrowserTabSwitcherNSView` and its model's `advanceTabSwitcher`.
 
 use std::sync::Arc;
@@ -41,6 +41,8 @@ pub fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("ctrl-tab", ShowNextTab, None),
         KeyBinding::new("ctrl-shift-tab", ShowPreviousTab, None),
+        // Control-` steps back too.
+        KeyBinding::new("ctrl-`", ShowPreviousTab, None),
         KeyBinding::new("escape", CancelTabSwitcher, Some(KEY_CONTEXT)),
     ]
 }

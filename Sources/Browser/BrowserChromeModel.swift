@@ -443,6 +443,12 @@ enum BrowserWindowMode: Equatable {
     ) -> Void = BrowserMediaCaptureAuthorization.request
     /// UI-only: the window's site control center, opened by Open Extensions.
     var onOpenExtensions: (() -> Void)?
+    /// Opens a pinned extension's popup from the keyboard, as its button does.
+    var onOpenPinnedExtension: ((String) -> Void)?
+    /// Open Extensions held: when the last ⌘E came and the pinned extension it opened (none: the control center).
+    var extensionCycle: (at: TimeInterval, id: String?)?
+    /// Command was let go since the last ⌘E.
+    var extensionCycleReleased = false
     /// UI-only: shows a hidden sidebar over the page for Reveal Current Tab.
     var onRevealSidebar: (() -> Void)?
     /// Called when a tab's row comes or goes, so the rows move ahead of the work that follows.
