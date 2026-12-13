@@ -5281,7 +5281,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
         weak var windowReference: NSWindow?
         let chromeModel = BrowserChromeModel(
             tabDriver: blankProfilePath.map { BrowserTabControllerDriver(profileCachePath: $0) }
-                ?? BrowserTabControllerDriver(usesEphemeralRequestContext: true),
+                ?? BrowserTabControllerDriver(
+                    usesEphemeralRequestContext: true,
+                    privateDownloads: blank
+                        ? nil
+                        : downloads,
+                ),
             sessionSnapshotStore: ephemeralSessionStore,
             sessionPreferencesStore: ephemeralSessionStore,
             userPreferencesStore: userPreferencesStore,

@@ -104,11 +104,12 @@ import Foundation
         self.init(hostView: BrowserTabHostView(frame: .zero))
     }
 
-    convenience init(usesEphemeralRequestContext: Bool) {
+    convenience init(usesEphemeralRequestContext: Bool, privateDownloads: BrowserDownloadsModel? = nil) {
         self.init(
             hostView: BrowserTabHostView(frame: .zero),
             usesEphemeralRequestContext: usesEphemeralRequestContext,
         )
+        controller.privateDownloadHandler = privateDownloads?.privateDownloadHandler
     }
 
     convenience init(profileCachePath: String) {

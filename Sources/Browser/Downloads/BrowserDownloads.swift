@@ -50,7 +50,13 @@ struct BrowserDownloadUpdate: Equatable {
     static func chromeProfileDownload(_ note: Notification) -> Self? {
         guard let path = note.object as? String, !path.isEmpty,
               let info = note.userInfo, info["profilePath"] as? String == path,
-              let id = info["id"] as? String, id.hasPrefix("chrome-"),
+              let id = info["id"] as? String, id.hasPrefix("chrome-")
+        else { return nil }
+        return fromEngine(info, profile: path)
+    }
+
+    static func fromEngine(_ info: [AnyHashable: Any], profile path: String?) -> Self? {
+        guard let id = info["id"] as? String,
               let name = info["fileName"] as? String, let url = info["url"] as? String,
               let file = info["fullPath"] as? String,
               let received = info["receivedBytes"] as? Int64, let total = info["totalBytes"] as? Int64,
@@ -242,6 +248,16 @@ extension BrowserDownloadState {
 
     var finishedDownloadCount: Int {
         items.filter(\.state.isFinished).count
+    }
+
+    /// A download can outlive its original delegate. The callback cannot keep a private session alive.
+    var privateDownloadHandler: ([String: Any]) -> Void {
+        { [weak windowHistory] info in
+            guard info["profilePath"] == nil,
+                  let update = BrowserDownloadUpdate.fromEngine(info, profile: nil)
+            else { return }
+            windowHistory?.apply(update, at: Date())
+        }
     }
 
     init(

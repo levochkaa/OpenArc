@@ -45,6 +45,7 @@ import WebKit
     /// A download the page started, in the dictionary `BrowserChromePageDelegate` reports downloads in. The page
     /// may be closed by then.
     func webKitPage(_ page: BrowserWebKitPage?, didUpdateDownload info: [String: Any])
+    @objc optional var privateDownloadHandler: (([String: Any]) -> Void)? { get }
 }
 
 // MARK: - BrowserWebKitPage
@@ -1285,10 +1286,11 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
 @MainActor @objc final class BrowserWebKitDownloads: NSObject, WKDownloadDelegate {
     // MARK: Private
 
-    private final class Tracked {
+    @MainActor private final class Tracked {
         let id: String
         weak var page: BrowserWebKitPage?
         weak var delegate: BrowserWebKitPageDelegate?
+        let privateDownloadHandler: (([String: Any]) -> Void)?
         var urlString = ""
         var fileName = ""
         var destination: URL?
@@ -1301,6 +1303,7 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
             self.id = id
             self.page = page
             self.delegate = delegate
+            self.privateDownloadHandler = page.isEphemeral ? delegate?.privateDownloadHandler ?? nil : nil
         }
     }
 
@@ -1346,7 +1349,7 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
             tracked.fileName = destination?.lastPathComponent ?? suggestedFilename
         }
         completionHandler(destination)
-        report(download, state: "inProgress")
+        report(download, state: "inProgress", initial: true)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
@@ -1359,7 +1362,7 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
         forget(download)
     }
 
-    private func report(_ download: WKDownload, state: String) {
+    private func report(_ download: WKDownload, state: String, initial: Bool = false) {
         guard let tracked = downloads[ObjectIdentifier(download)] else { return }
         let received = download.progress.completedUnitCount
         let total = download.progress.totalUnitCount
@@ -1369,11 +1372,11 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
             tracked.speed = Int64(Double(max(0, received - tracked.lastBytes)) / elapsed)
             tracked.lastBytes = received
             tracked.lastReport = now
-        } else if state == "inProgress", received != total {
+        } else if !initial, state == "inProgress", received != total {
             // KVO fires for every chunk; the list needs a few updates a second.
             return
         }
-        tracked.delegate?.webKitPage(tracked.page, didUpdateDownload: [
+        let info: [String: Any] = [
             "id": tracked.id,
             "fileName": tracked.fileName,
             "url": tracked.urlString,
@@ -1382,7 +1385,12 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
             "totalBytes": NSNumber(value: max(total, 0)),
             "currentSpeed": NSNumber(value: state == "inProgress" ? tracked.speed : 0),
             "state": state,
-        ])
+        ]
+        if let handler = tracked.privateDownloadHandler, tracked.page?.delegate == nil || tracked.delegate == nil {
+            handler(info)
+        } else {
+            tracked.delegate?.webKitPage(tracked.page, didUpdateDownload: info)
+        }
     }
 
     private func forget(_ download: WKDownload) {

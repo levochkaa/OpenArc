@@ -262,6 +262,7 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 @property(nonatomic) BOOL autoResizesPages;
 @property(nonatomic, copy, nullable) void (^onPageContentSizeChange)(NSSize size);
 @property(nonatomic, weak, nullable) id<BrowserTabControllerDelegate> delegate;
+@property(nonatomic, copy, nullable) void (^privateDownloadHandler)(NSDictionary<NSString *, id> *info);
 /// The search engine a page's "Search … for" item names.
 @property(nonatomic, copy, nullable) NSString *_Nullable (^searchEngineNameProvider)(void);
 

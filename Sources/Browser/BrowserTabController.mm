@@ -1360,6 +1360,10 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
   [_controller chromePage:page didUpdateDownload:info];
 }
 
+- (BrowserPrivateDownloadHandler)privateDownloadHandler {
+  return _controller.privateDownloadHandler;
+}
+
 - (BOOL)chromePage:(id)page
     requestSitePermissionPrompt:(uint64_t)promptID
                          origin:(NSString *)origin

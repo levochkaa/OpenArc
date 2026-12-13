@@ -69,6 +69,33 @@ import Testing
         #expect(Window().downloads.items.isEmpty)
     }
 
+    @Test func lateCompletionWhileAskingOnlyUpdatesTheOriginalPrivateSession() throws {
+        let survivor = Window()
+        let report: ([String: Any]) -> Void
+        do {
+            let source = Window(sharingWith: survivor)
+            source.update("chrome-7", .inProgress)
+            report = source.downloads.privateDownloadHandler
+        }
+        survivor.close()
+        var info: [String: Any] = [
+            "id": "chrome-7", "fileName": "test", "url": "https://example.test/",
+            "fullPath": "", "receivedBytes": Int64(2), "totalBytes": Int64(2),
+            "currentSpeed": Int64(0), "state": "completed", "profilePath": "/synthetic/Default",
+        ]
+        report(info)
+        #expect(survivor.downloads.hasActiveDownloads)
+        info["profilePath"] = nil
+        report(info)
+        report(info)
+        #expect(survivor.downloads.items.map(\.state) == [.completed])
+        try survivor.answer(true)
+        #expect(survivor.events == ["prepare", "close"])
+        let next = Window()
+        report(info)
+        #expect(next.downloads.items.isEmpty)
+    }
+
     @Test func aWindowOpenedDuringConfirmationInheritsOnlyThisSession() throws {
         let first = Window()
         first.update("peek", .inProgress)
