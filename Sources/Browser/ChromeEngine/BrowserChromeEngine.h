@@ -101,7 +101,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// the page left it alone (`unhandled` YES), YES means the app used it. The layer offers what is left to
 /// the main menu.
 - (BOOL)chromePage:(id)page handleKeyEvent:(NSEvent *)event unhandled:(BOOL)unhandled;
-/// A download this page started, or one of its profile with no page of its own. `info` holds id,
+/// A download this page started, or one of its private profile. Without a page, regular profiles
+/// post OpenArcChromeProfileDownload on the main thread with the profile path as object and the
+/// same info as userInfo. Only regular profiles include profilePath. `info` also holds id,
 /// fileName, url, fullPath, receivedBytes, totalBytes, currentSpeed (bytes a second) and state, a
 /// BrowserDownloadState raw value ("inProgress", "completed", "canceled" or "interrupted").
 - (void)chromePage:(id)page didUpdateDownload:(NSDictionary<NSString *, id> *)info;

@@ -173,7 +173,7 @@ OpenArcChromePage* PageFor(const content::WebContents* contents) {
   return it == PagesByContents().end() ? nil : it->second;
 }
 
-// The page used last in each profile: a download or a tab no page of OpenArc's opened (an extension's) goes there.
+// The last focused page in each profile, for tabs opened by extensions and private downloads.
 std::map<content::BrowserContext*, OpenArcChromePage* __weak>& LastPages() {
   static auto* pages = new std::map<content::BrowserContext*, OpenArcChromePage* __weak>();
   return *pages;
@@ -978,7 +978,7 @@ constexpr char kPasswordFillScript[] = R"JS(
 })
 )JS";
 
-// Downloads of OpenArc's profiles, for the page that started each (else the profile's last page).
+// A download may outlive its page or start after the page closed. Its manager still knows the profile.
 class DownloadsWatch : public content::DownloadManager::Observer, public download::DownloadItem::Observer {
  public:
   void Watch(Profile* profile) {
@@ -986,7 +986,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (!manager || managers_.count(manager)) {
       return;
     }
-    managers_.insert(manager);
+    managers_.emplace(manager, profile->GetWeakPtr());
     manager->AddObserver(this);
     ApplyDirectory(manager);
   }
@@ -995,13 +995,13 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   // Save Page folders follow it in every profile.
   void SetDirectory(const base::FilePath& directory) {
     directory_ = directory;
-    for (content::DownloadManager* manager : managers_) {
+    for (const auto& [manager, profile] : managers_) {
       ApplyDirectory(manager);
     }
   }
 
   void Cancel(uint32_t identifier) {
-    for (content::DownloadManager* manager : managers_) {
+    for (const auto& [manager, profile] : managers_) {
       if (download::DownloadItem* item = manager->GetDownload(identifier)) {
         item->Cancel(/*user_cancel=*/true);
         return;
@@ -1015,6 +1015,11 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (item->GetState() != download::DownloadItem::IN_PROGRESS) {
       return;
     }
+    auto owner = managers_.find(manager);
+    if (owner == managers_.end()) {
+      return;
+    }
+    owners_.emplace(item, owner->second);
     item->AddObserver(this);
     Report(item);
   }
@@ -1027,17 +1032,29 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   void OnDownloadUpdated(download::DownloadItem* item) override {
     Report(item);
     if (item->IsDone()) {
-      item->RemoveObserver(this);
+      OnDownloadDestroyed(item);
     }
   }
-  void OnDownloadDestroyed(download::DownloadItem* item) override { item->RemoveObserver(this); }
+  void OnDownloadDestroyed(download::DownloadItem* item) override {
+    owners_.erase(item);
+    item->RemoveObserver(this);
+  }
 
  private:
   void Report(download::DownloadItem* item) {
+    auto owner = owners_.find(item);
+    Profile* profile = owner == owners_.end() ? nullptr : owner->second.get();
+    auto* context = content::DownloadItemUtils::GetBrowserContext(item);
+    if (!profile || (context && context != profile)) {
+      return;
+    }
     OpenArcChromePage* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
-    if (!page) {
-      auto last = LastPages().find(content::DownloadItemUtils::GetBrowserContext(item));
+    if (!page && profile->IsOffTheRecord()) {
+      auto last = LastPages().find(profile);
       page = last == LastPages().end() ? nil : last->second;
+    }
+    if (page && (![page contents] || [page contents]->GetBrowserContext() != profile)) {
+      return;
     }
     // The app's BrowserDownloadState raw values, as the CEF bridge reports them.
     NSString* state = @"inProgress";
@@ -1054,7 +1071,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
       default:
         break;
     }
-    NSDictionary<NSString*, id>* info = @{
+    NSMutableDictionary<NSString*, id>* info = [@{
       @"id" : [NSString stringWithFormat:@"chrome-%u", item->GetId()],
       @"fileName" : NS(item->GetFileNameToReportUser().value()),
       @"url" : NS(item->GetURL().spec()),
@@ -1063,8 +1080,18 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
       @"totalBytes" : @(item->GetTotalBytes()),
       @"currentSpeed" : @(item->CurrentSpeed()),
       @"state" : state,
-    };
-    [page reportDownload:info];
+    } mutableCopy];
+    if (profile->IsRegularProfile() && !profile->IsOffTheRecord() && !profile->GetPath().empty()) {
+      info[@"profilePath"] = NS(profile->GetPath().value());
+    }
+    if (page.delegate) {
+      [page reportDownload:info];
+    } else if (info[@"profilePath"]) {
+      // No substitute page: it could close an unrelated tab or change the transfer's owner.
+      [NSNotificationCenter.defaultCenter postNotificationName:@"OpenArcChromeProfileDownload"
+                                                       object:info[@"profilePath"]
+                                                     userInfo:info];
+    }
   }
 
   void ApplyDirectory(content::DownloadManager* manager) {
@@ -1080,7 +1107,8 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
   }
 
-  std::set<raw_ptr<content::DownloadManager>> managers_;
+  std::map<raw_ptr<content::DownloadManager>, base::WeakPtr<Profile>> managers_;
+  std::map<raw_ptr<download::DownloadItem>, base::WeakPtr<Profile>> owners_;
   base::FilePath directory_;
 };
 
