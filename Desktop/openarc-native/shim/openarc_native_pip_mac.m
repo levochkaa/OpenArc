@@ -325,12 +325,12 @@ void oa_native_present_peek(void* view, const double* frame) {
   [CATransaction commit];
 }
 
-static void AnimatePeek(CALayer* layer, NSString* key, NSString* path, NSArray* values,
-                        double duration, double start) {
+static void AnimatePeek(CALayer* layer, NSString* key, NSString* path, NSArray* values, double duration) {
   CAKeyframeAnimation* animation = [CAKeyframeAnimation animationWithKeyPath:path];
   animation.values = values;
   animation.duration = duration;
-  animation.beginTime = [layer convertTime:start fromLayer:nil];
+  // Let the transaction start every layer together. A wall-clock start here spends
+  // the first part of the spring drawing the panel while it is still invisible.
   [layer addAnimation:animation forKey:key];
 }
 
@@ -341,7 +341,6 @@ bool oa_native_open_peek(void* view, const double (*frames)[9], size_t count, do
   if (!layer || count < 2 || duration <= 0) {
     return false;
   }
-  const double start = CACurrentMediaTime();
   NSMutableArray* transforms = [NSMutableArray arrayWithCapacity:count];
   NSMutableArray* heights = [NSMutableArray arrayWithCapacity:count];
   NSMutableArray* radii = [NSMutableArray arrayWithCapacity:count];
@@ -352,9 +351,9 @@ bool oa_native_open_peek(void* view, const double (*frames)[9], size_t count, do
   }
   [CATransaction begin];
   oa_native_present_peek(view, frames[count - 1]);
-  AnimatePeek(layer, @"peek.open", @"transform", transforms, duration, start);
-  AnimatePeek(layer.mask, @"peek.height", @"bounds.size.height", heights, duration, start);
-  AnimatePeek(layer.mask, @"peek.radius", @"cornerRadius", radii, duration, start);
+  AnimatePeek(layer, @"peek.open", @"transform", transforms, duration);
+  AnimatePeek(layer.mask, @"peek.height", @"bounds.size.height", heights, duration);
+  AnimatePeek(layer.mask, @"peek.radius", @"cornerRadius", radii, duration);
   CALayer* shadow = objc_getAssociatedObject(layer, &kPeekShadow);
   if (shadow && frames[count - 1][7] > 0) {
     // The corner radius already tracks the clamped opening progress.
@@ -362,7 +361,7 @@ bool oa_native_open_peek(void* view, const double (*frames)[9], size_t count, do
     for (size_t i = 0; i < count; i++) {
       [opacities addObject:@(0.3 * frames[i][7] / frames[count - 1][7])];
     }
-    AnimatePeek(shadow, @"peek.shadow", @"shadowOpacity", opacities, duration, start);
+    AnimatePeek(shadow, @"peek.shadow", @"shadowOpacity", opacities, duration);
   }
   [CATransaction commit];
   return true;
