@@ -1741,6 +1741,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         littleWindowModel?.openInLittleWindow(url)
     }
 
+    @objc(insertInAppleScriptTabs:atIndex:) func insertInAppleScriptTabs(_ tab: BrowserScriptTab, at _: Int) {
+        insertInAppleScriptTabs(tab)
+    }
+
     func insertInAppleScriptWindows(_ scriptWindow: BrowserScriptWindow) {
         if scriptWindow.mode == "incognito" {
             createIncognitoWindow(copyingFullscreenFrom: nil)
@@ -1750,6 +1754,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         } else if openNewWindow(), let session = profileWindowSessions.last {
             scriptWindow.attach(window: session.window, model: session.chromeModel, windowOrder: scriptWindowOrder)
         }
+    }
+
+    @objc(insertInAppleScriptWindows:atIndex:) func insertInAppleScriptWindows(
+        _ scriptWindow: BrowserScriptWindow,
+        at _: Int,
+    ) {
+        insertInAppleScriptWindows(scriptWindow)
     }
 
     /// The small window's Extensions button: the profile's enabled extensions, each

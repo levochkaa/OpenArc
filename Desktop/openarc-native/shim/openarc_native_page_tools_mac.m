@@ -128,9 +128,17 @@ static void OpenArcInstallScripting(Class<OpenArcAutomationBridge> bridge) {
   class_addMethod(delegate, @selector(insertInAppleScriptWindows:), imp_implementationWithBlock(^(__unused id self, id window) {
     [bridge insertInAppleScriptWindows:window];
   }), "v@:@");
+  class_addMethod(delegate, NSSelectorFromString(@"insertInAppleScriptWindows:atIndex:"),
+                  imp_implementationWithBlock(^(__unused id self, id window, __unused NSUInteger index) {
+                    [bridge insertInAppleScriptWindows:window];
+                  }), "v@:@Q");
   class_addMethod(delegate, @selector(insertInAppleScriptTabs:), imp_implementationWithBlock(^(__unused id self, id tab) {
     [bridge insertInAppleScriptTabs:tab];
   }), "v@:@");
+  class_addMethod(delegate, NSSelectorFromString(@"insertInAppleScriptTabs:atIndex:"),
+                  imp_implementationWithBlock(^(__unused id self, id tab, __unused NSUInteger index) {
+                    [bridge insertInAppleScriptTabs:tab];
+                  }), "v@:@Q");
 }
 
 static void OpenArcAnswer(void* context, const char* value) {
