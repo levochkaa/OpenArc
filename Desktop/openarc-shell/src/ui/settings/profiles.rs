@@ -91,8 +91,12 @@ pub(super) fn render(
             .into_any_element(),
         controls::section(t("browser.settings.site_search"), site_search_rows(view, colors, window, cx), colors)
             .into_any_element(),
-        controls::section(t("browser.settings.temporary_tabs.title"), temporary_tab_rows(colors, window, cx), colors)
-            .into_any_element(),
+        controls::section(
+            t("browser.settings.temporary_tabs.title"),
+            temporary_tab_rows(view, colors, window, cx),
+            colors,
+        )
+        .into_any_element(),
         controls::section(t("browser.settings.addresses"), address_rows(&view.window_profile, colors), colors)
             .into_any_element(),
         controls::section(t("browser.settings.cards"), card_rows(&view.window_profile, colors), colors)
@@ -188,6 +192,7 @@ fn profile_picker(
     window: &Window,
     set: fn(&mut openarc_core::profile_settings::CoreProfileSettings, String),
 ) -> AnyElement {
+    let dialog = window.window_handle().window_id();
     let profile = profile.to_owned();
     let values: Vec<&str> = options.iter().map(|(value, _)| *value).collect();
     let selected = values.iter().position(|value| *value == current).or(Some(0));
@@ -201,6 +206,9 @@ fn profile_picker(
         colors,
         window,
         move |value, cx| {
+            if current_settings(cx) != Some(dialog) {
+                return;
+            }
             prefs::update_profile_settings(&profile, |settings| set(settings, value.to_owned()));
             refresh(cx);
         },
@@ -892,11 +900,33 @@ fn site_search_row(
         .into_any_element()
 }
 
+/// A native menu can reply after either window closes. Resolve the original browser again,
+/// never a replacement window or whichever profile is now in front.
+fn archival_reply<Id: Eq, Owner, Store>(
+    dialog: Id,
+    current: Option<Id>,
+    owner: Option<Owner>,
+    resolve: impl FnOnce(Owner) -> Option<Store>,
+) -> Option<Store> {
+    profile_reply(dialog, current, owner).and_then(resolve)
+}
+
 /// Temporary tabs: archive after a time or never, kept with the session as the Mac app keeps them; a profile with an
 /// account has the synced setting instead (Off, or a time), which sync's expiry follows on every device.
-fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+fn temporary_tab_rows(
+    view: &SettingsWindow,
+    colors: &Colors,
+    window: &Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
     use crate::ui::window::auto_archive::{LIFETIMES, LOCAL_ARCHIVAL_OFF, TEMPORARY_TAB_LIFETIME};
-    let storage = crate::ui::window::windows::front_storage(cx);
+    use crate::ui::window::windows;
+    let owner = view.owner_window;
+    let storage = owner.and_then(|handle| windows::window_storage(handle, cx));
+    let dialog = window.window_handle().window_id();
+    let current_storage = move |cx: &App| {
+        archival_reply(dialog, current_settings(cx), owner, |handle| windows::window_storage(handle, cx))
+    };
     let lifetime_title = |value: &str| t(&format!("browser.settings.temporary_tabs.lifetime.{value}"));
     let store = storage.as_ref().and_then(|storage| storage.core_store());
     // A store that cannot say whether it syncs counts as synced, as the Mac app's `usesSynchronizedAutomaticArchival`.
@@ -913,19 +943,23 @@ fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<Setting
             let lifetime = settings.lifetime.as_deref().unwrap_or("30d");
             if settings.enabled { options.iter().position(|(value, _)| value == lifetime).unwrap_or(0) } else { 0 }
         });
-        let can_configure = store.as_ref().is_some_and(|store| matches!(store.sync_owner(), Ok(Some(_))));
+        let account = store.as_ref().and_then(|store| store.sync_owner().ok().flatten());
         let picker = picker(
             "automatic-tab-archival",
             "browser.settings.temporary_tabs.lifetime_label",
             None,
             options,
             selected,
-            can_configure && settings.is_some(),
+            account.is_some() && settings.is_some(),
             colors,
             window,
             move |value, cx| {
-                let Some(store) = &store else { return };
-                let current = store.load_automatic_tab_archival_settings().ok().and_then(|settings| settings.lifetime);
+                let Some(store) = current_storage(cx).and_then(|storage| storage.core_store()) else { return };
+                if account.is_none() || store.sync_owner().ok().flatten() != account {
+                    return;
+                }
+                let Ok(settings) = store.load_automatic_tab_archival_settings() else { return };
+                let current = settings.lifetime;
                 let lifetime =
                     if value.is_empty() { current.unwrap_or_else(|| "30d".to_owned()) } else { value.to_owned() };
                 if let Err(error) = store.save_automatic_tab_archival(!value.is_empty(), lifetime) {
@@ -955,13 +989,16 @@ fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<Setting
         colors,
         window,
         move |value, cx| {
-            let Some(storage) = &storage else { return };
+            let Some(storage) = current_storage(cx) else { return };
+            if storage.core_store().is_some_and(|store| !matches!(store.sync_owner(), Ok(None))) {
+                return;
+            }
             storage.set_preference(LOCAL_ARCHIVAL_OFF, value.is_empty().then_some("1"));
             if !value.is_empty() {
                 storage.set_preference(TEMPORARY_TAB_LIFETIME, Some(value));
             }
             // A shorter time archives what is already past it, as the Mac app's `setLocalAutomaticArchival` does.
-            crate::ui::window::windows::archive_expired_today_tabs(cx);
+            windows::archive_expired_today_tabs(&storage, cx);
         },
     );
     vec![picker, controls::note(t("browser.settings.temporary_tabs.description"), colors)]
@@ -1106,8 +1143,24 @@ fn card_rows(owner: &str, colors: &Colors) -> Vec<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::{available_profiles, profile_reply};
+    use super::{archival_reply, available_profiles, profile_reply};
     use openarc_core::profiles::{CoreProfile, CoreProfileStore};
+
+    #[test]
+    fn archive_picker_keeps_its_browser_and_ignores_late_replies() {
+        let read = |dialog, owner, windows: &[(u32, &'static str)]| {
+            archival_reply(7, dialog, owner, |id| {
+                windows.iter().find(|(window, _)| *window == id).map(|(_, lifetime)| *lifetime)
+            })
+        };
+        let windows = [(2, "7d"), (1, "24h")];
+        assert_eq!(read(Some(7), Some(1), &windows), Some("24h"));
+        assert_eq!(read(Some(7), Some(2), &windows), Some("7d"));
+        assert_eq!(read(None, Some(1), &windows), None);
+        assert_eq!(read(Some(8), Some(1), &windows), None);
+        assert_eq!(read(Some(7), None, &windows), None);
+        assert_eq!(read(Some(7), Some(1), &[(2, "7d"), (3, "24h")]), None);
+    }
 
     #[test]
     fn deletion_requires_the_second_button_from_the_original_settings_window() {

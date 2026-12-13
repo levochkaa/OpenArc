@@ -21,6 +21,7 @@ pub(super) fn render(
     _cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let performance = performance_rows(view, colors, _cx);
+    let owner = view.owner_window;
     #[cfg(not(target_os = "macos"))]
     let _ = &window;
     let switch = |id: &str, title: &str, key: &'static str, default: bool| {
@@ -184,9 +185,13 @@ pub(super) fn render(
                     controls::button(
                         "browser.settings.export-data",
                         t("browser.settings.export_data"),
-                        true,
+                        owner.is_some(),
                         colors,
-                        export_data,
+                        move |window, cx| {
+                            if let Some(owner) = owner {
+                                export_data(owner, window, cx);
+                            }
+                        },
                     ),
                     colors,
                 )
@@ -198,10 +203,13 @@ pub(super) fn render(
     ]
 }
 
-/// Export Data: the front window's session where the person chooses, as the Mac app's recovery export writes it
+/// Export Data: the original window's session where the person chooses, as the Mac app's recovery export writes it
 /// (`BrowserSessionRecoveryExporter`): `OpenArc-session.json`, its save panel a sheet on Settings on macOS, taken when
 /// the panel closes so changes made while it was open come along. A failure shows the error under the Mac app's title.
-fn export_data(window: &mut Window, cx: &mut gpui::App) {
+fn export_data(owner: gpui::WindowHandle<crate::ui::window::BrowserWindow>, window: &mut Window, cx: &mut gpui::App) {
+    if crate::ui::window::windows::import_profile(owner, cx).is_none() {
+        return;
+    }
     let directory = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Documents");
     let title = t("browser.session.recovery.save_copy");
     let panel = crate::ui::dialogs::FilePanel { types: &["public.json"], title: &title, message: "" };
@@ -209,7 +217,8 @@ fn export_data(window: &mut Window, cx: &mut gpui::App) {
     window
         .spawn(cx, async move |cx| {
             let Some(path) = chosen.await else { return };
-            let snapshot = cx.update(|_, cx| crate::ui::window::windows::front_session_snapshot(cx)).ok().flatten();
+            let snapshot =
+                cx.update(|_, cx| crate::ui::window::windows::window_session_snapshot(owner, cx)).ok().flatten();
             let written = snapshot
                 .ok_or_else(|| "OpenArc has no window open.".to_owned())
                 .and_then(|snapshot| {
@@ -734,7 +743,7 @@ pub(crate) fn import_locations_in(fixtures: Option<&str>) -> CoreImportLocations
 /// Import Data: every browser with a profile here, and Safari, which imports an exported archive, each opening the
 /// import on that browser; then a bookmarks file from any browser.
 fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
-    let target = view.import_target;
+    let target = view.owner_window;
     let locations = import_locations();
     let mut rows = Vec::new();
     for source in CoreImportSource::ALL {
@@ -794,7 +803,7 @@ fn import_row(
     id: &str,
     colors: &Colors,
 ) -> AnyElement {
-    let target = view.import_target;
+    let target = view.owner_window;
     let identifiers = source.bundle_identifiers();
     let icon = view.picture(&format!("app-icon:{}", source.id()), || {
         openarc_native::settings::installed_app_icon_png(identifiers, 24., 2.)

@@ -206,16 +206,15 @@ fn front_browser_window(cx: &App) -> Option<gpui::AnyWindowHandle> {
 /// Opens Settings on `pane` (the last one shown, or the first), or brings the open window forward.
 pub fn open(pane: Option<Pane>, cx: &mut App) {
     let window_profile = super::window::windows::front_profile(cx);
-    let import_target = super::window::windows::onboarding_window(cx);
+    let owner_window = super::window::windows::onboarding_window(cx);
     if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
         if handle
             .update(cx, |view, window, cx| {
-                if view.window_profile != window_profile {
+                if view.window_profile != window_profile || view.owner_window != owner_window {
                     // Pending requests and password unlocks belong to the previous Settings entity.
                     window.remove_window();
                     return false;
                 }
-                view.import_target = import_target;
                 cx.notify();
                 if let Some(pane) = pane {
                     view.show(pane, window, cx);
@@ -261,7 +260,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         ..WindowOptions::default()
     };
     let opened = cx.open_window(options, |window, cx| {
-        cx.new(|cx| SettingsWindow::new(pane, window_profile, import_target, active_profile, window, cx))
+        cx.new(|cx| SettingsWindow::new(pane, window_profile, owner_window, active_profile, window, cx))
     });
     let handle = match opened {
         Ok(handle) => handle,
@@ -289,7 +288,7 @@ pub struct SettingsWindow {
     pub(crate) recording: Option<String>,
     pub(crate) shortcut_message: Option<String>,
     window_profile: String,
-    import_target: Option<gpui::WindowHandle<super::window::BrowserWindow>>,
+    owner_window: Option<gpui::WindowHandle<super::window::BrowserWindow>>,
     pub(crate) profile_message: Option<String>,
     /// Read once per visit for presentation only. Deletion always reads the sessions again.
     saved_space_profiles: Option<Vec<String>>,
@@ -316,7 +315,7 @@ impl SettingsWindow {
     fn new(
         pane: Pane,
         window_profile: String,
-        import_target: Option<gpui::WindowHandle<super::window::BrowserWindow>>,
+        owner_window: Option<gpui::WindowHandle<super::window::BrowserWindow>>,
         active_profile: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -350,7 +349,7 @@ impl SettingsWindow {
             recording: None,
             shortcut_message: None,
             window_profile,
-            import_target,
+            owner_window,
             profile_message: None,
             saved_space_profiles: None,
             passwords_profile: None,

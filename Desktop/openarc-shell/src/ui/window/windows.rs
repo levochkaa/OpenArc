@@ -1917,16 +1917,20 @@ pub(crate) fn onboarding_window(cx: &App) -> Option<WindowHandle<BrowserWindow>>
     handle.read(cx).is_ok_and(|view| !view.is_spaceless()).then_some(handle)
 }
 
-/// Import into the same normal window that opened the dialog. A reopened profile has a new handle.
-pub(crate) fn import_profile(handle: WindowHandle<BrowserWindow>, cx: &App) -> Option<String> {
+/// A dialog stays with the normal window that opened it. Reopening a profile creates a new handle.
+fn owner_window(handle: WindowHandle<BrowserWindow>, cx: &App) -> Option<&BrowserWindow> {
     let entries = &cx.try_global::<Windows>()?.entries;
     let profile =
-        import_owner(handle, entries.iter().map(|entry| (entry.handle, entry.incognito, entry.profile.as_str())))?;
+        dialog_owner(handle, entries.iter().map(|entry| (entry.handle, entry.incognito, entry.profile.as_str())))?;
     let view = handle.read(cx).ok()?;
-    (!view.is_spaceless() && view.session.window_profile() == profile).then(|| profile.to_owned())
+    (!view.is_spaceless() && view.session.window_profile() == profile).then_some(view)
 }
 
-fn import_owner<'a, H: PartialEq>(target: H, windows: impl Iterator<Item = (H, bool, &'a str)>) -> Option<&'a str> {
+pub(crate) fn import_profile(handle: WindowHandle<BrowserWindow>, cx: &App) -> Option<String> {
+    Some(owner_window(handle, cx)?.session.window_profile().to_owned())
+}
+
+fn dialog_owner<'a, H: PartialEq>(target: H, windows: impl Iterator<Item = (H, bool, &'a str)>) -> Option<&'a str> {
     windows.into_iter().find(|(handle, private, _)| *handle == target && !private).map(|(_, _, profile)| profile)
 }
 
@@ -1981,24 +1985,23 @@ pub(crate) fn add_suggested_sites(
 }
 
 /// Archives expired Today tabs in the window that keeps the profile's session, after Settings changed their time.
-pub(crate) fn archive_expired_today_tabs(cx: &mut App) {
-    for handle in browser_windows(cx) {
-        handle.update(cx, |view, window, cx| view.archive_expired_today_tabs(window, cx)).ok();
+pub(crate) fn archive_expired_today_tabs(storage: &Rc<dyn SessionStorage>, cx: &mut App) {
+    for handle in profile_windows(cx) {
+        if window_storage(handle, cx).is_some_and(|owner| Rc::ptr_eq(&owner, storage)) {
+            handle.update(cx, |view, window, cx| view.archive_expired_today_tabs(window, cx)).ok();
+        }
     }
 }
 
-/// The front window's session as the store keeps it, for Settings' Export Data.
-pub(crate) fn front_session_snapshot(cx: &App) -> Option<openarc_core::sync::model::CoreSessionSnapshot> {
-    front(cx).and_then(|front| front.read(cx).ok()).map(|view| view.session.snapshot())
-}
-
-/// The front window's session storage, for the settings kept with the session.
-pub(crate) fn front_storage(cx: &App) -> Option<Rc<dyn crate::session::SessionStorage>> {
-    window_storage(front(cx)?, cx)
+pub(crate) fn window_session_snapshot(
+    handle: WindowHandle<BrowserWindow>,
+    cx: &App,
+) -> Option<openarc_core::sync::model::CoreSessionSnapshot> {
+    Some(owner_window(handle, cx)?.session.snapshot())
 }
 
 pub(crate) fn window_storage(handle: WindowHandle<BrowserWindow>, cx: &App) -> Option<Rc<dyn SessionStorage>> {
-    handle.read(cx).ok()?.storage.clone()
+    owner_window(handle, cx)?.storage.clone()
 }
 
 /// The profile's windows: every browser window but the incognito and blank ones, which keep sessions of their own.
@@ -3521,11 +3524,11 @@ mod tests {
         let work = (2, false, "Profile 1");
         let private = (3, true, "Default");
         let reopened = (4, false, "Profile 1");
-        assert_eq!(import_owner(2, [work, home].into_iter()), Some("Profile 1"));
-        assert_eq!(import_owner(2, [home, work].into_iter()), Some("Profile 1"));
-        assert_eq!(import_owner(2, [home, reopened].into_iter()), None);
-        assert_eq!(import_owner(2, [].into_iter()), None);
-        assert_eq!(import_owner(3, [private, home].into_iter()), None);
+        assert_eq!(dialog_owner(2, [work, home].into_iter()), Some("Profile 1"));
+        assert_eq!(dialog_owner(2, [home, work].into_iter()), Some("Profile 1"));
+        assert_eq!(dialog_owner(2, [home, reopened].into_iter()), None);
+        assert_eq!(dialog_owner(2, [].into_iter()), None);
+        assert_eq!(dialog_owner(3, [private, home].into_iter()), None);
     }
 
     #[test]
