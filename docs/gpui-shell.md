@@ -425,6 +425,10 @@ On Mac, [Raycast Script Commands](../script/raycast/README.md) use Apple Events 
 
 On Windows and Linux, file previews use system icons and background thumbnails for supported raster images. On Windows, opening Find or editing an address can temporarily defer unloading hidden WebView2 pages in the same window. The shell checks popup ownership before and after the asynchronous capture.
 
+The Windows sidebar uses the same file URL conversion for dropped files and launch arguments. Windows x64
+tests cover drive letters, UNC shares, verbatim paths, and escaping. These checks exercise path conversion
+only, and dragging a file from Explorer still needs an interactive check.
+
 With the Chrome engine on macOS, clicking the address opens the editor at the left sidebar, right sidebar or
 top toolbar field. New Tab, ⌘T and Add Split View open the command bar in the center of the window. Each pane
 in Split View uses its own Developer Mode and connection indicator.
@@ -438,6 +442,10 @@ In both Mac interfaces, Add Split View keeps the Library open while you choose t
 page closes the Library. The Exit command dismisses the command bar first, then the Library. Undo and Restore
 from Archive bring back the panes of a split inside a deleted folder or Space. Offline, the command bar can
 suggest domains from a small built-in list, and it never opens a suggestion unless you select it.
+
+Moving a Split View to a new or existing Space in either Mac interface keeps the focused pane selected, even
+if it is not first in the layout. In GPUI on macOS, the parent window drives the native Peek card and the page
+behind it while closing. Otherwise they have independent display links.
 
 The command bar fills unused rows after open tabs with recent visits from the selected profile. Removing a
 history suggestion hides it until the next visit and leaves the engine's history intact. On macOS with the
