@@ -292,6 +292,7 @@ impl BrowserWindow {
     /// What Share Space… or Share Folder… publishes (`shareCollection(forSpaceID:)`, `forFolderID:`); `None` without a
     /// web page to share.
     fn share_collection(&self, kind: ShareKind, source_id: &str) -> Option<ShareCollection> {
+        let _icons = crate::ui::favicons::private_scope(self.is_incognito());
         let (space_id, folder, title, symbol) = if kind == ShareKind::Folder {
             let folder = self.session.folders.iter().find(|folder| folder.id == source_id)?;
             (folder.space_id.clone(), Some(source_id), folder.title.clone(), folder.system_image_name.clone())

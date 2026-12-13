@@ -658,6 +658,7 @@ impl BrowserWindow {
                 }
             };
             let dragged = DraggedTab {
+                incognito: self.is_incognito(),
                 tab: tab_id.clone(),
                 tabs: vec![tab_id.clone()],
                 source: cx.entity_id(),
@@ -2163,6 +2164,7 @@ impl BrowserWindow {
         let asleep = self.tab_asleep(tab_id);
         let carried = self.drag_tabs_of(tab_id);
         let dragged = DraggedTab {
+            incognito: self.is_incognito(),
             tab: tab_id.to_owned(),
             tabs: carried.tab_ids,
             source: cx.entity_id(),

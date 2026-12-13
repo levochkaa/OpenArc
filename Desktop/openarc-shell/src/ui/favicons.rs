@@ -13,6 +13,33 @@ use gpui::RenderImage;
 use image::Frame;
 use openarc_core::search::history::CoreHistoryStore;
 
+thread_local! {
+    /// A private render can draw more views synchronously. None may use the ordinary
+    /// window's icon store or queue the address for the icon service.
+    static PRIVATE_DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+
+#[must_use]
+pub(super) struct PrivateIcons(std::marker::PhantomData<std::rc::Rc<()>>);
+
+impl Drop for PrivateIcons {
+    fn drop(&mut self) {
+        PRIVATE_DEPTH.set(PRIVATE_DEPTH.get() - 1);
+    }
+}
+
+/// Keep the guard on this UI thread for the lifetime of a synchronous render.
+pub(super) fn private_scope(incognito: bool) -> Option<PrivateIcons> {
+    incognito.then(|| {
+        PRIVATE_DEPTH.set(PRIVATE_DEPTH.get() + 1);
+        PrivateIcons(std::marker::PhantomData)
+    })
+}
+
+fn private_icons() -> bool {
+    PRIVATE_DEPTH.get() != 0
+}
+
 static STORE: OnceLock<Arc<CoreHistoryStore>> = OnceLock::new();
 /// How long a page's missing icon is not asked for again.
 const MISS_RETRY: std::time::Duration = std::time::Duration::from_secs(3);
@@ -154,7 +181,7 @@ pub fn recent_pages(host: &str, maximum: u32) -> Vec<(String, String)> {
 
 /// The page's recorded icon, if the engine has one.
 pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
-    if page_url.is_empty() {
+    if private_icons() || page_url.is_empty() {
         return None;
     }
     if let Some(known) = ICONS.with(|icons| icons.borrow().get(page_url).cloned()) {
@@ -167,7 +194,7 @@ pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
 
 /// The page's recorded icon, or its site's for a page without one, as the Library's archived rows show it.
 pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
-    if page_url.is_empty() {
+    if private_icons() || page_url.is_empty() {
         return None;
     }
     if let Some(known) = SITE_ICONS.with(|icons| icons.borrow().get(page_url).cloned()) {
@@ -303,6 +330,9 @@ pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
 /// one, or none for one that loaded naming none, as the Mac app's tab keeps its own `faviconURLString`; another tab
 /// of the same address that never loaded it shows its site's recorded icon. Without a tab, by address alone.
 pub fn tab_icon(page_url: &str, tab: Option<&str>) -> Option<Arc<RenderImage>> {
+    if private_icons() {
+        return None;
+    }
     // What a page named or did when it loaded is its own tab's: another tab of the same address, not loaded, shows
     // its site's recorded icon, as the Mac app's unloaded tab does (`faviconURLString` is per tab).
     let key = |tab: &str| (tab.to_owned(), page_url.to_owned());
@@ -371,6 +401,9 @@ pub fn out_of_sight<R>(lay_out: impl FnOnce() -> R) -> R {
 /// (`BrowserFaviconCache.pageIconURL`): the page's own, else its site's from the profile's records, else the icon
 /// service's for a web page, which arrives later.
 pub fn address_icon(page_url: &str) -> Option<Arc<RenderImage>> {
+    if private_icons() {
+        return None;
+    }
     // The site's icon one of its pages showed in this run, which the engine records a little later: rows laid out
     // right after an import (every Space's, for assistive technology) ask before then, and the icon service has
     // none for a site it cannot reach, where the Mac app's rows, asking later, find the recorded one.
@@ -411,12 +444,18 @@ fn site_of(page_url: &str) -> Option<String> {
 
 /// The page's recorded icon as the engine stored it, for a picture drawn outside GPUI.
 pub fn icon_data(page_url: &str) -> Option<Vec<u8>> {
+    if private_icons() {
+        return None;
+    }
     STORE.get()?.page_own_icon(page_url)
 }
 
 /// The page's recorded icon, or its site's, drawn into a PNG at most `side` pixels a side, for a shared link
 /// (`BrowserShareConversion.png`).
 pub fn png(page_url: &str, side: u32) -> Option<Vec<u8>> {
+    if private_icons() {
+        return None;
+    }
     let store = STORE.get()?;
     let data = store.page_own_icon(page_url).or_else(|| {
         let mut icons = store.page_icons(vec![page_url.to_owned()]);
@@ -493,6 +532,34 @@ fn rasterize_svg(data: &[u8]) -> Option<image::RgbaImage> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn private_render_skips_the_shared_cache_and_service_even_in_nested_views() {
+        use super::*;
+
+        let url = "https://example.test/fixture";
+        let image = Arc::new(RenderImage::new(vec![Frame::new(image::RgbaImage::new(1, 1))]));
+        ICONS.with_borrow_mut(|icons| icons.insert(url.to_owned(), Some(image)));
+        assert!(icon(url).is_some());
+        {
+            let _outer = private_scope(true);
+            assert!(icon(url).is_none());
+            {
+                let _child = private_scope(false);
+                let _nested = private_scope(true);
+                assert!(tab_icon(url, Some("private")).is_none());
+                assert!(shown_icon(url).is_none());
+                assert!(address_icon(url).is_none());
+                assert!(page_or_site_icon(url).is_none());
+                assert!(icon_data(url).is_none());
+                assert!(png(url, 16).is_none());
+            }
+            assert!(icon(url).is_none());
+            assert!(!REQUESTED.with_borrow(|requests| requests.contains(url)));
+        }
+        assert!(icon(url).is_some());
+        forget(url);
+    }
+
     #[test]
     fn decodes_an_svg_icon() {
         let svg = br#"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='teal'/></svg>"#;

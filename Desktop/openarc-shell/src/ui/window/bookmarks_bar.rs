@@ -131,6 +131,7 @@ impl BookmarksBarState {
 /// A bookmark or folder being dragged.
 #[derive(Clone)]
 pub(super) struct DraggedBookmark {
+    incognito: bool,
     id: String,
     title: String,
     url: Option<String>,
@@ -140,6 +141,7 @@ pub(super) struct DraggedBookmark {
 impl Render for DraggedBookmark {
     /// The item as it showed, as AppKit's drag image of the button.
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let _icons = crate::ui::favicons::private_scope(self.incognito);
         let theme = Theme::for_window(window);
         item_content(self.url.as_deref(), &self.title, false, &theme)
             .w(self.width)
@@ -517,7 +519,13 @@ impl BrowserWindow {
         let id = item.id.clone();
         let url = item.url_string.clone();
         let folder = item.is_folder;
-        let dragged = DraggedBookmark { id: id.clone(), title: title.clone(), url: url.clone(), width };
+        let dragged = DraggedBookmark {
+            incognito: self.is_incognito(),
+            id: id.clone(),
+            title: title.clone(),
+            url: url.clone(),
+            width,
+        };
         let caption = url
             .as_deref()
             .and_then(openarc_core::import::foundation::url_host)

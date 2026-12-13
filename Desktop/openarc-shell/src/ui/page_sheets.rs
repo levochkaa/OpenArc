@@ -1215,6 +1215,7 @@ impl ScreenShareSheet {
                 let tab = &self.tabs[index - 1];
                 let host =
                     openarc_core::web::display::url_host(&tab.url).map(openarc_core::web::display::host_display_string);
+                let _icons = crate::ui::favicons::private_scope(tab.incognito);
                 let icon = match crate::ui::favicons::icon(&tab.url) {
                     Some(image) => gpui::img(image).size(px(18.)).into_any_element(),
                     None => symbol_view("globe", 16., Weight::Regular, style.secondary).into_any_element(),

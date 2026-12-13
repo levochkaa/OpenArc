@@ -152,7 +152,7 @@ impl BrowserWindow {
             return true;
         }
         let Some(tab) = self.session.tab(tab_id) else { return false };
-        if !tab.is_pinned() && !tab.is_favorite() {
+        if self.is_incognito() || (!tab.is_pinned() && !tab.is_favorite()) {
             return false;
         }
         let address = tab.record.pinned_url_string.as_deref().unwrap_or(tab.url());
@@ -255,9 +255,10 @@ impl BrowserWindow {
         let recent = matches!(&source, PreviewSource::RecentPages(_));
         // Over its window, at its level: covered where the window is, as AppKit's are.
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+        let incognito = self.is_incognito();
         let opened = cx.open_window(options, move |popup, cx| {
             crate::platform::attach_child_window(parent, popup);
-            let list = cx.new(|cx| PreviewList::new(items, name, theme, cx));
+            let list = cx.new(|cx| PreviewList::new(items, name, theme, incognito, cx));
             popup.focus(&list.read(cx).search.focus_handle(cx), cx);
             let events = browser.clone();
             cx.subscribe(&list, move |_, event: &PreviewEvent, cx| {
@@ -401,6 +402,7 @@ pub enum PreviewEvent {
 
 /// The floating list (`BrowserFolderPreviewPanel`).
 pub struct PreviewList {
+    incognito: bool,
     items: Vec<PreviewItem>,
     visible: Vec<usize>,
     selected: usize,
@@ -420,7 +422,13 @@ impl Focusable for PreviewList {
 }
 
 impl PreviewList {
-    fn new(items: Vec<PreviewItem>, name: Option<String>, theme: Theme, cx: &mut Context<Self>) -> Self {
+    fn new(
+        items: Vec<PreviewItem>,
+        name: Option<String>,
+        theme: Theme,
+        incognito: bool,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let placeholder = match name {
             Some(name) => tf("browser.folder_preview.search_named_placeholder", &[&name]),
             None => t("browser.folder_preview.search_placeholder"),
@@ -437,6 +445,7 @@ impl PreviewList {
         });
         let visible = (0..items.len()).collect();
         Self {
+            incognito,
             items,
             visible,
             selected: 0,
@@ -567,6 +576,7 @@ impl PreviewList {
 
 impl Render for PreviewList {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let _icons = crate::ui::favicons::private_scope(self.incognito);
         let theme = self.theme;
         let height = Self::row_height(&self.items);
         let rows: Vec<AnyElement> = self

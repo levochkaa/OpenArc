@@ -13,6 +13,8 @@ use crate::engine::PageId;
 
 /// A tab the picker offers: its page, title, address and icon.
 pub(crate) struct PickerTab {
+    #[cfg(not(target_os = "macos"))]
+    pub incognito: bool,
     pub page: PageId,
     pub title: String,
     pub url: String,
@@ -54,7 +56,13 @@ impl BrowserWindow {
                     page: live.page,
                     title: tab.display_title(),
                     url: tab.url().to_owned(),
-                    icon_png: if cfg!(target_os = "macos") { crate::ui::favicons::png(tab.url(), 64) } else { None },
+                    #[cfg(not(target_os = "macos"))]
+                    incognito: self.is_incognito(),
+                    icon_png: if cfg!(target_os = "macos") && !self.is_incognito() {
+                        crate::ui::favicons::png(tab.url(), 64)
+                    } else {
+                        None
+                    },
                 })
             })
             .collect();

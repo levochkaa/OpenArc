@@ -448,7 +448,7 @@ impl BrowserWindow {
         let Some(tab) = self.session.shown_tab() else { return };
         #[cfg(target_os = "macos")]
         if let Some(view) = crate::platform::native_view(window) {
-            let icon = crate::ui::favicons::icon_data(tab.url());
+            let icon = if self.is_incognito() { None } else { crate::ui::favicons::icon_data(tab.url()) };
             // SAFETY: the window's own view, on the main thread, while the pointer's drag is handled.
             unsafe {
                 openarc_native::page_tools::begin_link_drag(view, tab.url(), &tab.display_title(), icon.as_deref())

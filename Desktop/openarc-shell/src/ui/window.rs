@@ -284,6 +284,7 @@ enum CommandBarAnchor {
 /// it carries: itself, or every tab picked with it.
 #[derive(Clone)]
 struct DraggedTab {
+    incognito: bool,
     tab: TabId,
     tabs: Vec<TabId>,
     /// The window the tab was picked up in: let go in another one's list, the first of them shows there.
@@ -297,6 +298,7 @@ struct DraggedTab {
 
 impl Render for DraggedTab {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let _icons = favicons::private_scope(self.incognito);
         let theme = Theme::for_window(window);
         let preview = match self.tile {
             Some(size) => sidebar_drag::tile_preview(&self.url, size, &theme),
@@ -1882,8 +1884,10 @@ impl BrowserWindow {
                         self.engine.set_focus(page, true);
                     }
                     if !loading {
-                        if let Some(url) = self.session.tab(&tab).map(|tab| tab.url().to_owned()) {
-                            favicons::note_loaded(&tab, &url);
+                        if !self.is_incognito()
+                            && let Some(page_tab) = self.session.tab(&tab)
+                        {
+                            favicons::note_loaded(&tab, page_tab.url());
                         }
                         self.tab_page_loaded(&tab, window, cx);
                     }
@@ -1982,9 +1986,10 @@ impl BrowserWindow {
             PageEvent::FaviconChanged(page, icon_url) => {
                 // The page's icon from its address, as the AppKit interface loads it; the engine's own record of it
                 // serves restored pages.
-                if let Some((tab, url)) = tab_of(&page)
-                    .and_then(|tab| self.session.tab(&tab))
-                    .map(|tab| (tab.id().to_owned(), tab.url().to_owned()))
+                if !self.is_incognito()
+                    && let Some((tab, url)) = tab_of(&page)
+                        .and_then(|tab| self.session.tab(&tab))
+                        .map(|tab| (tab.id().to_owned(), tab.url().to_owned()))
                 {
                     favicons::note_named(&tab, &url);
                     let executor = cx.background_executor().clone();
@@ -4309,6 +4314,7 @@ impl Focusable for BrowserWindow {
 
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let _icons = favicons::private_scope(self.is_incognito());
         // GPUI attaches the page hidden until it draws this frame. Chrome needs a visible active tab for
         // permission prompts, even in a window without keyboard focus. Recheck ownership after the frame.
         #[cfg(target_os = "macos")]
