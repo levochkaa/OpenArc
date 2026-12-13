@@ -3495,7 +3495,10 @@ impl BrowserWindow {
         let remote: Vec<CoreCommandSuggestion> = self
             .remote_suggestions
             .iter()
-            .filter(|(for_query, _)| query.starts_with(for_query.as_str()))
+            .filter(|(for_query, _)| {
+                query.starts_with(for_query.as_str())
+                    && crate::ui::settings::prefs::search_suggestions_enabled(self.is_incognito())
+            })
             .flat_map(|(_, texts)| texts.iter())
             .filter_map(|text| {
                 let resolution = self.session.resolve(text)?;
@@ -3631,7 +3634,7 @@ impl BrowserWindow {
     /// Asks the search engine for suggestions for typed text, and lists them when they arrive.
     fn load_remote_suggestions(&mut self, query: String, cx: &mut Context<Self>) {
         // With Settings ▸ Search ▸ Search Engine Suggestions off, or another engine, nothing is asked and none listed.
-        if !crate::ui::settings::prefs::search_suggestions_enabled() {
+        if !crate::ui::settings::prefs::search_suggestions_enabled(self.is_incognito()) {
             self.remote_task = None;
             self.remote_suggestions = None;
             return;

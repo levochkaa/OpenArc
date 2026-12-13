@@ -36,7 +36,11 @@ pub fn choice<'a>(key: &str, options: &[&'a str], default: &'a str) -> &'a str {
 
 /// Whether the command bar asks the search engine for suggestions: Settings ▸ Search ▸ Search Engine Suggestions, on
 /// Google, whose suggestions it reads (AppKit's `canLoadRemoteSearchSuggestions`).
-pub fn search_suggestions_enabled() -> bool {
+/// Private input stays local even if the ordinary profile permits network suggestions.
+pub fn search_suggestions_enabled(incognito: bool) -> bool {
+    if incognito {
+        return false;
+    }
     let settings = active_profile_settings();
     remote_suggestions_allowed(settings.search_suggestions, Some(&settings.search_engine))
 }
@@ -269,6 +273,18 @@ pub mod key {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_input_keeps_local_answers_without_contacting_a_service() {
+        use crate::instant_answers::{Plan, plan};
+
+        let network = search_suggestions_enabled(true);
+        assert!(!network);
+        assert_eq!(plan("weather in Paris", true, network), Plan::None);
+        assert!(matches!(plan("12*3", true, network), Plan::Local(_)));
+        assert!(matches!(plan("10 km in miles", true, network), Plan::Local(_)));
+        assert_eq!(plan("12*3", false, network), Plan::None);
+    }
 
     #[test]
     fn suggestions_come_only_with_the_switch_on_google() {

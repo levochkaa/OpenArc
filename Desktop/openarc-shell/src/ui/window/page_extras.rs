@@ -159,7 +159,7 @@ impl BrowserWindow {
         let plan = instant_answers::plan(
             &text,
             crate::ui::settings::prefs::instant_answers_enabled(),
-            crate::ui::settings::prefs::search_suggestions_enabled(),
+            crate::ui::settings::prefs::search_suggestions_enabled(self.is_incognito()),
         );
         let kind = match plan {
             instant_answers::Plan::None => {
