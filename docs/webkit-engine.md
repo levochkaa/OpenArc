@@ -19,7 +19,7 @@ Unless WebKit or Ladybird is chosen, a bundle uses the Chrome engine if it carri
   Easels and notes, the credits, and a short "Not Available in WebKit" page for Chromium's own pages (settings,
   history, extensions, bookmarks). The passwords page opens Settings ▸ Passwords, where OpenArc keeps saved sign-ins,
   and says so.
-- **Downloads** go to the download folder and appear in the downloads list, where they can be cancelled (`BrowserWebKitDownloads`). This also holds for WebKit tabs beside the Chrome engine.
+- **Downloads**. WebKit stores the source profile key when a transfer starts and uses that profile's folder when it receives the suggested filename. This also applies to WebKit tabs alongside Chrome. Library lists the downloads and lets users cancel them (`BrowserWebKitDownloads`).
 - **Cookie import** from other browsers writes into the profile's WebKit store.
 - **View Source** shows the page's source text at its `view-source:` address: WebKit has no source page of its own.
 - **`window.print()`** opens the same print panel as File › Print: WKWebView has no public delegate call for it, so a

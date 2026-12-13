@@ -465,9 +465,14 @@ uses a separate SQLite database. New Window shares tabs and Today groups only wi
 each window keeps its own selection. Favorites and Spaces with no assignment use the window profile,
 while an explicit `Default` assignment keeps using the primary profile even in a secondary window.
 
-Ladybird has one persistent store and cannot open a secondary profile. In GPUI, account sync, Mobile
-tabs, publishing links, and the automation agent are available only for the primary window profile. A
-secondary profile cannot fall back to the primary database when its database cannot be opened.
+In GPUI, switching the front window leaves the automatic archive interval tied to the window that
+opened Settings. Chrome and the system web views pick the download folder from the profile of the page
+that started the transfer.
+
+In GPUI, Ladybird has one persistent store and cannot open a secondary profile. AppKit can open
+multiple Ladybird windows that share website data. In GPUI, account sync, Mobile tabs, publishing
+links, and the automation agent are available only for the primary window profile. A secondary profile
+cannot fall back to the primary database when its database cannot be opened.
 
 On macOS, GPUI attaches Rename Profile and Delete Unused Profiles to the Settings window that opened
 them. Closing that window discards a pending reply.

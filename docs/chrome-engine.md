@@ -152,8 +152,10 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     `shareTabInstead:` shares another tab in its place: the sidebar rows' Share This Tab Instead;
   - pages are never discarded (`patches/no-page-discards.patch`): a discard gives the tab new contents, and
     `chrome.tabs.discard` or Memory Saver closed OpenArc's tab;
-  - downloads of OpenArc's profiles are reported to the page that started them, and Chrome's download and Save Page
-    folders follow the app's download folder (Settings ▸ Downloads) in every profile (`setDownloadDirectory:`);
+  - Downloads are reported to the page that started them. Each manager uses its own profile's download and
+    Save Page folder. On macOS, `setDownloadDirectoryResolver:` supplies the folder by profile directory name.
+    On Windows and Linux, the `download_directory` callback at the end of `oa_chrome_more_events` does the
+    same. Settings changes refresh existing managers. An older engine still uses the shared folder.
   - the built-in blocker: every request of a frame and every child frame's navigation passes a loader factory of
     the layer's (`openarc/content_blocking.mm`, `patches/content-blocking.patch`), which fails the ones the app's
     filter stops with `ERR_BLOCKED_BY_CLIENT` (`setRequestFilter:`), deciding by the page's and the requesting
