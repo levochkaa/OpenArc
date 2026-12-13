@@ -363,6 +363,7 @@ targets:
           - Sidebar/BrowserSidebarTodayGroupHeader.swift
           - Intelligence/*.swift
           - Chat/*.swift
+          - Support/BrowserMouseNavigationButtons.swift
           - Support/BrowserPeerPageInput.swift
           - OpenAPI/**
           - Resources/filter-list-*.txt
