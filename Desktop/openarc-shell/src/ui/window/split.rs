@@ -43,6 +43,11 @@ pub(super) struct VacantSplit {
     pub orientation: CoreTabSplitOrientation,
 }
 
+/// The top edges meet the pane bar. A page beside docked tools rounds only the bottom corners it still reaches.
+fn pane_page_corners(beside: Option<Bounds<Pixels>>, width: Pixels, height: Pixels) -> gpui::Corners<Pixels> {
+    gpui::Corners { top_left: px(0.), top_right: px(0.), ..super::frame_corners(beside, width, height) }
+}
+
 const MINIMUM_PANE: f32 = 220.;
 const EQUAL_SNAP: f32 = 14.;
 const FOCUS_RING: f32 = 2.;
@@ -638,16 +643,20 @@ impl BrowserWindow {
         for (index, (tab_id, frame)) in group.tab_ids.iter().zip(&frames).enumerate() {
             let bar_height = bar_heights[index];
             let is_focused = focused.as_deref() == Some(tab_id.as_str());
+            let page_width = px(frame.size.width);
+            let page_height = px((frame.size.height - bar_height).max(0.));
+            let beside = self.pane_devtools_page(tab_id, page_width, page_height);
             // A pane whose renderer went away shows the crash page under its bar.
             let crashed = self.sad_tab_element(tab_id, theme, cx);
             let page = self.pages.get(tab_id).filter(|_| crashed.is_none() && !self.shows_editor(tab_id)).map(|live| {
                 live.surface.set_offset(point(px(0.), px(0.)), cx);
+                live.surface.set_corner_radii(pane_page_corners(beside, page_width, page_height), cx);
                 live.surface.element()
             });
             let page = page.or(crashed);
             // A note's pane shows its editor under the pane's bar.
             let page = page.or_else(|| {
-                let size = gpui::size(px(frame.size.width), px((frame.size.height - bar_height).max(0.)));
+                let size = gpui::size(page_width, page_height);
                 self.note_element(tab_id, size, cx).or_else(|| self.easel_element(tab_id, size, cx))
             });
             let placeholder = is_placeholder(tab_id);
@@ -729,10 +738,7 @@ impl BrowserWindow {
                     }])
                     .child(bar)
                     .children(page.map(|page| {
-                        let (page_width, page_height) =
-                            (px(frame.size.width), px((frame.size.height - bar_height).max(0.)));
-                        // Beside the pane's docked Developer Tools the page takes the rest of the pane.
-                        let beside = self.pane_devtools_page(tab_id, page_width, page_height).unwrap_or_else(|| {
+                        let beside = beside.unwrap_or_else(|| {
                             gpui::Bounds::new(point(px(0.), px(0.)), gpui::size(page_width, page_height))
                         });
                         div()
@@ -1124,6 +1130,22 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_pages_round_only_the_bottom_corners_away_from_tools() {
+        let page = |x, w, h| Some(Bounds::new(point(px(x), px(0.)), size(px(w), px(h))));
+        let radius = theme::CONTENT_RADIUS;
+        for (beside, left, right) in [
+            (None, radius, radius),
+            (page(80., 220., 200.), px(0.), radius),
+            (page(0., 220., 200.), radius, px(0.)),
+            (page(0., 300., 100.), px(0.), px(0.)),
+        ] {
+            let corners = pane_page_corners(beside, px(300.), px(200.));
+            assert_eq!((corners.top_left, corners.top_right), (px(0.), px(0.)));
+            assert_eq!((corners.bottom_left, corners.bottom_right), (left, right));
+        }
+    }
 
     #[test]
     fn directional_prompt_in_an_empty_space_has_two_distinct_placeholders() {
