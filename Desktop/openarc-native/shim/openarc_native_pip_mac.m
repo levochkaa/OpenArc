@@ -326,7 +326,7 @@ void oa_native_pip_attach(uintptr_t address, void* overlay) {
   }
 }
 
-/// Takes the controls off the video window and hides them; `forget` drops the window for good.
+/// Takes the controls off the video window and hides them; `forget` retires this panel and its observers.
 void oa_native_pip_detach(uintptr_t address, void* overlay, bool forget) {
   NSWindow* panel = ((__bridge NSView*)overlay).window;
   if (panel) {
@@ -342,5 +342,5 @@ void oa_native_pip_detach(uintptr_t address, void* overlay, bool forget) {
   }
   [g_frame_observers removeObjectForKey:window];
   [g_overlays removeObjectForKey:window];
-  [g_windows removeObject:window];
+  // The next show may already be queued behind this hide. The weak table tracks the video's own lifetime.
 }

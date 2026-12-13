@@ -186,7 +186,7 @@ pub unsafe fn attach(window: usize, overlay: *mut c_void) {
     unsafe { oa_native_pip_attach(window, overlay) };
 }
 
-/// Takes the controls off the video window; `forget` once the window closed.
+/// Takes the controls off the video window; `forget` when the controls window is being removed.
 ///
 /// # Safety
 /// `overlay` is the view of a live window, on the main thread.

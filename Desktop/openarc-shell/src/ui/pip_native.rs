@@ -76,7 +76,7 @@ pub unsafe fn attach(video: usize, overlay: *mut c_void) {
     OVERLAYS.with(|overlays| overlays.borrow_mut().insert(video, overlay as usize as u64));
 }
 
-/// Takes the controls off the video window; `forget` once the window closed.
+/// Takes the controls off the video window; `forget` when the controls window is being removed.
 ///
 /// # Safety
 /// `overlay` is the handle of a live window, on the main thread.
