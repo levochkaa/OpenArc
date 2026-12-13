@@ -843,30 +843,59 @@ public static class ShellWindow {
     return forgotten.Length > 0 ? forgotten.ToString() : "none";
   }
 
-  // The browser window: the largest shown top-level window of these processes that no other window owns (an
-  // extension's popup, for one, is a window of its own too).
-  // Picture in Picture as the screen shows it: the video window a shell pop-up is owned by (the controls over it), its
-  // rectangle captured from the screen, where it stays over every window; "none" without one.
-  public static string PipShot(uint[] pids, string path) {
-    IntPtr video = IntPtr.Zero;
+  // follow_window positions the GPUI controls over the Chrome client's pixels, excluding DWM's resize border.
+  static Tuple<IntPtr, IntPtr, Rectangle> PipPair(uint[] pids) {
+    var pairs = new System.Collections.Generic.List<Tuple<IntPtr, IntPtr, Rectangle>>();
     EnumWindows((window, data) => {
-      uint owner; GetWindowThreadProcessId(window, out owner);
-      IntPtr parent = GetWindow(window, 4);  // GW_OWNER
-      if (Array.IndexOf(pids, owner) >= 0 && IsWindowVisible(window) && parent != IntPtr.Zero) {
-        var name = new System.Text.StringBuilder(128); GetClassName(parent, name, 128);
-        if (name.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(parent)) { video = parent; return false; }
-      }
+      IntPtr video = GetWindow(window, 4);  // GW_OWNER
+      if (video == IntPtr.Zero || !IsWindowVisible(window) || !IsWindowVisible(video)) return true;
+      uint owner, player;
+      GetWindowThreadProcessId(window, out owner);
+      GetWindowThreadProcessId(video, out player);
+      if (Array.IndexOf(pids, owner) < 0 || Array.IndexOf(pids, player) < 0) return true;
+      var name = new System.Text.StringBuilder(128);
+      GetClassName(window, name, 128);
+      if (name.ToString() != "Zed::Window") return true;
+      GetClassName(video, name, 128);
+      if (name.ToString() != "Chrome_WidgetWin_1") return true;
+      RECT client;
+      POINT origin = new POINT();
+      if (GetClientRect(video, out client) && ClientToScreen(video, ref origin) && client.Right > 0 && client.Bottom > 0)
+        pairs.Add(Tuple.Create(window, video, new Rectangle(origin.X, origin.Y, client.Right, client.Bottom)));
       return true;
     }, IntPtr.Zero);
-    if (video == IntPtr.Zero) return "none";
-    RECT r; GetWindowRect(video, out r);
-    using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top)) {
-      using (var g = Graphics.FromImage(bitmap)) g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
-      bitmap.Save(path, ImageFormat.Png);
-    }
-    return "saved " + path;
+    if (pairs.Count != 1) return null;
+    var pair = pairs[0];
+    if (!System.Windows.Forms.Screen.FromRectangle(pair.Item3).Bounds.Contains(pair.Item3)) return null;
+    // EnumWindows visits topmost first. Stop on any intervening window, even one of the same process.
+    bool controls = false, visible = false;
+    EnumWindows((window, data) => {
+      if (window == pair.Item1) { controls = true; return true; }
+      if (window == pair.Item2) { visible = controls; return false; }
+      if (!IsWindowVisible(window)) return true;
+      RECT r;
+      return GetWindowRect(window, out r) && !pair.Item3.IntersectsWith(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
+    }, IntPtr.Zero);
+    return visible ? pair : null;
   }
 
+  public static string PipShot(uint[] pids, string path) {
+    var pair = PipPair(pids);
+    if (pair == null) return "none";
+    using (var bitmap = new Bitmap(pair.Item3.Width, pair.Item3.Height))
+    using (var bytes = new System.IO.MemoryStream())
+    using (var hash = System.Security.Cryptography.SHA256.Create()) {
+      using (var g = Graphics.FromImage(bitmap)) g.CopyFromScreen(pair.Item3.Location, Point.Empty, bitmap.Size);
+      if (!pair.Equals(PipPair(pids))) return "none";
+      bitmap.Save(bytes, ImageFormat.Png);
+      byte[] png = bytes.ToArray();
+      System.IO.File.WriteAllBytes(path, png);
+      return "saved " + BitConverter.ToString(hash.ComputeHash(png)).Replace("-", "");
+    }
+  }
+
+  // The browser window: the largest shown top-level window of these processes that no other window owns (an
+  // extension's popup, for one, is a window of its own too).
   public static IntPtr Browser(uint[] pids) {
     IntPtr best = IntPtr.Zero; long area = 0;
     EnumWindows((window, data) => {
@@ -987,6 +1016,7 @@ public static class ShellWindow {
 function Invoke-InDesktopSession {
   $result = Join-Path (Split-Path $PSCommandPath) "check-result.txt"
   Remove-Item $result -ErrorAction SilentlyContinue
+  if ($Action -eq "pip-shot" -and (Test-Path -LiteralPath $result)) { throw "stale PiP reply" }
   $arguments = (@($Action, $A1, $A2, $A3, $A4) | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' }) -join ' '
   # A headless console host: no console window comes up on the user's desktop or takes its focus.
   $line = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" ' + $arguments + ' > "' + $result +
@@ -1012,6 +1042,7 @@ function Invoke-InDesktopSession {
 if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   if ($Action -eq "close") { [void](Owned-Processes) }
+  if ($Action -eq "pip-shot") { $A2 = Shell-Data }  # The scheduled task does not inherit the session's environment.
   Invoke-InDesktopSession
   exit
 }
@@ -1155,7 +1186,10 @@ switch ($Action) {
     }
   }
   "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
-  "pip-shot" { [ShellWindow]::PipShot([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1) }
+  "pip-shot" {
+    if ($A2) { $env:OPENARC_DATA_DIR = $A2 }
+    [ShellWindow]::PipShot([uint32[]](@(Owned-Processes) | ForEach-Object { $_.Id }), $A1)
+  }
   "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
   "processes" {
     $ids = @(Shell-Processes | ForEach-Object { $_.Id })

@@ -16,15 +16,18 @@ on the port the fixture's tabs name, as linux_check.py serves them: the two chec
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 
 import json
 import shlex
+from pathlib import Path
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
                     MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
@@ -399,12 +402,29 @@ class Windows(Driver):
         self.log(f"ime-inject: {windows('ime-inject', str(int(width * fx)), str(int(height * fy)), encode(preedit), encode(committed)).strip()}")
         time.sleep(1)
 
-    def pip_shot(self, name: str) -> None:
-        """Picture in Picture's window with the controls over it, as the screen shows it, into the report."""
-        self.report.mkdir(parents=True, exist_ok=True)
-        self.log(f"pip-shot: {windows('pip-shot', f'{FOLDER}\\shot-pip.png').strip()}")
-        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-pip.png", str(self.report / f"{name}.png")],
-                       check=False)
+    def pip_shot(self, name: str, problems: list[str]) -> list[str]:
+        """Publish only the frame just confirmed by the desktop session, even when reusing the report."""
+        output = self.report / f"{name}.png"
+        try:
+            output.unlink(missing_ok=True)
+            if problems:
+                return problems
+            self.report.mkdir(parents=True, exist_ok=True)
+            remote = f"{FOLDER}\\shot-pip.png"
+            reply = windows("pip-shot", remote).strip()
+            receipt = re.fullmatch(r"saved ([0-9a-fA-F]{64})", reply)
+            if not receipt:
+                return ["PiP window missing, obscured or unconfirmed"]
+            with tempfile.TemporaryDirectory(dir=self.report) as temp:
+                frame = Path(temp) / "frame.png"
+                result = subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-pip.png", str(frame)],
+                                        timeout=30, check=False)
+                if result.returncode or hashlib.sha256(frame.read_bytes()).hexdigest() != receipt[1].lower():
+                    return ["PiP transfer failed or the frame changed"]
+                frame.replace(output)
+        except (OSError, subprocess.SubprocessError) as error:
+            return problems + [f"PiP capture failed: {error}"]
+        return []
 
     def emoji_panel(self, fx: float, fy: float) -> None:
         """The emoji panel opened at a click into the page's field, its first emoji inserted; its picture with the panel

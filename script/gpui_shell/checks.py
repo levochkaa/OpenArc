@@ -148,6 +148,10 @@ class Driver:
         screen where `shot` takes it."""
         self.shot(name)
 
+    def pip_shot(self, name: str, problems: list[str]) -> list[str]:
+        """Linux already captures the video with the step. Windows needs a separate picture."""
+        return problems
+
     def system_dialog_shot(self, title: str, name: str) -> None:
         """A screenshot of the system's window with this title, into the report."""
         raise NotImplementedError
@@ -1665,6 +1669,7 @@ def manual_pip_steps(driver: Driver, open_location) -> list[Step]:
                 frame = driver.command("pip-frame")
                 if not re.fullmatch(r"-?\d+ -?\d+ [1-9]\d* [1-9]\d*", frame):
                     problems.append(f"no visible video frame: {frame!r}")
+                return driver.pip_shot(f"{prefix}-enter-window", problems)
             elif rows != []:
                 problems.append(f"unexpected controls: {rows!r}")
             elif stage == "left" and driver.command("pip-frame") != "none":
@@ -1715,16 +1720,12 @@ def pip_controls_steps(driver: Driver, open_location) -> list[Step]:
             return [] if answer == wanted else [f"Picture in Picture is {answer!r}, not {wanted!r}"]
         return check
 
-    def window_shot(name: str):
-        # Windows: the step's own picture is the browser window's; the video window with the controls over it too.
-        if driver.name == "windows":
-            driver.pip_shot(name)
-
     def remember_frame(state: dict) -> list[str]:
         problems = controls("attached")(state)
-        window_shot("pip-controls-shown-window")
         seen["frame"] = driver.command("pip-frame")
-        return problems + ([] if seen["frame"] != "none" else ["no frame for the video window"])
+        if seen["frame"] == "none":
+            problems.append("no frame for the video window")
+        return driver.pip_shot("pip-controls-shown-window", problems)
 
     def moved_inside(state: dict) -> list[str]:
         before, after = seen.get("frame", "none"), driver.command("pip-frame")
@@ -1739,7 +1740,7 @@ def pip_controls_steps(driver: Driver, open_location) -> list[Step]:
                                         driver.command("action openarc::TogglePictureInPicture"), time.sleep(3)),
          remember_frame),
         ("pip-controls-play", lambda: (driver.command("pip-press playPause"), time.sleep(1.5)),
-         lambda state: (window_shot("pip-controls-play-window"), controls("playing")(state))[1]),
+         lambda state: driver.pip_shot("pip-controls-play-window", controls("playing")(state))),
         ("pip-controls-pause", lambda: (driver.command("pip-press playPause"), time.sleep(1.5)), controls("paused")),
         ("pip-controls-seek", lambda: (driver.command("pip-press seekBy 10"), time.sleep(1)), controls("attached")),
         ("pip-controls-moved", lambda: (driver.command("pip-move -5000 -5000"), time.sleep(1.5)), moved_inside),
