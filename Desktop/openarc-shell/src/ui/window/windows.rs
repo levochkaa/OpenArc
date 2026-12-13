@@ -11,7 +11,7 @@ use gpui::{
     Window, WindowBounds, WindowHandle, WindowOptions, actions, div, point, prelude::*, px, size,
 };
 
-use super::{BrowserWindow, LivePage, reserve_shortcuts, screen_frames};
+use super::{BrowserWindow, LivePage, SuggestionOrigin, reserve_shortcuts, screen_frames};
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -1766,18 +1766,19 @@ pub(crate) fn front_suggestions(
 ) -> Vec<crate::ui::command_bar::Suggestion> {
     use crate::ui::settings::prefs;
     let Some(front) = front(cx) else { return Vec::new() };
-    let input = super::SuggestionInput {
-        field: bar.field(cx),
-        completion_removed: bar.completion_removed(cx),
-        show_known_addresses: match source {
-            SmallWindowSource::Browser { profile, .. } => prefs::profile_settings(profile).search_suggestions,
-            SmallWindowSource::Detached => prefs::active_profile_settings().search_suggestions,
-            SmallWindowSource::Incognito(_) | SmallWindowSource::SignIn => false,
-        },
+    // The launcher ranks its existing rows by the trimmed query. Only the new row needs the original edit.
+    let origin = SuggestionOrigin::Launcher {
+        show_known_addresses: bar.field(cx) == query
+            && !bar.completion_removed(cx)
+            && match source {
+                SmallWindowSource::Browser { profile, .. } => prefs::profile_settings(profile).search_suggestions,
+                SmallWindowSource::Detached => prefs::active_profile_settings().search_suggestions,
+                SmallWindowSource::Incognito(_) | SmallWindowSource::SignIn => false,
+            },
     };
     front
         .read(cx)
-        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query, Some(input)))
+        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query, origin))
         .unwrap_or_default()
 }
 
@@ -2141,7 +2142,7 @@ impl BrowserWindow {
         cx: &App,
     ) -> Vec<crate::ui::command_bar::Suggestion> {
         use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
-        let mut suggestions = self.suggestions(mode, query, None);
+        let mut suggestions = self.suggestions(mode, query, SuggestionOrigin::Window);
         if !self.windows.blank || !query.is_empty() {
             return suggestions;
         }

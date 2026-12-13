@@ -795,7 +795,11 @@ mod tests {
                 ai_search: case.get("ai").map(suggestion),
                 remote: list("remote"),
             };
-            let rows: Vec<Value> = assemble(&input)
+            let original = assemble(&input);
+            let enabled = assemble(&CoreCommandBarInput { show_known_addresses: true, ..input.clone() });
+            assert_eq!(enabled.first(), original.first(), "case {number}: Return target");
+            assert!(enabled.len() <= MAXIMUM_SUGGESTIONS);
+            let rows: Vec<Value> = original
                 .iter()
                 .map(|row| {
                     let tag = match row.source {
