@@ -456,11 +456,17 @@ Moving a Split View to a new or existing Space in either Mac interface keeps the
 selected, even if it is not first in the layout. Undo and Redo remember that pane unless the user
 has since selected another tab in the destination Space.
 
-In GPUI on macOS, Core Animation moves the live Peek card and its clip together using samples of
-the opening spring. On dismissal, the parent window drives the card and the page behind it from a
-single clock. Both account for the next display refresh.
-On macOS, GPUI uses a separate Core Animation layer for the shadow while the moving clip masks the Peek
-card. Restoring a card from a different tab keeps the page dimmed between cards.
+On macOS, both GPUI and AppKit group Archived Tabs and Downloads in Library from 7 through 34 local
+calendar days ago under weekly headings. A daylight saving time change does not move the boundary. Other
+dates and Mobile keep daily headings.
+
+On macOS, GPUI attaches Rename Profile and Delete Unused Profiles to the Settings window that opened
+them. Closing that window discards a pending reply.
+
+On macOS, the GPUI Peek card and its clip begin moving when Core Animation commits their layers. On a
+fresh opening over a single page, the page fades in the same transaction. Restoring a card from another
+tab keeps the page dimmed. The shadow uses a separate layer. On dismissal, the parent window drives the
+card and the page behind it from a single clock, accounting for the next display refresh.
 
 The command bar fills unused rows after open tabs with recent visits from the selected profile. Removing a
 history suggestion hides it until the next visit and leaves the engine's history intact. On macOS with the
