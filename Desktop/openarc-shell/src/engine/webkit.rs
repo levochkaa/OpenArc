@@ -167,13 +167,6 @@ impl WebKitEngine {
     pub fn start(tag: PageId, cache_root: Option<String>, events: async_channel::Sender<PageEvent>) -> Self {
         let default_profile = cache_root.as_deref().map(window_profile_folder);
         openarc_webkit::set_events(move |event| {
-            #[cfg(not(target_os = "macos"))]
-            if let openarc_webkit::PageEvent::Opened { opener, page, .. } = &event
-                && PRIVATE_PAGES.with(|pages| pages.borrow().contains(opener))
-            {
-                PRIVATE_PAGES.with(|pages| pages.borrow_mut().insert(*page));
-                crate::userscripts::note_private_page(*page | tag);
-            }
             for event in Self::events(event) {
                 events.try_send(Self::tag_event(event, tag)).ok();
             }
@@ -658,7 +651,9 @@ mod tests {
         for (opener, child, mask) in [(623_410, 623_411, tag), (623_420, 623_421, 0)] {
             crate::userscripts::note_private_page(opener | mask);
             for (from, page) in [(opener, child), (child, child + 1)] {
-                let event = PageEvent::Opened { opener: from, page, url: String::new(), foreground: true };
+                let event =
+                    openarc_webkit::PageEvent::Opened { opener: from, page, url: String::new(), foreground: true };
+                let [event] = WebKitEngine::events(event).try_into().unwrap();
                 WebKitEngine::tag_event(event, mask);
                 assert!(crate::userscripts::is_private_page(page | mask));
                 assert!(!crate::userscripts::is_private_page(page | (mask ^ tag)));
