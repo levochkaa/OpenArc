@@ -202,6 +202,7 @@ extension BrowserExtensionActionPopupController: BrowserTabControllerDelegate {
     nonisolated func browserTabController(
         _: BrowserTabController,
         didUpdateDownloadWithID _: String,
+        profileCachePath _: String?,
         fileName _: String,
         urlString _: String,
         fullPath _: String?,
@@ -277,6 +278,7 @@ extension BrowserExtensionSidePanelController: BrowserTabControllerDelegate {
     nonisolated func browserTabController(
         _: BrowserTabController,
         didUpdateDownloadWithID _: String,
+        profileCachePath _: String?,
         fileName _: String,
         urlString _: String,
         fullPath _: String?,

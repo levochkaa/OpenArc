@@ -44,6 +44,8 @@ struct BrowserDownloadUpdate: Equatable {
     let totalBytes: Int64
     let currentSpeedBytesPerSecond: Int64
     let state: BrowserDownloadState
+    /// The page's profile when it was created. Nil means the window's own profile.
+    var profileCachePath: String?
 }
 
 // MARK: - BrowserDownloadItem
@@ -117,46 +119,66 @@ extension BrowserDownloadState {
 
 // MARK: - BrowserDownloadHistory
 
-/// A profile's finished downloads, kept in a file so that the Library and the
-/// sidebar's tray list them after a relaunch. Every window of the profile
-/// records into it and hears what the others record. The rules and the file's
-/// format live in the Rust core (`downloads`, docs/rust-core.md).
+/// All windows of a profile share its transfers. Only finished downloads go to disk.
 @MainActor final class BrowserDownloadHistory {
-    static let didChangeNotification = Notification.Name("BrowserDownloadHistoryDidChange")
-
-    private(set) var items: [BrowserDownloadItem]
+    @Published private(set) var downloads: [BrowserDownloadItem] {
+        didSet {
+            if registersWithDock { BrowserDockDownloads.shared.setNeedsUpdate() }
+        }
+    }
 
     private let fileURL: URL?
+    private let registersWithDock: Bool
 
-    init(fileURL: URL?) {
+    var items: [BrowserDownloadItem] { downloads.filter(\.state.isFinished) }
+
+    init(fileURL: URL?, registersWithDock: Bool = false) {
         self.fileURL = fileURL
+        self.registersWithDock = registersWithDock
         let data = fileURL.flatMap { try? Data(contentsOf: $0) } ?? Data()
-        self.items = coreDownloadHistoryRead(data: data).map(BrowserDownloadItem.init)
+        self.downloads = coreDownloadHistoryRead(data: data).map(BrowserDownloadItem.init)
+        if registersWithDock { BrowserDockDownloads.shared.register(self) }
+    }
+
+    func apply(_ update: BrowserDownloadUpdate, at date: Date) {
+        let index = downloads.firstIndex { $0.id == update.id }
+        let item = BrowserDownloadItem(coreDownloadApplied(
+            existing: index.map { downloads[$0].core },
+            update: CoreDownloadUpdate(
+                id: update.id, fileName: update.fileName, urlString: update.urlString, fullPath: update.fullPath,
+                receivedBytes: update.receivedBytes, totalBytes: update.totalBytes,
+                currentSpeedBytesPerSecond: update.currentSpeedBytesPerSecond, state: update.state.core,
+            ),
+            now: date.timeIntervalSinceReferenceDate,
+            defaultFileName: BrowserStrings.downloadsDefaultFileName,
+        ))
+        if item.state.isFinished {
+            record(item)
+        } else if let index {
+            downloads[index] = item
+        } else {
+            downloads.insert(item, at: 0)
+        }
     }
 
     func record(_ item: BrowserDownloadItem) {
-        // The core skips running downloads too; this spares their progress updates the bridge.
-        guard item.state.isFinished,
-              let recorded = coreDownloadHistoryRecord(items: items.map(\.core), item: item.core) else { return }
-        items = recorded.map(BrowserDownloadItem.init)
-        changed()
+        guard let recorded = coreDownloadHistoryRecord(items: items.map(\.core), item: item.core) else { return }
+        let running = downloads.filter { !$0.state.isFinished && $0.id != item.id }
+        downloads = coreDownloadsMergeHistory(items: running.map(\.core), history: recorded)
+            .map(BrowserDownloadItem.init)
+        save()
     }
 
     func removeAll() {
-        guard !items.isEmpty else { return }
-        items = []
-        changed()
+        guard downloads.contains(where: \.state.isFinished) else { return }
+        downloads.removeAll { $0.state.isFinished }
+        save()
     }
 
     func remove(id: String) {
-        guard items.contains(where: { $0.id == id }) else { return }
-        items.removeAll { $0.id == id }
-        changed()
-    }
-
-    private func changed() {
+        guard let index = downloads.firstIndex(where: { $0.id == id && $0.state.isFinished }) else { return }
+        downloads.remove(at: index)
         save()
-        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
     private func save() {
@@ -185,24 +207,17 @@ extension BrowserDownloadState {
 
     // MARK: Internal
 
-    @Published private(set) var items = [BrowserDownloadItem]() {
-        didSet {
-            if registersWithDock {
-                BrowserDockDownloads.shared.setNeedsUpdate()
-            }
-        }
-    }
+    /// The views keep a stable model while the window changes profiles.
+    @Published private(set) var items = [BrowserDownloadItem]()
 
-    /// Stops a running download in the engine; set by the window's model.
     var onCancel: ((String) -> Void)?
-
-    /// Whether this list feeds the Dock icon's badge and progress bar.
-    private let registersWithDock: Bool
 
     private let dateProvider: () -> Date
     private let workspace: NSWorkspace
-    private let history: BrowserDownloadHistory?
-    private var historyObserver: NSObjectProtocol?
+    private let windowHistory: BrowserDownloadHistory
+    private let historyForProfile: (String) -> BrowserDownloadHistory?
+    private var history: BrowserDownloadHistory?
+    private var historyObserver: AnyCancellable?
 
     var hasActiveDownloads: Bool {
         items.contains { !$0.state.isFinished }
@@ -216,78 +231,54 @@ extension BrowserDownloadState {
         dateProvider: @escaping () -> Date = Date.init,
         workspace: NSWorkspace = .shared,
         history: BrowserDownloadHistory? = nil,
-        registersWithDock: Bool = false,
+        historyForProfile: @escaping (String) -> BrowserDownloadHistory? = { _ in nil },
     ) {
         self.dateProvider = dateProvider
         self.workspace = workspace
-        self.history = history
-        self.registersWithDock = registersWithDock
-        if registersWithDock {
-            BrowserDockDownloads.shared.register(self)
-        }
-        guard let history else { return }
-        self.items = history.items
-        self.historyObserver = NotificationCenter.default.addObserver(
-            forName: BrowserDownloadHistory.didChangeNotification,
-            object: history,
-            queue: .main,
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.mergeHistory() }
-        }
+        self.windowHistory = history ?? BrowserDownloadHistory(fileURL: nil)
+        self.history = windowHistory
+        self.historyForProfile = historyForProfile
+        observeHistory()
     }
 
-    isolated deinit {
-        if let historyObserver {
-            NotificationCenter.default.removeObserver(historyObserver)
-        }
+    @discardableResult func selectProfile(_ path: String?) -> Bool {
+        let next = source(path)
+        guard next !== history else { return false }
+        history = next
+        observeHistory()
+        return true
     }
 
-    func apply(_ update: BrowserDownloadUpdate) {
-        let index = items.firstIndex { $0.id == update.id }
-        let item = BrowserDownloadItem(coreDownloadApplied(
-            existing: index.map { items[$0].core },
-            update: CoreDownloadUpdate(
-                id: update.id, fileName: update.fileName, urlString: update.urlString, fullPath: update.fullPath,
-                receivedBytes: update.receivedBytes, totalBytes: update.totalBytes,
-                currentSpeedBytesPerSecond: update.currentSpeedBytesPerSecond, state: update.state.core,
-            ),
-            now: dateProvider().timeIntervalSinceReferenceDate,
-            defaultFileName: BrowserStrings.downloadsDefaultFileName,
-        ))
-        if let index {
-            items[index] = item
-        } else {
-            items.insert(item, at: 0)
-        }
-        history?.record(item)
+    /// Hidden transfers still progress, but only the visible profile launches a badge.
+    @discardableResult func apply(_ update: BrowserDownloadUpdate) -> Bool {
+        guard let source = source(update.profileCachePath) else { return false }
+        source.apply(update, at: dateProvider())
+        return source === history
     }
 
     /// Moves a finished download's file, as Tidy Downloads' rename and its
     /// undo do, and follows it in the list and the kept history.
     @discardableResult func moveFile(id: String, from oldURL: URL, to newURL: URL) -> Bool {
-        guard let index = items.firstIndex(where: { $0.id == id }), items[index].state == .completed else {
-            return false
-        }
+        guard let history, var item = items.first(where: { $0.id == id }),
+              item.state == .completed, item.fileURL == oldURL else { return false }
         do {
             try FileManager.default.moveItem(at: oldURL, to: newURL)
         } catch {
             return false
         }
-        items[index].fullPath = newURL.path
-        items[index].fileName = newURL.lastPathComponent
-        history?.record(items[index])
+        item.fullPath = newURL.path
+        item.fileName = newURL.lastPathComponent
+        history.record(item)
         return true
     }
 
     func clearFinishedDownloads() {
-        items.removeAll { $0.state.isFinished }
         history?.removeAll()
     }
 
     /// Drops a finished download from the list and the kept history; the file stays.
     func remove(_ item: BrowserDownloadItem) {
         guard item.state.isFinished else { return }
-        items.removeAll { $0.id == item.id }
         history?.remove(id: item.id)
     }
 
@@ -338,14 +329,14 @@ extension BrowserDownloadState {
         }
     }
 
-    /// What other windows of the profile finished, and a clear made in one of them.
-    private func mergeHistory() {
-        guard let history else { return }
-        let merged = coreDownloadsMergeHistory(items: items.map(\.core), history: history.items.map(\.core))
-            .map(BrowserDownloadItem.init)
-        if merged != items {
-            items = merged
-        }
+    private func observeHistory() {
+        historyObserver = history?.$downloads.sink { [weak self] in self?.items = $0 }
+        if history == nil { items = [] }
+    }
+
+    private func source(_ path: String?) -> BrowserDownloadHistory? {
+        guard let path else { return windowHistory }
+        return historyForProfile(path)
     }
 
     private func progressDetailText(for item: BrowserDownloadItem) -> String {

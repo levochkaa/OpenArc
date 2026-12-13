@@ -848,14 +848,6 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
                        matchCount:(NSInteger)matchCount
                activeMatchOrdinal:(NSInteger)activeMatchOrdinal
                       finalUpdate:(BOOL)finalUpdate;
-- (void)handleDownloadUpdateWithID:(NSString *)downloadID
-                          fileName:(NSString *)fileName
-                         urlString:(NSString *)urlString
-                          fullPath:(nullable NSString *)fullPath
-                     receivedBytes:(int64_t)receivedBytes
-                        totalBytes:(int64_t)totalBytes
-        currentSpeedBytesPerSecond:(int64_t)currentSpeedBytesPerSecond
-                     stateRawValue:(NSString *)stateRawValue;
 - (void)syncBrowserFrames;
 - (void)expectDevToolsForTabID:(NSString *)tabID;
 - (void)updateBrowserVisibility;
@@ -1524,6 +1516,8 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
   int _nextSitePermissionID;
   // WebKit pages keep their data with the controller's profile, or none.
   NSString *_profileCachePath;
+  // WebKit can finish after its weak reference to the page has gone away.
+  NSMutableDictionary<NSString *, NSString *> *_webKitDownloadProfiles;
   BOOL _usesEphemeralRequestContext;
   id _enginePolicyObserver;
   id _activeEngineObserver;
@@ -2918,24 +2912,54 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (void)chromePage:(id)page didUpdateDownload:(NSDictionary<NSString *, id> *)info {
-  [self handleDownloadUpdateWithID:info[@"id"]
-                          fileName:info[@"fileName"]
-                         urlString:info[@"url"]
-                          fullPath:[info[@"fullPath"] length] > 0 ? info[@"fullPath"] : nil
-                     receivedBytes:[info[@"receivedBytes"] longLongValue]
-                        totalBytes:[info[@"totalBytes"] longLongValue]
-        currentSpeedBytesPerSecond:[info[@"currentSpeed"] longLongValue]
-                     stateRawValue:info[@"state"]];
-
-  // Keep the owner alive until the terminal event: subsequent progress still comes through its delegate.
+  NSString *tabID = page ? [self tabIDForWebKitPage:page] : nil;
+  NSString *downloadID = info[@"id"];
   NSString *state = info[@"state"];
-  if (!page || (![state isEqualToString:@"completed"] && ![state isEqualToString:@"canceled"] &&
-                ![state isEqualToString:@"interrupted"])) {
+  const BOOL finished = [state isEqualToString:@"completed"] || [state isEqualToString:@"canceled"] ||
+                        [state isEqualToString:@"interrupted"];
+  NSString *profilePath = _webKitDownloadProfiles[downloadID];
+  if (!profilePath && tabID) {
+    profilePath = _tabRecords.at(ToStdString(tabID)).profileCachePath ?: _profileCachePath;
+    if (!finished && [downloadID hasPrefix:@"webkit-"] && profilePath) {
+      if (!_webKitDownloadProfiles) {
+        _webKitDownloadProfiles = [NSMutableDictionary dictionary];
+      }
+      _webKitDownloadProfiles[downloadID] = profilePath;
+    }
+  } else if (!profilePath && page) {
+    for (BrowserPeekSession *session in _peekSessions.objectEnumerator) {
+      if (session.chromePage == page) {
+        profilePath = session.profileCachePath;
+        break;
+      }
+    }
+  }
+  if (finished) {
+    [_webKitDownloadProfiles removeObjectForKey:downloadID];
+  }
+  // An unknown page must never write to the window's profile.
+  if (!profilePath && _profileCachePath && !_usesEphemeralRequestContext) {
     return;
   }
-  NSString *tabID = [self tabIDForWebKitPage:page];
+  [self.delegate browserTabController:self
+              didUpdateDownloadWithID:downloadID
+                     profileCachePath:_usesEphemeralRequestContext || [profilePath isEqualToString:_profileCachePath]
+                                          ? nil
+                                          : profilePath
+                             fileName:info[@"fileName"]
+                            urlString:info[@"url"]
+                             fullPath:[info[@"fullPath"] length] > 0 ? info[@"fullPath"] : nil
+                        receivedBytes:[info[@"receivedBytes"] longLongValue]
+                           totalBytes:[info[@"totalBytes"] longLongValue]
+           currentSpeedBytesPerSecond:[info[@"currentSpeed"] longLongValue]
+                        stateRawValue:state];
+
+  // Keep the owner alive until the terminal event: subsequent progress still comes through its delegate.
+  if (!finished || !tabID) {
+    return;
+  }
   NSString *source = info[@"url"];
-  if (!tabID || !source.length) {
+  if (!source.length) {
     return;
   }
   // Leave the engine callback before closing its page. It may have been replaced or navigated in between.
@@ -5739,25 +5763,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                            matchCount:matchCount
                    activeMatchOrdinal:activeMatchOrdinal
                           finalUpdate:finalUpdate];
-}
-
-- (void)handleDownloadUpdateWithID:(NSString *)downloadID
-                          fileName:(NSString *)fileName
-                         urlString:(NSString *)urlString
-                          fullPath:(NSString *)fullPath
-                     receivedBytes:(int64_t)receivedBytes
-                        totalBytes:(int64_t)totalBytes
-        currentSpeedBytesPerSecond:(int64_t)currentSpeedBytesPerSecond
-                     stateRawValue:(NSString *)stateRawValue {
-  [self.delegate browserTabController:self
-              didUpdateDownloadWithID:downloadID
-                             fileName:fileName
-                            urlString:urlString
-                             fullPath:fullPath
-                        receivedBytes:receivedBytes
-                           totalBytes:totalBytes
-           currentSpeedBytesPerSecond:currentSpeedBytesPerSecond
-                        stateRawValue:stateRawValue];
 }
 
 /// A tab a page opens; the window learns which tab it came from, to place it there.

@@ -15,6 +15,8 @@ import Testing
         temporary: [String] = ["x", "y"],
         apps: [String] = [],
         folders: [BrowserPinnedTabFolderSessionSnapshot] = [],
+        downloadsModel: BrowserDownloadsModel? = nil,
+        windowMode: BrowserWindowMode = .normal,
     ) {
         let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("SidebarDragFixture"))!
         let prefs = BrowserUserPreferencesStore(userDefaults: defaults)
@@ -54,7 +56,9 @@ import Testing
             commandBarSuggestionProvider: FakeSuggestionProvider(),
             userPreferencesStore: prefs,
             shortcutStore: BrowserShortcutStore(userDefaults: defaults),
+            downloadsModel: downloadsModel,
             extensionManager: FakeBrowserExtensionManager(),
+            windowMode: windowMode,
             // A fixed clock keeps activity dates stable when activating a dragged tab crosses a second.
             dateProvider: { Date(timeIntervalSince1970: 1_800_000_000) },
             windowTitleHandler: { _ in },

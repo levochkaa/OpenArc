@@ -56,6 +56,7 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 
 - (void)browserTabController:(BrowserTabController *)controller
     didUpdateDownloadWithID:(NSString *)downloadID
+           profileCachePath:(nullable NSString *)profileCachePath
                    fileName:(NSString *)fileName
                   urlString:(NSString *)urlString
                    fullPath:(nullable NSString *)fullPath

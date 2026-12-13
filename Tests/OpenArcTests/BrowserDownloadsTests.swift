@@ -97,7 +97,9 @@ import Testing
     #expect(canceled == ["running"])
 }
 
-@MainActor private func update(_ id: String, _ state: BrowserDownloadState) -> BrowserDownloadUpdate {
+@MainActor private func update(
+    _ id: String, _ state: BrowserDownloadState, profile: String? = nil,
+) -> BrowserDownloadUpdate {
     BrowserDownloadUpdate(
         id: id,
         fileName: "\(id).zip",
@@ -107,6 +109,7 @@ import Testing
         totalBytes: 100,
         currentSpeedBytesPerSecond: 5,
         state: state,
+        profileCachePath: profile,
     )
 }
 
@@ -160,4 +163,140 @@ import Testing
     #expect(f.model.librarySection == .media)
     #expect(f.model.downloadsModel.items.map(\.id) == ["new", "old"])
     #expect(f.model.downloadLaunch?.id == "new")
+}
+
+@MainActor private func downloadWindow(
+    home: BrowserDownloadHistory,
+    work: BrowserDownloadHistory,
+) -> SidebarDragFixture {
+    let downloads = BrowserDownloadsModel(history: home, historyForProfile: { $0 == "/profiles/Work" ? work : nil })
+    let f = SidebarDragFixture(pinned: [], apps: ["mail"], downloadsModel: downloads)
+    f.model.profileDirectories = BrowserSpaceProfileDirectories(
+        windowProfile: "Default",
+        profiles: { [] },
+        cachePath: { "/profiles/\($0)" },
+    )
+    f.model.selectTab(id: f.id("x"))
+    f.model.setProfile("Work", forSpaceID: "s")
+    f.driver.flushPendingCreateEvents()
+    return f
+}
+
+@Test @MainActor func delayedTabAndPeekDownloadsReachOnlyTheirOriginalProfile() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let homeFile = root.appendingPathComponent("Default.json")
+    let workFile = root.appendingPathComponent("Work.json")
+    let home = BrowserDownloadHistory(fileURL: homeFile)
+    let work = BrowserDownloadHistory(fileURL: workFile)
+    let f = downloadWindow(home: home, work: work)
+    let path = try #require(f.driver.profileCachePathForNewTabs)
+    #expect(path == "/profiles/Work")
+    f.driver.showPeek(withURLString: "https://example.com/peek")
+    f.model.selectSpace(id: "t")
+    #expect(f.driver.profileCachePathForNewTabs == nil)
+    f.model.openLibrary(section: .media)
+    f.model.closeLibrary()
+    f.driver.emitDownloadUpdate(update("tab", .completed, profile: path))
+    f.driver.emitDownloadUpdate(update("peek", .inProgress, profile: path))
+    #expect(f.model.downloadsModel.items.isEmpty)
+    #expect(f.model.downloadLaunch == nil)
+    f.model.toggleLibrary()
+    #expect(f.model.librarySection == .media)
+    f.model.closeLibrary()
+    #expect(BrowserDownloadHistory(fileURL: workFile).items.map(\.fileName) == ["tab.zip"])
+    f.driver.emitDownloadUpdate(update("peek", .completed, profile: path))
+    #expect(f.model.downloadsModel.items.isEmpty)
+    #expect(home.items.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: homeFile.path))
+    #expect(Set(BrowserDownloadHistory(fileURL: workFile).items.map(\.fileName)) == ["tab.zip", "peek.zip"])
+    f.model.selectSpace(id: "s")
+    #expect(Set(f.model.downloadsModel.items.map(\.id)) == ["tab", "peek"])
+    #expect(f.model.downloadLaunch == nil)
+}
+
+@Test @MainActor func splitDownloadStaysCancelableAfterSwitchingSpacesAndAcrossWindows() throws {
+    let home = BrowserDownloadHistory(fileURL: nil)
+    let work = BrowserDownloadHistory(fileURL: nil)
+    let f = downloadWindow(home: home, work: work)
+    let peer = BrowserDownloadsModel(history: work)
+    let path = try #require(f.driver.profileCachePathForNewTabs)
+    #expect(f.model.openInSplitView(tabID: f.id("y")))
+    f.model.selectTab(id: f.id("x"))
+    f.driver.emitDownloadUpdate(update("pane", .inProgress, profile: path))
+    #expect(f.model.downloadLaunch?.id == "pane")
+    f.model.selectSpace(id: "t")
+    #expect(f.model.downloadLaunch == nil)
+    #expect(!f.model.downloadsModel.hasActiveDownloads)
+    #expect(peer.hasActiveDownloads)
+    f.driver.emitDownloadUpdate(update("home", .completed))
+    f.model.selectSpace(id: "s")
+    let item = try #require(f.model.downloadsModel.items.first)
+    #expect(item.id == "pane")
+    f.model.downloadsModel.cancel(item)
+    #expect(f.driver.canceledDownloadIDs == ["pane"])
+    f.model.setProfile("Default", forSpaceID: "s")
+    f.driver.emitDownloadUpdate(update("pane", .canceled, profile: path))
+    #expect(peer.items.first?.state == .canceled)
+    #expect(f.model.downloadsModel.items.map(\.id) == ["home"])
+    peer.clearFinishedDownloads()
+    #expect(work.items.isEmpty)
+    #expect(home.items.map(\.id) == ["home"])
+}
+
+@Test @MainActor func favoriteUsesTheWindowProfileInsideAnotherProfilesSpace() throws {
+    let home = BrowserDownloadHistory(fileURL: nil)
+    let work = BrowserDownloadHistory(fileURL: nil)
+    let f = downloadWindow(home: home, work: work)
+    let path = try #require(f.driver.profileCachePathForNewTabs)
+    f.driver.emitDownloadUpdate(update("work", .completed, profile: path))
+    f.model.selectTab(id: f.id("mail"))
+    #expect(f.model.selectedSpaceID == "s")
+    #expect(f.model.downloadsModel.items.isEmpty)
+    f.driver.emitDownloadUpdate(update("favorite", .inProgress))
+    #expect(f.model.downloadsModel.hasActiveDownloads)
+    f.model.selectTab(id: f.id("x"))
+    f.driver.emitDownloadUpdate(update("favorite", .completed))
+    #expect(f.model.downloadsModel.items.map(\.id) == ["work"])
+    #expect(home.items.map(\.id) == ["favorite"])
+    f.driver.emitDownloadUpdate(update("unknown", .completed, profile: "/unregistered/Work"))
+    #expect(home.items.map(\.id) == ["favorite"])
+    #expect(work.items.map(\.id) == ["work"])
+}
+
+@Test @MainActor func privatePeekDoesNotJoinAnotherWindowsHistory() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("Downloads-\(UUID()).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let incognito = SidebarDragFixture(windowMode: .incognito)
+    incognito.driver.showPeek(withURLString: "https://example.com/private")
+    let regular =
+        SidebarDragFixture(downloadsModel: BrowserDownloadsModel(history: BrowserDownloadHistory(fileURL: file)))
+    incognito.driver.emitDownloadUpdate(update("private", .inProgress))
+    #expect(regular.model.downloadsModel.items.isEmpty)
+    let item = try #require(incognito.model.downloadsModel.items.first)
+    incognito.model.downloadsModel.cancel(item)
+    #expect(incognito.driver.canceledDownloadIDs == ["private"])
+    incognito.driver.emitDownloadUpdate(update("private", .completed))
+    #expect(incognito.model.downloadsModel.items.first?.state == .completed)
+    #expect(regular.model.downloadsModel.items.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+}
+
+@Test @MainActor func aTransferredPageKeepsItsDownloadsInABlankWindow() throws {
+    let home = BrowserDownloadHistory(fileURL: nil)
+    let work = BrowserDownloadHistory(fileURL: nil)
+    let downloads = BrowserDownloadsModel(history: home, historyForProfile: { $0 == "/profiles/Work" ? work : nil })
+    let f = SidebarDragFixture(downloadsModel: downloads, windowMode: .blank)
+    let page = BrowserTabPageHandoff(
+        page: "transferred" as NSString, canGoBack: false, canGoForward: false, isLoading: false,
+        profileCachePath: "/profiles/Work", urlString: "https://example.com/transferred",
+    )
+    _ = try #require(f.model.adoptPageAsNewTab(page, makeActive: true))
+    f.driver.emitDownloadUpdate(update("transfer", .inProgress, profile: page.profileCachePath))
+    #expect(downloads.hasActiveDownloads)
+    f.model.createNewTab()
+    #expect(downloads.items.isEmpty)
+    f.driver.emitDownloadUpdate(update("transfer", .completed, profile: page.profileCachePath))
+    #expect(home.items.isEmpty)
+    #expect(work.items.map(\.id) == ["transfer"])
 }

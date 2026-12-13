@@ -874,6 +874,7 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
     nonisolated func browserTabController(
         _: BrowserTabController,
         didUpdateDownloadWithID downloadID: String,
+        profileCachePath: String?,
         fileName: String,
         urlString: String,
         fullPath: String?,
@@ -893,6 +894,7 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
                 totalBytes: totalBytes,
                 currentSpeedBytesPerSecond: currentSpeedBytesPerSecond,
                 state: state,
+                profileCachePath: profileCachePath,
             ))
         }
     }

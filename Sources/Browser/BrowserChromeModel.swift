@@ -246,6 +246,7 @@ enum BrowserWindowMode: Equatable {
     @Published private(set) var selectedSpaceID: String? {
         didSet {
             tabDriver.profileCachePathForNewTabs = profileCachePath(forSpaceID: selectedSpaceID)
+            selectDownloadProfile()
         }
     }
 
@@ -475,7 +476,10 @@ enum BrowserWindowMode: Equatable {
     /// window's own profile. Local.
     @Published private(set) var spaceProfilesByID = [String: String]()
     /// The application's profiles and where they keep their data.
-    var profileDirectories: BrowserSpaceProfileDirectories?
+    var profileDirectories: BrowserSpaceProfileDirectories? {
+        didSet { selectDownloadProfile() }
+    }
+
     /// Space themes by Space ID. Local.
     @Published private(set) var spaceThemesByID = [String: BrowserSpaceTheme]()
     /// Save As from a page's menu; the application owns the save panel.
@@ -626,6 +630,7 @@ enum BrowserWindowMode: Equatable {
             if let fullscreen = pageFullscreenTabID, selectedTabID != fullscreen {
                 exitPageFullscreen()
             }
+            selectDownloadProfile()
             recordSplitFocus(tabID: selectedTabID)
             syncSplitLayout()
             refreshZoomFromEngine()
@@ -5659,6 +5664,7 @@ enum BrowserWindowMode: Equatable {
     /// Reopens pages whose Space now uses another profile, since a page cannot change
     /// the place it keeps its data. Tabs without a page pick it up when they next load.
     private func reopenTabsInTheirProfiles() {
+        defer { selectDownloadProfile() }
         guard canCreateTab else { return }
         for tab in tabs where !closedAppTabIDs.contains(tab.id) && !closedPinnedTabIDs.contains(tab.id)
             && !closingTabIDs.contains(tab.id)
@@ -8245,9 +8251,24 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         }
     }
 
+    private func selectDownloadProfile() {
+        // A live page can come from another window. Even a stored nil is meaningful:
+        // a Favorite uses the window's profile, whatever its remembered Space.
+        let path: String? =
+            if let selectedTabID, let pagePath = engineProfilePathsByID[selectedTabID] {
+                pagePath
+            } else {
+                selectedTab?.placement == .app ? nil : profileCachePath(forSpaceID: selectedSpaceID)
+            }
+        if downloadsModel.selectProfile(path) {
+            downloadLaunch = nil
+            maxFeatures.dismissDownloadRename()
+        }
+    }
+
     func handleDownloadUpdate(_ update: BrowserDownloadUpdate) {
         let previous = downloadsModel.items.first { $0.id == update.id }
-        downloadsModel.apply(update)
+        guard downloadsModel.apply(update) else { return }
         if previous == nil, update.state != .canceled, update.state != .interrupted {
             // Keep the current section on screen. The next visit starts on the new file.
             lastLibrarySection = .downloads

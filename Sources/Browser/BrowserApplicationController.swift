@@ -1698,9 +1698,28 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// One download history per profile, shared by its windows.
     private func downloadHistory(forProfileID id: String, in directory: URL) -> BrowserDownloadHistory {
         if let history = downloadHistories[id] { return history }
-        let history = BrowserDownloadHistory(fileURL: directory.appendingPathComponent("OpenArc Downloads.json"))
+        let history = BrowserDownloadHistory(
+            fileURL: directory.appendingPathComponent("OpenArc Downloads.json"),
+            registersWithDock: true,
+        )
         downloadHistories[id] = history
         return history
+    }
+
+    private func downloadsModel(for profile: BrowserProfile?, in directory: URL?) -> BrowserDownloadsModel {
+        guard let profile, let directory else {
+            return BrowserDownloadsModel(history: BrowserDownloadHistory(fileURL: nil, registersWithDock: true))
+        }
+        return BrowserDownloadsModel(
+            history: downloadHistory(forProfileID: profile.id, in: directory),
+            historyForProfile: { [weak self] path in
+                guard let self, let store = profileStore,
+                      let owner = store.profile(withID: (path as NSString).lastPathComponent),
+                      store.profileDirectoryURL(for: owner).path == path
+                else { return nil }
+                return downloadHistory(forProfileID: owner.id, in: store.profileDirectoryURL(for: owner))
+            },
+        )
     }
 
     private func smallWindowExtensionPresenter(for model: BrowserChromeModel)
@@ -4656,10 +4675,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             shortcutStore: shortcutStore,
             bookmarksModel: source?.chromeModel.bookmarksModel ?? bookmarksModel,
             historyStore: historyStore,
-            downloadsModel: BrowserDownloadsModel(
-                history: downloadHistory(forProfileID: profile.id, in: profileDirectoryURL),
-                registersWithDock: true,
-            ),
+            downloadsModel: downloadsModel(for: profile, in: profileDirectoryURL),
             extensionManager: BrowserChromiumExtensionManager(profileDirectoryURL: profileDirectoryURL),
             extensionSidePanelDriver: BrowserExtensionSidePanelController(profileCachePath: profileDirectoryURL.path),
             extensionActionPopupDriver: BrowserExtensionActionPopupController(profileCachePath: profileDirectoryURL
@@ -5214,14 +5230,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 ? BrowserChromiumHistoryStore(profileDirectoryCandidates: profileDirectoryCandidates)
                 : BrowserEmptyHistoryStore(),
             // A blank window lists and keeps the profile's downloads; an incognito one only its own.
-            downloadsModel: BrowserDownloadsModel(
-                history: blank
-                    ? sourceProfile.flatMap { profile in
-                        profileDirectoryCandidates.first.map { downloadHistory(forProfileID: profile.id, in: $0) }
-                    }
-                    : nil,
-                registersWithDock: true,
-            ),
+            downloadsModel: downloadsModel(for: blank ? sourceProfile : nil, in: profileDirectoryCandidates.first),
             extensionManager: BrowserEmptyExtensionManager(),
             windowMode: blank ? .blank : .incognito,
             commandHandler: { [weak self] commandID, owner in

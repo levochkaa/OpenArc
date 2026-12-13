@@ -38,13 +38,13 @@ struct BrowserDockDownloadProgress: Equatable {
 
     private static let redrawInterval: TimeInterval = 0.25
 
-    private let models = NSHashTable<BrowserDownloadsModel>.weakObjects()
+    private let histories = NSHashTable<BrowserDownloadHistory>.weakObjects()
     private var isUpdateScheduled = false
     private var shown: BrowserDockDownloadProgress?
 
-    /// Each window's downloads list joins when it is made.
-    func register(_ model: BrowserDownloadsModel) {
-        models.add(model)
+    /// Count a profile once, even when several windows show it or it is hidden.
+    func register(_ history: BrowserDownloadHistory) {
+        histories.add(history)
         update()
     }
 
@@ -61,7 +61,7 @@ struct BrowserDockDownloadProgress: Equatable {
     }
 
     private func update() {
-        let progress = BrowserDockDownloadProgress(items: models.allObjects.flatMap(\.items))
+        let progress = BrowserDockDownloadProgress(items: histories.allObjects.flatMap(\.downloads))
         guard progress != shown else { return }
         shown = progress
         let tile = NSApp.dockTile
