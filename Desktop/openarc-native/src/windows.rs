@@ -172,6 +172,21 @@ pub unsafe fn set_page_holes(holder: *mut c_void, holes: Vec<(i32, i32, i32, i32
 /// A window that holds one page, for GPUI to host as a native view.
 pub struct PageContainer(NonNull<c_void>);
 
+fn popup_owner_matches(browser: HWND, owner: HWND, root_owner: HWND) -> bool {
+    owner == browser || root_owner == browser
+}
+
+#[test]
+fn a_direct_popup_owner_need_not_be_the_root_owner() {
+    let browser = 1usize as HWND;
+    let other = 2usize as HWND;
+    let popup = 3usize as HWND;
+    assert!(popup_owner_matches(browser, browser, popup));
+    assert!(popup_owner_matches(browser, popup, browser));
+    assert!(!popup_owner_matches(other, browser, popup));
+    assert!(!popup_owner_matches(browser, std::ptr::null_mut(), popup));
+}
+
 impl PageContainer {
     pub fn new() -> Self {
         register_class();
@@ -202,7 +217,10 @@ impl PageContainer {
 
     /// Whether this holder's browser window owns the UI thread's active popup, even when another app is in front.
     pub fn window_has_active_popup(&self) -> bool {
-        use windows_sys::Win32::UI::{Input::KeyboardAndMouse::GetActiveWindow, WindowsAndMessaging::GA_ROOTOWNER};
+        use windows_sys::Win32::UI::{
+            Input::KeyboardAndMouse::GetActiveWindow,
+            WindowsAndMessaging::{GA_ROOTOWNER, GW_OWNER},
+        };
         // SAFETY: the holder lives with self. The active window belongs to this thread.
         unsafe {
             let root = GetAncestor(self.0.as_ptr(), GA_ROOT);
@@ -210,8 +228,9 @@ impl PageContainer {
             if root.is_null() || active.is_null() || active == root {
                 return false;
             }
-            // Ownership is installed on the next turn of the message loop.
-            GetAncestor(active, GA_ROOTOWNER) == root
+            // An owned Find popup can name the browser directly while GA_ROOTOWNER reports a different window.
+            popup_owner_matches(root, GetWindow(active, GW_OWNER), GetAncestor(active, GA_ROOTOWNER))
+                // Ownership is installed on the next turn of the message loop.
                 || PENDING_PLACEMENTS.with(|pending| {
                     pending.borrow().iter().any(|entry| entry.owner == root as usize && entry.popup == active as usize)
                 })
