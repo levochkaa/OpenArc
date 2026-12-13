@@ -2,6 +2,8 @@
 //! them: the commands of Settings ▸ Shortcuts the shell does and the window can do now, found by their titles, other
 //! words and shortcut, at most six, in the commands' order, each with its symbol on a tile and its shortcut.
 
+use openarc_core::shortcuts::CoreShortcut;
+
 use crate::ui::{
     app_menu::MenuState,
     settings::{
@@ -40,16 +42,7 @@ impl BrowserWindow {
             .filter(|(_, (id, ..))| self.can_do_command(id, &state))
             .map(|(index, (id, ..))| (index, (*id).to_owned()))
             .collect();
-        let shortcut = |index: usize| {
-            let (id, _, _, key, modifiers) = COMMANDS[index];
-            match overridden.iter().find(|(command, ..)| command == id) {
-                Some((_, _, shortcut)) => (shortcut.key_equivalent.clone(), shortcut.modifiers),
-                None => {
-                    let shortcut = settings::shortcuts::command_default(id, key, modifiers);
-                    (shortcut.key_equivalent, shortcut.modifiers)
-                }
-            }
-        };
+        let shortcut = |index| command_shortcut(index, &overridden);
         let words: Vec<Vec<String>> = candidates
             .iter()
             .map(|(index, id)| {
@@ -80,6 +73,24 @@ impl BrowserWindow {
             })
             .collect()
     }
+}
+
+fn command_shortcut(index: usize, overrides: &[(String, CoreShortcut, CoreShortcut)]) -> (String, u64) {
+    let (id, _, _, key, modifiers) = COMMANDS[index];
+    match overrides.iter().find(|(command, ..)| command == id) {
+        Some((_, _, shortcut)) => (shortcut.key_equivalent.clone(), shortcut.modifiers),
+        None => {
+            let shortcut = settings::shortcuts::command_default(id, key, modifiers);
+            (shortcut.key_equivalent, shortcut.modifiers)
+        }
+    }
+}
+
+/// Named actions backed by a command show its current shortcut, including an unassigned override.
+pub(in super::super) fn command_badge(id: &str) -> Option<String> {
+    let index = COMMANDS.iter().position(|(command, ..)| *command == id)?;
+    let (key, modifiers) = command_shortcut(index, &settings::shortcuts::overridden());
+    shortcut_label(&key, modifiers)
 }
 
 fn shortcut_label(key: &str, modifiers: u64) -> Option<String> {
@@ -347,6 +358,19 @@ mod tests {
         let key = settings::shortcuts::command_default("focusSplitPane2", "2", (1 << 18) | (1 << 17));
         let expected = if cfg!(target_os = "macos") { "⌃⇧2" } else { "Alt+Shift+2" };
         assert_eq!(shortcut_label(&key.key_equivalent, key.modifiers).as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn pin_tab_uses_its_assigned_shortcut_or_no_badge() {
+        let id = "togglePinTab";
+        let index = COMMANDS.iter().position(|(command, ..)| *command == id).unwrap();
+        let (key, modifiers) = command_shortcut(index, &[]);
+        let expected = if cfg!(target_os = "macos") { "⌘D" } else { "Ctrl+D" };
+        assert_eq!(shortcut_label(&key, modifiers).as_deref(), Some(expected));
+        let default = CoreShortcut { key_equivalent: key, modifiers };
+        let cleared = CoreShortcut { key_equivalent: String::new(), modifiers: 0 };
+        let (key, modifiers) = command_shortcut(index, &[(id.to_owned(), default, cleared)]);
+        assert_eq!(shortcut_label(&key, modifiers), None);
     }
 
     #[test]

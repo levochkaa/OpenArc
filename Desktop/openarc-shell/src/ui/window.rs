@@ -3377,6 +3377,7 @@ impl BrowserWindow {
             .collect();
         let named: Vec<_> = named_first.into_iter().chain(named_after).collect();
         let named_row = |index: usize, action: &openarc_core::command_actions::CoreNamedAction| CoreCommandSuggestion {
+            command_id: action.preferred_command_id.clone(),
             is_action: true,
             ..suggestion(
                 CoreCommandSuggestionKind::Command,
@@ -3488,7 +3489,12 @@ impl BrowserWindow {
                     {
                         let index = openarc_core::command_actions::named_action_index(chosen.resolved_url.clone())?;
                         let action = named.get(index as usize)?.clone();
-                        Suggestion::Named { symbol: named_actions::symbol(action.kind), action }
+                        let shortcut = if action.kind == openarc_core::command_actions::CoreNamedActionKind::PinTab {
+                            menu_commands::command_rows::command_badge("togglePinTab")
+                        } else {
+                            None
+                        };
+                        Suggestion::Named { symbol: named_actions::symbol(action.kind), action, shortcut }
                     }
                     CoreCommandSuggestionKind::Command
                         if chosen.resolved_url.starts_with(menu_commands::command_rows::ROW_PREFIX) =>

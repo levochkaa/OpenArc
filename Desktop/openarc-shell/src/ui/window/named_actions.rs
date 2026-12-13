@@ -38,7 +38,7 @@ pub(crate) fn symbol(kind: CoreNamedActionKind) -> &'static str {
     match kind {
         CoreNamedActionKind::GoToSpace => "arrow.right",
         CoreNamedActionKind::MoveToToday => "safari",
-        CoreNamedActionKind::MoveToPinned | CoreNamedActionKind::PinToFolder => "pin",
+        CoreNamedActionKind::PinTab | CoreNamedActionKind::MoveToPinned | CoreNamedActionKind::PinToFolder => "pin",
         CoreNamedActionKind::OpenFolder => "folder",
         CoreNamedActionKind::RunExtension | CoreNamedActionKind::ExtensionCommand => "puzzlepiece.extension",
         CoreNamedActionKind::Undo => "arrow.uturn.backward",
@@ -123,7 +123,23 @@ impl BrowserWindow {
 
     /// The actions the typed text finds, at most `maximum`; those that name their thing first.
     pub(super) fn named_action_rows(&self, query: &str, maximum: usize) -> Vec<CoreNamedAction> {
-        named_actions(query, &self.named_action_context(), maximum)
+        let mut actions = named_actions(query, &self.named_action_context(), maximum);
+        actions.retain(|action| action.kind != CoreNamedActionKind::PinTab || self.can_pin_here(&action.target));
+        actions
+    }
+
+    // Check the live tab again on Return. The toggle must never unpin a tab or act in another Space.
+    fn can_pin_here(&self, space: &str) -> bool {
+        !self.windows.blank
+            && !self.is_incognito()
+            && self.session.selected_space().id == space
+            && self.session.shown_tab().is_some_and(|tab| {
+                tab.space_id() == space
+                    && !tab.is_favorite()
+                    && !tab.is_pinned()
+                    && tab.record.pinned_folder_id.is_none()
+            })
+            && crate::ui::shortcut_overrides::action("togglePinTab").is_some()
     }
 
     /// Does what a named action's row says.
@@ -137,6 +153,14 @@ impl BrowserWindow {
         let container = match action.kind {
             CoreNamedActionKind::GoToSpace => {
                 self.select_space(&action.target, window, cx);
+                return;
+            }
+            CoreNamedActionKind::PinTab => {
+                if let Some(tab) = shown
+                    && self.can_pin_here(&action.target)
+                {
+                    self.agent_toggle_pin(&tab, window, cx);
+                }
                 return;
             }
             CoreNamedActionKind::MoveToToday | CoreNamedActionKind::MoveToPinned => {

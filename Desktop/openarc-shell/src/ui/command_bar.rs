@@ -150,7 +150,7 @@ pub enum Suggestion {
     Command { plugin: String, command: String, title: String, detail: String, symbol: String, shortcut: Option<String> },
     /// An action on a thing by name (Go to a Space, Pin to a folder, Undo the named step…), on a tile with its
     /// symbol, as the Rust core's `command_actions` finds it.
-    Named { action: openarc_core::command_actions::CoreNamedAction, symbol: &'static str },
+    Named { action: openarc_core::command_actions::CoreNamedAction, symbol: &'static str, shortcut: Option<String> },
     /// Ask in Chat: a new chat that starts with the typed text, once the person signed in to the chat (macOS).
     Ask { prompt: String },
 }
@@ -682,7 +682,7 @@ impl CommandBar {
         let tiled = matches!(suggestion, Suggestion::Command { .. } | Suggestion::Named { .. });
         // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
         let badge = match suggestion {
-            Suggestion::Command { shortcut: Some(shortcut), .. } => Some(shortcut.clone()),
+            Suggestion::Command { shortcut, .. } | Suggestion::Named { shortcut, .. } => shortcut.clone(),
             _ => None,
         };
         let badge_width = badge.as_ref().map(|text| px(text.chars().count() as f32 * 9. + 14.));
@@ -698,7 +698,7 @@ impl CommandBar {
                 false,
             ),
             // A Space's action: its words, then the Space in a chip with its icon.
-            Suggestion::Named { action, symbol } => (
+            Suggestion::Named { action, symbol, .. } => (
                 *symbol,
                 if action.chip_icon.is_some() { action.label.clone() } else { action.title.clone() },
                 action.detail.as_ref().map(|detail| format!("— {detail}")).unwrap_or_default(),
