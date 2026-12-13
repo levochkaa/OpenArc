@@ -113,8 +113,9 @@ void ProvideSchemePages(void) {
 void FollowAppSettings(void) {
   Class<BrowserLadybirdEngine> engine = BrowserLadybirdEngineClass();
   if ([(Class)engine respondsToSelector:@selector(setDownloadDirectoryResolver:)]) {
-    [BrowserDownloadLocation followDownloadFolders:^(NSString* (^resolve)(NSString*)) {
-      [engine setDownloadDirectoryResolver:resolve];
+    // Ladybird asks for every transfer. Leave the subscription for Chrome's long-lived managers intact.
+    [engine setDownloadDirectoryResolver:^NSString*(NSString* profile) {
+      return [BrowserDownloadLocation directoryForProfilePath:profile];
     }];
   } else if ([(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
     __block NSString* directory = [BrowserDownloadLocation directoryPath];
