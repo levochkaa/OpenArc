@@ -273,6 +273,17 @@ fn candidates(context: &CoreNamedActionContext) -> Vec<Candidate> {
 /// Typed text shorter than this finds no action by its verb alone ("go", "pin"), so a short word lists pages.
 const VERB_ONLY_MINIMUM: usize = 4;
 
+/// The category on its own lists other Spaces. Adding a name searches for a specific target as usual.
+pub(crate) fn lists_spaces(query: &str) -> bool {
+    query.trim().eq_ignore_ascii_case("space")
+}
+
+/// When browsing Spaces, reserve rows for search and Ask, and let the destinations use the rest.
+#[uniffi::export(name = "core_command_bar_action_limit")]
+pub fn action_limit(query: String) -> u32 {
+    if lists_spaces(&query) { (crate::command_bar::MAXIMUM_SUGGESTIONS - 2) as u32 } else { 6 }
+}
+
 /// The actions whose title (or name) has a word starting with each typed word, at most `maximum`: those whose thing the text
 /// names first, the more of its words named the earlier, then the rest in the window's order.
 pub fn named_actions(query: &str, context: &CoreNamedActionContext, maximum: usize) -> Vec<CoreNamedAction> {
@@ -280,6 +291,19 @@ pub fn named_actions(query: &str, context: &CoreNamedActionContext, maximum: usi
     let typed: usize = terms.iter().map(|term| term.chars().count()).sum();
     if terms.is_empty() || typed < 2 || maximum == 0 {
         return Vec::new();
+    }
+    if lists_spaces(query) {
+        // Leave two desktop action slots for Manage Spaces and New Space.
+        let mut seen = FastSet::default();
+        return candidates(context)
+            .into_iter()
+            .map(|candidate| candidate.action)
+            .filter(|action| action.kind == CoreNamedActionKind::GoToSpace)
+            .filter(|action| Some(&action.target) != context.selected_space_id.as_ref())
+            .filter(|action| seen.insert(action.target.clone()))
+            .take(maximum.min(crate::command_bar::MAXIMUM_SUGGESTIONS - 4))
+            .map(|action| CoreNamedAction { names_target: true, ..action })
+            .collect();
     }
     let mut ranked: Vec<(usize, usize, CoreNamedAction)> = candidates(context)
         .into_iter()
@@ -386,6 +410,27 @@ mod tests {
             ],
             titles: titles(),
         }
+    }
+
+    #[test]
+    fn space_lists_other_spaces_in_sidebar_order_even_if_their_names_do_not_match() {
+        let mut ctx = context();
+        ctx.spaces[0].name = "Space 1".into();
+        ctx.spaces.push(CoreNamedSpace { id: "s3".into(), name: "Home".into(), icon: "house".into() });
+        let actions = named_actions("Space", &ctx, 6);
+        assert_eq!(actions.iter().map(|a| a.target.as_str()).collect::<Vec<_>>(), ["s2", "s3"]);
+        assert!(actions.iter().all(|a| a.kind == CoreNamedActionKind::GoToSpace));
+        ctx.tab = None;
+        assert_eq!(named_actions("space", &ctx, 6), actions);
+        assert_eq!(named_actions("space", &ctx, 1), actions[..1]);
+        assert_eq!(named_actions("space 1", &ctx, 6)[0].target, "s1");
+        for i in 4..=8 {
+            ctx.spaces.push(CoreNamedSpace { id: format!("s{i}"), name: format!("Desk {i}"), icon: "house".into() });
+        }
+        assert_eq!(named_actions("space", &ctx, action_limit("space".into()) as usize).len(), 7);
+        assert_eq!(action_limit("space 1".into()), 6);
+        ctx.spaces.clear();
+        assert!(named_actions("space", &ctx, 6).is_empty());
     }
 
     fn found(query: &str) -> Vec<String> {

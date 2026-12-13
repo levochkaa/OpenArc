@@ -7544,7 +7544,7 @@ enum BrowserWindowMode: Equatable {
             )
         }
 
-        let maximumActions = 6
+        let maximumActions = Int(coreCommandBarActionLimit(query: trimmedQuery))
         // Actions on things the text names (Focus on Work, Pin to Reading) before the app's commands, those found by
         // their verb alone (Undo Close Tab for "undo") after them.
         let named = includeNamedActions ? namedActionSuggestions(for: trimmedQuery, maximumCount: maximumActions) : []

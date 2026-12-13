@@ -338,7 +338,15 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
         .is_some_and(|last| last.chars().next().is_some_and(char::is_whitespace));
 
     let searching = input.primary.as_ref().is_some_and(|primary| primary.kind == CoreCommandSuggestionKind::Search);
-    let mut matches: Vec<_> = actions.iter().copied().filter(|(_, action)| command_answers(action, query)).collect();
+    let lists_spaces = crate::command_actions::lists_spaces(query);
+    let mut matches: Vec<_> = actions
+        .iter()
+        .copied()
+        .filter(|(_, action)| {
+            command_answers(action, query)
+                || (lists_spaces && action.resolved_url.starts_with(crate::command_actions::ROW_PREFIX))
+        })
+        .collect();
     // The top hit. A visited page whose address starts with the text completes the field to that address. A
     // typed space ends the word, so the text is a search, not the start of an address; Delete over the
     // completion keeps the search first as well.
@@ -387,10 +395,22 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
             Some(CoreCommandSuggestionKind::Search | CoreCommandSuggestionKind::Command)
         )
     {
-        matches.sort_by_key(|(_, action)| split_direction(action));
+        let leading = if lists_spaces {
+            matches.sort_by_key(|(_, action)| match command_identifier(action) {
+                Some("manageSpaces") => 0,
+                Some("newSpace") => 1,
+                _ if action.resolved_url.starts_with(crate::command_actions::ROW_PREFIX) => 2,
+                _ => 3,
+            });
+            // Keep the focus commands together, even when they extend below the fold.
+            MAXIMUM_SUGGESTIONS
+        } else {
+            matches.sort_by_key(|(_, action)| split_direction(action));
+            MAXIMUM_LEADING_ACTIONS
+        };
         let start = assembly.rows.len();
         for (index, _) in matches {
-            if assembly.append(local(index), None) && assembly.rows.len() == start + MAXIMUM_LEADING_ACTIONS {
+            if assembly.append(local(index), None) && assembly.rows.len() == start + leading {
                 break;
             }
         }
@@ -910,6 +930,45 @@ mod tests {
             }
             assert_eq!(rows.len(), 7);
         }
+    }
+
+    #[test]
+    fn space_lists_management_then_destinations_before_remote_suggestions() {
+        use CoreCommandSuggestionSource::{Local, Primary, Remote};
+        let mut local: Vec<_> = ["Work", "Home", "Study", "Reading"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| CoreCommandSuggestion {
+                command_id: None,
+                resolved_url: crate::command_actions::named_action_row(index as u32),
+                is_action: true,
+                ..command(&format!("Focus on {name}"))
+            })
+            .collect();
+        local.push(CoreCommandSuggestion { command_id: Some("newSpace".into()), ..command("New Space…") });
+        local.push(CoreCommandSuggestion {
+            command_id: None,
+            resolved_url: "openarc-command:manageSpaces".into(),
+            ..command("Manage Spaces…")
+        });
+        let rows = assemble(&CoreCommandBarInput {
+            query: "space".into(),
+            field: "space".into(),
+            completion_removed: false,
+            local,
+            primary: Some(CoreCommandSuggestion { kind: CoreCommandSuggestionKind::Search, ..command("space") }),
+            ai_search: None,
+            remote: vec![CoreCommandSuggestion {
+                kind: CoreCommandSuggestionKind::GoogleSuggestion,
+                resolved_url: "https://example.org/?q=space+travel".into(),
+                ..command("space travel")
+            }],
+        });
+        assert_eq!(rows[0].source, Primary);
+        for (row, index) in rows[1..7].iter().zip([5, 4, 0, 1, 2, 3]) {
+            assert_eq!(row.source, Local { index });
+        }
+        assert_eq!(rows[7].source, Remote { index: 0 });
     }
 
     #[test]

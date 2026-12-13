@@ -3323,13 +3323,16 @@ impl BrowserWindow {
         }
         // Actions on things the text names (Focus on Work, Pin to Reading) first, then the app's commands, then the
         // actions found by their verb alone (Undo Close Tab for "undo"), then those of plugins that are on, as
-        // actions after the pages, six at most.
-        let named = if in_window { self.named_action_rows(query, 6) } else { Vec::new() };
+        // actions after the pages.
+        let maximum_actions = openarc_core::command_actions::action_limit(query.to_owned()) as usize;
+        let named = if in_window { self.named_action_rows(query, maximum_actions) } else { Vec::new() };
         let (named_first, named_after): (Vec<_>, Vec<_>) = named.into_iter().partition(|action| action.names_target);
         let mut app_commands = self.command_rows(query);
-        app_commands.truncate(6usize.saturating_sub(named_first.len()));
-        let named_after: Vec<_> =
-            named_after.into_iter().take(6usize.saturating_sub(named_first.len() + app_commands.len())).collect();
+        app_commands.truncate(maximum_actions.saturating_sub(named_first.len()));
+        let named_after: Vec<_> = named_after
+            .into_iter()
+            .take(maximum_actions.saturating_sub(named_first.len() + app_commands.len()))
+            .collect();
         let named: Vec<_> = named_first.into_iter().chain(named_after).collect();
         let named_row = |index: usize, action: &openarc_core::command_actions::CoreNamedAction| CoreCommandSuggestion {
             is_action: true,
@@ -3353,7 +3356,7 @@ impl BrowserWindow {
         }));
         local.extend(named.iter().enumerate().skip(first_count).map(|(index, action)| named_row(index, action)));
         let mut plugin_commands = crate::plugins::command_rows(query);
-        plugin_commands.truncate(6usize.saturating_sub(app_commands.len() + named.len()));
+        plugin_commands.truncate(maximum_actions.saturating_sub(app_commands.len() + named.len()));
         local.extend(plugin_commands.iter().map(|command| CoreCommandSuggestion {
             is_action: true,
             ..suggestion(
@@ -3363,9 +3366,8 @@ impl BrowserWindow {
                 Vec::new(),
             )
         }));
-        // Then new documents and the internal pages (Open Settings…) the text names, as actions too, up to six in
-        // all, each with its address after its name.
-        let room = 6usize.saturating_sub(app_commands.len() + named.len() + plugin_commands.len());
+        // Then new documents and the internal pages (Open Settings…) the text names, each with its address.
+        let room = maximum_actions.saturating_sub(app_commands.len() + named.len() + plugin_commands.len());
         for (title, url, detail) in menu_commands::command_rows::document_and_page_rows(query).into_iter().take(room) {
             if let Some(detail) = detail {
                 details.insert(url.clone(), detail);
