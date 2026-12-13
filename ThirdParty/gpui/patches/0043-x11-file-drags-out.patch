@@ -1,0 +1,498 @@
+Files dragged out of a window on X11 (XDnD's source side): `Window::start_file_drag` offers the paths as
+`text/uri-list` from the window whose press holds the pointer. The deepest window under the pointer that takes
+drops hears the drag come, move and go (a page's own window inside the app's rather than the app's around it), and
+gets the drop once it accepted the drag; the selection answers its request for the files.
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 16d37e5b..deb68813 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -3755,6 +3755,17 @@ impl Window {
+         self.platform_window.start_window_move()
+     }
+
++    /// Drags files out of the window while the left button is held, as the platform drags files (X11's XDnD):
++    /// into other apps, and into the window's own native views that take drops. False where the platform cannot.
++    pub fn start_file_drag(&self, paths: Vec<std::path::PathBuf>) -> bool {
++        let entries = paths.into_iter().map(|path| {
++            let directory = path.is_dir();
++            (path, directory)
++        });
++        self.platform_window
++            .start_external_drag(&crate::ExternalDragPayload::Files(crate::FileDragPaths::new(entries)))
++    }
++
+     /// On macOS, the part of the titlebar strip, in window coordinates, whose clicks the app takes
+     /// itself instead of AppKit dragging the window from there; `None` leaves the whole strip to AppKit.
+     pub fn set_titlebar_opaque_rect(&self, rect: Option<Bounds<Pixels>>) {
+diff --git a/gpui_linux/src/linux/x11/client.rs b/gpui_linux/src/linux/x11/client.rs
+index db821bf3..c7b46f6b 100644
+--- a/gpui_linux/src/linux/x11/client.rs
++++ b/gpui_linux/src/linux/x11/client.rs
+@@ -161,6 +161,49 @@ pub struct Xdnd {
+     position: Point<Pixels>,
+ }
+
++/// A drag of files out of one of the app's windows: the source side of XDND. The window keeps the pointer through
++/// the press's implicit grab, so its motion and release come here wherever the pointer goes.
++#[derive(Debug)]
++pub(crate) struct XdndSource {
++    window: xproto::Window,
++    /// The files as `text/uri-list`.
++    uri_list: Vec<u8>,
++    /// The window under the pointer that takes drops, and the protocol version it speaks.
++    target: Option<(xproto::Window, u32)>,
++    accepted: bool,
++    /// A position went to the target and its status has not come back yet.
++    waiting: bool,
++    /// The last position while waiting: the root point and the time, sent once the status comes.
++    pending: Option<(i16, i16, u32)>,
++    released: Option<u32>,
++    dropped: bool,
++}
++
++#[derive(Debug, PartialEq)]
++enum XdndRelease {
++    Wait,
++    Leave,
++    Drop,
++}
++
++impl XdndSource {
++    fn matches(&self, window: xproto::Window, target: xproto::Window) -> bool {
++        self.window == window && self.target.is_some_and(|(id, _)| id == target)
++    }
++
++    fn release(&mut self, time: u32) -> XdndRelease {
++        self.released.get_or_insert(time);
++        if self.dropped || self.waiting {
++            return XdndRelease::Wait;
++        }
++        if !self.accepted || self.target.is_none() {
++            return XdndRelease::Leave;
++        }
++        self.dropped = true;
++        XdndRelease::Drop
++    }
++}
++
+ #[derive(Debug)]
+ struct PointerDeviceState {
+     horizontal: ScrollAxisState,
+@@ -241,6 +284,7 @@ pub struct X11ClientState {
+     pub(crate) clipboard: Clipboard,
+     pub(crate) clipboard_item: Option<ClipboardItem>,
+     pub(crate) xdnd_state: Xdnd,
++    pub(crate) xdnd_source: Option<XdndSource>,
+ }
+
+ #[derive(Clone)]
+@@ -257,6 +301,9 @@ impl X11ClientStatePtr {
+         };
+         let mut state = client.0.borrow_mut();
+
++        if state.xdnd_source.as_ref().is_some_and(|source| source.window == x_window) {
++            state.xdnd_source = None;
++        }
+         if let Some(window_ref) = state.windows.remove(&x_window)
+             && let Some(RefreshState::PeriodicRefresh {
+                 event_loop_token, ..
+@@ -560,6 +607,7 @@ impl X11Connection {
+                 clipboard,
+                 clipboard_item: None,
+                 xdnd_state: Xdnd::default(),
++                xdnd_source: None,
+             })
+         })));
+         // From here on, `Drop` removes whatever was registered if a later step fails.
+@@ -881,6 +929,180 @@ impl X11Client {
+         }
+     }
+
++    /// Starts dragging `paths` out of `window`, whose press holds the pointer.
++    pub(crate) fn start_xdnd_source(&self, window: xproto::Window, paths: &[std::path::PathBuf]) -> bool {
++        let mut state = self.0.borrow_mut();
++        let uri_list: String = paths.iter().map(|path| format!("{}\r\n", file_uri(path))).collect();
++        if uri_list.is_empty() {
++            return false;
++        }
++        let owned = check_reply(
++            || "Failed to own the XDnD selection",
++            state
++                .xcb_connection
++                .set_selection_owner(window, state.atoms.XdndSelection, x11rb::CURRENT_TIME),
++        );
++        if owned.is_err() {
++            return false;
++        }
++        state.xcb_connection.flush().log_err();
++        state.xdnd_source = Some(XdndSource {
++            window,
++            uri_list: uri_list.into_bytes(),
++            target: None,
++            accepted: false,
++            waiting: false,
++            pending: None,
++            released: None,
++            dropped: false,
++        });
++        true
++    }
++
++    /// The pointer moved during a drag out: the window under it hears of the drag coming in, going and moving.
++    fn xdnd_source_moved(&self, x: i16, y: i16, time: u32) {
++        let mut state = self.0.borrow_mut();
++        let root = state.xcb_connection.setup().roots[state.x_root_index].root;
++        let Some(source_window) = state.xdnd_source.as_ref()
++            .filter(|source| source.released.is_none())
++            .map(|source| source.window)
++        else {
++            return;
++        };
++        let target = xdnd_target_under(&state.xcb_connection, &state.atoms, root, x, y, source_window);
++        let previous = state.xdnd_source.as_ref().and_then(|source| source.target);
++        if previous.map(|(window, _)| window) != target.map(|(window, _)| window) {
++            if let Some((window, _)) = previous {
++                xdnd_send(&state.xcb_connection, window, state.atoms.XdndLeave, [source_window, 0, 0, 0, 0]);
++            }
++            if let Some((window, version)) = target {
++                let enter = [source_window, version.min(5) << 24, state.atoms.TextUriList, 0, 0];
++                xdnd_send(&state.xcb_connection, window, state.atoms.XdndEnter, enter);
++            }
++            if let Some(source) = state.xdnd_source.as_mut() {
++                source.target = target;
++                source.accepted = false;
++                source.waiting = false;
++                source.pending = None;
++            }
++        }
++        if target.is_none() {
++            return;
++        }
++        let waiting = state.xdnd_source.as_ref().is_some_and(|source| source.waiting);
++        if waiting {
++            if let Some(source) = state.xdnd_source.as_mut() {
++                source.pending = Some((x, y, time));
++            }
++            return;
++        }
++        drop(state);
++        self.xdnd_source_position(x, y, time);
++    }
++
++    fn xdnd_source_position(&self, x: i16, y: i16, time: u32) {
++        let mut state = self.0.borrow_mut();
++        let atoms = state.atoms;
++        let Some(source) = state.xdnd_source.as_mut() else { return };
++        let Some((target, _)) = source.target else { return };
++        source.waiting = true;
++        let window = source.window;
++        let point = ((x as u16 as u32) << 16) | (y as u16 as u32);
++        xdnd_send(&state.xcb_connection, target, atoms.XdndPosition, [window, 0, point, time, atoms.XdndActionCopy]);
++    }
++
++    /// The button came up: a target that took the drag gets the drop, any other hears it left.
++    fn xdnd_source_released(&self, time: u32) {
++        let mut state = self.0.borrow_mut();
++        let atoms = state.atoms;
++        let Some(source) = state.xdnd_source.as_mut() else { return };
++        let first = source.released.is_none();
++        let window = source.window;
++        let target = source.target;
++        match source.release(time) {
++            XdndRelease::Wait => {}
++            XdndRelease::Drop => {
++                if let Some((target, _)) = target {
++                    xdnd_send(&state.xcb_connection, target, atoms.XdndDrop, [window, 0, time, 0, 0]);
++                }
++            }
++            XdndRelease::Leave => {
++                if let Some((target, _)) = target {
++                    xdnd_send(&state.xcb_connection, target, atoms.XdndLeave, [window, 0, 0, 0, 0]);
++                }
++                state.xdnd_source = None;
++                return;
++            }
++        }
++        if first {
++            // A target may disappear without sending Status or Finished. Discard the file list in that case.
++            let this = state.this.clone();
++            let timer = calloop::timer::Timer::from_duration(Duration::from_secs(10));
++            let _ = state.loop_handle.insert_source(timer, move |_, (), _| {
++                if let Some(client) = this.get_client() {
++                    let mut state = client.0.borrow_mut();
++                    if state.xdnd_source.as_ref().is_some_and(|drag| drag.window == window && drag.released == Some(time)) {
++                        state.xdnd_source = None;
++                    }
++                }
++                calloop::timer::TimeoutAction::Drop
++            });
++        }
++    }
++
++    /// The target asks for the files: `text/uri-list`, or the list of what is offered.
++    fn xdnd_source_selection_request(&self, event: &xproto::SelectionRequestEvent) {
++        let state = self.0.borrow();
++        let Some(source) = state.xdnd_source.as_ref() else { return };
++        let atoms = state.atoms;
++        let mut property = if event.property == x11rb::NONE { event.target } else { event.property };
++        if event.selection != atoms.XdndSelection || event.owner != source.window {
++            return;
++        }
++        let connection = &state.xcb_connection;
++        let written = if event.target == atoms.TextUriList {
++            connection
++                .change_property8(
++                    xproto::PropMode::REPLACE,
++                    event.requestor,
++                    property,
++                    atoms.TextUriList,
++                    &source.uri_list,
++                )
++                .is_ok()
++        } else if event.target == atoms.TARGETS {
++            connection
++                .change_property32(
++                    xproto::PropMode::REPLACE,
++                    event.requestor,
++                    property,
++                    AtomEnum::ATOM,
++                    &[atoms.TARGETS, atoms.TextUriList],
++                )
++                .is_ok()
++        } else {
++            false
++        };
++        if !written {
++            property = x11rb::NONE;
++        }
++        let notify = xproto::SelectionNotifyEvent {
++            response_type: xproto::SELECTION_NOTIFY_EVENT,
++            sequence: 0,
++            time: event.time,
++            requestor: event.requestor,
++            selection: event.selection,
++            target: event.target,
++            property,
++        };
++        check_reply(
++            || "Failed to answer the XDnD selection",
++            connection.send_event(false, event.requestor, EventMask::default(), notify),
++        )
++        .log_err();
++        connection.flush().log_err();
++    }
++
+     pub(crate) fn get_window(&self, win: xproto::Window) -> Option<X11WindowStatePtr> {
+         let state = self.0.borrow();
+         state
+@@ -891,6 +1113,17 @@ impl X11Client {
+
+     fn handle_event(&self, event: Event) -> Option<()> {
+         match event {
++            Event::SelectionClear(event) => {
++                let mut state = self.0.borrow_mut();
++                if event.selection == state.atoms.XdndSelection
++                    && state.xdnd_source.as_ref().is_some_and(|source| source.window == event.owner)
++                {
++                    state.xdnd_source = None;
++                }
++            }
++            Event::SelectionRequest(event) if self.0.borrow().xdnd_source.is_some() => {
++                self.xdnd_source_selection_request(&event);
++            }
+             Event::UnmapNotify(event) => {
+                 let mut state = self.0.borrow_mut();
+                 if let Some(window_ref) = state.windows.get_mut(&event.window) {
+@@ -935,6 +1168,29 @@ impl X11Client {
+                         })
+                 }
+
++                if event.type_ == state.atoms.XdndStatus {
++                    let Some(source) = state.xdnd_source.as_mut() else { return Some(()) };
++                    if !source.matches(event.window, atom) || !source.waiting || source.dropped {
++                        return Some(());
++                    }
++                    source.waiting = false;
++                    source.accepted = arg1 & 1 == 1;
++                    let pending = source.pending.take();
++                    let released = source.released;
++                    drop(state);
++                    if let Some((x, y, time)) = pending {
++                        self.xdnd_source_position(x, y, time);
++                    } else if let Some(time) = released {
++                        self.xdnd_source_released(time);
++                    }
++                    return Some(());
++                }
++                if event.type_ == state.atoms.XdndFinished {
++                    if state.xdnd_source.as_ref().is_some_and(|source| source.dropped && source.matches(event.window, atom)) {
++                        state.xdnd_source = None;
++                    }
++                    return Some(());
++                }
+                 if event.type_ == state.atoms.XdndEnter {
+                     state.xdnd_state.other_window = atom;
+                     if (arg1 & 0x1) == 0x1 {
+@@ -1342,6 +1598,12 @@ impl X11Client {
+                 }
+             }
+             Event::XinputButtonRelease(event) => {
++                if event.detail == 1 && self.0.borrow().xdnd_source.as_ref().is_some_and(|source| {
++                    source.window == event.event && source.released.is_none()
++                }) {
++                    self.xdnd_source_moved((event.root_x >> 16) as i16, (event.root_y >> 16) as i16, event.time);
++                    self.xdnd_source_released(event.time);
++                }
+                 let window = self.get_window(event.event)?;
+                 let mut state = self.0.borrow_mut();
+                 let modifiers = modifiers_from_xinput_info(event.mods);
+@@ -1367,6 +1629,9 @@ impl X11Client {
+                 }
+             }
+             Event::XinputMotion(event) => {
++                if self.0.borrow().xdnd_source.as_ref().is_some_and(|source| source.window == event.event) {
++                    self.xdnd_source_moved((event.root_x >> 16) as i16, (event.root_y >> 16) as i16, event.time);
++                }
+                 let window = self.get_window(event.event)?;
+                 let mut state = self.0.borrow_mut();
+                 state.restore_cursor_after_hide();
+@@ -2527,6 +2792,106 @@ fn xdnd_send_status(
+     xcb_connection.flush().log_err();
+ }
+
++/// A client message of XDnD's to `target`.
++fn xdnd_send(connection: &XCBConnection, target: xproto::Window, kind: xproto::Atom, data: [u32; 5]) {
++    let message = ClientMessageEvent {
++        format: 32,
++        window: target,
++        type_: kind,
++        data: ClientMessageData::from(data),
++        sequence: 0,
++        response_type: xproto::CLIENT_MESSAGE_EVENT,
++    };
++    check_reply(
++        || "Failed to send an XDnD message",
++        connection.send_event(false, target, EventMask::default(), message),
++    )
++    .log_err();
++    connection.flush().log_err();
++}
++
++/// The deepest window at the root point that takes XDnD drops, and its protocol version: a page's window inside one
++/// of the app's windows rather than the app's window around it. None over the source window itself.
++fn xdnd_target_under(
++    connection: &XCBConnection,
++    atoms: &XcbAtoms,
++    root: xproto::Window,
++    x: i16,
++    y: i16,
++    source: xproto::Window,
++) -> Option<(xproto::Window, u32)> {
++    let mut window = root;
++    let mut found = None;
++    for _ in 0..32 {
++        let Ok(reply) = connection.translate_coordinates(root, window, x, y).map(|cookie| cookie.reply()) else {
++            break;
++        };
++        let Ok(reply) = reply else { break };
++        if reply.child == x11rb::NONE {
++            break;
++        }
++        window = reply.child;
++        let version = connection
++            .get_property(false, window, atoms.XdndAware, AtomEnum::ATOM, 0, 1)
++            .ok()
++            .and_then(|cookie| cookie.reply().ok())
++            .and_then(|reply| reply.value32().and_then(|mut values| values.next()));
++        if let Some(version) = version {
++            found = Some((window, version));
++        }
++    }
++    found.filter(|(window, _)| *window != source)
++}
++
++/// A path as a `file://` URI, its bytes outside the unreserved set and `/` escaped.
++fn file_uri(path: &std::path::Path) -> String {
++    use std::os::unix::ffi::OsStrExt as _;
++    let mut uri = String::from("file://");
++    for &byte in path.as_os_str().as_bytes() {
++        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
++            uri.push(byte as char);
++        } else {
++            uri.push_str(&format!("%{byte:02X}"));
++        }
++    }
++    uri
++}
++
++#[cfg(test)]
++mod xdnd_source_tests {
++    use super::*;
++
++    #[test]
++    fn release_waits_for_the_last_status_and_drops_only_once() {
++        let mut source = XdndSource {
++            window: 1,
++            uri_list: vec![],
++            target: Some((2, 5)),
++            accepted: true,
++            waiting: true,
++            pending: None,
++            released: None,
++            dropped: false,
++        };
++        assert!(!source.matches(1, 3));
++        assert!(!source.matches(3, 2));
++        assert!(source.matches(1, 2));
++        assert_eq!(source.release(10), XdndRelease::Wait);
++        source.waiting = false;
++        source.accepted = false;
++        assert_eq!(source.release(10), XdndRelease::Leave);
++        source.accepted = true;
++        assert_eq!(source.release(10), XdndRelease::Drop);
++        assert_eq!(source.release(11), XdndRelease::Wait);
++        assert_eq!(source.released, Some(10));
++    }
++
++    #[test]
++    fn uri_list_entries_escape_separators_and_utf8() {
++        assert_eq!(file_uri(std::path::Path::new("/tmp/a #é%\n")), "file:///tmp/a%20%23%C3%A9%25%0A");
++    }
++}
++
+ /// Recomputes `pointer_device_states` by querying all pointer devices.
+ /// When a device is present in `scroll_values_to_preserve`, its value for `ScrollAxisState.scroll_value` is used.
+ fn current_pointer_device_states(
+diff --git a/gpui_linux/src/linux/x11/window.rs b/gpui_linux/src/linux/x11/window.rs
+index f3bd9621..b3cdef17 100644
+--- a/gpui_linux/src/linux/x11/window.rs
++++ b/gpui_linux/src/linux/x11/window.rs
+@@ -48,6 +48,7 @@ x11rb::atom_manager! {
+         XdndTypeList,
+         XdndActionCopy,
+         TextUriList: b"text/uri-list",
++        TARGETS,
+         UTF8_STRING,
+         TEXT,
+         STRING,
+@@ -1922,6 +1923,19 @@ impl PlatformWindow for X11Window {
+         .log_err();
+     }
+
++    fn can_start_external_drag(&self) -> bool {
++        true
++    }
++
++    fn start_external_drag(&self, payload: &gpui::ExternalDragPayload) -> bool {
++        let gpui::ExternalDragPayload::Files(paths) = payload;
++        let paths: Vec<std::path::PathBuf> = paths.entries().iter().map(|(path, _)| path.clone()).collect();
++        let Some(client) = self.0.state.borrow().client.get_client() else {
++            return false;
++        };
++        client.start_xdnd_source(self.0.x_window, &paths)
++    }
++
+     fn start_window_move(&self) {
+         const MOVERESIZE_MOVE: u32 = 8;
+         self.send_moveresize(MOVERESIZE_MOVE).log_err();

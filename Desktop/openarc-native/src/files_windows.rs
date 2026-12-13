@@ -76,3 +76,44 @@ pub fn recycle(path: &str) -> bool {
         SHFileOperationW(&mut operation) == 0 && operation.fAnyOperationsAborted == 0
     }
 }
+
+/// Drags the file at `path` out of the window `window` (an HWND) with the left button held, as Explorer drags a file:
+/// the shell's own data object for it (`CF_HDROP` and the shell's formats, with its picture) and the system's drop
+/// source. Runs from the message loop, outside GPUI's update: the drag's own loop sends the windows their messages.
+pub fn drag_file(window: *mut std::ffi::c_void, path: &str) -> bool {
+    if window.is_null() || !std::path::Path::new(path).is_file() {
+        return false;
+    }
+    let (window, path) = (window as usize, path.replace('/', "\\"));
+    crate::windows::on_message_loop(move || {
+        if let Err(error) = run_file_drag(window as *mut std::ffi::c_void, &path) {
+            eprintln!("cannot drag {path}: {error}");
+        }
+    });
+    true
+}
+
+fn run_file_drag(window: *mut std::ffi::c_void, path: &str) -> windows::core::Result<()> {
+    use windows::{
+        Win32::{
+            System::Com::{IBindCtx, IDataObject},
+            UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName},
+        },
+        core::{HSTRING, Interface},
+    };
+    use windows_sys::Win32::{
+        System::Ole::{DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK},
+        UI::Shell::SHDoDragDrop,
+    };
+    // SAFETY: COM is up on this thread (GPUI initializes OLE); the path is a valid string for the call.
+    let item: IShellItem = unsafe { SHCreateItemFromParsingName(&HSTRING::from(path), None::<&IBindCtx>)? };
+    // SAFETY: as above; the item outlives the call.
+    let data: IDataObject = unsafe { item.BindToHandler(None::<&IBindCtx>, &BHID_DataObject)? };
+    let mut effect: DROPEFFECT = 0;
+    // SAFETY: the window is the shell's own, the data object lives through the call, and a null drop source takes the
+    // system's, which follows the left button.
+    let result = unsafe {
+        SHDoDragDrop(window, data.as_raw(), std::ptr::null_mut(), DROPEFFECT_COPY | DROPEFFECT_LINK, &mut effect)
+    };
+    windows::core::HRESULT(result).ok()
+}

@@ -48,6 +48,7 @@ x11rb::atom_manager! {
         XdndTypeList,
         XdndActionCopy,
         TextUriList: b"text/uri-list",
+        TARGETS,
         UTF8_STRING,
         TEXT,
         STRING,
@@ -1920,6 +1921,19 @@ impl PlatformWindow for X11Window {
             ),
         )
         .log_err();
+    }
+
+    fn can_start_external_drag(&self) -> bool {
+        true
+    }
+
+    fn start_external_drag(&self, payload: &gpui::ExternalDragPayload) -> bool {
+        let gpui::ExternalDragPayload::Files(paths) = payload;
+        let paths: Vec<std::path::PathBuf> = paths.entries().iter().map(|(path, _)| path.clone()).collect();
+        let Some(client) = self.0.state.borrow().client.get_client() else {
+            return false;
+        };
+        client.start_xdnd_source(self.0.x_window, &paths)
     }
 
     fn start_window_move(&self) {

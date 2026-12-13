@@ -71,15 +71,18 @@ impl TrayEntry {
 /// Where along a row its file's full name shows, as a share of the row's width.
 const NAME_TIP_X: f32 = 0.97;
 
-/// Drags a downloaded file out of the window holding `window`, wherever the pointer takes it (macOS).
+/// Drags a downloaded file out of the window holding `window`, wherever the pointer takes it: into a page, the
+/// file manager or another app (macOS from the window's view; Windows as the system's file drag; Linux through XDND).
 fn begin_file_drag(path: &Path, window: &Window) {
     #[cfg(target_os = "macos")]
     if let Some(view) = crate::platform::native_view(window) {
         // SAFETY: the window's own view, on the main thread, while the pointer's drag is handled.
         unsafe { openarc_native::page_tools::begin_file_drag(view, &path.to_string_lossy(), None, 40.) };
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (path, window);
+    #[cfg(windows)]
+    openarc_native::drag_file_out(crate::platform::native_window(window), &path.to_string_lossy());
+    #[cfg(target_os = "linux")]
+    window.start_file_drag(vec![path.to_path_buf()]);
 }
 
 /// The tray's state in a window.

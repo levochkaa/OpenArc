@@ -1281,6 +1281,20 @@ pub fn copy_file(path: &str) -> bool {
     }
 }
 
+/// Windows: drags the file at `path` out of the window `window` (an HWND) while the left button is held, into pages
+/// and other apps; false where it cannot (the Mac drags from its view, `page_tools::begin_file_drag`).
+pub fn drag_file_out(window: *mut std::ffi::c_void, path: &str) -> bool {
+    #[cfg(windows)]
+    {
+        files_windows::drag_file(window, path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, path);
+        false
+    }
+}
+
 /// Whether [`copy_file`] puts a file on this system's clipboard.
 pub const COPIES_FILES: bool = cfg!(any(target_os = "macos", windows));
 

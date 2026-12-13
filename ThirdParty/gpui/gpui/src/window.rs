@@ -3745,6 +3745,17 @@ impl Window {
         self.platform_window.start_window_move()
     }
 
+    /// Drags files out of the window while the left button is held, as the platform drags files (X11's XDnD):
+    /// into other apps, and into the window's own native views that take drops. False where the platform cannot.
+    pub fn start_file_drag(&self, paths: Vec<std::path::PathBuf>) -> bool {
+        let entries = paths.into_iter().map(|path| {
+            let directory = path.is_dir();
+            (path, directory)
+        });
+        self.platform_window
+            .start_external_drag(&crate::ExternalDragPayload::Files(crate::FileDragPaths::new(entries)))
+    }
+
     /// On macOS, the part of the titlebar strip, in window coordinates, whose clicks the app takes
     /// itself instead of AppKit dragging the window from there; `None` leaves the whole strip to AppKit.
     pub fn set_titlebar_opaque_rect(&self, rect: Option<Bounds<Pixels>>) {

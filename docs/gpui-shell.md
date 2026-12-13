@@ -167,6 +167,29 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   so engine callbacks never run inside a GPUI update. The windows hold `PageEngines`, which sends each call about a
   page to the engine that made it and opens new pages on the active engine.
 
+## Keys and the mouse on Windows and Linux
+
+On Windows and Linux, the shell maps Mac ⌘ to Ctrl and uses standard Chrome and Edge browser shortcuts where Mac keys differ or a standard shortcut belongs to another command (`ui/standard_keys.rs`).
+
+| Key | Does | Mac's key |
+| --- | --- | --- |
+| Ctrl+S, Ctrl+P | Save Page As, Print | ⇧⌘S, ⌘P |
+| Ctrl+H, Ctrl+J, Ctrl+U | History, Downloads, View Source | ⌘Y, ⇧⌘J, ⌥⌘U |
+| Ctrl+Shift+I, F12, Ctrl+Shift+J, Ctrl+Shift+C | Developer Tools, JavaScript Console, Inspect Elements | ⌥⌘I, ⌥⌘J, ⌥⌘C |
+| F5, Ctrl+R; Ctrl+Shift+R, Ctrl+F5, Shift+F5 | Refresh, Force Refresh | ⌘R, ⇧⌘R |
+| F3, Ctrl+G; Shift+F3, Ctrl+Shift+G | Find Next, Find Previous | ⌘G, ⇧⌘G |
+| Ctrl+W, Ctrl+F4; Ctrl+Shift+T | Close Tab; Restore Last Closed Tab | ⌘W; ⇧⌘T |
+| Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp | the tab switcher, the next and previous tab | ⌃⇥, ⌥⌘↓ |
+| Alt+Left, Alt+Right; Alt+Home | Back, Forward; a new tab | ⌘[, ⌘] |
+| Ctrl+L, Alt+D, F6 | the command bar on the page's address | ⌘L |
+| Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Zoom | ⌘=, ⌘-, ⌘0 |
+| Ctrl+N, Ctrl+Shift+N, F11, Esc | New Window, New Incognito Window, full screen, Stop (from a page that leaves Esc alone) | ⌘N, ⇧⌘N, ⌃⌘F |
+| Ctrl+Shift+S, Alt+Shift+C, Ctrl+Shift+H, F9, Alt+Shift+=, Alt+Shift+- | Show or Hide Sidebar, Copy URL, Highlight Selection, Reader, Add Split View, Close Split Pane: the standard keys above took their Mac keys | ⌘S, ⇧⌘C, ⌃⌘H, ⌃⌘R, ⌃⇧=, ⌃⇧- |
+
+Settings ▸ Shortcuts lists these defaults and the extra shortcuts under each command. Labels and tooltips show them using `shortcut_text`. Browser tab and window management keys (opening, closing, and switching tabs and windows) are reserved and never reach a page. Windows handles them through the page holder's reserved actions, and Linux handles them through the engine's `reserve_key`. Shortcuts such as Ctrl+S and Ctrl+P go to the page first. A rebuilt Chrome engine reports unhandled keys with `OA_CHROME_KEY_UNHANDLED`, so a web app keeps its own Ctrl+S. Other menu shortcuts reach the shell from a page the same way.
+
+Mouse side buttons go back and forward. On both interfaces, the engine handles them over a page and the shell handles them over its own views. Sideways scrolling over the sidebar with a tilted wheel or Shift+wheel steps through Spaces one notch at a time, matching a trackpad's sideways swipe, while vertical scrolling stays on the lists. Dragging a Space icon sideways in the dock moves the Space, matching `BrowserSpaceDockNSView`. Finished downloads drag out of the downloads tray and the Library into pages and other apps. Windows uses the system file drag (`SHDoDragDrop`), X11 uses XDnD (GPUI patch 0043, `Window::start_file_drag`), and Mac uses the view's drag.
+
 ## Layout
 
 | Path | What it is |
