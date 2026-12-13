@@ -53677,7 +53677,8 @@ public func coreAiSearchUrl(provider: CoreAiSearchProvider, query: String) -> St
 })
 }
 /**
- * Google's icon service for a page whose icon is not recorded.
+ * Restrict external icon lookups to the registrable domain. Even a subdomain
+ * can identify an account. Never forward an internal address or a page URL.
  */
 public func coreFaviconServiceUrl(pageUrlString: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -56027,7 +56028,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_ai_search_url() != 60987) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_favicon_service_url() != 64142) {
+    if (uniffi_openarc_core_checksum_func_core_favicon_service_url() != 16374) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_markdown_link() != 16022) {
