@@ -364,7 +364,14 @@ fn row(
         .gap(px(12.))
         // The title is a label from the row's leading edge, which sets its text 2 pt in from either side.
         .child(
-            div().flex_1().min_w_0().px(px(2.)).truncate().text_size(px(13.)).text_color(colors.label).child(menu_title),
+            div()
+                .flex_1()
+                .min_w_0()
+                .px(px(2.))
+                .truncate()
+                .text_size(px(13.))
+                .text_color(colors.label)
+                .child(menu_title),
         )
         .child(value)
         .child(record)

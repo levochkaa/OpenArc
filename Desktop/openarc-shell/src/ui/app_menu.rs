@@ -302,132 +302,149 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             .chain(text_services::submenus())
             .chain([MenuItem::separator()]),
         ),
-        Menu::new("View").items([
-            MenuItem::submenu(Menu::new("Appearance").items([
-                MenuItem::action("Automatic", commands::UseAutomaticAppearance).checked(extra.appearance == "system"),
-                MenuItem::action("Light", commands::UseLightAppearance).checked(extra.appearance == "light"),
-                MenuItem::action("Dark", commands::UseDarkAppearance).checked(extra.appearance == "dark"),
-            ])),
-            MenuItem::separator(),
-            MenuItem::action(if state.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" }, ToggleSidebar),
-            MenuItem::action(
-                if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" },
-                ToggleSidebarPosition,
-            ),
-        ]
-        .into_iter()
-        .chain(chat_item(true, extra))
-        .chain([
-            MenuItem::action(
-                if state.site_toolbar { "Hide Toolbar" } else { "Show Toolbar" },
-                super::window::ToggleSiteToolbar,
-            ),
-            MenuItem::action("Customize Toolbar…", super::window::CustomizeToolbar),
-            MenuItem::action("Show Bookmarks Bar", super::window::ToggleBookmarksBar).checked(state.bookmarks_bar),
-            MenuItem::action(
-                if state.pinned_collapsed { "Expand Pinned Tabs" } else { "Collapse Pinned Tabs" },
-                ToggleOpenPinnedTabs,
-            ),
-            MenuItem::separator(),
-            MenuItem::action("Stop Loading", StopLoading),
-            MenuItem::action("Refresh the Page", Reload),
-            MenuItem::action("Force Refresh the Page", commands::ForceReload).disabled(!extra.has_tab),
-            MenuItem::action("Clear Cookies and Refresh", commands::ClearCookiesAndRefresh).disabled(!extra.has_tab),
-            MenuItem::action("Clear Cache and Refresh", commands::ClearCacheAndRefresh).disabled(!extra.has_tab),
-            MenuItem::separator(),
-            MenuItem::action("Add Split View", AddSplitView).disabled(!state.can_add_split),
-            MenuItem::action("Close this Split Pane", CloseSplitPane).disabled(!state.in_split),
-            MenuItem::action("Separate Page from Split View", SeparateFromSplit).disabled(!state.in_split),
-            MenuItem::action("Separate All Tabs", SeparateSplit).disabled(!state.in_split),
-            MenuItem::action(
-                if state.split_vertical {
-                    "Convert to Horizontal Split View"
+        Menu::new("View").items(
+            [
+                MenuItem::submenu(
+                    Menu::new("Appearance").items([
+                        MenuItem::action("Automatic", commands::UseAutomaticAppearance)
+                            .checked(extra.appearance == "system"),
+                        MenuItem::action("Light", commands::UseLightAppearance).checked(extra.appearance == "light"),
+                        MenuItem::action("Dark", commands::UseDarkAppearance).checked(extra.appearance == "dark"),
+                    ]),
+                ),
+                MenuItem::separator(),
+                MenuItem::action(if state.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" }, ToggleSidebar),
+                MenuItem::action(
+                    if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" },
+                    ToggleSidebarPosition,
+                ),
+            ]
+            .into_iter()
+            .chain(chat_item(true, extra))
+            .chain([
+                MenuItem::action(
+                    if state.site_toolbar { "Hide Toolbar" } else { "Show Toolbar" },
+                    super::window::ToggleSiteToolbar,
+                ),
+                MenuItem::action("Customize Toolbar…", super::window::CustomizeToolbar),
+                MenuItem::action("Show Bookmarks Bar", super::window::ToggleBookmarksBar).checked(state.bookmarks_bar),
+                MenuItem::action(
+                    if state.pinned_collapsed { "Expand Pinned Tabs" } else { "Collapse Pinned Tabs" },
+                    ToggleOpenPinnedTabs,
+                ),
+                MenuItem::separator(),
+                MenuItem::action("Stop Loading", StopLoading),
+                MenuItem::action("Refresh the Page", Reload),
+                MenuItem::action("Force Refresh the Page", commands::ForceReload).disabled(!extra.has_tab),
+                MenuItem::action("Clear Cookies and Refresh", commands::ClearCookiesAndRefresh)
+                    .disabled(!extra.has_tab),
+                MenuItem::action("Clear Cache and Refresh", commands::ClearCacheAndRefresh).disabled(!extra.has_tab),
+                MenuItem::separator(),
+                MenuItem::action("Add Split View", AddSplitView).disabled(!state.can_add_split),
+                MenuItem::action("Close this Split Pane", CloseSplitPane).disabled(!state.in_split),
+                MenuItem::action("Separate Page from Split View", SeparateFromSplit).disabled(!state.in_split),
+                MenuItem::action("Separate All Tabs", SeparateSplit).disabled(!state.in_split),
+                MenuItem::action(
+                    if state.split_vertical {
+                        "Convert to Horizontal Split View"
+                    } else {
+                        "Convert to Vertical Split View"
+                    },
+                    ToggleSplitOrientation,
+                )
+                .disabled(!state.in_split),
+                MenuItem::action(
+                    if state.split_expanded { "Show All Split Panes" } else { "Expand Current Split" },
+                    ExpandCurrentSplit,
+                )
+                .disabled(!state.in_split),
+                MenuItem::separator(),
+                MenuItem::action("Zoom to Actual Size", super::zoom::ZoomToActualSize),
+                MenuItem::action("Zoom In", super::zoom::ZoomIn),
+                MenuItem::action("Zoom Out", super::zoom::ZoomOut),
+                MenuItem::separator(),
+                MenuItem::action("Show Reader", ToggleReader)
+                    .checked(state.reader_shown)
+                    .disabled(!state.can_use_page_tools),
+                MenuItem::action("Summarize Page", SummarizePage).disabled(!state.can_use_page_tools),
+                MenuItem::action("Show Video Viewer", ToggleVideoViewer).disabled(!state.can_use_page_tools),
+                MenuItem::action("Dark Mode for This Site", ToggleSiteDarkMode)
+                    .checked(state.site_dark_mode_on)
+                    .disabled(!state.can_use_page_tools),
+                MenuItem::action("Hide Distracting Items", HideDistractingItems).disabled(!state.can_edit_boost),
+                MenuItem::action("Notify Me…", WatchPage).disabled(!state.can_watch_page),
+                MenuItem::action("New Boost from Description…", DescribeBoost).disabled(!state.can_describe_boost),
+                MenuItem::separator(),
+                MenuItem::action(
+                    if extra.in_picture_in_picture { "Close Picture in Picture" } else { "Open Picture in Picture" },
+                    commands::TogglePictureInPicture,
+                )
+                .disabled(!extra.can_picture_in_picture),
+                MenuItem::action("Cast", commands::CastPage).disabled(!extra.has_tab),
+                MenuItem::action(
+                    if extra.page_engine_switch == Some(true) {
+                        "Open Page in Chromium"
+                    } else {
+                        "Open Page in WebKit"
+                    },
+                    crate::ui::window::OpenPageInOtherEngine,
+                )
+                .disabled(extra.page_engine_switch.is_none()),
+                MenuItem::action("Add Add-on to WebKit Pages", crate::ui::window::AddAddonToWebKitPages)
+                    .disabled(!extra.webkit_addon_page),
+                MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items(if extra.webkit_addons.is_empty() {
+                    vec![unavailable("No Add-ons")]
                 } else {
-                    "Convert to Vertical Split View"
-                },
-                ToggleSplitOrientation,
-            )
-            .disabled(!state.in_split),
-            MenuItem::action(
-                if state.split_expanded { "Show All Split Panes" } else { "Expand Current Split" },
-                ExpandCurrentSplit,
-            )
-            .disabled(!state.in_split),
-            MenuItem::separator(),
-            MenuItem::action("Zoom to Actual Size", super::zoom::ZoomToActualSize),
-            MenuItem::action("Zoom In", super::zoom::ZoomIn),
-            MenuItem::action("Zoom Out", super::zoom::ZoomOut),
-            MenuItem::separator(),
-            MenuItem::action("Show Reader", ToggleReader)
-                .checked(state.reader_shown)
-                .disabled(!state.can_use_page_tools),
-            MenuItem::action("Summarize Page", SummarizePage).disabled(!state.can_use_page_tools),
-            MenuItem::action("Show Video Viewer", ToggleVideoViewer).disabled(!state.can_use_page_tools),
-            MenuItem::action("Dark Mode for This Site", ToggleSiteDarkMode)
-                .checked(state.site_dark_mode_on)
-                .disabled(!state.can_use_page_tools),
-            MenuItem::action("Hide Distracting Items", HideDistractingItems).disabled(!state.can_edit_boost),
-            MenuItem::action("Notify Me…", WatchPage).disabled(!state.can_watch_page),
-            MenuItem::action("New Boost from Description…", DescribeBoost).disabled(!state.can_describe_boost),
-            MenuItem::separator(),
-            MenuItem::action(
-                if extra.in_picture_in_picture { "Close Picture in Picture" } else { "Open Picture in Picture" },
-                commands::TogglePictureInPicture,
-            )
-            .disabled(!extra.can_picture_in_picture),
-            MenuItem::action("Cast", commands::CastPage).disabled(!extra.has_tab),
-            MenuItem::action(
-                if extra.page_engine_switch == Some(true) { "Open Page in Chromium" } else { "Open Page in WebKit" },
-                crate::ui::window::OpenPageInOtherEngine,
-            )
-            .disabled(extra.page_engine_switch.is_none()),
-            MenuItem::action("Add Add-on to WebKit Pages", crate::ui::window::AddAddonToWebKitPages)
-                .disabled(!extra.webkit_addon_page),
-            MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items(if extra.webkit_addons.is_empty() {
-                vec![unavailable("No Add-ons")]
-            } else {
-                extra
-                    .webkit_addons
-                    .iter()
-                    .map(|(id, title)| {
-                        MenuItem::action(title.clone(), crate::ui::window::RemoveWebKitAddon(id.clone()))
-                    })
-                    .collect()
-            })),
-            MenuItem::action(if state.site_has_boost { "Edit Boost" } else { "New Boost" }, EditBoost)
-                .disabled(!state.can_edit_boost),
-            MenuItem::action("View Boosts", ViewBoosts),
-            MenuItem::separator(),
-            MenuItem::submenu(
-                Menu::new("Developer").items([
-                    MenuItem::action("View Source", commands::ViewSource).disabled(!extra.web_page),
-                    MenuItem::action("Developer Tools", commands::ShowDeveloperTools).disabled(!extra.has_tab),
-                    MenuItem::action("Inspect Elements", commands::InspectElements).disabled(!extra.has_tab),
-                    MenuItem::action("JavaScript Console", commands::ShowJavaScriptConsole).disabled(!extra.has_tab),
-                    MenuItem::action("Network Inspector", commands::ShowNetworkInspector).disabled(!extra.has_tab),
-                    MenuItem::action("Allow JavaScript from Apple Events", commands::ToggleJavaScriptFromAppleEvents)
-                        .checked(extra.javascript_from_apple_events),
-                    MenuItem::action(
-                        if extra.developer_mode == Some(true) {
-                            "Turn off Developer Mode for this site"
-                        } else {
-                            "Turn on Developer Mode for this site"
-                        },
-                        commands::ToggleDeveloperMode,
-                    )
-                    .disabled(extra.developer_mode.is_none()),
-                ]
-                .into_iter()
-                // Only while the tools open in a window of their own: the way back to docking them, whose edge menu
-                // is gone then.
-                .chain(extra.devtools_undocked.then(|| {
-                    MenuItem::action("Dock Developer Tools to Right", commands::DockDeveloperToolsAgain)
-                }))),
-            ),
-            MenuItem::action("Open Extensions", super::window::OpenExtensions),
-            MenuItem::separator(),
-            MenuItem::os_action("Enter Full Screen", EnterFullScreen, OsAction::ToggleFullScreen),
-        ])),
+                    extra
+                        .webkit_addons
+                        .iter()
+                        .map(|(id, title)| {
+                            MenuItem::action(title.clone(), crate::ui::window::RemoveWebKitAddon(id.clone()))
+                        })
+                        .collect()
+                })),
+                MenuItem::action(if state.site_has_boost { "Edit Boost" } else { "New Boost" }, EditBoost)
+                    .disabled(!state.can_edit_boost),
+                MenuItem::action("View Boosts", ViewBoosts),
+                MenuItem::separator(),
+                MenuItem::submenu(
+                    Menu::new("Developer").items(
+                        [
+                            MenuItem::action("View Source", commands::ViewSource).disabled(!extra.web_page),
+                            MenuItem::action("Developer Tools", commands::ShowDeveloperTools).disabled(!extra.has_tab),
+                            MenuItem::action("Inspect Elements", commands::InspectElements).disabled(!extra.has_tab),
+                            MenuItem::action("JavaScript Console", commands::ShowJavaScriptConsole)
+                                .disabled(!extra.has_tab),
+                            MenuItem::action("Network Inspector", commands::ShowNetworkInspector)
+                                .disabled(!extra.has_tab),
+                            MenuItem::action(
+                                "Allow JavaScript from Apple Events",
+                                commands::ToggleJavaScriptFromAppleEvents,
+                            )
+                            .checked(extra.javascript_from_apple_events),
+                            MenuItem::action(
+                                if extra.developer_mode == Some(true) {
+                                    "Turn off Developer Mode for this site"
+                                } else {
+                                    "Turn on Developer Mode for this site"
+                                },
+                                commands::ToggleDeveloperMode,
+                            )
+                            .disabled(extra.developer_mode.is_none()),
+                        ]
+                        .into_iter()
+                        // Only while the tools open in a window of their own: the way back to docking them, whose edge menu
+                        // is gone then.
+                        .chain(extra.devtools_undocked.then(|| {
+                            MenuItem::action("Dock Developer Tools to Right", commands::DockDeveloperToolsAgain)
+                        })),
+                    ),
+                ),
+                MenuItem::action("Open Extensions", super::window::OpenExtensions),
+                MenuItem::separator(),
+                MenuItem::os_action("Enter Full Screen", EnterFullScreen, OsAction::ToggleFullScreen),
+            ]),
+        ),
         Menu::new("Spaces").items(
             [
                 MenuItem::action("New Space…", NewSpace),

@@ -294,14 +294,7 @@ fn keycap(id: SharedString, lightness: f32, lit: bool, enabled: bool, radius: f3
                 .bg(resting)
                 .when(enabled, |fill| fill.group_hover(group.clone(), move |style| style.bg(hovered))),
         )
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(px(radius + SURFACE_INSET))
-                .border_1()
-                .border_color(gray(1., 0.09)),
-        )
+        .child(div().absolute().inset_0().rounded(px(radius + SURFACE_INSET)).border_1().border_color(gray(1., 0.09)))
         .flex()
         .items_center()
         .justify_center()

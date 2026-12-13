@@ -284,12 +284,9 @@ fn relaunch_program() -> std::io::Result<()> {
     }
     #[cfg(not(windows))]
     {
-        let script = r#"pid=$1; target=$2; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$target" "$@""#;
-        std::process::Command::new("/bin/sh")
-            .args(["-c", script, "sh", &pid])
-            .arg(&target)
-            .args(&arguments)
-            .spawn()?;
+        let script =
+            r#"pid=$1; target=$2; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$target" "$@""#;
+        std::process::Command::new("/bin/sh").args(["-c", script, "sh", &pid]).arg(&target).args(&arguments).spawn()?;
     }
     Ok(())
 }
