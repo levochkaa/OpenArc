@@ -249,6 +249,13 @@ import Testing
     #expect(folder("Default") == root.path)
     store.activeProfileID = "Default"
     #expect(folder("Profile 1") == work.path)
+    for key in ["Profile 1", "/synthetic/Chrome/Profile 1", "/synthetic/Chrome/Profile 1/"] {
+        #expect(BrowserDownloadLocation.directoryPath(forProfilePath: key, userDefaults: defaults) == work.path)
+    }
+    store.activeProfileID = "Profile 1"
+    for key in [nil, "", "Default", "/synthetic/Chrome/Default"] {
+        #expect(BrowserDownloadLocation.directoryPath(forProfilePath: key, userDefaults: defaults) == root.path)
+    }
     #expect(!changed())
     store.updateProfileSettings(for: "Profile 1") { $0.searchEngine = .brave }
     store.updateProfileSettings(for: "Default") { $0.searchEngineSuggestionsEnabled.toggle() }

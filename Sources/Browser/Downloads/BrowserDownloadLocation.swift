@@ -47,6 +47,16 @@ import Foundation
         ).path
     }
 
+    /// WebKit passes the profile's data path. A page with no explicit path uses the default store.
+    @objc(directoryForProfilePath:) static func directoryPath(forProfilePath path: String?) -> String {
+        directoryPath(forProfilePath: path, userDefaults: .standard)
+    }
+
+    static func directoryPath(forProfilePath path: String?, userDefaults: UserDefaults) -> String {
+        let name = path.flatMap { $0.isEmpty ? nil : ($0 as NSString).lastPathComponent }
+        return directoryPath(for: name ?? BrowserProfile.defaultDirectoryName, userDefaults: userDefaults)
+    }
+
     /// Reinstalling the resolver updates existing download managers. Future ones supply their own
     /// profile when they start, including the original profile of a private window.
     @MainActor @objc static func followDownloadFolders(_ install: @escaping (@escaping @Sendable (String) -> String)

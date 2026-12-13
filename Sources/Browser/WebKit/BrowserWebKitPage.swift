@@ -109,6 +109,8 @@ import WebKit
 
     @objc weak var delegate: BrowserWebKitPageDelegate?
 
+    fileprivate private(set) var downloadProfileKey: String?
+
     private let webView: BrowserWebKitWebView
     private let mediaToken: String
     private var observations = [NSKeyValueObservation]()
@@ -204,6 +206,7 @@ import WebKit
             configuration.webExtensionController = BrowserWebKitExtensionHost.host(forProfileKey: profileKey).controller
         }
         self.init(configuration: configuration)
+        self.downloadProfileKey = profileKey
     }
 
     /// A page with WebKit's configuration for a window another page opened.
@@ -1168,12 +1171,14 @@ extension BrowserWebKitPage: WKUIDelegate {
         let urlString = navigationAction.request.url?.absoluteString ?? ""
         let background = navigationAction.modifierFlags.contains(.command) &&
             !navigationAction.modifierFlags.contains(.shift)
-        return delegate?.webKitPage(
+        let opened = delegate?.webKitPage(
             self,
             createPageWith: configuration,
             urlString: urlString,
             inBackground: background,
-        )?.webView
+        )
+        opened?.downloadProfileKey = downloadProfileKey
+        return opened?.webView
     }
 
     func webViewDidClose(_: WKWebView) {
@@ -1327,6 +1332,8 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
     @MainActor private final class Tracked {
         let id: String
         weak var page: BrowserWebKitPage?
+        // A download may outlive its page, including a popup which closes immediately.
+        let profileKey: String?
         weak var delegate: BrowserWebKitPageDelegate?
         let privateDownloadHandler: (([String: Any]) -> Void)?
         var urlString = ""
@@ -1340,6 +1347,7 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
         init(id: String, page: BrowserWebKitPage, delegate: BrowserWebKitPageDelegate?) {
             self.id = id
             self.page = page
+            self.profileKey = page.downloadProfileKey
             self.delegate = delegate
             self.privateDownloadHandler = page.isEphemeral ? delegate?.privateDownloadHandler ?? nil : nil
         }
@@ -1381,11 +1389,13 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
         suggestedFilename: String,
         completionHandler: @escaping @MainActor (URL?) -> Void,
     ) {
-        let destination = destination(suggestedFilename: suggestedFilename)
-        if let tracked = downloads[ObjectIdentifier(download)] {
-            tracked.destination = destination
-            tracked.fileName = destination?.lastPathComponent ?? suggestedFilename
+        guard let tracked = downloads[ObjectIdentifier(download)] else {
+            completionHandler(nil)
+            return
         }
+        let destination = destination(suggestedFilename: suggestedFilename, profileKey: tracked.profileKey)
+        tracked.destination = destination
+        tracked.fileName = destination?.lastPathComponent ?? suggestedFilename
         completionHandler(destination)
         report(download, state: "inProgress", initial: true)
     }
@@ -1437,8 +1447,9 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
         byID[tracked.id] = nil
     }
 
-    private func destination(suggestedFilename: String) -> URL? {
-        let folder = URL(fileURLWithPath: BrowserDownloadLocation.directoryPath(), isDirectory: true)
+    private func destination(suggestedFilename: String, profileKey: String?) -> URL? {
+        let path = BrowserDownloadLocation.directoryPath(forProfilePath: profileKey)
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
         let name = suggestedFilename.isEmpty ? "download" : suggestedFilename
         let base = (name as NSString).deletingPathExtension
         let pathExtension = (name as NSString).pathExtension

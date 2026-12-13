@@ -193,10 +193,18 @@ static NSString* SafariApplicationName(void) {
   return name;
 }
 
-/// Where downloads go, as the Mac app's `BrowserDownloadLocation`: the folder chosen in Settings while it exists,
-/// else the user's Downloads folder.
-static NSString* DownloadDirectory(void) {
-  NSString* custom = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.session.downloadDirectory"];
+@protocol OpenArcWebKitDownloadLocation
++ (NSString*)directoryForProfilePath:(NSString*)profile;
+@end
+
+static NSString* DownloadDirectory(NSString* profile) {
+  Class<OpenArcWebKitDownloadLocation> location =
+      (Class<OpenArcWebKitDownloadLocation>)NSClassFromString(@"BrowserDownloadLocation");
+  if ([(Class)location respondsToSelector:@selector(directoryForProfilePath:)]) {
+    return [location directoryForProfilePath:profile];
+  }
+  // Standalone, the active Space's folder may belong to another profile. Only the app-wide fallback is safe.
+  NSString* custom = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.settings.downloadDirectoryPath"];
   BOOL isDirectory = NO;
   if (custom.length && [NSFileManager.defaultManager fileExistsAtPath:custom isDirectory:&isDirectory] && isDirectory) {
     return custom;
@@ -387,13 +395,14 @@ static NSString* PrintScript(void) {
 /// Chrome layer reports its own (`BrowserWebKitDownloads`).
 @interface OpenArcShellWebKitDownloads : NSObject <WKDownloadDelegate>
 + (instancetype)shared;
-- (void)start:(WKDownload*)download page:(oa_page_id)page;
+- (void)start:(WKDownload*)download page:(oa_page_id)page profile:(NSString*)profile;
 - (void)cancel:(uint32_t)identifier;
 @end
 
 /// One page: its view, and what it reports.
 @interface OpenArcShellWebKitPage : NSObject <WKUIDelegate, WKNavigationDelegate>
 @property(nonatomic) oa_page_id pageID;
+@property(nonatomic, copy) NSString* downloadProfile;
 @property(nonatomic, strong) OpenArcShellWebKitWebView* webView;
 @property(nonatomic, copy) NSString* mediaToken;
 @property(nonatomic) BOOL closed;
@@ -862,13 +871,13 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
 }
 
 - (void)webView:(WKWebView*)webView navigationAction:(WKNavigationAction*)action didBecomeDownload:(WKDownload*)download {
-  [OpenArcShellWebKitDownloads.shared start:download page:self.pageID];
+  [OpenArcShellWebKitDownloads.shared start:download page:self.pageID profile:self.downloadProfile];
 }
 
 - (void)webView:(WKWebView*)webView
     navigationResponse:(WKNavigationResponse*)response
      didBecomeDownload:(WKDownload*)download {
-  [OpenArcShellWebKitDownloads.shared start:download page:self.pageID];
+  [OpenArcShellWebKitDownloads.shared start:download page:self.pageID profile:self.downloadProfile];
 }
 
 - (void)webView:(WKWebView*)webView didCommitNavigation:(WKNavigation*)navigation {
@@ -896,6 +905,7 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
                     windowFeatures:(WKWindowFeatures*)windowFeatures {
   const oa_page_id opened = g_next_page++;
   OpenArcShellWebKitPage* page = [[OpenArcShellWebKitPage alloc] initWithConfiguration:configuration pageID:opened];
+  page.downloadProfile = self.downloadProfile;
   g_pages[@(opened)] = page;
   page.webView.hidden = YES;
   // WebKit's copy of the opener's configuration carries its extension controller: the new page is the host's tab too.
@@ -1080,6 +1090,7 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
 #pragma mark - Downloads
 
 @interface OpenArcShellWebKitTrackedDownload : NSObject
+@property(nonatomic, copy) NSString* profile;
 @property(nonatomic) uint32_t identifier;
 @property(nonatomic) oa_page_id page;
 @property(nonatomic, copy) NSString* urlString;
@@ -1116,10 +1127,11 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   return self;
 }
 
-- (void)start:(WKDownload*)download page:(oa_page_id)page {
+- (void)start:(WKDownload*)download page:(oa_page_id)page profile:(NSString*)profile {
   OpenArcShellWebKitTrackedDownload* tracked = [[OpenArcShellWebKitTrackedDownload alloc] init];
   tracked.identifier = kDownloadTag | ++_nextID;
   tracked.page = page;
+  tracked.profile = profile;
   tracked.urlString = download.originalRequest.URL.absoluteString ?: @"";
   tracked.fileName = @"";
   tracked.path = @"";
@@ -1155,7 +1167,12 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
     decideDestinationUsingResponse:(NSURLResponse*)response
                  suggestedFilename:(NSString*)suggestedFilename
                  completionHandler:(void (^)(NSURL*))completionHandler {
-  NSString* folder = DownloadDirectory();
+  OpenArcShellWebKitTrackedDownload* tracked = [_downloads objectForKey:download];
+  if (!tracked) {
+    completionHandler(nil);
+    return;
+  }
+  NSString* folder = DownloadDirectory(tracked.profile);
   NSString* name = suggestedFilename.length ? suggestedFilename : @"download";
   NSString* base = name.stringByDeletingPathExtension;
   NSString* extension = name.pathExtension;
@@ -1165,7 +1182,6 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
                                           : [NSString stringWithFormat:@"%@ (%ld)", base, (long)index];
     candidate = [folder stringByAppendingPathComponent:numbered];
   }
-  OpenArcShellWebKitTrackedDownload* tracked = [_downloads objectForKey:download];
   tracked.path = candidate;
   tracked.fileName = candidate.lastPathComponent;
   completionHandler([NSURL fileURLWithPath:candidate]);
@@ -1932,6 +1948,7 @@ static OpenArcShellWebKitPage* MakePage(NSView* container, const char* url, bool
     configuration.webExtensionController = [(OpenArcShellExtensionHost*)host controller];
   }
   OpenArcShellWebKitPage* page = [[OpenArcShellWebKitPage alloc] initWithConfiguration:configuration pageID:pageID];
+  page.downloadProfile = extensionsKey;
   if (@available(macOS 15.4, *)) {
     page.extensionHost = host;
     [(OpenArcShellExtensionHost*)host registerPage:page];
