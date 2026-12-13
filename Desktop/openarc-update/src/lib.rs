@@ -109,6 +109,13 @@ pub struct Asset {
     pub signature: String,
 }
 
+impl Asset {
+    fn check_architecture(&self) -> Result<()> {
+        ensure!(self.arch == ARCH, "update architecture {} does not match {ARCH}", self.arch);
+        Ok(())
+    }
+}
+
 impl Feed {
     /// The feed the server answered; `None` for a channel without a release for this platform yet, which the server
     /// answers with an empty body or `null`.
@@ -244,6 +251,7 @@ pub struct Staged {
 impl Staged {
     /// Checks the file again, right before it runs or replaces the app.
     pub fn verify(&self) -> Result<()> {
+        self.asset.check_architecture()?;
         verify_file(&self.path, &self.asset, PUBLIC_KEY)
     }
 }
@@ -281,6 +289,7 @@ impl<T: Transport> Updater<T> {
 
     /// Downloads `asset` of `feed` and checks it; a file already downloaded and checked is kept.
     pub fn download(&self, feed: &Feed, asset: &Asset) -> Result<Staged> {
+        asset.check_architecture()?;
         ensure!(
             !asset.name.is_empty() && !asset.name.contains(['/', '\\']) && asset.name != "." && asset.name != "..",
             "the asset's name is not a file name: {:?}",
@@ -308,10 +317,11 @@ impl<T: Transport> Updater<T> {
         Ok(staged)
     }
 
-    /// The update downloaded earlier, if it is still newer than this build and its file is there.
+    /// The profile survives a change of processor. Only resume a newer update for this binary.
     pub fn staged(&self) -> Option<Staged> {
         let record = std::fs::read(self.directory.join(STAGED_FILE)).ok()?;
         let staged: Staged = serde_json::from_slice(&record).ok()?;
+        staged.asset.check_architecture().ok()?;
         (staged.build > self.current_build && staged.path.starts_with(&self.directory) && staged.path.is_file())
             .then_some(staged)
     }
@@ -361,7 +371,7 @@ mod tests {
             page: None,
             assets: vec![Asset {
                 kind: "exe".into(),
-                arch: "x86_64".into(),
+                arch: ARCH.into(),
                 name: format!("OpenArc-{build}-setup.exe"),
                 url: format!("https://example.test/OpenArc-{build}-setup.exe"),
                 size: installer.len() as u64,
@@ -406,7 +416,8 @@ mod tests {
     #[test]
     fn the_feed_reads_back_and_picks_the_platforms_asset() {
         let key = key();
-        let feed = release(&key, 30, b"setup");
+        let mut feed = release(&key, 30, b"setup");
+        feed.assets[0].arch = "x86_64".into();
         let text = serde_json::to_vec(&feed).unwrap();
         assert_eq!(Feed::parse(&text).unwrap(), Some(feed.clone()));
         assert_eq!(Feed::parse(b"").unwrap(), None);
@@ -422,6 +433,7 @@ mod tests {
     fn a_windows_feed_gives_each_processor_its_own_installer() {
         let key = key();
         let mut feed = release(&key, 32, b"x64 setup");
+        feed.assets[0].arch = "x86_64".into();
         let mut arm = release(&key, 32, b"arm64 setup").assets.remove(0);
         arm.arch = "aarch64".into();
         arm.name = "OpenArc-Windows-0.5.10-32-arm64-setup.exe".into();
@@ -458,6 +470,37 @@ mod tests {
         // The same build installed: nothing to offer or install.
         let installed = Updater::with_build(Files(Mutex::default()), directory.clone(), 31, key.public_key());
         assert_eq!(installed.staged(), None);
+        std::fs::remove_dir_all(directory).ok();
+    }
+
+    #[test]
+    fn a_signed_update_for_another_architecture_cannot_resume_or_replace_a_local_download() {
+        let key = key();
+        let directory = temporary_directory("changed-architecture");
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut feed = release(&key, 32, b"other setup");
+        let foreign = &mut feed.assets[0];
+        foreign.arch = if ARCH == "aarch64" { "x86_64" } else { "aarch64" }.into();
+        let staged = Staged {
+            version: feed.version.clone(),
+            build: feed.build,
+            path: directory.join(&foreign.name),
+            asset: foreign.clone(),
+        };
+        std::fs::write(&staged.path, b"other setup").unwrap();
+        verify_file(&staged.path, &staged.asset, &key.public_key()).unwrap();
+        let record = directory.join(STAGED_FILE);
+        std::fs::write(&record, serde_json::to_vec(&staged).unwrap()).unwrap();
+        let files = Files(Mutex::new(HashMap::from([(foreign.url.clone(), b"other setup".to_vec())])));
+        let updater = Updater::with_build(files, directory.clone(), 30, key.public_key());
+        assert!(updater.staged().is_none(), "resumed a valid installer for the previous architecture");
+        assert!(staged.verify().unwrap_err().to_string().contains("architecture"));
+        std::fs::remove_file(&record).unwrap();
+        let local = release(&key, 31, b"local setup");
+        updater.transport.0.lock().unwrap().insert(local.assets[0].url.clone(), b"local setup".to_vec());
+        let valid = updater.download(&local, &local.assets[0]).unwrap();
+        assert!(updater.download(&feed, &feed.assets[0]).is_err());
+        assert_eq!(updater.staged(), Some(valid));
         std::fs::remove_dir_all(directory).ok();
     }
 
