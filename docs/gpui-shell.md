@@ -413,11 +413,16 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | IME into Chrome engine pages | Chrome's own | done (Chrome's text services: the emoji panel inserts at the caret, `windows_check.py`'s `ime-*`; no input method with a composition is installed to check one) | done (Chrome's GTK input method: ibus pinyin marked, committed, its candidates told the caret; `linux_check.py`'s `ime-*`) |
 | Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox, the built-in blocker, sign-in and app-link hand-over, element fullscreen, mini players checked) | done (the same, `linux_check.py`) |
 | WebKit or the system's web view alone, on GPUI's own loop | done (WKWebView, as the Mac app's WebKit tabs; `--openarc-engine=webkit`) | started (a bundle without the Chrome engine): pages load but do not show | done (WebKitGTK, Ladybird beside it; a bundle without the Chrome engine) |
-| Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
-| Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
+| Site engine rules (`browser.settings.siteEngines`) | Supported | x64 with ChromeMain in regular windows, live check pending | x64 with ChromeMain in regular windows, live check pending |
+| Switching engines while running | Supported | Chromium, WebView2 and Ladybird on x64 | Chromium, WebKitGTK and Ladybird on x64 |
+| Native plugin host | See [plugins](plugins.md) | Disabled pending [isolation checks](windows-plugin-sandbox.md) | Requires a successful seccomp handshake |
 | Ladybird beside the Chromium engine, switched while running | done (in the app's process) | done (its own process, built natively; `windows_check.py`'s `ladybird-*` steps) | done (its own process, `linux_check.py`'s `ladybird-*` steps) |
 | Quit: pages close, the engine's loop ends, no helper left | done | done (closing the window) | done |
 | Context menus, dialogs, panels over pages | the system's menus (`NSMenu`); alerts are OpenArc's cards as sheets (`OAAlert`, as `BrowserAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus); alerts in OpenArc's card look | the shell's pop-ups (GNOME look); alerts in OpenArc's card look |
+
+On Mac, [Raycast Script Commands](../script/raycast/README.md) use Apple Events to open a URL, select a tab, or show its address. Both interfaces exclude private windows from these commands. The scripts require Automation permission.
+
+On Windows and Linux, file previews use system icons and background thumbnails for supported raster images. On Windows, opening Find or editing an address can temporarily defer unloading hidden WebView2 pages in the same window. The shell checks popup ownership before and after the asynchronous capture.
 
 With the Chrome engine on macOS, clicking the address opens the editor at the left sidebar, right sidebar or
 top toolbar field. New Tab, ⌘T and Add Split View open the command bar in the center of the window. Each pane
