@@ -20,6 +20,12 @@ import Testing
         return rep
     }
 
+    @Test func profilesWithoutAppsShowTheirNamesOnTheTile() {
+        #expect(BrowserOnboardingBrowserTile.initials("Orion") == "Or")
+        #expect(BrowserOnboardingBrowserTile.initials("Opera GX") == "OG")
+        #expect(BrowserOnboardingBrowserTile.initials("Yandex Browser") == "YB")
+    }
+
     @Test func everyStepDrawsItsOwnGroundAndOneReturnAction() throws {
         let defaults = try #require(UserDefaults(suiteName: "BrowserOnboardingWindowTests.\(UUID().uuidString)"))
         let controller = BrowserOnboardingWindowController(

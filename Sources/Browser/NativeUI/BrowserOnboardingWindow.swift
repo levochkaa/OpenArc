@@ -1446,6 +1446,12 @@ final class BrowserOnboardingBrowserTile: BrowserOnboardingSelectableTile {
         } else {
             palette.ink.withAlphaComponent(0.1 * alpha).setFill()
             NSBezierPath(roundedRect: iconRect.insetBy(dx: 4, dy: 4), xRadius: 9, yRadius: 9).fill()
+            let mark = NSAttributedString(string: Self.initials(name), attributes: [
+                .font: NSFont.systemFont(ofSize: 17, weight: .semibold),
+                .foregroundColor: palette.ink.withAlphaComponent(alpha),
+            ])
+            let size = mark.size()
+            mark.draw(at: NSPoint(x: floor(iconRect.midX - size.width / 2), y: floor(iconRect.midY - size.height / 2)))
         }
         let centered = NSMutableParagraphStyle()
         centered.alignment = .center
@@ -1462,6 +1468,13 @@ final class BrowserOnboardingBrowserTile: BrowserOnboardingSelectableTile {
                 .paragraphStyle: centered,
             ]).draw(in: NSRect(x: 6, y: 88, width: bounds.width - 12, height: 15))
         }
+    }
+
+    /// A profile can outlive its app, leaving no installed icon for the tile.
+    static func initials(_ name: String) -> String {
+        let words = name.split(whereSeparator: \.isWhitespace)
+        guard words.count > 1 else { return String(name.prefix(2)) }
+        return String(words.prefix(2).compactMap(\.first))
     }
 }
 

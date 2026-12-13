@@ -28,6 +28,15 @@ const RESULT_FONT_SIZE: f32 = 13.;
 const RESULT_WEIGHT: FontWeight = FontWeight::MEDIUM;
 const IMPORT_GAP: f32 = 24.;
 
+/// A profile can outlive its app, leaving no installed icon for the tile.
+fn browser_initials(name: &str) -> String {
+    let mut initials = name.split_whitespace().filter_map(|word| word.chars().next());
+    match (initials.next(), initials.next()) {
+        (Some(first), Some(second)) => format!("{first}{second}"),
+        _ => name.chars().take(2).collect(),
+    }
+}
+
 fn result_height(lines: usize) -> f32 {
     IMPORT_GAP + lines.max(1) as f32 * super::settings::controls::line_height(RESULT_FONT_SIZE)
 }
@@ -931,9 +940,21 @@ impl Onboarding {
                     .pt(px(15.))
                     .child(match icon {
                         Some(icon) => gpui::img(icon).size(px(48.)).into_any_element(),
-                        None => {
-                            div().size(px(40.)).m(px(4.)).rounded(px(9.)).bg(with_alpha(ink, 0.1)).into_any_element()
-                        }
+                        None => div()
+                            .size(px(40.))
+                            .m(px(4.))
+                            .rounded(px(9.))
+                            .bg(with_alpha(ink, 0.1))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(label(
+                                browser_initials(found.source.browser_name()),
+                                17.,
+                                FontWeight::SEMIBOLD,
+                                palette::INK,
+                            ))
+                            .into_any_element(),
                     })
                     .child(div().mt(px(6.)).w(px(116.)).text_center().truncate().child(label(
                         found.source.browser_name().to_owned(),
@@ -1598,6 +1619,13 @@ fn sidebar_picture(left: bool, selected: bool, title: String) -> gpui::Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profiles_without_installed_icons_show_browser_initials() {
+        assert_eq!(browser_initials("Orion"), "Or");
+        assert_eq!(browser_initials("Opera GX"), "OG");
+        assert_eq!(browser_initials("Yandex Browser"), "YB");
+    }
 
     #[test]
     fn import_report_reserves_all_wrapped_lines_above_the_actions() {
