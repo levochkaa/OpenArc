@@ -1265,7 +1265,7 @@ impl ScreenShareSheet {
                     })),
             )
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                this.chosen = index;
+                this.chosen = Some(index);
                 if event.click_count() >= 2 {
                     this.finish(true, window, cx);
                 } else {

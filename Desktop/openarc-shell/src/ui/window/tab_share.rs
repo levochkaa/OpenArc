@@ -7,7 +7,9 @@
 use gpui::{Context, Window};
 
 use super::BrowserWindow;
-use crate::engine::{DisplaySource, PageId};
+#[cfg(target_os = "macos")]
+use crate::engine::DisplaySource;
+use crate::engine::PageId;
 
 /// A tab the picker offers: its page, title, address and icon.
 pub(crate) struct PickerTab {
