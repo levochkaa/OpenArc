@@ -339,9 +339,7 @@ impl CommandBar {
         let input = cx.new(|cx| {
             let mut input = TextInput::new("Search or Enter URL...", cx);
             input.text_color = theme.primary_text.into();
-            // The system's placeholder color, as the AppKit field's placeholder string takes.
-            input.placeholder_color =
-                if theme.dark { gpui::hsla(0., 0., 1., 0.55) } else { gpui::hsla(0., 0., 0., 0.25) };
+            input.placeholder_color = theme.command_prompt(mode == CommandBarMode::NewTab).into();
             input.set_text(text, true, cx);
             input
         });
@@ -462,12 +460,6 @@ impl CommandBar {
                 cx.notify();
             }
             None => cx.emit(CommandBarEvent::OpenAnswer(answer.open.clone())),
-        }
-    }
-
-    pub(super) fn use_empty_window_prompt(&mut self, cx: &mut Context<Self>) {
-        if let Some(color) = self.theme.empty_window_prompt() {
-            self.input.update(cx, |input, _| input.placeholder_color = color.into());
         }
     }
 

@@ -3124,10 +3124,7 @@ impl BrowserWindow {
         let space = self.shown_space_theme();
         let selection = space.as_ref().map_or(theme.command_bar_neutral_selection, space_theme::accent_fill);
         let incognito = self.is_incognito();
-        bar.update(cx, |bar, cx| {
-            if space.is_none() && self.session.shown_tab().is_none() && bar.mode == CommandBarMode::NewTab {
-                bar.use_empty_window_prompt(cx);
-            }
+        bar.update(cx, |bar, _| {
             bar.width = width;
             bar.compact = anchor.is_some();
             bar.selection = Some(selection);
