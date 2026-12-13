@@ -110,7 +110,8 @@ mod tests {
                     detail: None,
                 }]
             );
-            assert_eq!(super::super::page_icon_url(&rows[0]), None);
+            let profile = allow_history.then_some(crate::profiles::WINDOW_PROFILE);
+            assert_eq!(super::super::page_icon_url(&rows[0], profile), None);
         }
         let rows = state
             .rows("", true, |prefix, limit| {
