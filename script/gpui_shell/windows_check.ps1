@@ -80,7 +80,7 @@ $ErrorActionPreference = "Stop"
 function Shell-Processes {
   $folder = Split-Path $PSCommandPath
   Get-Process -Name openarc, chrome -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) }
+    Where-Object { $_.Path -and $_.Path.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) }
   Get-Process -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith("$folder\ladybird\", [StringComparison]::OrdinalIgnoreCase) }
 }
@@ -1102,9 +1102,10 @@ switch ($Action) {
       ForEach-Object { "{0}`t{1}`t{2}" -f $_.ProcessId, $_.Name, $_.CommandLine }
   }
   "stop" {
-    Shell-Processes | Stop-Process -Force
+    $remaining = @(Shell-Processes)
+    $remaining | Stop-Process -Force
     schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
-    "stopped"
+    if ($remaining.Count) { "forced=$($remaining.Count)" } else { "stopped" }
   }
   default { throw "unknown action $Action" }
 }

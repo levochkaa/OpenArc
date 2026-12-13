@@ -50,7 +50,7 @@ class Driver:
     def start(self) -> None:
         raise NotImplementedError
 
-    def stop(self) -> None:
+    def stop(self) -> list[str] | None:
         pass
 
     def append_control(self, line: str) -> None:
@@ -2204,7 +2204,10 @@ def run(driver: Driver, names: set[str]) -> None:
             results.append({"name": name, "ok": not problems, "problems": problems, "before": before, "state": state})
             driver.log(f"{name:24} {'ok' if not problems else 'FAILED: ' + '; '.join(problems)}")
     finally:
-        driver.stop()
+        shutdown = driver.stop()
+    if shutdown:
+        driver.log(f"shutdown failed: {'; '.join(shutdown)}")
+        results.append({"name": "shutdown", "ok": False, "problems": shutdown, "before": {}, "state": {}})
     driver.report.mkdir(parents=True, exist_ok=True)
     (driver.report / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
     failed = [result["name"] for result in results if not result["ok"]]

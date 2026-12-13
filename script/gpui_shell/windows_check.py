@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 import subprocess
 import sys
 import time
@@ -111,7 +112,7 @@ class Windows(Driver):
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
         windows("stop")
-        self.keep_crashes()
+        self.keep_crashes(previous=True)
         self.forget_sign_ins()
         ssh(WSL, f"rm -rf {MOUNT}/{DATA} {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
                  f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension "
@@ -161,32 +162,45 @@ class Windows(Driver):
             raise RuntimeError("the shell did not answer its control file")
         time.sleep(3)
 
-    def stop(self) -> None:
+    def stop(self) -> list[str]:
         # The keyboard as it was, if an input method's step left it switched, and the window in front before the
         # first key pressed with the system's keyboard.
         windows("ime-restore")
         windows("front-restore")
-        windows("close")
+        closed = windows("close").strip()
         time.sleep(5)
-        windows("stop")
-        self.keep_crashes()
+        stopped = windows("stop").strip()
+        problems = self.keep_crashes()
+        if closed != "closing":
+            problems.append("could not confirm the window close request")
+        if stopped != "stopped":
+            problems.append(f"the shell did not exit cleanly ({stopped or 'no reply'})")
         self.forget_sign_ins()
         ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
                  f"pkill -f '^python3 /home/[^/]*/openarc-desktop/chat_stub.py'", check=False)
+        return problems
 
-    def keep_crashes(self) -> None:
-        """Chrome's crash reports and the shell's standard error (a panic's message) outlive the run's data, which
-        the next run clears: into the report's `crashes`."""
-        self.report.mkdir(parents=True, exist_ok=True)
-        crashes = self.report / "crashes"
+    def keep_crashes(self, previous: bool = False) -> list[str]:
+        """Separate the previous session's dumps from failures during the current check."""
+        report = self.report / "previous" if previous else self.report
+        report.mkdir(parents=True, exist_ok=True)
+        problems = []
+        crashes = report / "crashes"
         found = ssh(WSL, f"ls {MOUNT}/{DATA}/Chrome/Crashpad/reports/*.dmp 2>/dev/null", check=False).split()
         if found:
             crashes.mkdir(parents=True, exist_ok=True)
             for dump in found:
                 subprocess.run(["scp", "-q", f"{WSL}:{dump}", str(crashes)], check=False)
-            self.log(f"Chrome wrote {len(found)} crash report(s); kept in {crashes}")
-        subprocess.run(["scp", "-q", f"{WSL}:{MOUNT}/openarc-stderr.log", str(self.report / "openarc-stderr.log")],
-                       check=False, capture_output=True)
+            problems.append(f"Chrome wrote {len(found)} crash report(s)")
+            self.log(f"{problems[-1]}; kept in {crashes}")
+        log = report / "openarc-stderr.log"
+        result = subprocess.run(["scp", "-q", f"{WSL}:{MOUNT}/openarc-stderr.log", str(log)],
+                                check=False, capture_output=True)
+        if result.returncode or not log.is_file():
+            problems.append("could not retrieve the shell's standard error")
+        elif re.search(r"FATAL:|panicked at|Check failed:", log.read_text(errors="replace")):
+            problems.append("fatal error in openarc-stderr.log")
+        return problems
 
     def forget_sign_ins(self) -> None:
         """The run's sign-ins leave the credential store, which only the desktop session can open."""
