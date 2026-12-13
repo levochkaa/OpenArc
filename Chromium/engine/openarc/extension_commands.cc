@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/memory/ref_counted.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/profiles/profile.h"
@@ -31,15 +32,15 @@ void DispatchCommand(Profile* profile,
   if (!extension) {
     return;
   }
-  base::ListValue args;
-  args.Append(command);
+  auto args = base::MakeRefCounted<extensions::EventArgs>();
+  args->data.Append(command);
   base::Value tab;
   if (contents) {
     auto scrub = extensions::ExtensionTabUtil::GetScrubTabBehavior(
         extension, extensions::mojom::ContextType::kPrivilegedExtension, contents);
     tab = base::Value(extensions::ExtensionTabUtil::CreateTabObject(contents, scrub, extension).ToValue());
   }
-  args.Append(std::move(tab));
+  args->data.Append(std::move(tab));
   auto event = std::make_unique<extensions::Event>(extensions::events::COMMANDS_ON_COMMAND, "commands.onCommand",
                                                    std::move(args), profile);
   event->user_gesture = extensions::EventRouter::UserGestureState::kEnabled;
