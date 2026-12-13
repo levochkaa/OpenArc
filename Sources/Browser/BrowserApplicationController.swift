@@ -293,6 +293,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
         BrowserWhatsNew.shared.recordLaunch(returning: userPreferencesStore.onboardingCompleted)
         // The file viewer shows downloads in the engine new pages open in.
         BrowserDownloadViewerChromeController.install()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(chromeProfileDownload(_:)),
+            name: Notification.Name("OpenArcChromeProfileDownload"),
+            object: nil,
+        )
         // A shared page's Add to OpenArc button, clicked in one of this app's tabs.
         NotificationCenter.default.addObserver(forName: BrowserShareLinkEvents.open, object: nil, queue: .main) {
             [weak self] note in
@@ -1731,19 +1737,30 @@ NSMenuDelegate, NSUserInterfaceValidations {
         return history
     }
 
+    private func downloadHistory(at path: String) -> BrowserDownloadHistory? {
+        guard let store = profileStore,
+              let owner = store.profile(withID: (path as NSString).lastPathComponent),
+              store.profileDirectoryURL(for: owner).path == path
+        else { return nil }
+        return downloadHistory(forProfileID: owner.id, in: store.profileDirectoryURL(for: owner))
+    }
+
+    @objc private func chromeProfileDownload(_ note: Notification) {
+        guard let update = BrowserDownloadUpdate.chromeProfileDownload(note),
+              let path = update.profileCachePath else { return }
+        // Stay in order with the page delegate's queued updates from before the tab closed.
+        DispatchQueue.main.async { [weak self] in
+            self?.downloadHistory(at: path)?.apply(update, at: Date())
+        }
+    }
+
     private func downloadsModel(for profile: BrowserProfile?, in directory: URL?) -> BrowserDownloadsModel {
         guard let profile, let directory else {
             return BrowserDownloadsModel(history: BrowserDownloadHistory(fileURL: nil, registersWithDock: true))
         }
         return BrowserDownloadsModel(
             history: downloadHistory(forProfileID: profile.id, in: directory),
-            historyForProfile: { [weak self] path in
-                guard let self, let store = profileStore,
-                      let owner = store.profile(withID: (path as NSString).lastPathComponent),
-                      store.profileDirectoryURL(for: owner).path == path
-                else { return nil }
-                return downloadHistory(forProfileID: owner.id, in: store.profileDirectoryURL(for: owner))
-            },
+            historyForProfile: { [weak self] path in self?.downloadHistory(at: path) },
         )
     }
 

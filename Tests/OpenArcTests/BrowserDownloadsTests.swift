@@ -300,3 +300,35 @@ import Testing
     #expect(home.items.isEmpty)
     #expect(work.items.map(\.id) == ["transfer"])
 }
+
+@Test
+@MainActor func chromeDownloadWithoutATabNeedsItsExplicitProfile() throws {
+    let path = "/synthetic/Profile 1"
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("Downloads-\(UUID()).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = BrowserDownloadHistory(fileURL: file)
+    let model = BrowserDownloadsModel(historyForProfile: { $0 == path ? history : nil })
+    let name = Notification.Name("OpenArcChromeProfileDownload")
+    var info: [String: Any] = [
+        "id": "chrome-7", "fileName": "test", "url": "https://example.test/",
+        "fullPath": "/tmp/test", "receivedBytes": NSNumber(value: 36),
+        "totalBytes": NSNumber(value: 36), "currentSpeed": NSNumber(value: 0), "state": "completed",
+    ]
+    #expect(BrowserDownloadUpdate.chromeProfileDownload(.init(name: name, object: path, userInfo: info)) == nil)
+    info["profilePath"] = path
+    #expect(BrowserDownloadUpdate.chromeProfileDownload(.init(
+        name: name,
+        object: "/synthetic/Default",
+        userInfo: info,
+    )) == nil)
+    let event = try #require(BrowserDownloadUpdate.chromeProfileDownload(.init(
+        name: name,
+        object: path,
+        userInfo: info,
+    )))
+    #expect(!model.apply(event))
+    #expect(model.items.isEmpty)
+    #expect(BrowserDownloadHistory(fileURL: file).items.map(\.fullPath) == ["/tmp/test"])
+    model.selectProfile(path)
+    #expect(model.items.map(\.state) == [.completed])
+}

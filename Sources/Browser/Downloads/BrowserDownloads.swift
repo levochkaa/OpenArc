@@ -46,6 +46,23 @@ struct BrowserDownloadUpdate: Equatable {
     let state: BrowserDownloadState
     /// The page's profile when it was created. Nil means the window's own profile.
     var profileCachePath: String?
+
+    static func chromeProfileDownload(_ note: Notification) -> Self? {
+        guard let path = note.object as? String, !path.isEmpty,
+              let info = note.userInfo, info["profilePath"] as? String == path,
+              let id = info["id"] as? String, id.hasPrefix("chrome-"),
+              let name = info["fileName"] as? String, let url = info["url"] as? String,
+              let file = info["fullPath"] as? String,
+              let received = info["receivedBytes"] as? Int64, let total = info["totalBytes"] as? Int64,
+              let speed = info["currentSpeed"] as? Int64,
+              let raw = info["state"] as? String, let state = BrowserDownloadState(rawValue: raw)
+        else { return nil }
+        return Self(
+            id: id, fileName: name, urlString: url, fullPath: file.isEmpty ? nil : file,
+            receivedBytes: received, totalBytes: total, currentSpeedBytesPerSecond: speed,
+            state: state, profileCachePath: path,
+        )
+    }
 }
 
 // MARK: - BrowserDownloadItem
