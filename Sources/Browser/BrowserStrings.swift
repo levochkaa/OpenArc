@@ -556,11 +556,13 @@ enum BrowserStrings {
 
     static let sitePermissionAllow = NSLocalizedString(
         "browser.site_permission.allow",
+        value: "Allow",
         comment: "Button that grants a site permission request.",
     )
 
     static let sitePermissionBlock = NSLocalizedString(
         "browser.site_permission.block",
+        value: "Block",
         comment: "Button that refuses a site permission request.",
     )
 
