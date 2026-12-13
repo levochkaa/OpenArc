@@ -1927,20 +1927,26 @@ def someone_uses_the_mac() -> bool:
 
 
 # How far each copy's log was read for `--parity-background`'s notes.
-_LOG_READ: dict = {}
+_LOG_READ: dict[Path, os.stat_result] = {}
 
 
 def background_notes() -> list[str]:
     """What the copies' `--parity-background` stopped since the last call: attention requests, activations."""
     notes = []
     for path in sorted(WORK.glob("*.log")):
-        size = path.stat().st_size
-        start = _LOG_READ.get(path, 0) if _LOG_READ.get(path, 0) <= size else 0
-        _LOG_READ[path] = size
-        if size > start:
+        current = path.stat()
+        previous = _LOG_READ.get(path)
+        start = 0
+        if previous and os.path.samestat(current, previous):
+            if current.st_size == previous.st_size and current.st_mtime_ns == previous.st_mtime_ns:
+                continue
+            if current.st_size > previous.st_size:
+                start = previous.st_size
+        _LOG_READ[path] = current
+        if current.st_size > start:
             with path.open("rb") as file:
                 file.seek(start)
-                text = file.read().decode(errors="replace")
+                text = file.read(current.st_size - start).decode(errors="replace")
             notes += [f"{path.stem}: {line.strip()}" for line in text.splitlines() if "parity-background:" in line]
     return notes
 
