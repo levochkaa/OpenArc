@@ -173,7 +173,7 @@ OpenArcChromePage* PageFor(const content::WebContents* contents) {
   return it == PagesByContents().end() ? nil : it->second;
 }
 
-// The last focused page in each profile, for tabs opened by extensions and private downloads.
+// The last focused page in each profile, for tabs opened by extensions.
 std::map<content::BrowserContext*, OpenArcChromePage* __weak>& LastPages() {
   static auto* pages = new std::map<content::BrowserContext*, OpenArcChromePage* __weak>();
   return *pages;
@@ -1019,7 +1019,16 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (owner == managers_.end()) {
       return;
     }
-    owners_.emplace(item, owner->second);
+    Owner source{owner->second, nil};
+    if (Profile* profile = source.profile.get(); profile && profile->IsOffTheRecord()) {
+      OpenArcChromePage* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
+      id<BrowserChromePageDelegate> delegate = page.delegate;
+      if ([page contents] && [page contents]->GetBrowserContext() == profile &&
+          [delegate respondsToSelector:@selector(privateDownloadHandler)]) {
+        source.handler = delegate.privateDownloadHandler;
+      }
+    }
+    owners_.emplace(item, std::move(source));
     item->AddObserver(this);
     Report(item);
   }
@@ -1043,16 +1052,12 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
  private:
   void Report(download::DownloadItem* item) {
     auto owner = owners_.find(item);
-    Profile* profile = owner == owners_.end() ? nullptr : owner->second.get();
+    Profile* profile = owner == owners_.end() ? nullptr : owner->second.profile.get();
     auto* context = content::DownloadItemUtils::GetBrowserContext(item);
     if (!profile || (context && context != profile)) {
       return;
     }
     OpenArcChromePage* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
-    if (!page && profile->IsOffTheRecord()) {
-      auto last = LastPages().find(profile);
-      page = last == LastPages().end() ? nil : last->second;
-    }
     if (page && (![page contents] || [page contents]->GetBrowserContext() != profile)) {
       return;
     }
@@ -1086,6 +1091,8 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
     if (page.delegate) {
       [page reportDownload:info];
+    } else if (BrowserPrivateDownloadHandler handler = owner->second.handler) {
+      handler(info);
     } else if (info[@"profilePath"]) {
       // No substitute page: it could close an unrelated tab or change the transfer's owner.
       [NSNotificationCenter.defaultCenter postNotificationName:@"OpenArcChromeProfileDownload"
@@ -1108,7 +1115,11 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   }
 
   std::map<raw_ptr<content::DownloadManager>, base::WeakPtr<Profile>> managers_;
-  std::map<raw_ptr<download::DownloadItem>, base::WeakPtr<Profile>> owners_;
+  struct Owner {
+    base::WeakPtr<Profile> profile;
+    BrowserPrivateDownloadHandler handler;
+  };
+  std::map<raw_ptr<download::DownloadItem>, Owner> owners_;
   base::FilePath directory_;
 };
 

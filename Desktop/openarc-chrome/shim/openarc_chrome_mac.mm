@@ -452,6 +452,13 @@ static void ReportDownload(oa_page_id page, NSDictionary<NSString*, id>* info) {
                                info[@"profilePath"] ? Text(info[@"profilePath"]) : nullptr);
 }
 
+- (BrowserPrivateDownloadHandler)privateDownloadHandler {
+  const oa_page_id source = self.pageID;
+  return ^(NSDictionary<NSString*, id>* info) {
+    ReportDownload(source, info);
+  };
+}
+
 - (BOOL)chromePage:(id)page
     requestSitePermissionPrompt:(uint64_t)promptID
                          origin:(NSString*)origin

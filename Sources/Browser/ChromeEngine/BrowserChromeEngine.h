@@ -84,6 +84,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, readonly) NSInteger securityLevel;
 @end
 
+typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info);
+
 /// The tab controller's side of a Chrome engine page, beyond what a WebKit page reports.
 @protocol BrowserChromePageDelegate <BrowserPeerPageDelegate>
 /// A link or script in `page` opened `opened`, which already has its contents (and `window.opener`).
@@ -101,7 +103,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// the page left it alone (`unhandled` YES), YES means the app used it. The layer offers what is left to
 /// the main menu.
 - (BOOL)chromePage:(id)page handleKeyEvent:(NSEvent *)event unhandled:(BOOL)unhandled;
-/// A download this page started, or one of its private profile. Without a page, regular profiles
+/// A download this page started. Without a page, regular profiles
 /// post OpenArcChromeProfileDownload on the main thread with the profile path as object and the
 /// same info as userInfo. Only regular profiles include profilePath. `info` also holds id,
 /// fileName, url, fullPath, receivedBytes, totalBytes, currentSpeed (bytes a second) and state, a
@@ -120,6 +122,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// nothing now.
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID;
 @optional
+/// Captured once per private transfer. After its page closes, only this handler receives updates.
+/// It must not retain the window or the private session.
+@property(nonatomic, readonly, nullable) BrowserPrivateDownloadHandler privateDownloadHandler;
 /// The window whose selection this page follows, or nil while its card is hidden.
 /// Without this method the page follows its own window.
 - (nullable NSWindow *)chromePageActivationWindow:(id)page;

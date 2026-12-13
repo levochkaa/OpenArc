@@ -1096,7 +1096,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (!manager || managers_.count(manager)) {
       return;
     }
-    managers_.insert(manager);
+    managers_.emplace(manager, profile->IsOffTheRecord());
     manager->AddObserver(this);
     ApplyDirectory(manager);
   }
@@ -1105,13 +1105,13 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   // every profile.
   void SetDirectory(const base::FilePath& directory) {
     directory_ = directory;
-    for (content::DownloadManager* manager : managers_) {
+    for (const auto& [manager, off_the_record] : managers_) {
       ApplyDirectory(manager);
     }
   }
 
   void Cancel(uint32_t identifier) {
-    for (content::DownloadManager* manager : managers_) {
+    for (const auto& [manager, off_the_record] : managers_) {
       if (download::DownloadItem* item = manager->GetDownload(identifier)) {
         item->Cancel(/*user_cancel=*/true);
         return;
@@ -1125,6 +1125,18 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (item->GetState() != download::DownloadItem::IN_PROGRESS) {
       return;
     }
+    auto owner = managers_.find(manager);
+    if (owner == managers_.end()) {
+      return;
+    }
+    if (owner->second) {
+      // A private transfer must never become an unscoped event when the source page closes.
+      Page* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
+      if (!page) {
+        return;
+      }
+      private_sources_.emplace(item, page->id());
+    }
     item->AddObserver(this);
     Report(item);
   }
@@ -1137,10 +1149,13 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   void OnDownloadUpdated(download::DownloadItem* item) override {
     Report(item);
     if (item->IsDone()) {
-      item->RemoveObserver(this);
+      OnDownloadDestroyed(item);
     }
   }
-  void OnDownloadDestroyed(download::DownloadItem* item) override { item->RemoveObserver(this); }
+  void OnDownloadDestroyed(download::DownloadItem* item) override {
+    private_sources_.erase(item);
+    item->RemoveObserver(this);
+  }
 
  private:
   void Report(download::DownloadItem* item);
@@ -1158,7 +1173,8 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
   }
 
-  std::set<raw_ptr<content::DownloadManager>> managers_;
+  std::map<raw_ptr<content::DownloadManager>, bool> managers_;  // Off the record.
+  std::map<raw_ptr<download::DownloadItem>, oa_chrome_page_id> private_sources_;
   base::FilePath directory_;
 };
 
@@ -1186,7 +1202,9 @@ void DownloadsWatch::Report(download::DownloadItem* item) {
     default:
       break;
   }
-  Notify(g_events.download_updated, page ? page->id() : oa_chrome_page_id{0}, item->GetId(),
+  auto source = private_sources_.find(item);
+  const oa_chrome_page_id id = source != private_sources_.end() ? source->second : (page ? page->id() : 0);
+  Notify(g_events.download_updated, id, item->GetId(),
          item->GetFileNameToReportUser().AsUTF8Unsafe().c_str(), item->GetURL().spec().c_str(),
          item->GetTargetFilePath().AsUTF8Unsafe().c_str(), item->GetReceivedBytes(), item->GetTotalBytes(),
          item->CurrentSpeed(), state);
