@@ -7132,9 +7132,8 @@ public protocol CoreTabListProtocol: AnyObject, Sendable {
     func extensionTabReports(selectedTabId: String?)  -> [CoreExtensionTabReport]
     
     /**
-     * The tabs whose folder or kept page changes, given the window's folders: a pinned tab keeps the page it
-     * comes back to and every other tab none, and a tab stays in a folder only as a pinned tab of that
-     * folder's Space.
+     * The tabs whose folder or home page changes. Pinned rows and Favorites keep their home page,
+     * but only pinned rows can belong to folders.
      */
     func folderFixes(folders: [CoreFolderPlace])  -> [CoreTabFolderFix]
     
@@ -7285,9 +7284,8 @@ open func extensionTabReports(selectedTabId: String?) -> [CoreExtensionTabReport
 }
     
     /**
-     * The tabs whose folder or kept page changes, given the window's folders: a pinned tab keeps the page it
-     * comes back to and every other tab none, and a tab stays in a folder only as a pinned tab of that
-     * folder's Space.
+     * The tabs whose folder or home page changes. Pinned rows and Favorites keep their home page,
+     * but only pinned rows can belong to folders.
      */
 open func folderFixes(folders: [CoreFolderPlace]) -> [CoreTabFolderFix]  {
     return try!  FfiConverterSequenceTypeCoreTabFolderFix.lift(try! rustCall() {
@@ -55948,7 +55946,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coretablist_extension_tab_reports() != 12628) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coretablist_folder_fixes() != 8156) {
+    if (uniffi_openarc_core_checksum_method_coretablist_folder_fixes() != 36360) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_grouping_into_folder() != 36746) {
