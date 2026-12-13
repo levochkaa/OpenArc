@@ -10,6 +10,7 @@
 #import <CoreMedia/CoreMedia.h>
 #import <WebKit/WebKit.h>
 
+#import "Browser/BrowserPageHistory.h"
 #import "Browser/ChromeEngine/BrowserChromeEngine.h"
 #import "Browser/ChromeEngine/BrowserChromeEngineMain.h"
 #import "Browser/LadybirdEngine/BrowserLadybirdEngine.h"
@@ -40,17 +41,6 @@
 @end
 
 namespace {
-
-/// A page made blank and then loaded keeps the blank page as its first entry when the blank one committed before the
-/// load: Back from the first real page would show about:blank.
-BOOL PeerPageCanGoBack(id<BrowserPeerPage> page) {
-  if (!page.canGoBack) {
-    return NO;
-  }
-  NSArray<NSDictionary<NSString *, NSString *> *> *entries = page.navigationEntries;
-  return !(page.currentNavigationIndex == 1 && entries.count > 1 &&
-           [entries.firstObject[@"url"] isEqualToString:@"about:blank"]);
-}
 
 enum class SavePageFormat : NSInteger {
   Complete = 0,
@@ -1490,7 +1480,7 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
                             contextMenuItemsForContext:(NSDictionary<NSString *, id> *)context
                                            chromeItems:(NSArray<NSDictionary<NSString *, id> *> *)chromeItems {
   _contextMenuLink = [context[@"link"] isKindOfClass:NSString.class] ? context[@"link"] : @"";
-  return PageContextMenuItems(context, chromeItems, NO, nil);
+  return BrowserPageMenuForHistory(page, PageContextMenuItems(context, chromeItems, NO, nil));
 }
 
 // A link opened from a card's menu opens in a card of its own.
@@ -2669,7 +2659,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   _contextMenuContext = [context copy];
   NSString *searchEngineName = self.searchEngineNameProvider ? self.searchEngineNameProvider() : nil;
-  return PageContextMenuItems(context, chromeItems, YES, searchEngineName);
+  return BrowserPageMenuForHistory(page, PageContextMenuItems(context, chromeItems, YES, searchEngineName));
 }
 
 // OpenArc's own items of a page's context menu (`PageContextMenuItems`); the window runs what needs it.

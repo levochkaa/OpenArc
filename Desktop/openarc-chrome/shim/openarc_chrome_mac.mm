@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#import "Browser/BrowserPageHistory.h"
 #import "Browser/ChromeEngine/BrowserChromeEngine.h"
 #import "Browser/LadybirdEngine/BrowserLadybirdEngine.h"
 
@@ -260,7 +261,7 @@ static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
     g_context_menu_free(answer);
   }
   id items = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-  return [items isKindOfClass:NSArray.class] && [items count] > 0 ? items : nil;
+  return [items isKindOfClass:NSArray.class] && [items count] > 0 ? BrowserPageMenuForHistory(page, items) : nil;
 }
 
 - (void)chromePage:(id)page performContextMenuCommand:(NSString*)command {
@@ -291,12 +292,7 @@ static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
 - (void)reportLoading:(id<BrowserPeerPage>)page {
   [self reportSecurity:page];
   if (g_callbacks.loading_changed) {
-    // A page made blank and then loaded keeps the blank page as its first entry: Back from the first real page would
-    // show about:blank, so it counts as no page to go back to, as the Mac app's tabs count it (`PeerPageCanGoBack`).
-    NSArray<NSDictionary<NSString*, NSString*>*>* entries = page.canGoBack ? page.navigationEntries : nil;
-    const BOOL blankFirst = page.currentNavigationIndex == 1 && entries.count > 1 &&
-                            [entries.firstObject[@"url"] isEqualToString:@"about:blank"];
-    g_callbacks.loading_changed(g_callbacks.context, self.pageID, page.isLoading, page.canGoBack && !blankFirst,
+    g_callbacks.loading_changed(g_callbacks.context, self.pageID, page.isLoading, PeerPageCanGoBack(page),
                                 page.canGoForward);
   }
 }
