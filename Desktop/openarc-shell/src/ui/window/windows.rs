@@ -1575,12 +1575,38 @@ pub(crate) fn open_share_link(id: String, cx: &mut App) {
     handle.update(cx, |view, window, cx| view.add_shared(id, window, cx)).ok();
 }
 
-/// The front window's selected Space, by its title, for a small window's Open in.
-pub(crate) fn front_space_title(cx: &App) -> Option<String> {
-    let front = front(cx)?;
-    let view = front.read(cx).ok()?;
+/// A browser that opened the panel remains its only destination. A panel opened independently
+/// can use the front profile window. A closed owner never turns into a detached panel.
+fn small_window_destination<T>(
+    source: &SmallWindowSource,
+    find: impl FnOnce(EntityId) -> Option<T>,
+    front_profile: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    match source.owner() {
+        Some(owner) => find(owner),
+        None => front_profile(),
+    }
+}
+
+fn small_window_target(source: &SmallWindowSource, cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    small_window_destination(
+        source,
+        |id| browser_handle(id, cx),
+        || front_entry(cx).filter(|entry| !entry.incognito).map(|entry| entry.handle),
+    )
+}
+
+pub(crate) fn small_window_space_title(source: &SmallWindowSource, cx: &App) -> Option<String> {
+    let view = small_window_target(source, cx)?.read(cx).ok()?;
     let space = view.session.selected_space();
     Some(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
+}
+
+pub(crate) fn small_window_spaces(
+    source: &SmallWindowSource,
+    cx: &App,
+) -> (Vec<openarc_core::sync::model::CoreSpaceSnapshot>, Option<String>) {
+    small_window_target(source, cx).map(|handle| window_spaces(handle, cx)).unwrap_or_default()
 }
 
 /// The front window's Spaces and the selected one's ID, for Settings' link rules.
@@ -1796,12 +1822,10 @@ pub(crate) fn front_suggestions(
     cx: &App,
 ) -> Vec<crate::ui::command_bar::Suggestion> {
     use crate::ui::settings::prefs;
-    let owner = match source {
-        SmallWindowSource::Browser { owner, .. } | SmallWindowSource::Incognito(owner) => browser_handle(*owner, cx),
-        SmallWindowSource::Detached => front_entry(cx).filter(|entry| !entry.incognito).map(|entry| entry.handle),
-        SmallWindowSource::SignIn => None,
-    };
-    let Some(front) = owner else { return Vec::new() };
+    if source.is_sign_in() {
+        return Vec::new();
+    }
+    let Some(front) = small_window_target(source, cx) else { return Vec::new() };
     if query.is_empty() {
         use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
         let rows = front
@@ -1836,12 +1860,10 @@ pub(crate) fn front_suggestions(
 
 /// Split with the browser that opened the panel, never an unrelated window that came forward.
 pub(crate) fn split_small_window(source: &SmallWindowSource, url: &str, cx: &mut App) -> bool {
-    let target = match source {
-        SmallWindowSource::SignIn => None,
-        SmallWindowSource::Detached => front_entry(cx).filter(|entry| !entry.incognito).map(|entry| entry.handle),
-        SmallWindowSource::Incognito(owner) | SmallWindowSource::Browser { owner, .. } => browser_handle(*owner, cx),
-    };
-    let Some(target) = target else { return false };
+    if source.is_sign_in() {
+        return false;
+    }
+    let Some(target) = small_window_target(source, cx) else { return false };
     target
         .update(cx, |view, window, cx| {
             if !view.session.split_with_small_window(url) {
@@ -1855,7 +1877,7 @@ pub(crate) fn split_small_window(source: &SmallWindowSource, url: &str, cx: &mut
         .unwrap_or(false)
 }
 
-/// An address from outside the browser windows (a small window's Open in) opens as a tab of the front window, shown.
+/// An address from outside the browser windows opens as a tab of the front window, shown.
 pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };
     open_url_as_tab_in(front, url, cx);
@@ -1935,15 +1957,27 @@ pub(crate) fn close_sign_in_tab(
         .ok();
 }
 
-/// Opens `url` as a tab of the front window's Space `space`, which it shows, as the small window's Open in does.
-pub(crate) fn open_url_in_space(url: &str, space: &str, cx: &mut App) {
-    let Some(front) = front(cx) else { return };
-    open_url_in_window_space(front, url, space, cx);
+/// Open in and the engine fallback both follow the same owner as the picker and the Split command.
+pub(crate) fn small_window_tab(source: &SmallWindowSource, url: &str, space: Option<&str>, cx: &mut App) -> bool {
+    let Some(target) = small_window_target(source, cx) else { return false };
+    match space {
+        None => open_url_as_tab_in(target, url, cx),
+        Some(id) => open_url_in_window_space(target, url, id, cx),
+    }
 }
 
-pub(super) fn open_url_in_window_space(front: WindowHandle<BrowserWindow>, url: &str, space: &str, cx: &mut App) {
+pub(super) fn open_url_in_window_space(
+    front: WindowHandle<BrowserWindow>,
+    url: &str,
+    space: &str,
+    cx: &mut App,
+) -> bool {
     front
         .update(cx, |view, window, cx| {
+            // The person may have removed this Space while the picker was open.
+            if !view.session.spaces().iter().any(|candidate| candidate.id == space) {
+                return false;
+            }
             if view.session.selected_space().id != space {
                 view.select_space(space, window, cx);
             }
@@ -1951,8 +1985,9 @@ pub(super) fn open_url_in_window_space(front: WindowHandle<BrowserWindow>, url: 
             view.show_current_tab(window, cx);
             view.schedule_save(cx);
             cx.notify();
+            true
         })
-        .ok();
+        .unwrap_or(false)
 }
 
 /// A link the engine handed to the app instead of loading it (a shared Space's link, a web sign-in's callback): the
@@ -2991,6 +3026,24 @@ mod tests {
             assert_eq!(closed, [7]);
             assert!(unrelated.is_empty());
         }
+    }
+
+    #[test]
+    fn small_window_open_in_requires_its_original_owner() {
+        let neighbor = || Some(20.into());
+        for source in [
+            SmallWindowSource::Incognito(10.into()),
+            SmallWindowSource::Browser {
+                owner: 10.into(),
+                storage: None,
+                space_id: "work".into(),
+                profile: "Profile 1".into(),
+            },
+        ] {
+            assert_eq!(small_window_destination(&source, Some, neighbor), Some(10.into()));
+            assert_eq!(small_window_destination(&source, |_| None, neighbor), None);
+        }
+        assert_eq!(small_window_destination(&SmallWindowSource::Detached, Some, neighbor), Some(20.into()));
     }
 
     #[test]

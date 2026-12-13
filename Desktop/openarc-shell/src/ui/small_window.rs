@@ -326,7 +326,7 @@ pub(crate) fn open_from(
     cx: &mut App,
 ) -> Option<WindowHandle<SmallWindow>> {
     if !crate::engine::switching::opens_small_windows() {
-        crate::ui::window::windows::open_url_as_tab(url.as_deref().unwrap_or("about:blank"), cx);
+        crate::ui::window::windows::small_window_tab(&source, url.as_deref().unwrap_or("about:blank"), None, cx);
         return None;
     }
     let (engine, activate) = crate::ui::window::windows::engine(cx)?;
@@ -880,21 +880,27 @@ impl SmallWindow {
         }
     }
 
-    /// Open in: the page opens as a tab of the front browser window, and this window goes with its page, as the Mac
-    /// app's small window hands over its address.
     fn open_in_tab(&mut self, _: &OpenSmallWindowInTab, window: &mut Window, cx: &mut Context<Self>) {
-        // An empty small window has nothing to keep.
-        if !self.url.is_empty() && self.url != "about:blank" {
-            crate::ui::window::windows::open_url_as_tab(&self.url, cx);
+        self.hand_over(None, window, cx);
+    }
+
+    /// Keep the page here if its browser or the chosen Space disappeared.
+    fn hand_over(&mut self, space: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.url.is_empty()
+            && self.url != "about:blank"
+            && !crate::ui::window::windows::small_window_tab(&self.source, &self.url, space, cx)
+        {
+            self.dismiss_picker(window, cx);
+            return;
         }
+        self.picker = None;
         self.handed_over = true;
         self.request_close(window, cx);
     }
 
-    /// Open in's chevron: the front window's Spaces in a picker with a search field, the shown one highlighted, as
-    /// the AppKit small window's `BrowserPeekSpacePicker`. A Space chosen takes the page as a tab.
+    /// Open in's chevron lists the owning window's Spaces, highlighting the selected one.
     fn show_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (spaces, selected) = crate::ui::window::windows::front_spaces(cx);
+        let (spaces, selected) = crate::ui::window::windows::small_window_spaces(&self.source, cx);
         if spaces.is_empty() {
             return;
         }
@@ -963,14 +969,8 @@ impl SmallWindow {
         }
     }
 
-    /// The page opens as a tab of the front window's Space `space`, and this window goes with its page.
     fn open_in_space(&mut self, space: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.picker = None;
-        if !self.url.is_empty() && self.url != "about:blank" {
-            crate::ui::window::windows::open_url_in_space(&self.url, space, cx);
-        }
-        self.handed_over = true;
-        self.request_close(window, cx);
+        self.hand_over(Some(space), window, cx);
     }
 
     fn render_picker(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
@@ -1149,7 +1149,7 @@ impl SmallWindow {
     }
 
     fn render_open_in(&self, theme: &Theme, layout: &BarLayout, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let space = crate::ui::window::windows::front_space_title(cx);
+        let space = crate::ui::window::windows::small_window_space_title(&self.source, cx);
         let secondary = theme.secondary_text;
         let label_text = space.as_ref().map_or_else(|| "Open as Tab".to_owned(), |name| format!("Open in {name}"));
         let title = match space {
