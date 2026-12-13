@@ -2308,14 +2308,18 @@ def webview_scenario(driver: Driver) -> list[Step]:
 def run(driver: Driver, names: set[str]) -> None:
     driver.start()
     results = []
+    missing = names.copy()
     try:
         for name, action, wanted in (webview_scenario if driver.engine == "webkit" else scenario)(driver):
             if names and name not in names:
                 continue
+            missing.discard(name)
             before = driver.state()
+            action_failed = False
             try:
                 action()
             except RuntimeError as error:
+                action_failed = True
                 driver.log(f"{name}: {error}")
             time.sleep(1.5)
 
@@ -2330,11 +2334,16 @@ def run(driver: Driver, names: set[str]) -> None:
                     break
                 time.sleep(2)
                 state, problems = check()
+            if action_failed:
+                problems = ["action failed", *problems]
             driver.shot(name)
             results.append({"name": name, "ok": not problems, "problems": problems, "before": before, "state": state})
             driver.log(f"{name:24} {'ok' if not problems else 'FAILED: ' + '; '.join(problems)}")
     finally:
         shutdown = driver.stop()
+    for name in sorted(missing):
+        driver.log(f"{name}: unknown step")
+        results.append({"name": name, "ok": False, "problems": ["unknown step"], "before": {}, "state": {}})
     if shutdown:
         driver.log(f"shutdown failed: {'; '.join(shutdown)}")
         results.append({"name": "shutdown", "ok": False, "problems": shutdown, "before": {}, "state": {}})
