@@ -265,6 +265,46 @@ pub fn extension_cycle_continues(since_previous: Option<f64>, command_released_s
     !command_released_since && since_previous.is_some_and(|seconds| seconds < EXTENSION_CYCLE_SECONDS)
 }
 
+// MARK: - Go to Space
+
+const SPACE_COMMAND_PREFIX: &str = "goToSpace:";
+
+/// How many Spaces, from the first, have a default shortcut: Control and their place.
+pub const INDEXED_SPACES: u32 = 4;
+
+/// The command Settings ▸ Shortcuts lists for going to a Space, stored by the Space's id.
+#[uniffi::export(name = "core_space_shortcut_command")]
+pub fn space_shortcut_command(space_id: String) -> String {
+    format!("{SPACE_COMMAND_PREFIX}{space_id}")
+}
+
+/// The Space a command of [`space_shortcut_command`] goes to.
+#[uniffi::export(name = "core_space_of_shortcut_command")]
+pub fn space_of_shortcut_command(command: String) -> Option<String> {
+    command.strip_prefix(SPACE_COMMAND_PREFIX).filter(|id| !id.is_empty()).map(str::to_owned)
+}
+
+/// The Spaces' commands with their default shortcuts, in the sidebar's order: Control-1 to Control-4 for the first
+/// four, none after.
+#[uniffi::export(name = "core_space_shortcut_defaults")]
+pub fn space_shortcut_defaults(space_ids: Vec<String>) -> Vec<CoreCommandShortcut> {
+    space_ids
+        .into_iter()
+        .enumerate()
+        .map(|(index, id)| CoreCommandShortcut {
+            command: space_shortcut_command(id),
+            shortcut: if (index as u32) < INDEXED_SPACES {
+                CoreShortcut { key_equivalent: (index + 1).to_string(), modifiers: CONTROL }
+            } else {
+                CoreShortcut { key_equivalent: String::new(), modifiers: 0 }
+            },
+        })
+        .collect()
+}
+
+/// `NSEvent.ModifierFlags.control`.
+const CONTROL: u64 = 1 << 18;
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -306,6 +346,20 @@ mod tests {
         assert!(!extension_cycle_continues(Some(0.4), true));
         assert!(!extension_cycle_continues(Some(3.), false));
         assert!(!extension_cycle_continues(None, false));
+    }
+
+    #[test]
+    fn spaces_have_commands_of_their_own() {
+        let ids: Vec<String> = (1..=5).map(|n| format!("space-{n}")).collect();
+        let defaults = space_shortcut_defaults(ids);
+        assert_eq!(defaults.len(), 5);
+        assert_eq!(defaults[0].command, "goToSpace:space-1");
+        assert_eq!(defaults[0].shortcut, CoreShortcut { key_equivalent: "1".into(), modifiers: CONTROL });
+        assert_eq!(defaults[3].shortcut.key_equivalent, "4");
+        assert_eq!(defaults[4].shortcut.key_equivalent, "");
+        assert_eq!(space_of_shortcut_command("goToSpace:abc".into()).as_deref(), Some("abc"));
+        assert_eq!(space_of_shortcut_command("goToSpace:".into()), None);
+        assert_eq!(space_of_shortcut_command("newTab".into()), None);
     }
 
     /// `BrowserShortcutStore`'s answers (`tests/fixtures/shortcut-cases.json.gz`); `OPENARC_SHORTCUT_FIXTURE` names a

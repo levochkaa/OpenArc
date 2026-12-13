@@ -864,39 +864,6 @@ enum BrowserCommands {
     }
 }
 
-// MARK: - BrowserSpaceShortcuts
-
-enum BrowserSpaceShortcuts {
-    static let maximumIndexedSpaces = 4
-
-    static func shortcut(forSpaceIndex index: Int) -> BrowserKeyboardShortcut? {
-        guard (0..<maximumIndexedSpaces).contains(index) else {
-            return nil
-        }
-
-        return BrowserKeyboardShortcut("\(index + 1)", modifiers: [.control])
-    }
-
-    static func spaceIndex(forPhysicalKeyCode keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) -> Int? {
-        guard modifierFlags.intersection(.deviceIndependentFlagsMask) == [.control] else {
-            return nil
-        }
-
-        switch keyCode {
-        case 18:
-            return 0
-        case 19:
-            return 1
-        case 20:
-            return 2
-        case 21:
-            return 3
-        default:
-            return nil
-        }
-    }
-}
-
 // MARK: - BrowserLayoutIndependentShortcutCommand
 
 enum BrowserLayoutIndependentShortcutCommand: Equatable {

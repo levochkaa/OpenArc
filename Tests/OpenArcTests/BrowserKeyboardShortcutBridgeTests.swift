@@ -137,14 +137,33 @@ import Testing
     #expect(goBackCommand == .goBack)
 }
 
-@Test func browserSpaceShortcutsMapControlNumberRowKeys() {
-    #expect(BrowserSpaceShortcuts.spaceIndex(forPhysicalKeyCode: 18, modifierFlags: [.control]) == 0)
-    #expect(BrowserSpaceShortcuts.spaceIndex(forPhysicalKeyCode: 19, modifierFlags: [.control]) == 1)
-    #expect(BrowserSpaceShortcuts.spaceIndex(forPhysicalKeyCode: 20, modifierFlags: [.control]) == 2)
-    #expect(BrowserSpaceShortcuts.spaceIndex(forPhysicalKeyCode: 21, modifierFlags: [.control]) == 3)
-    #expect(BrowserSpaceShortcuts.spaceIndex(forPhysicalKeyCode: 18, modifierFlags: [.command]) == nil)
-    #expect(BrowserSpaceShortcuts.shortcut(forSpaceIndex: 0) == BrowserKeyboardShortcut("1", modifiers: [.control]))
-    #expect(BrowserSpaceShortcuts.shortcut(forSpaceIndex: 4) == nil)
+@Test func spacesHaveRebindableGoToSpaceShortcuts() throws {
+    let defaults = try #require(UserDefaults(suiteName: "spaces-shortcuts-\(UUID().uuidString)"))
+    let store = BrowserShortcutStore(userDefaults: defaults)
+    let spaces = (1...5).map { (id: "space-\($0)", title: "Space \($0)") }
+    store.spacesProvider = { spaces }
+    // The first four go to Control and their place; the fifth has none until given one.
+    #expect(store.shortcut(forSpaceID: "space-1") == BrowserKeyboardShortcut("1", modifiers: [.control]))
+    #expect(store.shortcut(forSpaceID: "space-4") == BrowserKeyboardShortcut("4", modifiers: [.control]))
+    #expect(store.shortcut(forSpaceID: "space-5") == nil)
+    #expect(store.spaceID(using: BrowserKeyboardShortcut("2", modifiers: [.control])) == "space-2")
+    #expect(store.spaceID(using: BrowserKeyboardShortcut("2", modifiers: [.command])) == nil)
+    // A key another command has is refused, naming it; a Space's key is named as going there.
+    #expect(!store.setShortcut(BrowserKeyboardShortcut("t"), forSpaceID: "space-5"))
+    #expect(store.conflictDescription(
+        for: BrowserKeyboardShortcut("1", modifiers: [.control]),
+        excludingTarget: .space("space-5"),
+    ) == BrowserStrings.menuGoToSpace("Space 1"))
+    #expect(store.setShortcut(BrowserKeyboardShortcut("k", modifiers: [.command, .control]), forSpaceID: "space-5"))
+    #expect(store.isCustomized(spaceID: "space-5"))
+    // Kept by the Space's id: it follows the Space to another place and survives a new store.
+    let moved = [spaces[4]] + spaces.prefix(4)
+    let reloaded = BrowserShortcutStore(userDefaults: defaults)
+    reloaded.spacesProvider = { moved }
+    #expect(reloaded.shortcut(forSpaceID: "space-5") == BrowserKeyboardShortcut("k", modifiers: [.command, .control]))
+    #expect(reloaded.shortcut(forSpaceID: "space-1") == BrowserKeyboardShortcut("2", modifiers: [.control]))
+    reloaded.resetShortcut(forSpaceID: "space-5")
+    #expect(!reloaded.isCustomized(spaceID: "space-5"))
 }
 
 @Test func splitViewShortcutsUseTheirDefaultsAndDispatchFromPhysicalKeys() {
@@ -197,7 +216,6 @@ import Testing
         modifierFlags: [.control, .shift],
         charactersIgnoringModifiers: "{",
     ) == .focusPreviousSplitPane)
-    #expect(BrowserSpaceShortcuts.spaceIndex(forPhysicalKeyCode: 18, modifierFlags: [.control, .shift]) == nil)
 }
 
 @Test func standardWindowShortcutsWorkFromPhysicalKeysAndStayReserved() throws {
@@ -249,9 +267,11 @@ import Testing
         store.conflictDescription(for: BrowserKeyboardShortcut("f", modifiers: [.command, .control]), excluding: nil)
             == BrowserStrings.menuEnterFullScreen,
     )
+    // Control-1 goes to the first Space listed.
+    store.spacesProvider = { [(id: "first", title: "Work")] }
     #expect(
         store.conflictDescription(for: BrowserKeyboardShortcut("1", modifiers: [.control]), excluding: nil)
-            == BrowserStrings.defaultSpaceTitle(index: 1),
+            == BrowserStrings.menuGoToSpace("Work"),
     )
     // The Font menu's keys come with Command alone; with Shift added the key stays free.
     #expect(store

@@ -1532,6 +1532,21 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
         static let overrides = "browser.settings.shortcutOverrides"
     }
 
+    /// What the table is built from: the overrides and the Spaces listed.
+    private struct TableKey: Equatable {
+        let overrides: [BrowserCommandID: BrowserKeyboardShortcut]
+        let spaceOverrides: [String: BrowserKeyboardShortcut]
+        let spaceIDs: [String]
+    }
+
+    /// The commands' and the listed Spaces' shortcuts as the core resolved them.
+    private struct Resolved {
+        let table: CoreShortcutTable
+        let commands: [BrowserCommandID: BrowserKeyboardShortcut]
+        let spaceDefaults: [String: BrowserKeyboardShortcut]
+        let spaces: [String: BrowserKeyboardShortcut]
+    }
+
     /// Keys the system keeps, and those of menu items outside the shortcut list, with the menu item each belongs
     /// to: a command given one would leave it to that item.
     private static let reservedShortcuts: [(shortcut: BrowserKeyboardShortcut, title: String)] = [
@@ -1553,31 +1568,20 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
         (BrowserKeyboardShortcut(":"), BrowserStrings.menuShowSpelling),
         (BrowserKeyboardShortcut(";"), BrowserStrings.menuCheckDocument),
         (BrowserKeyboardShortcut("f", modifiers: [.command, .control]), BrowserStrings.menuEnterFullScreen),
-    ] + (0..<BrowserSpaceShortcuts.maximumIndexedSpaces).compactMap { index in
-        BrowserSpaceShortcuts.shortcut(forSpaceIndex: index).map { (
-            $0,
-            BrowserStrings.defaultSpaceTitle(index: index + 1),
-        ) }
-    }
+    ]
 
-    /// The table of the last overrides any store read, shared while they stay the same.
-    private static let sharedTable = BrowserMutex<(
-        overrides: [BrowserCommandID: BrowserKeyboardShortcut],
-        table: CoreShortcutTable
-    )?>(nil)
+    /// The table of the last overrides and Spaces any store read, shared while they stay the same.
+    private static let sharedTable = BrowserMutex<(key: TableKey, resolved: Resolved)?>(nil)
+
+    /// The Spaces whose Go to Space commands are listed, in the sidebar's order: the active window's.
+    var spacesProvider: () -> [(id: String, title: String)] = { [] }
 
     private let userDefaults: UserDefaults
 
-    @Published private var overrides: [BrowserCommandID: BrowserKeyboardShortcut] {
-        didSet { table = Self.table(for: overrides) }
-    }
+    @Published private var overrides: [BrowserCommandID: BrowserKeyboardShortcut]
 
-    /// The Rust core (`shortcuts`) resolves the shortcuts; `resolved` keeps its answer per command.
-    private var table: CoreShortcutTable {
-        didSet { resolved = Self.resolved(table) }
-    }
-
-    private var resolved: [BrowserCommandID: BrowserKeyboardShortcut]
+    /// Go to Space shortcuts the person set, by the Space's id; kept for Spaces of other windows too.
+    @Published private var spaceOverrides: [String: BrowserKeyboardShortcut]
 
     // MARK: Internal
 
@@ -1585,52 +1589,79 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
         BrowserCommandID.allCases
     }
 
-    init(userDefaults: UserDefaults = .standard) {
-        self.userDefaults = userDefaults
-        let overrides = Self.loadOverrides(userDefaults: userDefaults)
-        self.overrides = overrides
-        let table = Self.table(for: overrides)
-        self.table = table
-        self.resolved = Self.resolved(table)
+    var spaces: [(id: String, title: String)] {
+        spacesProvider()
     }
 
-    private static func loadOverrides(userDefaults: UserDefaults) -> [BrowserCommandID: BrowserKeyboardShortcut] {
-        guard let data = userDefaults.data(forKey: Key.overrides) else {
-            return [:]
+    /// The Rust core (`shortcuts`) resolves the shortcuts, the commands' then the listed Spaces'.
+    private var resolved: Resolved {
+        let key = TableKey(overrides: overrides, spaceOverrides: spaceOverrides, spaceIDs: spaces.map { $0.id })
+        if let shared = Self.sharedTable.withLock({ $0 }), shared.key == key {
+            return shared.resolved
         }
-        return coreShortcutOverridesRead(data: data, commands: BrowserCommandID.allCases.map(\.rawValue))
-            .reduce(into: [:]) { result, item in
-                guard let commandID = BrowserCommandID(rawValue: item.command) else { return }
-                result[commandID] = BrowserKeyboardShortcut(item.shortcut)
-            }
-    }
-
-    private static func table(for overrides: [BrowserCommandID: BrowserKeyboardShortcut]) -> CoreShortcutTable {
-        if let shared = sharedTable.withLock({ $0 }), shared.overrides == overrides {
-            return shared.table
-        }
+        let spaceDefaults = coreSpaceShortcutDefaults(spaceIds: key.spaceIDs)
         let table = CoreShortcutTable(
             defaults: BrowserCommandID.allCases.map {
                 CoreCommandShortcut(command: $0.rawValue, shortcut: $0.defaultDescriptor.shortcut.core)
-            },
-            overrides: overrides.map { CoreCommandShortcut(command: $0.key.rawValue, shortcut: $0.value.core) },
-            reserved: reservedShortcuts.map(\.shortcut.core),
+            } + spaceDefaults,
+            overrides: overrides.map { CoreCommandShortcut(command: $0.key.rawValue, shortcut: $0.value.core) }
+                + key.spaceIDs.compactMap { id in
+                    spaceOverrides[id].map { CoreCommandShortcut(
+                        command: coreSpaceShortcutCommand(spaceId: id),
+                        shortcut: $0.core,
+                    ) }
+                },
+            reserved: Self.reservedShortcuts.map(\.shortcut.core),
         )
-        sharedTable.withLock { $0 = (overrides, table) }
-        return table
+        let shortcuts = table.shortcuts().map(BrowserKeyboardShortcut.init)
+        let commandCount = BrowserCommandID.allCases.count
+        let resolved = Resolved(
+            table: table,
+            commands: Dictionary(uniqueKeysWithValues: zip(BrowserCommandID.allCases, shortcuts.prefix(commandCount))),
+            spaceDefaults: Dictionary(
+                uniqueKeysWithValues: zip(key.spaceIDs, spaceDefaults.map { BrowserKeyboardShortcut($0.shortcut) }),
+            ),
+            spaces: Dictionary(uniqueKeysWithValues: zip(key.spaceIDs, shortcuts.dropFirst(commandCount))),
+        )
+        Self.sharedTable.withLock { $0 = (key, resolved) }
+        return resolved
     }
 
-    private static func resolved(_ table: CoreShortcutTable) -> [BrowserCommandID: BrowserKeyboardShortcut] {
-        Dictionary(uniqueKeysWithValues: zip(
-            BrowserCommandID.allCases,
-            table.shortcuts().map(BrowserKeyboardShortcut.init),
-        ))
+    init(userDefaults: UserDefaults = .standard) {
+        self.userDefaults = userDefaults
+        let loaded = Self.loadOverrides(userDefaults: userDefaults)
+        self.overrides = loaded.commands
+        self.spaceOverrides = loaded.spaces
+    }
+
+    private static func loadOverrides(userDefaults: UserDefaults) -> (
+        commands: [BrowserCommandID: BrowserKeyboardShortcut],
+        spaces: [String: BrowserKeyboardShortcut],
+    ) {
+        guard let data = userDefaults.data(forKey: Key.overrides) else {
+            return ([:], [:])
+        }
+        let stored = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        let spaceCommands = stored.keys.filter { coreSpaceOfShortcutCommand(command: $0) != nil }.sorted()
+        var commands = [BrowserCommandID: BrowserKeyboardShortcut]()
+        var spaces = [String: BrowserKeyboardShortcut]()
+        for item in coreShortcutOverridesRead(
+            data: data,
+            commands: BrowserCommandID.allCases.map(\.rawValue) + spaceCommands,
+        ) {
+            if let commandID = BrowserCommandID(rawValue: item.command) {
+                commands[commandID] = BrowserKeyboardShortcut(item.shortcut)
+            } else if let spaceID = coreSpaceOfShortcutCommand(command: item.command) {
+                spaces[spaceID] = BrowserKeyboardShortcut(item.shortcut)
+            }
+        }
+        return (commands, spaces)
     }
 
     /// A default added in a later version yields to a key the user already
     /// gave another command, so their own binding keeps working.
     func shortcut(for commandID: BrowserCommandID) -> BrowserKeyboardShortcut {
-        resolved[commandID] ?? commandID.defaultDescriptor.shortcut
+        resolved.commands[commandID] ?? commandID.defaultDescriptor.shortcut
     }
 
     func descriptor(for commandID: BrowserCommandID) -> BrowserCommandDescriptor {
@@ -1644,7 +1675,9 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
 
     /// The command whose current shortcut is `shortcut`, if any.
     func command(using shortcut: BrowserKeyboardShortcut) -> BrowserCommandID? {
-        table.command(shortcut: shortcut.core).map { commandIDs[Int($0)] }
+        resolved.table.command(shortcut: shortcut.core).flatMap { index in
+            commandIDs.indices.contains(Int(index)) ? commandIDs[Int(index)] : nil
+        }
     }
 
     func isCustomized(_ commandID: BrowserCommandID) -> Bool {
@@ -1652,7 +1685,7 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
     }
 
     @discardableResult func setShortcut(_ shortcut: BrowserKeyboardShortcut, for commandID: BrowserCommandID) -> Bool {
-        guard conflictDescription(for: shortcut, excluding: commandID) == nil else {
+        guard conflictDescription(for: shortcut, excludingTarget: .command(commandID)) == nil else {
             return false
         }
 
@@ -1670,28 +1703,93 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
 
     func resetAllShortcuts() {
         overrides = [:]
+        spaceOverrides = [:]
+        persistOverrides()
+    }
+
+    // MARK: Go to Space
+
+    /// The listed Space's Go to Space shortcut; nil for one not listed or without a key.
+    func shortcut(forSpaceID spaceID: String) -> BrowserKeyboardShortcut? {
+        resolved.spaces[spaceID].flatMap { $0.isAssigned ? $0 : nil }
+    }
+
+    /// The listed Space whose Go to Space shortcut is `shortcut`, if any.
+    func spaceID(using shortcut: BrowserKeyboardShortcut) -> String? {
+        guard let index = resolved.table.command(shortcut: shortcut.core).map(Int.init),
+              index >= commandIDs.count else { return nil }
+        let spaces = spaces
+        return spaces.indices.contains(index - commandIDs.count) ? spaces[index - commandIDs.count].id : nil
+    }
+
+    func isCustomized(spaceID: String) -> Bool {
+        spaceOverrides[spaceID] != nil
+    }
+
+    @discardableResult func setShortcut(_ shortcut: BrowserKeyboardShortcut, forSpaceID spaceID: String) -> Bool {
+        guard let defaultShortcut = resolved.spaceDefaults[spaceID],
+              conflictDescription(for: shortcut, excludingTarget: .space(spaceID)) == nil else { return false }
+        spaceOverrides[spaceID] = coreShortcutOverride(shortcut: shortcut.core, defaultShortcut: defaultShortcut.core)
+            .map(BrowserKeyboardShortcut.init)
+        persistOverrides()
+        return true
+    }
+
+    func resetShortcut(forSpaceID spaceID: String) {
+        spaceOverrides[spaceID] = nil
         persistOverrides()
     }
 
     func conflictDescription(for shortcut: BrowserKeyboardShortcut, excluding commandID: BrowserCommandID?) -> String? {
-        switch table.conflict(
-            shortcut: shortcut.core, excluding: commandID.flatMap { commandIDs.firstIndex(of: $0) }.map(UInt32.init),
-        ) {
-        case .none: nil
-        case .command(let index): commandIDs[Int(index)].defaultDescriptor.menuTitle
-        case .reserved(let index): Self.reservedShortcuts[Int(index)].title
+        conflictDescription(for: shortcut, excludingTarget: commandID.map(BrowserShortcutTarget.command))
+    }
+
+    func conflictDescription(
+        for shortcut: BrowserKeyboardShortcut,
+        excludingTarget target: BrowserShortcutTarget?,
+    ) -> String? {
+        let spaces = spaces
+        let excluding: Int? =
+            switch target {
+            case .command(let commandID): commandIDs.firstIndex(of: commandID)
+            case .space(let spaceID): spaces.firstIndex { $0.id == spaceID }.map { commandIDs.count + $0 }
+            case nil: nil
+            }
+        switch resolved.table.conflict(shortcut: shortcut.core, excluding: excluding.map(UInt32.init)) {
+        case .none:
+            return nil
+        case .command(let index):
+            let index = Int(index)
+            if commandIDs.indices.contains(index) {
+                return commandIDs[index].defaultDescriptor.menuTitle
+            }
+            let space = spaces.indices.contains(index - commandIDs.count) ? spaces[index - commandIDs.count] : nil
+            return space.map { BrowserStrings.menuGoToSpace($0.title) }
+        case .reserved(let index):
+            return Self.reservedShortcuts[Int(index)].title
         }
     }
 
     private func persistOverrides() {
-        guard let data = coreShortcutOverridesWrite(
-            overrides: overrides.map { CoreCommandShortcut(command: $0.key.rawValue, shortcut: $0.value.core) },
-        ) else {
+        let items = overrides.map { CoreCommandShortcut(command: $0.key.rawValue, shortcut: $0.value.core) }
+            + spaceOverrides.map { CoreCommandShortcut(
+                command: coreSpaceShortcutCommand(spaceId: $0.key),
+                shortcut: $0.value.core,
+            ) }
+        guard let data = coreShortcutOverridesWrite(overrides: items) else {
             userDefaults.removeObject(forKey: Key.overrides)
             return
         }
         userDefaults.set(data, forKey: Key.overrides)
     }
+}
+
+// MARK: - BrowserShortcutTarget
+
+/// A row of Settings ▸ Shortcuts: a command, or going to a Space.
+enum BrowserShortcutTarget: Hashable {
+    case command(BrowserCommandID)
+    case space(String)
 }
 
 extension BrowserKeyboardShortcut {

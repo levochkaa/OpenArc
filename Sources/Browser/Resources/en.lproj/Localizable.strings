@@ -459,6 +459,7 @@
 "browser.settings.download_location.reset" = "Use Downloads";
 "browser.menu.select_previous_tab" = "Previous Tab";
 "browser.menu.go_to_sidebar_item" = "Go to Sidebar Item %d";
+"browser.menu.go_to_space" = "Go to “%@”";
 "browser.menu.go_to_last_sidebar_item" = "Go to Last Sidebar Item";
 "browser.split.divider" = "Split View divider";
 "browser.split.open_in_split_view" = "Open in Split View";

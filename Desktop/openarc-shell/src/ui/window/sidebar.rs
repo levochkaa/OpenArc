@@ -2715,14 +2715,17 @@ impl BrowserWindow {
         let mut slots: Vec<Option<AnyElement>> = (0..count).map(|_| None).collect();
         let mut dragged_icon = None;
         let dock_hover = theme.row_hover;
-        for (index, (id, is_selected, icon, title)) in spaces.into_iter().enumerate() {
+        let space_keys = crate::ui::settings::shortcuts::space_shortcuts();
+        for (id, is_selected, icon, title) in spaces {
             let tip_id: SharedString = format!("browser.sidebar.select-space.{id}").into();
-            // The first four Spaces have ⌃1 to ⌃4, as the Mac app's `BrowserSpaceShortcuts`.
+            // Each Space's Go to Space shortcut (⌃1 to ⌃4 for the first four by default), as the Mac app's dock.
             // The button's accessibility label is its Space's title, as the Mac app's.
             let label = SharedString::from(title.clone());
             let mut tip = TooltipContent::new(title).placed(tooltip::Placement::AboveCapsule);
-            if index < 4 {
-                tip.keys = vec!["⌃".into(), (index + 1).to_string().into()];
+            if let Some((_, shortcut)) =
+                space_keys.iter().find(|(space, shortcut)| *space == id && !shortcut.key_equivalent.is_empty())
+            {
+                tip.keys = crate::ui::settings::shortcuts::key_caps(shortcut).into_iter().map(Into::into).collect();
             }
             let tip = self.button_tooltip(tip_id.clone(), tip, cx);
             let mut style = ButtonStyle::sidebar_dock_space(theme);

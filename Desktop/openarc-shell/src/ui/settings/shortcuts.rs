@@ -2,7 +2,7 @@
 //! Shortcuts (`configureShortcuts`). The core resolves the shortcuts from the defaults and the person's overrides
 //! (`CoreShortcutTable`), as the Mac app's `BrowserShortcutStore` does, and both read the same stored overrides.
 
-use std::sync::Arc;
+use std::{cell::RefCell, sync::Arc};
 
 use gpui::{
     AnyElement, App, Context, FocusHandle, FontWeight, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled,
@@ -29,7 +29,7 @@ const EXTENSION_SHORTCUTS_URL: &str = "openarc://extensions/shortcuts";
 /// (`BrowserShortcutStore.reservedShortcuts`): a command given one would leave it to that item.
 fn reserved() -> Vec<(CoreShortcut, String)> {
     let shortcut = |key: &str, modifiers: u64| CoreShortcut { key_equivalent: key.to_owned(), modifiers };
-    let mut reserved = vec![
+    vec![
         (shortcut("z", COMMAND), t("browser.menu.undo")),
         (shortcut("z", COMMAND | SHIFT), t("browser.menu.redo")),
         (shortcut("x", COMMAND), t("browser.menu.cut")),
@@ -48,17 +48,35 @@ fn reserved() -> Vec<(CoreShortcut, String)> {
         (shortcut(":", COMMAND), t("browser.menu.show_spelling")),
         (shortcut(";", COMMAND), t("browser.menu.check_document")),
         (shortcut("f", COMMAND | CONTROL), t("browser.menu.enter_full_screen")),
-    ];
-    // Control-1 to Control-4 go to the sidebar's first Spaces (`BrowserSpaceShortcuts`).
-    for index in 1..=crate::ui::app_menu::INDEXED_SPACES {
-        reserved.push((
-            shortcut(&index.to_string(), CONTROL),
-            super::tf("browser.space.default_title", &[&index.to_string()]),
-        ));
-    }
-    reserved
+    ]
 }
 
+thread_local! {
+    /// The Spaces Go to Space is listed for, in the sidebar's order, by id and title: the front window's.
+    static SPACES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    /// [`space_shortcuts`] until the Spaces or the overrides change.
+    static SPACE_SHORTCUTS: RefCell<Option<Vec<(String, CoreShortcut)>>> = const { RefCell::new(None) };
+}
+
+/// Lists Go to Space for the front window's Spaces; true when they changed, so the keys are bound again.
+pub(crate) fn set_spaces(spaces: Vec<(String, String)>) -> bool {
+    SPACES.with_borrow_mut(|listed| {
+        let changed = *listed != spaces;
+        *listed = spaces;
+        if changed {
+            SPACE_SHORTCUTS.set(None);
+        }
+        changed
+    })
+}
+
+/// The Spaces listed, by id and title.
+pub(crate) fn spaces() -> Vec<(String, String)> {
+    SPACES.with_borrow(Clone::clone)
+}
+
+/// Every row's command and default shortcut: `COMMANDS`, then Go to each listed Space (Control-1 to Control-4 for
+/// the first four, `core_space_shortcut_defaults`).
 fn defaults() -> Vec<CoreCommandShortcut> {
     COMMANDS
         .iter()
@@ -66,18 +84,29 @@ fn defaults() -> Vec<CoreCommandShortcut> {
             command: (*command).to_owned(),
             shortcut: CoreShortcut { key_equivalent: (*key).to_owned(), modifiers: *modifiers },
         })
+        .chain(openarc_core::shortcuts::space_shortcut_defaults(spaces().into_iter().map(|(id, _)| id).collect()))
         .collect()
 }
 
+/// The overrides stored, the commands' and every Space's, also of Spaces not listed now.
 fn overrides() -> Vec<CoreCommandShortcut> {
-    let commands = COMMANDS.iter().map(|(command, ..)| (*command).to_owned()).collect();
-    prefs::data(key::SHORTCUT_OVERRIDES)
-        .map(|data| openarc_core::shortcuts::overrides_read(data.into(), commands))
-        .unwrap_or_default()
+    let Some(data) = prefs::data(key::SHORTCUT_OVERRIDES) else { return Vec::new() };
+    let spaces = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&data)
+        .map(|stored| {
+            stored
+                .keys()
+                .filter(|command| openarc_core::shortcuts::space_of_shortcut_command((*command).clone()).is_some())
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let commands = COMMANDS.iter().map(|(command, ..)| (*command).to_owned()).chain(spaces).collect();
+    openarc_core::shortcuts::overrides_read(data.into(), commands)
 }
 
 /// Saves the overrides and binds the shell's keys to them at once.
 fn save_overrides(overrides: Vec<CoreCommandShortcut>, cx: &mut App) {
+    SPACE_SHORTCUTS.set(None);
     match openarc_core::shortcuts::overrides_write(overrides) {
         Some(data) => prefs::set_data(key::SHORTCUT_OVERRIDES, Some(&data)),
         None => openarc_native::settings::remove_default(key::SHORTCUT_OVERRIDES),
@@ -85,7 +114,7 @@ fn save_overrides(overrides: Vec<CoreCommandShortcut>, cx: &mut App) {
     crate::ui::shortcut_overrides::apply(cx);
 }
 
-/// Each overridden command with its default shortcut and the one the person gave it (no key: none).
+/// Each overridden command of `COMMANDS` with its default shortcut and the one the person gave it (no key: none).
 pub(crate) fn overridden() -> Vec<(String, CoreShortcut, CoreShortcut)> {
     overrides()
         .into_iter()
@@ -100,13 +129,42 @@ pub(crate) fn overridden() -> Vec<(String, CoreShortcut, CoreShortcut)> {
         .collect()
 }
 
-fn table(overrides: Vec<CoreCommandShortcut>) -> Arc<CoreShortcutTable> {
-    CoreShortcutTable::new(defaults(), overrides, reserved().into_iter().map(|(shortcut, _)| shortcut).collect())
+/// Each listed Space's id with its Go to Space shortcut as resolved (no key: none).
+pub(crate) fn space_shortcuts() -> Vec<(String, CoreShortcut)> {
+    if let Some(cached) = SPACE_SHORTCUTS.with_borrow(Clone::clone) {
+        return cached;
+    }
+    let shortcuts = table(overrides()).shortcuts();
+    let resolved: Vec<(String, CoreShortcut)> = spaces()
+        .into_iter()
+        .zip(shortcuts.into_iter().skip(COMMANDS.len()))
+        .map(|((id, _), shortcut)| (id, shortcut))
+        .collect();
+    SPACE_SHORTCUTS.set(Some(resolved.clone()));
+    resolved
 }
 
-/// A command's menu title.
+/// A shortcut's key caps for a tooltip, as `BrowserKeyboardShortcut.keyCaps`: ⌃⌥⇧⌘ then the key.
+pub(crate) fn key_caps(shortcut: &CoreShortcut) -> Vec<String> {
+    mac_display(shortcut).chars().map(String::from).collect()
+}
+
+/// The table of the rows: the overrides of commands and Spaces not listed leave it, so a Space of another window
+/// does not keep a default from a Space listed now.
+fn table(overrides: Vec<CoreCommandShortcut>) -> Arc<CoreShortcutTable> {
+    let defaults = defaults();
+    let listed: Vec<CoreCommandShortcut> =
+        overrides.into_iter().filter(|item| defaults.iter().any(|row| row.command == item.command)).collect();
+    CoreShortcutTable::new(defaults, listed, reserved().into_iter().map(|(shortcut, _)| shortcut).collect())
+}
+
+/// A row's title: a command's menu title, or Go to “Space” after them.
 fn title(index: usize) -> String {
-    let (_, key, argument, ..) = COMMANDS[index];
+    let Some((_, key, argument, ..)) = COMMANDS.get(index) else {
+        let spaces = spaces();
+        let space = spaces.get(index - COMMANDS.len()).map(|(_, title)| title.as_str()).unwrap_or_default();
+        return tf("browser.menu.go_to_space", &[space]);
+    };
     if argument.is_empty() { t(key) } else { tf(key, &[argument]) }
 }
 
@@ -235,8 +293,8 @@ pub(super) fn render(
         ));
     let focus = view.recording_focus(cx);
     let mut rows = Vec::new();
-    for (index, (command, ..)) in COMMANDS.iter().enumerate() {
-        let shortcut = &shortcuts[index];
+    for (index, command) in defaults().into_iter().map(|row| row.command).enumerate() {
+        let Some(shortcut) = shortcuts.get(index) else { break };
         let menu_title = title(index);
         let shown = !shortcut.key_equivalent.is_empty();
         if !query.is_empty()
@@ -249,7 +307,7 @@ pub(super) fn render(
         rows.push(row(
             view,
             index,
-            command,
+            command.clone(),
             menu_title,
             shortcut,
             table.is_customized(index as u32),
@@ -282,7 +340,7 @@ fn with_view(cx: &mut App, change: impl FnOnce(&mut SettingsWindow)) {
 fn row(
     view: &SettingsWindow,
     index: usize,
-    command: &'static str,
+    command: String,
     menu_title: String,
     shortcut: &CoreShortcut,
     customized: bool,
@@ -290,7 +348,7 @@ fn row(
     focus: &FocusHandle,
     colors: &Colors,
 ) -> AnyElement {
-    let recording = view.recording.as_deref() == Some(command);
+    let recording = view.recording.as_deref() == Some(command.as_str());
     let value: AnyElement = if recording {
         div()
             .id(SharedString::from(format!("browser.settings.shortcut.capture.{command}")))
@@ -323,6 +381,7 @@ fn row(
             .child(controls::text(text, 12., FontWeight::SEMIBOLD, colors.label))
             .into_any_element()
     };
+    let recorded = command.clone();
     let record = controls::button(
         format!("browser.settings.shortcut.record.{command}"),
         t(if recording { "browser.settings.shortcuts.press_shortcut" } else { "browser.settings.shortcuts.record" }),
@@ -330,7 +389,7 @@ fn row(
         colors,
         move |window, cx| {
             with_view(cx, |view| {
-                view.recording = if recording { None } else { Some(command.to_owned()) };
+                view.recording = if recording { None } else { Some(recorded.clone()) };
                 view.shortcut_message = None;
             });
             if !recording {
@@ -349,7 +408,7 @@ fn row(
             overrides.retain(|item| item.command != command);
             save_overrides(overrides, cx);
             with_view(cx, |view| {
-                if view.recording.as_deref() == Some(command) {
+                if view.recording.as_deref() == Some(command.as_str()) {
                     view.recording = None;
                 }
                 view.shortcut_message = None;
@@ -423,9 +482,9 @@ pub(crate) fn import(imported: Vec<CoreCommandShortcut>, cx: &mut App) -> (usize
     (set, taken)
 }
 
-/// Gives the command at `index` the shortcut, unless another command or the system has it.
+/// Gives the row at `index` the shortcut, unless another row or the system has it.
 fn apply(index: usize, shortcut: CoreShortcut, cx: &mut App) {
-    let (command, _, _, key, modifiers) = COMMANDS[index];
+    let Some(CoreCommandShortcut { command, shortcut: default }) = defaults().into_iter().nth(index) else { return };
     let current = overrides();
     let table = table(current.clone());
     let message = match table.conflict(shortcut.clone(), Some(index as u32)) {
@@ -437,11 +496,10 @@ fn apply(index: usize, shortcut: CoreShortcut, cx: &mut App) {
         with_view(cx, |view| view.shortcut_message = Some(tf("browser.settings.shortcuts.conflict", &[&conflict])));
         return;
     }
-    let default = CoreShortcut { key_equivalent: key.to_owned(), modifiers };
     let mut overrides = current;
     overrides.retain(|item| item.command != command);
     if let Some(shortcut) = openarc_core::shortcuts::shortcut_override(shortcut, default) {
-        overrides.push(CoreCommandShortcut { command: command.to_owned(), shortcut });
+        overrides.push(CoreCommandShortcut { command, shortcut });
     }
     save_overrides(overrides, cx);
     with_view(cx, |view| {
@@ -474,8 +532,26 @@ mod tests {
         // ⌘B is Show Chat's, a command of the list, which takes it before Bold.
         assert_eq!(conflict(shortcut("i", COMMAND)).as_deref(), Some("Italic"));
         assert_eq!(conflict(shortcut("f", COMMAND | CONTROL)).as_deref(), Some("Enter Full Screen"));
-        assert_eq!(conflict(shortcut("1", CONTROL)).as_deref(), Some("Space 1"));
+        assert_eq!(conflict(shortcut("1", CONTROL)), None);
         assert_eq!(conflict(shortcut("u", COMMAND | SHIFT)), None);
+    }
+
+    #[test]
+    fn lists_go_to_space_after_the_commands() {
+        set_spaces(vec![("a".into(), "Work".into()), ("b".into(), "Home".into())]);
+        let rows = defaults();
+        assert_eq!(rows.len(), COMMANDS.len() + 2);
+        assert_eq!(rows[COMMANDS.len()].command, "goToSpace:a");
+        assert_eq!(title(COMMANDS.len() + 1), "Go to “Home”");
+        let shortcuts = table(Vec::new()).shortcuts();
+        assert_eq!(shortcuts[COMMANDS.len()], CoreShortcut { key_equivalent: "1".into(), modifiers: CONTROL });
+        // A Space of another window keeps its override without taking a key from the listed ones.
+        let other = CoreCommandShortcut {
+            command: "goToSpace:elsewhere".into(),
+            shortcut: CoreShortcut { key_equivalent: "2".into(), modifiers: CONTROL },
+        };
+        assert_eq!(table(vec![other]).shortcuts()[COMMANDS.len() + 1].key_equivalent, "2");
+        set_spaces(Vec::new());
     }
 
     #[test]

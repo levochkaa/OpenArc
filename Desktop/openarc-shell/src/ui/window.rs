@@ -102,10 +102,11 @@ struct OpenPasswordPrompt {
     _subscription: Subscription,
 }
 
-/// Spaces ▸ a Space: selects the Space at that place in the menu (⌃1 is the first).
+/// Spaces ▸ a Space, and its Go to Space shortcut (Settings ▸ Shortcuts; ⌃1 to ⌃4 for the first four): selects the
+/// Space with that id.
 #[derive(Clone, Debug, PartialEq, gpui::Action)]
 #[action(namespace = openarc, no_json)]
-pub struct SelectSpace(pub usize);
+pub struct SelectSpace(pub String);
 
 /// Go to Sidebar Item: ⌘1 to ⌘8 show the tab at that place in the sidebar (`Some(0)` is the first), ⌘9 the last
 /// (`None`); the Mac app keeps them as hidden Tabs menu items.
@@ -2294,6 +2295,7 @@ impl BrowserWindow {
             pinned_collapsed: space.is_pinned_section_collapsed,
             shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
             spaces: self.session.spaces().iter().map(|space| space.title.clone()).collect(),
+            space_ids: self.session.spaces().iter().map(|space| space.id.clone()).collect(),
             can_add_split: self
                 .session
                 .shown_tab()
@@ -2411,7 +2413,10 @@ impl BrowserWindow {
     }
 
     fn select_space_at(&mut self, action: &SelectSpace, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(space) = self.session.space_at(action.0) else { return };
+        let Some(space) = self.session.spaces().iter().find(|space| space.id == action.0).map(|space| space.id.clone())
+        else {
+            return;
+        };
         let previous = self.session.selected_space().id.clone();
         if space != previous {
             self.session.select_space(&space);
@@ -3999,6 +4004,11 @@ impl Render for BrowserWindow {
         if self.is_front_window(cx) {
             let menus = self.menu_state(window, cx);
             if self.menu_state.as_ref() != Some(&menus) {
+                // Go to Space's keys follow the front window's Spaces.
+                let spaces = menus.space_ids.iter().cloned().zip(menus.spaces.iter().cloned()).collect();
+                if crate::ui::settings::shortcuts::set_spaces(spaces) {
+                    crate::ui::shortcut_overrides::apply(cx);
+                }
                 super::app_menu::set(&menus, cx);
                 self.menu_state = Some(menus);
             }

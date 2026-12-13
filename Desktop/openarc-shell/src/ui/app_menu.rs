@@ -4,9 +4,6 @@
 
 use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 
-/// The Spaces Control-1 to Control-4 go to, the sidebar's first (`BrowserSpaceShortcuts.maximumIndexedSpaces`).
-pub(crate) const INDEXED_SPACES: usize = 4;
-
 use super::{
     text_input,
     window::{
@@ -44,6 +41,8 @@ pub struct MenuState {
     /// The shown tab is pinned: Tabs offers Unpin Tab instead of Pin Tab.
     pub shown_pinned: bool,
     pub spaces: Vec<String>,
+    /// The Spaces' ids, beside their titles.
+    pub space_ids: Vec<String>,
     /// The shown tab can take another pane, is in a Split View, and how that one shows.
     pub can_add_split: bool,
     pub in_split: bool,
@@ -140,8 +139,11 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
     }
-    for index in 0..INDEXED_SPACES {
-        bindings.push(KeyBinding::new(key(format!("ctrl-{}", index + 1)), SelectSpace(index), None));
+    // Go to Space: each listed Space's own shortcut (Settings ▸ Shortcuts), ⌃1 to ⌃4 for the first four by default.
+    for (id, shortcut) in super::settings::shortcuts::space_shortcuts() {
+        if let Some(keys) = super::shortcut_overrides::keystroke(&shortcut) {
+            bindings.push(KeyBinding::new(key(keys), SelectSpace(id), None));
+        }
     }
     // Find and Replace stays unavailable, as AppKit's has no action for a browser window.
     let unavailable_keys: &[(&str, &'static str)] = &[
@@ -202,9 +204,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
     use super::{text_services, window::menu_commands as commands};
     let extra = &state.extra;
     let [undo, redo] = text_services::undo_items();
-    let spaces = state.spaces.iter().enumerate().map(|(index, title)| {
+    let spaces = state.spaces.iter().zip(&state.space_ids).enumerate().map(|(index, (title, id))| {
         let title = if title.is_empty() { format!("Space {}", index + 1) } else { title.clone() };
-        MenuItem::action(title, SelectSpace(index)).checked(state.extra.selected_space == Some(index))
+        MenuItem::action(title, SelectSpace(id.clone())).checked(state.extra.selected_space == Some(index))
     });
     vec![
         Menu::new("OpenArc").items([

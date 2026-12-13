@@ -512,7 +512,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     )]()
     private let shortcutMessage = BrowserNativeControls.label("", size: 12, color: .systemRed, wraps: true)
     private let backupMessage = BrowserNativeControls.label("", size: 12, color: .secondaryLabelColor, wraps: true)
-    private var recordingCommandID: BrowserCommandID?
+    private var recordingCommandID: BrowserShortcutTarget?
     private var profileBackupInProgressID: BrowserProfile.ID?
 
     // MARK: Internal
@@ -3129,19 +3129,21 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private func refreshShortcuts() {
         guard pane == .shortcuts, isViewLoaded else { return }
         let query = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let commands = shortcutStore.commandIDs.filter { command in
-            let descriptor = shortcutStore.descriptor(for: command)
-            return query.isEmpty || descriptor.menuTitle.localizedCaseInsensitiveContains(query)
-                || descriptor.helpTitle.localizedCaseInsensitiveContains(query)
+        // Every command, then Go to each Space of the window in front.
+        let targets = shortcutStore.commandIDs.map(BrowserShortcutTarget.command)
+            + shortcutStore.spaces.map { BrowserShortcutTarget.space($0.id) }
+        let rows = targets.filter { target in
+            let (title, help, shortcut) = shortcutTexts(target)
+            return query.isEmpty || title.localizedCaseInsensitiveContains(query)
+                || help.localizedCaseInsensitiveContains(query)
                 ||
-                (descriptor.shortcut.isAssigned && descriptor.shortcut
-                    .displayText
-                    .localizedCaseInsensitiveContains(query))
+                (shortcut?.isAssigned == true && shortcut?.displayText
+                    .localizedCaseInsensitiveContains(query) == true)
         }
         // A hundred rows of controls took a third of a second to open; the
         // list makes only the rows that scroll into view.
-        let list = BrowserShortcutSettingsList(count: commands.count) { [weak self] index in
-            let row = self?.shortcutRow(commands[index]) ?? BrowserShortcutSettingsRow.empty()
+        let list = BrowserShortcutSettingsList(count: rows.count) { [weak self] index in
+            let row = self?.shortcutRow(rows[index]) ?? BrowserShortcutSettingsRow.empty()
             row.drawsSeparator = index > 0
             return row
         }
@@ -3149,21 +3151,33 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         scrollView.needsLayout = true
     }
 
-    private func shortcutRow(_ command: BrowserCommandID) -> BrowserShortcutSettingsRow {
-        let descriptor = shortcutStore.descriptor(for: command)
-        let recording = recordingCommandID == command
+    /// A row's title, the other title it is found by and its shortcut.
+    private func shortcutTexts(_ target: BrowserShortcutTarget) -> (String, String, BrowserKeyboardShortcut?) {
+        switch target {
+        case .command(let command):
+            let descriptor = shortcutStore.descriptor(for: command)
+            return (descriptor.menuTitle, descriptor.helpTitle, descriptor.shortcut)
+        case .space(let id):
+            let title = shortcutStore.spaces.first { $0.id == id }?.title ?? ""
+            return (BrowserStrings.menuGoToSpace(title), title, shortcutStore.shortcut(forSpaceID: id))
+        }
+    }
+
+    private func shortcutRow(_ target: BrowserShortcutTarget) -> BrowserShortcutSettingsRow {
+        let (menuTitle, _, shortcut) = shortcutTexts(target)
+        let recording = recordingCommandID == target
         let value: NSView
         if recording {
             let capture = BrowserShortcutCaptureNSView()
-            capture.onCapture = { [weak self] in self?.apply($0, to: command) }
+            capture.onCapture = { [weak self] in self?.apply($0, to: target) }
             capture.onCancel = { [weak self] in self?.recordingCommandID = nil
                 self?.refreshShortcuts()
             }
             value = capture
         } else {
             let label = BrowserNativeControls.label(
-                descriptor.shortcut.isAssigned
-                    ? descriptor.shortcut.displayText
+                shortcut?.isAssigned == true
+                    ? shortcut?.displayText ?? ""
                     : BrowserStrings.settingsShortcutNotSet,
                 size: 12,
                 weight: .semibold,
@@ -3171,35 +3185,52 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             label.alignment = .right
             value = label
         }
+        let identifier =
+            switch target {
+            case .command(let command): command.rawValue
+            case .space(let id): coreSpaceShortcutCommand(spaceId: id)
+            }
         let record = BrowserActionButton(recording
             ? BrowserStrings.settingsShortcutPressShortcut
             : BrowserStrings.settingsShortcutRecord)
         { [weak self] in
-            self?.recordingCommandID = recording ? nil : command
+            self?.recordingCommandID = recording ? nil : target
             self?.shortcutMessage.isHidden = true
             self?.refreshShortcuts()
         }
-        record.setAccessibilityIdentifier("browser.settings.shortcut.record.\(command.rawValue)")
+        record.setAccessibilityIdentifier("browser.settings.shortcut.record.\(identifier)")
         let reset = BrowserActionButton(BrowserStrings.settingsShortcutReset) { [weak self] in
             guard let self else { return }
-            shortcutStore.resetShortcut(for: command)
-            if recordingCommandID == command {
+            switch target {
+            case .command(let command): shortcutStore.resetShortcut(for: command)
+            case .space(let id): shortcutStore.resetShortcut(forSpaceID: id)
+            }
+            if recordingCommandID == target {
                 recordingCommandID = nil
             }
             shortcutMessage.isHidden = true
             refreshShortcuts()
         }
-        reset.isEnabled = shortcutStore.isCustomized(command)
-        let title = BrowserNativeControls.label(descriptor.menuTitle)
+        reset.isEnabled =
+            switch target {
+            case .command(let command): shortcutStore.isCustomized(command)
+            case .space(let id): shortcutStore.isCustomized(spaceID: id)
+            }
+        let title = BrowserNativeControls.label(menuTitle)
         return BrowserShortcutSettingsRow(title: title, value: value, record: record, reset: reset)
     }
 
-    private func apply(_ shortcut: BrowserKeyboardShortcut, to command: BrowserCommandID) {
-        if shortcutStore.setShortcut(shortcut, for: command) {
+    private func apply(_ shortcut: BrowserKeyboardShortcut, to target: BrowserShortcutTarget) {
+        let applied =
+            switch target {
+            case .command(let command): shortcutStore.setShortcut(shortcut, for: command)
+            case .space(let id): shortcutStore.setShortcut(shortcut, forSpaceID: id)
+            }
+        if applied {
             recordingCommandID = nil
             shortcutMessage.isHidden = true
         } else {
-            let conflict = shortcutStore.conflictDescription(for: shortcut, excluding: command) ?? ""
+            let conflict = shortcutStore.conflictDescription(for: shortcut, excludingTarget: target) ?? ""
             shortcutMessage.stringValue = BrowserStrings.settingsShortcutConflict(conflict)
             shortcutMessage.isHidden = false
         }

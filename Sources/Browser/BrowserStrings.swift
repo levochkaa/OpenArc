@@ -5439,6 +5439,16 @@ enum BrowserStrings {
         )
     }
 
+    static func menuGoToSpace(_ title: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.menu.go_to_space",
+                comment: "Shortcut list title that selects a Space. %@ is the Space's name.",
+            ),
+            title,
+        )
+    }
+
     static func splitFocusPaneTitle(_ number: Int) -> String {
         String(
             format: NSLocalizedString(

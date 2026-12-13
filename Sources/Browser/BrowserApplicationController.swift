@@ -3246,7 +3246,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         else { return }
         var position = previous + 2
         for (index, space) in model.spaces.enumerated() {
-            let shortcut = BrowserSpaceShortcuts.shortcut(forSpaceIndex: index)
+            let shortcut = shortcutStore.shortcut(forSpaceID: space.id)
             let item = NSMenuItem(
                 title: space.title,
                 action: #selector(selectSpaceFromMenu(_:)),
@@ -3662,11 +3662,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return true
         }
 
-        if let spaceIndex = BrowserSpaceShortcuts.spaceIndex(
-            forPhysicalKeyCode: event.keyCode,
+        // Go to Space: each Space's own shortcut (Settings ▸ Shortcuts), by the key's place.
+        if let pressed = BrowserKeyboardShortcutBridge.shortcut(
+            forKeyCode: event.keyCode,
             modifierFlags: event.modifierFlags,
-        ) {
-            return selectSpace(at: spaceIndex)
+        ), !pressed.modifiers.isDisjoint(with: [.command, .control]),
+           let spaceID = shortcutStore.spaceID(using: pressed),
+           let index = activeChromeModel?.spaces.firstIndex(where: { $0.id == spaceID })
+        {
+            return selectSpace(at: index)
         }
 
         guard let command = BrowserKeyboardShortcutBridge.commandForLayoutIndependentDispatch(
@@ -4286,6 +4290,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private func observeShortcutStore() {
+        // Settings ▸ Shortcuts lists Go to Space for the Spaces of the window in front, or of the last one that was.
+        shortcutStore.spacesProvider = { [weak self] in
+            guard let self else { return [] }
+            if let model = activeChromeModel, model.supportsSpaces {
+                lastShortcutSpaces = model.spaces.map { (id: $0.id, title: $0.title) }
+            }
+            return lastShortcutSpaces
+        }
         shortcutStoreCancellable = shortcutStore.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 guard let self else {
