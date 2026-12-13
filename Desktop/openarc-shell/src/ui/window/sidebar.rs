@@ -2860,6 +2860,7 @@ impl BrowserWindow {
             let press = id.clone();
             let is_held = held.as_ref().is_some_and(|drag| drag.index == index);
             let slot = div()
+                .flex_none()
                 .w(theme::SIDEBAR_DOCK_ITEM_WIDTH)
                 .h_full()
                 .flex()
@@ -2891,6 +2892,14 @@ impl BrowserWindow {
                     .role(Role::Button)
                     .accessibility_id(format!("browser.sidebar.select-space.{id}"))
                     .aria_label(label)
+                    // A scrolled-out icon's center can be over Library or New Space.
+                    .on_a11y_action(gpui::accesskit::Action::Click, {
+                        let entity = cx.entity().downgrade();
+                        let target = id.clone();
+                        move |_, window, cx| {
+                            entity.update(cx, |this, cx| this.select_space(&target, window, cx)).ok();
+                        }
+                    })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if std::mem::take(&mut this.space_drag_released) {
                             return;
@@ -2904,7 +2913,8 @@ impl BrowserWindow {
                     .on_drag_move({
                         let over_space = id.clone();
                         cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedTab>, window, cx| {
-                            let over = event.bounds.contains(&event.event.position);
+                            let over = event.bounds.contains(&event.event.position)
+                                && this.dock_scroll.bounds().contains(&event.event.position);
                             this.dock_drag_over(&over_space, over, window, cx);
                         })
                     })
@@ -2926,19 +2936,33 @@ impl BrowserWindow {
                 slots[index] = Some(slot.into_any_element());
             }
         }
+        // Only the Spaces scroll. Library and New Space keep their full hit areas on both sides of the window.
+        let reserve =
+            theme::SIDEBAR_OUTER_PADDING + theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
+        let room = (self.sidebar_width - reserve * 2.).max(px(0.));
+        let active = self.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
+        let layout = (active, count, room);
+        if self.dock_layout != Some(layout) && held.is_none() {
+            self.dock_layout = Some(layout);
+            if active < count {
+                self.dock_scroll.scroll_to_item(active);
+            }
+        }
         let mut dock = div()
+            .id("browser.sidebar.space-dock")
             .relative()
             .flex_1()
             .min_w_0()
             .h_full()
             .flex()
-            .justify_center()
-            .child(super::mouse_buttons::dock_bounds_watch(self.dock_bounds.clone()));
+            .overflow_x_scroll()
+            .track_scroll(&self.dock_scroll)
+            .when(theme::SIDEBAR_DOCK_ITEM_WIDTH * count as f32 <= room, |dock| dock.justify_center());
         for index in order {
             dock = match slots.get_mut(index).and_then(Option::take) {
                 Some(slot) => dock.child(slot),
                 // The held icon's slot stays empty while it follows the pointer.
-                None => dock.child(div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full()),
+                None => dock.child(div().flex_none().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full()),
             };
         }
         if let (Some(icon), Some(left)) = (dragged_icon, held_left) {

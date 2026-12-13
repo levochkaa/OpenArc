@@ -704,7 +704,9 @@ pub struct BrowserWindow {
     dock_drop: Option<(String, Task<()>)>,
     /// A Space's icon held in the dock and moved sideways to reorder the Spaces.
     space_drag: Option<mouse_buttons::SpaceDrag>,
-    dock_bounds: mouse_buttons::DockBounds,
+    dock_scroll: gpui::ScrollHandle,
+    /// Selection, count and available width at the last reveal. Manual scrolling keeps its place between changes.
+    dock_layout: Option<(usize, usize, Pixels)>,
     /// A mouse's sideways scrolling over the sidebar, toward the next Space.
     sidebar_wheel: mouse_buttons::SidebarWheel,
     /// The release that ended a Space icon's drag: its click selects no Space.
@@ -941,7 +943,8 @@ impl BrowserWindow {
             space_drop_lit: None,
             dock_drop: None,
             space_drag: None,
-            dock_bounds: Default::default(),
+            dock_scroll: gpui::ScrollHandle::new(),
+            dock_layout: None,
             sidebar_wheel: Default::default(),
             space_drag_released: false,
             drag_extras: Default::default(),

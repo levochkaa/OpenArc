@@ -3,13 +3,9 @@
 //! wheel, or Shift with the wheel) goes through the Spaces as a trackpad's sideways swipe does; and a Space's icon
 //! dragged sideways in the dock moves the Space, as the Mac app's `BrowserSpaceDockNSView` does.
 
-use std::{
-    cell::Cell,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
-use gpui::{Bounds, Context, Pixels, ScrollDelta, ScrollEvent, Styled as _, Window, px};
+use gpui::{Bounds, Context, Pixels, ScrollDelta, ScrollEvent, Window, px};
 
 use super::BrowserWindow;
 use crate::engine::PageCommand;
@@ -22,8 +18,6 @@ const WHEEL_STEP_LINES: f32 = 1.;
 const WHEEL_REST: Duration = Duration::from_millis(120);
 /// A pause this long starts the wheel's turn afresh.
 const WHEEL_RESET: Duration = Duration::from_millis(400);
-
-pub(super) type DockBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
 /// A Space's icon held in the dock: its Space, its place, where the press began and where the pointer is.
 #[derive(Clone, Debug)]
@@ -71,9 +65,9 @@ impl SidebarWheel {
     }
 }
 
-/// A layer filling the dock that notes where it is, for the held icon's place.
-pub(super) fn dock_bounds_watch(dock: DockBounds) -> impl gpui::IntoElement {
-    gpui::canvas(move |bounds, _, _| dock.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
+/// Short rows are centered. A longer row starts at the viewport's left, then scrolls.
+fn dock_inset(width: Pixels, item: Pixels, count: usize) -> Pixels {
+    ((width - item * count as f32) / 2.).max(px(0.))
 }
 
 /// The slot a held icon's center is over among `count` icons `item` wide, centered in a dock `width` wide, for its
@@ -82,7 +76,7 @@ pub(super) fn target_slot(x: Pixels, width: Pixels, item: Pixels, count: usize) 
     if count == 0 {
         return 0;
     }
-    let origin = (width - item * count as f32) / 2.;
+    let origin = dock_inset(width, item, count);
     let slot = ((x - origin) / item).floor();
     (slot.max(0.) as usize).min(count - 1)
 }
@@ -143,7 +137,7 @@ impl BrowserWindow {
             return false;
         }
         let dock = cfg!(any(target_os = "windows", target_os = "linux"))
-            && self.dock_bounds.get().is_some_and(|bounds| bounds.contains(&event.position));
+            && self.dock_scroll.bounds().contains(&event.position);
         let Some(offset) = self.sidebar_wheel.turn(event, dock, Instant::now()) else { return false };
         if offset != 0 {
             self.mouse_space(offset, window, cx);
@@ -197,17 +191,19 @@ impl BrowserWindow {
 
     /// The held icon's target slot among `count` icons.
     pub(super) fn held_space_target(&self, count: usize, drag: &SpaceDrag) -> Option<usize> {
-        let dock = self.dock_bounds.get()?;
-        Some(target_slot(drag.x - dock.origin.x, dock.size.width, crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH, count))
+        let dock = self.dock_scroll.bounds();
+        let x = drag.x - dock.origin.x - self.dock_scroll.offset().x;
+        (dock.size.width > px(0.))
+            .then(|| target_slot(x, dock.size.width, crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH, count))
     }
 
     /// The held icon's left edge in the dock, under the pointer and within the icons' row.
     pub(super) fn held_space_left(&self, count: usize) -> Option<Pixels> {
         let drag = self.space_drag.as_ref().filter(|drag| drag.dragging)?;
-        let dock = self.dock_bounds.get()?;
+        let dock = self.dock_scroll.bounds();
         let item = crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH;
-        let origin = (dock.size.width - item * count as f32) / 2.;
-        let left = drag.x - dock.origin.x - item / 2.;
+        let origin = dock_inset(dock.size.width, item, count);
+        let left = drag.x - dock.origin.x - self.dock_scroll.offset().x - item / 2.;
         Some(left.max(origin).min(origin + item * (count.max(1) - 1) as f32))
     }
 }
@@ -226,6 +222,20 @@ mod tests {
         assert_eq!(display_order(4, Some((0, 2))), vec![1, 2, 0, 3]);
         assert_eq!(display_order(4, Some((3, 0))), vec![3, 0, 1, 2]);
         assert_eq!(display_order(3, None), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn wide_docks_use_scrolled_content_coordinates() {
+        let width = px(144.);
+        let item = px(34.);
+        assert_eq!(dock_inset(width, item, 4), px(4.));
+        for count in [6, 24] {
+            assert_eq!(dock_inset(width, item, count), px(0.));
+            assert_eq!(target_slot(px(17.), width, item, count), 0);
+            let offset = width - item * count as f32;
+            assert_eq!(target_slot(width - px(17.) - offset, width, item, count), count - 1);
+            assert_eq!(target_slot(width - px(51.) - offset, width, item, count), count - 2);
+        }
     }
 
     #[test]
