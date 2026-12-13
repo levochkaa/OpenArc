@@ -7,16 +7,18 @@ struct BrowserPluginPermissionsTests {
     @Test func pluginRepliesCountTheNewlineAcrossReads() {
         var buffer = BrowserPluginHost.ReplyBuffer()
         var sizes = [Int]()
-        func record(_ line: Data) { sizes.append(line.count) }
+        func consume(_ bytes: [UInt8]) -> Bool {
+            buffer.consume(bytes[...]) { sizes.append($0.count) }
+        }
         let limit = BrowserPluginHost.ReplyBuffer.limit
         let prefix = Array(repeating: UInt8(32), count: limit - 1)
-        #expect(buffer.consume(prefix[...], deliver: record))
+        #expect(consume(prefix))
         #expect(sizes.isEmpty)
-        #expect(buffer.consume(Array("\n{}\n{".utf8)[...], deliver: record))
-        #expect(buffer.consume(Array("}\n".utf8)[...], deliver: record))
+        #expect(consume(Array("\n{}\n{".utf8)))
+        #expect(consume(Array("}\n".utf8)))
         #expect(sizes == [limit - 1, 2, 2])
-        #expect(buffer.consume(prefix[...], deliver: record))
-        #expect(!buffer.consume(Array(" \n{}\n".utf8)[...], deliver: record))
+        #expect(consume(prefix))
+        #expect(!consume(Array(" \n{}\n".utf8)))
         #expect(sizes == [limit - 1, 2, 2])
     }
 
