@@ -44,15 +44,25 @@ final class BrowserProfileStore: ObservableObject {
     // MARK: Private
 
     private let core: CoreProfileStore
+    private let sessionStorageURL: URL?
 
     var defaultProfile: BrowserProfile {
         profile(withID: BrowserProfile.defaultDirectoryName) ?? BrowserProfile.defaultProfile
     }
 
-    init(rootCacheURL: URL, fileManager _: FileManager = .default) {
+    init(rootCacheURL: URL, sessionStorageURL: URL? = nil, fileManager _: FileManager = .default) {
         self.rootCacheURL = rootCacheURL
+        self.sessionStorageURL = sessionStorageURL
         self.core = CoreProfileStore(root: rootCacheURL.path)
         self.profiles = core.profiles().map(BrowserProfile.init)
+    }
+
+    func savedSpaceProfiles() -> [String] {
+        guard let sessionStorageURL else { return [] }
+        return coreSavedSpaceProfiles(
+            sessionDirectory: sessionStorageURL.path,
+            directories: profiles.map(\.directoryName),
+        )
     }
 
     func profile(withID profileID: String) -> BrowserProfile? {

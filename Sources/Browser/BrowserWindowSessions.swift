@@ -127,9 +127,13 @@ final class BrowserMainWindow: NSWindow, BrowserFaviconWindow {
     let window: NSWindow
     let chromeModel: BrowserChromeModel
 
-    init(window: NSWindow, chromeModel: BrowserChromeModel) {
+    /// A blank window keeps using its source profile's data even after the source closes.
+    let blankProfileID: String?
+
+    init(window: NSWindow, chromeModel: BrowserChromeModel, blankProfileID: String?) {
         self.window = window
         self.chromeModel = chromeModel
+        self.blankProfileID = blankProfileID
     }
 }
 

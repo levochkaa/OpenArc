@@ -754,6 +754,31 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         }
     }
 
+    /// The profiles no Space or window uses, which Delete Unused Profiles takes.
+    func unusedProfiles() -> [BrowserProfile] {
+        let profiles = profileStore.profiles
+        let used = profileStore.savedSpaceProfiles() + profiles.filter {
+            $0.id == profileBackupInProgressID || !canDeleteProfile($0)
+        }
+        .map(\.directoryName)
+        let unused = coreUnusedProfiles(
+            directories: profiles.map(\.directoryName),
+            used: used,
+            current: currentProfileID,
+        )
+        return profiles.filter { unused.contains($0.directoryName) }
+    }
+
+    /// A window may have opened or a Space changed profiles since the buttons or sheet were shown.
+    func deleteUnusedProfiles(_ confirmed: [BrowserProfile]) {
+        let still = unusedProfiles()
+        for profile in confirmed where still.contains(profile) {
+            if profileStore.deleteProfile(profile) {
+                preferences.removeProfileSettings(for: profile.id)
+            }
+        }
+    }
+
     private func observe(_ publisher: ObservableObjectPublisher, action: @escaping () -> Void) {
         publisher.receive(on: RunLoop.main).sink { action() }.store(in: &observations)
     }
@@ -765,27 +790,18 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         refreshChatAccount()
         refreshAllowedSites()
         refreshProtocolHandlers()
-        for (profile, button) in profileDeleteButtons {
-            let isClosed = canDeleteProfile(profile)
-            button.isEnabled = profile.id != currentProfileID && profile.id != profileBackupInProgressID && !profile
-                .isDefault && isClosed
-            button.toolTip = isClosed ? nil : BrowserStrings.sessionRecoveryCloseProfileBeforeDeleting
-        }
         if pane == .profiles {
-            deleteUnusedProfilesButton.isEnabled = !unusedProfiles().isEmpty
+            syncProfileDeletion()
         }
     }
 
-    /// The profiles no Space or window uses, which Delete Unused Profiles takes.
-    private func unusedProfiles() -> [BrowserProfile] {
-        let profiles = profileStore.profiles
-        let used = profiles.filter { $0.id == profileBackupInProgressID || !canDeleteProfile($0) }.map(\.directoryName)
-        let unused = coreUnusedProfiles(
-            directories: profiles.map(\.directoryName),
-            used: used,
-            current: currentProfileID,
-        )
-        return profiles.filter { unused.contains($0.directoryName) }
+    private func syncProfileDeletion() {
+        let unused = unusedProfiles()
+        for (profile, button) in profileDeleteButtons {
+            button.isEnabled = unused.contains(profile)
+            button.toolTip = canDeleteProfile(profile) ? nil : BrowserStrings.sessionRecoveryCloseProfileBeforeDeleting
+        }
+        deleteUnusedProfilesButton.isEnabled = !unused.isEmpty
     }
 
     /// Asks before deleting every unused profile, naming them.
@@ -802,12 +818,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         alert.addButton(withTitle: BrowserStrings.settingsDeleteProfile).hasDestructiveAction = true
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertSecondButtonReturn, let self else { return }
-            let still = unusedProfiles()
-            for profile in unused where still.contains(profile) {
-                if profileStore.deleteProfile(profile) {
-                    preferences.removeProfileSettings(for: profile.id)
-                }
-            }
+            deleteUnusedProfiles(unused)
         }
     }
 
@@ -1763,7 +1774,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         newProfile.imagePosition = .imageLeading
         newProfile.setAccessibilityIdentifier("browser.settings.new-profile")
         deleteUnusedProfilesButton.setAccessibilityIdentifier("browser.settings.delete-unused-profiles")
-        deleteUnusedProfilesButton.isEnabled = !unusedProfiles().isEmpty
         scrollView.setViews([
             BrowserNativeControls.label(BrowserStrings.settingsProfilesIntro, color: .secondaryLabelColor, wraps: true),
             section(BrowserStrings.settingsProfilesTab, body: profilesBody),
@@ -3096,21 +3106,11 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             }
             backup.isEnabled = profileBackupInProgressID == nil
             let delete = BrowserActionButton(BrowserStrings.settingsDeleteProfile) { [weak self] in
-                guard let self, profile.id != currentProfileID, profile.id != profileBackupInProgressID,
-                      !profile.isDefault,
-                      canDeleteProfile(profile) else { return }
-                if profileStore.deleteProfile(profile) {
-                    preferences.removeProfileSettings(for: profile.id)
-                }
+                self?.deleteUnusedProfiles([profile])
             }
             delete.setAccessibilityIdentifier("browser.settings.profile.delete.\(profile.id)")
             delete.contentTintColor = .systemRed
             profileDeleteButtons.append((profile, delete))
-            delete.isEnabled = profile.id != currentProfileID && profile.id != profileBackupInProgressID && !profile
-                .isDefault && canDeleteProfile(profile)
-            if !canDeleteProfile(profile) {
-                delete.toolTip = BrowserStrings.sessionRecoveryCloseProfileBeforeDeleting
-            }
             items += [backup, delete]
             if let picker = adBlockerPicker(profile, state: adBlockers) {
                 items.insert(picker, at: 0)
@@ -3120,7 +3120,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             return row(label: label, control: actions)
         }
         replaceRows(rows, in: profilesBody)
-        deleteUnusedProfilesButton.isEnabled = !unusedProfiles().isEmpty
+        syncProfileDeletion()
     }
 
     /// The profile's extensions, which of them block ads, and how many ad blockers run there.

@@ -1,6 +1,7 @@
 // BrowserNativeSettingsTests.swift
 
 import AppKit
+import GRDB
 import Testing
 
 // MARK: - BrowserNativeSettingsTests
@@ -23,7 +24,10 @@ import Testing
             self.defaults = try #require(UserDefaults(suiteName: suite))
             self.root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            self.profiles = BrowserProfileStore(rootCacheURL: root)
+            self.profiles = BrowserProfileStore(
+                rootCacheURL: root,
+                sessionStorageURL: root.appendingPathComponent("Session"),
+            )
             self.model = BrowserChromeModel(
                 tabDriver: FakeBrowserTabDriver(),
                 sessionSnapshotStore: InMemorySessionSnapshotStore(),
@@ -88,6 +92,47 @@ import Testing
         refreshed.onChange(0)
         #expect(manager.extensions.first?.isEnabled == false)
         #expect(fixture.model.userPreferencesStore.adBlockerOffProfiles.isEmpty)
+    }
+
+    @Test func savedSpacesProtectProfilesAcrossWindowChangesAndDeletionConfirmation() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let target = fixture.profiles.createProfile()
+        let other = fixture.profiles.createProfile()
+        let spare = fixture.profiles.createProfile()
+        let session = fixture.root.appendingPathComponent("Session")
+        let owner = session.appendingPathComponent(other.id)
+        try FileManager.default.createDirectory(at: owner, withIntermediateDirectories: true)
+        let db = try DatabaseQueue(path: owner.appendingPathComponent("OpenArc.sqlite").path)
+        try db.write { db in
+            try db.execute(sql: "CREATE TABLE browser_spaces (profile_directory TEXT)")
+            try db.execute(sql: "INSERT INTO browser_spaces VALUES (?)", arguments: [other.id])
+        }
+        let controller = fixture.controller(.profiles)
+        let delete = try #require(find(
+            "browser.settings.profile.delete.\(target.id)",
+            in: controller.view,
+        ) as? BrowserActionButton)
+        #expect(delete.isEnabled)
+        let asked = controller.unusedProfiles()
+        #expect(asked.contains(other))
+        #expect(asked.contains(target))
+
+        try db.write { db in
+            try db.execute(sql: "INSERT INTO browser_spaces VALUES (?)", arguments: [target.id])
+        }
+        delete.performClick(nil)
+        #expect(fixture.profiles.profile(withID: target.id) != nil)
+        let fresh = fixture.controller(.profiles)
+        let disabled = try #require(find(
+            "browser.settings.profile.delete.\(target.id)",
+            in: fresh.view,
+        ) as? BrowserActionButton)
+        #expect(!disabled.isEnabled)
+        controller.deleteUnusedProfiles(asked)
+        #expect(fixture.profiles.profile(withID: target.id) != nil)
+        #expect(fixture.profiles.profile(withID: other.id) == nil)
+        #expect(fixture.profiles.profile(withID: spare.id) == nil)
     }
 
     @Test func openProfileCannotBeDeletedEvenIfItOpensAfterSettingsRenders() async throws {

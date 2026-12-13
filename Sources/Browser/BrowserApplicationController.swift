@@ -4560,7 +4560,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
                     let path = profileStore.profileDirectoryURL(for: profile).path
                     return !profileWindowSessions.contains {
                         $0.profile.id == profile.id || $0.chromeModel.spaceProfilesByID.values.contains(profile.id)
-                    } && !NSApp.windows.contains { ($0 as? BrowserPeekPanel)?.profileCachePath == path }
+                    } && !incognitoWindowSessions.contains { $0.blankProfileID == profile.id }
+                        && !NSApp.windows.contains { ($0 as? BrowserPeekPanel)?.profileCachePath == path }
                 },
                 extensionManagerForProfile: { profile in
                     guard BrowserUsesChromium() != 0 else { return nil }
@@ -4600,7 +4601,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
             directory: URL(fileURLWithPath: runtimeConfiguration.sessionStoragePath, isDirectory: true)
                 .appendingPathComponent("Captures", isDirectory: true),
         )
-        let profileStore = BrowserProfileStore(rootCacheURL: rootCacheURL)
+        let profileStore = BrowserProfileStore(
+            rootCacheURL: rootCacheURL,
+            sessionStorageURL: URL(fileURLWithPath: runtimeConfiguration.sessionStoragePath, isDirectory: true),
+        )
         self.profileStore = profileStore
         observeProfileStore(profileStore)
         createProfileWindow(
@@ -5653,7 +5657,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ])
 
         let shouldEnterFullscreen = sourceWindow?.styleMask.contains(.fullScreen) == true
-        let session = BrowserIncognitoWindowSession(window: window, chromeModel: chromeModel)
+        let session = BrowserIncognitoWindowSession(
+            window: window, chromeModel: chromeModel, blankProfileID: blank ? sourceProfile?.id : nil,
+        )
         incognitoWindowSessions.append(session)
         connectPageCommands(to: chromeModel)
         window.contentView = contentView
