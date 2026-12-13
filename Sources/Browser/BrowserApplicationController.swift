@@ -97,6 +97,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private var hasReceivedBrowserContext = false
+    private var hasFinishedLaunching = false
     private var isTerminationRequested = false
     /// The first window waits behind a first-run welcome, which shows alone.
     private var isHoldingWindowsForOnboarding = false
@@ -463,6 +464,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         startBatterySaverController()
         // Chromium's Picture in Picture windows get the app's controls.
         BrowserPictureInPictureWindows.shared.start()
+        hasFinishedLaunching = NSRunningApplication.current.isFinishedLaunching
         app.delegate = self
         if let webAppConfiguration {
             createWebAppWindow(configuration: webAppConfiguration)
@@ -518,6 +520,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
 
         updateInstallWebAppMenuItem(installWebAppItem)
+    }
+
+    public func applicationDidFinishLaunching(_: Notification) {
+        hasFinishedLaunching = true
+        for model in allChromeModels {
+            model.openDeferredStarterTab()
+        }
     }
 
     public func applicationDidBecomeActive(_: Notification) {
@@ -689,9 +698,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
         let navigationTarget = (activeProfileWindowSession ?? profileWindowSessions.first)?.chromeModel
         for chromeModel in allChromeModels {
-            chromeModel.handleContextReady(pendingNavigationURLs: chromeModel === navigationTarget
-                ? pendingNavigationURLs
-                : [])
+            let receivesLaunchURLs = chromeModel === navigationTarget
+            chromeModel.handleContextReady(
+                pendingNavigationURLs: receivesLaunchURLs ? pendingNavigationURLs : [],
+                deferStarterTab: receivesLaunchURLs && !hasFinishedLaunching,
+            )
         }
         restoreAdditionalWindows()
         openPendingNavigationURLsIfPossible()

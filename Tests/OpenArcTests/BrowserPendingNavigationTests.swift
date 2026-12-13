@@ -8,10 +8,11 @@ import Testing
 
 @MainActor private struct FileLaunchTests {
     enum Start: CaseIterable {
-        case fresh, restored, explicitHome, firstTab, webLink
+        case fresh, restored, explicitHome, firstTab, webLink, warmFile, ordinary
     }
 
-    @Test(arguments: Start.allCases) func onlyAFileReplacesTheImplicitStarterTab(_ start: Start) throws {
+    @Test(arguments: Start.allCases, [true, false])
+    func onlyAFileReplacesTheImplicitStarterTab(_ start: Start, engineReadyFirst: Bool) throws {
         let suite = BrowserTestDefaults.suiteName("FileLaunchTests")
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -34,13 +35,31 @@ import Testing
             model.firstTabURLString = home
         }
         let file = URL(fileURLWithPath: "/tmp/Заметка 01.html")
-        let urls = try start == .webLink
-            ? [#require(URL(string: "https://example.com/"))]
-            : [file, URL(fileURLWithPath: "/tmp/Документ 03.pdf")]
-        model.handleContextReady(pendingNavigationURLs: urls)
+        let urls: [URL] =
+            switch start {
+            case .ordinary: []
+            case .webLink: try [#require(URL(string: "https://example.com/"))]
+            default: [file, URL(fileURLWithPath: "/tmp/Документ 03.pdf")]
+            }
+        if !engineReadyFirst {
+            model.openDeferredStarterTab()
+        }
+        model.handleContextReady(
+            pendingNavigationURLs: engineReadyFirst || start == .warmFile ? [] : urls,
+            deferStarterTab: engineReadyFirst,
+        )
+        if start == .restored || start == .explicitHome || start == .firstTab {
+            #expect(driver.createdTabRequests.map(\.urlString) == [home])
+        } else if engineReadyFirst {
+            #expect(driver.createdTabRequests.isEmpty)
+        }
+        if start == .warmFile {
+            model.openDeferredStarterTab()
+        }
         for url in urls {
             model.openURLInNewTab(url)
         }
+        model.openDeferredStarterTab()
         driver.flushPendingCreateEvents()
         let expected = (start == .fresh ? [] : [home]) + urls.map(\.absoluteString)
         #expect(driver.createdTabRequests.map(\.urlString) == expected)

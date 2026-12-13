@@ -743,6 +743,7 @@ enum BrowserWindowMode: Equatable {
     private let commandHandler: (BrowserCommandID, BrowserChromeModel) -> Void
 
     private var hasCreatedInitialTab = false
+    private var hasDeferredStarterTab = false
     /// Only a fresh Today tab can go away with its first download. Session restores never enter this set.
     private var firstNavigationTabIDs = Set<String>()
     private var closingTabIDs = Set<String>()
@@ -1666,7 +1667,7 @@ enum BrowserWindowMode: Equatable {
         await webAppManifestLoadTask?.value
     }
 
-    func handleContextReady(pendingNavigationURLs: [URL] = []) {
+    func handleContextReady(pendingNavigationURLs: [URL] = [], deferStarterTab: Bool = false) {
         guard !isContextReady else {
             return
         }
@@ -1689,9 +1690,21 @@ enum BrowserWindowMode: Equatable {
         }
 
         ensureDefaultSpace()
-        ensureInitialTab(openingFile: pendingNavigationURLs.contains(where: \.isFileURL))
+        ensureInitialTab(
+            openingFile: pendingNavigationURLs.contains(where: \.isFileURL),
+            deferStarterTab: deferStarterTab,
+        )
         archiveExpiredTemporaryTabs()
         syncCoordinator?.schedulePull()
+    }
+
+    /// AppKit can deliver its launch document after the engine is ready but before didFinishLaunching.
+    /// A tab opened in the meantime already gives this window a page.
+    func openDeferredStarterTab() {
+        guard hasDeferredStarterTab else { return }
+        hasDeferredStarterTab = false
+        guard tabs.isEmpty, canCreateTab else { return }
+        createTab(withURLString: Self.defaultNewTabURLString, registersUndo: false)
     }
 
     func prepareForTermination() {
@@ -1734,6 +1747,9 @@ enum BrowserWindowMode: Equatable {
     /// A new Today tab; `atTop` puts it at the top of Today, with the other
     /// tabs a person opens.
     func openURLInNewTab(_ url: URL, atTop: Bool = false) {
+        if !url.isFileURL {
+            openDeferredStarterTab()
+        }
         createTab(withURLString: url.absoluteString, placesAtTop: atTop)
     }
 
@@ -6531,18 +6547,22 @@ enum BrowserWindowMode: Equatable {
         userPreferencesStore.pinnedExtensionIDs = normalizedIDs
     }
 
-    private func ensureInitialTab(openingFile: Bool) {
+    private func ensureInitialTab(openingFile: Bool, deferStarterTab: Bool) {
         guard canCreateTab, !hasCreatedInitialTab else {
             return
         }
 
         ensureDefaultSpace()
         hasCreatedInitialTab = true
-        // The controller opens queued files after session restoration. Only skip the implicit starter page.
-        if openingFile, windowMode == .normal, newTabURLString == nil, firstTabURLString == nil,
+        // Explicit pages and restored sessions never wait for a launch document.
+        if windowMode == .normal, newTabURLString == nil, firstTabURLString == nil,
            additionalTabURLStrings.isEmpty, initialTabPages.isEmpty
         {
-            return
+            if openingFile { return }
+            if deferStarterTab {
+                hasDeferredStarterTab = true
+                return
+            }
         }
         // Blank and incognito windows start with no page and ask where to go.
         guard (windowMode != .blank && windowMode != .incognito) || firstTabURLString != nil || !initialTabPages.isEmpty
