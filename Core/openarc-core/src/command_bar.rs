@@ -222,8 +222,12 @@ fn command_answers(suggestion: &CoreCommandSuggestion, query: &str) -> bool {
 const MAXIMUM_LEADING_ACTIONS: usize = 4;
 
 /// The two shells pass the same identifiers, one directly and one in the row address.
+fn command_identifier(action: &CoreCommandSuggestion) -> Option<&str> {
+    action.command_id.as_deref().or_else(|| action.resolved_url.strip_prefix("openarc-command:"))
+}
+
 fn split_direction(action: &CoreCommandSuggestion) -> usize {
-    match action.command_id.as_deref().or_else(|| action.resolved_url.strip_prefix("openarc-command:")) {
+    match command_identifier(action) {
         Some("addTopSplit") => 0,
         Some("addLeftSplit") => 1,
         Some("addRightSplit") => 2,
@@ -353,12 +357,16 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
             if let Some((index, _)) = tab {
                 assembly.append(local(*index), None);
             } else {
-                // A later word ("split" in "New Note in Split View") should never submit a command instead
-                // of the search. A title prefix of at least three characters ("add split") still names one.
+                // A later word alone (e.g. "split" in "New Note in Split View") does not name a command.
+                // Both catalogs offer "split view" as a direct alias when a pane can be added.
                 let needle = normalized(query);
                 let can_name_command = !ends_word && f::character_count(&needle) >= 3;
                 if let Some((index, _)) = matches.iter().find(|(_, action)| {
-                    !searching || (can_name_command && has_prefix(&normalized(&action.display_text), &needle))
+                    !searching
+                        || (can_name_command
+                            && (has_prefix(&normalized(&action.display_text), &needle)
+                                || (command_identifier(action) == Some("addSplitView")
+                                    && has_prefix("split view", &needle))))
                 }) {
                     assembly.append(local(*index), None);
                 }
@@ -901,6 +909,44 @@ mod tests {
                 assert_eq!(input.local[index as usize].display_text, title);
             }
             assert_eq!(rows.len(), 7);
+        }
+    }
+
+    #[test]
+    fn split_targets_an_available_pane_in_either_command_catalog() {
+        use CoreCommandSuggestionSource::{Local, Primary};
+        for native in [true, false] {
+            let action = |id: &str, title: &str| CoreCommandSuggestion {
+                command_id: native.then(|| id.to_owned()),
+                resolved_url: if native { String::new() } else { format!("openarc-command:{id}") },
+                ..command(title)
+            };
+            let mut input = CoreCommandBarInput {
+                query: "split".into(),
+                field: "split".into(),
+                completion_removed: false,
+                local: vec![
+                    action("newNoteInSplitView", "New Note in Split View"),
+                    action("addTopSplit", "Add Top Split"),
+                    action("addSplitView", "Add Split View"),
+                ],
+                primary: Some(CoreCommandSuggestion { kind: CoreCommandSuggestionKind::Search, ..command("split") }),
+                ai_search: None,
+                remote: vec![],
+            };
+            let rows = assemble(&input);
+            assert_eq!(rows[0].source, Local { index: 2 });
+            assert_eq!(rows[1].source, Primary);
+            assert_eq!(rows[2].source, Local { index: 1 });
+            assert_eq!(rows.len(), 4);
+            input.field.push(' ');
+            assert_eq!(assemble(&input)[0].source, Primary);
+            input.field.pop();
+            input.completion_removed = true;
+            assert_eq!(assemble(&input)[0].source, Primary);
+            input.completion_removed = false;
+            input.local.pop();
+            assert_eq!(assemble(&input)[0].source, Primary);
         }
     }
 
