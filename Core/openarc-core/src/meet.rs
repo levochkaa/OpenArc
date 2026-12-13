@@ -68,10 +68,10 @@ pub fn meet_link_target(url: String, tabs: Vec<CoreMeetTab>) -> Option<CoreMeetL
     if !is_meet_link(url.clone()) {
         return None;
     }
-    if let Some(code) = meet_code(url) {
-        if let Some(index) = tabs.iter().position(|tab| meet_code(tab.url.clone()).as_deref() == Some(code.as_str())) {
-            return Some(CoreMeetLinkTarget::Select { index: index as u32 });
-        }
+    if let Some(code) = meet_code(url)
+        && let Some(index) = tabs.iter().position(|tab| meet_code(tab.url.clone()).as_deref() == Some(code.as_str()))
+    {
+        return Some(CoreMeetLinkTarget::Select { index: index as u32 });
     }
     if let Some(index) = tabs.iter().position(|tab| !tab.in_call && is_meet_link(tab.url.clone())) {
         return Some(CoreMeetLinkTarget::Load { index: index as u32 });

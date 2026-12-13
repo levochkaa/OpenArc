@@ -149,12 +149,12 @@ pub fn style(fonts: Option<&str>) -> String {
     let mut css = String::new();
     if let Some(base) = fonts {
         let base = escape(base);
-        let _ = write!(
+        let _ = writeln!(
             css,
             "@font-face{{font-family:\"OpenArc Inter\";src:url(\"{base}Inter.ttf\") format(\"truetype\");font-weight:100 900}}\
              @font-face{{font-family:\"OpenArc EB Garamond\";src:url(\"{base}EBGaramond.ttf\") format(\"truetype\");font-weight:400 800}}\
              @font-face{{font-family:\"OpenArc Space Mono\";src:url(\"{base}SpaceMono-Regular.ttf\") format(\"truetype\");font-weight:400}}\
-             @font-face{{font-family:\"OpenArc Space Mono\";src:url(\"{base}SpaceMono-Bold.ttf\") format(\"truetype\");font-weight:700}}\n"
+             @font-face{{font-family:\"OpenArc Space Mono\";src:url(\"{base}SpaceMono-Bold.ttf\") format(\"truetype\");font-weight:700}}"
         );
     }
     css.push_str(&STYLE.replace("@WIDTH", &number(WIDTH)).replace("@INSET", &number(TEXT_INSET)));

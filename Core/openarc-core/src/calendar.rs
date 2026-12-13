@@ -257,11 +257,11 @@ fn unfold(text: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for raw in text.split('\n') {
         let line = raw.strip_suffix('\r').unwrap_or(raw);
-        if let Some(rest) = line.strip_prefix([' ', '\t']) {
-            if let Some(last) = lines.last_mut() {
-                last.push_str(rest);
-                continue;
-            }
+        if let Some(rest) = line.strip_prefix([' ', '\t'])
+            && let Some(last) = lines.last_mut()
+        {
+            last.push_str(rest);
+            continue;
         }
         if !line.is_empty() {
             lines.push(line.to_owned());
@@ -1149,7 +1149,7 @@ fn expand(
     });
     let from_date =
         Timestamp::from_second(from).ok().map(|stamp| stamp.to_zoned(local.clone()).date()).unwrap_or(start.date());
-    let mut step = rule.periods_before(start.date(), from_date);
+    let first_step = rule.periods_before(start.date(), from_date);
     // Stop even if the rule yields no dates (such as February 31).
     let last = Timestamp::from_second(to).ok().map(|stamp| stamp.to_zoned(local.clone()).date()).unwrap_or(Date::MAX);
     let days = start.date().until(last).ok().map_or(0, |span| i64::from(span.get_days())).max(0);
@@ -1161,12 +1161,11 @@ fn expand(
     };
     let last_step = (days + 2) / (period * rule.interval) + 1;
     let mut emitted = 0usize;
-    for _ in 0..MAXIMUM_STEPS {
+    for step in (first_step..).take(MAXIMUM_STEPS) {
         if step > last_step {
             return;
         }
         let days = rule.period_days(start.date(), step);
-        step += 1;
         let mut past_end = false;
         for day in days {
             let moment = event.start.with_civil(day.to_datetime(start.time()));

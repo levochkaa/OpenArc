@@ -496,7 +496,7 @@ fn latin_language(text: &str) -> Option<String> {
     if vietnamese > 3 {
         return Some("vi".to_owned());
     }
-    scores.sort_by(|a, b| b.0.cmp(&a.0));
+    scores.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     let (best, language) = scores[0];
     let second = scores.get(1).map_or(0, |score| score.0);
     // Enough common words, and clearly more than the next language's.
@@ -680,7 +680,7 @@ pub fn translation_offer(
     }
     let preferred: Vec<String> = preferred.into_iter().filter_map(base_language).collect();
     let preferred = if preferred.is_empty() { vec!["en".to_owned()] } else { preferred };
-    if preferred.iter().any(|known| *known == language) {
+    if preferred.contains(&language) {
         return CoreTranslationOffer::None;
     }
     let kept = translation_choices(choices, url_string, language.clone());

@@ -290,8 +290,11 @@ pub mod writing {
         out.extend_from_slice(bytes);
     }
 
+    type WriteBatch = (u64, Vec<(Vec<u8>, Option<Vec<u8>>)>);
+    type TableEntry = (Vec<u8>, u64, Option<Vec<u8>>);
+
     /// A write-ahead log of one batch per record: `(key, value)`, a missing value deleting the key.
-    pub fn log(batches: &[(u64, Vec<(Vec<u8>, Option<Vec<u8>>)>)]) -> Vec<u8> {
+    pub fn log(batches: &[WriteBatch]) -> Vec<u8> {
         let mut out = Vec::new();
         for (sequence, writes) in batches {
             let mut batch = Vec::new();
@@ -361,7 +364,7 @@ pub mod writing {
 
     /// A table of one data block holding `(user key, sequence, value)`, in key order, its block stored as
     /// Snappy literals when `compressed`.
-    pub fn table(entries: &[(Vec<u8>, u64, Option<Vec<u8>>)], compressed: bool) -> Vec<u8> {
+    pub fn table(entries: &[TableEntry], compressed: bool) -> Vec<u8> {
         let mut sorted: Vec<(Vec<u8>, Vec<u8>)> = entries
             .iter()
             .map(|(key, sequence, value)| {

@@ -839,7 +839,7 @@ fn amount_and_name(text: &str) -> Option<(f64, String)> {
 fn unit(name: &str) -> Option<&'static Unit> {
     let name = name.trim().trim_start_matches("degrees ").trim_start_matches("degree ").trim();
     let name = if name == "degrees" { return None } else { name };
-    UNITS.iter().find(|unit| unit.names.iter().any(|candidate| *candidate == name)).or_else(|| {
+    UNITS.iter().find(|unit| unit.names.contains(&name)).or_else(|| {
         let with_degrees = format!("degrees {name}");
         UNITS.iter().find(|unit| unit.names.contains(&with_degrees.as_str()))
     })
@@ -913,7 +913,7 @@ fn flight(text: &str) -> Option<String> {
         };
         let number_ok = (1..=4).contains(&number.len())
             && number.chars().all(|character| character.is_ascii_digit())
-            && number.trim_start_matches('0') != "";
+            && !number.trim_start_matches('0').is_empty();
         (airline_ok && number_ok).then(|| format!("{}{}", airline.to_uppercase(), number))
     })
 }
@@ -980,7 +980,7 @@ pub fn format_number(value: f64, maximum_fraction_digits: usize, grouping: &str,
     let digits: Vec<char> = whole.chars().collect();
     let mut grouped = String::new();
     for (index, digit) in digits.iter().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
             grouped.push_str(grouping);
         }
         grouped.push(*digit);
@@ -1244,7 +1244,8 @@ mod tests {
         assert_eq!(value("50%"), Some(0.5));
         assert_eq!(value("15% * 80"), Some(12.0));
         assert_eq!(value("12% of 340"), Some(40.8));
-        assert_eq!(value("2pi"), Some(6.28318530718));
+        let tau_at_twelve_digits = (std::f64::consts::TAU * 1e11).round() / 1e11;
+        assert_eq!(value("2pi"), Some(tau_at_twelve_digits));
         assert_eq!(value("3 × 4 ÷ 2"), Some(6.0));
         assert_eq!(value("-3 + 5 ="), Some(2.0));
         assert_eq!(value("(1+2"), Some(3.0));

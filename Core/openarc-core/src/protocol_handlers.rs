@@ -207,8 +207,7 @@ pub fn protocol_handler_prompt(handler: CoreProtocolHandler) -> String {
 #[uniffi::export(name = "core_protocol_handler_handoff")]
 pub fn protocol_handler_handoff(address: String) -> Option<CoreProtocolHandlerCall> {
     let components = UrlComponents::parse(&address)?;
-    if components.scheme()?.to_ascii_lowercase() != "openarc" || components.host()?.to_ascii_lowercase() != HANDOFF_HOST
-    {
+    if !components.scheme()?.eq_ignore_ascii_case("openarc") || !components.host()?.eq_ignore_ascii_case(HANDOFF_HOST) {
         return None;
     }
     let items = components.percent_encoded_query_items()?;
