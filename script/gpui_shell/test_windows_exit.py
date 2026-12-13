@@ -11,7 +11,7 @@ import windows_check as win
 
 
 class WindowsExitTests(unittest.TestCase):
-    def run_check(self, *, dumps="", stderr="", stopped="stopped", closed="closing"):
+    def run_check(self, *, dumps="", stderr="", stopped="stopped", closed="closing", close_exit=0, close_error=""):
         driver = win.Windows()
         with tempfile.TemporaryDirectory() as directory:
             driver.report = Path(directory)
@@ -20,16 +20,22 @@ class WindowsExitTests(unittest.TestCase):
             driver.launched = True
             driver.log = lambda message: None
 
-            def action(name, *args):
-                return {"close": closed, "stop": stopped}.get(name, "")
-
-            def copy(args, **kwargs):
+            def run(args, **kwargs):
+                if args[:2] == ["ssh", win.WIN]:
+                    action = args[2].split("windows_check.ps1 ")[1].split()[0]
+                    if action == "close":
+                        if isinstance(closed, Exception):
+                            raise closed
+                        return win.subprocess.CompletedProcess(args, close_exit, closed, close_error)
+                    return win.subprocess.CompletedProcess(args, 0, stopped if action == "stop" else "", "")
+                if args[:2] == ["ssh", win.WSL]:
+                    return win.subprocess.CompletedProcess(args, 0, dumps, "")
+                self.assertEqual(args[0], "scp")
                 if args[-2].endswith("openarc-stderr.log"):
                     Path(args[-1]).write_text(stderr)
                 return win.subprocess.CompletedProcess(args, 0)
 
-            with patch.object(win, "windows", side_effect=action), patch.object(win, "ssh", return_value=dumps), \
-                    patch.object(win.subprocess, "run", side_effect=copy), patch.object(win.time, "sleep"), \
+            with patch.object(win.subprocess, "run", side_effect=run), patch.object(win.time, "sleep"), \
                     patch.object(checks, "scenario", return_value=[]), self.assertRaises(SystemExit) as exited:
                 checks.run(driver, set())
             return exited.exception.code, json.loads((driver.report / "results.json").read_text())
@@ -45,6 +51,28 @@ class WindowsExitTests(unittest.TestCase):
 
     def test_normal_exit(self):
         self.assertEqual(self.run_check(), (0, []))
+
+    def test_shutdown_keeps_only_safe_diagnostics(self):
+        private = r"C:\Users\test\check.ps1 --token=secret"
+        for response, reason in [
+            (dict(closed="", close_exit=1, close_error="unverified process in this Windows layout " + private),
+             "owner-unverified, exit=1"),
+            (dict(closed="the shell has no window " + private), "window-missing, exit=0"),
+            (dict(closed="", close_exit=255, close_error=private), "stderr, exit=255"),
+            (dict(closed=private), "unexpected-reply, exit=0"),
+            (dict(closed=""), "no-reply, exit=0"),
+            (dict(closed=win.subprocess.TimeoutExpired(private, 60)), "timeout"),
+        ]:
+            with self.subTest(reason=reason):
+                code, rows = self.run_check(**response, stopped="forced=12")
+                self.assertEqual(code, 1)
+                self.assertEqual(rows[0]["problems"], [
+                    f"could not confirm the window close request ({reason})",
+                    "the shell did not exit cleanly (forced=12)",
+                ])
+        code, rows = self.run_check(stopped="forced=12 " + private)
+        self.assertEqual(code, 1)
+        self.assertEqual(rows[0]["problems"], ["the shell did not exit cleanly (unexpected-reply, exit=0)"])
 
     def test_previous_crash_is_kept_apart(self):
         with tempfile.TemporaryDirectory() as directory:

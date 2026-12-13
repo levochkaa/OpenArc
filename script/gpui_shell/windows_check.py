@@ -61,9 +61,40 @@ def key_press(name: str) -> tuple[str, str]:
     return code, "+".join(modifiers)
 
 
-def ssh(host: str, command: str, check: bool = True, timeout: int = 120) -> str:
+def shutdown_reply(action: str, result: subprocess.CompletedProcess[str]) -> str:
+    """A desktop task can forward PowerShell errors on stdout. Keep only known replies and error codes."""
+    reply = result.stdout.strip()
+    if result.returncode == 0:
+        if action == "close" and reply == "closing":
+            return reply
+        if action == "stop" and (reply == "stopped" or re.fullmatch(r"forced=[0-9]+", reply)):
+            return reply
+    output = reply + "\n" + result.stderr
+    reason = "unexpected-reply" if reply else "stderr" if result.stderr.strip() else "no-reply"
+    for marker, code in (
+        ("unverified process in this Windows layout", "owner-unverified"),
+        ("not this check's data folder", "owner-mismatch"),
+        ("the shell has no window", "window-missing"),
+        ("Get-CimInstance", "process-query"),
+        ("StartTime.ToFileTimeUtc", "process-time"),
+        ("schtasks.exe", "scheduled-task"),
+    ):
+        if marker in output:
+            reason = code
+            break
+    return f"{reason}, exit={result.returncode}"
+
+
+def ssh(host: str, command: str, check: bool = True, timeout: int = 120, *, shutdown: str | None = None) -> str:
     # Windows answers errors in its console code page.
-    result = subprocess.run(["ssh", host, command], capture_output=True, text=True, errors="replace", timeout=timeout)
+    try:
+        result = subprocess.run(["ssh", host, command], capture_output=True, text=True, errors="replace", timeout=timeout)
+    except (subprocess.TimeoutExpired, OSError) as error:
+        if shutdown:
+            return "timeout" if isinstance(error, subprocess.TimeoutExpired) else "ssh-unavailable"
+        raise
+    if shutdown:
+        return shutdown_reply(shutdown, result)
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[:120]}: {(result.stderr or result.stdout).strip()[:400]}")
     return result.stdout
@@ -83,7 +114,7 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
                     # the password in the shell instead of on the person's clipboard.
                     "$env:OPENARC_PARITY_AUTHENTICATION = 'allow'; $env:OPENARC_PARITY_CLIPBOARD = 'off'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
-               check=False, timeout=timeout)
+               check=False, timeout=timeout, shutdown=action if action in ("close", "stop") else None)
 
 
 def wire_text(text: str) -> str:
@@ -210,7 +241,7 @@ class Windows(Driver):
         stopped = windows("stop").strip()
         problems = self.keep_crashes()
         if closed != "closing":
-            problems.append("could not confirm the window close request")
+            problems.append(f"could not confirm the window close request ({closed})")
         if stopped != "stopped":
             problems.append(f"the shell did not exit cleanly ({stopped or 'no reply'})")
         self.forget_sign_ins()
