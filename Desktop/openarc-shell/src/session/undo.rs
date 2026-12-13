@@ -403,6 +403,17 @@ impl Session {
         }
     }
 
+    pub(crate) fn apply_arrangement_and_invert(
+        &mut self,
+        mut target: Box<Arrangement>,
+        changed: Box<Arrangement>,
+    ) -> UndoStep {
+        self.apply_arrangement(&target, &changed);
+        // The fallback shown after this step is the baseline for detecting a later user selection.
+        target.shown.clone_from(&self.shown);
+        UndoStep::Arrange { target: changed, changed: target }
+    }
+
     /// Puts back what differs between `changed` and `target`, leaving later, unrelated edits alone.
     pub fn apply_arrangement(&mut self, target: &Arrangement, changed: &Arrangement) {
         // The Spaces' order.
@@ -720,6 +731,40 @@ mod tests {
 
     fn order(session: &Session) -> Vec<String> {
         session.selected_rows().temporary.iter().map(|id| session.tab(id).unwrap().url().to_owned()).collect()
+    }
+
+    #[test]
+    fn redoing_a_split_move_distinguishes_fallback_from_a_later_choice() {
+        for reselect in [false, true] {
+            let mut session = super::super::tests::sample();
+            session.select_tab("d");
+            let other = session.open_page_tab("https://other.example/", true);
+            session.select_tab("b");
+            session.open_in_split("c", "b").unwrap();
+            session.select_tab("c");
+            assert!(session.move_split_to_space("b", "home"));
+            session.select_space("home");
+            assert_eq!(session.shown_tab().unwrap().id(), "c");
+
+            let undo = session.take_undo(false).unwrap();
+            let UndoStep::Arrange { target, changed } = undo.step.clone() else { panic!() };
+            let inverse = session.apply_arrangement_and_invert(target, changed);
+            session.finish_undo(false, &undo, Some(inverse));
+            assert_eq!(session.shown_tab().unwrap().id(), "d");
+            if reselect {
+                session.select_tab(&other);
+            }
+            session.select_space("work");
+            let redo = session.take_undo(true).unwrap();
+            let UndoStep::Arrange { target, changed } = redo.step.clone() else { panic!() };
+            let inverse = session.apply_arrangement_and_invert(target, changed);
+            session.finish_undo(true, &redo, Some(inverse));
+            assert_eq!(session.selected_space().id, "work");
+            assert_eq!(session.split_group_of("b").unwrap().focused_tab_id.as_deref(), Some("c"));
+            session.select_space("home");
+            let expected = if reselect { other.as_str() } else { "c" };
+            assert_eq!(session.shown_tab().unwrap().id(), expected, "reselect={reselect}");
+        }
     }
 
     #[test]

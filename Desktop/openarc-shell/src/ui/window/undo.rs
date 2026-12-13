@@ -139,9 +139,9 @@ impl BrowserWindow {
             }
             UndoStep::Arrange { target, changed } => {
                 let before = self.session.tab_profiles();
-                self.session.apply_arrangement(&target, &changed);
+                let inverse = self.session.apply_arrangement_and_invert(target, changed);
                 self.unload_changed_profiles(&before);
-                Some(UndoStep::Arrange { target: changed, changed: target })
+                Some(inverse)
             }
             UndoStep::ReopenPeek { tab, directory, url } => {
                 // Never steal the tab back from another window or replace a newer card on it.

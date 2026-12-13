@@ -443,8 +443,11 @@ page closes the Library. The Exit command dismisses the command bar first, then 
 from Archive bring back the panes of a split inside a deleted folder or Space. Offline, the command bar can
 suggest domains from a small built-in list, and it never opens a suggestion unless you select it.
 
-Moving a Split View to a new or existing Space in either Mac interface keeps the focused pane selected, even
-if it is not first in the layout. In GPUI on macOS, the parent window drives the native Peek card and the page
+Moving a Split View to a new or existing Space in either Mac interface keeps the focused pane
+selected, even if it is not first in the layout. Undo and Redo remember that pane unless the user
+has since selected another tab in the destination Space.
+
+In GPUI on macOS, the parent window drives the native Peek card and the page
 behind it while closing. Otherwise they have independent display links.
 
 The command bar fills unused rows after open tabs with recent visits from the selected profile. Removing a
