@@ -1052,10 +1052,13 @@ extension BrowserWebKitPage: WKNavigationDelegate {
         if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme), !servesInternalPages {
             // Another app's link, such as mailto: or an app's own scheme; a site the person chose for the scheme
             // takes it first.
-            if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false,
-               !BrowserProtocolHandlers.shared.openWithHandler(url.absoluteString)
-            {
-                NSWorkspace.shared.open(url)
+            if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false {
+                let privatePage: ((URL) -> Void)? = isEphemeral
+                    ? { [weak self] target in self?.openInNewTab(url: target, inBackground: false) }
+                    : nil
+                if !BrowserProtocolHandlers.shared.openWithHandler(url.absoluteString, privatePage: privatePage) {
+                    NSWorkspace.shared.open(url)
+                }
             }
             return .cancel
         }

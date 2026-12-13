@@ -53,19 +53,27 @@ import AppKit
         return app.standardizedFileURL != Bundle.main.bundleURL.standardizedFileURL
     }
 
-    /// Opens the link's app. `window` keeps one page from opening apps in a loop.
+    /// Resolve the destination before deferring the engine callback. Removing a handler while the
+    /// page closes must not send the original URL to an external app.
+    @objc(prepareOpen:inWindow:privatePage:)
+    func prepareOpen(_ urlString: String, in window: NSWindow?, privatePage: ((URL) -> Void)?) -> (() -> Void)? {
+        guard handles(urlString), let url = URL(string: urlString) else { return nil }
+        let target = handlers.target(for: url)
+        return { [weak self, weak window] in
+            guard let self, handlers.target(for: url) == target else { return }
+            let key = window.map(ObjectIdentifier.init)
+            let time = now()
+            if let last = lastOpenedAt[key], time.timeIntervalSince(last) < Self.minimumInterval {
+                return
+            }
+            lastOpenedAt[key] = time
+            if !handlers.openWithHandler(urlString, privatePage: privatePage) {
+                open(url)
+            }
+        }
+    }
+
     @objc func open(_ urlString: String, in window: NSWindow?) {
-        guard handles(urlString), let url = URL(string: urlString) else { return }
-        let key = window.map(ObjectIdentifier.init)
-        let time = now()
-        if let last = lastOpenedAt[key], time.timeIntervalSince(last) < Self.minimumInterval {
-            return
-        }
-        lastOpenedAt[key] = time
-        // A site the person chose for the scheme (`registerProtocolHandler`) opens it in a tab.
-        if handlers.openWithHandler(urlString) {
-            return
-        }
-        open(url)
+        prepareOpen(urlString, in: window, privatePage: nil)?()
     }
 }

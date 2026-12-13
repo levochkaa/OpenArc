@@ -39,7 +39,31 @@ import Testing
         #expect(opened.map(\.absoluteString) == ["https://mail.example.com/compose?to=mailto%3Aa%40b.example"])
         #expect(!handlers.openWithHandler("webcal:x"))
 
+        var privateTargets = [URL]()
+        let privateLauncher = BrowserExternalAppLauncher(
+            handlers: handlers,
+            appURL: { _ in URL(fileURLWithPath: "/Applications/Fixture.app") },
+            open: { _ in Issue.record("A consumed link must not start an external app") },
+        )
+        let route = try #require(privateLauncher.prepareOpen(link.absoluteString, in: nil, privatePage: {
+            privateTargets.append($0)
+        }))
+        route()
+        #expect(privateTargets == opened)
+        #expect(opened.count == 1)
+        #expect(handlers.openWithHandler(link.absoluteString, privatePage: { _ in }))
+        #expect(opened.count == 1, "A vanished private page never falls back to the profile")
+        let removedLauncher = BrowserExternalAppLauncher(
+            handlers: handlers,
+            appURL: { _ in URL(fileURLWithPath: "/Applications/Fixture.app") },
+            open: { _ in Issue.record("Removing a handler must not redirect its pending link to an app") },
+        )
+        let pending = try #require(removedLauncher.prepareOpen(link.absoluteString, in: nil, privatePage: { _ in
+            Issue.record("A removed handler cannot receive a pending link")
+        }))
+
         handlers.remove(handler)
+        pending()
         #expect(handlers.handlers.isEmpty)
         #expect(!launcher.handles(link.absoluteString))
         #expect(restored.targetFromOtherApp(for: link) == nil)

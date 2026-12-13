@@ -551,7 +551,8 @@ NSInteger SiteSettingValue(NSString *name) {
 
 /// Addresses the app takes from a Chrome engine page: the sign-in callback, a shared page's Add to OpenArc button and
 /// an app's link, in that order. YES when the app took the address.
-BOOL HandOverChromeEngineURL(NSString *urlString, BOOL mainFrame, NSWindow *window, BOOL *signInCallback) {
+BOOL HandOverChromeEngineURL(NSString *urlString, BOOL mainFrame, NSWindow *window, BOOL *signInCallback,
+                             BOOL (^isLive)(void), void (^privatePage)(NSURL *)) {
   NSURLComponents *components = [NSURLComponents componentsWithString:urlString];
   NSString *scheme = components.scheme.lowercaseString;
   if ([scheme isEqualToString:@"openarc-auth"]) {
@@ -574,10 +575,12 @@ BOOL HandOverChromeEngineURL(NSString *urlString, BOOL mainFrame, NSWindow *wind
     });
     return YES;
   }
-  if ([BrowserExternalAppLauncher.shared handles:urlString]) {
-    __weak NSWindow *weakWindow = window;
+  void (^launch)(void) = [BrowserExternalAppLauncher.shared prepareOpen:urlString inWindow:window privatePage:privatePage];
+  if (launch) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      [BrowserExternalAppLauncher.shared open:urlString in:weakWindow];
+      if (isLive()) {
+        launch();
+      }
     });
     return YES;
   }
@@ -1449,7 +1452,18 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
 // A sign-in in a small window ends at the app's callback, which closes it.
 - (BOOL)chromePage:(id)page handsOverURLString:(NSString *)urlString mainFrame:(BOOL)mainFrame {
   BOOL signInCallback = NO;
-  if (!HandOverChromeEngineURL(urlString, mainFrame, self.panel, &signInCallback)) {
+  __weak BrowserTabController *owner = _controller;
+  const int sessionID = _sessionID;
+  BOOL (^isLive)(void) = ^BOOL {
+    return [owner canOpenTabFromPeekPage:page sessionID:sessionID];
+  };
+  void (^privatePage)(NSURL *) = nil;
+  if (owner.usesEphemeralRequestContext) {
+    privatePage = ^(NSURL *target) {
+      [owner createTabWithURLString:target.absoluteString makeActive:YES];
+    };
+  }
+  if (!HandOverChromeEngineURL(urlString, mainFrame, self.panel, &signInCallback, isLive, privatePage)) {
     return NO;
   }
   if (signInCallback) {
@@ -2379,7 +2393,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)webKitPage:(BrowserWebKitPage *)page openURLStringInNewTab:(NSString *)urlString inBackground:(BOOL)inBackground {
   NSString *tabID = [self tabIDForWebKitPage:page];
-  if (tabID != nil) {
+  if (tabID == nil) return;
+  auto record = _tabRecords.find(ToStdString(tabID));
+  if (record != _tabRecords.end() && !record->second.isClosing) {
     [self openTabWithURLString:urlString fromTabID:tabID makeActive:!inBackground];
   }
 }
@@ -2531,7 +2547,20 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return NO;
   }
   BOOL signInCallback = NO;
-  if (!HandOverChromeEngineURL(urlString, mainFrame, [self tabWindow], &signInCallback)) {
+  __weak BrowserTabController *owner = self;
+  BOOL (^isLive)(void) = ^BOOL {
+    BrowserTabController *controller = owner;
+    if (!controller) return NO;
+    auto record = controller->_tabRecords.find(ToStdString(tabID));
+    return record != controller->_tabRecords.end() && !record->second.isClosing && record->second.peerPage == page;
+  };
+  void (^privatePage)(NSURL *) = nil;
+  if (_usesEphemeralRequestContext) {
+    privatePage = ^(NSURL *target) {
+      [owner openTabWithURLString:target.absoluteString fromTabID:tabID makeActive:YES];
+    };
+  }
+  if (!HandOverChromeEngineURL(urlString, mainFrame, [self tabWindow], &signInCallback, isLive, privatePage)) {
     return NO;
   }
   // A sign-in's tab closes at its callback, as its small window does.

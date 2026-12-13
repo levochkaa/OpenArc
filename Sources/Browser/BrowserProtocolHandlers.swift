@@ -87,10 +87,10 @@ import AppKit
         return target(for: url)
     }
 
-    /// Opens `url` with its scheme's site; false when no site handles it.
-    @objc func openWithHandler(_ urlString: String) -> Bool {
-        guard let url = URL(string: urlString), let target = target(for: url), let openPage else { return false }
-        openPage(target)
+    /// A claimed link stays claimed if its recipient disappears. Never fall back to an external app.
+    func openWithHandler(_ urlString: String, privatePage: ((URL) -> Void)? = nil) -> Bool {
+        guard let url = URL(string: urlString), let target = target(for: url) else { return false }
+        (privatePage ?? openPage)?(target)
         return true
     }
 
