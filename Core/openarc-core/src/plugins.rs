@@ -119,12 +119,30 @@ fn symbol(text: &str) -> bool {
     !text.is_empty() && text.len() <= 64 && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')
 }
 
+/// Reject Win32 drive prefixes, alternate streams, normalized aliases and device names before joining paths.
+/// This is a lexical check. A broker still has to reject reparse points when opening a file.
+fn windows_component(part: &str) -> bool {
+    if part.ends_with([' ', '.']) || part.chars().any(|c| c < ' ' || r#"<>:"/\|?*"#.contains(c)) {
+        return false;
+    }
+    let stem = part.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
+    match stem.as_str() {
+        "" | "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$" => false,
+        _ => !stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|suffix| suffix.chars().count() == 1 && "0123456789¹²³".contains(suffix)),
+    }
+}
+
 /// A path inside the plugin's folder: relative, no `..`, no hidden parts.
 fn inside_path(text: &str) -> bool {
     !text.is_empty()
         && !text.starts_with('/')
         && !text.contains('\\')
-        && text.split('/').all(|part| !part.is_empty() && !part.starts_with('.'))
+        && text
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.') && (!cfg!(windows) || windows_component(part)))
 }
 
 fn host_pattern(text: &str) -> bool {
@@ -189,6 +207,9 @@ pub fn read_manifest(folder_name: String, json: String) -> Result<CorePluginMani
     let name = required(root, "name", "")?;
     if !plain_name(name) {
         return Err(invalid("name must be lowercase letters, digits and dashes"));
+    }
+    if cfg!(windows) && !windows_component(name) {
+        return Err(invalid("name is reserved on Windows"));
     }
     if name != folder_name {
         return Err(invalid(format!("the folder is {folder_name}, and plugin.json names {name}")));
@@ -824,6 +845,43 @@ mod tests {
         assert_ne!(changed.approval_key, manifest.approval_key);
         let renamed = read_manifest("example".into(), EXAMPLE.replace("\"version\": \"1.0.0\"", "\"version\": \"2\"")).unwrap();
         assert_eq!(renamed.approval_key, manifest.approval_key);
+    }
+
+    #[test]
+    fn windows_file_names_cannot_select_devices_drives_or_streams() {
+        for part in [
+            "C:",
+            "C:main.js",
+            "theme:stream.json",
+            "nUl.js",
+            "CON .json",
+            "COM1",
+            "lpt².txt",
+            "AUX",
+            "CONOUT$",
+            "dir.",
+            "dir ",
+            "bad\0name",
+            "a*b",
+            "a?b",
+        ] {
+            assert!(!windows_component(part), "{part:?}");
+        }
+        for part in ["comics", "auxiliary", "com10", "main.js", "night sky.json", "тема.json"] {
+            assert!(windows_component(part), "{part:?}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_checks_the_folder_main_and_theme_before_approval() {
+        for path in ["C:/outside.js", "D:outside.js", "dir./main.js", "aux/main.js", "file:main.js"] {
+            assert!(read_manifest("example".into(), EXAMPLE.replace("main.js", path)).is_err(), "{path}");
+        }
+        for path in ["C:/outside.json", "file:theme.json", "themes/COM1.json"] {
+            assert!(read_manifest("example".into(), EXAMPLE.replace("themes/dusk.json", path)).is_err(), "{path}");
+        }
+        assert!(read_manifest("nul".into(), EXAMPLE.replace("\"example\"", "\"nul\"")).is_err());
     }
 
     #[test]
