@@ -97,7 +97,10 @@ fn a_link_card_reads_back_as_written_with_and_without_its_picture() {
     };
     let data = easel_document_write(document.clone()).unwrap();
     let text = String::from_utf8(data.0.clone()).unwrap();
-    assert!(text.contains(r#""link":{"_0":{"fileName":"a.png","isLive":true,"summary":"About it","title":"Example""#), "{text}");
+    assert!(
+        text.contains(r#""link":{"_0":{"fileName":"a.png","isLive":true,"summary":"About it","title":"Example""#),
+        "{text}"
+    );
     assert_eq!(text.matches("isLive").count(), 1, "A card that is not live writes no flag: {text}");
     assert!(!text.contains(r#""fileName":null"#), "{text}");
     assert_eq!(easel_document_read(data), Some(document));

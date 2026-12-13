@@ -232,7 +232,9 @@ impl CoreSyncBoostState {
             .iter()
             .map(|(id, live)| CoreSyncBoostEntry { id: id.clone(), record: live.record.clone() })
             .collect();
-        entries.sort_by(|left, right| order(&left.record.host, &right.record.host).then_with(|| order(&left.id, &right.id)));
+        entries.sort_by(|left, right| {
+            order(&left.record.host, &right.record.host).then_with(|| order(&left.id, &right.id))
+        });
         entries
     }
 

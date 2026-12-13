@@ -1323,7 +1323,10 @@ mod tests {
         let variables = |pairs: &[(&str, &str)]| {
             pairs.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())).collect()
         };
-        assert_eq!(session(variables(&[("CODEX_THREAD_ID", "t1"), ("CLAUDE_CODE_SESSION_ID", "c1")])), Some("c1".into()));
+        assert_eq!(
+            session(variables(&[("CODEX_THREAD_ID", "t1"), ("CLAUDE_CODE_SESSION_ID", "c1")])),
+            Some("c1".into())
+        );
         assert_eq!(session(variables(&[("OPENARC_SESSION", "mine"), ("CODEX_THREAD_ID", "t1")])), Some("mine".into()));
         assert_eq!(session(variables(&[("OPENARC_SESSION", " "), ("PATH", "/bin")])), None);
     }

@@ -74,13 +74,29 @@ fn text<'a>(record: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 fn strings(record: &Value, key: &str) -> Vec<String> {
-    record.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    record
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// `SiteAccess` as Swift's synthesized `Codable` writes it: `{"requested":{}}` or `{"sites":{"_0":[hosts]}}`.
 fn sites(record: &Value) -> Option<Vec<String>> {
     let sites = record.get("siteAccess")?.get("sites")?;
-    Some(sites.get("_0").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect())
+    Some(
+        sites
+            .get("_0")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+    )
 }
 
 /// The candidates of a Chromium profile folder, as `BrowserChromiumProfileDirectoryResolver` gives them.
@@ -435,7 +451,8 @@ pub fn remove_addon(profile: &Path, id: &str) -> bool {
     if text(&record, "source") != Some(SOURCE_CHROMIUM)
         && let Some(folder) = text(&record, "directory")
     {
-        let directory = if folder.starts_with('/') { PathBuf::from(folder) } else { root.join("Installed").join(folder) };
+        let directory =
+            if folder.starts_with('/') { PathBuf::from(folder) } else { root.join("Installed").join(folder) };
         fs::remove_dir_all(directory).ok();
     }
     true
@@ -538,10 +555,9 @@ mod tests {
     #[test]
     fn an_addon_stages_commits_and_goes_as_the_mac_app_keeps_it() {
         let profile = temporary("install");
-        let archive = xpi(
-            r#"{"manifest_version":2,"name":"Dark","version":"4.9","permissions":["storage","<all_urls>"],
-                "browser_specific_settings":{"gecko":{"id":"dark@example"}}}"#,
-        );
+        let archive =
+            xpi(r#"{"manifest_version":2,"name":"Dark","version":"4.9","permissions":["storage","<all_urls>"],
+                "browser_specific_settings":{"gecko":{"id":"dark@example"}}}"#);
         let staged = stage_addon(&profile, &archive, "{amo-guid}", "dark").unwrap();
         assert_eq!(staged.id, "dark@example");
         assert_eq!(staged.name, "Dark");

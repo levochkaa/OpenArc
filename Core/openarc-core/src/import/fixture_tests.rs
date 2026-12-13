@@ -297,9 +297,8 @@ fn check(path: &Path) -> (usize, Vec<String>) {
                 });
             }
             if !same(&found, &expected_answer) {
-                failures.push(format!(
-                    "case {index} call {number} {call}\n  swift: {expected_answer}\n  rust:  {found}"
-                ));
+                failures
+                    .push(format!("case {index} call {number} {call}\n  swift: {expected_answer}\n  rust:  {found}"));
             }
         }
         if real.is_none() {

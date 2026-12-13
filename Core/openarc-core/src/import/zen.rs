@@ -308,11 +308,8 @@ fn legacy_places_sidebar(
                     continue;
                 }
                 let Some(url) = pin.url.filter(|u| is_web_url(u)) else { continue };
-                let node = CoreImportedSidebarNode::Tab {
-                    title: None,
-                    saved_title: pin.title,
-                    url_string: url.clone(),
-                };
+                let node =
+                    CoreImportedSidebarNode::Tab { title: None, saved_title: pin.title, url_string: url.clone() };
                 if pin.is_essential {
                     if seen_favorites.insert(url) {
                         favorites.push(node);
@@ -390,11 +387,7 @@ fn zen_icon_str(text: &str, symbols: &dyn CoreImportSymbols) -> Option<String> {
     if text.contains("://") || text.starts_with("data:") {
         return None;
     }
-    if f::is_ascii(&text) {
-        symbols.symbol_exists(text.clone()).then_some(text)
-    } else {
-        Some(emoji_icon(&text))
-    }
+    if f::is_ascii(&text) { symbols.symbol_exists(text.clone()).then_some(text) } else { Some(emoji_icon(&text)) }
 }
 
 fn zen_theme(value: Option<&Value>) -> Option<CoreImportedTheme> {

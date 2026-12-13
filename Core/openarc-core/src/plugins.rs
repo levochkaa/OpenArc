@@ -198,7 +198,8 @@ fn names(value: Option<&Value>, path: &str, allowed: &[&str]) -> Result<Vec<Stri
 /// Reads `plugin.json` of the folder `folder_name`. A manifest that breaks a rule is refused whole, with the rule.
 #[uniffi::export(name = "core_plugin_read_manifest")]
 pub fn read_manifest(folder_name: String, json: String) -> Result<CorePluginManifest, CorePluginError> {
-    let value: Value = serde_json::from_str(&json).map_err(|error| invalid(format!("plugin.json isn't JSON: {error}")))?;
+    let value: Value =
+        serde_json::from_str(&json).map_err(|error| invalid(format!("plugin.json isn't JSON: {error}")))?;
     let root = value.as_object().ok_or_else(|| invalid("plugin.json must hold an object"))?;
     match root.get("manifest") {
         Some(Value::Number(number)) if number.as_u64() == Some(1) => {}
@@ -262,7 +263,8 @@ pub fn read_manifest(folder_name: String, json: String) -> Result<CorePluginMani
     };
     let state = permissions.get("state").and_then(Value::as_object);
     let state_events = names(state.and_then(|state| state.get("events")), "permissions.state.events", STATE_EVENTS)?;
-    let state_intents = names(state.and_then(|state| state.get("intents")), "permissions.state.intents", STATE_INTENTS)?;
+    let state_intents =
+        names(state.and_then(|state| state.get("intents")), "permissions.state.intents", STATE_INTENTS)?;
     if !state_events.is_empty() && tabs == "none" {
         return Err(invalid("permissions.state.events needs permissions.tabs"));
     }
@@ -340,7 +342,9 @@ pub fn read_manifest(folder_name: String, json: String) -> Result<CorePluginMani
             for item in objects(Some(entries), "contributes.menus.tab")? {
                 let command = required(item, "command", "contributes.menus.tab.")?;
                 if !known_command(command) {
-                    return Err(invalid(format!("contributes.menus.tab: {command} isn't one of the plugin's commands")));
+                    return Err(invalid(format!(
+                        "contributes.menus.tab: {command} isn't one of the plugin's commands"
+                    )));
                 }
                 tab_menu.push(command.to_owned());
             }
@@ -351,7 +355,9 @@ pub fn read_manifest(folder_name: String, json: String) -> Result<CorePluginMani
         let key = required(item, "key", "contributes.settings.")?;
         let kind = string(item, "type", "contributes.settings.")?.unwrap_or("text");
         if !plain_name(key) || settings.iter().any(|known| known.key == key) || !SETTING_KINDS.contains(&kind) {
-            return Err(invalid(format!("contributes.settings: {key} needs a new plain key and a type of text, toggle or secret")));
+            return Err(invalid(format!(
+                "contributes.settings: {key} needs a new plain key and a type of text, toggle or secret"
+            )));
         }
         if kind == "secret" && !permissions.secrets {
             return Err(invalid("a secret setting needs permissions.secrets"));
@@ -374,9 +380,14 @@ pub fn read_manifest(folder_name: String, json: String) -> Result<CorePluginMani
     for item in objects(contributes.get("themes"), "contributes.themes")? {
         let id = required(item, "id", "contributes.themes.")?;
         let file = required(item, "file", "contributes.themes.")?;
-        if !plain_name(id) || !inside_path(file) || !file.ends_with(".json") || themes.iter().any(|known| known.id == id)
+        if !plain_name(id)
+            || !inside_path(file)
+            || !file.ends_with(".json")
+            || themes.iter().any(|known| known.id == id)
         {
-            return Err(invalid(format!("contributes.themes: {id} needs a new plain id and a .json file in the plugin")));
+            return Err(invalid(format!(
+                "contributes.themes: {id} needs a new plain id and a .json file in the plugin"
+            )));
         }
         themes.push(CorePluginTheme {
             id: id.to_owned(),
@@ -395,7 +406,8 @@ pub fn read_manifest(folder_name: String, json: String) -> Result<CorePluginMani
     let approved = json!({
         "main": main, "permissions": root.get("permissions"), "contributes": root.get("contributes"),
     });
-    let approval_key = Sha256::digest(approved.to_string().as_bytes()).iter().take(12).map(|b| format!("{b:02x}")).collect();
+    let approval_key =
+        Sha256::digest(approved.to_string().as_bytes()).iter().take(12).map(|b| format!("{b:02x}")).collect();
     Ok(CorePluginManifest {
         name: name.to_owned(),
         title: string(root, "title", "")?.unwrap_or(name).to_owned(),
@@ -491,10 +503,11 @@ pub fn check_request(manifest: CorePluginManifest, method: String, params: Strin
         "tabs.list" => verdict(permissions.tabs != "none", "tabs.list needs permissions.tabs"),
         "tabs.open" => {
             let urls = params.get("urls").and_then(Value::as_array).map_or(0, Vec::len);
-            let web = params
-                .get("urls")
-                .and_then(Value::as_array)
-                .is_some_and(|urls| urls.iter().all(|url| url.as_str().is_some_and(|url| url.starts_with("https://") || url.starts_with("http://"))));
+            let web = params.get("urls").and_then(Value::as_array).is_some_and(|urls| {
+                urls.iter().all(|url| {
+                    url.as_str().is_some_and(|url| url.starts_with("https://") || url.starts_with("http://"))
+                })
+            });
             if permissions.tabs != "write" {
                 verdict(false, "tabs.open needs permissions.tabs \"write\"")
             } else if !(1..=10).contains(&urls) || !web {
@@ -522,8 +535,12 @@ pub fn check_request(manifest: CorePluginManifest, method: String, params: Strin
                 None => verdict(true, ""),
             }
         }
-        "storage.get" | "storage.set" | "storage.delete" => verdict(permissions.storage, "storage needs permissions.storage"),
-        "secrets.get" | "secrets.set" | "secrets.delete" => verdict(permissions.secrets, "secrets need permissions.secrets"),
+        "storage.get" | "storage.set" | "storage.delete" => {
+            verdict(permissions.storage, "storage needs permissions.storage")
+        }
+        "secrets.get" | "secrets.set" | "secrets.delete" => {
+            verdict(permissions.secrets, "secrets need permissions.secrets")
+        }
         "net.fetch" => {
             let url = params.get("url").and_then(Value::as_str).unwrap_or_default();
             let host = url
@@ -536,7 +553,10 @@ pub fn check_request(manifest: CorePluginManifest, method: String, params: Strin
             if host.is_empty() {
                 verdict(false, "net.fetch takes an http or https address")
             } else {
-                verdict(host_allowed(&permissions.network, host), &format!("net.fetch: {host} isn't in permissions.network"))
+                verdict(
+                    host_allowed(&permissions.network, host),
+                    &format!("net.fetch: {host} isn't in permissions.network"),
+                )
             }
         }
         _ => verdict(false, &format!("{method} isn't something a plugin can ask for")),
@@ -566,7 +586,8 @@ pub struct CorePluginNode {
     pub children: Vec<CorePluginNode>,
 }
 
-const NODE_KINDS: &[&str] = &["List", "Section", "Item", "Detail", "Form", "TextField", "Toggle", "ActionPanel", "Action", "Text"];
+const NODE_KINDS: &[&str] =
+    &["List", "Section", "Item", "Detail", "Form", "TextField", "Toggle", "ActionPanel", "Action", "Text"];
 
 fn node(value: &Value, depth: usize, count: &mut usize) -> Result<CorePluginNode, CorePluginError> {
     *count += 1;
@@ -590,7 +611,8 @@ fn node(value: &Value, depth: usize, count: &mut usize) -> Result<CorePluginNode
             Some(_) => Err(invalid(format!("{kind}.{key} must be text up to 64 KB"))),
         }
     };
-    let optional = |key: &str| -> Result<Option<String>, CorePluginError> { text(key).map(|t| (!t.is_empty()).then_some(t)) };
+    let optional =
+        |key: &str| -> Result<Option<String>, CorePluginError> { text(key).map(|t| (!t.is_empty()).then_some(t)) };
     let icon = optional("icon")?;
     if icon.as_deref().is_some_and(|icon| !symbol(icon)) {
         return Err(invalid(format!("{kind}.icon must be an SF Symbol name")));
@@ -841,9 +863,11 @@ mod tests {
         assert!(manifest.settings[2].default_on);
         assert_eq!(manifest.hooks, vec!["tab.opening"]);
         assert_eq!(manifest.approval_key.len(), 24);
-        let changed = read_manifest("example".into(), EXAMPLE.replace("\"storage\": true", "\"storage\": false")).unwrap();
+        let changed =
+            read_manifest("example".into(), EXAMPLE.replace("\"storage\": true", "\"storage\": false")).unwrap();
         assert_ne!(changed.approval_key, manifest.approval_key);
-        let renamed = read_manifest("example".into(), EXAMPLE.replace("\"version\": \"1.0.0\"", "\"version\": \"2\"")).unwrap();
+        let renamed =
+            read_manifest("example".into(), EXAMPLE.replace("\"version\": \"1.0.0\"", "\"version\": \"2\"")).unwrap();
         assert_eq!(renamed.approval_key, manifest.approval_key);
     }
 
@@ -947,7 +971,8 @@ mod tests {
         assert_eq!(view.children[1].kind, "Text");
         assert!(read_view(r#"{"type":"Script"}"#.into()).is_err());
         assert!(read_view(r#"{"type":"Action","props":{"url":"javascript:alert(1)"}}"#.into()).is_err());
-        let deep = (0..20).fold(r#"{"type":"Text"}"#.to_owned(), |inner, _| format!(r#"{{"type":"List","children":[{inner}]}}"#));
+        let deep = (0..20)
+            .fold(r#"{"type":"Text"}"#.to_owned(), |inner, _| format!(r#"{{"type":"List","children":[{inner}]}}"#));
         assert!(read_view(deep).is_err());
     }
 

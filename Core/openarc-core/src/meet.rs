@@ -54,9 +54,10 @@ pub fn meet_code(url: String) -> Option<String> {
     let first = path.trim_start_matches('/').split('/').next()?.to_ascii_lowercase();
     let parts: Vec<&str> = first.split('-').collect();
     let shaped = parts.len() == 3
-        && [3, 4, 3].iter().zip(&parts).all(|(length, part)| {
-            part.len() == *length && part.bytes().all(|byte| byte.is_ascii_lowercase())
-        });
+        && [3, 4, 3]
+            .iter()
+            .zip(&parts)
+            .all(|(length, part)| part.len() == *length && part.bytes().all(|byte| byte.is_ascii_lowercase()));
     shaped.then_some(first)
 }
 
@@ -100,7 +101,10 @@ mod tests {
     #[test]
     fn reads_meeting_codes() {
         assert_eq!(meet_code("https://meet.google.com/abc-defg-hij".into()).as_deref(), Some("abc-defg-hij"));
-        assert_eq!(meet_code("https://MEET.google.com/ABC-defg-hij?authuser=1".into()).as_deref(), Some("abc-defg-hij"));
+        assert_eq!(
+            meet_code("https://MEET.google.com/ABC-defg-hij?authuser=1".into()).as_deref(),
+            Some("abc-defg-hij")
+        );
         assert_eq!(meet_code("https://meet.google.com/abc-defg-hij/".into()).as_deref(), Some("abc-defg-hij"));
         assert_eq!(meet_code("https://meet.google.com/".into()), None);
         assert_eq!(meet_code("https://meet.google.com/new".into()), None);

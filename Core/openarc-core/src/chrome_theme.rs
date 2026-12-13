@@ -18,7 +18,114 @@
 use serde_json::{Map, Value};
 
 /// Colour roles a theme may set: the interface's own names for its colours.
-pub const COLOR_ROLES: &[&str] = &["solidBackground", "incognitoBackground", "incognitoEmptyPage", "commandBarNeutralSelection", "internalPageIcon", "contentBackground", "rowHover", "rowSelected", "sidebarRowText", "sidebarDimText", "sidebarFolderStroke", "sidebarFolderBack", "sidebarFolderFill", "sidebarChromeForeground", "sidebarChromeDisabledForeground", "sidebarChromePressedForeground", "sidebarChromeHover", "sidebarChromePressed", "sidebarDockForeground", "splitFocusedPaneBorder", "splitFocusedPaneGlow", "splitDropTarget", "splitChip", "splitChipFocused", "currentURLRow", "currentURLRowHover", "currentURLButtonHover", "rowCloseHover", "rowCloseForeground", "sidebarDivider", "sidebarOverlayBorder", "sidebarTopChromeDivider", "sidebarClearButtonForeground", "sidebarDropTargetBand", "sidebarDropIndicator", "primaryText", "secondaryText", "sidebarPinnedSlash", "currentURLText", "buttonBackground", "buttonHoverBackground", "buttonBorder", "buttonHoverBorder", "buttonDisabledForeground", "chromeButtonHoverBackground", "chromeButtonPressedBackground", "chromeButtonHoverForeground", "chromeButtonPressedForeground", "chromeButtonHighlightGlow", "resizeHandle", "resizeHandleHover", "commandBarBackdropTint", "commandBarPanelTint", "commandBarPanelBorder", "commandBarFieldTint", "commandBarFieldBorder", "commandBarPlaceholder", "commandBarCompletion", "commandBarRowSelectedText", "commandBarRowText", "commandBarRowDetail", "commandBarRowIcon", "commandBarSuggestionSelected", "incognitoBannerBackground", "incognitoBannerBorder", "incognitoBannerText", "findBarFill", "findBarText", "findBarPlaceholder", "findBarSymbol", "findBarControl", "findBarControlHover", "findBarControlDisabled", "findBarDivider", "findBarNotFound", "tooltipBackground", "tooltipBorder", "tooltipText", "tooltipCaption", "tooltipKeyBackground", "tooltipKeyBase", "tooltipKeyText", "librarySectionSelected", "librarySectionText", "librarySectionSelectedText", "librarySectionSelectedIcon", "librarySectionSelectedIconFill", "libraryRowTitle", "libraryRowDetail", "libraryCardFill", "libraryRowHover", "libraryRowTitleHover", "libraryRowMore", "libraryEaselPanel", "libraryEaselPanelEdge", "libraryEaselTitle", "libraryEaselMark", "librarySpaceChip", "librarySpaceAvatar", "librarySpaceAvatarFace", "librarySpaceCardControl", "librarySearchIcon", "librarySearchPrompt", "librarySectionHover", "libraryColumnLight", "libraryColumnEdge", ];
+pub const COLOR_ROLES: &[&str] = &[
+    "solidBackground",
+    "incognitoBackground",
+    "incognitoEmptyPage",
+    "commandBarNeutralSelection",
+    "internalPageIcon",
+    "contentBackground",
+    "rowHover",
+    "rowSelected",
+    "sidebarRowText",
+    "sidebarDimText",
+    "sidebarFolderStroke",
+    "sidebarFolderBack",
+    "sidebarFolderFill",
+    "sidebarChromeForeground",
+    "sidebarChromeDisabledForeground",
+    "sidebarChromePressedForeground",
+    "sidebarChromeHover",
+    "sidebarChromePressed",
+    "sidebarDockForeground",
+    "splitFocusedPaneBorder",
+    "splitFocusedPaneGlow",
+    "splitDropTarget",
+    "splitChip",
+    "splitChipFocused",
+    "currentURLRow",
+    "currentURLRowHover",
+    "currentURLButtonHover",
+    "rowCloseHover",
+    "rowCloseForeground",
+    "sidebarDivider",
+    "sidebarOverlayBorder",
+    "sidebarTopChromeDivider",
+    "sidebarClearButtonForeground",
+    "sidebarDropTargetBand",
+    "sidebarDropIndicator",
+    "primaryText",
+    "secondaryText",
+    "sidebarPinnedSlash",
+    "currentURLText",
+    "buttonBackground",
+    "buttonHoverBackground",
+    "buttonBorder",
+    "buttonHoverBorder",
+    "buttonDisabledForeground",
+    "chromeButtonHoverBackground",
+    "chromeButtonPressedBackground",
+    "chromeButtonHoverForeground",
+    "chromeButtonPressedForeground",
+    "chromeButtonHighlightGlow",
+    "resizeHandle",
+    "resizeHandleHover",
+    "commandBarBackdropTint",
+    "commandBarPanelTint",
+    "commandBarPanelBorder",
+    "commandBarFieldTint",
+    "commandBarFieldBorder",
+    "commandBarPlaceholder",
+    "commandBarCompletion",
+    "commandBarRowSelectedText",
+    "commandBarRowText",
+    "commandBarRowDetail",
+    "commandBarRowIcon",
+    "commandBarSuggestionSelected",
+    "incognitoBannerBackground",
+    "incognitoBannerBorder",
+    "incognitoBannerText",
+    "findBarFill",
+    "findBarText",
+    "findBarPlaceholder",
+    "findBarSymbol",
+    "findBarControl",
+    "findBarControlHover",
+    "findBarControlDisabled",
+    "findBarDivider",
+    "findBarNotFound",
+    "tooltipBackground",
+    "tooltipBorder",
+    "tooltipText",
+    "tooltipCaption",
+    "tooltipKeyBackground",
+    "tooltipKeyBase",
+    "tooltipKeyText",
+    "librarySectionSelected",
+    "librarySectionText",
+    "librarySectionSelectedText",
+    "librarySectionSelectedIcon",
+    "librarySectionSelectedIconFill",
+    "libraryRowTitle",
+    "libraryRowDetail",
+    "libraryCardFill",
+    "libraryRowHover",
+    "libraryRowTitleHover",
+    "libraryRowMore",
+    "libraryEaselPanel",
+    "libraryEaselPanelEdge",
+    "libraryEaselTitle",
+    "libraryEaselMark",
+    "librarySpaceChip",
+    "librarySpaceAvatar",
+    "librarySpaceAvatarFace",
+    "librarySpaceCardControl",
+    "librarySearchIcon",
+    "librarySearchPrompt",
+    "librarySectionHover",
+    "libraryColumnLight",
+    "libraryColumnEdge",
+];
 
 /// Parts of the sidebar a theme may hide.
 pub const HIDEABLE_PARTS: &[&str] = &["navigationButtons", "profile", "spaces", "library"];
@@ -90,11 +197,8 @@ fn parse_color(text: &str) -> Option<[f64; 4]> {
             _ => None,
         };
     }
-    let (body, with_alpha) = if let Some(body) = text.strip_prefix("rgba(") {
-        (body, true)
-    } else {
-        (text.strip_prefix("rgb(")?, false)
-    };
+    let (body, with_alpha) =
+        if let Some(body) = text.strip_prefix("rgba(") { (body, true) } else { (text.strip_prefix("rgb(")?, false) };
     let parts: Vec<&str> = body.strip_suffix(')')?.split(',').map(str::trim).collect();
     if parts.len() != if with_alpha { 4 } else { 3 } {
         return None;
@@ -197,16 +301,18 @@ pub fn parse(name: String, json: String) -> Result<CoreChromeTheme, CoreChromeTh
                     blue: blue / 255.0,
                     alpha,
                 }),
-                None => reader.problems.push(format!(
-                    "{appearance}.{role} isn't a colour (#RGB, #RRGGBB, #RRGGBBAA, rgb() or rgba())"
-                )),
+                None => reader
+                    .problems
+                    .push(format!("{appearance}.{role} isn't a colour (#RGB, #RRGGBB, #RRGGBBAA, rgb() or rgba())")),
             }
         }
     }
     if let Some(block) = reader.object(root.get("type"), "type") {
         reader.unknown_keys(block, "type.", &["family", "scale", "rowSize"]);
         match block.get("family") {
-            Some(Value::String(family)) if !family.trim().is_empty() && family.len() <= 64 && family.trim() == family => {
+            Some(Value::String(family))
+                if !family.trim().is_empty() && family.len() <= 64 && family.trim() == family =>
+            {
                 theme.font_family = Some(family.clone());
             }
             Some(_) => reader.problems.push("type.family must be a font family name, 1 to 64 characters".to_owned()),
@@ -233,10 +339,9 @@ pub fn parse(name: String, json: String) -> Result<CoreChromeTheme, CoreChromeTh
                                 theme.hidden_parts.push(part.to_owned());
                             }
                         }
-                        _ => reader.problems.push(format!(
-                            "layout.hide: {part} isn't one of {}",
-                            HIDEABLE_PARTS.join(", ")
-                        )),
+                        _ => reader
+                            .problems
+                            .push(format!("layout.hide: {part} isn't one of {}", HIDEABLE_PARTS.join(", "))),
                     }
                 }
             }
@@ -252,9 +357,9 @@ pub fn parse(name: String, json: String) -> Result<CoreChromeTheme, CoreChromeTh
     if let Some(block) = reader.object(root.get("icons"), "icons") {
         for (name, value) in block {
             match value.as_str() {
-                Some(replacement) if symbol_name(name) && symbol_name(replacement) => theme
-                    .icons
-                    .push(CoreChromeThemeIcon { name: name.clone(), replacement: replacement.to_owned() }),
+                Some(replacement) if symbol_name(name) && symbol_name(replacement) => {
+                    theme.icons.push(CoreChromeThemeIcon { name: name.clone(), replacement: replacement.to_owned() })
+                }
                 _ => reader.problems.push(format!("icons.{name} must map an SF Symbol name to another")),
             }
         }
@@ -342,7 +447,9 @@ mod tests {
         assert_eq!(theme.address_field.as_deref(), Some("toolbar"));
         assert_eq!(theme.icons, vec![CoreChromeThemeIcon { name: "plus".into(), replacement: "plus.circle".into() }]);
         let problems = theme.problems.join("\n");
-        for expected in ["dark.nope", "dark.primaryText", "type.scale", "metrics.sidebarWidth", "dock", "bad name", "extra"] {
+        for expected in
+            ["dark.nope", "dark.primaryText", "type.scale", "metrics.sidebarWidth", "dock", "bad name", "extra"]
+        {
             assert!(problems.contains(expected), "{expected} in {problems}");
         }
         assert_eq!(theme.problems.len(), 7);

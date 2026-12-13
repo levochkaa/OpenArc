@@ -135,8 +135,8 @@ pub fn header_range(source: &str) -> Option<(usize, usize)> {
 
 /// Reads the header. `fallback_name` names a script whose header has no `@name`.
 pub fn parse_metadata(source: &str, fallback_name: &str) -> Result<Metadata, String> {
-    let (start, end) =
-        header_range(source).ok_or("The script has no ==UserScript== header at its top (// ==UserScript== … // ==/UserScript==).")?;
+    let (start, end) = header_range(source)
+        .ok_or("The script has no ==UserScript== header at its top (// ==UserScript== … // ==/UserScript==).")?;
     let mut meta = Metadata {
         name: String::new(),
         namespace: String::new(),
@@ -208,7 +208,8 @@ pub fn parse_metadata(source: &str, fallback_name: &str) -> Result<Metadata, Str
             "noframes" => meta.no_frames = true,
             "grant" => {
                 if value != "none" {
-                    meta.warnings.push(format!("@grant {value} is ignored: OpenArc runs userscripts without GM_* APIs"));
+                    meta.warnings
+                        .push(format!("@grant {value} is ignored: OpenArc runs userscripts without GM_* APIs"));
                 }
             }
             "require" | "resource" => meta.warnings.push(format!(
@@ -267,10 +268,18 @@ pub fn needs_bundling(path: &str, source: &str) -> bool {
 
 /// The bundler's command line: one IIFE for browsers, its own scope, no comments kept.
 pub fn bundler_arguments(entry: &str) -> Vec<String> {
-    [entry, "--bundle", "--format=iife", "--platform=browser", "--target=chrome120,safari17", "--charset=utf8", "--legal-comments=none"]
-        .iter()
-        .map(|argument| (*argument).to_owned())
-        .collect()
+    [
+        entry,
+        "--bundle",
+        "--format=iife",
+        "--platform=browser",
+        "--target=chrome120,safari17",
+        "--charset=utf8",
+        "--legal-comments=none",
+    ]
+    .iter()
+    .map(|argument| (*argument).to_owned())
+    .collect()
 }
 
 /// The installed file: the header as written, then the code. Plain JavaScript is wrapped in a function of its own
@@ -524,7 +533,9 @@ mod tests {
     fn needs_a_header() {
         assert!(parse_metadata("console.log(1)", "x").is_err());
         assert!(parse_metadata("'use strict';\n// ==UserScript==\n// ==/UserScript==\n", "x").is_err());
-        let meta = parse_metadata("\n// a comment\n// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n", "fallback").unwrap();
+        let meta =
+            parse_metadata("\n// a comment\n// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n", "fallback")
+                .unwrap();
         assert_eq!(meta.name, "fallback");
         assert!(meta.warnings.is_empty());
     }
@@ -561,7 +572,9 @@ mod tests {
     fn test_addresses() {
         let meta = parse_metadata(SAMPLE, "x").unwrap();
         assert_eq!(test_url(&meta).as_deref(), Some("https://example.com/"));
-        let meta = parse_metadata("// ==UserScript==\n// @match http://localhost:8080/app/*\n// ==/UserScript==\n", "x").unwrap();
+        let meta =
+            parse_metadata("// ==UserScript==\n// @match http://localhost:8080/app/*\n// ==/UserScript==\n", "x")
+                .unwrap();
         assert_eq!(test_url(&meta).as_deref(), Some("http://localhost:8080/app/"));
         assert!(test_harness("x()", 10).contains("try {\nx()\n}"));
     }
@@ -569,8 +582,11 @@ mod tests {
     #[test]
     fn sources_wait_for_their_run_at() {
         let at = |run_at: &str| {
-            Script::read("s", &format!("// ==UserScript==\n// @match *://*/*\n// @run-at {run_at}\n// ==/UserScript==\nx()"))
-                .unwrap()
+            Script::read(
+                "s",
+                &format!("// ==UserScript==\n// @match *://*/*\n// @run-at {run_at}\n// ==/UserScript==\nx()"),
+            )
+            .unwrap()
         };
         assert!(!at("document-start").document_start_source().contains("addEventListener"));
         assert!(at("document-end").document_start_source().contains("'DOMContentLoaded', run"));
@@ -585,7 +601,11 @@ mod tests {
     fn the_extension_lists_each_script() {
         let a = Script::read("hide-promos", SAMPLE).unwrap();
         let b = Script::read("nowhere", "// ==UserScript==\n// @name N\n// ==/UserScript==\nx()").unwrap();
-        let c = Script::read("plain", "// ==UserScript==\n// @match http://localhost:8080/a*\n// @run-at document-idle\n// ==/UserScript==\nx()").unwrap();
+        let c = Script::read(
+            "plain",
+            "// ==UserScript==\n// @match http://localhost:8080/a*\n// @run-at document-idle\n// ==/UserScript==\nx()",
+        )
+        .unwrap();
         let files = extension_files(&[a, b, c], 65_537);
         let manifest: Value = serde_json::from_str(&files[0].1).unwrap();
         assert_eq!(manifest["version"], "1.1.1");

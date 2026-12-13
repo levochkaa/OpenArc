@@ -7,7 +7,8 @@ use serde_json::{Map, Value};
 
 use crate::CoreAgentCliCommand;
 
-pub(crate) const SCRIPTS_USAGE: &str = "openarc scripts: userscripts, JavaScript or TypeScript with a ==UserScript== header.
+pub(crate) const SCRIPTS_USAGE: &str =
+    "openarc scripts: userscripts, JavaScript or TypeScript with a ==UserScript== header.
 
   scripts new <file> [--match <pattern>]...  Write a new script to start from
   scripts test <file> [--url <address>]      Run it once in a background tab and print what it logged and threw
@@ -20,7 +21,8 @@ Supported header keys: @name @namespace @version @description @match @exclude-ma
 @run-at @inject-into @noframes. GM_* APIs, @require and @resource aren't available.
 ";
 
-pub(crate) const THEMES_USAGE: &str = "openarc themes: themes for OpenArc's own interface, JSON files in the config folder's themes/.
+pub(crate) const THEMES_USAGE: &str =
+    "openarc themes: themes for OpenArc's own interface, JSON files in the config folder's themes/.
 
   themes list [--json]     The theme files, the one in use and what it left out
   themes use <name>        Draw the interface with themes/<name>.json (writes \"theme\" in config.json)
@@ -31,7 +33,8 @@ rowRadius, sidebarWidth), layout (hide: navigationButtons, profile, spaces, libr
 toolbar) and icons (SF Symbol to SF Symbol). Changes to the files apply at once.
 ";
 
-pub(crate) const PLUGINS_USAGE: &str = "openarc plugins: plugins in the config folder's plugins/<name>/ (plugin.json and a JavaScript main).
+pub(crate) const PLUGINS_USAGE: &str =
+    "openarc plugins: plugins in the config folder's plugins/<name>/ (plugin.json and a JavaScript main).
 
   plugins list [--json]          Each plugin, whether it is on and running, what it adds and asks for
   plugins enable <name>          Turn one on; OpenArc asks you to approve what it may do first
@@ -83,7 +86,11 @@ pub(crate) fn themes(arguments: &[String]) -> CoreAgentCliCommand {
 }
 
 fn flag_value<'a>(arguments: &'a [String], flag: &str) -> Option<&'a str> {
-    arguments.iter().position(|argument| argument == flag).and_then(|index| arguments.get(index + 1)).map(String::as_str)
+    arguments
+        .iter()
+        .position(|argument| argument == flag)
+        .and_then(|index| arguments.get(index + 1))
+        .map(String::as_str)
 }
 
 fn positional(arguments: &[String], with_values: &[&str]) -> Vec<String> {
@@ -259,7 +266,12 @@ pub(crate) fn output(method: &str, value: &Value) -> Option<String> {
                 } else {
                     "off"
                 };
-                out += &format!("{}\t{}\t{}\t{state}\n", text(plugin, "name"), text(plugin, "title"), text(plugin, "version"));
+                out += &format!(
+                    "{}\t{}\t{}\t{state}\n",
+                    text(plugin, "name"),
+                    text(plugin, "title"),
+                    text(plugin, "version")
+                );
                 let problem = text(plugin, "problem");
                 if !problem.is_empty() {
                     out += &format!("  problem: {problem}\n");
@@ -267,10 +279,20 @@ pub(crate) fn output(method: &str, value: &Value) -> Option<String> {
             }
             Some(out)
         }
-        "scripts.install" => Some(format!("Installed {} as {}\n{}{}", text(value, "name"), text(value, "path"), warning_lines(value), status_lines(value))),
+        "scripts.install" => Some(format!(
+            "Installed {} as {}\n{}{}",
+            text(value, "name"),
+            text(value, "path"),
+            warning_lines(value),
+            status_lines(value)
+        )),
         "scripts.uninstall" => Some(format!("Removed {}\n{}", text(value, "path"), status_lines(value))),
         "scripts.test" => {
-            let mut out = format!("{} on {}\n", if value.get("ran") == Some(&Value::Bool(true)) { "Ran" } else { "Didn't run" }, text(value, "url"));
+            let mut out = format!(
+                "{} on {}\n",
+                if value.get("ran") == Some(&Value::Bool(true)) { "Ran" } else { "Didn't run" },
+                text(value, "url")
+            );
             if value.get("matches") == Some(&Value::Bool(false)) {
                 out += "  the script's @match and @include rules don't take this address\n";
             }
@@ -307,14 +329,30 @@ mod tests {
         }
         assert_eq!(
             scripts(&arguments("install a.ts --name Mine --json")),
-            CoreAgentCliCommand::Script { install: true, path: "a.ts".into(), name: Some("Mine".into()), url: None, json: true }
+            CoreAgentCliCommand::Script {
+                install: true,
+                path: "a.ts".into(),
+                name: Some("Mine".into()),
+                url: None,
+                json: true
+            }
         );
-        assert!(matches!(scripts(&arguments("test a.user.js --url https://x.test/")), CoreAgentCliCommand::Script { install: false, url: Some(_), .. }));
-        assert!(matches!(scripts(&arguments("list")), CoreAgentCliCommand::Request { method, .. } if method == "scripts.list"));
-        assert!(matches!(scripts(&arguments("uninstall hide")), CoreAgentCliCommand::Request { method, params, .. } if method == "scripts.uninstall" && params.contains("hide")));
+        assert!(matches!(
+            scripts(&arguments("test a.user.js --url https://x.test/")),
+            CoreAgentCliCommand::Script { install: false, url: Some(_), .. }
+        ));
+        assert!(
+            matches!(scripts(&arguments("list")), CoreAgentCliCommand::Request { method, .. } if method == "scripts.list")
+        );
+        assert!(
+            matches!(scripts(&arguments("uninstall hide")), CoreAgentCliCommand::Request { method, params, .. } if method == "scripts.uninstall" && params.contains("hide"))
+        );
         assert!(matches!(scripts(&arguments("install")), CoreAgentCliCommand::Failure { .. }));
         assert!(matches!(scripts(&[]), CoreAgentCliCommand::Print { .. }));
-        assert!(matches!(crate::command(arguments("--json scripts list")), CoreAgentCliCommand::Request { json: true, .. }));
+        assert!(matches!(
+            crate::command(arguments("--json scripts list")),
+            CoreAgentCliCommand::Request { json: true, .. }
+        ));
     }
 
     #[test]
@@ -330,28 +368,49 @@ mod tests {
 
     #[test]
     fn themes_commands() {
-        assert!(matches!(themes(&arguments("use nord")), CoreAgentCliCommand::Request { method, params, .. } if method == "themes.use" && params.contains("nord")));
-        assert!(matches!(themes(&arguments("use default")), CoreAgentCliCommand::Request { params, .. } if params.contains("null")));
-        assert!(matches!(crate::command(arguments("--json themes list")), CoreAgentCliCommand::Request { json: true, .. }));
-        let value: Value = serde_json::from_str(r#"{"folder":"/c/themes","themes":["a","nord"],"active":"nord","problems":["x"]}"#).unwrap();
+        assert!(
+            matches!(themes(&arguments("use nord")), CoreAgentCliCommand::Request { method, params, .. } if method == "themes.use" && params.contains("nord"))
+        );
+        assert!(
+            matches!(themes(&arguments("use default")), CoreAgentCliCommand::Request { params, .. } if params.contains("null"))
+        );
+        assert!(matches!(
+            crate::command(arguments("--json themes list")),
+            CoreAgentCliCommand::Request { json: true, .. }
+        ));
+        let value: Value =
+            serde_json::from_str(r#"{"folder":"/c/themes","themes":["a","nord"],"active":"nord","problems":["x"]}"#)
+                .unwrap();
         assert_eq!(output("themes.list", &value).unwrap(), "/c/themes\n  a\n* nord\nproblem: x\n");
     }
 
     #[test]
     fn plugins_commands() {
-        assert!(matches!(plugins(&arguments("enable example")), CoreAgentCliCommand::Request { method, .. } if method == "plugins.enable"));
-        assert!(matches!(plugins(&arguments("run example hello")), CoreAgentCliCommand::Request { method, params, .. } if method == "plugins.run" && params.contains("hello")));
+        assert!(
+            matches!(plugins(&arguments("enable example")), CoreAgentCliCommand::Request { method, .. } if method == "plugins.enable")
+        );
+        assert!(
+            matches!(plugins(&arguments("run example hello")), CoreAgentCliCommand::Request { method, params, .. } if method == "plugins.run" && params.contains("hello"))
+        );
         assert!(matches!(plugins(&arguments("run example")), CoreAgentCliCommand::Failure { .. }));
         let value: Value = serde_json::from_str(r#"{"folder":"/c/plugins","plugins":[{"name":"a","title":"A","version":"1","running":true,"problem":null},{"name":"b","title":"B","version":"2","enabled":false,"problem":"bad"}]}"#).unwrap();
-        assert_eq!(output("plugins.list", &value).unwrap(), "/c/plugins\na\tA\t1\trunning\nb\tB\t2\toff\n  problem: bad\n");
+        assert_eq!(
+            output("plugins.list", &value).unwrap(),
+            "/c/plugins\na\tA\t1\trunning\nb\tB\t2\toff\n  problem: bad\n"
+        );
     }
 
     #[test]
     fn readable_output() {
         let value: Value = serde_json::from_str(r#"{"folder":"/c/scripts","scripts":[{"slug":"a","name":"A","runAt":"document_end","patterns":["https://a.test/*"],"warnings":["w"]}],"problems":[{"file":"b.user.js","message":"bad"}],"status":{"Default":"loaded"}}"#).unwrap();
         let out = output("scripts.list", &value).unwrap();
-        assert_eq!(out, "/c/scripts\na\tA\tdocument_end\thttps://a.test/*\n  warning: w\nproblem: b.user.js: bad\n  Default: loaded\n");
-        let test: Value = serde_json::from_str(r#"{"ran":true,"url":"https://a.test/","logs":["hi"],"errors":[],"matches":true}"#).unwrap();
+        assert_eq!(
+            out,
+            "/c/scripts\na\tA\tdocument_end\thttps://a.test/*\n  warning: w\nproblem: b.user.js: bad\n  Default: loaded\n"
+        );
+        let test: Value =
+            serde_json::from_str(r#"{"ran":true,"url":"https://a.test/","logs":["hi"],"errors":[],"matches":true}"#)
+                .unwrap();
         assert_eq!(output("scripts.test", &test).unwrap(), "Ran on https://a.test/\n  log: hi\n");
         assert!(output("tabs", &value).is_none());
     }

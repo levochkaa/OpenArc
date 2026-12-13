@@ -182,7 +182,12 @@ pub fn prepare_install(source: String, name: Option<String>) -> Result<CoreUserS
     let meta = userscripts::parse_metadata(&source, name.as_deref().unwrap_or("script"))
         .map_err(|message| CoreUserScriptError::Invalid { message })?;
     let slug = userscripts::slug(name.as_deref().filter(|name| !name.trim().is_empty()).unwrap_or(&meta.name));
-    Ok(CoreUserScriptInstall { file_name: userscripts::file_name(&slug), slug, name: meta.name, warnings: meta.warnings })
+    Ok(CoreUserScriptInstall {
+        file_name: userscripts::file_name(&slug),
+        slug,
+        name: meta.name,
+        warnings: meta.warnings,
+    })
 }
 
 /// The file of an installed script by its slug or its name, or `None`.
@@ -232,7 +237,11 @@ mod tests {
         assert_eq!(folder.problems.len(), 2);
         assert_eq!(folder.extension_files.len(), 2);
         assert_eq!(folder.extension_files[1].path, "scripts/hide-promos.js");
-        assert!(read_folder(vec![file("a.user.js", "// ==UserScript==\n// ==/UserScript==\n")], 1).extension_files.is_empty());
+        assert!(
+            read_folder(vec![file("a.user.js", "// ==UserScript==\n// ==/UserScript==\n")], 1)
+                .extension_files
+                .is_empty()
+        );
     }
 
     #[test]

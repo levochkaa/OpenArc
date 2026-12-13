@@ -39,11 +39,7 @@ pub fn profiles(root: &Path) -> Vec<CoreImportProfile> {
     listed
         .into_iter()
         .filter_map(|(name, directory)| {
-            let files = [
-                directory.join("favourites.plist"),
-                directory.join("history"),
-                directory.join("history-wal"),
-            ];
+            let files = [directory.join("favourites.plist"), directory.join("history"), directory.join("history-wal")];
             if !seen.insert(f::standardized(&directory)) || !(f::exists(&files[0]) || f::exists(&files[1])) {
                 return None;
             }
