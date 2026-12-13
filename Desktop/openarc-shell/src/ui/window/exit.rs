@@ -3,7 +3,9 @@
 //! first Escape and a second within half a second runs Exit; the window's own text fields keep theirs; elsewhere it
 //! runs at once (`core_escape_runs_exit`). Another shortcut given to it runs it at once, as a key binding.
 
-use std::{cell::Cell, rc::Rc, time::Instant};
+#[cfg(target_os = "macos")]
+use std::time::Instant;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{Context, KeyDownEvent, Window};
 use openarc_core::shortcuts::{CoreEscapeTarget, escape_runs_exit};
@@ -19,6 +21,7 @@ pub struct Exit;
 #[derive(Default)]
 pub(super) struct ExitWatch {
     can_exit: Cell<bool>,
+    #[cfg(target_os = "macos")]
     last_escape: Cell<Option<Instant>>,
 }
 
