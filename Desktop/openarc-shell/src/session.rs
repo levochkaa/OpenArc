@@ -927,9 +927,14 @@ impl Session {
             None => space_id,
         };
         self.folders.extend(plan.folders);
+        // As on startup, a pinned pane is part of the page to be shown. Only an explicit
+        // close should leave it out when its sibling is selected.
+        let panes: std::collections::HashSet<&str> =
+            plan.split_groups.iter().flat_map(|group| group.tab_ids.iter().map(String::as_str)).collect();
         for record in plan.tabs {
             if record.placement == CoreTabPlacement::SpacePinned
                 && let Some(id) = &record.id
+                && !panes.contains(id.as_str())
             {
                 self.unloaded.insert(id.clone());
             }
@@ -2963,6 +2968,10 @@ mod tests {
         let split = session.split_group_of(&tabs[0]).unwrap();
         assert_ne!(split.id, original.id);
         assert_eq!(split.focused_tab_id.as_ref(), Some(&tabs[1]));
+        session.select_tab(&tabs[1]);
+        assert_eq!(session.shown_split_panes(&tabs[1]), tabs);
+        session.close_tab(&tabs[0]);
+        assert_eq!(session.shown_split_panes(&tabs[1]), [tabs[1].clone()]);
     }
 
     #[test]
