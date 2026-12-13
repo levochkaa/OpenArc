@@ -84,11 +84,11 @@ import Testing
             }
             #expect(try header(0) == BrowserStrings.libraryToday)
             #expect(try header(1) == BrowserStrings.libraryYesterday)
-            #expect(try header(7) == "1 week ago")
-            #expect(try header(13) == "1 week ago")
-            #expect(try header(14) == "2 weeks ago")
-            #expect(try header(21) == "3 weeks ago")
-            #expect(try header(34) == "4 weeks ago")
+            for (age, weeks) in [(7, 1), (13, 1), (14, 2), (21, 3), (34, 4)] {
+                #expect(coreLibraryWeeksAgo(daysAgo: Int64(age)) == UInt8(weeks))
+                let title = try header(age)
+                #expect(title == BrowserStrings.libraryWeeksAgo(UInt8(weeks)))
+            }
             for age in [2, 6, 35] {
                 let date = try #require(calendar.date(byAdding: .day, value: -age, to: now))
                 #expect(try header(age) == formatter.string(from: date))
