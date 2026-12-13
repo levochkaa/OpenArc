@@ -7,7 +7,8 @@
 //   frames SECONDS OUTDIR WINDOW_ID...
 //   frames SECONDS OUTDIR --after-input WINDOW_ID...
 //
-// With --after-input, wait for the first frame before START and count SECONDS from a newline on stdin.
+// With --after-input, print START and the latest first frame's display time (ms), then count SECONDS from
+// a newline on stdin. A frame can arrive before its scheduled display time.
 //
 // A WINDOW_ID written `app:PID:NAME:X,Y,WIDTH,HEIGHT` records that part of the screen (points from the main display's
 // top left) with only the app's windows in it, the ones it opens while recording too, as a popover, into
@@ -47,6 +48,7 @@ final class Sink: NSObject, SCStreamOutput, @unchecked Sendable {
     let directory: String
     let context = CIContext()
     let firstFrame = DispatchSemaphore(value: 0)
+    private(set) var firstDisplayTime = 0.0
     var frames = [(Double, CGImage)]()
 
     var count: Int { frames.count }
@@ -61,12 +63,16 @@ final class Sink: NSObject, SCStreamOutput, @unchecked Sendable {
               let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false)
               as? [[SCStreamFrameInfo: Any]], let info = attachments.first,
               (info[.status] as? Int) == SCFrameStatus.complete.rawValue,
+              let ticks = info[.displayTime] as? UInt64, ticks > 0,
               let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
-        let time = milliseconds((info[.displayTime] as? UInt64) ?? 0)
+        let time = milliseconds(ticks)
         let image = CIImage(cvPixelBuffer: pixels)
         guard let picture = context.createCGImage(image, from: image.extent) else { return }
         frames.append((time, picture))
-        if frames.count == 1 { firstFrame.signal() }
+        if frames.count == 1 {
+            firstDisplayTime = time
+            firstFrame.signal()
+        }
     }
 
     func write() {
@@ -86,7 +92,8 @@ func waitForInput(_ sinks: [Sink]) async {
                 print("no first frame in \(sink.directory)")
                 exit(1)
             }
-            print("START")
+            guard let first = sinks.map(\.firstDisplayTime).max() else { exit(1) }
+            print("START", first)
             fflush(stdout)
             guard readLine() != nil else { exit(1) }
             ready.resume()

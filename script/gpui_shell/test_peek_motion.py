@@ -51,14 +51,50 @@ class PeekInputTests(unittest.TestCase):
         with patch.object(runner, "run", return_value=answer), self.assertRaises(RuntimeError):
             runner.peek_input(STEPS["peek-open"], Mock(), {})
 
+    def test_tab_switch_uses_action_uptime_after_both_lookups(self):
+        for kind in ("appkit", "gpui"):
+            for step in (s for s in STEPS.values() if s.get("peek") == "press"):
+                copy = runner.Copy(kind)
+                copy.pid = 123
+                rows = [{"id": "skip", "label": "Other"}, {"id": "target", "label": step["label"]}]
+                answer = SimpleNamespace(stdout="2060.5", returncode=0)
+                times = [2_000_000_000, 2_010_000_000, 2_100_000_000]
+                with self.subTest(kind=kind, name=step["name"]), patch.object(copy, "elements", return_value=rows), \
+                        patch.object(runner.time, "clock_gettime_ns", side_effect=times), \
+                        patch.object(runner, "run", return_value=answer) as send:
+                    self.assertEqual(runner.peek_input(step, copy, {}), 2060.5)
+                    send.assert_called_once_with([str(runner.BIN / "ax"), "press", "123", "target", "--timed"])
+
+    def test_press_never_falls_back_to_lookup_time(self):
+        copy = runner.Copy("gpui")
+        for stamp in ("", "bad", "nan", "1999", "2101"):
+            with self.subTest(stamp=stamp), patch.object(runner, "run", return_value=SimpleNamespace(stdout=stamp)), \
+                    patch.object(runner.time, "clock_gettime_ns", side_effect=[2_000_000_000, 2_100_000_000]), \
+                    self.assertRaises(RuntimeError):
+                copy.timed_press("target")
+
+    def test_first_frame_can_arrive_before_its_display_time(self):
+        with patch.object(runner.time, "clock_gettime_ns", side_effect=[1_000_000_000, 1_004_110_000]), \
+                patch.object(runner.time, "sleep") as delay:
+            runner.wait_for_peek_frame("START 1004.1")
+            self.assertAlmostEqual(delay.call_args.args[0], 0.00411)
+        with patch.object(runner.time, "clock_gettime_ns", return_value=1_000_000_000), \
+                patch.object(runner.time, "sleep") as delay:
+            runner.wait_for_peek_frame("START 998")
+            delay.assert_not_called()
+            for stamp in ("START", "START 0", "START nan", "START 99999", "error 998", "START 1004.1"):
+                with self.subTest(stamp=stamp), self.assertRaises(RuntimeError):
+                    runner.wait_for_peek_frame(stamp)
+
     def test_recording_timer_starts_after_input(self):
         calls = []
+        first = runner.time.clock_gettime_ns(runner.time.CLOCK_UPTIME_RAW) / 1e6
         copy = Mock(kind="appkit", pid=11, window=22, gpui=False)
         copy.bounds.return_value = (10, 20, 1280, 820)
         copy.keys.side_effect = lambda *a, **kw: calls.append("key") or 5000
         with patch.object(runner.subprocess, "Popen") as launch:
             recorder = launch.return_value.__enter__.return_value
-            recorder.stdout.readline.side_effect = lambda: calls.append("frame") or "START"
+            recorder.stdout.readline.side_effect = lambda: calls.append("frame") or f"START {first}"
             recorder.communicate.side_effect = lambda line, timeout: calls.append(line) or ("", "")
             recorder.returncode = 0
             self.assertEqual(runner.record_peek(STEPS["peek-zoomed"], copy, Path("."), {}), 5000)
@@ -85,7 +121,7 @@ class PeekMotionTests(unittest.TestCase):
         def measure(sent):
             return runner.analyse_motion("peek-open", self.out, (copy,), {"appkit": sent}, self.out,
                                          peek=STEPS["peek-open"])["appkit"]
-        for sent in (8, 12):
+        for sent in (8, 9, 11, 12):
             self.assertIn("problem", measure(sent))
         self.assertIsNone(measure(10)["starts_ms"])
 

@@ -438,6 +438,19 @@ class Copy:
         note_own_input()
         return pressed
 
+    def timed_press(self, identifier: str) -> float:
+        """Time the AXPress itself, excluding both the row lookup and the helper's walk to the identifier."""
+        before = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        answer = run([str(BIN / "ax"), "press", str(self.pid), identifier, "--timed"])
+        after = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        try:
+            moment = float(answer.stdout)
+        except ValueError as error:
+            raise RuntimeError(f"missing AXPress timestamp: {answer.stdout!r}") from error
+        if not before <= moment <= after:
+            raise RuntimeError(f"AXPress outside the uptime interval {before}…{after}: {moment}")
+        return moment
+
     def capture(self, path: Path) -> Path:
         run(["/usr/sbin/screencapture", "-x", "-o", f"-l{self.window}", str(path)])
         return path
@@ -2282,7 +2295,9 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
             elements = matching()
         if not elements:
             return f"no element {step['press']}* labelled {step.get('label')!r}"
-        if not copy.press(elements[0]["id"]):
+        if sent is not None and step.get("peek") == "press":
+            sent[copy.kind] = copy.timed_press(elements[0]["id"])
+        elif not copy.press(elements[0]["id"]):
             return f"pressing {elements[0]['id']} failed"
     return None
 
@@ -4721,6 +4736,24 @@ def peek_input(step: dict, copy: Copy, result: dict) -> float:
     return copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
 
 
+def wait_for_peek_frame(ready: str) -> None:
+    """The first complete frame must already be on the display clock before input, even after PNG name rounding."""
+    tag, _, timestamp = ready.partition(" ")
+    try:
+        first = float(timestamp)
+    except ValueError as error:
+        raise RuntimeError(f"missing first frame timestamp: {ready!r}") from error
+    now = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+    # Match the recorder's five-second timeout and reject missing or unrelated clocks.
+    if tag != "START" or not (first > 0 and abs(now - first) <= 5000):
+        raise RuntimeError(f"invalid first frame at uptime {now}: {ready!r}")
+    # PNG names round to 0.01 ms. Wait one unit past display and reject a wake within half a unit.
+    if now <= first + 0.01:
+        time.sleep((first + 0.01 - now) / 1000)
+        if time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6 <= first + 0.005:
+            raise RuntimeError(f"first frame not presented: {ready!r}")
+
+
 def record_peek(step: dict, copy: Copy, frames_dir: Path, result: dict) -> float:
     x, y, width, height = copy.bounds()
     region = f"app:{copy.pid}:{copy.window}:{x},{y},{width},{height}"
@@ -4728,9 +4761,7 @@ def record_peek(step: dict, copy: Copy, frames_dir: Path, result: dict) -> float
     with subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir), "--after-input", region],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as recorder:
         try:
-            ready = recorder.stdout.readline().strip()
-            if ready != "START":
-                raise RuntimeError(f"the frame recorder did not start: {ready}")
+            wait_for_peek_frame(recorder.stdout.readline().strip())
             sent = peek_input(step, copy, result)
             output, _ = recorder.communicate("\n", timeout=step["record"] + 60)
             if recorder.returncode:
@@ -4774,7 +4805,7 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result[f"{copy.kind}_problem"] = str(error)
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, peek=step)
     result["sent_ms"] = sent
-    result["input"] = {"shift_click": "mouseReleased", "press": "AX lookup", "keys": "AX key or menu"}[step["peek"]]
+    result["input"] = {"shift_click": "mouseReleased", "press": "AXPress", "keys": "AX key or menu"}[step["peek"]]
     for copy in copies:
         if problem := result["motion"][copy.kind].get("problem"):
             result.setdefault(f"{copy.kind}_problem", problem)

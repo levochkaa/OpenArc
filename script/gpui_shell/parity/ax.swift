@@ -9,6 +9,7 @@
 //   ax dump PID [PREFIX]   JSON lines of the same elements with their accessibility structure: role, subrole,
 //                          value, title, description, help and the roles of their ancestors up to the window
 //   ax press PID ID        AXPress on the first element with that identifier
+//   ax press PID ID --timed  also prints the time of the action in ms of CLOCK_UPTIME_RAW
 //   ax showmenu PID ID     AXShowMenu on it: its context menu, as a right click opens it
 //   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
 //                          of the first, in ms of CLOCK_UPTIME_RAW
@@ -687,7 +688,9 @@ case "press", "showmenu":
     }
     // A menu runs its own loop until it is chosen from or dismissed, so the call returns as it opens.
     AXUIElementSetMessagingTimeout(app, 1)
+    let moment = milliseconds()
     let result = AXUIElementPerformAction(found, action as CFString)
+    if arguments[1] == "press", arguments.count == 5, arguments[4] == "--timed" { print(moment) }
     exit(result == .success || result == .cannotComplete ? 0 : 1)
 default:
     exit(2)
