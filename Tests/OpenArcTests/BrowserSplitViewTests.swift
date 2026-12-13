@@ -264,6 +264,42 @@ import Testing
         #expect(bars.pageFrame(forTabID: x)?.minY == 32)
     }
 
+    @Test func mediaPermissionFollowsItsDeveloperPaneWhenTheDividerMoves() throws {
+        let f = SidebarDragFixture()
+        let x = f.id("x")
+        let y = f.id("y")
+        f.model.selectTab(id: x)
+        #expect(f.model.openInSplitView(tabID: y))
+        f.model.toggleDeveloperMode()
+        f.model.syncSplitLayout()
+        let content = BrowserContentNSView(hostView: f.model.hostView)
+        content.frame = CGRect(x: 0, y: 0, width: 600, height: 480)
+        content.bindTabCreation(to: f.model)
+        content.update(
+            hostView: f.model.hostView, isContextReady: true, hasSelectedTab: true,
+            isSidebarVisible: true, usesWindowContentInsets: true,
+        )
+        content.layoutSubtreeIfNeeded()
+        f.driver.onSitePermissionRequested?(.init(
+            id: 1, tabID: y, origin: "https://y.example", kinds: [.camera, .microphone], isMediaAccess: true,
+        ))
+        content.refreshPermissionPrompt()
+        let prompt = content.permissionPrompt
+        for width: CGFloat in [360, 220, 156] {
+            let right = CGRect(x: 600 - width, y: 0, width: width, height: 480)
+            f.model.handleSplitPaneLayout(tabIDs: [x, y], frames: [
+                CGRect(x: 0, y: 0, width: right.minX - 8, height: 480), right,
+            ])
+            content.layoutSubtreeIfNeeded()
+            let bar = try #require(content.splitPaneBars.bar(forTabID: y))
+            #expect(!prompt.isHidden)
+            #expect(prompt.frame.minY == bar.frame.maxY + 12)
+            #expect(prompt.frame.minX == min(right.minX + 12, 600 - 12 - prompt.frame.width))
+            #expect(prompt.frame.width >= prompt.minimumButtonRowWidth)
+            #expect(content.bounds.contains(prompt.frame))
+        }
+    }
+
     @Test func paneBarsSitOnEachPaneAndActOnTheirOwnPane() throws {
         let f = SidebarDragFixture(temporary: ["x", "y", "z"])
         f.model.selectTab(id: f.id("x"))

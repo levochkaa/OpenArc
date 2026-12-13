@@ -208,10 +208,17 @@ final class BrowserContentNSView: NSView {
         if let request = permissionPrompt.request, !permissionPrompt.isHidden {
             // Over the top of the asking page, or of its pane in a split.
             let page = pageFrame(forTabID: request.tabID)
+            let width = min(
+                max(bounds.width - 24, 0),
+                max(
+                    permissionPrompt.minimumButtonRowWidth,
+                    min(BrowserSitePermissionPromptView.width, page.width - 24),
+                ),
+            )
             permissionPrompt.frame = NSRect(
-                x: page.minX + 12,
+                x: min(page.minX + 12, bounds.maxX - width - 12),
                 y: page.minY + 12,
-                width: min(BrowserSitePermissionPromptView.width, max(page.width - 24, 0)),
+                width: width,
                 height: permissionPrompt.fittingHeight,
             )
         }
@@ -224,6 +231,7 @@ final class BrowserContentNSView: NSView {
         splitPaneBars.onPageDropPreviewChange = { [weak self] in self?.movePageAsideForDrop() }
         model.onSplitPaneLayoutChange = { [weak self] in
             self?.splitPaneBars.refresh()
+            self?.needsLayout = true
             self?.cancelAreaCaptureIfStale()
         }
         captureModel = model

@@ -31,6 +31,12 @@ const BUTTON_MIN_WIDTH: f32 = 72.;
 /// next one.
 const INPUT_DELAY: Duration = Duration::from_millis(500);
 
+/// Keep both buttons inside the content area even if the last pane is narrower than the prompt.
+pub(super) fn page_origin(page: Point<Pixels>, left: Pixels, width: Pixels) -> Point<Pixels> {
+    let last = left + (width - WIDTH - INSET * 2.).max(px(0.));
+    point(page.x.min(last), page.y)
+}
+
 /// Allow, Block, or closed without an answer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PermissionAnswer(pub Option<bool>);
@@ -62,6 +68,7 @@ pub(crate) struct Permissions {
 pub(crate) struct OpenPrompt {
     pub(crate) view: Entity<PermissionPrompt>,
     pub(crate) popup: Option<WindowHandle<PermissionPrompt>>,
+    origin: Point<Pixels>,
     _subscription: Subscription,
 }
 
@@ -137,7 +144,8 @@ impl Permissions {
         get: fn(&mut T) -> &mut Self,
     ) {
         let showing = self.open.as_ref().map(|open| open.view.read(cx).prompt);
-        if showing == self.wanted(shown).map(|request| request.prompt) {
+        let moved = self.open.as_ref().is_some_and(|open| open.popup.is_some() && open.origin != origin);
+        if !moved && showing == self.wanted(shown).map(|request| request.prompt) {
             return;
         }
         self.hide(cx);
@@ -194,7 +202,7 @@ impl Permissions {
                         state.sync(shown, origin, window, cx, get);
                     }
                 });
-            self.open = Some(OpenPrompt { view, popup, _subscription: subscription });
+            self.open = Some(OpenPrompt { view, popup, origin, _subscription: subscription });
             break;
         }
     }
@@ -393,6 +401,21 @@ impl Render for PermissionPrompt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_camera_prompt_stays_below_the_asking_panes_bar() {
+        let left = px(228.);
+        let width = px(448.);
+        for top in [10., 270.] {
+            for bar in [32., 40.] {
+                let page = point(left + px(228.), px(top + bar));
+                let origin = page_origin(page, left, width);
+                assert_eq!(origin.y + INSET, px(top + bar + 12.));
+                assert_eq!(origin.x + INSET + WIDTH, left + width - INSET);
+                assert_eq!(page_origin(page, left, px(900.)), page);
+            }
+        }
+    }
 
     #[test]
     fn only_the_shown_pages_first_permission_can_be_answered() {

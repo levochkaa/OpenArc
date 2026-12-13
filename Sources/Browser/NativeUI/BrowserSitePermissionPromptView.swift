@@ -49,6 +49,11 @@ final class BrowserSitePermissionPromptView: NSView {
         self?.onAnswer(id, true)
     }
 
+    /// A narrow pane can borrow space from its neighbor instead of clipping Block or Allow.
+    var minimumButtonRowWidth: CGFloat {
+        Self.padding * 2 + max(allow.intrinsicContentSize.width, 72) + 8 + max(block.intrinsicContentSize.width, 72)
+    }
+
     /// The height the request needs at `width`.
     var fittingHeight: CGFloat {
         Self.padding * 2 + 20 + 12 + CGFloat(rows.arrangedSubviews.count) * 24 + 12 + 30

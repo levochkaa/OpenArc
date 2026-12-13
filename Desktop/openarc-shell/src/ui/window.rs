@@ -1458,10 +1458,17 @@ impl BrowserWindow {
         .detach();
     }
 
+    /// Use the same page rectangle as Capture Area, below the asking pane's own bar.
+    fn permission_origin(&self, window: &Window) -> gpui::Point<Pixels> {
+        let (left, width) = self.page_frame_at_rest(window.viewport_size().width);
+        let Some(tab) = self.session.shown_tab() else { return point(left, self.page_top()) };
+        let page = self.capture_page_frame(tab.id(), window);
+        permission_prompt::page_origin(page.origin, left, width)
+    }
+
     /// Shows the shown page's first permission request, and takes away a prompt whose page or request is gone.
     fn sync_permission_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (left, _) = self.page_frame_at_rest(window.viewport_size().width);
-        let origin = point(left, self.page_top());
+        let origin = self.permission_origin(window);
         self.permissions.sync(self.shown_page, origin, window, cx, |owner| &mut owner.permissions);
     }
 
@@ -4447,12 +4454,17 @@ impl Render for BrowserWindow {
             .children(hover_sidebar)
             .children(pinned)
             .children(indicator)
-            .children(self.permissions.open.as_ref().filter(|open| open.popup.is_none()).map(|open| {
-                // Over the top of the asking page, 12 pt in, as AppKit's prompt sits.
-                let x = content_left + permission_prompt::INSET;
-                let y = self.page_top() + permission_prompt::INSET;
-                deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
-            }))
+            .children({
+                // A divider, focus change or Developer Mode toggle can move an already open prompt.
+                if self.permissions.open.as_ref().is_some_and(|open| open.popup.is_some()) {
+                    self.sync_permission_prompt(window, cx);
+                }
+                self.permissions.open.as_ref().filter(|open| open.popup.is_none()).map(|open| {
+                    let origin = self.permission_origin(window);
+                    let position = origin + point(permission_prompt::INSET, permission_prompt::INSET);
+                    deferred(anchored().position(position).snap_to_window().child(open.view.clone())).with_priority(1)
+                })
+            })
             .children(self.downloads_tray.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                 let (x, y) = self.downloads_origin(open.view.read(cx).height(), window);
                 let browser = cx.entity().downgrade();
