@@ -404,6 +404,46 @@ impl CoreProfileStore {
     }
 }
 
+/// Check an existing file before opening a secondary profile for writing. The normal store
+/// initializes an empty database and migrates older sessions, so it cannot itself identify
+/// an unrelated SQLite file. Restore points, unlike a new database, must already be sessions.
+pub fn check_profile_database(path: &Path, allow_empty: bool) -> Result<(), crate::store::CoreStoreError> {
+    use crate::store::{CoreStoreError, migration_identifiers, session_rows::table_exists};
+    use rusqlite::{Connection, OpenFlags};
+
+    let invalid = || CoreStoreError::InvalidStoredData { reason: "not a supported session database".into() };
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW)?;
+    db.busy_timeout(std::time::Duration::ZERO)?;
+    if allow_empty
+        && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master)", [], |row| row.get::<_, bool>(0))?
+        && db.query_row("PRAGMA application_id", [], |row| row.get::<_, i64>(0))? == 0
+        && db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))? == 0
+    {
+        return Ok(());
+    }
+    for table in ["grdb_migrations", "browser_spaces", "browser_tabs", "browser_preferences"] {
+        if !table_exists(&db, table)? {
+            return Err(invalid());
+        }
+    }
+    // A compatible older version has applied exactly a prefix of the known migrations.
+    let mut statement = db.prepare("SELECT identifier FROM grdb_migrations")?;
+    let mut applied =
+        statement.query_map([], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<HashSet<_>>>()?;
+    if applied.is_empty() {
+        return Err(invalid());
+    }
+    for identifier in migration_identifiers().take(applied.len()) {
+        if !applied.remove(identifier) {
+            return Err(invalid());
+        }
+    }
+    if !applied.is_empty() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 /// Profiles used by another profile's saved Spaces, including those with no open windows.
 /// A profile's own Spaces go with it. Never create, migrate or wait on a session to check deletion.
 /// If a session can't be inspected, protect all candidates until it can be read.
@@ -664,6 +704,40 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn additional_profile_databases_accept_old_and_new_sessions_without_migrating_them() {
+        use crate::store::{CoreSessionStore, migration_identifiers};
+
+        let root = std::env::temp_dir().join(format!("openarc-session-check-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let path = root.canonicalize().unwrap().join("OpenArc.sqlite");
+        assert!(check_profile_database(&path, true).is_err());
+        assert!(!path.exists());
+        fs::write(&path, []).unwrap();
+        check_profile_database(&path, true).unwrap();
+        assert!(check_profile_database(&path, false).is_err());
+        for migration in migration_identifiers() {
+            drop(CoreSessionStore::open_migrated(path.to_str().unwrap(), "Space 1", Some(migration)).unwrap());
+            let bytes = fs::read(&path).unwrap();
+            check_profile_database(&path, false).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute("INSERT INTO grdb_migrations VALUES ('future')", []).unwrap();
+        assert!(check_profile_database(&path, true).is_err());
+        db.execute("DELETE FROM grdb_migrations WHERE identifier IN ('future','addSpaceProfiles')", []).unwrap();
+        assert!(check_profile_database(&path, true).is_err());
+        drop(db);
+        fs::remove_file(&path).unwrap();
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch("CREATE TABLE unrelated (id TEXT)").unwrap();
+        drop(db);
+        let bytes = fs::read(&path).unwrap();
+        assert!(check_profile_database(&path, true).is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn saved_spaces_protect_other_profiles_even_after_their_windows_close() {
