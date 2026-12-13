@@ -2143,6 +2143,10 @@ def webview_scenario(driver: Driver) -> list[Step]:
         level = driver.command("zoom-level")
         return [] if level.startswith(("0.", "1.", "2.")) and float(level) > 0.5 else [f"zoom level {level}"]
 
+    def actual_size(state: dict) -> list[str]:
+        level = driver.command("zoom-level")
+        return [] if level in ("0.000", "-0.000") else [f"zoom level after reset {level}"]
+
     def print_dialog_shown(state: dict) -> list[str]:
         if not wait(lambda: driver.system_dialog("Print"), 15):
             return ["no print dialog"]
@@ -2199,6 +2203,8 @@ def webview_scenario(driver: Driver) -> list[Step]:
                                       wait(lambda: driver.state().get("shown") != "Location asked", 40)),
          dict(permission=None, shown=lambda title: title in ("Location granted", "Location error 2"))),
         ("download", open_location(f"{site}/download-document.html"), download_done),
+        ("download-library", lambda: driver.command("action openarc::ViewDownloads"), dict(library="Downloads")),
+        ("download-library-closed", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None)),
         ("blocker", open_location(f"{site}/engine-blocked.html"),
          dict(shown="Blocker ad blocked tracker blocked slot hidden")),
         # A site's Boost in the page and in a frame of another site's page.
@@ -2216,7 +2222,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
          dict(url=lambda url: (url or "").startswith("view-source:"))),
         ("zoom-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
         ("zoom-in", lambda: (driver.command("action openarc::ZoomIn"), driver.command("action openarc::ZoomIn")), zoomed),
-        ("zoom-reset", lambda: driver.command("action openarc::ZoomToActualSize"), lambda state: []),
+        ("zoom-reset", lambda: driver.command("action openarc::ZoomToActualSize"), actual_size),
         ("devtools-evaluate", page_devtools("Runtime.evaluate", '{"expression":"6*7"}'), devtools_answer("42")),
         ("devtools-screenshot", page_devtools("Page.captureScreenshot"), devtools_answer('"data":"iVBOR')),
         ("devtools-history", page_devtools("Page.getNavigationHistory"), devtools_answer('"currentIndex"', '"entries"')),
