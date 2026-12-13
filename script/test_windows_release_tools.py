@@ -1,5 +1,6 @@
 """Exercise the Windows release's layout and signing order on a local, disposable host."""
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ PREPARE = RELEASE.read_text().split("build_installer() {", 1)[1].split("  # Abou
 
 
 class WindowsReleaseTools(unittest.TestCase):
-    def prepare(self, arch, signing, cached):
+    def prepare(self, arch, signing, cached, invalid=None):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             tools = root / "openarc-desktop/tools/root/usr/bin"
@@ -23,12 +24,31 @@ class WindowsReleaseTools(unittest.TestCase):
                 path.write_text("#!/bin/bash\nset -eu\n" + script + "\n")
                 path.chmod(0o700)
 
-            stub("script/gpui_shell.sh", 'mkdir -p "$2/chrome-engine"; touch "$2/chrome-engine/chrome.exe" "$2/app.dll"')
+            # Synthetic PE headers are enough for the preflight. The signature stub treats these as signed.
+            payload = root / "payload"
+            (payload / "chrome-engine").mkdir(parents=True)
+            for file in ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
+                         "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll"):
+                image = bytearray(512)
+                struct.pack_into("<2s58xI", image, 0, b"MZ", 128)
+                code = 0xaa64 if arch == "arm64" else 0x8664
+                struct.pack_into("<4sH14xH2xH", image, 128, b"PE", code, 240, 0x20b)
+                if invalid and file == invalid[0]:
+                    if invalid[1] == "missing":
+                        continue
+                    if invalid[1] == "truncated":
+                        image = image[:150]
+                    elif invalid[1] == "pe32":
+                        struct.pack_into("<H", image, 152, 0x10b)
+                    else:
+                        struct.pack_into("<H", image, 132, 0x8664 if arch == "arm64" else 0xaa64)
+                (payload / file).write_bytes(image)
+            stub("script/gpui_shell.sh", 'mkdir -p "$2"; cp -R "$HOME/payload/." "$2"; touch "$2/app.dll"')
             stub("apt-get", 'echo install >> "$HOME/log"; touch tools.deb')
             stub("dpkg", "exit 0" if cached == "incomplete" else
                  'touch "$TOOLS/makensis"; chmod +x "$TOOLS/makensis"; cp "$HOME/check" "$TOOLS/osslsigncode"')
             stub("check", """
-if [[ $1 == verify ]]; then [[ $3 == */chrome.exe ]]; exit; fi
+if [[ $1 == verify ]]; then [[ $3 != */app.dll ]]; exit; fi
 echo "signed ${!#}" >> "$HOME/log"
 touch "${!#}"
 """)
@@ -51,7 +71,10 @@ build_installer() {
 """
             result = subprocess.run(["bash", "-c", prefix + PREPARE + "\n}\nbuild_installer " + arch],
                                     env=env, cwd=temp, text=True, capture_output=True)
-            if cached == "incomplete":
+            if invalid:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(invalid[0], result.stderr)
+            elif cached == "incomplete":
                 self.assertNotEqual(result.returncode, 0)
             else:
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -66,6 +89,16 @@ build_installer() {
                     self.assertEqual(self.prepare(arch, "pfx", cached), setup + ["transfer", "signed ./app.dll.signed"])
                 with self.subTest(arch=arch, cached=cached, signer="custom"):
                     self.assertEqual(self.prepare(arch, "custom", cached), setup + ["custom ./app.dll"])
+
+    def test_rejects_wrong_payload_before_certificate_transfer(self):
+        for arch in ("arm64", "x64"):
+            for file in ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
+                         "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll"):
+                with self.subTest(arch=arch, file=file):
+                    self.assertEqual(self.prepare(arch, "pfx", "both", (file, "wrong CPU")), [])
+            for reason in ("missing", "truncated", "pe32"):
+                with self.subTest(arch=arch, reason=reason):
+                    self.assertEqual(self.prepare(arch, "pfx", "both", ("chrome-engine/chrome.dll", reason)), [])
 
     def test_no_certificate_transfer_if_verifier_is_still_missing(self):
         self.assertEqual(self.prepare("arm64", "pfx", "incomplete"), ["install"])

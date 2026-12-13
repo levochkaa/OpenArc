@@ -128,6 +128,33 @@ build_installer() {
   ssh "$HOST" "test -f $LAYOUT/chrome-engine/chrome.exe" ||
     { echo "error: no Chrome engine in the $arch layout (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=$engine_target)" >&2; exit 1; }
 
+  # The update feed names this processor. Check the launchers and their DLLs before signing the payload:
+  # a stale engine from the other output tree has the same file names. NSIS itself runs as x64 on either CPU.
+  ssh "$HOST" "python3 - $arch $LAYOUT" <<'CHECK_PE'
+from pathlib import Path
+import struct
+import sys
+
+arch, layout = sys.argv[1:]
+machine = {"x64": 0x8664, "arm64": 0xaa64}[arch]
+for name in ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
+             "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll"):
+    path = Path(layout) / name
+    if not path.is_file():
+        sys.exit(f"error: missing {name} in the {arch} layout")
+    with path.open("rb") as file:
+        dos = file.read(64)
+        if not dos.startswith(b"MZ") or len(dos) < 64:
+            sys.exit(f"error: invalid DOS header in {name}")
+        file.seek(struct.unpack_from("<I", dos, 60)[0])
+        pe = file.read(26)
+    if len(pe) < 26 or not pe.startswith(b"PE\0\0") or pe[24:26] != b"\x0b\x02":
+        sys.exit(f"error: invalid PE32+ header in {name}")
+    actual = struct.unpack_from("<H", pe, 4)[0]
+    if actual != machine:
+        sys.exit(f"error: {name} has machine 0x{actual:04x}, expected {arch} (0x{machine:04x})")
+CHECK_PE
+
   # 2. Authenticode signatures on every program and library without one (Microsoft's redistributables keep theirs),
   # then the installer and its uninstaller as NSIS writes them.
   # The first signed build needs osslsigncode before visiting the layout, even with a custom signer: it checks
