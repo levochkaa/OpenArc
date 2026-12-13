@@ -430,6 +430,29 @@ mod tests {
     }
 
     #[test]
+    fn split_menu_move_and_undo_change_both_profiles_and_keep_pane_order() {
+        use crate::session::UndoStep;
+        let mut session = sample();
+        session.set_space_profile("home", "Other");
+        session.open_in_split("c", "b").unwrap();
+        session.move_split_pane("c", 0);
+        let group = session.split_group_of("c").unwrap();
+        let before = session.tab_profiles();
+        assert!(session.move_split_to_space("c", "home"));
+        let mut changed = session.changed_profiles(&before);
+        changed.sort();
+        assert_eq!(changed, ["b", "c"]);
+        assert_eq!(session.split_panes("c"), group.tab_ids);
+        let after = session.tab_profiles();
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::Arrange { target, changed } = entry.step else { panic!("expected one move") };
+        session.apply_arrangement(&target, &changed);
+        assert!(session.changed_profiles(&before).is_empty());
+        assert_eq!(session.changed_profiles(&after).len(), 2);
+        assert_eq!(session.split_panes("c"), group.tab_ids);
+    }
+
+    #[test]
     fn new_space_takes_the_requested_group_only() {
         let mut session = sample();
         session.open_in_split("c", "b").unwrap();
