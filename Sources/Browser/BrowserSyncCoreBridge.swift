@@ -163,6 +163,7 @@ extension BrowserTabArchiveGroup {
             space: core.space.map(BrowserSpaceSessionSnapshot.init), spaceIndex: core.spaceIndex.map(Int.init),
             folders: core.folders.map(BrowserPinnedTabFolderSessionSnapshot.init),
             tabs: core.tabs.map(BrowserTabSessionSnapshotTab.init),
+            splitGroups: core.splitGroups?.map(BrowserTabSplitGroupSessionSnapshot.init),
         )
     }
 
@@ -170,7 +171,7 @@ extension BrowserTabArchiveGroup {
         .init(
             kind: kind == .space ? .space : .folder, title: title, systemImageName: systemImageName,
             space: space?.core, spaceIndex: spaceIndex.map(UInt32.init), folders: folders.map(\.core),
-            tabs: tabs.map(\.core),
+            tabs: tabs.map(\.core), splitGroups: splitGroups?.map(\.core),
         )
     }
 }

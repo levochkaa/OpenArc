@@ -5704,6 +5704,7 @@ enum BrowserWindowMode: Equatable {
         var ids = group.kind == .space ? [uniqueSpaceID()] : []
         ids += group.folders.map { _ in uniquePinnedTabFolderID() }
         ids += group.tabs.map { _ in tabSyncIDProvider() }
+        ids += (group.splitGroups ?? []).map { _ in UUID().uuidString }
         guard let plan = coreTabArchiveGroupRestore(
             group: group.core, freshIds: ids, spaceId: spaceID, parentFolderId: parentID,
             now: dateProvider().timeIntervalSince1970,
@@ -5714,6 +5715,9 @@ enum BrowserWindowMode: Equatable {
         }
         next.pinnedTabFolders = (next.pinnedTabFolders ?? []) + plan.folders
         next.tabs += plan.tabs
+        if !plan.splitGroups.isEmpty {
+            next.splitGroups = (next.splitGroups ?? []) + plan.splitGroups
+        }
         var action: BrowserTabArchiveAction?
         if let archiveID {
             guard let firstID = plan.tabs.first?.id else { return nil }
@@ -5773,7 +5777,13 @@ enum BrowserWindowMode: Equatable {
             }
         }
         applyPinnedTree(BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot()))
+        if !plan.splitGroups.isEmpty {
+            splitGroups += plan.splitGroups.map(SplitGroup.init)
+        }
         if plan.space != nil {
+            if let focused = plan.focusedTodayTabId, let id = tabs.first(where: { $0.syncID == focused })?.id {
+                setSelectedTabID(id, forSpaceID: restoredSpaceID)
+            }
             selectSpace(id: restoredSpaceID)
         }
         tabRowsChanged()
@@ -6332,9 +6342,9 @@ enum BrowserWindowMode: Equatable {
 
     /// Panes of a split are on screen together, so the others open with the one chosen.
     private func loadSplitSiblings(ofTabWithID id: String) {
-        for sibling in splitPaneTabIDs(forTabID: id) where sibling != id && hasNoPage(sibling)
-            && (windowGroup != nil || tabSleep.unloadedTabIDs.contains(sibling))
-        {
+        for sibling in splitPaneTabIDs(forTabID: id) where sibling != id && hasNoPage(sibling) {
+            guard windowGroup != nil || tabSleep.unloadedTabIDs.contains(sibling)
+                || lastPageRestoreTabIDs.contains(sibling) else { continue }
             loadUnloadedTabInPlace(id: sibling, persists: false)
         }
     }

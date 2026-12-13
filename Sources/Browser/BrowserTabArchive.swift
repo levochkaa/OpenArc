@@ -74,6 +74,7 @@ struct BrowserTabArchiveGroup: Codable, Equatable {
     let spaceIndex: Int?
     let folders: [BrowserPinnedTabFolderSessionSnapshot]
     let tabs: [BrowserTabSessionSnapshotTab]
+    let splitGroups: [BrowserTabSplitGroupSessionSnapshot]?
 }
 
 // MARK: - BrowserTabArchiveCursor

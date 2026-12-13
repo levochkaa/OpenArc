@@ -420,6 +420,10 @@ import Testing
         let f = try DesktopArchiveFixture(archivedIDs: [])
         defer { f.close() }
         f.restoreModel()
+        f.model.splitGroups = [.init(
+            id: "split", tabSyncIDs: ["b", "a"], orientation: .vertical, fractions: [0.75, 0.25],
+            focusedTabSyncID: "b", title: "Pair", systemImageName: "star",
+        )]
         #expect(f.model.deletionTabIDs(spaceID: "source") == ["a", "b", "c"])
         #expect(f.model.deleteSpaceToArchive(id: "source"))
         #expect(!f.model.spaces.contains { $0.id == "source" })
@@ -428,6 +432,8 @@ import Testing
         let entry = entries[0]
         #expect(entry.title == "Source" && entry.closeKind == .deletedContainer)
         #expect(entry.group?.kind == .space)
+        #expect(entry.group?.splitGroups?.first?.tabIDs == ["b", "a"])
+        #expect(f.model.validatedSplitGroups().isEmpty)
         #expect(entry.group?.tabs.compactMap(\.id) == ["a", "b", "c"])
         #expect(f.model.tabs.map(\.syncID) == ["survivor"])
 
@@ -439,10 +445,100 @@ import Testing
         #expect(try f.store.loadArchivePage().entries.isEmpty, "Undo takes the entry back out of the Archive")
         let saved = try #require(try f.store.loadSnapshotStrict())
         #expect(saved.tabs.count(where: { $0.spaceID == restored.id }) == 3)
+        let ids = saved.tabs.filter { $0.spaceID == restored.id }.compactMap(\.id)
+        try #require(ids.count == 3)
+        let split = try #require(f.model.selectedSplitGroup)
+        #expect(split.id != "split")
+        #expect(split.tabSyncIDs == [ids[1], ids[0]])
+        #expect(split.focusedTabSyncID == ids[1])
+        #expect(split.orientation == .vertical && split.fractions == [0.75, 0.25])
+        #expect(split.title == "Pair" && split.systemImageName == "star")
+        #expect(saved.splitGroups == f.model.splitGroupSessionSnapshots())
 
         f.model.undoManager.redo()
         #expect(!f.model.spaces.contains { $0.id == restored.id })
-        #expect(try f.store.loadArchivePage().entries.count == 1, "Redo archives it again")
+        let again = try f.store.loadArchivePage().entries
+        #expect(again.count == 1, "Redo archives it again")
+        #expect(again.first?.group?.splitGroups == saved.splitGroups)
+    }
+
+    @Test func nestedSplitSurvivesCancelUndoRedoAndArchiveRestore() throws {
+        let f = try DesktopArchiveFixture(archivedIDs: [])
+        defer { f.close() }
+        func tab(_ name: String, _ folder: String? = nil, _ rank: Double? = nil) -> BrowserTabSessionSnapshotTab {
+            let url = "https://example.com/\(name)"
+            return .init(
+                id: name, urlString: url, pinnedURLString: folder == nil ? nil : url, userTitleOverride: name,
+                placement: folder == nil ? .temporary : .spacePinned, spaceID: name == "Anchor" ? "target" : "source",
+                pinnedFolderID: folder, lastActivityTimestamp: 1_800_000_000, pinnedSiblingRank: rank,
+            )
+        }
+        let seed = BrowserTabSessionSnapshot(
+            spaces: [
+                .init(id: "target", title: "Keep Space", systemImageName: "star.fill", selectedTabIndex: 0),
+                .init(id: "source", title: "Paper Space", systemImageName: "star.fill", selectedTabIndex: 0),
+            ],
+            pinnedTabFolders: [
+                .init(id: "parent", spaceID: "source", title: "Cabinet", pinnedSiblingRank: 1),
+                .init(
+                    id: "root",
+                    spaceID: "source",
+                    parentFolderID: "parent",
+                    title: "Paper Folder",
+                    pinnedSiblingRank: 1,
+                ),
+                .init(id: "inner", spaceID: "source", parentFolderID: "root", title: "Inside", pinnedSiblingRank: 2),
+                .init(id: "empty", spaceID: "source", parentFolderID: "inner", title: "Empty", pinnedSiblingRank: 3),
+            ],
+            tabs: [
+                tab("Anchor"), tab("Front", "root", 1), tab("Left", "inner", 1),
+                tab("Right", "inner", 2), tab("Sibling", "parent", 2), tab("Today"),
+            ],
+            splitGroups: [.init(
+                id: "pair", tabIDs: ["Left", "Right"], orientation: .vertical, fractions: [0.375, 0.625],
+                focusedTabID: "Right", title: "Paper Split", systemImageName: "square.fill",
+            )],
+        )
+        try f.store.writeSessionBatch([.init(snapshot: seed, origin: .local(syncMove: nil))])
+        f.restoreModel()
+        f.model.selectSpace(id: "source")
+        BrowserContainerDeletion.deleteFolder(id: "root", model: f.model, in: nil, presenter: { _, reply in
+            reply(.cancel)
+        })
+        #expect(f.model.splitGroupSessionSnapshots() == seed.splitGroups)
+        #expect(try f.store.loadArchivePage().entries.isEmpty)
+        #expect(f.model.deleteFolderToArchive(id: "root"))
+        #expect(try f.store.loadArchivePage().entries.first?.group?.splitGroups == seed.splitGroups)
+
+        func checkRestored(after previousID: String) throws -> String {
+            #expect(f.model.pinnedTabFolders.count == 4 && f.model.tabs.count == 6)
+            let root = try #require(f.model.pinnedTabFolders.first { $0.title == "Paper Folder" })
+            let inner = try #require(f.model.pinnedTabFolders.first { $0.title == "Inside" })
+            #expect(root.parentFolderID == "parent" && inner.parentFolderID == root.id)
+            #expect(f.model.pinnedTabFolders.first { $0.title == "Empty" }?.parentFolderID == inner.id)
+            let panes = f.model.tabs.filter { $0.pinnedFolderID == inner.id }
+            try #require(panes.map(\.userTitleOverride) == ["Left", "Right"])
+            let split = try #require(f.model.splitGroup(containingTabID: panes[0].id))
+            #expect(split.id != previousID && split.tabSyncIDs == panes.map(\.syncID))
+            #expect(split.focusedTabSyncID == panes[1].syncID)
+            #expect(split.orientation == .vertical && split.fractions == [0.375, 0.625])
+            #expect(split.title == "Paper Split" && split.systemImageName == "square.fill")
+            #expect(try f.store.loadSnapshotStrict()?.splitGroups == f.model.splitGroupSessionSnapshots())
+            #expect(try f.store.loadArchivePage().entries.isEmpty)
+            return split.id
+        }
+
+        f.model.undoManager.undo()
+        let firstID = try checkRestored(after: "pair")
+        f.model.undoManager.redo()
+        let entry = try #require(try f.store.loadArchivePage().entries.first)
+        #expect(entry.group?.splitGroups?.first?.id == firstID)
+        #expect(f.model.restoreArchivedTab(id: entry.id) != nil)
+        _ = try checkRestored(after: firstID)
+        let split = try #require(f.model.validatedSplitGroups().first)
+        #expect(split.tabSyncIDs.allSatisfy { !f.model.hasPage(forSyncID: $0) })
+        try f.model.selectTab(syncID: #require(split.focusedTabSyncID))
+        #expect(split.tabSyncIDs.allSatisfy { f.model.hasPage(forSyncID: $0) })
     }
 
     /// Delete Folder makes one Archive entry; Restore brings the folder back with its tabs in order.
