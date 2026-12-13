@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -27,6 +28,8 @@ class WindowsExitTests(unittest.TestCase):
                         if isinstance(closed, Exception):
                             raise closed
                         return win.subprocess.CompletedProcess(args, close_exit, closed, close_error)
+                    if action == "forget-credentials":
+                        return win.subprocess.CompletedProcess(args, 0, "none", "")
                     return win.subprocess.CompletedProcess(args, 0, stopped if action == "stop" else "", "")
                 if args[:2] == ["ssh", win.WSL]:
                     return win.subprocess.CompletedProcess(args, 0, dumps, "")
@@ -51,6 +54,44 @@ class WindowsExitTests(unittest.TestCase):
 
     def test_normal_exit(self):
         self.assertEqual(self.run_check(), (0, []))
+
+    def test_only_the_check_profiles_lose_their_synthetic_sign_ins(self):
+        default = "openarc-password.runtime-parity-check:"
+        first = "openarc-password.profile-50726f66696c652031.runtime-parity-check:"
+        second = "openarc-password.profile-50726f66696c65203132.runtime-parity-check:"
+        other = "openarc-password.profile-50726f66696c652032.runtime-parity-check:"
+        # Exercise the prefix allowlist in the desktop helper without loading any Windows APIs.
+        helper = (win.HERE / "windows_check.ps1").read_text()
+        pattern = helper.split('Regex.IsMatch(prefix,', 1)[1].split('@"', 1)[1].split('"', 1)[0]
+        allowed = re.compile(pattern.replace(r"\z", r"\Z"))
+        own = {default + "https://a.test", first + "https://a.test", second + "https://a.test#user"}
+        protected = {other + "https://b.test", "openarc-password:https://a.test",
+                     first.replace(".runtime-parity-check", "") + "https://a.test",
+                     first.replace("parity-check", "parity-check-other") + "https://a.test"}
+        store = own | protected
+
+        def forget(action, prefix):
+            self.assertEqual(action, "forget-credentials")
+            self.assertRegex(prefix, allowed)
+            store.difference_update({key for key in store if key.startswith(prefix)})
+            return "cleared"
+
+        for invalid in ["", "openarc-password.", default[:-1], default.replace("parity-check", "*"),
+                        first.replace("31.", "30."), first.replace("31.", "313a."), first + "*"]:
+            self.assertNotRegex(invalid, allowed)
+        names = "Profile 1\0Profile 12\0Profile 1\0Profile 02\0Profile 0\0Profile 2\n\0Profile *\0"
+        with patch.object(win, "ssh", return_value=names), patch.object(win, "windows", side_effect=forget) as calls:
+            win.Windows().forget_sign_ins()
+        self.assertEqual(store, protected)
+        self.assertEqual(calls.call_count, 3)
+
+    def test_refuse_unknown_suffix_or_unconfirmed_credential_cleanup(self):
+        with patch.object(win, "ssh", return_value="") as host, patch.object(win, "windows", return_value="failed"):
+            with patch.object(win, "SUFFIX", "personal"), self.assertRaises(RuntimeError):
+                win.Windows().forget_sign_ins()
+            host.assert_not_called()
+            with self.assertRaises(RuntimeError):
+                win.Windows().forget_sign_ins()
 
     def test_shutdown_keeps_only_safe_diagnostics(self):
         private = r"C:\Users\test\check.ps1 --token=secret"

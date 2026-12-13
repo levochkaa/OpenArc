@@ -844,20 +844,27 @@ public static class ShellWindow {
   static extern bool CredDelete(string target, uint type, uint flags);
   [DllImport("advapi32.dll")] static extern void CredFree(IntPtr buffer);
 
-  // Deletes the generic credentials whose target starts with this, as GPUI names a sign-in's ("zed:url=<key>").
+  // The optional namespace is the lowercase hex of "Profile " followed by a positive decimal ID.
+  // Admit only the fixture suffix, even when the helper is invoked without windows_check.py.
   public static string Forget(string prefix) {
+    if (!System.Text.RegularExpressions.Regex.IsMatch(prefix,
+        @"\Aopenarc-password(?:\.profile-50726f66696c65203[1-9](?:3[0-9])*)?\.runtime-parity-check:\z"))
+      throw new ArgumentException("Expected a parity-check sign-in prefix");
+    string start = "zed:url=" + prefix;
     int count; IntPtr list;
-    if (!CredEnumerate("zed:url=" + prefix + "*", 0, out count, out list)) return "none";
-    var forgotten = new System.Text.StringBuilder();
-    for (int i = 0; i < count; i++) {
-      IntPtr credential = Marshal.ReadIntPtr(list, i * IntPtr.Size);
-      // CREDENTIALW: Flags, Type, then TargetName.
-      uint type = (uint)Marshal.ReadInt32(credential, 4);
-      string target = Marshal.PtrToStringUni(Marshal.ReadIntPtr(credential, 8));
-      if (CredDelete(target, type, 0)) forgotten.AppendLine(target);
-    }
-    CredFree(list);
-    return forgotten.Length > 0 ? forgotten.ToString() : "none";
+    if (!CredEnumerate(start + "*", 0, out count, out list))
+      return Marshal.GetLastWin32Error() == 1168 ? "none" : "failed";
+    try {
+      for (int i = 0; i < count; i++) {
+        IntPtr credential = Marshal.ReadIntPtr(list, i * IntPtr.Size);
+        // CREDENTIALW: Flags, Type (CRED_TYPE_GENERIC = 1), then TargetName.
+        uint type = (uint)Marshal.ReadInt32(credential, 4);
+        string target = Marshal.PtrToStringUni(Marshal.ReadIntPtr(credential, 8));
+        if (type == 1 && target.StartsWith(start, StringComparison.Ordinal) && !CredDelete(target, type, 0))
+          return "failed";
+      }
+      return "cleared";
+    } finally { CredFree(list); }
   }
 
   // follow_window positions the GPUI controls over the Chrome client's pixels, excluding DWM's resize border.

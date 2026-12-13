@@ -281,7 +281,18 @@ class Windows(Driver):
 
     def forget_sign_ins(self) -> None:
         """The run's sign-ins leave the credential store, which only the desktop session can open."""
-        windows("forget-credentials", f"openarc-password.runtime-{SUFFIX}:")
+        if SUFFIX != "parity-check" or not re.fullmatch(r"check-data(?:-[a-zA-Z0-9_-]+)?", DATA):
+            raise RuntimeError("expected the parity check's suffix and data folder")
+        # Only enumerate exact namespaces. Profile directories in this fixture supply the same IDs as
+        # password_prompt::profile_namespace, even if a profile's window has closed.
+        folders = ssh(WSL, f"for root in {MOUNT}/{DATA}/Chrome {MOUNT}/{DATA}/Session; do "
+                           "if [ -d \"$root\" ]; then find \"$root\" -mindepth 1 -maxdepth 1 -type d "
+                           "-name 'Profile *' -printf '%f\\0' || exit 1; fi; done")
+        profiles = sorted({name for name in folders.split("\0") if re.fullmatch(r"Profile [1-9][0-9]*", name)})
+        for namespace in ["", *(f".profile-{name.encode().hex()}" for name in profiles)]:
+            prefix = f"openarc-password{namespace}.runtime-{SUFFIX}:"
+            if windows("forget-credentials", prefix).strip() not in ("cleared", "none"):
+                raise RuntimeError("could not confirm removal of the check's sign-ins")
 
     def import_fixture(self, files: dict[str, str]) -> str:
         home = f"{MOUNT}/{DATA}/import-home"
