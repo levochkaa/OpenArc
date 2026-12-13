@@ -190,18 +190,12 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
     }
-    // Find and Replace stays unavailable, as AppKit's has no action for a browser window.
-    let unavailable_keys: &[(&str, &'static str)] = &[
-        ("cmd-alt-f", "Find and Replace"),
-        ("cmd-0", "Zoom to Actual Size"),
-        ("cmd-=", "Zoom In"),
-        ("cmd--", "Zoom Out"),
-    ];
     // Only the Mac shows these items; elsewhere their keys stay the page's.
     if cfg!(target_os = "macos") {
         use super::window::menu_commands as commands;
         bindings.push(KeyBinding::new("ctrl-cmd-n", super::window::windows::NewBlankWindow, None));
-        bindings.extend(unavailable_keys.iter().map(|(keys, title)| KeyBinding::new(keys, Unavailable(title), None)));
+        // Find and Replace has no action for a browser window.
+        bindings.push(KeyBinding::new("cmd-alt-f", Unavailable("Find and Replace"), None));
         bindings.extend([
             KeyBinding::new("cmd-shift-t", commands::RestoreLastClosedTab, None),
             KeyBinding::new("cmd-shift-s", commands::SavePageAs, None),
@@ -622,4 +616,28 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
 pub fn refresh(cx: &gpui::App) {
     let state = LAST.with(|last| last.borrow().clone());
     set(&state, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::zoom::{ZoomIn, ZoomOut, ZoomToActualSize};
+
+    #[test]
+    fn menu_bindings_leave_the_zoom_keys_reserved_for_pages() {
+        let primary = crate::ui::primary_modifier();
+        let mut bindings = crate::ui::small_window::key_bindings(primary);
+        bindings.extend(crate::ui::peek::key_bindings(primary));
+        bindings.extend(key_bindings(primary));
+        let map = gpui::Keymap::new(bindings);
+        for context in ["Peek", "SmallWindow", "BrowserWindow"] {
+            let stack = [gpui::KeyContext::parse(context).unwrap()];
+            for (key, action) in [("=", &ZoomIn as &dyn Action), ("-", &ZoomOut), ("0", &ZoomToActualSize)] {
+                let stroke = gpui::Keystroke::parse(crate::ui::keys(format!("{primary}-{key}"))).unwrap();
+                let (matches, _) = map.bindings_for_input(&[stroke], &stack);
+                // NativeView checks the highest-priority match before handing the key to the page.
+                assert!(matches.first().is_some_and(|binding| binding.action().partial_eq(action)), "{context}: {key}");
+            }
+        }
+    }
 }
