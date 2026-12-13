@@ -47,8 +47,8 @@ let characters: [String: String] = ["return": "\r", "tab": "\t", "space": " ", "
 
 func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6 }
 
-/// Posts one combo to the process; false when a part is unknown.
-func post(_ combo: String, to pid: pid_t) -> Bool {
+/// The first CGEvent can take several frames to create. Time the key down at dispatch.
+func post(_ combo: String, to pid: pid_t) -> Double? {
     // `cmd+t@е`: the key's event carries those characters instead of its Latin one, as under another keyboard layout
     // (the Russian one's letter on that key), so shortcuts are checked by the key's position.
     if let at = combo.range(of: "@", options: .backwards), at.lowerBound != combo.startIndex,
@@ -59,7 +59,7 @@ func post(_ combo: String, to pid: pid_t) -> Bool {
     return post(combo, to: pid, characters: nil)
 }
 
-func post(_ combo: String, to pid: pid_t, characters layoutCharacters: String?) -> Bool {
+func post(_ combo: String, to pid: pid_t, characters layoutCharacters: String?) -> Double? {
     // Characters typed with Shift, by the key under them.
     let shifted: [String: String] = [
         ":": ";",
@@ -92,27 +92,29 @@ func post(_ combo: String, to pid: pid_t, characters layoutCharacters: String?) 
         shift = true
     }
     parts = parts.map { $0.count > 1 ? $0.lowercased() : $0 }
-    guard let key = parts.last, let code = keyCodes[key.lowercased()] else { return false }
+    guard let key = parts.last, let code = keyCodes[key.lowercased()] else { return nil }
     var flags = CGEventFlags()
     if shift || (key.count == 1 && key != key.lowercased()) {
         flags.insert(.maskShift)
     }
     for part in parts.dropLast() {
-        guard let flag = modifierFlags[part] else { return false }
+        guard let flag = modifierFlags[part] else { return nil }
         flags.insert(flag)
     }
     let text = layoutCharacters ?? characters[key] ?? (shift ? typed : key.count == 1 ? key : "")
+    var sent: Double?
     for down in [true, false] {
-        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return false }
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return nil }
         event.flags = flags
         if !text.isEmpty {
             let units = Array(text.utf16)
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
         }
+        if down { sent = milliseconds() }
         event.postToPid(pid)
         usleep(8000)
     }
-    return true
+    return sent
 }
 
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -216,8 +218,9 @@ case "keycode":
     // An explicit Unicode string suppresses some native key equivalents (Control-Command-J, for example).
     // The empty override leaves translation to the keyboard layout, without asking the menu to do the action.
     guard arguments.count == 4, pid > 0 else { exit(2) }
-    print(String(format: "%.2f", milliseconds()))
-    exit(post(arguments[3], to: pid, characters: "") ? 0 : 1)
+    guard let sent = post(arguments[3], to: pid, characters: "") else { exit(1) }
+    print(String(format: "%.2f", sent))
+    exit(0)
 case "key", "post", "type":
     // `post` sends the keys to the process even where a menu item has them, as a view that takes them first does.
     let combos = arguments[1] != "type"
@@ -227,11 +230,15 @@ case "key", "post", "type":
         print(String(format: "%.2f", milliseconds()))
         exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
     }
-    print(String(format: "%.2f", milliseconds()))
-    for combo in combos where !post(combo, to: pid) {
-        FileHandle.standardError.write("unknown key \(combo)\n".data(using: .utf8)!)
-        exit(1)
+    var first: Double?
+    for combo in combos {
+        guard let sent = post(combo, to: pid) else {
+            FileHandle.standardError.write("unknown key \(combo)\n".data(using: .utf8)!)
+            exit(1)
+        }
+        if first == nil { first = sent }
     }
+    print(String(format: "%.2f", first ?? milliseconds()))
     exit(0)
 case "flags":
     // The modifier keys held change to MODS (`ctrl`, `ctrl+shift`, or nothing for none held), as pressing or
