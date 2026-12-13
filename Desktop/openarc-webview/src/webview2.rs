@@ -1635,17 +1635,26 @@ fn withdraw_prompts(id: PageId) {
 fn download_starting(id: PageId, args: ICoreWebView2DownloadStartingEventArgs) {
     // SAFETY: COM calls on the live download.
     unsafe {
-        let Ok(operation) = args.DownloadOperation() else { return };
+        let Some(folder) = crate::downloads::directory(id) else {
+            let _ = args.SetCancel(true);
+            return;
+        };
+        let Ok(operation) = args.DownloadOperation() else {
+            let _ = args.SetCancel(true);
+            return;
+        };
         let suggested = take(|value| args.ResultFilePath(value));
         let name = std::path::Path::new(&suggested).file_name().map(|name| name.to_string_lossy().into_owned());
         // WebView2 takes Windows paths only: Settings may have written the folder with forward slashes.
         let path = std::path::PathBuf::from(
-            crate::unique_download_path(&name.unwrap_or_else(|| "download".to_owned()))
+            crate::unique_download_path(&folder, name.as_deref().unwrap_or("download"))
                 .to_string_lossy()
                 .replace('/', "\\"),
         );
-        let _ = args.SetResultFilePath(&HSTRING::from(path.as_os_str()));
-        let _ = args.SetHandled(true);
+        if args.SetResultFilePath(&HSTRING::from(path.as_os_str())).is_err() || args.SetHandled(true).is_err() {
+            let _ = args.SetCancel(true);
+            return;
+        }
         let download = with_state(|state| {
             let download = crate::DOWNLOAD_TAG | state.next_download;
             state.next_download += 1;

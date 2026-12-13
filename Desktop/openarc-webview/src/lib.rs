@@ -10,12 +10,14 @@
 use std::cell::RefCell;
 
 mod common;
+mod downloads;
 mod scripts;
 #[cfg(any(windows, openarc_webview_gtk, test))]
 mod security;
 
 pub use common::{clear_reserved_keys, reserve_key};
 pub(crate) use common::{permissions, *};
+pub use downloads::set_download_directory_resolver;
 
 #[cfg(openarc_webview_gtk)]
 mod gtk;
@@ -294,7 +296,6 @@ thread_local! {
         cancel: "Cancel".into(),
         title: "This page says".into(),
     });
-    static DOWNLOAD_DIRECTORY: RefCell<Option<String>> = const { RefCell::new(None) };
     static DATA_DIRECTORY: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The address each new page started loading as it was made, until the shell's first load: the shell loads a
     /// new tab's address again right after making its page, which would start a download twice.
@@ -303,6 +304,11 @@ thread_local! {
 
 /// Reports `event` to the shell's sink.
 pub(crate) fn emit(event: PageEvent) {
+    match &event {
+        PageEvent::Opened { opener, page, .. } => downloads::inherit(*opener, *page),
+        PageEvent::Closed(page) => downloads::forget(*page),
+        _ => {}
+    }
     if let PageEvent::AddressChanged(page, _) | PageEvent::Closed(page) = &event {
         // After a link or redirect the initial URL may be a real navigation again.
         FIRST_LOADS.with(|loads| loads.borrow_mut().remove(page));
@@ -338,19 +344,6 @@ pub(crate) fn dialog_strings() -> DialogStrings {
     DIALOG_STRINGS.with(|strings| strings.borrow().clone())
 }
 
-/// The folder downloads go into: the one Settings chose ([`set_download_directory`]), else Downloads in the home
-/// folder.
-pub(crate) fn download_directory() -> std::path::PathBuf {
-    DOWNLOAD_DIRECTORY
-        .with(|folder| folder.borrow().clone())
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
-            Some(std::path::PathBuf::from(home).join("Downloads"))
-        })
-        .unwrap_or_else(std::env::temp_dir)
-}
-
 /// The app's data folder, under which the web view keeps its own ([`set_data_directory`]).
 pub(crate) fn data_directory() -> Option<std::path::PathBuf> {
     DATA_DIRECTORY.with(|folder| folder.borrow().clone()).map(std::path::PathBuf::from)
@@ -376,11 +369,6 @@ pub fn available() -> bool {
 /// own there, apart from Chromium's.
 pub fn set_data_directory(path: &str) {
     DATA_DIRECTORY.with(|folder| *folder.borrow_mut() = Some(path.to_owned()));
-}
-
-/// The folder downloads go into, as Settings chose it.
-pub fn set_download_directory(path: &str) {
-    DOWNLOAD_DIRECTORY.with(|folder| *folder.borrow_mut() = (!path.is_empty()).then(|| path.to_owned()));
 }
 
 /// Sets what the web view's pages show at internal addresses (`openarc://`, `chrome://`).
@@ -494,6 +482,7 @@ pub unsafe fn create_page(
 ) -> Option<PageId> {
     // SAFETY: the caller vouches for `parent`.
     let page = unsafe { platform::create_page(parent, url, hidden, profile_key, false) }?;
+    downloads::register(page, profile_key);
     FIRST_LOADS.with(|loads| loads.borrow_mut().insert(page, url.to_owned()));
     Some(page)
 }
@@ -512,6 +501,7 @@ pub unsafe fn create_ephemeral_page(
     // SAFETY: the caller vouches for `parent`. Private pages keep no data; WebView2 makes them in the InPrivate side
     // of the profile whose extensions they run.
     let page = unsafe { platform::create_page(parent, url, hidden, extensions_key, true) }?;
+    downloads::register(page, extensions_key);
     FIRST_LOADS.with(|loads| loads.borrow_mut().insert(page, url.to_owned()));
     Some(page)
 }

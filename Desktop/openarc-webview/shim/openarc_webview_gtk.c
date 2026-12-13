@@ -57,6 +57,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(g_error_free)                                      \
   X(g_error_new_literal)                               \
   X(g_file_new_for_path)                               \
+  X(g_filename_to_uri)                                 \
   X(g_free)                                            \
   X(g_idle_add_full)                                   \
   X(g_list_free)                                       \
@@ -343,7 +344,8 @@ typedef struct {
   // A key kept for the window: its id, or -1 to let the page have it.
   int (*reserved_key)(void*, oa_page_id, int key_code, unsigned modifiers);
   // The page's download folder and a unique file name in it for `suggested`, through `add`.
-  void (*download_path)(void*, const char* suggested, oa_add_text, void*);
+  void (*download_folder)(void*, oa_page_id, oa_add_text, void*);
+  void (*download_path)(void*, const char* folder, const char* suggested, oa_add_text, void*);
   // A navigation of the page, in its main frame or a child frame, to `url`: the layer adds the scripts for frames
   // at that address (guarded to child frames), as the Mac's WebKit pages add them per frame.
   void (*frame_navigation)(void*, oa_page_id, const char* url);
@@ -424,6 +426,7 @@ typedef struct Download {
   uint32_t id;
   oa_page_id page;
   WebKitDownload* download;
+  char* folder;
   char* path;
   char* url;
   int64_t total;
@@ -2885,6 +2888,7 @@ static void ForgetDownload(Download* done) {
     if (*link == done) {
       *link = done->next;
       F(g_object_unref)(done->download);
+      free(done->folder);
       free(done->path);
       free(done->url);
       free(done);
@@ -2896,20 +2900,23 @@ static void ForgetDownload(Download* done) {
 static gboolean OnDownloadDecideDestination(WebKitDownload* download, gchar* suggested, gpointer unused) {
   (void)unused;
   Download* entry = FindDownload(download);
-  if (!entry || !g_callbacks.download_path) {
-    return FALSE;
+  if (!entry || !entry->folder || !g_callbacks.download_path) {
+    F(webkit_download_cancel)(download);
+    return TRUE;
   }
   char* path = NULL;
-  g_callbacks.download_path(g_callbacks.context, suggested ? suggested : "download", AddToString, &path);
-  if (!path) {
-    return FALSE;
+  g_callbacks.download_path(g_callbacks.context, entry->folder, suggested ? suggested : "download", AddToString, &path);
+  char* uri = path ? F(g_filename_to_uri)(path, NULL, NULL) : NULL;
+  if (!uri) {
+    free(path);
+    F(webkit_download_cancel)(download);
+    return TRUE;
   }
   free(entry->path);
   entry->path = path;
-  char uri[4200];
-  snprintf(uri, sizeof uri, "file://%s", path);
   F(webkit_download_set_allow_overwrite)(download, TRUE);
   F(webkit_download_set_destination)(download, uri);
+  F(g_free)(uri);
   WebKitURIResponse* response = F(webkit_download_get_response)(download);
   entry->total = response ? (int64_t)F(webkit_uri_response_get_content_length)(response) : 0;
   ReportDownload(entry, 0);
@@ -2966,6 +2973,10 @@ static void OnDownloadStarted(WebKitWebContext* context, WebKitDownload* downloa
   WebKitWebView* view = F(webkit_download_get_web_view)(download);
   Page* page = view ? PageOfView(view) : NULL;
   entry->page = page ? page->id : 0;
+  // The source page can close before WebKit offers a file name.
+  if (page && g_callbacks.download_folder) {
+    g_callbacks.download_folder(g_callbacks.context, page->id, AddToString, &entry->folder);
+  }
   WebKitURIRequest* request = F(webkit_download_get_request)(download);
   entry->url = Copy(request ? F(webkit_uri_request_get_uri)(request) : "");
   entry->next = g_downloads;

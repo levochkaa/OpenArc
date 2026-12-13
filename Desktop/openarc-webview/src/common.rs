@@ -143,9 +143,8 @@ pub(crate) fn digest(text: &str) -> u64 {
 
 /// A path in the download folder for `suggested` that no file has yet: `name (1).ext` and on, as the Mac's layer
 /// names them.
-pub(crate) fn unique_download_path(suggested: &str) -> std::path::PathBuf {
-    let folder = crate::download_directory();
-    std::fs::create_dir_all(&folder).ok();
+pub(crate) fn unique_download_path(folder: &std::path::Path, suggested: &str) -> std::path::PathBuf {
+    std::fs::create_dir_all(folder).ok();
     let name = std::path::Path::new(suggested)
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())

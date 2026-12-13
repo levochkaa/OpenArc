@@ -151,13 +151,13 @@ impl WebKitEngine {
                 return None;
             }
             openarc_webkit::set_data_directory(&crate::launch::data_directory().to_string_lossy());
-            // Downloads go into the folder Settings chose, also after it changes.
-            let follow = || {
-                let (folder, _) = crate::ui::downloads::folder();
-                openarc_webkit::set_download_directory(&folder.to_string_lossy());
-            };
-            follow();
-            openarc_native::settings::observe_defaults(follow);
+            openarc_webkit::set_download_directory_resolver(|key| {
+                let profile = match key {
+                    Some(path) => std::path::Path::new(path).file_name()?.to_str()?,
+                    None => crate::profiles::WINDOW_PROFILE,
+                };
+                Some(crate::ui::downloads::folder_of(profile).0)
+            });
             // The built-in blocker's settings and lists, which a launch on GPUI's own loop has not read yet; WebView2
             // has no content rules, so the blocker filters its requests.
             crate::content_blocking::reload_settings();

@@ -39,7 +39,8 @@ struct Callbacks {
     app_link: extern "C" fn(PageId, *const c_char) -> bool,
     load_finished: extern "C" fn(*mut c_void, PageId),
     reserved_key: extern "C" fn(*mut c_void, PageId, c_int, u32) -> c_int,
-    download_path: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void),
+    download_folder: extern "C" fn(*mut c_void, PageId, AddText, *mut c_void),
+    download_path: extern "C" fn(*mut c_void, *const c_char, *const c_char, AddText, *mut c_void),
     frame_navigation: extern "C" fn(*mut c_void, PageId, *const c_char),
     picture_in_picture_changed: extern "C" fn(*mut c_void, PageId, bool),
     source_page: extern "C" fn(*mut c_void, *const c_char, *const c_char, AddText, *mut c_void),
@@ -349,8 +350,22 @@ extern "C" fn reserved_key(_: *mut c_void, page: PageId, code: c_int, modifiers:
     }
 }
 
-extern "C" fn download_path(_: *mut c_void, suggested: *const c_char, add_text: AddText, list: *mut c_void) {
-    let path = crate::unique_download_path(&text(suggested));
+extern "C" fn download_folder(_: *mut c_void, page: PageId, add_text: AddText, list: *mut c_void) {
+    if let Some(folder) = crate::downloads::directory(page)
+        && let Some(path) = folder.to_str()
+    {
+        add(add_text, list, path);
+    }
+}
+
+extern "C" fn download_path(
+    _: *mut c_void,
+    folder: *const c_char,
+    suggested: *const c_char,
+    add_text: AddText,
+    list: *mut c_void,
+) {
+    let path = crate::unique_download_path(std::path::Path::new(&text(folder)), &text(suggested));
     add(add_text, list, &path.to_string_lossy());
 }
 
@@ -517,6 +532,7 @@ fn start() -> bool {
         app_link,
         load_finished,
         reserved_key,
+        download_folder,
         download_path,
         picture_in_picture_changed,
         frame_navigation,

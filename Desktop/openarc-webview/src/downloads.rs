@@ -1,0 +1,86 @@
+//! The original profile key is known before WebView2 and WebKitGTK hash it for their own data stores.
+//! Keep it for the page's lifetime, but ask Settings for the current folder when each transfer starts.
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    path::PathBuf,
+};
+
+use crate::PageId;
+
+type Resolver = fn(Option<&str>) -> Option<PathBuf>;
+
+thread_local! {
+    static RESOLVER: Cell<Option<Resolver>> = const { Cell::new(None) };
+    // A present entry with no key means the primary store. An absent entry has no known owner.
+    static PROFILES: RefCell<HashMap<PageId, Option<String>>> = RefCell::default();
+}
+
+/// Resolves the original profile key passed at page creation, including an opener's key for a popup.
+/// A missing result cancels the transfer instead of letting the runtime choose a different destination.
+pub fn set_download_directory_resolver(resolve: Resolver) {
+    RESOLVER.set(Some(resolve));
+}
+
+pub(crate) fn register(page: PageId, key: Option<&str>) {
+    PROFILES.with_borrow_mut(|profiles| profiles.insert(page, key.map(str::to_owned)));
+}
+
+pub(crate) fn inherit(opener: PageId, page: PageId) {
+    PROFILES.with_borrow_mut(|profiles| {
+        if let Some(key) = profiles.get(&opener).cloned() {
+            profiles.insert(page, key);
+        }
+    });
+}
+
+pub(crate) fn forget(page: PageId) {
+    PROFILES.with_borrow_mut(|profiles| profiles.remove(&page));
+}
+
+#[cfg(any(windows, openarc_webview_gtk, test))]
+pub(crate) fn directory(page: PageId) -> Option<PathBuf> {
+    let key = PROFILES.with_borrow(|profiles| profiles.get(&page).cloned())?;
+    RESOLVER.get()?(key.as_deref()).filter(|folder| folder.is_absolute())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_transfer_uses_its_own_profile_even_after_a_popup_or_setting_change() {
+        thread_local! { static CHANGED: Cell<bool> = const { Cell::new(false) }; }
+        set_download_directory_resolver(|key| {
+            let name = match key {
+                None | Some("cache/Default") => "personal",
+                Some("cache/Profile 1") if CHANGED.get() => "work 2",
+                Some("cache/Profile 1") => "work",
+                _ => return None,
+            };
+            Some(std::env::temp_dir().join(name))
+        });
+        register(1, None);
+        register(2, Some("cache/Profile 1"));
+        register(3, Some("cache/Default"));
+        crate::emit(crate::PageEvent::Opened { opener: 2, page: 4, url: String::new(), foreground: false });
+        let folder = |name| Some(std::env::temp_dir().join(name));
+        assert_eq!(directory(1), folder("personal"));
+        assert_eq!(directory(2), folder("work"));
+        assert_eq!(directory(3), folder("personal"));
+        let in_progress = directory(2);
+        crate::emit(crate::PageEvent::Closed(2));
+        CHANGED.set(true);
+        assert_eq!(directory(2), None);
+        assert_eq!(directory(4), folder("work 2"));
+        assert_eq!(in_progress, folder("work"));
+        assert_eq!(directory(1), folder("personal"));
+        inherit(2, 5);
+        assert_eq!(directory(5), None);
+        register(6, Some("unknown"));
+        assert_eq!(directory(6), None);
+        set_download_directory_resolver(|_| Some("relative".into()));
+        assert_eq!(directory(1), None);
+    }
+}
