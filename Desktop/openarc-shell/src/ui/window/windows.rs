@@ -1534,6 +1534,16 @@ pub(crate) fn front_spaces(cx: &App) -> (Vec<openarc_core::sync::model::CoreSpac
     (view.session.spaces().to_vec(), Some(view.session.selected_space().id.clone()))
 }
 
+/// A missing window during a Settings update must not make a profile eligible for deletion.
+pub(crate) fn profile_in_use(directory: &str, cx: &App) -> bool {
+    let windows = browser_windows(cx);
+    windows.is_empty() || crate::ui::small_window::uses_profile(directory, cx) || windows.into_iter().any(|handle| {
+        handle.read(cx).map_or(true, |view| {
+            view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
+        })
+    })
+}
+
 /// Archives expired Today tabs in the window that keeps the profile's session, after Settings changed their time.
 pub(crate) fn archive_expired_today_tabs(cx: &mut App) {
     for handle in browser_windows(cx) {
@@ -1563,14 +1573,6 @@ fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     cx.try_global::<Windows>()
         .map(|windows| windows.entries.iter().filter(|entry| !entry.incognito).map(|entry| entry.handle).collect())
         .unwrap_or_default()
-}
-
-pub(crate) fn uses_profile(directory: &str, cx: &App) -> bool {
-    profile_windows(cx).into_iter().any(|handle| {
-        handle.read(cx).is_ok_and(|view| {
-            view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
-        })
-    })
 }
 
 /// Saves at once the session a window was about to save, so what sync stores next cannot overwrite its changes.

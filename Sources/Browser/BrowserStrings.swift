@@ -4017,6 +4017,16 @@ enum BrowserStrings {
         comment: "Button title for deleting a browser profile.",
     )
 
+    static let settingsDeleteUnusedProfiles = NSLocalizedString(
+        "browser.settings.profiles.delete_unused",
+        comment: "Button title for deleting every profile that no Space uses.",
+    )
+
+    static let settingsDeleteUnusedProfilesTitle = NSLocalizedString(
+        "browser.settings.profiles.delete_unused_prompt.title",
+        comment: "Title of the question before deleting the profiles no Space uses.",
+    )
+
     static let settingsDefaultBrowserPrompt = NSLocalizedString(
         "browser.settings.default_browser.prompt",
         comment: "Settings row title prompting the user to set OpenArc as default.",
@@ -4755,6 +4765,16 @@ enum BrowserStrings {
         "browser.library.download_kind.audio",
         comment: "Library download row: the file's kind, before \"from\" and the site.",
     )
+
+    static func settingsDeleteUnusedProfilesMessage(_ names: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.settings.profiles.delete_unused_prompt.message",
+                comment: "Message of the question before deleting the profiles no Space uses; the argument lists their names.",
+            ),
+            names,
+        )
+    }
 
     static func movedToSpaceToast(_ space: String) -> String {
         String(

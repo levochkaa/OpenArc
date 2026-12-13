@@ -37,15 +37,23 @@ pub(super) fn render(
             refresh(cx);
         },
     );
+    let unused = unused_profiles(cx);
     let mut sections = vec![
         controls::text(t("browser.settings.profiles.intro"), 13., FontWeight::NORMAL, colors.secondary)
             .into_any_element(),
-        controls::section(t("browser.settings.profiles"), profile_rows(colors, cx), colors).into_any_element(),
+        controls::section(t("browser.settings.profiles"), profile_rows(colors, &unused), colors).into_any_element(),
     ];
     if let Some(message) = &view.profile_message {
         sections.push(controls::text(message.clone(), 12., FontWeight::NORMAL, colors.secondary).into_any_element());
     }
-    sections.push(div().flex().flex_row().child(new_profile).into_any_element());
+    let delete_unused = controls::button(
+        "browser.settings.delete-unused-profiles",
+        t("browser.settings.profiles.delete_unused"),
+        !unused.is_empty(),
+        colors,
+        |window, cx| confirm_deleting_unused_profiles(window, cx),
+    );
+    sections.push(div().flex().flex_row().gap(px(12.)).child(new_profile).child(delete_unused).into_any_element());
     let profile = settings_profile(view);
     if let Some(picker) = settings_profile_picker(&profile, colors, window, cx) {
         sections.push(picker);
@@ -208,14 +216,52 @@ fn profile_store() -> Option<std::sync::Arc<CoreProfileStore>> {
     crate::profiles::root().map(|root| CoreProfileStore::new(root.to_string_lossy().into_owned()))
 }
 
-/// Whether a profile is in use by a Space of an open window, so it cannot go.
-fn profile_in_use(directory: &str, cx: &App) -> bool {
-    directory == crate::profiles::WINDOW_PROFILE
-        || crate::ui::window::windows::uses_profile(directory, cx)
-        || crate::ui::small_window::uses_profile(directory, cx)
+/// The profiles no Space of an open window uses, but Default and the window's own: Delete Unused Profiles takes
+/// them (`core_unused_profiles`).
+fn unused_profiles(cx: &App) -> Vec<openarc_core::profiles::CoreProfile> {
+    let profiles = crate::profiles::profiles();
+    let directories: Vec<String> = profiles.iter().map(|profile| profile.directory_name.clone()).collect();
+    let used: Vec<String> = directories.iter().filter(|directory| crate::ui::window::windows::profile_in_use(directory, cx)).cloned().collect();
+    let unused =
+        openarc_core::profiles::unused_profiles(directories, used, crate::profiles::WINDOW_PROFILE.to_owned());
+    profiles.into_iter().filter(|profile| unused.contains(&profile.directory_name)).collect()
 }
 
-fn profile_rows(colors: &Colors, cx: &App) -> Vec<AnyElement> {
+/// Asks before deleting every unused profile, naming them, as the Mac app does.
+fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
+    let unused = unused_profiles(cx);
+    if unused.is_empty() {
+        return;
+    }
+    let names: Vec<String> = unused.iter().map(crate::profiles::name).collect();
+    let message = tf("browser.settings.profiles.delete_unused_prompt.message", &[&names.join(", ")]);
+    window
+        .spawn(cx, async move |cx| {
+            let delete = t("browser.settings.profiles.delete");
+            let cancel = t("browser.action.cancel");
+            let title = t("browser.settings.profiles.delete_unused_prompt.title");
+            if crate::ui::dialogs::alert(cx, &title, &message, &[&cancel, &delete]).await != 1 {
+                return;
+            }
+            cx.update(|_, cx| {
+                // Asked again at the answer: a Space may have taken one of them meanwhile.
+                let still = unused_profiles(cx);
+                if let Some(store) = profile_store() {
+                    for profile in unused.iter().filter(|profile| still.contains(profile)) {
+                        if store.delete_profile(profile.directory_name.clone()) {
+                            prefs::remove_profile_settings(&profile.directory_name);
+                        }
+                    }
+                    crate::profiles::refresh();
+                }
+                refresh(cx);
+            })
+            .ok();
+        })
+        .detach();
+}
+
+fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile]) -> Vec<AnyElement> {
     let icon = symbols::symbol("person.crop.circle", 13., Weight::Regular);
     crate::profiles::profiles()
         .into_iter()
@@ -290,15 +336,15 @@ fn profile_rows(colors: &Colors, cx: &App) -> Vec<AnyElement> {
                 move |_, cx| back_up(&backed_up.0, &backed_up.1, cx),
             ));
             let deleted = directory.clone();
-            let directory_is_custom = directory != crate::profiles::WINDOW_PROFILE;
+            let can_delete = unused.contains(&profile);
             actions = actions.child(
                 controls::button(
                     format!("browser.settings.profile.delete.{directory}"),
                     t("browser.settings.profiles.delete"),
-                    !profile_in_use(&directory, cx),
+                    can_delete,
                     colors,
                     move |_, cx| {
-                        if profile_in_use(&deleted, cx) {
+                        if !unused_profiles(cx).iter().any(|profile| profile.directory_name == deleted) {
                             return;
                         }
                         if let Some(store) = profile_store() {
@@ -310,7 +356,7 @@ fn profile_rows(colors: &Colors, cx: &App) -> Vec<AnyElement> {
                         refresh(cx);
                     },
                 )
-                .when(!current && directory_is_custom, |button| {
+                .when(can_delete, |button| {
                     button.text_color(controls::SystemColor::Red.rgba(colors.dark))
                 }),
             );

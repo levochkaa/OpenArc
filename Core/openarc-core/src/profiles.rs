@@ -40,7 +40,7 @@ pub fn display_name(directory_name: &str, name: &str) -> String {
 }
 
 fn is_profile_directory(name: &str) -> bool {
-    name == DEFAULT_DIRECTORY || name.starts_with("Profile ")
+    name == DEFAULT_DIRECTORY || (name.starts_with("Profile ") && !name.contains(['/', '\\', ':', '\0']))
 }
 
 /// A JSON file's top-level object, as `JSONSerialization` reads it; empty when it is missing or not one.
@@ -381,7 +381,7 @@ impl CoreProfileStore {
 
     /// Deletes a profile other than Default: its entry, its name and its folder. Whether anything was there.
     pub fn delete_profile(&self, directory_name: String) -> bool {
-        if directory_name == DEFAULT_DIRECTORY {
+        if directory_name == DEFAULT_DIRECTORY || !is_profile_directory(&directory_name) {
             return false;
         }
         let mut local_state = self.local_state();
@@ -402,6 +402,21 @@ impl CoreProfileStore {
         self.refresh();
         had_metadata || recorded || had_directory
     }
+}
+
+/// The profiles Settings ▸ Profiles' Delete Unused Profiles takes, in `directories`' order: each but Default and the
+/// window's own (`current`) that no Space or window uses (`used`, by directory name).
+#[uniffi::export(name = "core_unused_profiles")]
+pub fn unused_profiles(directories: Vec<String>, used: Vec<String>, current: String) -> Vec<String> {
+    directories
+        .into_iter()
+        .filter(|directory| {
+            is_profile_directory(directory)
+                && directory != DEFAULT_DIRECTORY
+                && *directory != current
+                && !used.contains(directory)
+        })
+        .collect()
 }
 
 #[uniffi::export(name = "core_profile_display_name")]
@@ -587,6 +602,17 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn unused_profiles_leave_default_the_current_and_those_in_use() {
+        let directories =
+            ["Default", "Profile 1", "Profile 2", "Profile 3", "Profile 4", "Profile 5/other", r"Profile 6\other"]
+                .map(String::from)
+                .to_vec();
+        let used = vec!["Profile 2".to_owned()];
+        assert_eq!(unused_profiles(directories, used, "Profile 4".to_owned()), ["Profile 1", "Profile 3"]);
+        assert!(unused_profiles(vec!["Default".to_owned()], Vec::new(), "Default".to_owned()).is_empty());
+    }
 
     /// `Local State` with every `active_time` value replaced: Swift wrote its own clock's.
     fn without_times(text: &str) -> String {

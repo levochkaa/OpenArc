@@ -678,6 +678,9 @@
 "browser.settings.profiles.open_profile" = "Open";
 "browser.settings.profiles.back_up" = "Back Up";
 "browser.settings.profiles.delete" = "Delete";
+"browser.settings.profiles.delete_unused" = "Delete Unused Profiles…";
+"browser.settings.profiles.delete_unused_prompt.title" = "Delete unused profiles?";
+"browser.settings.profiles.delete_unused_prompt.message" = "No open window or Space uses these profiles. Deleting %@ also deletes their history, passwords and site data.";
 "browser.settings.profiles.backup_created" = "Created backup %@.";
 "browser.settings.profiles.backup_failed" = "Backup failed: %@";
 "browser.settings.default_browser.prompt" = "OpenArc works best as your default browser";

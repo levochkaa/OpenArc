@@ -459,6 +459,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     /// Each card's dividers, by card, following its rows' visibility.
     private var rowDividers = [ObjectIdentifier: BrowserSettingsRowDividers]()
     private var profileDeleteButtons = [(BrowserProfile, BrowserActionButton)]()
+    private lazy var deleteUnusedProfilesButton = BrowserActionButton(
+        BrowserStrings.settingsDeleteUnusedProfiles,
+    ) { [weak self] in self?.confirmDeletingUnusedProfiles() }
     private let passwordsBody = NSStackView()
     private let passwordStoreForProfile: (BrowserProfile.ID) -> BrowserPasswordStoring?
     private let authenticate: @MainActor (String) async -> Bool
@@ -745,8 +748,47 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         refreshAllowedSites()
         for (profile, button) in profileDeleteButtons {
             let isClosed = canDeleteProfile(profile)
-            button.isEnabled = profile.id != currentProfileID && !profile.isDefault && isClosed
+            button.isEnabled = profile.id != currentProfileID && profile.id != profileBackupInProgressID && !profile
+                .isDefault && isClosed
             button.toolTip = isClosed ? nil : BrowserStrings.sessionRecoveryCloseProfileBeforeDeleting
+        }
+        if pane == .profiles {
+            deleteUnusedProfilesButton.isEnabled = !unusedProfiles().isEmpty
+        }
+    }
+
+    /// The profiles no Space or window uses, which Delete Unused Profiles takes.
+    private func unusedProfiles() -> [BrowserProfile] {
+        let profiles = profileStore.profiles
+        let used = profiles.filter { $0.id == profileBackupInProgressID || !canDeleteProfile($0) }.map(\.directoryName)
+        let unused = coreUnusedProfiles(
+            directories: profiles.map(\.directoryName),
+            used: used,
+            current: currentProfileID,
+        )
+        return profiles.filter { unused.contains($0.directoryName) }
+    }
+
+    /// Asks before deleting every unused profile, naming them.
+    private func confirmDeletingUnusedProfiles() {
+        let unused = unusedProfiles()
+        guard !unused.isEmpty, let window = view.window else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = BrowserStrings.settingsDeleteUnusedProfilesTitle
+        alert.informativeText = BrowserStrings.settingsDeleteUnusedProfilesMessage(
+            ListFormatter.localizedString(byJoining: unused.map(\.displayName)),
+        )
+        alert.addButton(withTitle: BrowserStrings.cancelAction)
+        alert.addButton(withTitle: BrowserStrings.settingsDeleteProfile).hasDestructiveAction = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            let still = unusedProfiles()
+            for profile in unused where still.contains(profile) {
+                if profileStore.deleteProfile(profile) {
+                    preferences.removeProfileSettings(for: profile.id)
+                }
+            }
         }
     }
 
@@ -1631,11 +1673,17 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         newProfile.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         newProfile.imagePosition = .imageLeading
         newProfile.setAccessibilityIdentifier("browser.settings.new-profile")
+        deleteUnusedProfilesButton.setAccessibilityIdentifier("browser.settings.delete-unused-profiles")
+        deleteUnusedProfilesButton.isEnabled = !unusedProfiles().isEmpty
         scrollView.setViews([
             BrowserNativeControls.label(BrowserStrings.settingsProfilesIntro, color: .secondaryLabelColor, wraps: true),
             section(BrowserStrings.settingsProfilesTab, body: profilesBody),
             backupMessage,
-            BrowserNativeControls.stack([newProfile], orientation: .horizontal),
+            BrowserNativeControls.stack(
+                [newProfile, deleteUnusedProfilesButton],
+                orientation: .horizontal,
+                spacing: 12,
+            ),
             settingsProfileSection(),
             section(BrowserStrings.settingsSearch, rows: [
                 picker(
@@ -2896,7 +2944,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             }
             backup.isEnabled = profileBackupInProgressID == nil
             let delete = BrowserActionButton(BrowserStrings.settingsDeleteProfile) { [weak self] in
-                guard let self, profile.id != currentProfileID, !profile.isDefault,
+                guard let self, profile.id != currentProfileID, profile.id != profileBackupInProgressID,
+                      !profile.isDefault,
                       canDeleteProfile(profile) else { return }
                 if profileStore.deleteProfile(profile) {
                     preferences.removeProfileSettings(for: profile.id)
@@ -2905,7 +2954,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             delete.setAccessibilityIdentifier("browser.settings.profile.delete.\(profile.id)")
             delete.contentTintColor = .systemRed
             profileDeleteButtons.append((profile, delete))
-            delete.isEnabled = profile.id != currentProfileID && !profile.isDefault && canDeleteProfile(profile)
+            delete.isEnabled = profile.id != currentProfileID && profile.id != profileBackupInProgressID && !profile
+                .isDefault && canDeleteProfile(profile)
             if !canDeleteProfile(profile) {
                 delete.toolTip = BrowserStrings.sessionRecoveryCloseProfileBeforeDeleting
             }
@@ -2915,6 +2965,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             return row(label: label, control: actions)
         }
         replaceRows(rows, in: profilesBody)
+        deleteUnusedProfilesButton.isEnabled = !unusedProfiles().isEmpty
     }
 
     private func promptRenaming(_ profile: BrowserProfile) {
