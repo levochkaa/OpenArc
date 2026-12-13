@@ -1998,7 +1998,7 @@ impl BrowserWindow {
         let archive_id = entry.id.clone();
         let archived = match storage.archive(self.session.snapshot(), entry) {
             Ok(()) => {
-                self.library.archive_revision += 1;
+                windows::archive_edited(cx);
                 Some(archive_id)
             }
             Err(error) => {

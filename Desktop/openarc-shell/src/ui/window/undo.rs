@@ -101,7 +101,7 @@ impl BrowserWindow {
                     if let Err(error) = storage.restore_archived(self.session.snapshot(), archive, &id) {
                         log::error!("bringing the closed tab back failed: {error:#}");
                     }
-                    self.library.archive_revision += 1;
+                    super::windows::archive_edited(cx);
                 }
                 Some(UndoStep::Close { tab: id, archives: closed.archive_id.is_some() })
             }

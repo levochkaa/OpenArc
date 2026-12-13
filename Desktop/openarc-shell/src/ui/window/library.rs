@@ -1500,7 +1500,7 @@ impl BrowserWindow {
         {
             log::error!("restoring the archived tab failed: {error:#}");
         }
-        self.library.archive_revision += 1;
+        super::windows::archive_edited(cx);
         self.space_selected(previous, window, cx);
         cx.notify();
     }
@@ -1522,8 +1522,7 @@ impl BrowserWindow {
                 if chosen == 0 {
                     this.restore_archived(&entry, window, cx);
                 } else if this.storage.as_ref().is_some_and(|storage| storage.remove_archived(&entry.id)) {
-                    this.library.archive_revision += 1;
-                    cx.notify();
+                    super::windows::archive_edited(cx);
                 }
             })
             .ok();

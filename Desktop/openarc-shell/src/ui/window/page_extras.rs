@@ -231,7 +231,7 @@ impl BrowserWindow {
         if let Err(error) = storage.restore_archived(self.session.snapshot(), &entry.id, &tab) {
             log::error!("reopening the closed tab failed: {error:#}");
         }
-        self.library.archive_revision += 1;
+        super::windows::archive_edited(cx);
         self.select_tab(&tab, window, cx);
         self.schedule_save(cx);
     }

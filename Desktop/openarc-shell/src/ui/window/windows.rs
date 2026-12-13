@@ -172,6 +172,7 @@ pub(crate) struct Windows {
     entries: Vec<Entry>,
     small: Vec<SmallEntry>,
     peek_owners: HashMap<PageId, PeekOwner>,
+    clearing_archive: std::rc::Weak<()>,
     forward: u64,
     /// Not on the Mac: where the record of the windows besides the first is kept.
     records_file: Option<std::path::PathBuf>,
@@ -386,6 +387,7 @@ fn start(
         entries: Vec::new(),
         small: Vec::new(),
         peek_owners: HashMap::new(),
+        clearing_archive: std::rc::Weak::new(),
         forward: 0,
         records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
         _router: router,
@@ -457,6 +459,8 @@ pub(super) fn install_command_fallbacks(cx: &mut App) {
     cx.on_action(|action: &NextSpace, cx| forward(action, cx));
     cx.on_action(|action: &PreviousSpace, cx| forward(action, cx));
     cx.on_action(|action: &ViewDownloads, cx| forward(action, cx));
+    cx.on_action(|action: &super::menu_commands::ViewArchive, cx| forward(action, cx));
+    cx.on_action(|action: &super::menu_commands::ClearArchive, cx| forward(action, cx));
 }
 
 /// The browser window highest on screen, else the one in front last.
@@ -1507,7 +1511,27 @@ pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::Core
     }
 }
 
-/// Sync changed the archive: the Library's archived tabs read again (`syncArchiveDidChange`).
+/// All regular windows share one archive. The pending task owns the token until it answers
+/// or is dropped, including when the requesting window closes.
+pub(super) fn begin_clear_archive(cx: &mut App) -> Option<Rc<()>> {
+    claim_archive_prompt(&mut cx.global_mut::<Windows>().clearing_archive)
+}
+
+fn claim_archive_prompt(pending: &mut std::rc::Weak<()>) -> Option<Rc<()>> {
+    if pending.upgrade().is_some() {
+        return None;
+    }
+    let token = Rc::new(());
+    *pending = Rc::downgrade(&token);
+    Some(token)
+}
+
+/// A local edit runs inside a window update. Wait for it to finish before updating that window again.
+pub(super) fn archive_edited(cx: &mut App) {
+    cx.defer(archive_did_change);
+}
+
+/// Both local changes and sync invalidate the Library and recently closed menus in every regular window.
 pub(crate) fn archive_did_change(cx: &mut App) {
     for handle in profile_windows(cx) {
         handle
@@ -2412,6 +2436,15 @@ mod request_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_archive_allows_one_prompt_until_the_request_finishes_or_is_cancelled() {
+        let mut pending = std::rc::Weak::new();
+        let prompt = claim_archive_prompt(&mut pending).unwrap();
+        assert!(claim_archive_prompt(&mut pending).is_none());
+        drop(prompt);
+        assert!(claim_archive_prompt(&mut pending).is_some());
+    }
 
     #[test]
     fn switching_interfaces_prefers_the_profile_even_when_its_index_is_zero() {

@@ -613,18 +613,26 @@ impl BrowserWindow {
     }
 
     fn view_archive(&mut self, _: &ViewArchive, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_incognito() {
+            return;
+        }
         self.open_library(super::library::LibrarySection::Archive, window, cx);
     }
 
     /// Archive ▸ Clear Archive…: the Archive shown, and the Mac app's question; yes deletes every entry archived
     /// before it was asked.
     fn clear_archive(&mut self, _: &ClearArchive, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_incognito() {
+            return;
+        }
+        let Some(prompt) = super::windows::begin_clear_archive(cx) else { return };
         let Some(store) = self.storage.as_ref().and_then(|storage| storage.core_store()) else { return };
         let Ok(boundary) = store.archive_clear_boundary() else { return };
         self.open_library(super::library::LibrarySection::Archive, window, cx);
         let (title, message, cancel) =
             (t("browser.archive.clear_confirm"), t("browser.archive.clear_message"), t("browser.action.cancel"));
-        cx.spawn_in(window, async move |browser, cx| {
+        cx.spawn_in(window, async move |_, cx| {
+            let _prompt = prompt;
             let question = openarc_native::Confirmation {
                 title: &title,
                 message: &message,
@@ -638,12 +646,7 @@ impl BrowserWindow {
             if let Err(error) = store.clear_archive(boundary) {
                 log::error!("clearing the Archive failed: {error:#}");
             }
-            browser
-                .update(cx, |this, cx| {
-                    this.library.archive_revision += 1;
-                    cx.notify();
-                })
-                .ok();
+            cx.update(|_, cx| super::windows::archive_edited(cx)).ok();
         })
         .detach();
     }
