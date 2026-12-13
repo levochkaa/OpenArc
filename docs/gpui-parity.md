@@ -1087,10 +1087,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   core's list of known ones, `content_blocking::profiles`) shows an Ad Blocker pop-up (the built-in blocker, each
   such extension, None), and its row says when several run there. Choosing one turns the profile's other
   ad-blocking extensions off (the Chrome engine's `OpenArcSetExtensionEnabled`) and, for an extension or None, keeps
-  the built-in blocker off that profile's pages: the engines' blocker is one for every profile, so it leaves alone
-  the sites only such profiles show (`exempt_hosts`, looked at each second, `adBlockerOffProfiles`). Windows and
-  Linux have one profile and no call to turn an extension off, so there the choice keeps the built-in blocker on or
-  off for it only. WebKit pages keep the app-wide rules.
+  the Ads list off for sites open only in those profiles (`exempt_hosts`, checked each second,
+  `adBlockerOffProfiles`). Tracker and cookie banner filters keep their own settings. On Windows and Linux the
+  engine cannot toggle extensions. Choosing an already enabled extension turns off the built-in Ads list. If
+  the engine cannot enable the selected extension, the current blocker stays on. WebKit keeps app-wide rules.
 - Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: both, with AppKit's press effects
   (compress, turn, nudge) and Reload and Stop dissolving into each other; Copy Link's link turns into a check (0.4 s,
   the check arriving after a pause), held 1.2 s, and back (0.3 s), as AppKit's.

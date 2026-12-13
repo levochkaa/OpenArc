@@ -3049,8 +3049,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private func adBlockerState(_ profile: BrowserProfile)
         -> (extensions: [BrowserExtension], core: [CoreProfileExtension], count: Int, builtInOn: Bool)
     {
+        guard BrowserUsesChromium() != 0 else { return ([], [], 0, false) }
         let manager = BrowserChromiumExtensionManager(
-            profileDirectoryURL: profileStore.rootCacheURL.appendingPathComponent(profile.directoryName),
+            profileDirectoryURL: profileStore.profileDirectoryURL(for: profile),
         )
         let extensions = manager.installedExtensions().filter { coreIsAdBlockingExtension(id: $0.id) }
         let core = extensions.map { CoreProfileExtension(id: $0.id, enabled: $0.isEnabled) }
@@ -3091,12 +3092,14 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         for profile: BrowserProfile,
         extensions: [CoreProfileExtension],
     ) {
+        guard BrowserUsesChromium() != 0 else { return }
         let change = coreProfileAdBlockerChoose(choice: choice, extensions: extensions)
         let manager = BrowserChromiumExtensionManager(
-            profileDirectoryURL: profileStore.rootCacheURL.appendingPathComponent(profile.directoryName),
+            profileDirectoryURL: profileStore.profileDirectoryURL(for: profile),
         )
-        for id in change.enable {
-            _ = manager.setExtension(id: id, isEnabled: true)
+        guard change.enable.allSatisfy({ manager.setExtension(id: $0, isEnabled: true) }) else {
+            refreshProfiles()
+            return
         }
         for id in change.disable {
             _ = manager.setExtension(id: id, isEnabled: false)

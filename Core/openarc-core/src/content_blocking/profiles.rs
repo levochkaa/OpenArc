@@ -1,8 +1,8 @@
 //! An ad blocker per profile: the built-in blocker, or one of the ad-blocking extensions installed in the profile.
 //! Several blockers in one profile slow pages down, so the person keeps one there: choosing the built-in blocker
 //! turns the profile's ad-blocking extensions off, and choosing an extension turns the others and the built-in blocker
-//! off for that profile's pages. The built-in blocker is the engines' one for every profile, so it leaves out the
-//! pages of such profiles by their site ([`exempt_hosts`]).
+//! off for that profile's pages. The built-in blocker is the engines' one for every profile, so it skips the Ads list
+//! for those profiles by site ([`exempt_hosts`]).
 
 use std::collections::BTreeSet;
 
@@ -106,7 +106,7 @@ pub struct CoreProfilePage {
     pub url: String,
 }
 
-/// The sites the built-in blocker leaves alone: those of pages open in profiles where it is off (`off_profiles`)
+/// The sites where the built-in Ads list stays off: those of pages open in profiles where it is off (`off_profiles`)
 /// that no page of another profile shows, so a site open in a profile that keeps the blocker stays blocked there.
 #[uniffi::export(name = "core_profile_ad_blocker_exempt_hosts")]
 pub fn exempt_hosts(pages: Vec<CoreProfilePage>, off_profiles: Vec<String>) -> Vec<String> {
@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn the_blocker_leaves_exempt_sites_alone() {
+    fn the_blocker_skips_ads_on_exempt_sites() {
         use crate::content_blocking::{
             CoreFilterEngine,
             blocker::{CoreContentBlocker, CoreFilterListKind},
@@ -172,6 +172,31 @@ mod tests {
         blocker.set_exempt_hosts(vec!["news.example.com".into()]);
         assert!(!blocks("https://news.example.com/"));
         assert!(blocks("https://other.example.com/"));
+    }
+
+    #[test]
+    fn a_profile_ad_exception_keeps_tracker_and_cookie_banner_rules() {
+        use crate::content_blocking::{
+            CoreFilterEngine,
+            blocker::{CoreContentBlocker, CoreFilterListKind},
+        };
+        let blocker = CoreContentBlocker::new();
+        let page = "https://news.example.com/";
+        for (kind, rules) in [
+            (CoreFilterListKind::Ads, "##.advert"),
+            (CoreFilterListKind::Trackers, "||tracker.example.net^"),
+            (CoreFilterListKind::CookieBanners, "##.consent"),
+        ] {
+            blocker.install(kind, Some(CoreFilterEngine::from_text(rules.into())));
+        }
+        let script = || blocker.hiding_script(page.into(), page.into(), true).unwrap();
+        assert!(script().contains(".advert"));
+        blocker.set_exempt_hosts(vec!["news.example.com".into()]);
+        assert!(blocker.should_block("https://tracker.example.net/x.js".into(), None, page.into(), 4));
+        assert!(script().contains(".consent"));
+        assert!(!script().contains(".advert"));
+        blocker.set_exempt_hosts(Vec::new());
+        assert!(script().contains(".advert"));
     }
 
     #[test]

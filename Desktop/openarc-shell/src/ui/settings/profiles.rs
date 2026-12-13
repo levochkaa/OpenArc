@@ -330,15 +330,15 @@ fn ad_blocker_picker(directory: &str, colors: &Colors, window: &Window, cx: &App
         move |index, _, cx| {
             let Some(choice) = choices.get(index).cloned() else { return };
             let change = choose_ad_blocker(choice, core.clone());
-            if let (Some((engine, _)), Some(path)) =
-                (crate::ui::window::windows::engine(cx), crate::profiles::directory(&profile))
-            {
-                for id in &change.enable {
-                    engine.set_extension_enabled(&path, id, true);
-                }
-                for id in &change.disable {
-                    engine.set_extension_enabled(&path, id, false);
-                }
+            let Some((engine, _)) = crate::ui::window::windows::engine(cx) else { return };
+            let Some(path) = crate::profiles::directory(&profile) else { return };
+            // Keep the current blocker when the engine cannot turn on its replacement.
+            if !change.enable.iter().all(|id| engine.set_extension_enabled(&path, id, true)) {
+                refresh(cx);
+                return;
+            }
+            for id in &change.disable {
+                engine.set_extension_enabled(&path, id, false);
             }
             let mut off: Vec<String> =
                 crate::content_blocking::ad_blocker_off_profiles().into_iter().filter(|off| *off != profile).collect();

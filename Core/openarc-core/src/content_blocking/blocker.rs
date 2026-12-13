@@ -289,15 +289,19 @@ struct State {
     hiding_scripts: FastMap<String, String>,
     /// Counts the times the scripts were dropped, so a key names the settings and lists it was made for.
     generation: u64,
-    /// Sites whose pages the blocker leaves alone: only profiles that keep another ad blocker show them
-    /// (`profiles::exempt_hosts`).
+    /// Hosts where all open profiles opted out of the Ads list (`profiles::exempt_hosts`).
     exempt_hosts: Vec<String>,
 }
 
 impl State {
-    fn is_exempt(&self, document_url: &str) -> bool {
-        !self.exempt_hosts.is_empty()
+    fn kinds_for(&self, document_url: &str) -> Vec<CoreFilterListKind> {
+        let mut kinds = self.settings.kinds_for(document_url);
+        if !self.exempt_hosts.is_empty()
             && url_host(document_url).is_some_and(|host| self.exempt_hosts.contains(&lowercased(&host)))
+        {
+            kinds.retain(|kind| *kind != CoreFilterListKind::Ads);
+        }
+        kinds
     }
 
     fn drop_scripts(&mut self) {
@@ -320,15 +324,7 @@ impl CoreContentBlocker {
     /// The engines of the lists that apply to the page.
     fn engines(&self, document_url: &str) -> Vec<Arc<CoreFilterEngine>> {
         let state = self.state();
-        if state.is_exempt(document_url) {
-            return Vec::new();
-        }
-        state
-            .settings
-            .kinds_for(document_url)
-            .into_iter()
-            .filter_map(|kind| state.engines.get(&kind).cloned())
-            .collect()
+        state.kinds_for(document_url).into_iter().filter_map(|kind| state.engines.get(&kind).cloned()).collect()
     }
 }
 
@@ -361,7 +357,7 @@ impl CoreContentBlocker {
         state.drop_scripts();
     }
 
-    /// The sites of pages open only in profiles that keep another ad blocker: the blocker leaves them alone.
+    /// Hosts where the Ads list is off. Other filter lists keep their own settings.
     pub fn set_exempt_hosts(&self, hosts: Vec<String>) {
         let mut state = self.state();
         if state.exempt_hosts != hosts {
@@ -401,10 +397,7 @@ impl CoreContentBlocker {
     /// scripts by this key instead of asking for them again.
     pub fn hiding_script_key(&self, frame_url: String, document_url: String, is_main_frame: bool) -> Option<String> {
         let state = self.state();
-        if state.is_exempt(&document_url) {
-            return None;
-        }
-        let kinds = state.settings.kinds_for(&document_url);
+        let kinds = state.kinds_for(&document_url);
         let host = url_host(&frame_url)?;
         if kinds.is_empty() {
             return None;
