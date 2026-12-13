@@ -1,5 +1,5 @@
 //! Exit (Settings ▸ Shortcuts, Escape by default): leaves the window's top layer, the first of the command bar, find,
-//! a page's fullscreen and an expanded split pane, as the Mac app's `performExit`. Over a page the website takes the
+//! a page's fullscreen, Library and an expanded split pane, as the Mac app's `performExit`. Over a page the website takes the
 //! first Escape and a second within half a second runs Exit; the window's own text fields keep theirs; elsewhere it
 //! runs at once (`core_escape_runs_exit`). Another shortcut given to it runs it at once, as a key binding.
 
@@ -39,6 +39,7 @@ impl BrowserWindow {
         self.command_bar.is_some()
             || self.find_bar.is_some()
             || self.is_page_fullscreen()
+            || self.library.section.is_some()
             || self.expanded_split_pane.is_some() && self.expanded_split_pane == self.shown_tab_id()
     }
 
@@ -61,6 +62,8 @@ impl BrowserWindow {
             self.focus_page(window, cx);
         } else if let Some(page) = self.fullscreen_page() {
             self.engine.exit_fullscreen(page);
+        } else if self.library.section.is_some() {
+            self.close_library(cx);
         } else if self.can_exit() {
             self.expanded_split_pane = None;
             self.show_current_tab(window, cx);

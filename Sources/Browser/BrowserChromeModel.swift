@@ -5545,8 +5545,7 @@ enum BrowserWindowMode: Equatable {
         persistCurrentSessionIfAllowed()
     }
 
-    /// Exit: leaves the browser's top layer, the first of the command bar, find, a page's full screen and an expanded
-    /// split pane; false when none shows.
+    /// Exit leaves the top layer first. A search or page prompt can cover the Library.
     @discardableResult func performExit() -> Bool {
         if commandBarModel.isPresented || currentPageCommandBarModel.isPresented {
             dismissCommandBar()
@@ -5554,6 +5553,8 @@ enum BrowserWindowMode: Equatable {
             dismissFindBar()
         } else if pageFullscreenTabID != nil {
             exitPageFullscreen()
+        } else if librarySection != nil {
+            closeLibrary()
         } else if isSelectedSplitPaneExpanded {
             toggleExpandedSplitPane()
         } else {

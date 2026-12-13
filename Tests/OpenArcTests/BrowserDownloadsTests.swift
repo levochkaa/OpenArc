@@ -146,6 +146,22 @@ import Testing
     #expect(model.items.map(\.id) == ["c"])
 }
 
+@Test @MainActor func exitDismissesTheCommandBarBeforeDownloadsAndKeepsTheSelectedTab() {
+    let f = SidebarDragFixture()
+    f.model.selectTab(id: f.id("x"))
+    f.model.openLibrary(section: .downloads)
+    f.model.presentCommandBar()
+    #expect(f.model.performExit())
+    #expect(!f.model.commandBarModel.isPresented)
+    #expect(f.model.librarySection == .downloads)
+    #expect(f.model.performExit())
+    #expect(f.model.librarySection == nil)
+    #expect(f.model.selectedTabID == f.id("x"))
+    #expect(!f.model.performExit())
+    f.model.toggleLibrary()
+    #expect(f.model.librarySection == .downloads)
+}
+
 @Test @MainActor func nextLibraryVisitShowsNewestDownloadAndProgressKeepsTheChosenSection() {
     let f = SidebarDragFixture()
     f.model.openLibrary(section: .archive)
