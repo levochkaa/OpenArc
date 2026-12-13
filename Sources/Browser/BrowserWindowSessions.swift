@@ -118,9 +118,10 @@ final class BrowserMainWindow: NSWindow {
 
 // MARK: - BrowserIncognitoWindowSession
 
-final class BrowserIncognitoWindowSession {
+@MainActor final class BrowserIncognitoWindowSession {
     // MARK: Internal
 
+    let downloadClose = BrowserPrivateDownloadClose()
     let window: NSWindow
     let chromeModel: BrowserChromeModel
 

@@ -1372,6 +1372,16 @@ enum BrowserStrings {
         comment: "Banner title shown above web content in incognito windows.",
     )
 
+    static let incognitoCloseTitle = NSLocalizedString(
+        "browser.incognito.close.title",
+        comment: "Title asking before closing the last incognito window during a download.",
+    )
+
+    static let incognitoCloseMessage = NSLocalizedString(
+        "browser.incognito.close.message",
+        comment: "Closing the last incognito window cancels downloads still in progress.",
+    )
+
     static let incognitoTabsTitle = NSLocalizedString(
         "browser.incognito.tabs.title",
         comment: "Sidebar label shown above the new tab button in incognito windows.",

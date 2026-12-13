@@ -537,11 +537,36 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     public func windowShouldClose(_ window: NSWindow) -> Bool {
+        let session = incognitoWindowSessions.first { $0.window === window }
         let model = profileWindowSessions.first { $0.window === window }?.chromeModel
-            ?? incognitoWindowSessions.first { $0.window === window }?.chromeModel
+            ?? session?.chromeModel
             ?? (webAppWindowSession?.window === window ? webAppWindowSession?.chromeModel : nil)
         guard let model else { return true }
-        guard BrowserSessionClosureGuard.prepare(models: { [model] }, confirmation: confirmUnsavedSessionClosure) else {
+        func prepare() -> Bool {
+            BrowserSessionClosureGuard.prepare(models: { [model] }, confirmation: confirmUnsavedSessionClosure)
+        }
+        if !isTerminationRequested, let session, model.isIncognito {
+            let last = !incognitoWindowSessions.contains { $0 !== session && $0.chromeModel.isIncognito }
+            guard session.downloadClose.shouldClose(
+                downloads: model.downloadsModel,
+                isLast: last,
+                prepare: prepare,
+                ask: { answer in
+                    let alert = BrowserAlert()
+                    alert.alertStyle = .warning
+                    alert.messageText = BrowserStrings.incognitoCloseTitle
+                    alert.informativeText = BrowserStrings.incognitoCloseMessage
+                    alert.addButton(withTitle: BrowserStrings.cancelAction, role: .cancel)
+                    alert.addButton(withTitle: BrowserStrings.webAppCloseWindowAction, role: .destructive)
+                    alert.beginSheetModal(for: window) { answer($0 == .alertSecondButtonReturn) }
+                },
+                retry: { [weak self, weak session] in
+                    guard let self, !isTerminationRequested, let session,
+                          incognitoWindowSessions.contains(where: { $0 === session }) else { return }
+                    session.window.performClose(nil)
+                },
+            ) else { return false }
+        } else if !prepare() {
             return false
         }
         if !isTerminationRequested {

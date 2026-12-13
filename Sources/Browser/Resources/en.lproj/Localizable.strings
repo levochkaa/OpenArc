@@ -296,6 +296,8 @@
 "browser.peek.open_in" = "Open In";
 "browser.peek.open_in_prefix" = "Open in ";
 "browser.incognito.banner.title" = "Incognito";
+"browser.incognito.close.title" = "Close Incognito Window?";
+"browser.incognito.close.message" = "Closing this window will cancel downloads in progress.";
 "browser.incognito.tabs.title" = "Incognito Tabs";
 "browser.menu.history" = "View History";
 "browser.menu.from_iphone" = "From iPhone";
