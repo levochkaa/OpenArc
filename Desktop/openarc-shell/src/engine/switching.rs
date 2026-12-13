@@ -578,9 +578,7 @@ impl PageEngines {
 
     /// Hands a side engine that just started the keys the windows keep from pages.
     fn replay_reserved_keys(&self, engine: &dyn PageEngine) {
-        for (keystroke, id) in self.reserved_keys.borrow().iter() {
-            engine.reserve_key(keystroke, *id);
-        }
+        engine.replace_reserved_keys(&self.reserved_keys.borrow());
     }
 
     /// Closes Ladybird's pages and pauses its downloads as the app quits; the launch engine ends the loop.
@@ -712,26 +710,20 @@ impl PageEngine for PageEngines {
         unsafe { engine.attach_page(page, parent) }
     }
 
-    /// The launch engine keeps keys from its pages; on macOS the page's slot keeps them from every engine's. The side
-    /// engines running get them too, and those that start later when they start.
-    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
-        self.reserved_keys.borrow_mut().push((keystroke.clone(), id));
+    /// Update every running engine and the list sent to a side engine when it starts. On Windows the native
+    /// hook consumes keys it handles, so Chrome only receives keys the hook left for the page.
+    fn replace_reserved_keys(&self, keys: &[(gpui::Keystroke, u32)]) {
+        self.reserved_keys.replace(keys.to_vec());
+        self.launch.replace_reserved_keys(keys);
         #[cfg_attr(not(any(target_os = "macos", target_os = "linux", windows)), allow(unused_mut))]
         let mut sides = vec![self.webkit.borrow().clone()];
         #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         sides.push(self.ladybird.borrow().clone());
         for side in sides.into_iter().flatten() {
             if !Rc::ptr_eq(&side, &self.launch) {
-                side.reserve_key(keystroke, id);
+                side.replace_reserved_keys(keys);
             }
         }
-        // Windows: GPUI's message hook sees the keys of the Chrome engine's pages first, so only the system web view's
-        // pages, whose keys go to WebView2's process, keep the shortcuts, now or when the web view starts. Without the
-        // Chrome engine the web view is the launch engine, which the loop above skips.
-        if cfg!(target_os = "windows") && self.launch_kind == EngineKind::Chrome {
-            return true;
-        }
-        self.launch.reserve_key(keystroke, id)
     }
 
     /// Only the launch engine can leave keys to its pages first (the Chrome engine).
@@ -1133,6 +1125,19 @@ mod tests {
     #[test]
     fn ladybird_pages_carry_the_layers_tag() {
         assert_eq!(LADYBIRD_PAGE_TAG, openarc_chrome::LADYBIRD_PAGE_TAG);
+    }
+
+    #[test]
+    fn a_side_engine_starting_after_a_rebind_gets_only_the_current_keys() {
+        let (sender, _receiver) = async_channel::unbounded();
+        let engines =
+            PageEngines::install(Rc::new(crate::engine::NoEngine), EngineKind::None, EngineSetup::default(), sender);
+        engines.replace_reserved_keys(&[(gpui::Keystroke::parse("ctrl-j").unwrap(), 1)]);
+        let moved = [(gpui::Keystroke::parse("ctrl-k").unwrap(), 2)];
+        engines.replace_reserved_keys(&moved);
+        assert_eq!(engines.reserved_keys.borrow().as_slice(), &moved);
+        engines.replace_reserved_keys(&[]);
+        assert!(engines.reserved_keys.borrow().is_empty());
     }
 
     #[test]

@@ -1,0 +1,146 @@
+//! Page windows on Windows and Linux have their own keyboard paths. Resolve the bindings GPUI installs in
+//! the same order, including removals, then replace the engine's list for all windows at once.
+
+use std::collections::{HashMap, HashSet};
+
+use gpui::{Action, Global, KeyBinding, Keystroke, NoAction};
+
+use super::standard_keys::Keep;
+use crate::engine::PageEngine;
+
+#[derive(Default)]
+pub(super) struct PageShortcuts {
+    // Engines before version 13 keep the first id for a key. A queued key must never run a different key's action.
+    ids: HashMap<Keystroke, u32>,
+    actions: HashMap<u32, Box<dyn Action>>,
+    reserved: Vec<(Keystroke, u32)>,
+    unhandled: Vec<(Keystroke, u32)>,
+}
+
+impl Global for PageShortcuts {}
+
+impl PageShortcuts {
+    /// Each binding and whether the page sees it first. Context-specific bindings stay in the shell.
+    pub(super) fn replace(&mut self, bindings: Vec<(KeyBinding, Keep)>) {
+        self.actions.clear();
+        self.reserved.clear();
+        self.unhandled.clear();
+        let mut seen = HashSet::new();
+        for (binding, keep) in bindings.into_iter().rev() {
+            let [stroke] = binding.keystrokes() else { continue };
+            let key = stroke.inner();
+            if binding.predicate().is_some() || !seen.insert(key.clone()) {
+                continue;
+            }
+            // NoAction masks all earlier bindings for this key, including the old default.
+            if binding.action().as_any().is::<NoAction>() {
+                continue;
+            }
+            let next = self.ids.len() as u32;
+            let id = *self.ids.entry(key.clone()).or_insert(next);
+            self.actions.insert(id, binding.action().boxed_clone());
+            let keys = if keep == Keep::Reserved { &mut self.reserved } else { &mut self.unhandled };
+            keys.push((key.clone(), id));
+        }
+    }
+
+    pub(super) fn install(&self, engine: &dyn PageEngine) {
+        engine.replace_reserved_keys(&self.reserved);
+        for (key, id) in &self.unhandled {
+            engine.reserve_unhandled_key(key, *id);
+        }
+    }
+
+    pub(super) fn action(&self, id: u32) -> Option<Box<dyn Action>> {
+        self.actions.get(&id).map(|action| action.boxed_clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::Keymap;
+
+    use super::*;
+    use crate::ui::window::{GoToSidebarItem, SelectSpace, ViewDownloads};
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn ctrl_two_selects_the_second_tab_in_either_space_with_either_focus() {
+        use crate::ui::{settings::shortcuts, window};
+
+        let mut session = crate::session::Session::new(None);
+        for i in 0..2 {
+            if i == 1 {
+                session.create_space("Home", None, None).unwrap();
+            }
+            for j in 0..3 {
+                session.open_page_tab(&format!("https://example.test/{i}/{j}"), true);
+            }
+        }
+        let spaces: Vec<_> = session.spaces().iter().map(|s| (s.id.clone(), s.title.clone())).collect();
+        shortcuts::set_spaces(spaces.clone());
+        let mut bindings = window::key_bindings("ctrl");
+        for (space, shortcut) in shortcuts::resolve_space_shortcuts(Vec::new()) {
+            if let Some(keys) = crate::ui::shortcut_overrides::keystroke(&shortcut) {
+                bindings.push(KeyBinding::new(crate::ui::keys(keys), SelectSpace(space), None));
+            }
+        }
+        shortcuts::set_spaces(Vec::new());
+        let shell = Keymap::new(bindings.clone());
+        let mut page = PageShortcuts::default();
+        page.replace(bindings.into_iter().map(|binding| (binding, Keep::Reserved)).collect());
+        let key = Keystroke::parse("ctrl-2").unwrap();
+        let (_, id) = page.reserved.iter().find(|(stroke, _)| stroke == &key).unwrap();
+        let page_action = page.action(*id).unwrap();
+        let shell_action = shell.bindings_for_input(&[key], &[]).0[0].action().boxed_clone();
+        for (space, _) in spaces {
+            session.select_space(&space);
+            let tabs = session.sidebar_item_tabs();
+            assert_eq!(tabs.len(), 3);
+            for action in [&shell_action, &page_action] {
+                session.select_tab(&tabs[0]);
+                let item = action.as_any().downcast_ref::<GoToSidebarItem>().unwrap();
+                session.select_tab(&tabs[item.0.unwrap()]);
+                assert_eq!(session.selected_space().id, space);
+                assert_eq!(session.shown_tab().unwrap().id(), tabs[1]);
+            }
+        }
+    }
+
+    #[test]
+    fn page_and_shell_follow_the_last_binding_and_release_the_old_key() {
+        let mut page = PageShortcuts::default();
+        let downloads = KeyBinding::new("ctrl-j", ViewDownloads, None);
+        page.replace(vec![(downloads.clone(), Keep::Unhandled)]);
+        let old = page.unhandled[0].1;
+        assert!(page.action(old).unwrap().as_any().is::<ViewDownloads>());
+        let keys = vec![
+            (downloads, Keep::Unhandled),
+            (KeyBinding::new("ctrl-j", NoAction, None), Keep::Reserved),
+            (KeyBinding::new("ctrl-k", ViewDownloads, None), Keep::Reserved),
+            (KeyBinding::new("ctrl-k", SelectSpace("other".into()), Some("Editor")), Keep::Reserved),
+        ];
+        let shell = Keymap::new(keys.iter().map(|(binding, _)| binding.clone()).collect());
+        page.replace(keys);
+        assert!(page.action(old).is_none());
+        assert!(page.unhandled.is_empty());
+        assert!(shell.bindings_for_input(&[Keystroke::parse("ctrl-j").unwrap()], &[]).0.is_empty());
+        let key = Keystroke::parse("ctrl-k").unwrap();
+        assert_eq!(page.reserved.len(), 1);
+        assert_eq!(page.reserved[0].0, key);
+        let action = page.action(page.reserved[0].1).unwrap();
+        assert!(action.partial_eq(shell.bindings_for_input(&[key], &[]).0[0].action()));
+        assert!(action.as_any().is::<ViewDownloads>());
+
+        // After another command takes Ctrl+J, even an engine that kept the original id routes it correctly.
+        page.replace(vec![
+            (KeyBinding::new("ctrl-j", NoAction, None), Keep::Reserved),
+            (KeyBinding::new("ctrl-j", GoToSidebarItem(Some(1)), None), Keep::Reserved),
+        ]);
+        assert!(page.action(old).unwrap().partial_eq(&GoToSidebarItem(Some(1))));
+        assert_eq!(page.reserved.len(), 1);
+        page.replace(Vec::new());
+        assert!(page.reserved.is_empty());
+        assert!(page.action(old).is_none());
+    }
+}

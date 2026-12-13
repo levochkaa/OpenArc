@@ -27,6 +27,7 @@ pub mod motion;
 pub mod note_editor;
 pub mod onboarding;
 mod page_link;
+mod page_shortcuts;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod page_sheets;
 pub mod password_prompt;
@@ -183,6 +184,8 @@ pub fn install(cx: &mut App) {
 
 /// The shell's keys, then the shortcuts the person recorded over them (Settings ▸ Shortcuts).
 pub(crate) fn bind_keys(cx: &mut App) {
+    use standard_keys::Keep;
+
     let primary = primary_modifier();
     // Windows and Linux: the browser keys people know from other browsers, which take the keys they share with the
     // shell's other bindings.
@@ -190,7 +193,10 @@ pub(crate) fn bind_keys(cx: &mut App) {
     let leave = |bindings: Vec<gpui::KeyBinding>| -> Vec<gpui::KeyBinding> {
         bindings.into_iter().filter(|binding| !standard_keys::replaces(binding, &standard)).collect()
     };
-    cx.bind_keys(leave(window::key_bindings(primary)));
+    let mut page = Vec::new();
+    let window_keys = leave(window::key_bindings(primary));
+    page.extend(window_keys.iter().cloned().map(|binding| (binding, Keep::Reserved)));
+    cx.bind_keys(window_keys);
     cx.bind_keys(window::folder_preview_key_bindings());
     cx.bind_keys(text_input::key_bindings(primary));
     cx.bind_keys(code_editor::key_bindings(primary));
@@ -201,16 +207,26 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(icon_picker::key_bindings());
     cx.bind_keys(theme_editor::key_bindings());
     cx.bind_keys(floating_menu::key_bindings());
-    cx.bind_keys(tab_switcher::key_bindings());
+    let switcher = tab_switcher::key_bindings();
+    page.extend(switcher.iter().cloned().map(|binding| (binding, Keep::Reserved)));
+    cx.bind_keys(switcher);
     cx.bind_keys(small_window::key_bindings(primary));
     cx.bind_keys(peek::key_bindings(primary));
     cx.bind_keys(file_viewer::key_bindings(primary));
     cx.bind_keys(web_app::key_bindings(primary));
-    cx.bind_keys(leave(app_menu::key_bindings(primary)));
+    let menu = leave(app_menu::key_bindings(primary));
+    for binding in &menu {
+        let name = binding.action().name();
+        if !name.starts_with("text_services::") && !name.starts_with("text_input::") {
+            page.push((binding.clone(), Keep::Unhandled));
+        }
+    }
+    cx.bind_keys(menu);
+    page.extend(standard.iter().map(|key| (key.binding.clone(), key.keep)));
     cx.bind_keys(
         standard
             .iter()
-            .filter(|key| key.keep != standard_keys::Keep::PageOnly)
+            .filter(|key| key.keep != Keep::PageOnly)
             .map(|key| key.binding.clone())
             .collect::<Vec<_>>(),
     );
@@ -219,7 +235,12 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(note_editor::key_bindings(primary));
     cx.bind_keys(easel_editor::key_bindings(primary));
     let overrides = shortcut_overrides::bindings(cx);
+    // Explicit assignments also work in engines without callbacks for unhandled keys.
+    page.extend(overrides.iter().cloned().map(|binding| (binding, Keep::Reserved)));
     cx.bind_keys(overrides);
+    if cfg!(any(target_os = "windows", target_os = "linux")) {
+        cx.default_global::<page_shortcuts::PageShortcuts>().replace(page);
+    }
 }
 
 /// Opens the app's first browser window on `session`, and the windows besides it the last run left open; the app
@@ -237,6 +258,9 @@ pub fn open_window(
     whats_new::record_launch();
     // The welcome, for someone new: a session of a tab at most.
     let is_new = session.tabs().len() <= 1;
+    if let Some(keys) = cx.try_global::<page_shortcuts::PageShortcuts>() {
+        keys.install(engine.as_ref());
+    }
     window::windows::open_first(session, storage, engine, events, activate, cx)?;
     // The plugins that are on start with the browser's windows.
     crate::plugins::start(cx);

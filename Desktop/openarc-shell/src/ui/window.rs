@@ -213,88 +213,11 @@ fn reserve_shortcuts(view: &NativeView) {
 
 /// The engine assigns the same shortcut ids to every page, including Peek and small windows.
 pub(super) fn dispatch_reserved_key(id: u32, window: &mut Window, cx: &mut App) {
-    let action = ENGINE_SHORTCUTS.with_borrow(|keys| {
-        keys.get(id as usize)?.action.as_ref().map(|action| action.boxed_clone())
-    });
-    if let Some(action) = action {
+    if let Some(keys) = cx.try_global::<super::page_shortcuts::PageShortcuts>()
+        && let Some(action) = keys.action(id)
+    {
         window.dispatch_action(action, cx);
     }
-}
-
-// Engine registrations live for the process. Keep each id stable across Settings changes and
-// clear its action when the user removes the shortcut. All browser windows share the engine.
-struct EngineShortcut {
-    stroke: gpui::Keystroke,
-    action: Option<Box<dyn gpui::Action>>,
-}
-
-thread_local! {
-    static ENGINE_SHORTCUTS: std::cell::RefCell<Vec<EngineShortcut>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-pub(crate) fn reserve_engine_shortcuts(engine: &dyn PageEngine, cx: &App) {
-    use crate::ui::standard_keys::{self, Keep};
-    if !standard_keys::applies() {
-        return;
-    }
-    let standard = standard_keys::bindings(&super::settings::shortcuts::overridden_commands(), cx);
-    let mut keys: Vec<(KeyBinding, Keep)> = key_bindings(crate::ui::primary_modifier())
-        .into_iter()
-        .filter(|binding| !standard_keys::replaces(binding, &standard))
-        .map(|binding| (binding, Keep::Reserved))
-        .collect();
-    // Control-Tab and Control-Shift-Tab open the tab switcher from a page too.
-    keys.extend(crate::ui::tab_switcher::key_bindings().into_iter().map(|binding| (binding, Keep::Reserved)));
-    keys.extend(standard.iter().map(|key| (key.binding.clone(), key.keep)));
-    // The menus' keys, but for those of text, which are the page's own.
-    keys.extend(
-        super::app_menu::key_bindings(crate::ui::primary_modifier())
-            .into_iter()
-            .filter(|binding| {
-                !standard_keys::replaces(binding, &standard)
-                    && !binding.action().name().starts_with("text_services::")
-                    && !binding.action().name().starts_with("text_input::")
-            })
-            .map(|binding| (binding, Keep::Unhandled)),
-    );
-    // The last override takes priority, followed by its NoAction disabling the old key.
-    let overrides = super::shortcut_overrides::bindings(cx).into_iter().rev().map(|binding| {
-        let keep = keys.iter().find(|(key, _)| key.action().partial_eq(binding.action()))
-            .map_or(Keep::Unhandled, |(_, keep)| *keep);
-        (binding, keep)
-    }).collect::<Vec<_>>();
-    ENGINE_SHORTCUTS.with_borrow_mut(|registered| {
-        for key in registered.iter_mut() {
-            key.action = None;
-        }
-        let mut seen = Vec::new();
-        for (binding, keep) in overrides.into_iter().chain(keys) {
-            let [stroke] = binding.keystrokes() else { continue };
-            let stroke = stroke.inner();
-            if binding.predicate().is_some() || seen.contains(stroke) {
-                continue;
-            }
-            seen.push(stroke.clone());
-            if binding.action().as_any().is::<gpui::NoAction>() {
-                continue;
-            }
-            let action = Some(binding.action().boxed_clone());
-            if let Some(slot) = registered.iter_mut().find(|key| key.stroke == *stroke) {
-                slot.action = action;
-                continue;
-            }
-            let id = registered.len() as u32;
-            let kept = match keep {
-                Keep::Reserved => engine.reserve_key(stroke, id),
-                Keep::Unhandled | Keep::PageOnly => engine.reserve_unhandled_key(stroke, id),
-            };
-            if kept {
-                registered.push(EngineShortcut { stroke: stroke.clone(), action });
-            } else if keep == Keep::Reserved && stroke.key != "+" {
-                log::warn!("{} cannot keep {:?} from pages", engine.name(), stroke.key);
-            }
-        }
-    });
 }
 
 struct LivePage {
@@ -1006,9 +929,6 @@ impl BrowserWindow {
             _events: events,
         };
         this.apply_opening(&opening);
-        if ENGINE_SHORTCUTS.with_borrow(Vec::is_empty) {
-            reserve_engine_shortcuts(this.engine.as_ref(), cx);
-        }
         this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());
         if Self::is_first_window(cx) {

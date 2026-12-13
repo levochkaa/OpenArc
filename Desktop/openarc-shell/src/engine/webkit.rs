@@ -466,13 +466,16 @@ impl PageEngine for WebKitEngine {
 
     /// Windows and Linux: the window's shortcuts reach the shell before the page, as the Chrome engine keeps them; the
     /// Mac keeps them on the page's slot.
-    fn reserve_key(&self, _keystroke: &gpui::Keystroke, _id: u32) -> bool {
+    fn replace_reserved_keys(&self, _keys: &[(gpui::Keystroke, u32)]) {
         #[cfg(not(target_os = "macos"))]
-        if let Some((code, modifiers)) = super::reserved_key(_keystroke) {
-            openarc_webkit::reserve_key(code, modifiers, _id);
-            return true;
+        {
+            openarc_webkit::clear_reserved_keys();
+            for (keystroke, id) in _keys {
+                if let Some((code, modifiers)) = super::reserved_key(keystroke) {
+                    openarc_webkit::reserve_key(code, modifiers, *id);
+                }
+            }
         }
-        false
     }
 
     fn close(&self, page: PageId) {

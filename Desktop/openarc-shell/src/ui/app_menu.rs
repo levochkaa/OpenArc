@@ -139,12 +139,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
     }
-    // Go to Space: each listed Space's own shortcut (Settings ▸ Shortcuts), ⌃1 to ⌃4 for the first four by default.
-    for (id, shortcut) in super::settings::shortcuts::space_shortcuts() {
-        if let Some(keys) = super::shortcut_overrides::keystroke(&shortcut) {
-            bindings.push(KeyBinding::new(key(keys), SelectSpace(id), None));
-        }
-    }
     // Find and Replace stays unavailable, as AppKit's has no action for a browser window.
     let unavailable_keys: &[(&str, &'static str)] = &[
         ("cmd-alt-f", "Find and Replace"),

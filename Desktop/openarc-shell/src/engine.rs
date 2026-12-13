@@ -173,7 +173,7 @@ pub enum PageEvent {
     Closed(PageId),
     /// Every page closed after [`PageEngine::quit`].
     AllClosed,
-    /// A key kept with [`PageEngine::reserve_key`] was pressed in this page, which never saw it.
+    /// A key kept with [`PageEngine::replace_reserved_keys`] was pressed in this page, which never saw it.
     ReservedKey(PageId, u32),
     /// The page's renderer crashed or was killed; `status` is Chromium's termination status, shown as the crash
     /// page's error code. Only the Mac's Chrome engine tells.
@@ -509,12 +509,8 @@ pub trait PageEngine {
         let _ = (page, parent);
         false
     }
-    /// Keeps `keystroke` from every page: pressing it in a page reports [`PageEvent::ReservedKey`] with `id`.
-    /// Returns false when the engine cannot.
-    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
-        let _ = (keystroke, id);
-        false
-    }
+    /// Replaces all keys kept from pages. A press reports the assigned id in `PageEvent::ReservedKey`.
+    fn replace_reserved_keys(&self, _keys: &[(gpui::Keystroke, u32)]) {}
     /// Reports `keystroke` as [`PageEvent::ReservedKey`] with `id` when a page leaves it alone: the page sees it
     /// first, and its own use of it (a web app's Ctrl+S) wins. Returns false when the engine cannot.
     fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
@@ -771,6 +767,10 @@ fn windows_key_code(key: &str) -> Option<i32> {
         "," => 0xbc,
         "." => 0xbe,
         "/" => 0xbf,
+        "`" => 0xc0,
+        ";" => 0xba,
+        "'" => 0xde,
+        "\\" => 0xdc,
         "-" => 0xbd,
         "=" => 0xbb,
         "pageup" => 0x21,
@@ -1363,12 +1363,16 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::remove_extension(profile_path, extension_id)
     }
 
-    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
-        let Some((code, flags)) = reserved_key(keystroke) else {
-            return false;
-        };
-        openarc_chrome::embed::reserve_key(code, flags, id);
-        true
+    fn replace_reserved_keys(&self, keys: &[(gpui::Keystroke, u32)]) {
+        openarc_chrome::embed::clear_reserved_keys();
+        for (keystroke, id) in keys {
+            if let Some((code, flags)) = reserved_key(keystroke) {
+                openarc_chrome::embed::reserve_key(code, flags, *id);
+            } else if keystroke.key != "+" {
+                // Ctrl++ also has a Ctrl+Shift+= binding for the engine.
+                log::warn!("cannot keep {:?} from Chrome pages", keystroke.key);
+            }
+        }
     }
 
     fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
@@ -1559,6 +1563,7 @@ mod tests {
 
     #[test]
     fn key_names_map_to_windows_key_codes() {
+        assert_eq!(windows_key_code("`"), Some(0xc0));
         assert_eq!(windows_key_code("t"), Some(0x54));
         assert_eq!(windows_key_code("1"), Some(0x31));
         assert_eq!(windows_key_code("["), Some(0xdb));

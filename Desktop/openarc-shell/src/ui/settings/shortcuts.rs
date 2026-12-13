@@ -88,27 +88,36 @@ pub(crate) fn spaces() -> Vec<(String, String)> {
     SPACES.with_borrow(Clone::clone)
 }
 
-/// Every row's command and default shortcut: `COMMANDS`, then Go to each listed Space (Control-1 to Control-4 for
-/// the first four, `core_space_shortcut_defaults`).
+/// The native Ctrl key is the primary modifier on Windows and Linux. Normalize legacy recordings as well
+/// as new ones before comparing defaults, overrides and reserved keys. The Mac keeps Control and Command distinct.
+fn platform_shortcut(mut shortcut: CoreShortcut) -> CoreShortcut {
+    if !cfg!(target_os = "macos") && shortcut.modifiers & CONTROL != 0 {
+        shortcut.modifiers = (shortcut.modifiers & !CONTROL) | COMMAND;
+    }
+    shortcut
+}
+
+pub(crate) fn command_default(command: &str, key: &str, modifiers: u64) -> CoreShortcut {
+    platform_shortcut(standard_keys::default_shortcut(command, key, modifiers))
+}
+
+/// Ctrl+1…9 already select sidebar items on Windows and Linux. Spaces there get only explicit shortcuts.
 fn defaults() -> Vec<CoreCommandShortcut> {
-    COMMANDS
+    let mut rows: Vec<_> = COMMANDS
         .iter()
-        .map(|(command, ..)| CoreCommandShortcut {
+        .map(|(command, _, _, key, modifiers)| CoreCommandShortcut {
             command: (*command).to_owned(),
-            shortcut: default_shortcut(index_of(command)),
+            shortcut: command_default(command, key, *modifiers),
         })
-        .chain(openarc_core::shortcuts::space_shortcut_defaults(spaces().into_iter().map(|(id, _)| id).collect()))
-        .collect()
-}
-
-fn index_of(command: &str) -> usize {
-    COMMANDS.iter().position(|(name, ..)| *name == command).unwrap_or_default()
-}
-
-/// The default shortcut of the command at `index` here.
-fn default_shortcut(index: usize) -> CoreShortcut {
-    let (command, _, _, key, modifiers) = COMMANDS[index];
-    standard_keys::default_shortcut(command, key, modifiers)
+        .collect();
+    let ids = spaces().into_iter().map(|(id, _)| id).collect();
+    for mut row in openarc_core::shortcuts::space_shortcut_defaults(ids) {
+        if !cfg!(target_os = "macos") {
+            row.shortcut = CoreShortcut { key_equivalent: String::new(), modifiers: 0 };
+        }
+        rows.push(row);
+    }
+    rows
 }
 
 /// The commands the person gave another shortcut (or none).
@@ -147,8 +156,8 @@ pub(crate) fn overridden() -> Vec<(String, CoreShortcut, CoreShortcut)> {
     overrides()
         .into_iter()
         .filter_map(|item| {
-            let index = COMMANDS.iter().position(|(command, ..)| *command == item.command)?;
-            Some((item.command, default_shortcut(index), item.shortcut))
+            let (id, _, _, key, modifiers) = COMMANDS.iter().find(|(command, ..)| *command == item.command)?;
+            Some((item.command, command_default(id, key, *modifiers), platform_shortcut(item.shortcut)))
         })
         .collect()
 }
@@ -158,14 +167,18 @@ pub(crate) fn space_shortcuts() -> Vec<(String, CoreShortcut)> {
     if let Some(cached) = SPACE_SHORTCUTS.with_borrow(Clone::clone) {
         return cached;
     }
-    let shortcuts = table(overrides()).shortcuts();
-    let resolved: Vec<(String, CoreShortcut)> = spaces()
+    let resolved = resolve_space_shortcuts(overrides());
+    SPACE_SHORTCUTS.set(Some(resolved.clone()));
+    resolved
+}
+
+pub(crate) fn resolve_space_shortcuts(overrides: Vec<CoreCommandShortcut>) -> Vec<(String, CoreShortcut)> {
+    let shortcuts = table(overrides).shortcuts();
+    spaces()
         .into_iter()
         .zip(shortcuts.into_iter().skip(COMMANDS.len()))
         .map(|((id, _), shortcut)| (id, shortcut))
-        .collect();
-    SPACE_SHORTCUTS.set(Some(resolved.clone()));
-    resolved
+        .collect()
 }
 
 /// A shortcut's key caps for a tooltip, as `BrowserKeyboardShortcut.keyCaps`: ⌃⌥⇧⌘ then the key.
@@ -177,9 +190,16 @@ pub(crate) fn key_caps(shortcut: &CoreShortcut) -> Vec<String> {
 /// does not keep a default from a Space listed now.
 fn table(overrides: Vec<CoreCommandShortcut>) -> Arc<CoreShortcutTable> {
     let defaults = defaults();
-    let listed: Vec<CoreCommandShortcut> =
-        overrides.into_iter().filter(|item| defaults.iter().any(|row| row.command == item.command)).collect();
-    CoreShortcutTable::new(defaults, listed, reserved().into_iter().map(|(shortcut, _)| shortcut).collect())
+    let listed = overrides
+        .into_iter()
+        .filter(|item| defaults.iter().any(|row| row.command == item.command))
+        .map(|item| CoreCommandShortcut { command: item.command, shortcut: platform_shortcut(item.shortcut) })
+        .collect();
+    CoreShortcutTable::new(
+        defaults,
+        listed,
+        reserved().into_iter().map(|(shortcut, _)| platform_shortcut(shortcut)).collect(),
+    )
 }
 
 /// A row's title: a command's menu title, or Go to “Space” after them.
@@ -225,9 +245,13 @@ fn mac_display(shortcut: &CoreShortcut) -> String {
 fn captured(event: &KeyDownEvent) -> Option<CoreShortcut> {
     let keystroke = &event.keystroke;
     let modifiers = &keystroke.modifiers;
+    // The Windows/Super key is not Ctrl. GPUI will bind COMMAND to Ctrl on these platforms.
+    if !cfg!(target_os = "macos") && modifiers.platform {
+        return None;
+    }
     // Escape takes Shift too: with no modifier it ends the recording.
     let escape = keystroke.key == "escape";
-    if !(modifiers.platform || modifiers.control || modifiers.alt || escape && modifiers.shift) || (standard_keys::applies() && modifiers.platform) {
+    if !(modifiers.platform || modifiers.control || modifiers.alt || escape && modifiers.shift) {
         return None;
     }
     let key = match keystroke.key.as_str() {
@@ -242,13 +266,13 @@ fn captured(event: &KeyDownEvent) -> Option<CoreShortcut> {
     };
     let mut bits = 0;
     for (on, bit) in
-        [(modifiers.platform, COMMAND), (modifiers.shift, SHIFT), (modifiers.alt, OPTION), (modifiers.control, if standard_keys::applies() { COMMAND } else { CONTROL })]
+        [(modifiers.platform, COMMAND), (modifiers.shift, SHIFT), (modifiers.alt, OPTION), (modifiers.control, CONTROL)]
     {
         if on {
             bits |= bit;
         }
     }
-    Some(CoreShortcut { key_equivalent: key, modifiers: bits })
+    Some(platform_shortcut(CoreShortcut { key_equivalent: key, modifiers: bits }))
 }
 
 pub(super) fn render(
@@ -561,9 +585,15 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn settings_displays_the_resolved_key_once() {
-        for (command, expected) in [("savePage", "Ctrl+S"), ("toggleSidebar", "Ctrl+Shift+S"),
-            ("viewDownloads", "Ctrl+J"), ("javaScriptConsole", "Ctrl+Shift+J"), ("toggleReader", "F9")] {
-            assert_eq!(display(&default_shortcut(index_of(command))), expected);
+        for (command, expected) in [
+            ("savePage", "Ctrl+S"),
+            ("toggleSidebar", "Ctrl+Shift+S"),
+            ("viewDownloads", "Ctrl+J"),
+            ("javaScriptConsole", "Ctrl+Shift+J"),
+            ("toggleReader", "F9"),
+        ] {
+            let row = defaults().into_iter().find(|row| row.command == command).unwrap();
+            assert_eq!(display(&row.shortcut), expected);
         }
     }
 
@@ -591,14 +621,46 @@ mod tests {
         assert_eq!(rows[COMMANDS.len()].command, "goToSpace:a");
         assert_eq!(title(COMMANDS.len() + 1), "Go to “Home”");
         let shortcuts = table(Vec::new()).shortcuts();
-        assert_eq!(shortcuts[COMMANDS.len()], CoreShortcut { key_equivalent: "1".into(), modifiers: CONTROL });
+        let first = if cfg!(target_os = "macos") {
+            CoreShortcut { key_equivalent: "1".into(), modifiers: CONTROL }
+        } else {
+            CoreShortcut { key_equivalent: String::new(), modifiers: 0 }
+        };
+        assert_eq!(shortcuts[COMMANDS.len()], first);
         // A Space of another window keeps its override without taking a key from the listed ones.
         let other = CoreCommandShortcut {
             command: "goToSpace:elsewhere".into(),
             shortcut: CoreShortcut { key_equivalent: "2".into(), modifiers: CONTROL },
         };
-        assert_eq!(table(vec![other]).shortcuts()[COMMANDS.len() + 1].key_equivalent, "2");
+        assert_eq!(table(vec![other]).shortcuts()[COMMANDS.len() + 1], shortcuts[COMMANDS.len() + 1]);
         set_spaces(Vec::new());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn recorded_ctrl_matches_defaults_and_legacy_overrides() {
+        let recorded = |key| {
+            captured(&KeyDownEvent {
+                keystroke: gpui::Keystroke::parse(key).unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            })
+            .unwrap()
+        };
+        let rows = defaults();
+        let shortcuts = table(Vec::new());
+        for (key, command) in [("ctrl-j", "viewDownloads"), ("ctrl-s", "savePage"), ("ctrl-2", "goToSidebarItem2")] {
+            let index = rows.iter().position(|row| row.command == command).unwrap();
+            assert_eq!(shortcuts.conflict(recorded(key), None), CoreShortcutConflict::Command { index: index as u32 });
+            assert_eq!(openarc_core::shortcuts::shortcut_override(recorded(key), rows[index].shortcut.clone()), None);
+        }
+        let legacy = CoreCommandShortcut {
+            command: "viewDownloads".into(),
+            shortcut: CoreShortcut { key_equivalent: "k".into(), modifiers: CONTROL },
+        };
+        let moved = table(vec![legacy]);
+        assert_eq!(moved.command(recorded("ctrl-j")), None);
+        assert_eq!(rows[moved.command(recorded("ctrl-k")).unwrap() as usize].command, "viewDownloads");
     }
 
     #[test]

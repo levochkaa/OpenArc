@@ -183,6 +183,12 @@ pub(crate) fn bindings(cx: &App) -> Vec<KeyBinding> {
             added.push(KeyBinding::load(&keys, action, None, false, None, cx));
         }
     }
+    // A Space can take the previous shortcut of a command the user moved, so bind it after NoAction too.
+    for (id, shortcut) in settings::shortcuts::space_shortcuts() {
+        if let Some(keys) = keystroke(&shortcut) {
+            added.push(KeyBinding::load(&keys, Box::new(window::SelectSpace(id)), None, false, None, cx));
+        }
+    }
     // A key another override takes from its command reaches the new one: the new bindings come after.
     disabled.into_iter().chain(added.into_iter().filter_map(Result::ok)).collect()
 }
@@ -192,8 +198,10 @@ pub(crate) fn apply(cx: &mut App) {
     cx.defer(|cx| {
         cx.clear_key_bindings();
         super::bind_keys(cx);
-        if let Some((engine, _)) = window::windows::engine(cx) {
-            window::reserve_engine_shortcuts(engine.as_ref(), cx);
+        if let Some(keys) = cx.try_global::<super::page_shortcuts::PageShortcuts>()
+            && let Some((engine, _)) = window::windows::engine(cx)
+        {
+            keys.install(engine.as_ref());
         }
         super::app_menu::refresh(cx);
     });

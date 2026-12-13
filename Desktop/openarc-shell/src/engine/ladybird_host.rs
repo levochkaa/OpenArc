@@ -100,7 +100,7 @@ thread_local! {
     static HOST: RefCell<Option<Rc<Host>>> = const { RefCell::new(None) };
     /// Where a web sign-in's end (`openarc-auth://…`) goes.
     static SIGN_IN: RefCell<Option<Rc<dyn Fn(PageId, &str)>>> = const { RefCell::new(None) };
-    /// The keys the windows keep from pages, as `reserve_key` got them.
+    /// The keys the windows keep from pages, for the next host process.
     static RESERVED: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -1189,19 +1189,20 @@ impl PageEngine for LadybirdHostEngine {
     }
 
     /// The window's shortcuts reach the shell before the page, as the Chrome engine keeps them.
-    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
-        let modifiers = &keystroke.modifiers;
-        let bits = u32::from(modifiers.control)
-            | (u32::from(modifiers.alt) << 1)
-            | (u32::from(modifiers.shift) << 2)
-            | (u32::from(modifiers.platform) << 3);
-        let key = json!({ "key": keystroke.key, "mods": bits, "id": id });
-        let keys = RESERVED.with_borrow_mut(|reserved| {
-            reserved.push(key);
-            reserved.clone()
-        });
+    fn replace_reserved_keys(&self, keys: &[(gpui::Keystroke, u32)]) {
+        let keys: Vec<Value> = keys
+            .iter()
+            .map(|(keystroke, id)| {
+                let modifiers = &keystroke.modifiers;
+                let bits = u32::from(modifiers.control)
+                    | (u32::from(modifiers.alt) << 1)
+                    | (u32::from(modifiers.shift) << 2)
+                    | (u32::from(modifiers.platform) << 3);
+                json!({ "key": keystroke.key, "mods": bits, "id": id })
+            })
+            .collect();
         send(json!({ "c": "reserve", "keys": keys }));
-        true
+        RESERVED.set(keys);
     }
 
     fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
