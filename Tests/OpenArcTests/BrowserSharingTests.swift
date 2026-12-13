@@ -288,7 +288,7 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         let f = SidebarDragFixture()
         let model = f.model
         model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { nil }
-        let destination = try #require(model.splitShareDestination)
+        let destination = try #require(model.shareDestination)
         let split = try #require(coreShareReadSplit(json: Self.sharedSplit))
         try #require(model.addSharedSplit(split, to: destination))
         var group = try #require(model.selectedSplitGroup)
@@ -307,7 +307,7 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         let f = SidebarDragFixture()
         let model = f.model
         model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { nil }
-        let destination = try #require(model.splitShareDestination)
+        let destination = try #require(model.shareDestination)
         let split = try #require(coreShareReadSplit(json: Self.sharedSplit))
         let originalIDs = Set(model.tabs.map(\.syncID))
         try #require(model.addSharedSplit(split, to: destination))
@@ -330,19 +330,48 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         #expect(Set(group.tabSyncIDs).isDisjoint(with: again.tabSyncIDs))
     }
 
+    @Test func aSharedEaselStaysInTheSpaceAndAccountThatOpenedTheLink() async throws {
+        let f = SidebarDragFixture()
+        let model = f.model
+        let transport = FakeShareTransport()
+        var session: BrowserAuthSession? = Self.session
+        let store = BrowserShareStore(transport: transport) { session }
+        model.shareStore = store
+        let id = "AbCdEfGh12"
+        let url = try #require(URL(string: "https://share.example/s/\(id)"))
+        var current = true
+        let flow = BrowserShareFlowController(isCurrent: { _, _ in current }, openAccountSettings: {})
+        for change in ["space", "account", "window", "id", "none"] {
+            transport.content = BrowserSharedContent(
+                id: change == "id" ? "AbCdEfGh34" : id, kind: .easel, title: "Board",
+                icon: nil, colors: [], items: [], updatedAt: Date(), pageURL: url,
+            )
+            let request = try #require(flow.addShared(id: id, model: model, store: store, window: nil))
+            // The read resumes on the main actor only after this change.
+            if change == "space" { model.selectSpace(id: "t") }
+            if change == "account" { session = nil }
+            current = change != "window"
+            let before = f.driver.createdTabRequests.count
+            await request.value
+            #expect(f.driver.createdTabRequests.count == before + (change == "none" ? 1 : 0), "change = \(change)")
+            current = true
+            session = Self.session
+        }
+    }
+
     @Test func aSharedSplitNeverFollowsAChangedDestinationOrOpensHalfItsPanes() throws {
         let f = SidebarDragFixture()
         let model = f.model
         var session: BrowserAuthSession? = Self.session
         model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { session }
-        let first = try #require(model.splitShareDestination)
+        let first = try #require(model.shareDestination)
         let split = try #require(coreShareReadSplit(json: Self.sharedSplit))
         model.selectSpace(id: "t")
         #expect(!model.addSharedSplit(split, to: first))
-        let second = try #require(model.splitShareDestination)
+        let second = try #require(model.shareDestination)
         session = nil
         #expect(!model.addSharedSplit(split, to: second))
-        let signedOut = try #require(model.splitShareDestination)
+        let signedOut = try #require(model.shareDestination)
         let previous = BrowserChromeModel.decideTabOpening
         defer { BrowserChromeModel.decideTabOpening = previous }
         let before = f.driver.createdTabRequests
@@ -364,7 +393,7 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         for mode in [BrowserWindowMode.incognito, .blank] {
             let f = SidebarDragFixture(windowMode: mode)
             f.model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { Self.session }
-            #expect(f.model.splitShareDestination == nil)
+            #expect(f.model.shareDestination == nil)
             #expect(f.model.sharedSplit(groupID: "group") == nil)
         }
         for target in [true, false, nil] {

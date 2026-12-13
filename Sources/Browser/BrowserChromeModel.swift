@@ -79,7 +79,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     /// Keep the window, its Space and the account behind the link fixed while a share sheet is open.
-    struct SplitShareDestination: Equatable {
+    struct ShareDestination: Equatable {
         let model: ObjectIdentifier
         let spaceID: String
         let profileID: String
@@ -1207,7 +1207,7 @@ enum BrowserWindowMode: Equatable {
         canCreateTab
     }
 
-    var splitShareDestination: SplitShareDestination? {
+    var shareDestination: ShareDestination? {
         guard windowMode == .normal, canCreateTab, let shareStore, let spaceID = selectedSpaceID,
               spaces.contains(where: { $0.id == spaceID }) else { return nil }
         let directory = spaceProfilesByID[spaceID] ?? profile.id
@@ -1216,7 +1216,7 @@ enum BrowserWindowMode: Equatable {
         } else if directory != profile.id {
             return nil
         }
-        return SplitShareDestination(
+        return ShareDestination(
             model: ObjectIdentifier(self),
             spaceID: spaceID,
             profileID: directory,
@@ -4166,8 +4166,8 @@ enum BrowserWindowMode: Equatable {
 
     /// The whole group must be able to open exactly as confirmed. In particular a plugin veto or redirect on a
     /// later pane must not leave earlier panes behind, even briefly.
-    @discardableResult func addSharedSplit(_ split: CoreSharedSplit, to destination: SplitShareDestination) -> Bool {
-        guard splitShareDestination == destination else { return false }
+    @discardableResult func addSharedSplit(_ split: CoreSharedSplit, to destination: ShareDestination) -> Bool {
+        guard shareDestination == destination else { return false }
         let syncIDs = split.panes.map { _ in tabSyncIDProvider() }
         guard let group = coreShareImportSplit(split: split, groupId: UUID().uuidString, tabIds: syncIDs),
               Set(syncIDs).isDisjoint(with: tabs.map(\.syncID)),
@@ -4181,7 +4181,7 @@ enum BrowserWindowMode: Equatable {
                 return false
             }
         }
-        guard splitShareDestination == destination else { return false }
+        guard shareDestination == destination else { return false }
         closeLibrary()
         changingTabRowsTogether {
             let added = zip(split.panes, syncIDs).map { pane, syncID in

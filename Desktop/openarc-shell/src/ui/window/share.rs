@@ -617,7 +617,11 @@ impl BrowserWindow {
                         tell(&t("browser.share.add.failed"), &t("browser.share.split.invalid"), window, cx);
                     }
                 }
-                Ok(content) if content.kind == ShareKind::Boost => this.confirm_adding_boost(content, window, cx),
+                // Split reports its own stale destination. Never present or apply another link in a different context.
+                Ok(_) if !destination.current(this, cx) => {}
+                Ok(content) if content.kind == ShareKind::Boost => {
+                    this.confirm_adding_boost(content, destination, window, cx)
+                }
                 Ok(content) if content.kind == ShareKind::Easel => {
                     if let Some(url) =
                         content.page_url.as_deref().filter(|url| openarc_core::share::is_web_address(url))
@@ -631,7 +635,7 @@ impl BrowserWindow {
                 Ok(content) if content.kind == ShareKind::Quote || content.tab_count() == 0 => {
                     tell(&t("browser.share.removed.title"), &t("browser.share.removed.detail"), window, cx);
                 }
-                Ok(content) => this.confirm_adding(content, window, cx),
+                Ok(content) => this.confirm_adding(content, destination, window, cx),
             })
             .ok();
         })
@@ -640,7 +644,13 @@ impl BrowserWindow {
 
     /// A shared Boost: added after asking, and a Boost with JavaScript asks whether to keep it
     /// (`confirmAddingBoost`).
-    fn confirm_adding_boost(&mut self, content: SharedContent, window: &mut Window, cx: &mut Context<Self>) {
+    fn confirm_adding_boost(
+        &mut self,
+        content: SharedContent,
+        destination: split::Destination,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let json = content.boost.as_ref().map(serde_json::Value::to_string);
         let read = json.clone().and_then(|json| openarc_core::boosts::boost_from_share(json, String::new(), true));
         let (Some(json), Some(read)) = (json, read) else {
@@ -651,6 +661,9 @@ impl BrowserWindow {
         let has_script = !read.java_script.trim().is_empty();
         let title = content.title.clone().unwrap_or_else(|| host.clone());
         cx.spawn_in(window, async move |this, cx| {
+            if !this.update_in(cx, |this, _, cx| destination.current(this, cx)).unwrap_or(false) {
+                return;
+            }
             let keeps_script = if has_script {
                 let (without, cancel, with) = (
                     t("browser.share.add.boost_without_script"),
@@ -686,6 +699,9 @@ impl BrowserWindow {
                 false
             };
             this.update_in(cx, |this, window, cx| {
+                if !destination.current(this, cx) {
+                    return;
+                }
                 let added = openarc_core::boosts::boost_from_share(json, crate::session::new_id(), keeps_script);
                 let Some(boost) = added else {
                     tell(&t("browser.share.add.failed"), "", window, cx);
@@ -700,7 +716,13 @@ impl BrowserWindow {
         .detach();
     }
 
-    fn confirm_adding(&mut self, content: SharedContent, window: &mut Window, cx: &mut Context<Self>) {
+    fn confirm_adding(
+        &mut self,
+        content: SharedContent,
+        destination: split::Destination,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let title = content.title.clone().unwrap_or_else(|| t("browser.pinned_tab_folder.default_title"));
         let space = self.session.selected_space().title.clone();
         let confirm = if content.kind == ShareKind::Folder {
@@ -718,7 +740,12 @@ impl BrowserWindow {
         );
         cx.spawn_in(window, async move |this, cx| {
             if answer.recv().await == Ok(true) {
-                this.update_in(cx, |this, window, cx| this.add_shared_content(&content, window, cx)).ok();
+                this.update_in(cx, |this, window, cx| {
+                    if destination.current(this, cx) {
+                        this.add_shared_content(&content, window, cx);
+                    }
+                })
+                .ok();
             }
         })
         .detach();

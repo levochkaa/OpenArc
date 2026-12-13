@@ -85,11 +85,12 @@ import Foundation
     }
 
     /// Reads a shared link and adds it after asking: a Space, a folder or a Boost. An Easel's link opens its page.
-    func addShared(id: String, model: BrowserChromeModel, store: BrowserShareStore, window: NSWindow?) {
-        guard model.windowMode == .normal, !isBusy else { return }
-        let destination = model.splitShareDestination
+    @discardableResult func addShared(
+        id: String, model: BrowserChromeModel, store: BrowserShareStore, window: NSWindow?,
+    ) -> Task<Void, Never>? {
+        guard !isBusy, model.shareStore === store, let destination = model.shareDestination else { return nil }
         isBusy = true
-        Task { [weak self] in
+        return Task { [weak self] in
             let content: Result<BrowserSharedContent, Error>
             do {
                 content = try await .success(store.content(id: id))
@@ -98,12 +99,18 @@ import Foundation
             }
             guard let self else { return }
             isBusy = false
+            guard isCurrent(model, window), model.shareStore === store else { return }
+            // A late answer belongs to the original Space and account, including links without a confirmation.
+            if case .success(let received) = content, received.id != id { return }
+            guard destination == model.shareDestination else {
+                if case .success(let received) = content, received.kind == .split {
+                    tell(BrowserStrings.shareSplitChanged, detail: nil, in: window)
+                }
+                return
+            }
             switch content {
             case .success(let content) where content.kind == .split:
-                guard isCurrent(model, window), model.shareStore === store else { return }
-                guard let destination, destination == model.splitShareDestination, content.id == id,
-                      let split = content.split
-                else {
+                guard let split = content.split else {
                     tell(BrowserStrings.shareSplitChanged, detail: nil, in: window)
                     return
                 }
@@ -122,12 +129,12 @@ import Foundation
                     }
                 }
             case .success(let content) where content.kind == .boost:
-                confirmAddingBoost(content, model: model, window: window)
+                confirmAddingBoost(content, model: model, destination: destination, window: window)
             case .success(let content) where content.kind == .easel:
                 if let url = content.pageURL,
                    BrowserShareConversion.isWebAddress(url.absoluteString) { model.openURLInNewTab(url) }
             default:
-                addSharedTabs(content, model: model, window: window)
+                addSharedTabs(content, model: model, destination: destination, window: window)
             }
         }
     }
@@ -139,7 +146,7 @@ import Foundation
         owner: BrowserShareStore.Owner,
         window: NSWindow?,
     ) {
-        guard isCurrent(model, window), model.shareStore === store, let destination = model.splitShareDestination,
+        guard isCurrent(model, window), model.shareStore === store, let destination = model.shareDestination,
               let selection = model.splitShareSelection(groupID: sourceID),
               let json = coreShareSplitRequest(sourceId: sourceID, split: selection.split)
         else {
@@ -167,7 +174,7 @@ import Foundation
             }
             let previous = store.link(forSourceID: sourceID, kind: .split)
             let unchanged = {
-                model.splitShareDestination == destination && model
+                model.shareDestination == destination && model
                     .splitShareSelection(groupID: sourceID) == selection &&
                     store.link(forSourceID: sourceID, kind: .split) == previous
             }
@@ -250,6 +257,7 @@ import Foundation
     private func addSharedTabs(
         _ content: Result<BrowserSharedContent, Error>,
         model: BrowserChromeModel,
+        destination: BrowserChromeModel.ShareDestination,
         window: NSWindow?,
     ) {
         guard model.canImportSidebar, model.supportsSpaces else {
@@ -267,12 +275,17 @@ import Foundation
         case .success(let content) where content.kind == .quote || content.tabCount == 0:
             tell(BrowserStrings.shareRemovedTitle, detail: BrowserStrings.shareRemovedDetail, in: window)
         case .success(let content):
-            confirmAdding(content, model: model, window: window)
+            confirmAdding(content, model: model, destination: destination, window: window)
         }
     }
 
     /// A shared Boost: added after asking, and a Boost with JavaScript asks whether to keep it.
-    private func confirmAddingBoost(_ content: BrowserSharedContent, model: BrowserChromeModel, window: NSWindow?) {
+    private func confirmAddingBoost(
+        _ content: BrowserSharedContent,
+        model: BrowserChromeModel,
+        destination: BrowserChromeModel.ShareDestination,
+        window: NSWindow?,
+    ) {
         guard let json = content.boostJSON, !model.isIncognito,
               let preview = coreBoostFromShare(boostJson: json, syncId: "", keepsJavaScript: true)
         else {
@@ -282,9 +295,9 @@ import Foundation
         let host = preview.host
         let hasJavaScript = !preview.javaScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let add = { [weak self, weak model] (keepsJavaScript: Bool) in
-            guard let model else { return }
+            guard let self, let model, isCurrent(model, window), model.shareDestination == destination else { return }
             guard model.addSharedBoost(json: json, keepsJavaScript: keepsJavaScript) != nil else {
-                self?.tell(BrowserStrings.shareAddFailed, detail: nil, in: window)
+                tell(BrowserStrings.shareAddFailed, detail: nil, in: window)
                 return
             }
             model.viewBoosts()
@@ -376,7 +389,12 @@ import Foundation
         }
     }
 
-    private func confirmAdding(_ content: BrowserSharedContent, model: BrowserChromeModel, window: NSWindow?) {
+    private func confirmAdding(
+        _ content: BrowserSharedContent,
+        model: BrowserChromeModel,
+        destination: BrowserChromeModel.ShareDestination,
+        window: NSWindow?,
+    ) {
         let title = content.title ?? BrowserStrings.pinnedTabFolderDefaultTitle
         let spaceTitle = model.spaces.first { $0.id == model.selectedSpaceID }?.title
         ask(
@@ -390,8 +408,8 @@ import Foundation
             confirm: content.kind == .folder ? BrowserStrings.shareAddFolderAction : BrowserStrings.shareAddSpaceAction,
             in: window,
         ) { [weak self, weak model] in
-            guard let model else { return }
-            self?.add(content, to: model, window: window)
+            guard let self, let model, isCurrent(model, window), model.shareDestination == destination else { return }
+            add(content, to: model, window: window)
         }
     }
 
