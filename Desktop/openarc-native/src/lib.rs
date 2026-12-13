@@ -133,12 +133,15 @@ pub mod overlay {
     }
 
     /// Linux without a compositing manager: limits what `overlay` shows to `rects` (pixels in it), as X draws its
-    /// clear pixels black there; `None` shows all of it. Nothing on Windows or with a compositing manager.
-    pub fn clip(overlay: u64, rects: Option<&[[i32; 4]]>) {
+    /// clear pixels black there; `None` shows all of it. Returns whether to paint opaque backdrops inside the mask.
+    pub fn clip(overlay: u64, rects: Option<&[[i32; 4]]>) -> bool {
         #[cfg(target_os = "linux")]
-        super::x11::clip_window(overlay, rects);
+        return super::x11::clip_window(overlay, rects);
         #[cfg(windows)]
-        let _ = (overlay, rects);
+        {
+            let _ = (overlay, rects);
+            false
+        }
     }
 
     /// Hides the pointer over the process's windows until it moves on (Windows); Linux keeps it.

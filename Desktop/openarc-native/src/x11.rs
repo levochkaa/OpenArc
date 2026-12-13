@@ -35,15 +35,16 @@ pub fn x11_compositing() -> bool {
 }
 
 /// Where no compositing manager runs, limits what `window` shows to `rects` (x, y, width, height in pixels), since
-/// X draws a clear window's clear pixels black there; `None` shows all of it. Nothing with a compositing manager.
-pub fn clip_window(window: u64, rects: Option<&[[i32; 4]]>) {
+/// X draws transparent pixels black there. `None` clears the mask. Returns false with a compositor.
+pub fn clip_window(window: u64, rects: Option<&[[i32; 4]]>) -> bool {
     if x11_compositing() {
-        return;
+        return false;
     }
     let flat: Vec<i32> = rects.unwrap_or_default().iter().flatten().copied().collect();
     let count = rects.map_or(-1, |rects| rects.len() as i32);
     // SAFETY: `count` rectangles of four values that outlive the call; a bad id only makes X report an error.
     unsafe { oa_native_x11_clip(window, flat.as_ptr(), count) };
+    true
 }
 
 /// Keeps the window `overlay` over `target`, at its place and size (Picture in Picture's controls): the target's

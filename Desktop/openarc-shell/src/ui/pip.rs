@@ -517,6 +517,9 @@ pub struct PipOverlay {
     last_seek: Option<Instant>,
     /// The visible controls' places, from the last layout: a press there is theirs.
     control_rects: Vec<Bounds<Pixels>>,
+    /// X11's visible shapes and corner radii are separate from hit testing. The clock is not a button.
+    #[cfg(target_os = "linux")]
+    shapes: Option<Vec<(Bounds<Pixels>, f32)>>,
     /// The keys' places, from the last layout, by id.
     key_rects: Vec<(&'static str, Bounds<Pixels>)>,
     /// The key the left button went down on, and its place: it shows pressed while the pointer stays on it.
@@ -553,6 +556,9 @@ impl PipOverlay {
             volume_drag: false,
             last_seek: None,
             control_rects: Vec::new(),
+            #[cfg(target_os = "linux")]
+            // Query the X server once per overlay. Composited windows never need a shape.
+            shapes: (!openarc_native::x11_compositing()).then(Vec::new),
             key_rects: Vec::new(),
             pressed_key: None,
             key_scales: HashMap::new(),
@@ -1174,7 +1180,10 @@ fn white(alpha: f32) -> gpui::Rgba {
 }
 
 fn text_width(text: &str, size: f32, weight: FontWeight, window: &mut Window) -> f32 {
-    let font = gpui::Font { weight, ..gpui::font(theme::ui_font_family()) };
+    measured_width(text, size, gpui::Font { weight, ..gpui::font(theme::ui_font_family()) }, window)
+}
+
+fn measured_width(text: &str, size: f32, font: gpui::Font, window: &mut Window) -> f32 {
     let run = gpui::TextRun {
         len: text.len(),
         font,
@@ -1214,6 +1223,10 @@ impl Render for PipOverlay {
             window.request_animation_frame();
         }
         self.control_rects.clear();
+        #[cfg(target_os = "linux")]
+        if let Some(shapes) = &mut self.shapes {
+            shapes.clear();
+        }
         self.key_rects.clear();
         self.progress_rect = None;
         self.volume_rect = None;
@@ -1313,23 +1326,31 @@ impl Render for PipOverlay {
         // Faded controls stay laid out and take presses, as AppKit's stay in their window at no opacity: assistive
         // technology still lists and presses them.
         let bar = self.render_top_bar(width, window, cx);
-        root = root.child(div().absolute().left_0().top_0().size_full().opacity(top).children(bar));
+        #[cfg(target_os = "linux")]
+        let bar_shapes = self.shapes.as_ref().map_or(0, Vec::len);
         let mut layer = self.render_middle(width, height, window, cx);
         layer.extend(self.render_bottom(width, height, window, cx));
-        #[cfg(not(target_os = "macos"))]
-        {
-            // While only the top bar shows (the site's name until the window has been used), only its keys.
-            let all = controls > 0.01;
-            let shown: Vec<Bounds<Pixels>> = self
-                .control_rects
-                .iter()
-                .chain(self.progress_rect.iter())
-                .chain(self.volume_rect.iter())
-                .filter(|rect| all || f32::from(rect.origin.y) < 48.)
-                .copied()
-                .collect();
-            native::clip(window, &shown, all || top > 0.01);
+        #[cfg(target_os = "linux")]
+        if let Some(shapes) = &mut self.shapes {
+            if controls <= 0.01 {
+                shapes.truncate(if top > 0.01 { bar_shapes } else { 0 });
+            } else {
+                shapes.extend(self.progress_rect.into_iter().chain(self.volume_rect).map(|r| (r, 5.)));
+            }
+            if native::clip(window, shapes) {
+                // XShape cuts out the corners. Paint under the controls only, never over the whole video.
+                root = root.children(shapes.iter().map(|(rect, _)| {
+                    div()
+                        .absolute()
+                        .left(rect.origin.x)
+                        .top(rect.origin.y)
+                        .w(rect.size.width)
+                        .h(rect.size.height)
+                        .bg(gpui::rgb(0x252b34))
+                }));
+            }
         }
+        root = root.child(div().absolute().left_0().top_0().size_full().opacity(top).children(bar));
         root.child(div().absolute().left_0().top_0().size_full().opacity(controls).children(layer))
     }
 }
@@ -1340,6 +1361,14 @@ impl PipOverlay {
         let rect = Bounds::new(point(px(origin.0), px(origin.1)), gpui::size(px(width), px(height)));
         self.control_rects.push(rect);
         self.key_rects.push((key.id, rect));
+        let radius = match key.style {
+            Style::Bar => 6.,
+            _ => height / 2.,
+        };
+        #[cfg(target_os = "linux")]
+        if let Some(shapes) = &mut self.shapes {
+            shapes.push((rect, radius));
+        }
         // A press shrinks the key about its middle: its frame, corners, symbol and title.
         let scale = self.key_scales.get(key.id).map_or(1., Animated::value);
         if self.key_scales.get(key.id).is_some_and(Animated::is_running) {
@@ -1351,10 +1380,6 @@ impl PipOverlay {
         let (rest, hover, pressed) = match key.fill {
             Some(fill) => (fill, gpui::Rgba { a: 0.9, ..fill }, gpui::Rgba { a: 0.75, ..fill }),
             None => (key_white(rest), key_white(active), key_white(active)),
-        };
-        let radius = match key.style {
-            Style::Bar => 6. * scale,
-            _ => height / 2.,
         };
         let icon = symbol(key.symbol, key.style.point_size(), Weight::Semibold);
         let icon_element = svg()
@@ -1373,7 +1398,7 @@ impl PipOverlay {
             .top(px(origin.1))
             .w(px(width))
             .h(px(height))
-            .rounded(px(radius))
+            .rounded(px(radius * scale))
             .bg(rest)
             .flex()
             .items_center();
@@ -1462,7 +1487,12 @@ impl PipOverlay {
             self.render_key(close, (close_x, inset), window, cx),
         ];
         if shown_width >= 40. {
-            self.control_rects.push(Bounds::new(point(px(site_x), px(site_y)), gpui::size(px(shown_width), px(24.))));
+            let rect = Bounds::new(point(px(site_x), px(site_y)), gpui::size(px(shown_width), px(24.)));
+            self.control_rects.push(rect);
+            #[cfg(target_os = "linux")]
+            if let Some(shapes) = &mut self.shapes {
+                shapes.push((rect, 6.));
+            }
             elements.push(
                 div()
                     .id("site")
@@ -1686,12 +1716,27 @@ impl PipOverlay {
                 let position = self.progress_drag.map_or_else(|| self.position(), |value| value * self.state.duration);
                 time_text(position, self.state.duration)
             };
+            let features = gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
+            let available = (right_edge - inset - 8.).max(0.);
+            #[cfg(target_os = "linux")]
+            if let Some(shapes) = &mut self.shapes
+                && available > 0.
+            {
+                let font = gpui::Font {
+                    weight: FontWeight::MEDIUM,
+                    features: features.clone(),
+                    ..gpui::font(theme::ui_font_family())
+                };
+                let width = (measured_width(&text, 12., font, window).ceil() + 4.).min(available);
+                let origin = point(px(inset - 4.), px(row_y + (row_height - 20.) / 2.));
+                shapes.push((Bounds::new(origin, gpui::size(px(width + 8.), px(20.))), 6.));
+            }
             elements.push(
                 div()
                     .absolute()
                     .left(px(inset))
                     .top(px(row_y + (row_height - 16.) / 2.))
-                    .w(px((right_edge - inset - 8.).max(0.)))
+                    .w(px(available))
                     .h(px(16.))
                     // A label's cell draws its text 2 pt in.
                     .pl(px(2.))
@@ -1700,7 +1745,7 @@ impl PipOverlay {
                     .whitespace_nowrap()
                     .text_size(px(12.))
                     .font_weight(FontWeight::MEDIUM)
-                    .font_features(gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
+                    .font_features(features)
                     .text_color(white(0.92))
                     .child(text)
                     .into_any_element(),
