@@ -252,6 +252,10 @@ impl CoreImportSource {
                 if self.keeps_sidebar_files() {
                     items.push(Spaces);
                 }
+                // Arc keeps these in its own files beside the sidebar's.
+                if self == Self::Arc {
+                    items.extend([Boosts, LinkRules, Shortcuts, Archive, DeveloperSites, Captures]);
+                }
                 items
             }
             CoreImportEngine::Firefox => {

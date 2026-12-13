@@ -1,0 +1,11 @@
+{
+ "state": {
+  "enabledHosts": [
+   "dev.example.test"
+  ],
+  "disabledDefaultHosts": [
+   "127.0.0.1"
+  ]
+ },
+ "version": 1
+}

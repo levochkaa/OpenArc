@@ -724,6 +724,22 @@ fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
         super::import::import_bookmarks_html,
     );
     rows.push(controls::row(label, button).into_any_element());
+    let label = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.))
+        .child(controls::badge("scribble.variable", controls::SystemColor::Orange, colors))
+        .child(controls::title_detail(
+            t("browser.settings.import_easels"),
+            Some(t("browser.settings.import_easels_detail")),
+            colors,
+        ));
+    let button =
+        controls::button("browser.settings.import-easels", t("browser.settings.import"), true, colors, |_, cx| {
+            super::import::import_easels(cx)
+        });
+    rows.push(controls::row(label, button).into_any_element());
     rows
 }
 

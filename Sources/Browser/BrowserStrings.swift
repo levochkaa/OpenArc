@@ -1729,6 +1729,66 @@ enum BrowserStrings {
         comment: "First-run welcome window.",
     )
 
+    static let onboardingItemBoosts = NSLocalizedString(
+        "browser.onboarding.item_boosts",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingItemLinkRules = NSLocalizedString(
+        "browser.onboarding.item_link_rules",
+        comment: "First-run welcome window: rules that send links from other apps to a Space.",
+    )
+
+    static let onboardingItemShortcuts = NSLocalizedString(
+        "browser.onboarding.item_shortcuts",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingItemArchive = NSLocalizedString(
+        "browser.onboarding.item_archive",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingItemDeveloperSites = NSLocalizedString(
+        "browser.onboarding.item_developer_sites",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingItemCaptures = NSLocalizedString(
+        "browser.onboarding.item_captures",
+        comment: "First-run welcome window.",
+    )
+
+    static let settingsImportEasels = NSLocalizedString(
+        "browser.settings.import_easels",
+        comment: "Settings: import row for Easels exported as web pages.",
+    )
+
+    static let settingsImportEaselsDetail = NSLocalizedString(
+        "browser.settings.import_easels_detail",
+        comment: "Settings: detail under the exported Easels import row.",
+    )
+
+    static let menuImportEasel = NSLocalizedString(
+        "browser.menu.import_easel",
+        comment: "File menu: imports Easels exported as web pages.",
+    )
+
+    static let easelImportChoose = NSLocalizedString(
+        "browser.easel_import.choose",
+        comment: "Open panel message for importing exported Easels.",
+    )
+
+    static let easelImportMissing = NSLocalizedString(
+        "browser.easel_import.missing",
+        comment: "Easel import result: the chosen folder or ZIP holds no exported Easel.",
+    )
+
+    static let easelImportUnreadable = NSLocalizedString(
+        "browser.easel_import.unreadable",
+        comment: "Easel import result: the export could not be read.",
+    )
+
     static let onboardingLookTitle = NSLocalizedString(
         "browser.onboarding.look_title",
         comment: "First-run welcome window.",
@@ -4947,6 +5007,60 @@ enum BrowserStrings {
 
     static func onboardingImportCount(_ count: Int, _ item: String) -> String {
         "\(count) \(item.lowercased())"
+    }
+
+    /// "3 boosts (1 with JavaScript, off until you turn them on)".
+    static func importBoostsScriptsOff(_ count: String, scripts: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.onboarding.import_boosts_scripts_off",
+                comment: "Import result: Boosts brought over. First value: the count, such as 3 boosts. Second: how many run JavaScript and stay off.",
+            ),
+            count,
+            scripts,
+        )
+    }
+
+    static func importLinkRulesSkipped(_ count: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.onboarding.import_link_rules_skipped",
+                comment: "Import result: link rules that had no Space to go to. Value: count.",
+            ),
+            count,
+        )
+    }
+
+    static func importShortcutsTaken(_ count: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.onboarding.import_shortcuts_taken",
+                comment: "Import result: shortcuts whose key another command holds. Value: count.",
+            ),
+            count,
+        )
+    }
+
+    static func importShortcutsUnmapped(_ names: [String]) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.onboarding.import_shortcuts_unmapped",
+                comment: "Import result: the other browser's commands OpenArc has no equivalent for. Value: their names.",
+            ),
+            names.joined(separator: ", "),
+        )
+    }
+
+    static func easelImportResult(_ count: Int) -> String {
+        count == 1
+            ? NSLocalizedString("browser.easel_import.one", comment: "Easel import result: one Easel.")
+            : String(
+                format: NSLocalizedString(
+                    "browser.easel_import.result",
+                    comment: "Easel import result. Value: how many Easels.",
+                ),
+                count,
+            )
     }
 
     static func agentSignInPrompt(username: String, host: String) -> String {

@@ -375,6 +375,31 @@ impl CoreSessionStore {
         self.read(|db| archive_rows::read_page(db, &query, cursor.as_ref(), limit))
     }
 
+    /// Adds entries brought from another browser, in one transaction, skipping any this archive held before
+    /// (a receipt outlives a removed entry, so a second import brings nothing back). Returns how many it added.
+    pub fn import_archive_entries(&self, entries: Vec<CoreTabArchiveEntry>) -> Result<u32> {
+        let entries: Vec<CoreTabArchiveEntry> =
+            entries.into_iter().filter(|entry| archive::validate(entry).is_ok()).collect();
+        if entries.is_empty() {
+            return Ok(0);
+        }
+        self.write(|db| {
+            let mut added = 0;
+            for entry in &entries {
+                let known: bool = db.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM browser_tab_archive_receipts WHERE id = ?)",
+                    [&entry.id],
+                    |row| row.get(0),
+                )?;
+                if !known {
+                    archive_rows::insert_entry(db, entry)?;
+                    added += 1;
+                }
+            }
+            Ok(added)
+        })
+    }
+
     /// The durable insertion high-water mark, captured before Clear is confirmed.
     pub fn archive_clear_boundary(&self) -> Result<i64> {
         self.read(|db| {

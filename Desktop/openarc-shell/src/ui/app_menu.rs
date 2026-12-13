@@ -246,6 +246,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("New Note in Split View", NewNoteInSplitView).disabled(!state.can_add_split),
                 MenuItem::action("Import Notes…", commands::ImportNotes).disabled(!extra.supports_notes),
                 MenuItem::action("Export Notes…", commands::ExportNotes).disabled(!extra.can_export_notes),
+                MenuItem::action("Import Easel…", commands::ImportEasel),
             ]
             .into_iter()
             .chain(chat_item(false, extra))

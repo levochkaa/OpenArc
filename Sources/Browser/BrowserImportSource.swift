@@ -25,13 +25,18 @@ struct BrowserImportLocations {
         return BrowserImportLocations(
             home: fileManager.homeDirectoryForCurrentUser,
             applicationSupport: fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            isFixture: false,
         )
     }
+
+    /// The home of fixtures a test copy reads instead of the person's (`OPENARC_IMPORT_HOME`).
+    let fixtureHome: URL?
 
     let home: URL
     let applicationSupport: URL
 
-    init(home: URL, applicationSupport: URL? = nil) {
+    init(home: URL, applicationSupport: URL? = nil, isFixture: Bool = true) {
+        self.fixtureHome = isFixture ? home : nil
         self.home = home
         self.applicationSupport = applicationSupport
             ?? home.appendingPathComponent("Library/Application Support", isDirectory: true)

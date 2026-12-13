@@ -2002,24 +2002,30 @@ enum BrowserWindowMode: Equatable {
         _ chosen: [BrowserProfileImporter],
         items requested: Set<BrowserOnboardingImportItem>,
     ) async -> String {
-        guard let first = chosen.first else { return BrowserStrings.onboardingImportResult([]) }
+        guard let first = chosen.first,
+              chosen.allSatisfy({ $0.source == first.source && $0.locations.home == first.locations.home })
+        else { return BrowserStrings.onboardingImportResult([]) }
         let items = requested.intersection(first.supportedItems)
         let main = chosen.first { $0.profileFolderName == BrowserProfile.defaultDirectoryName } ?? first
         var targets = [String: String]()
         if !items.isDisjoint(with: [.spaces, .signIns]) {
             for importer in chosen where importer.profileDirectory != main.profileDirectory {
-                targets[importer.profileFolderName] = importTargetProfile(named: importer.profileName)
+                targets[importer.profileFolderName] = importTargetProfile(
+                    named: importer.profileName,
+                    excluding: Set(targets.values),
+                )
             }
         }
 
         var parts = [String]()
+        let profiles = BrowserSidebarProfileChoice(
+            skipped: Set(first.profiles.map(\.directory.lastPathComponent))
+                .subtracting(chosen.map(\.profileFolderName)),
+            targets: targets,
+            main: main.profileFolderName,
+        )
         if items.contains(.spaces) {
-            let skipped = Set(first.profiles.map(\.directory.lastPathComponent))
-                .subtracting(chosen.map(\.profileFolderName))
-            parts.append(importSidebarFromDisk(of: first.source, profiles: BrowserSidebarProfileChoice(
-                skipped: skipped,
-                targets: targets,
-            )))
+            parts.append(importSidebarFromDisk(of: first.source, locations: first.locations, profiles: profiles))
         }
         // A profile with no Space would keep its sign-ins where no page could use them.
         for importer in chosen {
@@ -2079,7 +2085,9 @@ enum BrowserWindowMode: Equatable {
         let wantsSecrets = items.contains(.passwords) || items.contains(.signIns)
         // One browser seals every profile with the same key.
         let key = wantsSecrets && first.needsKeychainKey ? try? first.encryptionKey() : nil
-        if items.contains(.passwords), let passwordStore {
+        if items.contains(.passwords), let passwordStore,
+           first.locations.fixtureHome == nil || !(passwordStore is BrowserKeychainPasswordStore)
+        {
             let logins = await Task.detached(priority: .userInitiated) {
                 chosen.flatMap { $0.savedLogins(key: key) }
             }.value
@@ -2093,7 +2101,14 @@ enum BrowserWindowMode: Equatable {
             for importer in chosen {
                 let cookies = await Task.detached(priority: .userInitiated) { importer.signInCookies(key: key) }.value
                 guard !cookies.isEmpty else { continue }
-                let path = targets[importer.profileFolderName].flatMap { profileDirectories?.cachePath($0) }
+                let path: String?
+                if importer.profileDirectory == main.profileDirectory {
+                    path = nil
+                } else {
+                    guard let target = targets[importer.profileFolderName],
+                          let cache = profileDirectories?.cachePath(target) else { continue }
+                    path = cache
+                }
                 set += tabDriver.importCookies(cookies, profileCachePath: path)
             }
             if set > 0 {
@@ -2110,6 +2125,12 @@ enum BrowserWindowMode: Equatable {
                 parts.append(BrowserStrings.onboardingImportCount(urls.count, BrowserStrings.onboardingItemExtensions))
             }
         }
+        parts += await importBrowserFiles(
+            of: first.source,
+            items: items,
+            locations: first.locations,
+            profiles: profiles,
+        )
         return BrowserStrings.onboardingImportResult(parts)
     }
 
@@ -2225,12 +2246,17 @@ enum BrowserWindowMode: Equatable {
         }
         // A Space imported before, with the same title and pinned pages, is skipped.
         let existing = spaces.map { space in
-            (title: space.title, urls: pinnedURLs(tabs.filter { $0.spaceID == space.id && $0.placement == .spacePinned }
-                    .map { $0.pinnedURLString ?? $0.urlString }))
+            (
+                title: space.title,
+                profile: spaceProfilesByID[space.id],
+                urls: pinnedURLs(tabs.filter { $0.spaceID == space.id && $0.placement == .spacePinned }
+                    .map { $0.pinnedURLString ?? $0.urlString }),
+            )
         }
         for arcSpace in sidebar.spaces {
             let arcProfile = arcSpace.profileDirectory ?? BrowserProfile.defaultDirectoryName
-            guard !profiles.skipped.contains(arcProfile) else { continue }
+            guard profiles.includes(arcProfile) else { continue }
+            let target = profiles.targets[arcProfile].flatMap { $0 == profileDirectories?.windowProfile ? nil : $0 }
             let title = sanitizedSpaceTitle(from: arcSpace.title)
             let arcURLs = pinnedURLs(arcSpace.pinned.flatMap(\.tabs).compactMap { node in
                 if case .tab(_, _, let url) = node {
@@ -2239,14 +2265,15 @@ enum BrowserWindowMode: Equatable {
                     nil
                 }
             })
-            if let title, existing.contains(where: { $0.title == title && arcURLs.isSubset(of: $0.urls) }) {
+            if let title,
+               existing
+                .contains(where: { $0.title == title && $0.profile == target && arcURLs.isSubset(of: $0.urls) })
+            {
                 continue
             }
             var space = makeSpace()
             spaceThemesByID[space.id] = arcSpace.theme
-            if let profile = profiles.targets[arcProfile], profile != profileDirectories?.windowProfile {
-                spaceProfilesByID[space.id] = profile
-            }
+            if let target { spaceProfilesByID[space.id] = target }
             if let title {
                 space.title = title
             }
@@ -2272,7 +2299,9 @@ enum BrowserWindowMode: Equatable {
             result.spaceCount += 1
         }
 
-        if supportsAppTabs, let spaceID = selectedSpaceID ?? spaces.first?.id {
+        if !profiles.skipped.contains(BrowserProfile.defaultDirectoryName), supportsAppTabs,
+           let spaceID = selectedSpaceID ?? spaces.first?.id
+        {
             var known = Set(appTabs.map { comparablePinnedURLString($0.urlString) })
             for node in sidebar.favorites where appTabs.count < Self.appTabCapacity {
                 guard case .tab(_, _, let urlString) = node,
@@ -5499,10 +5528,11 @@ enum BrowserWindowMode: Equatable {
 
     /// The OpenArc profile another browser's profile comes into: one of the same
     /// name made earlier, or a new one. Nil keeps it in this window's profile.
-    private func importTargetProfile(named name: String) -> String? {
+    private func importTargetProfile(named name: String, excluding used: Set<String>) -> String? {
         guard let profileDirectories else { return nil }
         if let existing = profileDirectories.profiles().first(where: {
-            !$0.isDefault && $0.id != profileDirectories.windowProfile && $0.displayName == name
+            !$0.isDefault && $0.id != profileDirectories.windowProfile && !used.contains($0.id) && $0
+                .displayName == name
         }) {
             return existing.id
         }
@@ -7903,6 +7933,11 @@ extension BrowserChromeModel {
         guard canBrowseArchive, let archive = sessionSnapshotStore as? any BrowserTabArchiveStoring
         else { throw BrowserTabArchiveError.unsupportedStore }
         return try await archive.searchArchivePage(query: query, before: before, limit: limit)
+    }
+
+    /// The Library's Archive reads again, after entries came from elsewhere.
+    func noteArchiveChanged() {
+        archiveRevision &+= 1
     }
 
     func archiveClearBoundary() async throws -> BrowserTabArchiveBoundary {

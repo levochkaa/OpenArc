@@ -43,6 +43,12 @@ extension BrowserOnboardingImportItem {
             case .signIns: .signIns
             case .extensions: .extensions
             case .siteSearches: .siteSearches
+            case .boosts: .boosts
+            case .linkRules: .linkRules
+            case .shortcuts: .shortcuts
+            case .archive: .archive
+            case .developerSites: .developerSites
+            case .captures: .captures
             }
     }
 }

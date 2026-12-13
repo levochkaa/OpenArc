@@ -1,0 +1,150 @@
+{
+ "sidebar": {
+  "containers": [
+   {
+    "global": {}
+   },
+   {
+    "spaces": [
+     "8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B",
+     {
+      "id": "8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B",
+      "title": "Work",
+      "containerIDs": [
+       "pinned",
+       "C1D2E3F4-0000-4000-8000-000000000001",
+       "unpinned",
+       "C1D2E3F4-0000-4000-8000-000000000021"
+      ],
+      "customInfo": {
+       "iconType": {
+        "icon": "star"
+       }
+      },
+      "profile": {
+       "default": true
+      }
+     },
+     "2B4D6F81-A3C5-4E7F-8091-B2D4F6A8C0E1",
+     {
+      "id": "2B4D6F81-A3C5-4E7F-8091-B2D4F6A8C0E1",
+      "title": "Home",
+      "containerIDs": [
+       "pinned",
+       "C1D2E3F4-0000-4000-8000-000000000002",
+       "unpinned",
+       "C1D2E3F4-0000-4000-8000-000000000021"
+      ],
+      "customInfo": {
+       "iconType": {
+        "icon": "star"
+       }
+      },
+      "profile": {
+       "default": true
+      }
+     }
+    ],
+    "items": [
+     "C1D2E3F4-0000-4000-8000-000000000001",
+     {
+      "id": "C1D2E3F4-0000-4000-8000-000000000001",
+      "parentID": null,
+      "childrenIds": [
+       "C1D2E3F4-0000-4000-8000-000000000011"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B"
+         }
+        }
+       }
+      },
+      "isUnread": false,
+      "createdAt": 800000000.0
+     },
+     "C1D2E3F4-0000-4000-8000-000000000011",
+     {
+      "id": "C1D2E3F4-0000-4000-8000-000000000011",
+      "parentID": "C1D2E3F4-0000-4000-8000-000000000001",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://docs.example.org/",
+        "savedTitle": "Docs"
+       }
+      },
+      "isUnread": false,
+      "createdAt": 800000000.0
+     },
+     "C1D2E3F4-0000-4000-8000-000000000002",
+     {
+      "id": "C1D2E3F4-0000-4000-8000-000000000002",
+      "parentID": null,
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "2B4D6F81-A3C5-4E7F-8091-B2D4F6A8C0E1"
+         }
+        }
+       }
+      },
+      "isUnread": false,
+      "createdAt": 800000000.0
+     },
+     "C1D2E3F4-0000-4000-8000-000000000031",
+     {
+      "id": "C1D2E3F4-0000-4000-8000-000000000031",
+      "parentID": null,
+      "childrenIds": [
+       "C1D2E3F4-0000-4000-8000-000000000032"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "topApps": {
+          "_0": {
+           "default": {}
+          }
+         }
+        }
+       }
+      },
+      "isUnread": false,
+      "createdAt": 800000000.0
+     },
+     "C1D2E3F4-0000-4000-8000-000000000032",
+     {
+      "id": "C1D2E3F4-0000-4000-8000-000000000032",
+      "parentID": "C1D2E3F4-0000-4000-8000-000000000031",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://mail.example.org/",
+        "savedTitle": "Mail"
+       }
+      },
+      "isUnread": false,
+      "createdAt": 800000000.0
+     }
+    ],
+    "topAppsContainerIDs": [
+     {
+      "default": true
+     },
+     "C1D2E3F4-0000-4000-8000-000000000031"
+    ]
+   }
+  ]
+ },
+ "version": 1
+}

@@ -113,6 +113,58 @@ pub(crate) fn stored_routes() -> Vec<CoreLinkRoute> {
         .unwrap_or_default()
 }
 
+/// Rules brought from another browser, after the person's own: one for a Space goes to the window's Space of its
+/// title. Returns how many came and how many found no Space; a rule already here is not added twice.
+pub(crate) fn import_rules(
+    imported: &[openarc_core::import::arc::links::CoreImportedLinkRule],
+    spaces: &[openarc_core::sync::model::CoreSpaceSnapshot],
+    profiles: &crate::session::ProfileChoice,
+) -> (usize, usize) {
+    use openarc_core::{import::arc::links::CoreImportedLinkDestination, link_routing::CoreLinkRouteMatch};
+    let mut routes = stored_routes();
+    let (mut added, mut skipped) = (0, 0);
+    for rule in imported {
+        let (destination, space_title) = match &rule.destination {
+            CoreImportedLinkDestination::LittleWindow => (CoreLinkRouteDestination::LittleWindow, None),
+            CoreImportedLinkDestination::Space { title, profile_directory } => {
+                let folder = profile_directory.as_deref().unwrap_or("Default");
+                let title = openarc_core::tab_selection::trimmed_title(Some(title.clone()));
+                let mut matches = spaces.iter().filter(|space| {
+                    profiles.includes(folder)
+                        && title.as_ref() == Some(&space.title)
+                        && space.profile_directory.as_ref() == profiles.targets.get(folder)
+                });
+                let (Some(space), None) = (matches.next(), matches.next()) else {
+                    skipped += 1;
+                    continue;
+                };
+                (
+                    CoreLinkRouteDestination::Space { profile_id: PROFILE.to_owned(), space_id: space.id.clone() },
+                    Some(space.title.clone()),
+                )
+            }
+        };
+        let site_match = rule.kind == CoreLinkRouteMatch::Site;
+        if routes.iter().any(|route| {
+            route.site_match == site_match && route.pattern == rule.pattern && route.destination == destination
+        }) {
+            continue;
+        }
+        routes.push(CoreLinkRoute {
+            id: crate::session::new_id(),
+            site_match,
+            pattern: rule.pattern.clone(),
+            destination,
+            space_title,
+        });
+        added += 1;
+    }
+    if added > 0 {
+        save_routes(routes);
+    }
+    (added, skipped)
+}
+
 fn save_routes(routes: Vec<CoreLinkRoute>) {
     let data = openarc_core::preferences::link_routes_write(routes);
     prefs::set_data(key::LINK_ROUTES, Some(&data));

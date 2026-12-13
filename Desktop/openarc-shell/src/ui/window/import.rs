@@ -2,10 +2,11 @@
 //! folders and Favorites, and the sign-ins its pages' profiles keep, as the Mac app's `BrowserChromeModel` takes
 //! them in `importProfiles`.
 
-use gpui::Context;
+use gpui::{Context, Task, Window};
 use openarc_core::import::{CoreImportedCookie, sidebar::CoreImportedSidebar};
 
-use super::BrowserWindow;
+use super::{BrowserWindow, reserve_shortcuts};
+use crate::platform::PageSurface;
 use crate::session::{ProfileChoice, SidebarImportCounts};
 
 /// Seconds between 1601, Chromium's cookie clock, and 1970.
@@ -39,22 +40,64 @@ impl BrowserWindow {
         }
     }
 
-    /// Sets `cookies` in the profile `profile` (`None`: the window's own) through one of its open pages, as the
-    /// engine's cookie store takes them. Returns how many went out: none without such a page.
-    pub(crate) fn import_cookies(&self, profile: Option<&str>, cookies: &[CoreImportedCookie]) -> usize {
-        if cookies.is_empty() {
-            return 0;
+    /// A new profile need not have a live tab. Use a hidden blank page in that profile until the engine
+    /// acknowledges the batch. Never send a secondary profile's cookies to a shared store.
+    pub(crate) fn import_cookies(
+        &mut self,
+        profile: Option<&str>,
+        cookies: &[CoreImportedCookie],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<usize> {
+        let path = crate::profiles::path(profile);
+        let kind = self.engine.name();
+        if cookies.is_empty() || self.windows.incognito || (profile.is_some() && (path.is_none() || kind == "ladybird"))
+        {
+            return Task::ready(0);
         }
-        let page = self.pages.iter().find_map(|(tab, live)| {
-            let space = self.session.tab(tab)?.space_id().to_owned();
-            let space_profile =
-                if self.session.tab(tab)?.is_favorite() { None } else { self.session.space_profile(&space) };
-            (space_profile.as_deref() == profile).then_some(live.page)
+        #[cfg(not(target_os = "macos"))]
+        if profile.is_some() && kind == "chrome" && !openarc_chrome::embed::has_profiles() {
+            return Task::ready(0);
+        }
+        let live = self.pages.iter().find_map(|(tab, live)| {
+            let tab = self.session.tab(tab)?;
+            let target = if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) };
+            (target.as_deref() == profile && self.engine.page_engine_name(live.page) == kind).then_some(live.page)
         });
-        let Some(page) = page else { return 0 };
+        let (page, temporary) = if let Some(page) = live {
+            (page, None)
+        } else {
+            let Ok(surface) = PageSurface::new(window, cx, reserve_shortcuts) else { return Task::ready(0) };
+            // SAFETY: the task keeps the surface alive through the reply and the window retains it during close.
+            let page = unsafe {
+                self.engine.create_page_in_profile(surface.parent(), (800, 600), "about:blank", true, path.as_deref())
+            };
+            let Some(page) = page else { return Task::ready(0) };
+            (page, Some(surface))
+        };
         let params = serde_json::json!({ "cookies": cookies.iter().map(cookie_param).collect::<Vec<_>>() });
-        self.engine.devtools(page, "Network.setCookies", &params.to_string(), Box::new(|_| {}));
-        cookies.len()
+        let (sender, receiver) = async_channel::bounded(1);
+        let count = cookies.len();
+        let engine = self.engine.clone();
+        engine.devtools(
+            page,
+            "Network.setCookies",
+            &params.to_string(),
+            Box::new(move |answer| {
+                sender.try_send(answer.is_some()).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let accepted = receiver.recv().await.unwrap_or(false);
+            if let Some(surface) = temporary {
+                engine.close(page);
+                this.update_in(cx, |this, _, _| {
+                    this.closing.insert(page, surface);
+                })
+                .ok();
+            }
+            if accepted { count } else { 0 }
+        })
     }
 }
 

@@ -204,6 +204,12 @@ final class BrowserSQLiteSessionStore: BrowserTabSessionSnapshotStoring, Browser
         })
     }
 
+    /// Adds archive entries brought from another browser, skipping any held before; returns how many it added.
+    nonisolated(nonsending) func importArchiveEntries(_ entries: [CoreTabArchiveEntry]) async throws -> Int {
+        let core = core
+        return try await Int(Self.background { try core.importArchiveEntries(entries: entries) })
+    }
+
     nonisolated(nonsending) func archiveClearBoundary() async throws -> BrowserTabArchiveBoundary {
         let core = core
         return try await .init(insertionSequence: Self.background { try core.archiveClearBoundary() })

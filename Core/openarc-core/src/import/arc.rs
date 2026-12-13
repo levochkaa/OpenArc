@@ -3,11 +3,26 @@
 //! that alternate keys and values.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
 use super::foundation::{self as f};
 use super::sidebar::*;
+use super::{CoreImportLocations, CoreImportSource};
+
+pub mod archive;
+pub mod boosts;
+pub mod captures;
+pub mod developer;
+pub mod easels;
+pub mod firestore;
+pub mod leveldb;
+pub mod links;
+pub mod shortcuts;
+
+/// The most archived tabs one import brings.
+pub const ARCHIVE_LIMIT: usize = 5_000;
 
 /// Arc's sidebar icon names, as the closest symbols. Its skull and its GitHub, Linear and Figma logos have no
 /// symbol and fall back to the default icon.
@@ -86,12 +101,7 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 
 pub fn sidebar(data: &[u8], symbols: &dyn CoreImportSymbols) -> SidebarResult {
     let root = f::parse_json(data).ok_or(CoreSidebarImportError::Unreadable)?;
-    let container = f::object(root.get("sidebar"))
-        .and_then(|sidebar| f::array(sidebar.get("containers")))
-        .and_then(|containers| {
-            containers.iter().filter_map(Value::as_object).find(|container| container.contains_key("spaces"))
-        })
-        .ok_or(CoreSidebarImportError::Unreadable)?;
+    let container = spaces_container(&root).ok_or(CoreSidebarImportError::Unreadable)?;
 
     let mut items: HashMap<String, &Map<String, Value>> = HashMap::new();
     for (key, value) in pairs(f::list(container.get("items"))) {
@@ -147,6 +157,27 @@ pub fn sidebar(data: &[u8], symbols: &dyn CoreImportSymbols) -> SidebarResult {
         .and_then(|(_, value)| value.as_str());
     let favorites = favorites_id.map(|id| flatten_tabs(children(id))).unwrap_or_default();
     Ok(CoreImportedSidebar { spaces, favorites, profile_names: HashMap::new() })
+}
+
+/// The container of a `StorableSidebar.json` that holds the Spaces.
+fn spaces_container(root: &Value) -> Option<&Map<String, Value>> {
+    f::object(root.get("sidebar")).and_then(|sidebar| f::array(sidebar.get("containers"))).and_then(|containers| {
+        containers.iter().filter_map(Value::as_object).find(|container| container.contains_key("spaces"))
+    })
+}
+
+/// Each Space's title and profile folder by its identity, for rules that name a Space.
+pub fn space_places(data: &[u8]) -> links::SpacePlaces {
+    let Some(root) = f::parse_json(data) else { return HashMap::new() };
+    let Some(container) = spaces_container(&root) else { return HashMap::new() };
+    pairs(f::list(container.get("spaces")))
+        .into_iter()
+        .filter_map(|(key, value)| {
+            let space = value.as_object()?;
+            let id = identifier(Some(key)).or_else(|| identifier(space.get("id")))?;
+            Some((id, (string(space.get("title")), profile_directory(space.get("profile")))))
+        })
+        .collect()
 }
 
 fn tab_node(url: Option<&Value>, title: Option<&Value>, saved_title: Option<&Value>) -> GraphNode {
@@ -224,4 +255,157 @@ fn theme_in(custom_info: Option<&Value>) -> Option<CoreImportedTheme> {
 #[uniffi::export(name = "core_import_arc_icon_symbols")]
 pub fn import_arc_icon_symbols() -> HashMap<String, String> {
     ICON_SYMBOLS.iter().map(|(icon, symbol)| ((*icon).to_owned(), (*symbol).to_owned())).collect()
+}
+
+// MARK: - The rest of the folder
+
+/// The folder beside the browser's Chromium data that holds its own files.
+fn folder(locations: &CoreImportLocations) -> Option<PathBuf> {
+    CoreImportSource::Arc.sidebar_directory(locations)
+}
+
+fn file(locations: &CoreImportLocations, name: &str) -> Option<Vec<u8>> {
+    f::contents(&folder(locations)?.join(name))
+}
+
+/// Boosts from the server client's cache beside the browser's folder; those that run JavaScript come over off.
+#[uniffi::export(name = "core_import_arc_boosts")]
+pub fn import_arc_boosts(locations: CoreImportLocations) -> boosts::CoreImportedBoosts {
+    folder(&locations).map_or(boosts::CoreImportedBoosts { boosts: Vec::new(), scripts_turned_off: 0 }, |folder| {
+        boosts::read(&folder)
+    })
+}
+
+/// Link rules, their Spaces named from the sidebar file; `None` when the browser keeps none.
+#[uniffi::export(name = "core_import_arc_link_rules")]
+pub fn import_arc_link_rules(locations: CoreImportLocations) -> Option<links::CoreImportedLinkRules> {
+    let rules = file(&locations, "StorableLinkRouting.json")?;
+    let spaces = file(&locations, "StorableSidebar.json").map(|data| space_places(&data)).unwrap_or_default();
+    links::read(&rules, &spaces)
+}
+
+/// Keyboard shortcuts the person set, as OpenArc commands' shortcuts; `None` when the browser keeps none.
+#[uniffi::export(name = "core_import_arc_shortcuts")]
+pub fn import_arc_shortcuts(locations: CoreImportLocations) -> Option<shortcuts::CoreImportedShortcuts> {
+    shortcuts::read(&file(&locations, "StorableKeyBindings.json")?)
+}
+
+/// Archived tabs, newest first, at most [`ARCHIVE_LIMIT`].
+#[uniffi::export(name = "core_import_arc_archive")]
+pub fn import_arc_archive(locations: CoreImportLocations) -> Vec<crate::sync::model::CoreTabArchiveEntry> {
+    file(&locations, "StorableArchiveItems.json")
+        .and_then(|data| archive::read(&data, ARCHIVE_LIMIT))
+        .unwrap_or_default()
+}
+
+/// Sites in Developer Mode; `None` when the browser keeps none.
+#[uniffi::export(name = "core_import_arc_developer_hosts")]
+pub fn import_arc_developer_hosts(
+    locations: CoreImportLocations,
+) -> Option<crate::preferences::CoreDeveloperModeHosts> {
+    developer::read(&file(&locations, "StorableDeveloperModeState.json")?)
+}
+
+/// Captures whose pictures are on disk.
+#[uniffi::export(name = "core_import_arc_captures")]
+pub fn import_arc_captures(locations: CoreImportLocations) -> Vec<captures::CoreImportedCapture> {
+    folder(&locations).map(|folder| captures::read(&folder)).unwrap_or_default()
+}
+
+/// The Easels of an export (a folder or a ZIP), with new upper-case identities; `now` is in seconds since 2001.
+#[uniffi::export(name = "core_import_arc_easels")]
+pub fn import_arc_easels(
+    path: String,
+    now: f64,
+) -> Result<Vec<easels::CoreImportedEasel>, easels::CoreEaselImportError> {
+    easels::read(Path::new(&path), now, &mut || f::uppercased(&crate::chat::files::uuid()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::sources::ImportPlatform;
+
+    /// A made-up profile folder shaped like the browser's own (`tests/fixtures/arc-profile`).
+    fn fixture() -> CoreImportLocations {
+        let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/arc-profile");
+        CoreImportLocations {
+            application_support: home.join("Library/Application Support").to_string_lossy().into_owned(),
+            home: home.to_string_lossy().into_owned(),
+        }
+    }
+
+    #[test]
+    fn the_fixture_profile_brings_every_kind() {
+        ImportPlatform::reading_as(ImportPlatform::Mac, || {
+            let locations = fixture();
+            let boosts = import_arc_boosts(locations.clone());
+            assert_eq!(boosts.boosts.len(), 2);
+            assert_eq!(boosts.scripts_turned_off, 1);
+            let reader = &boosts.boosts[0];
+            assert_eq!((reader.host.as_str(), reader.is_enabled), ("reader.example", true));
+            assert_eq!(reader.zapped_selectors, vec![".promo-banner"]);
+            assert_eq!(reader.text_zoom, Some(1.1));
+            assert!(reader.colors.as_ref().is_some_and(|colors| colors.tint.is_some()));
+            assert!(!boosts.boosts[1].is_enabled);
+
+            let rules = import_arc_link_rules(locations.clone()).expect("link rules");
+            assert_eq!(rules.rules.len(), 2);
+            assert_eq!(rules.skipped, 1);
+            assert_eq!(
+                rules.rules[0].destination,
+                links::CoreImportedLinkDestination::Space { title: "Work".to_owned(), profile_directory: None }
+            );
+
+            let shortcuts = import_arc_shortcuts(locations.clone()).expect("shortcuts");
+            let commands: Vec<&str> = shortcuts.shortcuts.iter().map(|item| item.command.as_str()).collect();
+            assert_eq!(commands, vec!["copyLinkAsMarkdown", "toggleDeveloperMode"]);
+            assert_eq!(shortcuts.unmapped, vec!["Join Meeting", "Peek Email…"]);
+
+            let archive = import_arc_archive(locations.clone());
+            assert_eq!(archive.len(), 3);
+            assert_eq!(archive[0].tab.url_string, "https://archive.example/page-3");
+
+            let hosts = import_arc_developer_hosts(locations.clone()).expect("hosts");
+            assert_eq!(hosts.enabled, vec!["dev.example.test"]);
+            assert_eq!(import_arc_captures(locations).len(), 1);
+        });
+    }
+
+    #[test]
+    fn the_fixture_cookie_opens_with_the_stand_in_keychain_entry() {
+        let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/arc-profile");
+        let password = std::fs::read(home.join(".openarc-test-keychain/Arc Safe Storage")).unwrap();
+        let key = crate::import::import_chromium_key(password);
+        let profile = home.join("Library/Application Support/Arc/User Data/Default");
+        let cookies = crate::import::chromium::cookies(&profile, &key, 1_800_000_000.0);
+        assert_eq!(cookies.len(), 1);
+        assert_eq!((cookies[0].name.as_str(), cookies[0].value.as_str()), ("session", "fixture-session-token"));
+    }
+
+    #[test]
+    fn a_second_import_keeps_the_archive_and_respects_a_clear() {
+        let home = std::env::temp_dir().join(format!("openarc-archive-import-{}", crate::sync::uuid::random()));
+        let file = home.join("archive.sqlite");
+        let store = crate::store::CoreSessionStore::new(file.to_string_lossy().into_owned(), "Space".into()).unwrap();
+        let entries = ImportPlatform::reading_as(ImportPlatform::Mac, || import_arc_archive(fixture()));
+        assert_eq!(store.import_archive_entries(entries.clone()).unwrap(), 3);
+        assert_eq!(store.import_archive_entries(entries.clone()).unwrap(), 0);
+        let boundary = store.archive_clear_boundary().unwrap();
+        assert_eq!(store.clear_archive(boundary).unwrap(), 3);
+        assert_eq!(store.import_archive_entries(entries).unwrap(), 0);
+        drop(store);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn spaces_are_named_by_their_identities() {
+        let data = std::fs::read(Path::new(&fixture().application_support).join("Arc/StorableSidebar.json")).unwrap();
+        let places = space_places(&data);
+        assert_eq!(places.len(), 2);
+        assert_eq!(
+            places.get("8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B").and_then(|(title, _)| title.as_deref()),
+            Some("Work")
+        );
+    }
 }

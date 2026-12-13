@@ -121,7 +121,9 @@ fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
         .map(|display| display.visible_bounds())
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
     let profiles = detected();
-    let height = Onboarding::height_for(if import_only { Step::Import } else { Step::Welcome }, &profiles, None);
+    // The import step opens on its browser, whose items it is as tall as.
+    let selected = initial_selection(&profiles, source).map(|index| &profiles[index]);
+    let height = Onboarding::height_for(if import_only { Step::Import } else { Step::Welcome }, &profiles, selected);
     let window_size = size(px(WIDTH), px(height));
     // `NSWindow.center`: centered across, a quarter of the free height above it, on whole points.
     let origin = crate::ui::window::windows::centered_in(visible, window_size).origin;
@@ -156,6 +158,15 @@ fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
     }
 }
 
+/// The browser the import starts on: the one asked for, else the most recently used one with something to read;
+/// Safari waits for its export.
+fn initial_selection(profiles: &[CoreDetectedImport], source: Option<CoreImportSource>) -> Option<usize> {
+    source
+        .and_then(|source| profiles.iter().position(|found| found.source == source))
+        .or_else(|| profiles.iter().position(|found| found.source.engine() != CoreImportEngine::Safari))
+        .or(if profiles.is_empty() { None } else { Some(0) })
+}
+
 fn window_view(window: &Window) -> *mut std::ffi::c_void {
     crate::platform::native_view(window).unwrap_or(std::ptr::null_mut())
 }
@@ -172,7 +183,7 @@ fn detected() -> Vec<CoreDetectedImport> {
 }
 
 /// What an import can bring over, in the welcome's order, with its title.
-const ITEMS: [(CoreImportItem, &str, &str); 7] = [
+const ITEMS: [(CoreImportItem, &str, &str); 13] = [
     (CoreImportItem::Spaces, "spaces", "browser.onboarding.item_spaces"),
     (CoreImportItem::Bookmarks, "bookmarks", "browser.onboarding.item_bookmarks"),
     (CoreImportItem::Passwords, "passwords", "browser.onboarding.item_passwords"),
@@ -180,6 +191,12 @@ const ITEMS: [(CoreImportItem, &str, &str); 7] = [
     (CoreImportItem::SignIns, "signIns", "browser.onboarding.item_signins"),
     (CoreImportItem::Extensions, "extensions", "browser.onboarding.item_extensions"),
     (CoreImportItem::SiteSearches, "siteSearches", "browser.onboarding.item_site_searches"),
+    (CoreImportItem::Boosts, "boosts", "browser.onboarding.item_boosts"),
+    (CoreImportItem::LinkRules, "linkRules", "browser.onboarding.item_link_rules"),
+    (CoreImportItem::Shortcuts, "shortcuts", "browser.onboarding.item_shortcuts"),
+    (CoreImportItem::Archive, "archive", "browser.onboarding.item_archive"),
+    (CoreImportItem::DeveloperSites, "developerSites", "browser.onboarding.item_developer_sites"),
+    (CoreImportItem::Captures, "captures", "browser.onboarding.item_captures"),
 ];
 
 struct Onboarding {
@@ -207,12 +224,7 @@ impl Onboarding {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        // The browser asked for, else the most recently used one with something to read; Safari waits for its
-        // export.
-        let selected = source
-            .and_then(|source| profiles.iter().position(|found| found.source == source))
-            .or_else(|| profiles.iter().position(|found| found.source.engine() != CoreImportEngine::Safari))
-            .or(if profiles.is_empty() { None } else { Some(0) });
+        let selected = initial_selection(&profiles, source);
         Self {
             steps: if import_only {
                 vec![Step::Import]

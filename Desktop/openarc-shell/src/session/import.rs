@@ -24,6 +24,15 @@ const UNTITLED_FOLDER: &str = "Untitled";
 pub struct ProfileChoice {
     pub skipped: Vec<String>,
     pub targets: std::collections::HashMap<String, String>,
+    /// The chosen source profile for this window. Direct sidebar imports have no profile picker.
+    pub main: Option<String>,
+}
+
+impl ProfileChoice {
+    pub fn includes(&self, folder: &str) -> bool {
+        !self.skipped.iter().any(|skipped| skipped == folder)
+            && (self.main.as_deref().is_none_or(|main| main == folder) || self.targets.contains_key(folder))
+    }
 }
 
 /// What an import added (`BrowserSidebarImportResult`).
@@ -53,24 +62,25 @@ impl Session {
     ) -> SidebarImportCounts {
         let mut counts = SidebarImportCounts::default();
         let at = now();
-        let existing: Vec<(String, Vec<String>)> = self
+        let existing: Vec<_> = self
             .spaces
             .iter()
             .map(|space| {
-                let urls = self
+                let urls: Vec<String> = self
                     .tabs
                     .iter()
                     .filter(|tab| tab.space_id() == space.id && tab.record.placement == CoreTabPlacement::SpacePinned)
                     .map(|tab| comparable(tab.record.pinned_url_string.as_deref().unwrap_or(tab.url())))
                     .collect();
-                (space.title.clone(), urls)
+                (space.title.clone(), space.profile_directory.clone(), urls)
             })
             .collect();
         for imported in &sidebar.spaces {
             let profile = imported.profile_directory.as_deref().unwrap_or("Default");
-            if profiles.skipped.iter().any(|skipped| skipped == profile) {
+            if !profiles.includes(profile) {
                 continue;
             }
+            let target = profiles.targets.get(profile).filter(|target| *target != crate::profiles::WINDOW_PROFILE);
             let title = trimmed_title(imported.title.clone());
             let urls: Vec<String> = imported
                 .pinned
@@ -82,9 +92,9 @@ impl Session {
                 })
                 .collect();
             if let Some(title) = &title
-                && existing
-                    .iter()
-                    .any(|(existing, known)| existing == title && urls.iter().all(|url| known.contains(url)))
+                && existing.iter().any(|(existing, directory, known)| {
+                    existing == title && directory.as_ref() == target && urls.iter().all(|url| known.contains(url))
+                })
             {
                 continue;
             }
@@ -101,11 +111,7 @@ impl Session {
                 is_pinned_section_collapsed: false,
                 selected_tab_index: None,
                 color_name: None,
-                profile_directory: profiles
-                    .targets
-                    .get(profile)
-                    .filter(|target| *target != crate::profiles::WINDOW_PROFILE)
-                    .cloned(),
+                profile_directory: target.cloned(),
             });
             if let Some(theme) = imported.theme.clone().and_then(openarc_core::space_theme::imported) {
                 self.set_space_theme(&space_id, &theme);
@@ -120,6 +126,9 @@ impl Session {
             }
             self.apply_ranks(&tree);
             counts.spaces += 1;
+        }
+        if profiles.skipped.iter().any(|folder| folder == "Default") {
+            return counts;
         }
         let favorite_space = self.selected_space.clone();
         let mut known: Vec<String> =
@@ -363,7 +372,7 @@ mod tests {
     fn an_imported_sidebar_adds_its_spaces_folders_and_favorites_without_moving_the_selection() {
         let mut session = Session::new(None);
         let selected = session.selected_space().id.clone();
-        let skip = ProfileChoice { skipped: vec!["Profile 2".to_owned()], targets: Default::default() };
+        let skip = ProfileChoice { skipped: vec!["Profile 2".to_owned()], ..Default::default() };
         let counts = session.import_sidebar(&sidebar(), &skip, &|name| name != "emoji:x");
         assert_eq!(counts, SidebarImportCounts { spaces: 1, pinned_tabs: 3, folders: 2, favorites: 8 });
         assert_eq!(session.selected_space().id, selected);
@@ -395,6 +404,7 @@ mod tests {
     fn a_space_on_another_profile_goes_to_its_target_and_a_profile_without_one_gets_a_space() {
         let mut session = Session::new(None);
         let choice = ProfileChoice {
+            main: Some("Default".into()),
             skipped: Vec::new(),
             targets: [("Profile 2".to_owned(), "Profile 1".to_owned())].into_iter().collect(),
         };
@@ -406,6 +416,23 @@ mod tests {
         assert!(!session.add_profile_space("Personal", "Profile 1"));
         assert!(session.add_profile_space("Personal", "Profile 3"));
         assert_eq!(session.spaces.last().unwrap().title, "Personal");
+    }
+
+    #[test]
+    fn a_missing_target_never_reuses_the_window_profile_or_its_matching_space() {
+        let mut session = Session::new(None);
+        let mut imported = sidebar();
+        imported.spaces[1] = imported.spaces[0].clone();
+        imported.spaces[1].profile_directory = Some("Profile 2".into());
+        let mut choice = ProfileChoice { main: Some("Default".into()), ..Default::default() };
+        assert_eq!(session.import_sidebar(&imported, &choice, &|_| true).spaces, 1);
+        choice.targets.insert("Profile 2".into(), "Profile 7".into());
+        assert_eq!(session.import_sidebar(&imported, &choice, &|_| true).spaces, 1);
+        assert_eq!(session.spaces.last().unwrap().profile_directory.as_deref(), Some("Profile 7"));
+        assert!(session.import_sidebar(&imported, &choice, &|_| true).is_empty());
+        let mut other = Session::new(None);
+        choice.skipped.push("Default".into());
+        assert_eq!(other.import_sidebar(&imported, &choice, &|_| true).favorites, 0);
     }
 
     #[test]

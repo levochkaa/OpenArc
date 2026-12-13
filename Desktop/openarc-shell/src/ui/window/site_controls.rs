@@ -1255,6 +1255,30 @@ pub(crate) fn toggle_developer_mode(url: &str, on: Option<bool>) {
     openarc_native::set_defaults_data(DEVELOPER_MODE_HOSTS, Some(&data));
 }
 
+/// Developer Mode's sites and the local servers turned out of it, brought from another browser; returns how many
+/// sites came in.
+pub(crate) fn import_developer_mode_hosts(imported: openarc_core::preferences::CoreDeveloperModeHosts) -> usize {
+    let mut hosts = developer_mode_hosts();
+    let before = hosts.clone();
+    for host in imported.enabled {
+        if !hosts.enabled.contains(&host) {
+            hosts.enabled.push(host);
+        }
+    }
+    for host in imported.disabled_defaults {
+        if !hosts.disabled_defaults.contains(&host) && !hosts.enabled.contains(&host) {
+            hosts.disabled_defaults.push(host);
+        }
+    }
+    if hosts == before {
+        return 0;
+    }
+    let added = hosts.enabled.len() - before.enabled.len();
+    let data = openarc_core::preferences::developer_mode_hosts_write(hosts);
+    openarc_native::set_defaults_data(DEVELOPER_MODE_HOSTS, Some(&data));
+    added
+}
+
 /// Whether Developer Mode is on for the address's site; none for an address without one.
 pub(crate) fn developer_mode_on(url: &str) -> Option<bool> {
     rules::developer_mode_host(url).map(|host| rules::developer_mode_enabled(&developer_mode_hosts(), &host))

@@ -204,6 +204,27 @@ private func makePlaces(at url: URL, _ fill: (Database) throws -> Void) throws {
     })
 }
 
+@Test func aSelectedFixtureProfileKeepsItsOwnKeySource() throws {
+    let home = try FakeHome()
+    defer { home.cleanup() }
+    try home.write("{}", at: "Arc/User Data/Default/Preferences")
+    try home.write("{}", at: "Arc/User Data/Profile 2/Preferences")
+    let found = try #require(BrowserProfileImporter.detected(locations: home.locations) { _ in nil }.first)
+    let other = try #require(found.profiles.first { $0.directory.lastPathComponent == "Profile 2" })
+    let importer = found.selecting(other)
+    try #require(importer.locations.fixtureHome == home.url)
+    #expect(throws: BrowserProfileImporter.ImportError.noKeychainAccess) {
+        try importer.encryptionKey()
+    }
+    #if DEBUG
+        let directory = home.url.appendingPathComponent(".openarc-test-keychain")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let password = Data("stand-in".utf8)
+        try password.write(to: directory.appendingPathComponent("Arc Safe Storage"))
+        #expect(try importer.encryptionKey() == BrowserProfileImporter.derivedKey(fromKeychainPassword: password))
+    #endif
+}
+
 @Test func choosingAnotherProfileKeepsTheBrowsersList() throws {
     let home = try FakeHome()
     defer { home.cleanup() }

@@ -73,6 +73,12 @@ struct BrowserImportedSidebar: Equatable {
 struct BrowserSidebarProfileChoice: Equatable {
     var skipped = Set<String>()
     var targets = [String: String]()
+    /// The selected source profile that goes to this window. A direct sidebar import has no picker.
+    var main: String?
+
+    func includes(_ folder: String) -> Bool {
+        !skipped.contains(folder) && (main == nil || main == folder || targets[folder] != nil)
+    }
 }
 
 // MARK: - BrowserSidebarImportResult

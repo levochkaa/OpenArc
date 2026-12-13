@@ -13,6 +13,12 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
     case signIns
     case extensions
     case siteSearches
+    case boosts
+    case linkRules
+    case shortcuts
+    case archive
+    case developerSites
+    case captures
 
     @MainActor var title: String {
         switch self {
@@ -23,6 +29,12 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         case .signIns: BrowserStrings.onboardingItemSignIns
         case .extensions: BrowserStrings.onboardingItemExtensions
         case .siteSearches: BrowserStrings.onboardingItemSiteSearches
+        case .boosts: BrowserStrings.onboardingItemBoosts
+        case .linkRules: BrowserStrings.onboardingItemLinkRules
+        case .shortcuts: BrowserStrings.onboardingItemShortcuts
+        case .archive: BrowserStrings.onboardingItemArchive
+        case .developerSites: BrowserStrings.onboardingItemDeveloperSites
+        case .captures: BrowserStrings.onboardingItemCaptures
         }
     }
 

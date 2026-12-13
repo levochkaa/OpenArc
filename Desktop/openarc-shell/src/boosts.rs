@@ -213,6 +213,22 @@ impl BoostStore {
         self.set(boosts, self.enabled, urls)
     }
 
+    /// Adds Boosts brought from another browser after the person's own; one with an identity here already keeps its
+    /// edits. Pages take them as their documents next start. Returns how many came.
+    pub fn import(&mut self, imported: Vec<CoreBoost>) -> (usize, usize) {
+        let fresh: Vec<CoreBoost> = imported
+            .into_iter()
+            .filter(|boost| !self.boosts.iter().any(|known| known.sync_id.eq_ignore_ascii_case(&boost.sync_id)))
+            .collect();
+        let count = fresh.len();
+        let scripts = fresh.iter().filter(|boost| !boost.java_script.trim().is_empty()).count();
+        if count > 0 {
+            let boosts = self.boosts.iter().cloned().chain(fresh).collect();
+            self.set(boosts, self.enabled, &[]);
+        }
+        (count, scripts)
+    }
+
     /// Whether pages run the Boosts (Settings ▸ Advanced ▸ Boosts).
     pub fn is_enabled(&self) -> bool {
         self.enabled

@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "userOverrides": [
+  {
+   "action": {
+    "identifier": "copyCurrentURLMarkdown",
+    "name": "Copy URL as Markdown"
+   },
+   "state": {
+    "valid": {
+     "_0": {
+      "keyEquivalent": "m",
+      "deviceIndependentModifierFlags": 1703936
+     }
+    }
+   },
+   "source": "userDefined",
+   "priority": "overrideWebView"
+  },
+  {
+   "action": {
+    "identifier": "toggleDeveloperMode",
+    "name": "Toggle Developer Mode"
+   },
+   "state": {
+    "unset": {}
+   },
+   "source": "userDefined",
+   "priority": "overrideWebView"
+  },
+  {
+   "action": {
+    "identifier": "joinLiveMeeting",
+    "name": "Join Meeting"
+   },
+   "state": {
+    "valid": {
+     "_0": {
+      "keyEquivalent": "j",
+      "deviceIndependentModifierFlags": 1310720
+     }
+    }
+   },
+   "source": "userDefined",
+   "priority": "overrideWebView"
+  },
+  {
+   "action": {
+    "identifier": "peekEmail",
+    "name": "Peek Email\u2026"
+   },
+   "state": {
+    "unset": {}
+   },
+   "source": "userDefined",
+   "priority": "overrideWebView"
+  }
+ ]
+}

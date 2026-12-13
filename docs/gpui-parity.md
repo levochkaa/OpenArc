@@ -2483,6 +2483,12 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   Orion bring one bookmark each, their other address already imported from Cra), `settings-advanced` 1.8 %
   (2026-12-09). Left: Bookmarks File (HTML) has no step, its modal open panel asking for the person's attention
   from a copy in the background.
+- Both interfaces import Boosts, link rules, keyboard shortcuts, archived tabs, Developer Mode sites, and captures from
+  Arc via `import::arc`, with JavaScript Boosts disabled on arrival. File ▸ Import Easel… and Settings ▸ Advanced ▸
+  Exported Easels pin exported Easels in the current Space from a folder or ZIP on macOS, or from `easel.json` or ZIP
+  on Windows and Linux. Point `OPENARC_IMPORT_HOME` at `Core/openarc-core/tests/fixtures/arc-profile` to check both Mac
+  interfaces, or pass `import arc <home>` to GPUI. Debug copies read the stand-in from `.openarc-test-keychain/Arc Safe
+  Storage`.
 - About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free
   height down the screen as `NSWindow.center` places it, the engine's version from the framework's Info.plist, the
   credits' links opening in a tab. Step `about` 4.1 % (the copies' names differ: "OpenArc Parity AppKit", "… GPUI").

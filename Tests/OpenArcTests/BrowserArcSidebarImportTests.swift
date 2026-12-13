@@ -193,6 +193,49 @@ import Testing
         #expect(!f.model.spaces.contains { $0.title == "Side" })
     }
 
+    @Test func identicalSpacesOnDifferentProfilesStaySeparate() throws {
+        var sidebar = try BrowserImportedSidebar(arcData: Data(Self.sample.utf8))
+        var other = try #require(sidebar.spaces.first)
+        other.profileDirectory = "Profile 2"
+        sidebar.spaces = [sidebar.spaces[0], other]
+        let f = SidebarDragFixture(temporary: ["x"])
+        var choice = BrowserSidebarProfileChoice(main: "Default")
+        #expect(f.model.importSidebar(sidebar, profiles: choice).spaceCount == 1)
+        choice.targets["Profile 2"] = "Profile 7"
+        #expect(f.model.importSidebar(sidebar, profiles: choice).spaceCount == 1)
+        let space = try #require(f.model.spaces.last)
+        #expect(f.model.spaceProfilesByID[space.id] == "Profile 7")
+        #expect(f.model.importSidebar(sidebar, profiles: choice).isEmpty)
+        choice.skipped.insert("Default")
+        let separate = SidebarDragFixture(temporary: ["x"])
+        #expect(separate.model.importSidebar(sidebar, profiles: choice).favoriteCount == 0)
+    }
+
+    @Test func anExplicitHomeSuppliesTheSidebarAndTheLinkRules() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let locations = BrowserImportLocations(home: home)
+        let folder = locations.applicationSupport.appendingPathComponent("Arc")
+        let profile = folder.appendingPathComponent("User Data/Default")
+        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: profile.appendingPathComponent("Preferences"))
+        try Data(Self.sample.utf8).write(to: folder.appendingPathComponent("StorableSidebar.json"))
+        let rules = """
+        {"rules":[{"sourceComponents":[{"componentType":{"urlMatch":{"_0":{"contains":{}},"_1":"work.example"}}}],
+                   "destination":{"space":{"_0":{"space":{"_0":"S1"}}}}}]}
+        """
+        try Data(rules.utf8).write(to: folder.appendingPathComponent("StorableLinkRouting.json"))
+        let found = try #require(BrowserProfileImporter.detected(locations: locations) { _ in nil }.first)
+        try #require(found.locations.fixtureHome == home)
+        let f = SidebarDragFixture(temporary: ["x"])
+        _ = await f.model.importProfiles([found], items: [.spaces, .linkRules])
+        let target = try #require(f.model.spaces.first { $0.title == "Work" })
+        let matches = f.model.userPreferencesStore.linkRoutes.filter { $0.pattern == "work.example" }
+        #expect(matches.map(\.destination) == [.space(profileID: "Default", spaceID: target.id)])
+        _ = await f.model.importProfiles([found], items: [.spaces, .linkRules])
+        #expect(f.model.userPreferencesStore.linkRoutes.count { $0.pattern == "work.example" } == 1)
+    }
+
     @Test func anotherProfileGetsItsOwnOpenArcProfileOnce() async throws {
         let f = SidebarDragFixture(temporary: ["x"])
         var created = [BrowserProfile]()

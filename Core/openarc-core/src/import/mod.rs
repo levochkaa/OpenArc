@@ -69,6 +69,18 @@ pub enum CoreImportItem {
     SignIns,
     Extensions,
     SiteSearches,
+    /// Site styles and scripts.
+    Boosts,
+    /// Rules that send links from other apps to a Space or the small window.
+    LinkRules,
+    /// Keyboard shortcuts the person set for commands.
+    Shortcuts,
+    /// Archived tabs.
+    Archive,
+    /// Sites in Developer Mode.
+    DeveloperSites,
+    /// Captures saved to the Library.
+    Captures,
 }
 
 /// Where other browsers keep their data: the user's home and the system's folder for applications' data

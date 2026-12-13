@@ -2276,6 +2276,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
             descriptor: shortcutStore.descriptor(for: .exportNotes),
             action: #selector(exportNotes(_:)),
         ))
+        fileMenu.addItem(BrowserNativeMenuItem(BrowserStrings.menuImportEasel) { [weak self] in
+            guard let model = self?.activeChromeModel, model.canCreateEasel else { return }
+            BrowserEaselImportPanel.run(model: model, window: NSApp.keyWindow)
+        })
         fileMenu.addItem(makeMenuItem(
             descriptor: shortcutStore.descriptor(for: .newChat),
             action: #selector(createChat(_:)),

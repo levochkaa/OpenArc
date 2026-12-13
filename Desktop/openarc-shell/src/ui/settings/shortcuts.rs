@@ -382,6 +382,36 @@ fn with_focus(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// Shortcuts brought from another browser: each command takes its key unless another command or the system holds it.
+/// Returns how many were set and how many found their key taken.
+pub(crate) fn import(imported: Vec<CoreCommandShortcut>, cx: &mut App) -> (usize, usize) {
+    let mut overrides = overrides();
+    let (mut set, mut taken) = (0, 0);
+    for item in imported {
+        let Some(index) = COMMANDS.iter().position(|(command, ..)| *command == item.command) else { continue };
+        let (command, _, _, key, modifiers) = COMMANDS[index];
+        let table = table(overrides.clone());
+        // Brought before: nothing to set again.
+        if table.shortcuts().get(index) == Some(&item.shortcut) {
+            continue;
+        }
+        if table.conflict(item.shortcut.clone(), Some(index as u32)) != CoreShortcutConflict::None {
+            taken += 1;
+            continue;
+        }
+        overrides.retain(|existing| existing.command != command);
+        let default = CoreShortcut { key_equivalent: key.to_owned(), modifiers };
+        if let Some(shortcut) = openarc_core::shortcuts::shortcut_override(item.shortcut, default) {
+            overrides.push(CoreCommandShortcut { command: command.to_owned(), shortcut });
+        }
+        set += 1;
+    }
+    if set > 0 {
+        save_overrides(overrides, cx);
+    }
+    (set, taken)
+}
+
 /// Gives the command at `index` the shortcut, unless another command or the system has it.
 fn apply(index: usize, shortcut: CoreShortcut, cx: &mut App) {
     let (command, _, _, key, modifiers) = COMMANDS[index];

@@ -47,6 +47,7 @@ struct BrowserProfileImporter {
     let source: BrowserBookmarkImportSource
     /// The chosen profile's folder. For Safari, the exported ZIP once one is chosen.
     let profileDirectory: URL
+    var locations = BrowserImportLocations.current
     var profileName = ""
     /// Every profile found for the browser, newest first, for a profile picker.
     var profiles = [BrowserImportProfile]()
@@ -101,6 +102,7 @@ struct BrowserProfileImporter {
                 source: source,
                 profileDirectory: URL(fileURLWithPath: found.profileDirectory, isDirectory: true),
             )
+            importer.locations = locations
             importer.profileName = found.profileName
             importer.lastUsed = found.lastUsed.map(Date.init(timeIntervalSince1970:))
             importer.profiles = found.profiles.map(BrowserImportProfile.init)
@@ -133,6 +135,7 @@ struct BrowserProfileImporter {
     /// The same browser on another of its profiles.
     func selecting(_ profile: BrowserImportProfile) -> BrowserProfileImporter {
         var importer = BrowserProfileImporter(source: source, profile: profile)
+        importer.locations = locations
         importer.profiles = profiles
         importer.applicationURL = applicationURL
         return importer
@@ -146,6 +149,7 @@ struct BrowserProfileImporter {
     /// The same browser read from Safari's exported ZIP.
     func withArchive(_ url: URL) -> BrowserProfileImporter {
         var importer = Self.safariArchive(url, applicationURL: applicationURL)
+        importer.locations = locations
         importer.profiles = profiles
         return importer
     }
@@ -155,6 +159,18 @@ struct BrowserProfileImporter {
     /// Asks the keychain, which shows macOS's own prompt to the person.
     func encryptionKey() throws -> Data {
         guard let keychainService else { throw ImportError.noKeychainAccess }
+        // A home of fixtures never reaches the person's keychain. Debug builds read a stand-in for the entry from
+        // it, `.openarc-test-keychain/<service>`, so sign-ins and passwords can be checked with a made-up key.
+        if let home = locations.fixtureHome {
+            #if DEBUG
+                let file = home.appendingPathComponent(".openarc-test-keychain", isDirectory: true)
+                    .appendingPathComponent(keychainService, isDirectory: false)
+                if let password = try? Data(contentsOf: file) {
+                    return Self.derivedKey(fromKeychainPassword: password)
+                }
+            #endif
+            throw ImportError.noKeychainAccess
+        }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,

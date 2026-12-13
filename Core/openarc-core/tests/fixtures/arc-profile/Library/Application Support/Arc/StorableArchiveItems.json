@@ -1,0 +1,86 @@
+{
+ "version": 1,
+ "items": [
+  "D0000000-0000-4000-8000-000000000001",
+  {
+   "archivedAt": 818000000.0,
+   "reason": "manual",
+   "source": {
+    "space": {
+     "_0": "8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B"
+    }
+   },
+   "sidebarItem": {
+    "id": "D0000000-0000-4000-8000-000000000001",
+    "parentID": null,
+    "title": null,
+    "childrenIds": [],
+    "isUnread": false,
+    "createdAt": 817900000.0,
+    "originatingDevice": "E0000000-0000-4000-8000-000000000001",
+    "data": {
+     "tab": {
+      "savedURL": "https://archive.example/page-1",
+      "savedTitle": "Archived page 1",
+      "savedMuteStatus": "allowAudio",
+      "timeLastActiveAt": 817990000.0
+     }
+    }
+   }
+  },
+  "D0000000-0000-4000-8000-000000000002",
+  {
+   "archivedAt": 818003600.0,
+   "reason": "manual",
+   "source": {
+    "space": {
+     "_0": "8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B"
+    }
+   },
+   "sidebarItem": {
+    "id": "D0000000-0000-4000-8000-000000000002",
+    "parentID": null,
+    "title": null,
+    "childrenIds": [],
+    "isUnread": false,
+    "createdAt": 817900000.0,
+    "originatingDevice": "E0000000-0000-4000-8000-000000000001",
+    "data": {
+     "tab": {
+      "savedURL": "https://archive.example/page-2",
+      "savedTitle": "Archived page 2",
+      "savedMuteStatus": "allowAudio",
+      "timeLastActiveAt": 817990000.0
+     }
+    }
+   }
+  },
+  "D0000000-0000-4000-8000-000000000003",
+  {
+   "archivedAt": 818007200.0,
+   "reason": "manual",
+   "source": {
+    "space": {
+     "_0": "8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B"
+    }
+   },
+   "sidebarItem": {
+    "id": "D0000000-0000-4000-8000-000000000003",
+    "parentID": null,
+    "title": null,
+    "childrenIds": [],
+    "isUnread": false,
+    "createdAt": 817900000.0,
+    "originatingDevice": "E0000000-0000-4000-8000-000000000001",
+    "data": {
+     "tab": {
+      "savedURL": "https://archive.example/page-3",
+      "savedTitle": "Archived page 3",
+      "savedMuteStatus": "allowAudio",
+      "timeLastActiveAt": 817990000.0
+     }
+    }
+   }
+  }
+ ]
+}

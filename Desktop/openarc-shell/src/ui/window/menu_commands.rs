@@ -13,8 +13,10 @@ use super::BrowserWindow;
 use crate::ui::settings::strings::t;
 
 pub(crate) mod command_rows;
+mod easel_import;
 mod notes_transfer;
 
+pub use easel_import::ImportEasel;
 pub use notes_transfer::{ExportNotes, ImportNotes};
 
 actions!(
@@ -713,6 +715,7 @@ impl BrowserWindow {
         use gpui::InteractiveElement as _;
         root.on_action(cx.listener(Self::restore_last_closed_tab))
             .on_action(cx.listener(Self::import_notes))
+            .on_action(cx.listener(Self::import_easel))
             .on_action(cx.listener(Self::export_notes))
             .on_action(cx.listener(Self::share_tab))
             .on_action(cx.listener(Self::capture_full_page))

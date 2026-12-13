@@ -149,3 +149,85 @@ private func withProfile(_ body: (BrowserProfileImporter, Data) throws -> Void) 
         #expect(profile.extensionStoreURLs().map(\.lastPathComponent) == ["cjpalhdlnbpafiamejdnhcphjbkeiagm"])
     }
 }
+
+#if DEBUG
+private final class ImportPasswordStore: BrowserPasswordStoring {
+    var items = [BrowserSavedLogin: String]()
+
+    func allLogins() -> [BrowserSavedLogin] { Array(items.keys) }
+    func password(for login: BrowserSavedLogin) -> String? { items[login] }
+    func save(_ password: String, for login: BrowserSavedLogin) -> Bool {
+        items[login] = password
+        return true
+    }
+
+    func delete(_ login: BrowserSavedLogin) { items[login] = nil }
+}
+
+private func makeImportProfile(_ directory: URL, key: Data, name: String) throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: directory.appendingPathComponent("Preferences"))
+    let passwords = try DatabaseQueue(path: directory.appendingPathComponent("Login Data").path)
+    try passwords.write { db in
+        try db
+            .execute(
+                sql: "CREATE TABLE logins (origin_url TEXT, username_value TEXT, password_value BLOB, blacklisted_by_user INTEGER)",
+            )
+        try db.execute(
+            sql: "INSERT INTO logins VALUES ('https://example.test/', ?, ?, 0)",
+            arguments: [name, seal(Data("sample".utf8), key: key)],
+        )
+    }
+    try passwords.close()
+    let cookies = try DatabaseQueue(path: directory.appendingPathComponent("Cookies").path)
+    try cookies.write { db in
+        try db.execute(sql: "CREATE TABLE meta (key TEXT, value TEXT)")
+        try db.execute(sql: "INSERT INTO meta VALUES ('version', '23')")
+        try db.execute(sql: """
+        CREATE TABLE cookies (host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB, path TEXT,
+                              expires_utc INTEGER, is_secure INTEGER, is_httponly INTEGER, samesite INTEGER)
+        """)
+        try db.execute(
+            sql: "INSERT INTO cookies VALUES ('example.test', 'session', '', ?, '/', 15746918400000000, 1, 1, 1)",
+            arguments: [seal(Data(name.utf8), key: key)],
+        )
+    }
+    try cookies.close()
+}
+
+@MainActor @Test func fixtureLoginsUseAnInMemoryStoreAndCookiesStayInTheirProfiles() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let locations = BrowserImportLocations(home: home)
+    let directory = home.appendingPathComponent(".openarc-test-keychain")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let password = Data("stand-in".utf8)
+    try password.write(to: directory.appendingPathComponent("Arc Safe Storage"))
+    let key = BrowserProfileImporter.derivedKey(fromKeychainPassword: password)
+    let root = locations.applicationSupport.appendingPathComponent("Arc/User Data")
+    try makeImportProfile(root.appendingPathComponent("Default"), key: key, name: "personal")
+    try makeImportProfile(root.appendingPathComponent("Profile 2"), key: key, name: "work")
+    let found = try #require(BrowserProfileImporter.detected(locations: locations) { _ in nil }.first)
+    let selected = found.selecting(found.profiles)
+    try #require(selected.count == 2 && selected.allSatisfy { $0.locations.fixtureHome == home })
+    let fixture = SidebarDragFixture()
+    let store = ImportPasswordStore()
+    fixture.model.passwordStore = store
+    _ = await fixture.model.importProfiles(selected, items: [.signIns, .passwords])
+    #expect(Set(store.items.keys.map(\.username)) == ["personal", "work"])
+    #expect(store.items.values.allSatisfy { $0 == "sample" })
+    #expect(fixture.driver.importedCookies.map(\.value) == ["personal"])
+    let separate = SidebarDragFixture()
+    separate.model.profileDirectories = BrowserSpaceProfileDirectories(
+        windowProfile: "Default", profiles: { [] }, cachePath: { "/mock/\($0)" },
+        createNamedProfile: { _ in "Profile 7" },
+    )
+    _ = await separate.model.importProfiles(selected, items: [.signIns])
+    let paths = Dictionary(uniqueKeysWithValues: zip(
+        separate.driver.importedCookies.map(\.value),
+        separate.driver.importedCookieProfilePaths,
+    ))
+    #expect(paths["work"] == .some("/mock/Profile 7"))
+    #expect(paths["personal"] == .some(nil))
+}
+#endif

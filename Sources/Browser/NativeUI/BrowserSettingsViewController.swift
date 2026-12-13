@@ -2207,7 +2207,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                         ) { [weak self] in
                             self?.model.onImportFromBrowser?(source)
                         }
-                    } + [bookmarksHTMLImportRow()],
+                    } + [bookmarksHTMLImportRow(), easelsImportRow()],
             ),
             section(BrowserStrings.settingsAdvancedTab, rows: [
                 link(BrowserStrings.settingsMoreSettings, url: BrowserSettingsRoute.rootURL),
@@ -2327,6 +2327,26 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 BrowserStrings.settingsImportBookmarksHTML,
                 detail: BrowserStrings.settingsImportBookmarksHTMLDetail,
             )],
+            orientation: .horizontal,
+            spacing: 10,
+        )
+        label.alignment = .centerY
+        return row(label: label, control: button)
+    }
+
+    /// Easels exported as web pages (`easel.json` with its pictures), into the window's current Space.
+    private func easelsImportRow() -> NSView {
+        let button = BrowserActionButton(BrowserStrings.settingsImport) { [weak self] in
+            guard let self else { return }
+            BrowserEaselImportPanel.run(model: model, window: view.window)
+        }
+        button.setAccessibilityLabel("\(BrowserStrings.settingsImport) \(BrowserStrings.settingsImportEasels)")
+        button.setAccessibilityIdentifier("browser.settings.import-easels")
+        let icon = NSImageView(image: BrowserSettingsIcon("scribble.variable", .systemOrange).image)
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        icon.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let label = BrowserNativeControls.stack(
+            [icon, titleDetail(BrowserStrings.settingsImportEasels, detail: BrowserStrings.settingsImportEaselsDetail)],
             orientation: .horizontal,
             spacing: 10,
         )

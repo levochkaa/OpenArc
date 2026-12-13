@@ -1,0 +1,83 @@
+{
+ "rules": [
+  {
+   "id": "0A000000-0000-4000-8000-000000000001",
+   "sourceComponents": [
+    {
+     "id": "0B000000-0000-4000-8000-000000000001",
+     "componentType": {
+      "urlMatch": {
+       "_0": {
+        "contains": {}
+       },
+       "_1": "figma.example"
+      }
+     }
+    }
+   ],
+   "destination": {
+    "space": {
+     "_0": {
+      "space": {
+       "_0": "8F3C1A52-7D0B-4E6A-9B21-3C5D7E9F1A2B"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "0A000000-0000-4000-8000-000000000002",
+   "sourceComponents": [
+    {
+     "id": "0B000000-0000-4000-8000-000000000002",
+     "componentType": {
+      "urlMatch": {
+       "_0": {
+        "matches": {}
+       },
+       "_1": "meet.example"
+      }
+     }
+    }
+   ],
+   "destination": {
+    "littleArc": {
+     "_0": {
+      "mostRecent": {}
+     }
+    }
+   }
+  },
+  {
+   "id": "0A000000-0000-4000-8000-000000000003",
+   "sourceComponents": [
+    {
+     "id": "0B000000-0000-4000-8000-000000000003",
+     "componentType": {
+      "urlMatch": {
+       "_0": {
+        "contains": {}
+       },
+       "_1": "news.example"
+      }
+     }
+    }
+   ],
+   "destination": {
+    "space": {
+     "_0": {
+      "mostRecent": {}
+     }
+    }
+   }
+  }
+ ],
+ "defaultDestination": {
+  "space": {
+   "_0": {
+    "mostRecent": {}
+   }
+  }
+ },
+ "version": 2
+}
