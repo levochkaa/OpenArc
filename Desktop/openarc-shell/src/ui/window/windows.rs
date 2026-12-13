@@ -2076,6 +2076,7 @@ fn quit(cx: &mut App) {
     for handle in handles {
         handle
             .update(cx, |view, _, cx| {
+                view.dismiss_find_bar(cx);
                 view.save_notes(cx);
                 view.save_easels(cx);
                 view.save_now();
@@ -2619,6 +2620,9 @@ impl BrowserWindow {
     ) -> Option<(LivePage, (bool, bool, bool))> {
         let live = self.pages.remove(tab)?;
         self.remove_peek(tab, cx);
+        if self.shown_page == Some(live.page) {
+            self.dismiss_find_bar(cx);
+        }
         self.tabs_by_page.remove(&live.page);
         super::page_menu::forget_tab_page(live.page);
         live.surface.yield_focus();
@@ -2776,6 +2780,7 @@ impl BrowserWindow {
     /// quits; any other closes its pages, and the session lives on in the windows left, the next of which saves it
     /// when this was the first.
     fn window_closing(&mut self, cx: &mut Context<Self>) {
+        self.dismiss_find_bar(cx);
         self.close_peeks(cx);
         self.save_notes(cx);
         self.save_easels(cx);

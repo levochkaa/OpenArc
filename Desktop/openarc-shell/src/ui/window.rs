@@ -1115,6 +1115,7 @@ impl BrowserWindow {
         self.capture_drawn_previews(&kept, window);
         self.update_picture_in_picture(leaving, cx);
         let Some(tab) = self.session.shown_tab().cloned() else {
+            self.dismiss_find_bar(cx);
             if let Some(previous) = self.shown_page.take() {
                 self.engine.set_hidden(previous, true);
             }
@@ -1127,6 +1128,9 @@ impl BrowserWindow {
         }
         self.load_page(&tab_id, false, window, cx);
         let page = self.pages.get(&tab_id).map(|live| live.page);
+        if self.shown_page.is_none() || page.is_none() {
+            self.dismiss_find_bar(cx);
+        }
         if self.shown_page != page {
             // A pane of the same Split View stays shown when focus moves to another.
             if let Some(previous) = self.shown_page.filter(|previous| !self.pane_pages.contains(previous)) {
@@ -1959,6 +1963,9 @@ impl BrowserWindow {
                     self.tab_media.forget(&tab);
                     self.audible.remove(&tab);
                     self.crashes.forget(&tab);
+                }
+                if self.shown_page == Some(page) {
+                    self.dismiss_find_bar(cx);
                 }
             }
             PageEvent::Created(page) => {
@@ -2843,6 +2850,19 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// A Find popup can outlive the page or its owner. Remove it even when no page can stop finding.
+    fn dismiss_find_bar(&mut self, cx: &mut Context<Self>) {
+        let Some((_, _, popup)) = self.find_bar.take() else { return };
+        self.clear_page_answer();
+        if let Some(page) = self.shown_page.filter(|page| self.tabs_by_page.contains_key(page)) {
+            self.engine.stop_finding(page);
+        }
+        if let Some(popup) = popup {
+            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
+        cx.notify();
+    }
+
     /// Shows the find bar over the page, or gives it the keyboard again.
     fn find_in_page(&mut self, _: &FindInPage, window: &mut Window, cx: &mut Context<Self>) {
         if self.shown_page.is_none() {
@@ -2861,9 +2881,9 @@ impl BrowserWindow {
         let theme = Theme::for_window(window);
         let bar = cx.new(|cx| find_bar::FindBar::new(theme, cx));
         let subscription = cx.subscribe_in(&bar, window, |this, _, event: &find_bar::FindEvent, window, cx| {
-            let Some(page) = this.shown_page else { return };
             match event {
                 find_bar::FindEvent::Find { text, forward, next } => {
+                    let Some(page) = this.shown_page else { return };
                     // New text: Ask on Page's answer to the old goes.
                     if !*next {
                         this.clear_page_answer();
@@ -2876,6 +2896,7 @@ impl BrowserWindow {
                 }
                 // Command-Return, or Return without a match: Ask on Page for a question, else the next match.
                 find_bar::FindEvent::Ask(text) => {
+                    let Some(page) = this.shown_page else { return };
                     if this.offers_ask_on_page(text) {
                         this.ask_on_page(text, window, cx);
                     } else if !text.is_empty() {
@@ -2883,13 +2904,8 @@ impl BrowserWindow {
                     }
                 }
                 find_bar::FindEvent::Dismissed => {
-                    this.clear_page_answer();
-                    this.engine.stop_finding(page);
-                    if let Some((_, _, Some(popup))) = this.find_bar.take() {
-                        popup.update(cx, |_, popup, _| popup.remove_window()).ok();
-                    }
+                    this.dismiss_find_bar(cx);
                     this.focus_page(window, cx);
-                    cx.notify();
                 }
             }
         });
@@ -2935,6 +2951,11 @@ impl BrowserWindow {
         let root = bar.clone();
         cx.open_window(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, x, y);
+            let weak = root.downgrade();
+            popup.on_window_should_close(cx, move |_, cx| {
+                weak.update(cx, |_, cx| cx.emit(find_bar::FindEvent::Dismissed)).ok();
+                true
+            });
             popup.focus(&root.focus_handle(cx), cx);
             root
         })

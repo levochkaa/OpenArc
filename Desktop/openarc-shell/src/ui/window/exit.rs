@@ -53,13 +53,7 @@ impl BrowserWindow {
         if self.command_bar.is_some() {
             self.dismiss_command_bar(window, cx);
         } else if self.find_bar.is_some() {
-            self.clear_page_answer();
-            if let Some(page) = self.shown_page() {
-                self.engine.stop_finding(page);
-            }
-            if let Some((_, _, Some(popup))) = self.find_bar.take() {
-                popup.update(cx, |_, popup, _| popup.remove_window()).ok();
-            }
+            self.dismiss_find_bar(cx);
             self.focus_page(window, cx);
         } else if let Some(page) = self.fullscreen_page() {
             self.engine.exit_fullscreen(page);
