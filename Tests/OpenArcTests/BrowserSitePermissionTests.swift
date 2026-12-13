@@ -346,6 +346,80 @@ import Testing
     #expect(fixture.driver.peekSitePermissionRequests.isEmpty)
 }
 
+@MainActor @Test func onlyTheAttachedPeekCanAnswerItsPendingWindowManagementRequest() throws {
+    let owner = NSWindow(
+        contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: false,
+    )
+    owner.isReleasedWhenClosed = false
+    owner.orderBack(nil)
+    defer { owner.close() }
+    let card = BrowserPeekPanel.present(over: owner)
+    defer { card.dismiss() }
+    #expect(card.chromeActivationWindow(for: owner) === owner)
+    #expect(card.chromeActivationWindow(for: card) == nil)
+
+    var answers = [Int]()
+    card.onSitePermissionAnswer = { id, allowed in
+        #expect(allowed == false)
+        answers.append(id)
+    }
+    let request = BrowserSitePermissionRequest(
+        id: 1, tabID: "peek:7", origin: "https://example.com", kinds: [.windowManagement], isMediaAccess: false,
+    )
+    card.showSitePermissionRequest(request)
+    let prompt = card.permissionPrompt
+    let block = try #require(sitePermissionView("browser.site-permission.block", in: prompt) as? BrowserActionButton)
+    #expect(!prompt.isHidden)
+    card.hideForOtherTab()
+    #expect(card.chromeActivationWindow(for: owner) == nil)
+    #expect(prompt.isHidden)
+    block.onAction()
+    #expect(answers.isEmpty)
+    card.showAgain(over: owner, page: nil)
+    #expect(card.chromeActivationWindow(for: owner) === owner)
+    #expect(!prompt.isHidden)
+    #expect(prompt.request == request)
+    block.onAction()
+    #expect(answers == [1])
+
+    card.showSitePermissionRequest(nil)
+    card.hideForOtherTab()
+    card.showSitePermissionRequest(BrowserSitePermissionRequest(
+        id: 2, tabID: "peek:7", origin: "https://example.org", kinds: [.windowManagement], isMediaAccess: false,
+    ))
+    #expect(prompt.isHidden)
+    card.showSitePermissionRequest(nil)
+    card.showAgain(over: owner, page: nil)
+    #expect(prompt.isHidden)
+    #expect(prompt.request == nil)
+    block.onAction()
+    #expect(answers == [1])
+}
+
+@MainActor @Test func withdrawingAPeekRequestOnlyAffectsItsOwnWindow() throws {
+    let first = try SitePermissionFixture()
+    defer { first.cleanup() }
+    let second = try SitePermissionFixture(mode: .incognito)
+    defer { second.cleanup() }
+    for fixture in [first, second] {
+        fixture.request(1, tabID: "peek:1", kinds: [.windowManagement], media: false)
+        #expect(fixture.model.visibleSitePermissionRequest == nil)
+        #expect(fixture.driver.peekSitePermissionRequests.map(\.id) == [1])
+        #expect(fixture.resolutions().isEmpty)
+    }
+    first.driver.onSitePermissionRequestDismissed?(1)
+    first.driver.onPeekSitePermissionAnswered?(1, true)
+    #expect(first.driver.peekSitePermissionRequests.isEmpty)
+    #expect(first.resolutions().isEmpty)
+    #expect(second.driver.peekSitePermissionRequests.map(\.id) == [1])
+    second.driver.onPeekSitePermissionAnswered?(1, false)
+    #expect(second.resolutions() == ["1:block"])
+    #expect(second.model.rememberedSitePermissions.isEmpty)
+}
+
 @Test func sitePermissionOriginsCompareWithoutDefaultPortsOrCase() {
     #expect(BrowserSitePermissionRequest
         .origin(ofURLString: "https://Meet.Google.com:443/abc?x=1") == "https://meet.google.com")

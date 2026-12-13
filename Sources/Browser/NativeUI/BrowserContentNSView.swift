@@ -568,7 +568,7 @@ final class BrowserContentNSView: NSView {
     /// The window's prompt shows the request of a page on screen, if any.
     func refreshPermissionPrompt() {
         guard let request = captureModel?.visibleSitePermissionRequest, !viewport.isHidden else {
-            permissionPrompt.isHidden = true
+            permissionPrompt.clear()
             return
         }
         permissionPrompt.update(request: request)

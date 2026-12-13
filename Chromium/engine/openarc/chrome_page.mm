@@ -1837,14 +1837,24 @@ void CancelDownload(NSString* downloadID) {
   [_delegate webKitPageDidBecomeFocused:self];
 }
 
-// The app's shown tab (BrowserTabController): Chrome's active tab is the page the user is on, for what extensions
-// take as the active tab (an action's popup, chrome.tabs.query), in the main window, or in any window that can be
-// main while the app has none (a copy started with --no-activate).
-- (void)activateInChrome {
+// A Peek panel cannot be main. Its page follows the browser window that owns the card, including when
+// --no-activate leaves the app without a main window. Other panels keep the usual window check.
+- (BOOL)canActivateInChrome {
   NSWindow* window = _container.window;
-  // An extension's own page (its action popup, its side panel) is never the page in use.
-  if (!_contents || self.isExtensionPage || !window || !window.canBecomeMainWindow ||
-      (NSApp.mainWindow && NSApp.mainWindow != window)) {
+  if (!window || self.isExtensionPage) {
+    return NO;
+  }
+  id<BrowserChromePageDelegate> delegate = _delegate;
+  if ([delegate respondsToSelector:@selector(chromePageActivationWindow:)]) {
+    window = [delegate chromePageActivationWindow:self];
+  }
+  return window.canBecomeMainWindow && (!NSApp.mainWindow || NSApp.mainWindow == window);
+}
+
+// Permissions and extensions use the active tab of the page's profile. A card may have been hidden or
+// another window may have become main by the time Chrome can change its tab strip.
+- (void)activateInChrome {
+  if (!_contents || ![self canActivateInChrome]) {
     return;
   }
   OpenArcChromePage* __weak weakSelf = self;
@@ -1852,7 +1862,7 @@ void CancelDownload(NSString* downloadID) {
     OpenArcChromePage* page = weakSelf;
     content::WebContents* contents = page ? page.contents : nullptr;
     PageHost* host = contents ? HostOf(contents) : nullptr;
-    if (!host || contents->GetVisibility() != content::Visibility::VISIBLE || page.isExtensionPage) {
+    if (!host || contents->GetVisibility() != content::Visibility::VISIBLE || ![page canActivateInChrome]) {
       return;
     }
     host->SetShown(contents);

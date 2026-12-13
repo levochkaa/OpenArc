@@ -120,6 +120,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// nothing now.
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID;
 @optional
+/// The window whose selection this page follows, or nil while its card is hidden.
+/// Without this method the page follows its own window.
+- (nullable NSWindow *)chromePageActivationWindow:(id)page;
 /// A video of the page entered or left Picture in Picture.
 - (void)chromePage:(id)page didChangePictureInPicture:(BOOL)active;
 /// A frame of the page has a password form, once per document. `frameID` names the frame for

@@ -81,6 +81,8 @@ import Combine
     @objc var onOpenInSplitView: (() -> Void)?
     /// Gives the keyboard to the page through the engine.
     @objc var onFocusPage: (() -> Void)?
+    /// Selects the page in Chrome without moving keyboard focus.
+    @objc var onActivation: (() -> Void)?
     /// The window's Spaces for Open In, in sidebar order.
     @objc var spacesProvider: (() -> [BrowserPeekSpace])?
     /// Open In: the page becomes a tab of the chosen Space.
@@ -152,6 +154,7 @@ import Combine
     /// The small window's traffic lights: the same buttons as a browser window's sidebar.
     private let windowControls = BrowserWindowControlsHostView()
     private var parentMonitor: Any?
+    private var parentActivation: AnyCancellable?
     private var currentURLString = ""
     private var card = NSVisualEffectView()
     /// Holds the card, and moves and scales it as one.
@@ -352,6 +355,7 @@ import Combine
 
     override func becomeKey() {
         super.becomeKey()
+        onActivation?()
         // The window's Space may have changed while this one was in the back.
         refreshOpenInTitle()
     }
@@ -640,11 +644,11 @@ import Combine
     /// Shows the page's oldest waiting request, or hides the prompt for nil.
     func showSitePermissionRequest(_ request: BrowserSitePermissionRequest?) {
         guard let request else {
-            permissionPrompt.isHidden = true
+            permissionPrompt.clear()
             return
         }
         permissionPrompt.update(request: request)
-        permissionPrompt.isHidden = false
+        permissionPrompt.isHidden = !isStandalone && parent == nil
         let page = hostView.frame
         let height = permissionPrompt.fittingHeight
         permissionPrompt.frame = NSRect(
@@ -655,8 +659,17 @@ import Combine
         )
     }
 
+    /// A card belongs to its tab's window only while attached. A small window stands on its own.
+    @objc(chromeActivationWindowForOwner:) func chromeActivationWindow(for owner: NSWindow?) -> NSWindow? {
+        guard isVisible, !isMiniaturized, !isClosingAnimated else { return nil }
+        if isStandalone { return self }
+        guard let owner, parent === owner, owner.isVisible, !owner.isMiniaturized else { return nil }
+        return owner
+    }
+
     /// Puts the card away while another tab is shown, keeping its page.
     @objc func hideForOtherTab() {
+        permissionPrompt.isHidden = true
         stopWatchingParent()
         restorePageBehind()
         parent?.removeChildWindow(self)
@@ -669,12 +682,17 @@ import Combine
         setFrame(window.frame, display: false)
         pageBehind = page
         placeCard(screenFrame: Self.frame(over: window, page: page))
+        if let request = permissionPrompt.request {
+            permissionPrompt.clear()
+            showSitePermissionRequest(request)
+        }
         setPageBehind(dimmed: true, animated: false)
         makeKeyAndOrderFront(nil)
         watchParent(window)
     }
 
     @objc func dismiss() {
+        permissionPrompt.clear()
         stopWatchingParent()
         restorePageBehind()
         parent?.removeChildWindow(self)
@@ -684,6 +702,7 @@ import Combine
     /// Closes the card back into its strip, then runs `completion` with the page out
     /// of view. A small window and Reduce Motion close at once.
     @objc func dismiss(completion: @escaping @MainActor @Sendable () -> Void) {
+        permissionPrompt.clear()
         guard !isStandalone, isVisible, !isClosingAnimated,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         else {
@@ -1183,6 +1202,10 @@ import Combine
     /// A click on the page behind closes the card. The sidebar stays usable: a
     /// click there may show another tab, which puts the card away with its tab.
     private func watchParent(_ window: NSWindow) {
+        // The owner can come back to the front with the keyboard still in its sidebar.
+        parentActivation = NotificationCenter.default
+            .publisher(for: NSWindow.didBecomeMainNotification, object: window)
+            .sink { [weak self] _ in self?.onActivation?() }
         parentMonitor = NSEvent.addLocalMonitorForEvents(matching: [
             .leftMouseDown,
             .rightMouseDown,
@@ -1199,6 +1222,7 @@ import Combine
     }
 
     private func stopWatchingParent() {
+        parentActivation = nil
         if let parentMonitor {
             NSEvent.removeMonitor(parentMonitor)
         }

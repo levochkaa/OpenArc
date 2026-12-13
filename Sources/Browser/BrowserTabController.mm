@@ -851,6 +851,7 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 - (void)syncBrowserFrames;
 - (void)expectDevToolsForTabID:(NSString *)tabID;
 - (void)updateBrowserVisibility;
+- (void)activateShownChromePage;
 - (void)updateBrowserVisibilityFocusingActiveTab:(BOOL)focusActive;
 - (void)showSuccessorOfClosedActiveTabWithID:(NSString *)tabID;
 - (BOOL)showSuccessorBeforeClosingTabWithID:(NSString *)tabID;
@@ -1236,6 +1237,14 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
   return [_controller peekPanelForSessionID:_sessionID];
 }
 
+- (NSWindow *)chromePageActivationWindow:(id)page {
+  BrowserPeekPanel *panel = self.panel;
+  if (panel == nil || [(id<BrowserChromePage>)page view].window != panel) {
+    return nil;
+  }
+  return [panel chromeActivationWindowForOwner:[_controller tabWindow]];
+}
+
 /// Closes the card after the engine's callback returns.
 - (void)closeLater {
   __weak BrowserTabController *controller = _controller;
@@ -1258,6 +1267,11 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
 }
 
 - (void)webKitPageDidChangeLoading:(id)page {
+  // A profile opened asynchronously had no WebContents when the card first appeared.
+  id<BrowserChromePage> chromePage = page;
+  if (chromePage.isLoading && [self chromePageActivationWindow:page] != nil) {
+    [chromePage setPageVisible:YES];
+  }
 }
 
 - (void)webKitPageDidChangeNavigationState:(id<BrowserPeerPage>)page {
@@ -1350,8 +1364,13 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
                           kinds:(NSArray<NSString *> *)kinds
                        decision:(void (^)(NSNumber *_Nullable))decision {
   BrowserTabController *controller = _controller;
-  if (controller == nil || kinds.count == 0) {
+  if (kinds.count == 0) {
     return NO;
+  }
+  if (controller == nil || self.panel == nil) {
+    // The page can still ask during the close animation. Dismiss without recording a decision.
+    decision(nil);
+    return YES;
   }
   PendingSitePermission pending;
   pending.chromeDecision = decision;
@@ -4677,6 +4696,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     BrowserPeekSession *focused = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
     [focused.chromePage focus];
   };
+  __weak BrowserPeekSession *weakSession = session;
+  session.panel.onActivation = ^{
+    BrowserPeekSession *shown = weakSession;
+    if (!shown.closing && !shown.hiddenWithTab) {
+      [shown.chromePage setPageVisible:YES];
+    }
+  };
   session.panel.onFind = ^(NSString *text, BOOL forward, BOOL findNext) {
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
@@ -4755,11 +4781,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   session.closing = YES;
+  [self cancelSitePermissionsForTabID:PeekSitePermissionTabID(sessionID)];
   if (session.signIn) {
     [NSNotificationCenter.defaultCenter postNotificationName:BrowserSignInEvents.windowDidClose object:nil];
   }
   if (_peekCardSessionID == sessionID) {
     _peekCardSessionID = 0;
+    [self activateShownChromePage];
   }
   [self reportPeekPages];
   // The page stays in the card until the card has closed around it.
@@ -5968,16 +5996,24 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   _fadingPageCover = nil;
 }
 
-- (void)updateBrowserVisibilityFocusingActiveTab:(BOOL)focusActive {
+- (void)activateShownChromePage {
   dispatch_async(dispatch_get_main_queue(), ^{
-    // The Chrome engine makes the shown tab Chrome's active one, for extensions (an action's popup,
-    // chrome.tabs.query) and Chrome's own idea of the page in use.
+    // Read the selection after layout. Keep the page behind a card from taking back Chrome's active tab.
+    BrowserPeekSession *card = self->_peekSessions[@(self->_peekCardSessionID)];
+    if (card != nil && !card.closing && !card.hiddenWithTab && [card.ownerTabID isEqualToString:self->_activeTabID]) {
+      [card.chromePage setPageVisible:YES];
+      return;
+    }
     auto active = self->_tabRecords.find(ToStdString(self->_activeTabID));
     if (active != self->_tabRecords.end()) {
       [ChromePageOfRecord(active->second) setPageVisible:YES];
     }
   });
+}
+
+- (void)updateBrowserVisibilityFocusingActiveTab:(BOOL)focusActive {
   [self syncPeekCardsWithActiveTab];
+  [self activateShownChromePage];
   const std::string activeKey = ToStdString(_activeTabID);
   const std::vector<std::string> visibleKeys = [self visiblePaneKeys];
   // Pages on screen show their background now; the color covers their area on

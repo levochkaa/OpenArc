@@ -57,6 +57,7 @@ final class BrowserSitePermissionPromptView: NSView {
     /// The request an event may answer: none while the prompt is new. A
     /// click without an event, from accessibility or a test, is accepted.
     private var answerableID: Int? {
+        guard !isHidden else { return nil }
         if let event = NSApp.currentEvent, !acceptsInput(at: event.timestamp) {
             return nil
         }
@@ -118,6 +119,11 @@ final class BrowserSitePermissionPromptView: NSView {
     /// may answer the current request.
     func acceptsInput(at timestamp: TimeInterval) -> Bool {
         timestamp - shownAt >= Self.inputDelay
+    }
+
+    func clear() {
+        isHidden = true
+        request = nil
     }
 
     func update(request: BrowserSitePermissionRequest) {
