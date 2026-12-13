@@ -313,6 +313,8 @@ mod control;
 mod chat_panel;
 mod chat_view;
 pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
+#[cfg(target_os = "macos")]
+mod chrome_tab;
 mod create;
 mod devtools_dock;
 mod download_history;
@@ -448,6 +450,8 @@ pub struct BrowserWindow {
     live_fetch: Option<gpui::Task<()>>,
     live_refreshed: Option<std::time::Instant>,
     shown_page: Option<PageId>,
+    #[cfg(target_os = "macos")]
+    chrome_tab: chrome_tab::ChromeTab,
     command_bar: Option<OpenCommandBar>,
     /// Change Icon's picker while it shows, and the tab it picks for.
     icon_picker: Option<(gpui::WindowHandle<crate::ui::icon_picker::IconPicker>, String)>,
@@ -764,6 +768,8 @@ impl BrowserWindow {
             live_fetch: None,
             live_refreshed: None,
             shown_page: None,
+            #[cfg(target_os = "macos")]
+            chrome_tab: Default::default(),
             command_bar: None,
             icon_picker: None,
             theme_editor: None,
@@ -1721,6 +1727,10 @@ impl BrowserWindow {
                     }
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
+                    #[cfg(target_os = "macos")]
+                    if loading {
+                        self.chrome_tab.loading(page);
+                    }
                     // The shown page that starts loading with the keyboard takes it again, in the engine too, so the
                     // engine's dialogs for it (the HTTP sign-in prompt) come over this window (`PageSurface::refocus`).
                     if loading
@@ -3761,6 +3771,22 @@ impl Focusable for BrowserWindow {
 
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // GPUI attaches the page hidden until it draws this frame. Chrome needs a visible active tab for
+        // permission prompts, even in a window without keyboard focus. Recheck ownership after the frame.
+        #[cfg(target_os = "macos")]
+        if let Some(page) = self.chrome_tab.render(self.shown_page)
+            && self.engine.page_engine_name(page) == "chrome"
+        {
+            let owner = cx.entity().downgrade();
+            window.on_next_frame(move |_, cx| {
+                if let Some(owner) = owner.upgrade() {
+                    let this = owner.read(cx);
+                    if this.shown_page() == Some(page) {
+                        this.engine.set_hidden(page, false);
+                    }
+                }
+            });
+        }
         self.track_open_notes(cx);
         self.track_peek(window, cx);
         self.track_file_viewer(window, cx);
