@@ -2278,7 +2278,7 @@ private extension NSColor {
             let alert = NSAlert()
             alert.messageText = BrowserStrings.easelExportFailed
             alert.informativeText = failure
-            alert.beginSheetModal(for: window)
+            alert.beginSheetModal(for: window, completionHandler: nil)
         }
     }
 }
