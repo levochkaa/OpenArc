@@ -214,6 +214,34 @@ pub fn overrides_write(overrides: Vec<CoreCommandShortcut>) -> Option<Bytes> {
     object.build().write(Format::DEFAULT).ok().map(Into::into)
 }
 
+// MARK: - Exit
+
+/// Where a plain Escape goes when it is Exit's shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreEscapeTarget {
+    /// A page has the keyboard: the website comes first.
+    Page,
+    /// A text field of the browser's own, which Escape leaves or clears.
+    TextField,
+    /// Anything else of the browser's.
+    Browser,
+}
+
+/// How soon a second Escape must follow the first for Exit to run over a page.
+pub const EXIT_SECOND_PRESS_SECONDS: f64 = 0.5;
+
+/// Whether a plain Escape bound to Exit runs Exit: over a page the website takes the first press and a second one
+/// within half a second runs Exit; a text field keeps its Escape; elsewhere Exit runs at once. `since_previous` is
+/// the time since the last plain Escape, if any.
+#[uniffi::export(name = "core_escape_runs_exit")]
+pub fn escape_runs_exit(target: CoreEscapeTarget, since_previous: Option<f64>) -> bool {
+    match target {
+        CoreEscapeTarget::Page => since_previous.is_some_and(|seconds| seconds < EXIT_SECOND_PRESS_SECONDS),
+        CoreEscapeTarget::TextField => false,
+        CoreEscapeTarget::Browser => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -231,6 +259,15 @@ mod tests {
 
     fn encoded(shortcut: &CoreShortcut) -> Value {
         json!({"key": shortcut.key_equivalent, "mods": shortcut.modifiers})
+    }
+
+    #[test]
+    fn escape_runs_exit_over_a_page_on_the_second_press() {
+        assert!(!escape_runs_exit(CoreEscapeTarget::Page, None));
+        assert!(!escape_runs_exit(CoreEscapeTarget::Page, Some(0.8)));
+        assert!(escape_runs_exit(CoreEscapeTarget::Page, Some(0.3)));
+        assert!(!escape_runs_exit(CoreEscapeTarget::TextField, Some(0.1)));
+        assert!(escape_runs_exit(CoreEscapeTarget::Browser, None));
     }
 
     /// `BrowserShortcutStore`'s answers (`tests/fixtures/shortcut-cases.json.gz`); `OPENARC_SHORTCUT_FIXTURE` names a

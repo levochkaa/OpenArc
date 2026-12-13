@@ -465,6 +465,11 @@ enum BrowserStrings {
         comment: "Title for refresh actions.",
     )
 
+    static let menuExit = NSLocalizedString(
+        "browser.menu.exit",
+        comment: "Shortcut list title for leaving the browser's top layer, Escape by default.",
+    )
+
     static let navigationStopLoading = NSLocalizedString(
         "browser.navigation.stop_loading",
         comment: "Title for stop loading actions.",

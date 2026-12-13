@@ -2324,8 +2324,17 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     does not do yet keep no keys. Steps `shortcut-old-key` 0.1 %, `shortcut-recorded` 0.0 %,
     `shortcut-recorded-back` 0.1 % (run by name, ⌃⌘S recorded for the sidebar in both copies). A key a menu item
     outside the shortcut list keeps is refused in both interfaces with that item's name, as the system's keys are:
-    Format ▸ Font's ⌘B, ⌘I and ⌘U, the spelling items' ⌘: and ⌘;, Enter Full Screen's ⌃⌘F and ⌃1–⌃4 for the first
-    Spaces (the shell binds those four only, as AppKit does).
+    Format ▸ Font's ⌘B, ⌘I and ⌘U, the spelling items' ⌘: and ⌘;, and Enter Full Screen's ⌃⌘F. After the commands
+    the list has Go to “Space” for each Space of the window in front, ⌃1 to ⌃4 on the first four by default, each
+    rebindable and kept by the Space's id (`goToSpace:<id>` among the same overrides, the core's
+    `space_shortcut_defaults`); the Spaces menu, the dock's tooltips and the keys follow them. Exit (⎋ by
+    default, `performExit`, `window/exit.rs`) leaves the window's top layer: the command bar, find, a page's
+    fullscreen, an expanded split pane. Over a page the website takes the first Escape and a second within half a
+    second runs Exit (`core_escape_runs_exit`: AppKit's key monitor, the shell's `watch_page_escape` on the Mac;
+    Windows and Linux see no Escape a page takes, so there Exit runs from the window's own elements and from another
+    key given to it); the browser's text fields keep theirs. A modified Escape can be recorded for it. Open
+    Extensions (⌘E) held: each further E while Command stays down opens the next pinned extension's popup, wrapping
+    around (`core_extension_cycle_next`, Command let go or 1.5 s without a press ends it).
   - **Engine and Interface** (Settings ▸ General, `engines.rs`): the Engine pop-up offers the engines the bundle
     carries and writes AppKit's keys; a choice the running process cannot switch to (`engine::apply_preferred_engine`)
     asks to relaunch in a sheet with AppKit's text and buttons, and Relaunch Now starts the app again with the same

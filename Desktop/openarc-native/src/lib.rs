@@ -199,6 +199,11 @@ mod ffi {
         ) -> i32;
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
+        pub fn oa_native_watch_page_escape(
+            view: *mut c_void,
+            callback: extern "C" fn(*mut c_void) -> bool,
+            context: *mut c_void,
+        );
         pub fn oa_native_make_popover_window(view: *mut c_void);
         pub fn oa_native_make_utility_panel(view: *mut c_void);
         pub fn oa_native_popover_material(view: *mut c_void, tip: f64, arrow: f64, appearance: i32);
@@ -947,6 +952,26 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
     // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.
     let chosen = unsafe { ffi::oa_native_popup_menu(view, x, y, entries.as_ptr(), entries.len() as i32) };
     usize::try_from(chosen).ok()
+}
+
+/// macOS: plain Escape typed into a page of the window holding `view` (a view that is not GPUI's has the keys) goes
+/// to `handle` before the page sees it; when it answers true the key goes no further. `handle` lives as long as the
+/// app.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn watch_page_escape(view: *mut std::ffi::c_void, handle: impl Fn() -> bool + 'static) {
+    type Handle = Box<dyn Fn() -> bool>;
+    extern "C" fn call(context: *mut std::ffi::c_void) -> bool {
+        // SAFETY: the closure leaked below, called on the main thread only.
+        let handle = unsafe { &*context.cast::<Handle>() };
+        handle()
+    }
+    let handle: Box<Handle> = Box::new(Box::new(handle));
+    // SAFETY: the caller vouches for `view`; the closure is never freed, as the event monitor keeps it.
+    unsafe { ffi::oa_native_watch_page_escape(view, call, Box::into_raw(handle).cast()) }
 }
 
 /// macOS: the window of `view` never takes the pointer, as a tooltip's panel.

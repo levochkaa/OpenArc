@@ -701,6 +701,9 @@ enum BrowserWindowMode: Equatable {
     /// Offers the shown page to the person's other devices.
     var handoffHandler: ((String, URL?, String?) -> Void)?
 
+    /// Where the keyboard is in this window, for Exit's Escape; nil while the window is not the key window.
+    var escapeTarget: () -> CoreEscapeTarget? = { nil }
+
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
     private var coreTabListTabs = [Tab]()
@@ -5093,6 +5096,9 @@ enum BrowserWindowMode: Equatable {
             canResetZoom
         case .stopLoading:
             canStopLoading
+        case .exit:
+            // From the command bar, Exit would only close the bar.
+            false
         case .inspectElements:
             canShowDeveloperToolsForCommand
         case .javaScriptConsole:
@@ -5425,6 +5431,23 @@ enum BrowserWindowMode: Equatable {
         guard target < index else { return }
         moveTab(id: id, toGlobalIndex: target)
         persistCurrentSessionIfAllowed()
+    }
+
+    /// Exit: leaves the browser's top layer, the first of the command bar, find, a page's full screen and an expanded
+    /// split pane; false when none shows.
+    @discardableResult func performExit() -> Bool {
+        if commandBarModel.isPresented || currentPageCommandBarModel.isPresented {
+            dismissCommandBar()
+        } else if isFindBarPresented {
+            dismissFindBar()
+        } else if pageFullscreenTabID != nil {
+            exitPageFullscreen()
+        } else if isSelectedSplitPaneExpanded {
+            toggleExpandedSplitPane()
+        } else {
+            return false
+        }
+        return true
     }
 
     /// Asks the page in fullscreen to leave it.
@@ -9516,6 +9539,8 @@ extension BrowserCommandID {
             ["actual size", "reset zoom", "zoom 100"]
         case .stopLoading:
             ["stop", "stop loading"]
+        case .exit:
+            ["exit", "escape"]
         case .inspectElements:
             ["inspect", "inspect elements", "element picker"]
         case .javaScriptConsole:
@@ -9774,6 +9799,8 @@ extension BrowserCommandID {
             "1.magnifyingglass"
         case .stopLoading:
             "xmark"
+        case .exit:
+            "escape"
         case .inspectElements:
             "cursorarrow.rays"
         case .javaScriptConsole:

@@ -338,6 +338,8 @@ mod devtools_dock;
 mod download_history;
 mod easels;
 mod engine_switch;
+mod exit;
+pub use exit::Exit;
 pub(crate) mod extensions;
 mod favorites_drag;
 mod folder_preview;
@@ -655,6 +657,8 @@ pub struct BrowserWindow {
     /// Find in page, while it shows.
     /// The find bar, its subscription, and the pop-up window it shows in where pages cover the window.
     find_bar: Option<(Entity<find_bar::FindBar>, Subscription, Option<WindowHandle<find_bar::FindBar>>)>,
+    /// What the page's Escape watch for Exit reads, once it started.
+    exit_watch: Option<std::rc::Rc<exit::ExitWatch>>,
     /// The search engine's suggestions and the text they answer.
     remote_suggestions: Option<(String, Vec<String>)>,
     remote_task: Option<Task<()>>,
@@ -914,6 +918,7 @@ impl BrowserWindow {
             laid_out_spaces: Default::default(),
             remote_suggestions: None,
             find_bar: None,
+            exit_watch: None,
             loading_indicator: Default::default(),
             remote_task: None,
             resizing_sidebar: false,
@@ -3931,6 +3936,7 @@ impl Render for BrowserWindow {
         self.track_file_viewer(window, cx);
         self.keep_keyboard_from_crashed_pages(window, cx);
         self.watch_capture_drag(window, cx);
+        self.watch_exit_escape(window, cx);
         // A drag let go or given up leaves the hover where it was until the pointer moves.
         let dragging = cx.has_active_drag();
         if self.was_dragging && !dragging {
@@ -4256,6 +4262,8 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::separate_split))
             .on_action(cx.listener(Self::toggle_split_orientation))
             .on_action(cx.listener(Self::expand_current_split))
+            .on_action(cx.listener(Self::exit))
+            .on_key_down(cx.listener(Self::exit_key_down))
             .on_action(cx.listener(|this, _: &ManageSpaces, window, cx| {
                 this.open_library(library::LibrarySection::Spaces, window, cx)
             }))

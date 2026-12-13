@@ -22,6 +22,8 @@ struct BrowserKeyboardShortcut: Codable, Equatable, Hashable {
     static let downArrow = functionKey(NSDownArrowFunctionKey)
     static let leftArrow = functionKey(NSLeftArrowFunctionKey)
     static let rightArrow = functionKey(NSRightArrowFunctionKey)
+    /// The Escape key's character, as menus take it.
+    static let escape = "\u{1b}"
 
     let keyEquivalent: String
     let modifiers: NSEvent.ModifierFlags
@@ -55,7 +57,7 @@ struct BrowserKeyboardShortcut: Codable, Equatable, Hashable {
             Self.leftArrow: "\u{2190}",
             Self.rightArrow: "\u{2192}",
         ]
-        result.append(arrows[keyEquivalent] ?? keyEquivalent.uppercased())
+        result.append(keyEquivalent == Self.escape ? "\u{238B}" : arrows[keyEquivalent] ?? keyEquivalent.uppercased())
         return result
     }
 
@@ -140,6 +142,14 @@ enum BrowserCommands {
         menuTitle: BrowserStrings.navigationStopLoading,
         helpTitle: BrowserStrings.navigationStopLoading,
         shortcut: BrowserKeyboardShortcut("."),
+    )
+
+    /// Exit is Escape: it leaves the browser's top layer (the command bar, find, a page's full screen, an expanded
+    /// split pane). Over a page the website takes the first Escape and a second one runs Exit.
+    static let exit = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuExit,
+        helpTitle: BrowserStrings.menuExit,
+        shortcut: BrowserKeyboardShortcut("\u{1b}", modifiers: []),
     )
 
     /// Developer Tools is Option-Command-I.
@@ -908,6 +918,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case openLocation
     case restoreLastClosedTab
     case stopLoading
+    case exit
     case developerTools
     case shareTab
     case manageSpaces
@@ -1117,6 +1128,16 @@ enum BrowserKeyboardShortcutBridge {
             }
         }
         return nil
+    }
+
+    /// The shortcut a key press is, by the key's place on a US layout: Escape and the arrows as menus name them.
+    static func shortcut(forKeyCode keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) -> BrowserKeyboardShortcut? {
+        let modifiers = modifierFlags.intersection([.command, .control, .option, .shift])
+        if keyCode == 53 {
+            return BrowserKeyboardShortcut(BrowserKeyboardShortcut.escape, modifiers: modifiers)
+        }
+        guard let key = arrowKeyEquivalent(for: keyCode) ?? usKeyEquivalent(for: keyCode) else { return nil }
+        return BrowserKeyboardShortcut(key, modifiers: modifiers)
     }
 
     /// The US-layout key that types a shortcut's character, for shortcuts

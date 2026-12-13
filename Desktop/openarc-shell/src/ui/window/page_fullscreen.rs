@@ -25,6 +25,11 @@ impl BrowserWindow {
         self.page_fullscreen.shown.is_some()
     }
 
+    /// The page in fullscreen, if one is.
+    pub(super) fn fullscreen_page(&self) -> Option<PageId> {
+        self.page_fullscreen.shown.as_ref().map(|(page, _)| *page)
+    }
+
     /// The engine says a page entered or left fullscreen.
     pub(super) fn page_fullscreen_changed(
         &mut self,

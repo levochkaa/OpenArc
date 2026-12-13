@@ -138,10 +138,13 @@ fn mac_display(shortcut: &CoreShortcut) -> String {
 fn captured(event: &KeyDownEvent) -> Option<CoreShortcut> {
     let keystroke = &event.keystroke;
     let modifiers = &keystroke.modifiers;
-    if !(modifiers.platform || modifiers.control || modifiers.alt) {
+    // Escape takes Shift too: with no modifier it ends the recording.
+    let escape = keystroke.key == "escape";
+    if !(modifiers.platform || modifiers.control || modifiers.alt || escape && modifiers.shift) {
         return None;
     }
     let key = match keystroke.key.as_str() {
+        "escape" => "\u{1b}".to_owned(),
         "up" => "\u{f700}".to_owned(),
         "down" => "\u{f701}".to_owned(),
         "left" => "\u{f702}".to_owned(),
@@ -299,7 +302,7 @@ fn row(
             .border_color(gpui::Rgba::from(crate::ui::theme::accent_color()))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 cx.stop_propagation();
-                if event.keystroke.key == "escape" {
+                if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                     with_view(cx, |view| view.recording = None);
                     return;
                 }

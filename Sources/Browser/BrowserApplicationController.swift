@@ -110,6 +110,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private var isSessionClosureConfirmationPresented = false
     private var didConfirmTerminationWarning = false
     private var layoutIndependentKeyMonitor: Any?
+    /// When the last plain Escape went out, for Exit's second press over a page.
+    private var lastExitEscape: TimeInterval?
+    /// The Spaces Settings ▸ Shortcuts last listed, while no browser window is in front.
+    private var lastShortcutSpaces = [(id: String, title: String)]()
     private var shortcutStoreCancellable: AnyCancellable?
     private var reservedShortcutMonitor: Any?
     private var appearancePreferenceCancellable: AnyCancellable?
@@ -3651,6 +3655,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         if let panel = NSApp.keyWindow as? BrowserPeekPanel, panel.handleShortcut(event) {
             return true
         }
+        if handleExitShortcut(event) {
+            return true
+        }
 
         if let spaceIndex = BrowserSpaceShortcuts.spaceIndex(
             forPhysicalKeyCode: event.keyCode,
@@ -3669,6 +3676,30 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
 
         return performLayoutIndependentShortcutCommand(command)
+    }
+
+    /// Exit's shortcut: another key runs it at once; plain Escape gives a page its first press and runs Exit on a
+    /// second within half a second, leaves the browser's text fields theirs, and runs it at once elsewhere
+    /// (`core_escape_runs_exit`). A press that finds nothing to leave goes on as usual.
+    private func handleExitShortcut(_ event: NSEvent) -> Bool {
+        let exit = shortcutStore.shortcut(for: .exit)
+        guard exit.isAssigned, !event.isARepeat,
+              let pressed = BrowserKeyboardShortcutBridge.shortcut(
+                  forKeyCode: event.keyCode,
+                  modifierFlags: event.modifierFlags,
+              ),
+              pressed.keyEquivalent == exit.keyEquivalent.lowercased(), pressed.modifiers == exit.modifiers,
+              let model = activeChromeModel, let target = model.escapeTarget()
+        else { return false }
+        guard exit.keyEquivalent == BrowserKeyboardShortcut.escape, exit.modifiers.isEmpty else {
+            return model.performExit()
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let since = lastExitEscape.map { now - $0 }
+        lastExitEscape = now
+        guard coreEscapeRunsExit(target: target, sincePrevious: since) else { return false }
+        lastExitEscape = nil
+        return model.performExit()
     }
 
     private func selectSpace(at index: Int) -> Bool {
@@ -3807,6 +3838,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return true
         case .restoreLastClosedTab:
             return activeChromeModel?.restoreLastClosedTab() ?? false
+        case .exit:
+            return activeChromeModel?.performExit() ?? false
         case .stopLoading:
             guard let model = activeChromeModel, model.canStopLoading else { return false }
             model.stopLoadingCurrentTab()

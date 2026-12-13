@@ -758,6 +758,33 @@ static NSArray<NSSharingService*>* oa_sharing_services(NSArray* items) {
   return kept;
 }
 
+/// Plain Escape typed into a page of the window holding `view` (its first responder a view that is not GPUI's) goes to
+/// `callback` before the page sees it: when it answers true (Exit ran) the key goes no further.
+void oa_native_watch_page_escape(void* view, bool (*callback)(void* context), void* context) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (!window) {
+    return;
+  }
+  __weak NSWindow* weakWindow = window;
+  Class gpuiView = NSClassFromString(@"GPUIView");
+  const NSEventModifierFlags modifiers =
+      NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl;
+  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                        handler:^NSEvent*(NSEvent* event) {
+                                          NSWindow* watched = weakWindow;
+                                          if (!watched || event.window != watched || event.keyCode != 53 ||
+                                              event.isARepeat || (event.modifierFlags & modifiers) != 0) {
+                                            return event;
+                                          }
+                                          NSResponder* responder = watched.firstResponder;
+                                          if (![responder isKindOfClass:NSView.class] ||
+                                              (gpuiView != Nil && [responder isKindOfClass:gpuiView])) {
+                                            return event;
+                                          }
+                                          return callback(context) ? nil : event;
+                                        }];
+}
+
 /// Shows a context menu at `x`, `y` (points from the top left of `view`) and waits for it: the index of the item
 /// chosen, or -1. A sharing service chosen shares there and then.
 int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_menu_item* items, int32_t count) {

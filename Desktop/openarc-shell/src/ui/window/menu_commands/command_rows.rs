@@ -283,6 +283,8 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "selectNextTab" | "selectPreviousTab" => sidebar_items > 0,
         // The command bar lists Next Tab and Previous Tab once.
         "selectNextTabAlternate" | "selectPreviousTabAlternate" => false,
+        // From the command bar, Exit would only close the bar.
+        "exit" => false,
         "toggleSiteDarkMode" | "toggleVideoViewer" | "summarizePage" | "toggleReader" => state.can_use_page_tools,
         "highlightSelection" => state.can_highlight_selection,
         "backToSearchResults" | "goBack" => state.can_go_back,

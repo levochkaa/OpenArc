@@ -68,7 +68,8 @@ final class BrowserShortcutCaptureNSView: BrowserNativeSurface {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 {
+        // Escape alone cancels; with modifiers it is a shortcut of its own.
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             onCancel?()
             return
         }
@@ -90,6 +91,10 @@ final class BrowserShortcutCaptureNSView: BrowserNativeSurface {
 extension BrowserKeyboardShortcut {
     init?(recordedEvent event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 53, !modifiers.isEmpty {
+            self.init(BrowserKeyboardShortcut.escape, modifiers: modifiers)
+            return
+        }
         guard modifiers.contains(.command),
               let characters = event.charactersIgnoringModifiers?.lowercased(),
               let firstCharacter = characters.first,

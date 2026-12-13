@@ -1,0 +1,126 @@
+//! Exit (Settings ▸ Shortcuts, Escape by default): leaves the window's top layer, the first of the command bar, find,
+//! a page's fullscreen and an expanded split pane, as the Mac app's `performExit`. Over a page the website takes the
+//! first Escape and a second within half a second runs Exit; the window's own text fields keep theirs; elsewhere it
+//! runs at once (`core_escape_runs_exit`). Another shortcut given to it runs it at once, as a key binding.
+
+use std::{cell::Cell, rc::Rc, time::Instant};
+
+use gpui::{Context, KeyDownEvent, Window};
+use openarc_core::shortcuts::{CoreEscapeTarget, escape_runs_exit};
+
+use super::BrowserWindow;
+
+/// Exit, as an action a shortcut other than plain Escape is bound to.
+#[derive(Clone, Debug, Default, PartialEq, gpui::Action)]
+#[action(namespace = openarc, no_json)]
+pub struct Exit;
+
+/// What the page's Escape watch reads between frames: whether there is a layer to leave, and the last plain Escape.
+#[derive(Default)]
+pub(super) struct ExitWatch {
+    can_exit: Cell<bool>,
+    last_escape: Cell<Option<Instant>>,
+}
+
+/// Whether plain Escape is Exit's shortcut: it is unless Settings gave Exit another one.
+fn escape_is_exit() -> bool {
+    crate::ui::settings::shortcuts::overridden()
+        .into_iter()
+        .find(|(command, ..)| command == "exit")
+        .is_none_or(|(_, _, shortcut)| shortcut.key_equivalent == "\u{1b}" && shortcut.modifiers == 0)
+}
+
+impl BrowserWindow {
+    /// Whether Exit has a layer to leave.
+    fn can_exit(&self) -> bool {
+        self.command_bar.is_some()
+            || self.find_bar.is_some()
+            || self.is_page_fullscreen()
+            || self.expanded_split_pane.is_some() && self.expanded_split_pane == self.shown_tab_id()
+    }
+
+    fn shown_tab_id(&self) -> Option<String> {
+        self.session.shown_tab().map(|tab| tab.id().to_owned())
+    }
+
+    /// Exit: leaves the top layer; false when none shows.
+    pub(super) fn perform_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.command_bar.is_some() {
+            self.dismiss_command_bar(window, cx);
+        } else if self.find_bar.is_some() {
+            self.clear_page_answer();
+            if let Some(page) = self.shown_page() {
+                self.engine.stop_finding(page);
+            }
+            if let Some((_, _, Some(popup))) = self.find_bar.take() {
+                popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+            }
+            self.focus_page(window, cx);
+        } else if let Some(page) = self.fullscreen_page() {
+            self.engine.exit_fullscreen(page);
+        } else if self.can_exit() {
+            self.expanded_split_pane = None;
+            self.show_current_tab(window, cx);
+        } else {
+            return false;
+        }
+        cx.notify();
+        true
+    }
+
+    pub(super) fn exit(&mut self, _: &Exit, window: &mut Window, cx: &mut Context<Self>) {
+        self.perform_exit(window, cx);
+    }
+
+    /// Plain Escape that reached the window's root, no element before it having taken it: the window's own, so Exit
+    /// runs at once when it is Exit's shortcut.
+    pub(super) fn exit_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        if keystroke.key != "escape" || keystroke.modifiers.modified() || event.is_held || !escape_is_exit() {
+            return;
+        }
+        if escape_runs_exit(CoreEscapeTarget::Browser, None) && self.perform_exit(window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
+    /// Keeps the page's Escape watch up to date, and on the Mac starts it once: Escape in a page goes there before
+    /// the page sees it, and a second one within half a second runs Exit when there is a layer to leave.
+    pub(super) fn watch_exit_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let can_exit = self.can_exit();
+        if let Some(watch) = &self.exit_watch {
+            watch.can_exit.set(can_exit);
+            return;
+        }
+        let watch = Rc::new(ExitWatch::default());
+        watch.can_exit.set(can_exit);
+        self.exit_watch = Some(watch.clone());
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(window) {
+            let (sender, receiver) = async_channel::unbounded::<()>();
+            // SAFETY: the window's own view, on the main thread.
+            unsafe {
+                openarc_native::watch_page_escape(view, move || {
+                    let now = Instant::now();
+                    let since = watch.last_escape.replace(Some(now)).map(|last| (now - last).as_secs_f64());
+                    if !escape_is_exit() || !escape_runs_exit(CoreEscapeTarget::Page, since) || !watch.can_exit.get() {
+                        return false;
+                    }
+                    watch.last_escape.set(None);
+                    sender.try_send(()).ok();
+                    true
+                })
+            };
+            cx.spawn_in(window, async move |this, cx| {
+                while receiver.recv().await.is_ok() {
+                    if this.update_in(cx, |this, window, cx| this.perform_exit(window, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (window, cx);
+    }
+}

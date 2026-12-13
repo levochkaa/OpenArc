@@ -21,6 +21,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "newTab" => Box::new(NewTab),
         "openLocation" => Box::new(OpenLocation),
         "stopLoading" => Box::new(StopLoading),
+        "exit" => Box::new(Exit),
         "manageSpaces" => Box::new(ManageSpaces),
         "blankWindow" => Box::new(windows::NewBlankWindow),
         "viewMedia" => Box::new(ViewMedia),
@@ -144,6 +145,7 @@ pub(crate) fn keystroke(shortcut: &CoreShortcut) -> Option<String> {
         "\u{f702}" => "left".to_owned(),
         "\u{f703}" => "right".to_owned(),
         " " => "space".to_owned(),
+        "\u{1b}" => "escape".to_owned(),
         "\r" => "enter".to_owned(),
         "\t" => "tab".to_owned(),
         key if key.chars().count() == 1 && key.is_ascii() => key.to_lowercase(),
@@ -165,7 +167,12 @@ pub(crate) fn bindings(cx: &App) -> Vec<KeyBinding> {
     let mut added = Vec::new();
     for (command, default, shortcut) in settings::shortcuts::overridden() {
         let Some(action) = action(&command) else { continue };
-        if let Some(keys) = keystroke(&default) {
+        // Exit's default Escape is no key binding but the window's own watch (`window/exit.rs`): the elements that
+        // take Escape keep it.
+        if command == "exit" && shortcut.key_equivalent == "\u{1b}" && shortcut.modifiers == 0 {
+            continue;
+        }
+        if let Some(keys) = keystroke(&default).filter(|_| command != "exit") {
             disabled.push(KeyBinding::new(super::keys(keys), NoAction, None));
         }
         if let Some(keys) = keystroke(&shortcut) {
@@ -200,6 +207,7 @@ mod tests {
         assert_eq!(keystroke(&shortcut("T", COMMAND | SHIFT)), Some(format!("shift-{primary}-t")));
         assert_eq!(keystroke(&shortcut("\u{f703}", COMMAND | OPTION)), Some(format!("alt-{primary}-right")));
         assert_eq!(keystroke(&shortcut(" ", CONTROL)), Some("ctrl-space".to_owned()));
+        assert_eq!(keystroke(&shortcut("\u{1b}", COMMAND | SHIFT)), Some(format!("shift-{primary}-escape")));
         assert_eq!(keystroke(&shortcut("", 0)), None);
         assert_eq!(keystroke(&shortcut("é", COMMAND)), None);
     }

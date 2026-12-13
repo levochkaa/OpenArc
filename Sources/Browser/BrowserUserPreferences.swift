@@ -865,6 +865,7 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case openLocation
     case restoreLastClosedTab
     case stopLoading
+    case exit
     case developerTools
     case shareTab
     case manageSpaces
@@ -1004,6 +1005,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.restoreLastClosedTab
         case .stopLoading:
             BrowserCommands.stopLoading
+        case .exit:
+            BrowserCommands.exit
         case .developerTools:
             BrowserCommands.developerTools
         case .shareTab:
@@ -1250,6 +1253,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .restoreLastClosedTab
         case .stopLoading:
             .stopLoading
+        case .exit:
+            .exit
         case .developerTools:
             .developerTools
         case .shareTab:
