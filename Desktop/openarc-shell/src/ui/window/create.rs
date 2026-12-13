@@ -557,7 +557,12 @@ impl BrowserWindow {
         let title_empty = draft.name.read(cx).text().trim().is_empty();
         let icon = draft.icon.clone();
         let name = draft.name.clone();
-        self.sync_sidebar_input(&name, theme, (theme.sidebar_row_text, theme.current_url_text), cx);
+        self.sync_sidebar_input(
+            &name,
+            theme.space_input_colors(),
+            (theme.sidebar_row_text, theme.current_url_text),
+            cx,
+        );
         // The profile choice, hidden where there are no profiles to choose from, as AppKit's pop-up.
         let profiles = crate::profiles::profiles();
         let profile_title: SharedString = if draft.creates_profile {

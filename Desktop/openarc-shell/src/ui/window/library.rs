@@ -822,7 +822,12 @@ impl BrowserWindow {
                         ),
                 )
                 .children(self.library.search.clone().map(|search| {
-                    self.sync_sidebar_input(&search, theme, (theme.primary_text, theme.library_search_prompt), cx);
+                    self.sync_sidebar_input(
+                        &search,
+                        theme.space_library_input_colors(),
+                        (theme.primary_text, theme.library_search_prompt),
+                        cx,
+                    );
                     div()
                         .id("browser.library.search")
                         .accessibility_id("browser.library.search")

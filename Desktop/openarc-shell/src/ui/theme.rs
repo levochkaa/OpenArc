@@ -185,6 +185,11 @@ impl Theme {
         (self.sidebar_row_text, Rgba { a: self.primary_text.a, ..self.sidebar_row_text })
     }
 
+    /// Library draws an extra shade behind its search row. Use the palette's neutral ink there.
+    pub fn space_library_input_colors(&self) -> (Rgba, Rgba) {
+        (Rgba { a: 1., ..self.primary_text }, self.sidebar_chrome_pressed_foreground)
+    }
+
     pub fn address_prompt(&self) -> Rgba {
         if self.standard_sidebar { self.sidebar_chrome_foreground } else { self.command_bar_placeholder }
     }
@@ -701,6 +706,16 @@ mod tests {
             assert!(contrast(surface, prompt) >= 4.5);
             assert!(prompt.a < text.a);
             theme = Theme::dark();
+        }
+    }
+
+    #[test]
+    fn library_search_stays_legible_over_the_shaded_space_list() {
+        for (theme, fill) in [(Theme::light(), rgba8(149, 117, 135, 1.)), (Theme::dark(), rgba8(81, 85, 96, 1.))] {
+            let (text, prompt) = theme.space_library_input_colors();
+            assert!(contrast(fill, text) >= 4.5);
+            assert!(contrast(fill, prompt) >= 4.5);
+            assert!(contrast(fill, prompt) < contrast(fill, text));
         }
     }
 

@@ -476,11 +476,11 @@ impl BrowserWindow {
     pub(super) fn sync_sidebar_input(
         &self,
         input: &Entity<TextInput>,
-        theme: &Theme,
+        themed: (gpui::Rgba, gpui::Rgba),
         defaults: (gpui::Rgba, gpui::Rgba),
         cx: &mut Context<Self>,
     ) {
-        let (text, prompt) = if self.shown_space_theme().is_some() { theme.space_input_colors() } else { defaults };
+        let (text, prompt) = if self.shown_space_theme().is_some() { themed } else { defaults };
         let (text, prompt) = (gpui::Hsla::from(text), gpui::Hsla::from(prompt));
         let field = input.read(cx);
         if field.text_color != text || field.cursor_color != text || field.placeholder_color != prompt {
@@ -495,7 +495,12 @@ impl BrowserWindow {
 
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if let Some(rename) = &self.renaming {
-            self.sync_sidebar_input(&rename.input, theme, (theme.primary_text, theme.current_url_text), cx);
+            self.sync_sidebar_input(
+                &rename.input,
+                theme.space_input_colors(),
+                (theme.primary_text, theme.current_url_text),
+                cx,
+            );
         }
         // Tabs picked together stay picked only while the selected Space lists them.
         self.keep_pick();
