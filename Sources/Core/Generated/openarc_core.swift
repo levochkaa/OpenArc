@@ -47166,8 +47166,7 @@ public func coreCalendarFeed(feeds: String?, key: String) -> String?  {
 })
 }
 /**
- * A pasted calendar address as it is fetched: `webcal:` reads as `https:`, and only web addresses with a host are
- * taken. `None` for anything else.
+ * The address itself can grant read access. Require HTTPS outside the local machine.
  */
 public func coreCalendarFeedUrl(text: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -54270,7 +54269,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_calendar_feed() != 57926) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_calendar_feed_url() != 4129) {
+    if (uniffi_openarc_core_checksum_func_core_calendar_feed_url() != 1049) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_calendar_in_selected_space() != 46313) {
