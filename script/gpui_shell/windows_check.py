@@ -252,14 +252,24 @@ class Windows(Driver):
         report = self.report / "previous" if previous else self.report
         report.mkdir(parents=True, exist_ok=True)
         problems = []
-        crashes = report / "crashes"
-        found = ssh(WSL, f"ls {MOUNT}/{DATA}/Chrome/Crashpad/reports/*.dmp 2>/dev/null", check=False).split()
-        if found:
-            crashes.mkdir(parents=True, exist_ok=True)
+        folders = [
+            ("Chrome", f"{MOUNT}/{DATA}/Chrome/Crashpad/reports", "crashes"),
+            ("WebView2", f"{MOUNT}/{DATA}/WebView2/EBWebView/Crashpad/reports", "webview-crashes"),
+        ]
+        patterns = " ".join(f"{folder}/*.dmp" for _, folder, _ in folders)
+        dumps = ssh(WSL, f"ls -1 {patterns} 2>/dev/null", check=False).splitlines()
+        for engine, folder, destination in folders:
+            found = [dump for dump in dumps if Path(dump).parent == Path(folder)]
+            if not found:
+                continue
+            crashes = report / destination
+            crashes.mkdir(mode=0o700, parents=True, exist_ok=True)
+            problems.append(f"{engine} wrote {len(found)} crash report(s)")
+            self.log(problems[-1])
             for dump in found:
-                subprocess.run(["scp", "-q", f"{WSL}:{dump}", str(crashes)], check=False)
-            problems.append(f"Chrome wrote {len(found)} crash report(s)")
-            self.log(f"{problems[-1]}; kept in {crashes}")
+                copied = subprocess.run(["scp", "-q", f"{WSL}:{dump}", str(crashes)], check=False)
+                if copied.returncode:
+                    problems.append(f"could not retrieve a {engine} crash report")
         log = report / "openarc-stderr.log"
         result = subprocess.run(["scp", "-q", f"{WSL}:{MOUNT}/openarc-stderr.log", str(log)],
                                 check=False, capture_output=True)

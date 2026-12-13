@@ -79,13 +79,25 @@ class WindowsExitTests(unittest.TestCase):
             driver = win.Windows()
             driver.report = Path(directory)
             driver.log = lambda message: None
-            with patch.object(win, "ssh", return_value="previous.dmp"), patch.object(win.subprocess, "run") as copy:
+            folder = f"{win.MOUNT}/{win.DATA}"
+            dumps = (f"{folder}/Chrome/Crashpad/reports/previous.dmp\n"
+                     f"{folder}/WebView2/EBWebView/Crashpad/reports/previous.dmp")
+            with patch.object(win, "ssh", return_value=dumps), patch.object(win.subprocess, "run") as copy:
                 driver.keep_crashes(previous=True)
             self.assertEqual(copy.call_args_list[0].args[0][-1], str(driver.report / "previous/crashes"))
+            self.assertEqual(copy.call_args_list[1].args[0][-1], str(driver.report / "previous/webview-crashes"))
             self.assertFalse((driver.report / "crashes").exists())
+            self.assertFalse((driver.report / "webview-crashes").exists())
+
+    def test_webview_crash_rejects_an_otherwise_successful_run(self):
+        dump = f"{win.MOUNT}/{win.DATA}/WebView2/EBWebView/Crashpad/reports/current.dmp"
+        code, rows = self.run_check(dumps=dump)
+        self.assertEqual(code, 1)
+        self.assertEqual(rows[0]["problems"], ["WebView2 wrote 1 crash report(s)"])
 
     def test_failed_exit_rejects_the_run(self):
-        for problem in ({"dumps": "current.dmp"}, {"stderr": "thread 'main' panicked at src/main.rs"},
+        for problem in ({"dumps": f"{win.MOUNT}/{win.DATA}/Chrome/Crashpad/reports/current.dmp"},
+                        {"stderr": "thread 'main' panicked at src/main.rs"},
                         {"stderr": "[FATAL:layer.cc:917] Check failed: Source has different root"},
                         {"stopped": "forced=2"}, {"closed": ""}):
             with self.subTest(problem=problem):
