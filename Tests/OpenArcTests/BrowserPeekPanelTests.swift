@@ -362,12 +362,14 @@ import Testing
         let configure = try #require(regular.driver.configureSmallWindow)
         configure(panel)
         let home = panel.makeSearchModel()
+        #expect(home.allowsSharedFavicons)
         home.present()
         #expect(home.suggestions.contains { $0.resolvedURLString.contains("regular.example") })
         home.dismiss()
 
         panel.profileCachePath = "/test/Work"
         let work = panel.makeSearchModel()
+        #expect(!work.allowsSharedFavicons)
         work.present()
         #expect(work.suggestions.isEmpty)
         work.dismiss()
@@ -378,6 +380,7 @@ import Testing
         configurePrivate(privatePanel)
         #expect(privatePanel.searchOwner === incognito.model)
         let search = privatePanel.makeSearchModel()
+        #expect(!search.allowsSharedFavicons)
         let page = "https://private.example/"
         search.present(initialQuery: page, pageTitle: "Private")
         #expect(search.suggestions.map(\.resolvedURLString) == [page])

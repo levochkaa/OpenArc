@@ -13,6 +13,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     override var isFlipped: Bool { true }
 
     let queryField = BrowserCommandNSTextField()
+    let faviconCache: BrowserFaviconCache?
     private(set) var displayedSuggestions = [BrowserCommandSuggestion]()
 
     /// The selected row's fill, from the Space's theme.
@@ -37,7 +38,6 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     // MARK: Private
 
     private let model: BrowserCommandBarModel
-    private let faviconCache: BrowserFaviconCache
     /// Model changes refresh the bar, and new favicons its icons, once per run loop pass.
     private lazy var coalescedRefresh = BrowserCoalescedRefresh { [weak self] in self?.refresh() }
     private lazy var coalescedIconRefresh = BrowserCoalescedRefresh { [weak self] in self?.refreshIcons() }
@@ -84,7 +84,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     init(model: BrowserCommandBarModel, faviconCache: BrowserFaviconCache = .shared) {
         self.model = model
-        self.faviconCache = faviconCache
+        self.faviconCache = model.allowsSharedFavicons ? faviconCache : nil
         super.init(frame: .zero)
         addSubview(panel)
         panel.contentView.addSubview(symbol)
@@ -162,7 +162,9 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         table.focusRingType = .none
         scrollView.documentView = table
         coalescedRefresh.observe([model.objectWillChange.eraseToAnyPublisher()])
-        coalescedIconRefresh.observe([faviconCache.objectWillChange.eraseToAnyPublisher()])
+        if let cache = self.faviconCache {
+            coalescedIconRefresh.observe([cache.objectWillChange.eraseToAnyPublisher()])
+        }
         refresh()
     }
 
@@ -521,7 +523,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     }
 
     private func refreshIcons() {
-        if let image = faviconCache.image(for: faviconCandidate?.faviconURL(for: model.selectedSuggestion)) {
+        if let image = faviconCache?.image(for: faviconCandidate?.faviconURL(for: model.selectedSuggestion)) {
             symbol.image = image
             symbol.contentTintColor = nil
         } else if !model.query.isEmpty, let logo = model.selectedSuggestion?.aiSearchProvider?.commandBarLogo {
@@ -592,7 +594,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     private func configureRow(_ view: BrowserCommandSuggestionNSView, at index: Int) {
         let suggestion = displayedSuggestions[index]
         // A tab's icon may not be loaded yet; the cache reports it when it is.
-        if let url = suggestion.faviconURL, faviconCache.image(for: url) == nil {
+        if let faviconCache, let url = suggestion.faviconURL, faviconCache.image(for: url) == nil {
             Task { [faviconCache] in await faviconCache.loadImageIfNeeded(from: url) }
         }
         view.onRemove = model.canRemoveSuggestion(suggestion)
@@ -604,7 +606,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         view.update(
             suggestion: suggestion,
             selected: model.selectedSuggestionID == suggestion.id,
-            favicon: faviconCache.image(for: faviconCandidate?.faviconURL(for: suggestion) ?? suggestion.faviconURL),
+            favicon: faviconCache?.image(for: faviconCandidate?.faviconURL(for: suggestion) ?? suggestion.faviconURL),
             selectionColor: model.activeSiteSearch?.chipColor
                 ?? suggestion.aiSearchProvider?.commandBarColor
                 ?? themeSelectionColor,

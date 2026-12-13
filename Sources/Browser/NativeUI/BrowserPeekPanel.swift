@@ -523,6 +523,7 @@ private final class BrowserPeekCardView: NSVisualEffectView {
         let engine = searchProfile?.searchEngine ?? BrowserUserPreferencesStore().searchEngine
         return BrowserCommandBarModel(
             suggestionProvider: BrowserGoogleSuggestionService(),
+            allowsSharedFavicons: false,
             navigationResolver: BrowserNavigationResolver(searchEngineProvider: { engine }),
             remoteSuggestionsEnabledProvider: { false },
             instantAnswersEnabledProvider: { false },

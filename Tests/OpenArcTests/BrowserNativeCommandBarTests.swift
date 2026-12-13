@@ -7,6 +7,20 @@ import Testing
 @MainActor struct BrowserNativeCommandBarTests {
     // MARK: Internal
 
+    @Test func privateCommandBarsDoNotReadOrPopulateTheSharedIconCache() {
+        let regular = SidebarDragFixture()
+        let incognito = SidebarDragFixture(windowMode: .incognito)
+        let cache = BrowserFaviconCache(dataLoader: { _ in nil })
+        for model in [incognito.model.commandBarModel, incognito.model.currentPageCommandBarModel] {
+            let bar = BrowserCommandBarNSView(model: model, faviconCache: cache)
+            #expect(bar.faviconCache == nil)
+        }
+        for model in [regular.model.commandBarModel, regular.model.currentPageCommandBarModel] {
+            let bar = BrowserCommandBarNSView(model: model, faviconCache: cache)
+            #expect(bar.faviconCache === cache)
+        }
+    }
+
     @Test func compactPanelUsesWindowAnchorAndClampsLongInput() {
         let anchor = CGRect(x: 220, y: 720, width: 400, height: 28)
         let anchored = BrowserCommandBarLayout(

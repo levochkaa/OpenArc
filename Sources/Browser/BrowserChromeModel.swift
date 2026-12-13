@@ -6191,6 +6191,7 @@ enum BrowserWindowMode: Equatable {
         } ?? navigationResolver
         let model = BrowserCommandBarModel(
             suggestionProvider: commandBarSuggestionProvider,
+            allowsSharedFavicons: !isIncognito,
             navigationResolver: resolver,
             localSuggestionProvider: { [weak self] query, maximumCount in
                 let suggestions = self?.localCommandSuggestions(

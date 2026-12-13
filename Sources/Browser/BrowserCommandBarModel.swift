@@ -264,6 +264,9 @@ struct BrowserCommandBarAnswer: Equatable {
     /// The list's limits, from the Rust core (`command_bar`).
     private static let limits = coreCommandBarLimits()
 
+    /// Missing tab icons can trigger an external domain lookup.
+    let allowsSharedFavicons: Bool
+
     @Published private(set) var isPresented = false
     @Published private(set) var focusRequestID = 0
     @Published private(set) var suggestions = [BrowserCommandSuggestion]()
@@ -396,6 +399,7 @@ struct BrowserCommandBarAnswer: Equatable {
 
     init(
         suggestionProvider: BrowserSuggestionProviding,
+        allowsSharedFavicons: Bool = true,
         navigationResolver: BrowserNavigationResolver = BrowserNavigationResolver(),
         suggestionDebounceNanoseconds: UInt64 = 150_000_000,
         localSuggestionProvider: @escaping (String, Int) -> [BrowserCommandSuggestion] = { _, _ in [] },
@@ -415,6 +419,7 @@ struct BrowserCommandBarAnswer: Equatable {
         commandHandler: @escaping (BrowserCommandID) -> Void = { _ in },
     ) {
         self.suggestionProvider = suggestionProvider
+        self.allowsSharedFavicons = allowsSharedFavicons
         self.navigationResolver = navigationResolver
         self.submitHandler = submitHandler
         self.openTabHandler = openTabHandler
