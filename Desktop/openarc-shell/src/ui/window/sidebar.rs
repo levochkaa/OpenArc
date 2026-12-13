@@ -2865,11 +2865,14 @@ impl BrowserWindow {
                 .flex()
                 .justify_center()
                 // The left button on an icon may start a drag that moves its Space.
-                .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                     if event.button == MouseButton::Left {
                         this.space_drag_released = false;
                         this.press_space_icon(&press, index, event.position.x);
                         cx.notify();
+                    } else if event.button == MouseButton::Right {
+                        cx.stop_propagation();
+                        this.show_space_menu_from(&press, SpaceMenuSource::Dock, event.position, window, cx);
                     }
                 }))
                 .child(
@@ -4652,6 +4655,13 @@ enum IconTarget {
     Draft,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SpaceMenuSource {
+    Header,
+    Dock,
+    Library,
+}
+
 /// What a Space menu item does.
 #[derive(Clone, Debug)]
 enum SpaceMenuAction {
@@ -4693,15 +4703,14 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_space_menu_from(space_id, false, position, window, cx);
+        self.show_space_menu_from(space_id, SpaceMenuSource::Header, position, window, cx);
     }
 
-    /// The Space's menu; a Library card's leaves out New Folder, Live Folders and Manage Spaces, as the AppKit
-    /// Library's `spaceMenu` does.
+    /// The actions depend on where the menu was opened, including for a Space that isn't selected.
     pub(super) fn show_space_menu_from(
         &mut self,
         space_id: &str,
-        card: bool,
+        source: SpaceMenuSource,
         position: gpui::Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -4717,7 +4726,7 @@ impl BrowserWindow {
             (MenuItem::new("Edit Theme Color…", true), SpaceMenuAction::EditTheme),
         ];
         // Show or Hide Space Header, beside the sidebar only, as the Mac app's Library card leaves it out.
-        if !card {
+        if source != SpaceMenuSource::Library {
             let title = if super::shows_space_header() { "Hide Space Header" } else { "Show Space Header" };
             items.push((MenuItem::new(title, true), SpaceMenuAction::ToggleHeader));
         }
@@ -4737,13 +4746,13 @@ impl BrowserWindow {
             items.push((MenuItem::new("New Profile…", true).nested(1), SpaceMenuAction::NewProfile));
         }
         items.push((MenuItem::separator(), SpaceMenuAction::None));
-        if !card {
+        if source == SpaceMenuSource::Header {
             items.push((MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder));
             items.push((MenuItem::new("Live Folders", true), SpaceMenuAction::None));
             items.push((MenuItem::new("GitHub", true).nested(1), SpaceMenuAction::GitHubLiveFolder));
         }
         items.push((MenuItem::new("Share Space…", true), SpaceMenuAction::Share));
-        if !others.is_empty() {
+        if source != SpaceMenuSource::Dock && !others.is_empty() {
             items.push((MenuItem::separator(), SpaceMenuAction::None));
             items.push((MenuItem::new(format!("Export “{title}” into Folder"), true), SpaceMenuAction::None));
             for other in &others {
@@ -4754,7 +4763,7 @@ impl BrowserWindow {
                 ));
             }
         }
-        if !card {
+        if source != SpaceMenuSource::Library {
             items.extend([
                 (MenuItem::separator(), SpaceMenuAction::None),
                 (MenuItem::new("Manage Spaces…", true), SpaceMenuAction::Manage),

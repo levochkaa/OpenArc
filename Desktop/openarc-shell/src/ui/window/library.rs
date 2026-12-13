@@ -12,7 +12,7 @@ use gpui::{
     AnyElement, Context, Entity, FontWeight, MouseButton, Pixels, Role, SharedString, Window, div, prelude::*, px, svg,
 };
 
-use super::BrowserWindow;
+use super::{BrowserWindow, sidebar::SpaceMenuSource};
 use openarc_core::sync::model::CoreTabArchiveEntry;
 
 use crate::{
@@ -2046,14 +2046,14 @@ impl BrowserWindow {
                 )
                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                     cx.stop_propagation();
-                    this.show_space_menu_from(&more_space, true, event.position(), window, cx);
+                    this.show_space_menu_from(&more_space, SpaceMenuSource::Library, event.position(), window, cx);
                 })),
             )
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.show_space_menu_from(&menu_space, true, event.position, window, cx);
+                    this.show_space_menu_from(&menu_space, SpaceMenuSource::Library, event.position, window, cx);
                 }),
             )
             // The selected Space's card has an accent edge over its picture.

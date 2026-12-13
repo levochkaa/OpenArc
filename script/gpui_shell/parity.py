@@ -1298,6 +1298,8 @@ SCENARIO: list[dict] = [
      "settle": 0.8, "pointer": True},
     {"name": "folder-renamed", "type": "Projects\n", "settle": 1.0, "pointer": True},
     {"name": "space-menu", "menu": "browser.sidebar.space-header.", "right_click": True, "pointer": True},
+    {"name": "space-dock-menu", "menu": "browser.sidebar.select-space.", "label": "Work",
+     "right_click": True, "pointer": True},
     {"name": "space-rename", "menu": "browser.sidebar.space-header.", "right_click": True, "choose": "Rename Space…",
      "settle": 0.8, "pointer": True},
     {"name": "space-renamed", "type": "Reading\n", "settle": 1.0, "pointer": True},
