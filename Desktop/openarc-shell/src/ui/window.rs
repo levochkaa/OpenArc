@@ -472,6 +472,7 @@ pub struct BrowserWindow {
     /// The open extension action's panel.
     extension_popup: Option<gpui::AnyWindowHandle>,
     page_languages: HashMap<TabId, String>,
+    private_translation_choices: Option<String>,
     translation_fallbacks: HashMap<TabId, Task<()>>,
     calendars: HashMap<TabId, calendar::CalendarRead>,
     mail_reads: mail::MailReads,
@@ -811,6 +812,7 @@ impl BrowserWindow {
             extension_cycle_released: false,
             extension_popup: None,
             page_languages: HashMap::new(),
+            private_translation_choices: None,
             translation_fallbacks: HashMap::new(),
             calendars: HashMap::new(),
             mail_reads: mail::MailReads::default(),
@@ -1920,6 +1922,7 @@ impl BrowserWindow {
                 page_menu::forget_tab_page(page);
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
+                    self.forget_page_language(&tab, cx);
                     self.tab_media.forget(&tab);
                     self.audible.remove(&tab);
                     self.crashes.forget(&tab);

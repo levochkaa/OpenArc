@@ -35,6 +35,18 @@ enum BrowserTranslationChoice {
 // MARK: - BrowserChromeModel + translation offer
 
 extension BrowserChromeModel {
+    /// Never write a private window's sites to the shared preferences.
+    private var storedTranslationChoices: String? {
+        get { isIncognito ? privateTranslationChoices : userPreferencesStore.translationChoices }
+        set {
+            if isIncognito {
+                privateTranslationChoices = newValue
+            } else {
+                userPreferencesStore.translationChoices = newValue
+            }
+        }
+    }
+
     /// How long a translation is watched for the button to follow it: every half second, this many times.
     private static let translationWatchAttempts = 60
 
@@ -61,7 +73,7 @@ extension BrowserChromeModel {
         else { return }
         let urlString = tab.urlString
         evaluateJavaScript(coreLanguageSampleScript(), inTabWithID: tabID) { [weak self] answer in
-            guard let self, tabs.first(where: { $0.id == tabID })?.urlString == urlString,
+            guard let self, !hasNoPage(tabID), tabs.first(where: { $0.id == tabID })?.urlString == urlString,
                   let sample = coreLanguageSample(answer: answer)
             else { return }
             let language = Self.pageLanguage(sample: sample)
@@ -87,7 +99,7 @@ extension BrowserChromeModel {
             language: pageLanguages[tabID],
             preferred: readingLanguages,
             urlString: tab.urlString,
-            choices: userPreferencesStore.translationChoices,
+            choices: storedTranslationChoices,
         )
     }
 
@@ -112,7 +124,7 @@ extension BrowserChromeModel {
     func translationChoices() -> CoreTranslationChoices? {
         guard let tab = currentTab, let language = pageLanguages[tab.id] else { return nil }
         return coreTranslationChoices(
-            choices: userPreferencesStore.translationChoices,
+            choices: storedTranslationChoices,
             urlString: tab.urlString,
             language: language,
         )
@@ -122,8 +134,8 @@ extension BrowserChromeModel {
     /// translates the page.
     func setTranslationChoice(_ choice: BrowserTranslationChoice, on: Bool) {
         guard let tab = currentTab else { return }
-        userPreferencesStore.translationChoices = coreSetTranslationChoice(
-            choices: userPreferencesStore.translationChoices,
+        storedTranslationChoices = coreSetTranslationChoice(
+            choices: storedTranslationChoices,
             choice: choice.core,
             urlString: tab.urlString,
             language: pageLanguages[tab.id] ?? "",
@@ -137,7 +149,7 @@ extension BrowserChromeModel {
 
     /// Settings › Advanced › Reset Translation Choices.
     func resetTranslationChoices() {
-        userPreferencesStore.translationChoices = nil
+        storedTranslationChoices = nil
         objectWillChange.send()
     }
 

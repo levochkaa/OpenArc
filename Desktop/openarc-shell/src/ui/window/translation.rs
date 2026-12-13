@@ -79,6 +79,11 @@ pub(crate) fn reset_choices() {
 }
 
 impl BrowserWindow {
+    // A private window keeps its site and language choices only until it closes.
+    fn stored_translation_choices(&self) -> Option<String> {
+        if self.is_incognito() { self.private_translation_choices.clone() } else { prefs::text(CHOICES_KEY) }
+    }
+
     /// A tab's page finished loading: its language is read once, and a page in a language the person chose Always
     /// Translate for is translated at once (`detectPageLanguage`).
     pub(super) fn detect_page_language(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -143,7 +148,7 @@ impl BrowserWindow {
             self.page_languages.get(tab).cloned(),
             openarc_native::page_tools::preferred_languages(),
             url,
-            prefs::text(CHOICES_KEY),
+            self.stored_translation_choices(),
         )
     }
 
@@ -277,8 +282,9 @@ impl BrowserWindow {
             return;
         };
         let language = self.page_languages.get(&tab).cloned();
-        let choices =
-            language.clone().map(|language| core::translation_choices(prefs::text(CHOICES_KEY), url.clone(), language));
+        let choices = language
+            .clone()
+            .map(|language| core::translation_choices(self.stored_translation_choices(), url.clone(), language));
         let items = menu_items(&self.translate_button(), language.as_deref(), choices.as_ref(), &translate_title());
         let menu: Vec<openarc_native::MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
         cx.spawn_in(window, async move |this, cx| {
@@ -292,13 +298,17 @@ impl BrowserWindow {
                     None => {}
                     Some((choice, on)) => {
                         let kept = core::set_translation_choice(
-                            prefs::text(CHOICES_KEY),
+                            this.stored_translation_choices(),
                             choice,
                             url.clone(),
                             language.clone().unwrap_or_default(),
                             on,
                         );
-                        prefs::set_text(CHOICES_KEY, kept.as_deref());
+                        if this.is_incognito() {
+                            this.private_translation_choices = kept;
+                        } else {
+                            prefs::set_text(CHOICES_KEY, kept.as_deref());
+                        }
                         let translated =
                             this.pages.get(&tab).is_some_and(|live| this.engine.translation_state(live.page) != 0);
                         if choice == CoreTranslationChoice::AlwaysLanguage && on && !translated {

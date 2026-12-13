@@ -391,6 +391,9 @@ impl BrowserWindow {
     /// Reads the window's calendars now, then every 20 s moves the rows' captions on, reminds of meetings about to
     /// start and reads feeds older than five minutes.
     pub(super) fn start_live_calendars(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_spaceless() {
+            return;
+        }
         self.refresh_calendars(REFRESH_INTERVAL, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             loop {

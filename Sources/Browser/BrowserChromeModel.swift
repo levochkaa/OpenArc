@@ -468,6 +468,7 @@ enum BrowserWindowMode: Equatable {
     /// The language each tab's page was read as (`detectPageLanguage`), for the translation offer.
     var readingLanguages = Locale.preferredLanguages
     var pageLanguages = [String: String]()
+    var privateTranslationChoices: String?
     var translationFallbacks = [String: Task<Void, Never>]()
     /// Each pinned calendar tab's meetings and when its address was last read (`BrowserCalendars`).
     var calendarStates = [String: BrowserCalendarState]()
@@ -6298,6 +6299,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     private func markWithoutPage(_ id: String, placement: BrowserTabPlacement) {
+        forgetPageLanguage(tabID: id)
         if placement == .app {
             closedAppTabIDs.insert(id)
         } else {
@@ -9239,6 +9241,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func handleClosedTab(id: String) {
+        forgetPageLanguage(tabID: id)
         firstNavigationTabIDs.remove(id)
         engineProfilePathsByID[id] = nil
         if discardedRemoteTabCreationIDs.contains(id) {

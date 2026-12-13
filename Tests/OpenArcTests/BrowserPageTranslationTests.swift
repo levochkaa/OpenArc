@@ -45,6 +45,34 @@ import Testing
     #expect(driver.translationRequests.count == 1)
 }
 
+@Test @MainActor func privateTranslationChoicesStayInTheWindow() throws {
+    let fixture = SidebarDragFixture(windowMode: .incognito)
+    let model = fixture.model
+    try model.openURLInNewTab(#require(URL(string: "https://private.example/")))
+    fixture.driver.flushPendingCreateEvents()
+    let tab = try #require(model.currentTab)
+    model.pageLanguages[tab.id] = "de"
+    let saved = model.userPreferencesStore.translationChoices
+    model.setTranslationChoice(.neverSite, on: true)
+    #expect(model.translationChoices()?.neverSite == true)
+    #expect(model.userPreferencesStore.translationChoices == saved)
+    model.resetTranslationChoices()
+    #expect(model.translationChoices()?.neverSite == false)
+    #expect(model.userPreferencesStore.translationChoices == saved)
+}
+
+@Test @MainActor func unloadingAPageCancelsItsPendingWebTranslation() throws {
+    let (model, driver) = makeModel()
+    let tab = try #require(model.currentTab)
+    driver.nextTranslationStart = .started
+    #expect(model.translateCurrentPage())
+    let pending = try #require(model.translationFallbacks[tab.id])
+    model.pageLanguages[tab.id] = "de"
+    model.markTabUnloadedForSleep(id: tab.id, placement: tab.placement)
+    #expect(pending.isCancelled)
+    #expect(model.pageLanguages[tab.id] == nil)
+}
+
 private let thaiPage = #"{"lang":"th","text":"รัฐบาลประกาศเมื่อวันพุธว่ากฎจราจรใหม่ในเมืองจะมีผลบังคับใช้ตั้งแต่ปีหน้าเป็นต้นไป"}"#
 
 @Test @MainActor func aPageInAnotherLanguageIsOfferedForTranslation() throws {
