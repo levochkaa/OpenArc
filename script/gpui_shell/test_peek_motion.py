@@ -71,9 +71,12 @@ class PeekMotionTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.out = Path(temp.name)
+        self.copies = (runner.Copy("appkit"), runner.Copy("gpui"))
+        self.copies[0].window, self.copies[1].window = 21273, 21279
 
     def test_missing_or_static_frames_never_show_instant_motion(self):
-        copy = SimpleNamespace(kind="appkit", window=1)
+        copy = runner.Copy("appkit")
+        copy.window = 1
         folder = self.out / "1"
         folder.mkdir()
         for t in (9, 11):
@@ -86,18 +89,83 @@ class PeekMotionTests(unittest.TestCase):
             self.assertIn("problem", measure(sent))
         self.assertIsNone(measure(10)["starts_ms"])
 
+    def test_zoom_requires_the_target_and_its_starting_size(self):
+        for start, end in [(100, 110), (110, 125), (125, 100), (110, 100)]:
+            motion = {}
+            runner.check_peek_zoom(motion, (start, end), 100, [-1, 5, 20, 40], [start, start, end, end])
+            self.assertEqual(motion["zoom"]["reached_ms"], 20)
+        for widths in ([100, 100], [110, 110], [100, 125], [125, 110], [None, 110], [100, None]):
+            motion = {}
+            runner.check_peek_zoom(motion, (100, 110), 100, [-1, 10], widths)
+            self.assertIn("problem", motion)
+
+    def test_zoom_timing_ignores_changes_outside_the_label(self):
+        copy = SimpleNamespace(kind="gpui", window=1, peek_label_width=100)
+        folder = self.out / "1"
+        folder.mkdir()
+        for t, width in [(9, 100), (11, 100), (21, 110)]:
+            image = Image.new("RGB", (640, 410), runner.PEEK_COLORS["green"])
+            image.paste("white", (320, 200, 320 + width, 220))
+            if t > 10:
+                image.paste("black", (500, 0, 630, 40))
+            image.save(folder / f"{t}.png")
+        motion = runner.analyse_motion("peek-zoomed", self.out, (copy,), {"gpui": 10}, self.out,
+                                       peek=STEPS["peek-zoomed"])["gpui"]
+        self.assertEqual(motion["zoom"]["reached_ms"], 11)
+
+    def test_repeated_open_and_tab_restore_have_different_motion(self):
+        for opening, heights in [(True, [0, 200, 200]), (True, [200, 120, 200]),
+                                 (False, [0, 120, 200]), (False, [0, 200, 0, 200])]:
+            motion = {}
+            runner.check_peek_transition(motion, opening, list(range(len(heights))), heights)
+            self.assertIn("problem", motion)
+        motion = {}
+        runner.check_peek_transition(motion, True, [-1, 10, 20], [0, 120, 180], original=200)
+        self.assertIn("problem", motion)
+
+    @unittest.skipUnless(RECORDING, "set OPENARC_PEEK_RECORDING to the original 24-step recording")
+    def test_original_open_and_restore_curves(self):
+        root = Path(RECORDING)
+        checked = []
+        for result in json.loads((root / "results.json").read_text()):
+            name = result["name"]
+            if "card_color" not in STEPS.get(name, {}):
+                continue
+            motion = runner.analyse_motion(name, root / "frames" / name, self.copies, result["sent_ms"], self.out,
+                                           peek=STEPS[name])
+            for copy in self.copies:
+                facts = motion[copy.kind]
+                self.assertNotIn("problem", facts)
+                self.assertTrue(facts["page"]["changes_ms_px"])
+                for key in ("starts_ms", "ends_ms", "changed"):
+                    self.assertEqual(facts[key], result["motion"][copy.kind][key])
+            checked.append(name)
+        self.assertEqual(checked, ["peek-open", "peek-second-open", "peek-tab-back", "peek-second-back",
+                                   "peek-first-again", "peek-reopened"])
+
+    @unittest.skipUnless(RECORDING, "set OPENARC_PEEK_RECORDING to the original 24-step recording")
+    def test_original_zoom_states_from_next_steps(self):
+        # Only the next step shows the result. These are state observations, never input latencies.
+        root = Path(RECORDING) / "frames"
+        names = ["peek-zoomed", "peek-zoom-reset", "peek-find", "peek-front-zoomed", "peek-front-find",
+                 "peek-card-zoomed", "peek-card-zoom-reset", "peek-closed"]
+        for window, expected in [("21273", [63, 69, 63, 63, 69, 69, 79, 63]),
+                                 ("21279", [63, 63, 63, 63, 69, 69, 79, 63])]:
+            widths = [runner.peek_label_width(runner.load(min((root / name / window).glob("*.png"))))
+                      for name in names]
+            self.assertEqual(widths, expected)
+
     @unittest.skipUnless(RECORDING, "set OPENARC_PEEK_RECORDING to the original 24-step recording")
     def test_early_stop_in_original_recording(self):
         root = Path(RECORDING)
-        copies = (SimpleNamespace(kind="appkit", window=21273), SimpleNamespace(kind="gpui", window=21279))
         checked = 0
         for result in json.loads((root / "results.json").read_text()):
             name = result["name"]
             if STEPS.get(name, {}).get("peek") != "keys":
                 continue
-            motion = runner.analyse_motion(name, root / "frames" / name, copies, result["sent_ms"], self.out,
+            motion = runner.analyse_motion(name, root / "frames" / name, self.copies, result["sent_ms"], self.out,
                                            peek=STEPS[name])
-            for copy in copies:
+            for copy in self.copies:
                 self.assertGreater(motion[copy.kind]["frames"], 0)
                 self.assertIn("problem", motion[copy.kind])
                 checked += 1

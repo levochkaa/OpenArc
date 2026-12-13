@@ -176,6 +176,8 @@ class Copy:
         self.pid: int | None = None
         self.window: int | None = None
         self.peek_windows: dict[str, int] = {}
+        self.peek_label_width: int | None = None
+        self.peek_page_heights: dict[str, int] = {}
 
     def make(self, source: Path) -> None:
         self.stop()
@@ -4387,9 +4389,10 @@ PEEK_STEPS: list[dict] = [
     {"name": "peek-first-again", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek", "record": 1.0,
      "settle": 1.5, "card_color": "green"},
     # Zoom and find in the card's page, as in a tab: the recording's last frame shows the card with them.
-    {"name": "peek-zoomed", "peek": "keys", "keys": ["cmd", "="], "post_gpui": True, "record": 0.6, "settle": 0.5},
+    {"name": "peek-zoomed", "peek": "keys", "keys": ["cmd", "="], "post_gpui": True, "record": 0.6,
+     "settle": 0.5, "zoom": (100, 110)},
     {"name": "peek-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "post_gpui": True, "record": 0.6,
-     "settle": 5.5},
+     "settle": 5.5, "zoom": (110, 100)},
     # AppKit's card takes ⌘F only as the key window of the app in front, so its find bar stays unchecked here; its
     # Escape then closes the card, which peek-closed does in GPUI.
     {"name": "peek-find", "peek": "keys", "keys": ["cmd", "f"], "record": 0.6, "settle": 0.5},
@@ -4397,18 +4400,18 @@ PEEK_STEPS: list[dict] = [
     # The card again where the Escape above closed it (AppKit's always; both in a front run, whose click into the card
     # takes the keyboard from its find bar), for the steps in front below.
     {"name": "peek-reopened", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0,
-     "settle": 1.5},
+     "settle": 1.5, "card_color": "green"},
     # The same with each copy in front, as a person zooms and finds there.
     {"name": "peek-front-zoomed", "peek": "keys", "keys": ["cmd", "="], "front": True, "record": 0.6, "settle": 0.5,
-     "pointer": True},
+     "pointer": True, "zoom": (100, 110)},
     {"name": "peek-front-find", "peek": "keys", "keys": ["cmd", "f"], "front": True, "record": 0.6, "settle": 0.5,
      "pointer": True},
     # A click into the card makes it the key window, so ⌘= and ⌘0 zoom its page, as a person's keys do.
     {"name": "peek-card-zoomed", "peek": "keys", "keys": ["cmd", "="], "front": True, "click_card": True,
-     "record": 0.6, "settle": 0.5, "pointer": True},
+     "record": 0.6, "settle": 0.5, "pointer": True, "zoom": (110, 125)},
     {"name": "peek-card-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "front": True, "record": 0.6,
-     "settle": 5.5, "pointer": True},
-    {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0},
+     "settle": 5.5, "pointer": True, "zoom": (125, 100)},
+    {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0, "no_card": True},
     {"name": "peek-page-back", "keys": ["cmd", "["], "settle": 1.5},
 ]
 SCENARIO.extend(PEEK_STEPS)
@@ -4613,6 +4616,68 @@ SCENARIO.append({"name": "window-zoom-fill", "window_move": [115, 22], "double_c
                  "launch_strings": {"AppleActionOnDoubleClick": "Fill"}, "drag_extras": True})
 
 
+PEEK_COLORS = {"green": (46, 158, 91), "blue": (47, 111, 222)}
+
+
+def peek_label_width(image: Image.Image) -> int | None:
+    """Width of the white Green label, in recorded pixels. Ignore the header, zoom note and find bar."""
+    w, h = image.size
+    patch = image.crop((w * 2 // 5, h * 2 // 5, w * 4 // 5, h * 3 // 5)).convert("RGB")
+    if any(abs(a - b) > 40 for a, b in zip(ImageStat.Stat(patch).median, PEEK_COLORS["green"])):
+        return None
+    box = patch.convert("L").point(lambda value: 255 if value > 200 else 0).getbbox()
+    return box[2] - box[0] if box else None
+
+
+def check_peek_zoom(motion: dict, expected: tuple[int, int], baseline: int | None,
+                    times: list[float], widths: list[int | None]) -> None:
+    """Check both endpoints against this copy's unzoomed page, including a second Zoom In and Actual Size."""
+    before = max(i for i, t in enumerate(times) if t <= 0)
+    start, end = widths[before], widths[-1]
+    motion["zoom"] = {"expected_percent": expected, "base_px": baseline, "before_px": start, "after_px": end}
+    if not baseline or not start or not end:
+        motion["problem"] = "missing Green label before or after zoom, or no unzoomed reference"
+        return
+
+    def matches(width: int | None, percent: int) -> bool:
+        # Rounding the two edges contributes up to one pixel to each measured width.
+        scale = percent / 100
+        return width is not None and abs(width - baseline * scale) <= 1 + scale
+
+    if start == end or not matches(start, expected[0]) or not matches(end, expected[1]):
+        motion["problem"] = f"expected {expected[0]}% to {expected[1]}% of {baseline}px, got {start}px to {end}px"
+        return
+    motion["zoom"]["reached_ms"] = round(next(t for t, w in zip(times, widths) if t > 0 and matches(w, expected[1])), 1)
+
+
+def peek_page_height(image: Image.Image, color: str) -> int:
+    """Count page pixels on a vertical line inside the card, left of the centered text."""
+    x = image.width * 45 // 100
+    column = image.crop((x, 0, x + 1, image.height)).convert("RGB")
+    expected = PEEK_COLORS[color]
+    return sum(all(abs(a - b) <= 40 for a, b in zip(column.getpixel((0, y)), expected)) for y in range(image.height))
+
+
+def check_peek_transition(motion: dict, opening: bool, times: list[float], heights: list[int],
+                          original: int | None = None) -> None:
+    """A new card grows into place. Returning to its tab should show it at full height immediately."""
+    before = max(i for i, t in enumerate(times) if t <= 0)
+    end = heights[-1]
+    motion["page"] = {"initial_px": heights[before], "final_px": end, "original_px": original,
+                      "changes_ms_px": [(round(times[i], 1), heights[i]) for i in range(before + 1, len(times))
+                                        if heights[i] != heights[i - 1]]}
+    if heights[before] > 1 or end <= 1:
+        motion["problem"] = "expected the target page to appear after input"
+        return
+    first = next(i for i in range(before + 1, len(times)) if heights[i] > 1)
+    if original is not None and abs(end - original) > 1:
+        motion["problem"] = f"the Peek page was {original}px high, now {end}px"
+    elif opening and not any(1 < h < end - 1 for h in heights[first:]):
+        motion["problem"] = "no intermediate height captured while opening Peek"
+    elif not opening and any(abs(h - end) > 1 for h in heights[first:]):
+        motion["problem"] = "the restored Peek page changed height"
+
+
 def check_peek_card(copy: Copy, color: str, windows: list[int], frames: Path) -> str | None:
     """Check the card's own window and its page. The main window capture alone only shows the dimmed tab."""
     if len(windows) != 1:
@@ -4629,7 +4694,7 @@ def check_peek_card(copy: Copy, color: str, windows: list[int], frames: Path) ->
     width, height = image.size
     patch = image.crop((width // 2, height // 3, width * 3 // 4, height * 2 // 3))
     rgb = ImageStat.Stat(patch).median
-    expected = {"green": (46, 158, 91), "blue": (47, 111, 222)}[color]
+    expected = PEEK_COLORS[color]
     if any(abs(actual - target) > 40 for actual, target in zip(rgb, expected)):
         return f"expected the {color} card, got RGB {rgb}"
     return None
@@ -4713,6 +4778,7 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         if problem := result["motion"][copy.kind].get("problem"):
             result.setdefault(f"{copy.kind}_problem", problem)
+            log(f"{name} {copy.kind}: {problem}")
     time.sleep(step.get("settle", 1.0))
     # Whether the card shows: a window of the copy's on screen over the main one, besides its popovers.
     for copy in copies:
@@ -4725,6 +4791,9 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if color := step.get("card_color"):
             if step["name"] == "peek-open":
                 copy.peek_windows.clear()
+            elif step["name"] == "peek-reopened":
+                # Closing the first card ended its window's lifetime.
+                copy.peek_windows.pop(color, None)
             result[f"{copy.kind}_card_windows"] = cards
             if problem := check_peek_card(copy, color, cards, frames_dir / str(copy.window)):
                 result.setdefault(f"{copy.kind}_problem", problem)
@@ -6042,7 +6111,14 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                                         round(crop[3] * height)))
                 return image.convert("L").resize((320, 205))
 
-            small = [measured(Image.open(f)) for f in files]
+            heights, widths, small = [], [], []
+            for path in files:
+                with Image.open(path) as image:
+                    small.append(measured(image))
+                    if peek and "card_color" in peek:
+                        heights.append(peek_page_height(image, peek["card_color"]))
+                    if peek and ("zoom" in peek or (name == "peek-open" and path == files[-1])):
+                        widths.append(peek_label_width(image))
             first, last = small[before], small[-1]
             span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0]
             if span or not peek:
@@ -6056,7 +6132,17 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                               "ends_ms": round(finished, 1) if finished is not None else None,
                               "changed": round(span / 255, 4)}
         if peek:
-            summary[copy.kind]["range_ms"] = [round(times[0], 1), round(times[-1], 1)]
+            facts = summary[copy.kind]
+            facts["range_ms"] = [round(times[0], 1), round(times[-1], 1)]
+            if name == "peek-open":
+                copy.peek_label_width = widths[-1]
+            if "zoom" in peek:
+                check_peek_zoom(facts, peek["zoom"], copy.peek_label_width, times, widths)
+            if color := peek.get("card_color"):
+                opening = peek["peek"] == "shift_click"
+                check_peek_transition(facts, opening, times, heights, copy.peek_page_heights.get(color))
+                if opening and "problem" not in facts:
+                    copy.peek_page_heights.setdefault(color, heights[-1])
         # Frames every ~33 ms from the input on, for the strip.
         picks, next_time = [], 0.0
         for t, f in zip(times, files):
