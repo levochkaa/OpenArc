@@ -49,6 +49,19 @@ impl Session {
         panes
     }
 
+    /// Hand off a small window only when the shown tab can take another pane.
+    pub(crate) fn split_with_small_window(&mut self, url: &str) -> bool {
+        if url.is_empty() || url == "about:blank" {
+            return false;
+        }
+        let Some(anchor) = self.shown_tab().map(|tab| tab.id().to_owned()) else { return false };
+        if self.split_panes(&anchor).len() >= MAXIMUM_PANES {
+            return false;
+        }
+        let opened = self.open_tab(url);
+        self.open_in_split_at(&opened, &anchor, SplitInsertion::After, CoreTabSplitOrientation::Horizontal).is_some()
+    }
+
     /// Whether Open in Split View would take `tab_id` beside `anchor_id`.
     pub fn can_open_in_split(&self, tab_id: &str, anchor_id: &str) -> bool {
         if tab_id == anchor_id || self.tab(tab_id).is_none() || self.tab(anchor_id).is_none() {
@@ -256,6 +269,22 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::super::tests::sample;
+
+    #[test]
+    fn small_window_split_survives_restore_and_rejects_a_full_group() {
+        let mut session = sample();
+        assert!(!session.split_with_small_window("about:blank"));
+        assert!(session.split_with_small_window("http://[::1]:47731/A.html"));
+        let restored = super::Session::new(Some(session.snapshot()));
+        let panes = restored.split_panes("b");
+        assert_eq!(panes.len(), 2);
+        assert_eq!(restored.tab(&panes[1]).unwrap().url(), "http://[::1]:47731/A.html");
+        assert!(session.split_with_small_window("https://third.test"));
+        assert!(session.split_with_small_window("https://fourth.test"));
+        let count = session.tabs().len();
+        assert!(!session.split_with_small_window("https://fifth.test"));
+        assert_eq!(session.tabs().len(), count);
+    }
 
     #[test]
     fn open_in_split_pairs_two_tabs_and_shows_the_new_pane() {

@@ -362,6 +362,7 @@ pub struct SmallWindow {
     engine: Rc<dyn PageEngine>,
     /// The profile the page keeps its data in, by folder: the one its site was moved to last, else the active one.
     profile: String,
+    extension_popup: Option<gpui::AnyWindowHandle>,
     picker: Option<SpacePicker>,
     page: Option<(PageId, PageSurface)>,
     url: String,
@@ -434,6 +435,7 @@ impl SmallWindow {
             permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             profile,
+            extension_popup: None,
             picker: None,
             page: None,
             url: url.clone(),
@@ -490,6 +492,60 @@ impl SmallWindow {
             surface.set_page(page, self.engine.clone());
             self.page = Some((page, surface));
         }
+    }
+
+    fn close_extension_popup(&mut self, cx: &mut Context<Self>) {
+        if let Some(handle) = self.extension_popup.take() {
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
+    }
+
+    fn show_extensions(&mut self, event: &gpui::ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::MenuItem;
+
+        let Some(&(page, _)) = self.page.as_ref() else { return };
+        let Some(profile) = crate::profiles::directory(&self.profile) else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        self.close_extension_popup(cx);
+        let installed =
+            self.engine.installed_extensions(&profile).map(|json| crate::extensions::parse(&json)).unwrap_or_default();
+        let enabled: Vec<_> = installed.into_iter().filter(|extension| extension.enabled).collect();
+        let items = if enabled.is_empty() {
+            vec![MenuItem::new(t("browser.extensions.add"), true)]
+        } else {
+            enabled.iter().map(|extension| MenuItem::new(extension.name.clone(), true)).collect()
+        };
+        let position = point(event.position().x.max(PILL_X), PILL_TOP + PILL_HEIGHT + px(4.));
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(index) = anchor.show(cx, position, &items).await else { return };
+            this.update_in(cx, |this, window, cx| {
+                if !this.owns_page(page) {
+                    return;
+                }
+                if enabled.is_empty() {
+                    this.navigate("https://chromewebstore.google.com/", window, cx);
+                    return;
+                }
+                let Some(extension) = enabled.get(index) else { return };
+                this.focus_page(window, cx);
+                this.engine.set_focus(page, true);
+                let owner = cx.entity().downgrade();
+                this.extension_popup = crate::ui::window::extensions::open_popup_in_profile(
+                    this.engine.clone(),
+                    &this.profile,
+                    &extension.id,
+                    Some((this.url.clone(), this.title.clone())),
+                    window,
+                    cx,
+                    move |cx| {
+                        owner.update(cx, |view, cx| view.close_extension_popup(cx)).ok();
+                    },
+                )
+                .ok();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The profile button's menu, with more than one profile: the page's checked; another one asks first while
@@ -562,6 +618,7 @@ impl SmallWindow {
             self.page = previous;
             return;
         }
+        self.close_extension_popup(cx);
         self.permissions.clear(cx);
         self.title.clear();
         window.set_window_title("");
@@ -1025,6 +1082,7 @@ impl SmallWindow {
 
     /// The window is closing: its page goes with it.
     fn close_page(&mut self, cx: &mut Context<Self>) {
+        self.close_extension_popup(cx);
         self.permissions.clear(cx);
         if let Some((page, surface)) = self.page.take() {
             surface.release();
@@ -1163,41 +1221,58 @@ impl SmallWindow {
         .top(button_top)
         .right(px(4.))
         .on_click(cx.listener(|this, _, _, cx| this.copy_link(false, cx)));
+        let can_split = !self.source.is_sign_in() && !self.url.is_empty() && self.url != "about:blank";
         let split = chrome_button(
             "browser.peek.open-in-split",
             "rectangle.split.2x1",
             style.clone(),
             PressEffect::Compress,
-            true,
+            can_split,
             theme,
             window,
             cx,
         )
+        .role(Role::Button)
+        .aria_label(t("browser.peek.open_in_split_view"))
         .accessibility_id("browser.peek.open-in-split")
+        .when(can_split, |button| {
+            button.on_click(cx.listener(|this, _, window, cx| {
+                if crate::ui::window::windows::split_small_window(&this.source, &this.url, cx) {
+                    this.handed_over = true;
+                    this.request_close(window, cx);
+                }
+            }))
+        })
         .absolute()
         .top(button_top)
         .right(px(4.) + PILL_BUTTON + px(2.));
+        let can_run_extensions = self.source.allows_profile_selection() && self.page.is_some();
         let extensions = chrome_button(
             "browser.peek.extensions",
             "puzzlepiece.extension",
             style,
             PressEffect::Compress,
-            true,
+            can_run_extensions,
             theme,
             window,
             cx,
         )
+        .role(Role::Button)
+        .aria_label(t("browser.extensions.section.title"))
         .accessibility_id("browser.peek.extensions")
+        .when(can_run_extensions, |button| button.on_click(cx.listener(Self::show_extensions)))
         .absolute()
         .top(button_top)
         .right(px(4.) + (PILL_BUTTON + px(2.)) * 2.);
         let address: gpui::AnyElement = if self.editing {
             div().w_full().text_size(px(12.)).child(self.address.clone()).into_any_element()
         } else {
+            let host = SharedString::from(page_link::panel_address(&self.url));
             div()
                 .id("browser.peek.address")
                 .role(Role::TextInput)
                 .accessibility_id("browser.peek.address")
+                .aria_value(host.clone())
                 .w_full()
                 .h_full()
                 .flex()
@@ -1208,7 +1283,7 @@ impl SmallWindow {
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(theme.secondary_text)
                 .on_click(cx.listener(|this, _, window, cx| this.edit_address(window, cx)))
-                .child(SharedString::from(page_link::panel_address(&self.url)))
+                .child(host)
                 .into_any_element()
         };
         div()

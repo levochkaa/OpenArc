@@ -1672,6 +1672,27 @@ pub(crate) fn front_suggestions(query: &str, cx: &App) -> Vec<crate::ui::command
         .unwrap_or_default()
 }
 
+/// Split with the browser that opened the panel, never an unrelated window that came forward.
+pub(crate) fn split_small_window(source: &SmallWindowSource, url: &str, cx: &mut App) -> bool {
+    let target = match source {
+        SmallWindowSource::SignIn => None,
+        SmallWindowSource::Detached => front_entry(cx).filter(|entry| !entry.incognito).map(|entry| entry.handle),
+        SmallWindowSource::Incognito(owner) | SmallWindowSource::Browser { owner, .. } => browser_handle(*owner, cx),
+    };
+    let Some(target) = target else { return false };
+    target
+        .update(cx, |view, window, cx| {
+            if !view.session.split_with_small_window(url) {
+                return false;
+            }
+            view.show_current_tab(window, cx);
+            view.schedule_save(cx);
+            cx.notify();
+            true
+        })
+        .unwrap_or(false)
+}
+
 /// An address from outside the browser windows (a small window's Open in) opens as a tab of the front window, shown.
 pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };

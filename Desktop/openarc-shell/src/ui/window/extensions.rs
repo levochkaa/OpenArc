@@ -125,7 +125,21 @@ pub(crate) fn open_popup(
     cx: &mut App,
     dismiss: impl Fn(&mut App) + 'static,
 ) -> Result<gpui::AnyWindowHandle, ActionResult> {
-    let profile = crate::profiles::directory(crate::profiles::WINDOW_PROFILE).ok_or(ActionResult::Failed)?;
+    open_popup_in_profile(engine, crate::profiles::WINDOW_PROFILE, id, active, window, cx, dismiss)
+}
+
+/// A small window can change profiles. Both the action and its popup must use the page's profile.
+pub(crate) fn open_popup_in_profile(
+    engine: std::rc::Rc<dyn crate::engine::PageEngine>,
+    directory: &str,
+    id: &str,
+    active: Option<(String, String)>,
+    window: &Window,
+    cx: &mut App,
+    dismiss: impl Fn(&mut App) + 'static,
+) -> Result<gpui::AnyWindowHandle, ActionResult> {
+    let profile = crate::profiles::directory(directory).ok_or(ActionResult::Failed)?;
+    let popup_profile = (directory != crate::profiles::WINDOW_PROFILE).then_some(profile.as_str());
     let url = match extensions::action_result(engine.run_extension_action(&profile, id).as_deref()) {
         ActionResult::Popup(url) => url,
         other => return Err(other),
@@ -147,7 +161,7 @@ pub(crate) fn open_popup(
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
     match cx.open_window(options, move |popup, cx| {
         crate::platform::attach_child_window(parent, popup);
-        cx.new(|cx| ExtensionPopup::new(engine, url, active, dismiss, popup, cx))
+        cx.new(|cx| ExtensionPopup::new(engine, popup_profile, url, active, dismiss, popup, cx))
     }) {
         Ok(handle) => Ok(handle.into()),
         Err(error) => {
@@ -245,6 +259,7 @@ struct ExtensionPopup {
 impl ExtensionPopup {
     fn new(
         engine: std::rc::Rc<dyn crate::engine::PageEngine>,
+        profile: Option<&str>,
         url: String,
         active: Option<(String, String)>,
         dismiss: impl Fn(&mut App) + 'static,
@@ -253,8 +268,15 @@ impl ExtensionPopup {
     ) -> Self {
         let surface = crate::platform::PageSurface::new(window, cx, |_| {}).expect("a surface for the popup page");
         // SAFETY: the surface's handle is live while the surface is, which this panel keeps.
-        let page =
-            unsafe { engine.create_page(surface.parent(), (POPUP_WIDTH as i32, POPUP_HEIGHT as i32), &url, false) };
+        let page = unsafe {
+            engine.create_page_in_profile(
+                surface.parent(),
+                (POPUP_WIDTH as i32, POPUP_HEIGHT as i32),
+                &url,
+                false,
+                profile,
+            )
+        };
         if let Some(page) = page {
             surface.set_page(page, engine.clone());
         }

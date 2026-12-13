@@ -796,6 +796,7 @@ impl Render for PeekPanel {
                             .id("browser.peek.address")
                             .role(Role::Label)
                             .accessibility_id("browser.peek.address")
+                            .aria_value(host.clone())
                             .absolute()
                             .left(px(label_x * scale))
                             .top(px((BAR_HEIGHT - 16.) / 2. * scale))
