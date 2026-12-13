@@ -56,12 +56,17 @@ rust_target() {
 
 # Cargo runs without Xcode's environment: SDKROOT for an iOS SDK would link the host's build scripts against it.
 run_cargo() {
+  # Cargo can reuse Darwin objects built for a newer OS when only the deployment
+  # environment changes. Include the minimum in the target's compiler fingerprint.
+  local mac_min="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
   local environment=(
     "HOME=$HOME"
     "PATH=$PATH"
     "TMPDIR=${TMPDIR:-/tmp}"
     "CARGO_TARGET_DIR=$OUTPUT_DIR/target"
-    "MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+    "MACOSX_DEPLOYMENT_TARGET=$mac_min"
+    "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS=-C link-arg=-mmacosx-version-min=$mac_min"
+    "CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS=-C link-arg=-mmacosx-version-min=$mac_min"
     "IPHONEOS_DEPLOYMENT_TARGET=${IPHONEOS_DEPLOYMENT_TARGET:-26.0}"
   )
   local name
