@@ -352,7 +352,13 @@ fn ad_blocker_picker(directory: &str, colors: &Colors, window: &Window, cx: &App
     (Some(popup.into_any_element()), several)
 }
 
-fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile], can_back_up: bool, window: &Window, cx: &App) -> Vec<AnyElement> {
+fn profile_rows(
+    colors: &Colors,
+    unused: &[openarc_core::profiles::CoreProfile],
+    can_back_up: bool,
+    window: &Window,
+    cx: &App,
+) -> Vec<AnyElement> {
     let icon = symbols::symbol("person.crop.circle", 13., Weight::Regular);
     crate::profiles::profiles()
         .into_iter()

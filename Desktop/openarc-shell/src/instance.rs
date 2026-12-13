@@ -309,7 +309,10 @@ mod tests {
         assert_eq!(requests(&args, None), vec![Request::Open(url.to_owned())]);
         args.push("file:///C:/example.pdf".into());
         args.push("mailto:b@example.org".into());
-        assert_eq!(requests(&args, None), [url, "file:///C:/example.pdf", "mailto:b@example.org"].map(|url| Request::Open(url.to_owned())));
+        assert_eq!(
+            requests(&args, None),
+            [url, "file:///C:/example.pdf", "mailto:b@example.org"].map(|url| Request::Open(url.to_owned()))
+        );
     }
 
     #[test]
@@ -340,7 +343,10 @@ mod tests {
             let mut args = strings(&["chrome.exe"]);
             args.extend(chrome_switches(&strings(&["openarc.exe", &url])));
             args.extend(strings(&["--openarc-shell-open=https://example.org", "--no-activate"]));
-            assert_eq!(requests(&args, None), [Request::Open(expected.into()), Request::Open("https://example.org".into())]);
+            assert_eq!(
+                requests(&args, None),
+                [Request::Open(expected.into()), Request::Open("https://example.org".into())]
+            );
         }
     }
 

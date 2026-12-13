@@ -5534,21 +5534,6 @@ enum BrowserWindowMode: Equatable {
         return historyStore.recentSearches(engine: navigationResolver.searchEngine, maximumCount: maximumCount)
     }
 
-    private func pastedNavigation() -> BrowserNavigationResolver.Resolution? {
-        guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty, text.count <= 8192
-        else { return nil }
-        return navigationResolver.resolve(text)
-    }
-
-    /// The new tab goes right below a temporary source tab, else to the top of Today.
-    private func placeBelow(tabID newID: String, sourceID: String) {
-        guard let source = tabs.first(where: { $0.id == sourceID }) else { return }
-        let siblings = temporaryTabs.map(\.id).filter { $0 != newID }
-        let index = source.placement == .temporary ? siblings.firstIndex(of: sourceID).map { $0 + 1 } ?? 0 : 0
-        moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
-    }
-
     /// Saves shortly after a change that shows at once: the save reads and rewrites the
     /// whole session on the main thread, about 10 ms that would hold its first frames.
     func persistSessionSoon() {
@@ -5566,6 +5551,21 @@ enum BrowserWindowMode: Equatable {
     /// A tab that unloaded to save memory keeps its row at its address, as a tab restored unloaded does.
     func markTabUnloadedForSleep(id: String, placement: BrowserTabPlacement) {
         markWithoutPage(id, placement: placement)
+    }
+
+    private func pastedNavigation() -> BrowserNavigationResolver.Resolution? {
+        guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty, text.count <= 8192
+        else { return nil }
+        return navigationResolver.resolve(text)
+    }
+
+    /// The new tab goes right below a temporary source tab, else to the top of Today.
+    private func placeBelow(tabID newID: String, sourceID: String) {
+        guard let source = tabs.first(where: { $0.id == sourceID }) else { return }
+        let siblings = temporaryTabs.map(\.id).filter { $0 != newID }
+        let index = source.placement == .temporary ? siblings.firstIndex(of: sourceID).map { $0 + 1 } ?? 0 : 0
+        moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
     }
 
     /// The tabs in the order a core move gives, with the moved tabs' new places.
