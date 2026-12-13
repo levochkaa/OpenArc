@@ -207,6 +207,10 @@ private func feed(start: Date, overlapping: Bool = false) -> String {
     loader.pending[1](feed(start: Date() + 120))
     loader.pending[0](nil)
     #expect(model.calendarNext(forTabID: calendar.id)?.event.title == "Design review")
+    let old = try #require(model.calendarPreviewItems(tab: calendar).first)
     model.setCalendarFeed(nil, forTabID: calendar.id)
     #expect(model.meetingToJoin() == nil)
+    let count = model.tabs.count
+    #expect(model.openRecentPagePreviewItem(id: old.id))
+    #expect(model.tabs.count == count)
 }

@@ -199,6 +199,30 @@ private let feedText = #"""
     #expect(model.mailPreviewItems(tab: tab).first?.title == BrowserStrings.mailPreviewSignInOutlook)
 }
 
+@Test @MainActor func outlookPreviewHonorsTheTabChoiceAndRejectsStaleClicks() throws {
+    let fixture = SidebarDragFixture(apps: ["mail"])
+    let model = fixture.model
+    let id = fixture.id("mail")
+    let inbox = "https://outlook.live.com/mail/0/"
+    try #require(model.setPinnedURLString(inbox, forTabID: id))
+    let tab = try #require(model.tabs.first { $0.id == id })
+    model.userPreferencesStore.mailPreviewsEnabled = false
+    model.setShowsSidebarPreview(true, forTabID: id)
+    let previewID = try #require(model.recentPagesPreviewID(forTab: tab))
+    let message = BrowserUnreadMail(title: "Test", sender: "A", url: inbox + "inbox/id/a")
+    model.applyMailPreview(.unread(count: 1, messages: [message]), forTabID: id)
+    let item = try #require(model.recentPagesPreviewItems(previewID: previewID).first)
+    #expect(item.urlString == message.url)
+    model.setShowsSidebarPreview(false, forTabID: id)
+    #expect(model.recentPagesPreviewItems(previewID: previewID).isEmpty)
+    model.setShowsSidebarPreview(true, forTabID: id)
+    try #require(model.setPinnedURLString("https://outlook.live.com/mail/1/", forTabID: id))
+    model.selectTab(id: fixture.id("x"))
+    #expect(model.openRecentPagePreviewItem(id: item.id))
+    #expect(model.selectedTabID == fixture.id("x"))
+    #expect(!fixture.driver.activeTabNavigationURLStrings.contains(message.url))
+}
+
 @Test @MainActor func outlookReadsTwoInboxesInOrderAndClosesBoth() async {
     let browser = FakeMailBrowser()
     browser.answer = #"{"messages":[]}"#

@@ -252,6 +252,7 @@ impl BrowserWindow {
             ..WindowOptions::default()
         };
         let browser = cx.entity().downgrade();
+        let recent = matches!(&source, PreviewSource::RecentPages(_));
         // Over its window, at its level: covered where the window is, as AppKit's are.
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let opened = cx.open_window(options, move |popup, cx| {
@@ -269,7 +270,7 @@ impl BrowserWindow {
                             cx.defer(move |cx| {
                                 browser_window
                                     .update(cx, |_, window, cx| {
-                                        browser.update(cx, |this, cx| this.open_preview_item(&item, window, cx))
+                                        browser.update(cx, |this, cx| this.open_preview_item(&item, recent, window, cx))
                                     })
                                     .ok();
                             });
@@ -339,7 +340,11 @@ impl BrowserWindow {
     }
 
     /// Shows the row's tab; a recent page first takes its pinned tab to that page (`openRecentPagePreviewItem`).
-    fn open_preview_item(&mut self, item: &PreviewItem, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_preview_item(&mut self, item: &PreviewItem, recent: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // The profile, mailbox or calendar may have changed since the hover.
+        if recent && !item.is_current(&self.preview_items(&PreviewSource::RecentPages(item.tab.clone()))) {
+            return;
+        }
         match &item.opens {
             PreviewOpen::NewTab(url) => {
                 self.open_calendar_preview(&item.tab, url, window, cx);
@@ -360,6 +365,12 @@ impl BrowserWindow {
         }
         self.select_tab(&item.tab, window, cx);
         cx.notify();
+    }
+}
+
+impl PreviewItem {
+    fn is_current(&self, rows: &[Self]) -> bool {
+        rows.iter().any(|row| row.tab == self.tab && row.url == self.url && row.opens == self.opens)
     }
 }
 
@@ -681,6 +692,22 @@ mod tests {
             subtitle: subtitle.map(str::to_owned),
             opens: PreviewOpen::Tab,
         }
+    }
+
+    #[test]
+    fn preview_actions_expire_with_their_inbox_or_call() {
+        let mut mail = item(None);
+        mail.url = Some("https://outlook.live.com/mail/0/inbox/id/a".into());
+        let mut other = mail.clone();
+        other.url = Some("https://outlook.live.com/mail/1/inbox/id/b".into());
+        assert!(!mail.is_current(&[other]));
+        let mut call = item(None);
+        call.opens = PreviewOpen::NewTab("https://meet.google.com/abc-defg-hij".into());
+        assert!(!call.is_current(&[]));
+        assert!(!call.is_current(&[item(None)]));
+        let mut ongoing = call.clone();
+        ongoing.title = "Now".into();
+        assert!(call.is_current(&[ongoing]));
     }
 
     #[test]

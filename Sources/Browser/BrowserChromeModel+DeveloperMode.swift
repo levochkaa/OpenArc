@@ -110,14 +110,15 @@ extension BrowserChromeModel {
 
     func recentPagesPreviewItems(previewID: String) -> [BrowserFolderPreviewItem] {
         let tabID = String(previewID.dropFirst(Self.recentPagesPreviewPrefix.count))
-        if let tab = tabs.first(where: { $0.id == tabID }), isMailPreviewTab(tab) {
+        guard let tab = tabs.first(where: { $0.id == tabID }), recentPagesPreviewID(forTab: tab) == previewID
+        else { return [] }
+        if isMailPreviewTab(tab) {
             return mailPreviewItems(tab: tab)
         }
-        if let tab = tabs.first(where: { $0.id == tabID }), isCalendarTab(tab) {
+        if isCalendarTab(tab) {
             return calendarPreviewItems(tab: tab)
         }
-        guard let tab = tabs.first(where: { $0.id == tabID }),
-              let host = URLComponents(string: tab.pinnedURLString ?? tab.urlString)?.host?.lowercased()
+        guard let host = URLComponents(string: tab.pinnedURLString ?? tab.urlString)?.host?.lowercased()
         else { return [] }
         return recentSuggestions(onHost: host, maximumCount: 8).map { suggestion in
             BrowserFolderPreviewItem(
@@ -134,6 +135,9 @@ extension BrowserChromeModel {
         guard id.hasPrefix(Self.recentPagesPreviewPrefix) else { return false }
         let parts = id.dropFirst(Self.recentPagesPreviewPrefix.count).split(separator: "|", maxSplits: 1)
         guard parts.count == 2 else { return false }
+        // The profile, mailbox or calendar may have changed while the list was open.
+        let previewID = Self.recentPagesPreviewPrefix + String(parts[0])
+        guard recentPagesPreviewItems(previewID: previewID).contains(where: { $0.id == id }) else { return true }
         if let tab = tabs.first(where: { $0.id == String(parts[0]) }), isCalendarTab(tab) {
             openCalendarPreviewItem(tab: tab, urlString: String(parts[1]))
             return true

@@ -121,7 +121,7 @@ impl BrowserWindow {
     fn mail_account(&self, tab_id: &str) -> Option<Account> {
         let source = self.mail_source(tab_id)?;
         let tab = self.session.tab(tab_id)?;
-        let profile = if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) };
+        let profile = self.session.tab_profile(tab);
         Some(Account { source, profile })
     }
 
@@ -184,6 +184,10 @@ impl BrowserWindow {
     /// (`refreshMailPreview(forTabID:)`).
     pub(super) fn refresh_mail_preview(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(account) = self.mail_account(tab_id) else { return };
+        let path = crate::profiles::path(account.profile.as_deref());
+        if account.profile.is_some() && path.is_none() {
+            return;
+        }
         let previous = self.mail_reads.previews.get(tab_id).filter(|(current, ..)| current == &account);
         if previous.is_some_and(|(_, _, asked)| asked.elapsed() < REFRESH_INTERVAL) {
             return;
@@ -197,7 +201,6 @@ impl BrowserWindow {
         let asked = Instant::now();
         let preview = previous.map_or(MailPreview::Loading, |(_, preview, _)| preview.clone());
         self.mail_reads.previews.insert(tab_id.to_owned(), (account.clone(), preview, asked));
-        let path = crate::profiles::path(account.profile.as_deref());
         let feed = match account.source {
             MailSource::Gmail(feed) => feed,
             MailSource::Outlook(inbox) => {

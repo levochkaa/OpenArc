@@ -99,6 +99,20 @@ mod tests {
     }
 
     #[test]
+    fn outlook_mail_choices_do_not_apply_to_calendar_tabs() {
+        let inbox = "https://outlook.office.com/mail/0/".to_owned();
+        let calendar = "https://outlook.office.com/calendar/0/".to_owned();
+        let tab = Some("work".to_owned());
+        assert_eq!(kind(inbox.clone()), Some(CoreSidebarPreviewKind::Mail));
+        assert_eq!(kind(calendar.clone()), None);
+        let site = set(None, inbox.clone(), None, Some(true));
+        let stored = set(Some(site), inbox.clone(), tab.clone(), Some(false));
+        assert!(!shows(Some(stored.clone()), inbox.clone(), tab, true, true));
+        assert!(shows(Some(stored.clone()), inbox, None, false, false));
+        assert!(!shows(Some(stored), calendar, None, true, true));
+    }
+
+    #[test]
     fn the_switches_decide_until_the_site_chooses() {
         let notion = "https://www.notion.so/team".to_owned();
         assert!(shows(None, notion.clone(), None, false, true));
