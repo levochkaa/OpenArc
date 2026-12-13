@@ -42,8 +42,14 @@ pub mod pip;
 #[cfg(target_os = "macos")]
 pub mod plugins;
 pub mod processes;
+#[cfg(target_os = "linux")]
+mod pulse;
 pub mod screen_share;
 pub mod settings;
+#[cfg(any(windows, target_os = "linux", test))]
+mod sound;
+#[cfg(any(windows, target_os = "linux"))]
+pub use sound::play_capture_sound;
 pub mod updates;
 #[cfg(target_os = "macos")]
 pub mod web_app;
@@ -1342,14 +1348,12 @@ pub fn drag_file_out(window: *mut std::ffi::c_void, path: &str) -> bool {
 pub const COPIES_FILES: bool = cfg!(any(target_os = "macos", windows));
 
 /// macOS: plays the sound file at `path`, as `NSSound` does, without waiting for it.
+#[cfg(target_os = "macos")]
 pub fn play_sound(path: &str) {
-    #[cfg(target_os = "macos")]
     if let Ok(path) = std::ffi::CString::new(path) {
         // SAFETY: a valid C string, copied by the call.
         unsafe { ffi::oa_native_play_sound(path.as_ptr()) };
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = path;
 }
 
 /// Moves the file at `path` to the Trash (macOS), the Recycle Bin (Windows) or the home's trash of the freedesktop

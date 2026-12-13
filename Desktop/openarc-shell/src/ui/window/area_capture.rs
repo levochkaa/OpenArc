@@ -42,8 +42,20 @@ const ROW_STRIDE: f32 = 40.;
 const FILE_NAME: &str = "OpenArc Capture";
 /// The first Capture's note about Shift-Command dragging was shown (`BrowserRootView.captureHintSeenKey`).
 const CAPTURE_HINT_SEEN: &str = "browser.capture.hintSeen";
-pub(crate) const CAPTURE_SOUND: &str =
-    "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif";
+
+pub(super) fn play_capture_sound() {
+    if !crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    openarc_native::play_sound(
+        "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif",
+    );
+    #[cfg(any(windows, target_os = "linux"))]
+    if !crate::launch::args().iter().any(|arg| arg == "--disable-audio-output") {
+        openarc_native::play_capture_sound();
+    }
+}
 
 fn srgb(red: u8, green: u8, blue: u8) -> Rgba {
     rgb(u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue))
@@ -1226,9 +1238,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                     // A Shift-Command drag: the picture goes to the clipboard, with the sound and the note.
                     let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png.clone());
                     cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
-                    if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
-                        openarc_native::play_sound(CAPTURE_SOUND);
-                    }
+                    play_capture_sound();
                     this.capture_copied(png, cx);
                     return;
                 }
@@ -1390,10 +1400,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                     let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, card.png.clone());
                     cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
                 }
-                // The sound macOS plays for its own screenshots, and the note with Save and Share.
-                if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
-                    openarc_native::play_sound(CAPTURE_SOUND);
-                }
+                play_capture_sound();
                 let png = card.png.clone();
                 self.close_capture_card(cx);
                 self.capture_copied(png, cx);

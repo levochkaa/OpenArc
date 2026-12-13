@@ -160,9 +160,7 @@ impl BrowserWindow {
         let Some(png) = portrait_compose(&card.page_png, card.backdrop(), card.watermark, None) else { return };
         let image = Image::from_bytes(ImageFormat::Png, png.clone());
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
-        if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
-            openarc_native::play_sound(super::area_capture::CAPTURE_SOUND);
-        }
+        super::area_capture::play_capture_sound();
         self.capture_copied(png, cx);
     }
 

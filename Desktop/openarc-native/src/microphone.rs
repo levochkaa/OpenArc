@@ -180,89 +180,15 @@ fn record(
     level: &AtomicU32,
     stopped: &AtomicBool,
 ) {
-    use std::ffi::{c_char, c_int, c_void};
-
-    #[repr(C)]
-    struct SampleSpec {
-        format: c_int,
-        rate: u32,
-        channels: u8,
-    }
-    const RECORD: c_int = 2;
-    const S16LE: c_int = 3;
-    unsafe extern "C" {
-        fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
-        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    }
-    type New = unsafe extern "C" fn(
-        *const c_char,
-        *const c_char,
-        c_int,
-        *const c_char,
-        *const c_char,
-        *const SampleSpec,
-        *const c_void,
-        *const c_void,
-        *mut c_int,
-    ) -> *mut c_void;
-    type Read = unsafe extern "C" fn(*mut c_void, *mut c_void, usize, *mut c_int) -> c_int;
-    type Free = unsafe extern "C" fn(*mut c_void);
-    // SAFETY: dlopen and dlsym with NUL-terminated names, each symbol cast to its documented signature.
-    let library = unsafe {
-        let handle = dlopen(c"libpulse-simple.so.0".as_ptr(), 2);
-        if handle.is_null() {
-            None
-        } else {
-            let symbol = |name: &std::ffi::CStr| {
-                let pointer = dlsym(handle, name.as_ptr());
-                (!pointer.is_null()).then_some(pointer)
-            };
-            match (symbol(c"pa_simple_new"), symbol(c"pa_simple_read"), symbol(c"pa_simple_free")) {
-                (Some(new), Some(read), Some(free)) => Some((
-                    std::mem::transmute::<*mut c_void, New>(new),
-                    std::mem::transmute::<*mut c_void, Read>(read),
-                    std::mem::transmute::<*mut c_void, Free>(free),
-                )),
-                _ => None,
-            }
-        }
-    };
-    let Some((new, read, free)) = library else {
+    let Some(mut stream) = crate::pulse::Stream::record() else {
         ready.send(Err(Failure::NoInput)).ok();
         return;
     };
-    let spec = SampleSpec { format: S16LE, rate: SAMPLE_RATE, channels: 1 };
-    let mut error: c_int = 0;
-    // SAFETY: valid C strings, a sized spec and an out-parameter; the default server and source.
-    let stream = unsafe {
-        new(
-            std::ptr::null(),
-            c"OpenArc".as_ptr(),
-            RECORD,
-            std::ptr::null(),
-            c"Dictation".as_ptr(),
-            &spec,
-            std::ptr::null(),
-            std::ptr::null(),
-            &mut error,
-        )
-    };
-    if stream.is_null() {
-        ready.send(Err(Failure::NoInput)).ok();
-        return;
-    }
     ready.send(Ok(())).ok();
     let mut chunk = vec![0i16; (SAMPLE_RATE / 20) as usize];
-    while !stopped.load(Ordering::Relaxed) {
-        // SAFETY: the buffer holds `len * 2` bytes; the read blocks until they came.
-        let read_ok = unsafe { read(stream, chunk.as_mut_ptr().cast(), chunk.len() * 2, &mut error) } == 0;
-        if !read_ok {
-            break;
-        }
+    while !stopped.load(Ordering::Relaxed) && stream.read(&mut chunk) {
         keep(&chunk, samples, level);
     }
-    // SAFETY: the stream is ours, freed once.
-    unsafe { free(stream) };
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
