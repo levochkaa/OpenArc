@@ -188,17 +188,26 @@ impl Startup {
         application.with_assets(ui::assets::Assets).run_embedded(move |cx| {
             ui::install(cx);
             let engine = self.engines(launch.0, launch.1, sender);
-            if let Some(configuration) = self.web_app {
-                ui::open_web_app(configuration, engine, events, self.activate, cx);
-                return;
-            }
-            ui::updates::start(cx);
-            let session = Session::new(self.snapshot);
-            if let Err(error) = ui::open_window(session, self.storage, engine, events, self.activate, cx) {
-                log::error!("cannot open a window: {error:#}");
-                cx.quit();
-            }
+            self.open_first_window(engine, events, cx);
         })
+    }
+
+    fn open_first_window(
+        self,
+        engine: Rc<dyn PageEngine>,
+        events: async_channel::Receiver<PageEvent>,
+        cx: &mut gpui::App,
+    ) {
+        if let Some(configuration) = self.web_app {
+            ui::open_web_app(configuration, engine, events, self.activate, cx);
+            return;
+        }
+        ui::updates::start(cx);
+        let session = Session::new(self.snapshot);
+        if let Err(error) = ui::open_window(session, self.storage, engine, events, self.activate, cx) {
+            log::error!("cannot open a window: {error:#}");
+            cx.quit();
+        }
     }
 }
 
@@ -473,12 +482,7 @@ fn run_on_webkit(options: LaunchOptions) -> i32 {
         crate::engine::webkit::pump_on_gpui_loop(cx);
         // Ladybird starts beside WebKit on GPUI's loop when the settings pick it; Chromium needs a relaunch.
         let engine = startup.engines(Rc::new(webkit), EngineKind::WebKit, sender);
-        ui::updates::start(cx);
-        let session = Session::new(startup.snapshot);
-        if let Err(error) = ui::open_window(session, startup.storage, engine, receiver, startup.activate, cx) {
-            log::error!("cannot open a window: {error:#}");
-            cx.quit();
-        }
+        startup.open_first_window(engine, receiver, cx);
     });
     exit.get()
 }
