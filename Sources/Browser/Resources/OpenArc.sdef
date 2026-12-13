@@ -12,6 +12,9 @@
         <parameter name="new" code="kocl" description="The class of the new object." type="type">
           <cocoa key="ObjectClass"/>
         </parameter>
+        <parameter name="at" code="insh" type="location specifier" optional="yes" description="Where to create the object.">
+          <cocoa key="Location"/>
+        </parameter>
         <parameter name="with properties" code="prdt" type="record" optional="yes" description="The initial values for properties of the object.">
           <cocoa key="KeyDictionary"/>
         </parameter>

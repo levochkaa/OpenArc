@@ -73,6 +73,24 @@ import Testing
         #expect(tab.URL.hasPrefix("https://example.com"))
     }
 
+    @Test func indexedInsertionsReachTheWindowAndSpace() throws {
+        let (model, driver, window) = makeWindow()
+        model.createNewTab()
+        driver.flushPendingCreateEvents()
+        let space = try #require(window.activeSpace)
+        for container: NSObject in [window, space] {
+            try #require(container.responds(to: NSSelectorFromString("insertInAppleScriptTabs:atIndex:")))
+            let count = model.tabs.count
+            let tab = BrowserScriptTab()
+            tab.URL = "https://example.com/\(count)"
+            container.insertValue(tab, at: 0, inPropertyWithKey: "appleScriptTabs")
+            driver.flushPendingCreateEvents()
+            #expect(model.tabs.count == count + 1)
+            #expect(tab.id == model.selectedTabID)
+            #expect(space.appleScriptTabs.contains { $0.id == tab.id })
+        }
+    }
+
     @Test func locationPinsAndUnpins() throws {
         let (model, driver, window) = makeWindow()
         model.createNewTab()

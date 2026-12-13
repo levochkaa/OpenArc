@@ -230,10 +230,7 @@ extension BrowserChromeModel: BrowserScriptModel {
         tab.open(window: self, model: model)
     }
 
-    @objc(insertObject:inAppleScriptTabsAtIndex:) func insertObject(
-        _ tab: BrowserScriptTab,
-        inAppleScriptTabsAt _: Int,
-    ) {
+    @objc(insertInAppleScriptTabs:atIndex:) func insertInAppleScriptTabs(_ tab: BrowserScriptTab, at _: Int) {
         insertInAppleScriptTabs(tab)
     }
 
@@ -290,10 +287,7 @@ extension BrowserChromeModel: BrowserScriptModel {
         tab.open(window: window, model: model, spaceID: spaceID)
     }
 
-    @objc(insertObject:inAppleScriptTabsAtIndex:) func insertObject(
-        _ tab: BrowserScriptTab,
-        inAppleScriptTabsAt _: Int,
-    ) {
+    @objc(insertInAppleScriptTabs:atIndex:) func insertInAppleScriptTabs(_ tab: BrowserScriptTab, at _: Int) {
         insertInAppleScriptTabs(tab)
     }
 
