@@ -1109,6 +1109,29 @@ fn route(event: PageEvent, cx: &mut App) {
         return;
     }
     let Some(windows) = cx.try_global::<Windows>() else { return };
+    // The engine can report a child's own popup before the per-window queue drains.
+    // Attach it now so the next event already sees its opener in tabs_by_page.
+    if let PageEvent::Opened { opener, page, .. } = &event
+        && let Some(owner) = owner_of(*opener, windows, cx)
+    {
+        let engine = windows.engine.clone();
+        let handle = owner.handle;
+        let attached = handle
+            .update(cx, |view, window, cx| {
+                if !view.tabs_by_page.contains_key(opener)
+                    || view.is_incognito() != crate::userscripts::is_private_page(*opener)
+                {
+                    return false;
+                }
+                view.handle_page_event(event.clone(), window, cx);
+                true
+            })
+            .unwrap_or(false);
+        if !attached {
+            engine.close(*page);
+        }
+        return;
+    }
     if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
         && crate::userscripts::is_private_page(*opener)
     {
