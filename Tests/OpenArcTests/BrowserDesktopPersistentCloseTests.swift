@@ -100,6 +100,7 @@ import Testing
         f.flushReady()
         let reopened = try #require(f.model.tabs.first { $0.syncID == "a" })
         #expect(reopened.id != id && reopened.urlString == expectedURL)
+        #expect(reopened.pinnedURLString == current.pinnedURLString)
         #expect(reopened.pinnedFolderID == current.pinnedFolderID && reopened.pinnedSiblingRank == current
             .pinnedSiblingRank)
         #expect(f.model.selectedTabID == reopened.id && f.driver.createdTabRequests.count == creates + 1)

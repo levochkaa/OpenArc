@@ -7842,7 +7842,7 @@ enum BrowserWindowMode: Equatable {
             title: title ?? tab.title,
             userTitleOverride: tab.userTitleOverride,
             urlString: urlString ?? tab.urlString,
-            pinnedURLString: nil,
+            pinnedURLString: tab.pinnedURLString,
             faviconURLString: tab.faviconURLString,
             placement: .app,
             pinnedFolderID: nil,
