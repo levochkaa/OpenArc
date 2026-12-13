@@ -11894,6 +11894,115 @@ public func FfiConverterTypeCoreEaselDrawing_lift(_ buf: RustBuffer) throws -> C
 
 
 /**
+ * The words the pages carry, in the app's language. `footer` already names the date.
+ */
+public struct CoreEaselExportStrings: Equatable, Hashable {
+    /**
+     * The name of an Easel without a title.
+     */
+    public var untitled: String
+    /**
+     * Under each Easel, such as "Saved from OpenArc on 13 December 2026".
+     */
+    public var footer: String
+    /**
+     * The link from an Easel back to the list, in an export of all of them.
+     */
+    public var allEasels: String
+    /**
+     * The list's heading.
+     */
+    public var indexTitle: String
+    /**
+     * Under the list's heading, such as "3 Easels, saved from OpenArc on 13 December 2026."
+     */
+    public var indexSummary: String
+    /**
+     * The page's language, such as `en`.
+     */
+    public var language: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The name of an Easel without a title.
+         */untitled: String, 
+        /**
+         * Under each Easel, such as "Saved from OpenArc on 13 December 2026".
+         */footer: String, 
+        /**
+         * The link from an Easel back to the list, in an export of all of them.
+         */allEasels: String, 
+        /**
+         * The list's heading.
+         */indexTitle: String, 
+        /**
+         * Under the list's heading, such as "3 Easels, saved from OpenArc on 13 December 2026."
+         */indexSummary: String, 
+        /**
+         * The page's language, such as `en`.
+         */language: String) {
+        self.untitled = untitled
+        self.footer = footer
+        self.allEasels = allEasels
+        self.indexTitle = indexTitle
+        self.indexSummary = indexSummary
+        self.language = language
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselExportStrings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselExportStrings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselExportStrings {
+        return
+            try CoreEaselExportStrings(
+                untitled: FfiConverterString.read(from: &buf), 
+                footer: FfiConverterString.read(from: &buf), 
+                allEasels: FfiConverterString.read(from: &buf), 
+                indexTitle: FfiConverterString.read(from: &buf), 
+                indexSummary: FfiConverterString.read(from: &buf), 
+                language: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselExportStrings, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.untitled, into: &buf)
+        FfiConverterString.write(value.footer, into: &buf)
+        FfiConverterString.write(value.allEasels, into: &buf)
+        FfiConverterString.write(value.indexTitle, into: &buf)
+        FfiConverterString.write(value.indexSummary, into: &buf)
+        FfiConverterString.write(value.language, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselExportStrings_lift(_ buf: RustBuffer) throws -> CoreEaselExportStrings {
+    return try FfiConverterTypeCoreEaselExportStrings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselExportStrings_lower(_ value: CoreEaselExportStrings) -> RustBuffer {
+    return FfiConverterTypeCoreEaselExportStrings.lower(value)
+}
+
+
+/**
  * A picture file in an Easel's folder and how long ago it was made, in seconds.
  */
 public struct CoreEaselFile: Equatable, Hashable {
@@ -12474,6 +12583,69 @@ public func FfiConverterTypeCoreEaselShape_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreEaselShape_lower(_ value: CoreEaselShape) -> RustBuffer {
     return FfiConverterTypeCoreEaselShape.lower(value)
+}
+
+
+/**
+ * One picture of a shared Easel, at most [`easel_share_image_limit`] bytes, of a type the page shows.
+ */
+public struct CoreEaselShareImage: Equatable, Hashable {
+    /**
+     * The picture's file name in the Easel, as its objects name it.
+     */
+    public var name: String
+    public var data: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The picture's file name in the Easel, as its objects name it.
+         */name: String, data: Data) {
+        self.name = name
+        self.data = data
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselShareImage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselShareImage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselShareImage {
+        return
+            try CoreEaselShareImage(
+                name: FfiConverterString.read(from: &buf), 
+                data: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselShareImage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterData.write(value.data, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselShareImage_lift(_ buf: RustBuffer) throws -> CoreEaselShareImage {
+    return try FfiConverterTypeCoreEaselShareImage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselShareImage_lower(_ value: CoreEaselShareImage) -> RustBuffer {
+    return FfiConverterTypeCoreEaselShareImage.lower(value)
 }
 
 
@@ -29368,6 +29540,87 @@ public func FfiConverterTypeCoreEaselContent_lift(_ buf: RustBuffer) throws -> C
 
 
 
+public 
+enum CoreEaselExportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Missing
+    case Unwritable(message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselExportError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselExportError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselExportError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselExportError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Missing
+        case 2: return .Unwritable(
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselExportError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Missing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .Unwritable(message):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselExportError_lift(_ buf: RustBuffer) throws -> CoreEaselExportError {
+    return try FfiConverterTypeCoreEaselExportError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselExportError_lower(_ value: CoreEaselExportError) -> RustBuffer {
+    return FfiConverterTypeCoreEaselExportError.lower(value)
+}
+
+
 
 public enum CoreEaselFont: Equatable, Hashable {
     
@@ -38917,6 +39170,30 @@ fileprivate struct FfiConverterOptionTypeCoreAuthSession: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreBoost: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBoost?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreBoost.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreBoost.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreBoostColors: FfiConverterRustBuffer {
     typealias SwiftType = CoreBoostColors?
 
@@ -42426,6 +42703,31 @@ fileprivate struct FfiConverterSequenceTypeCoreEaselRect: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreEaselRect.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreEaselShareImage: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreEaselShareImage]
+
+    public static func write(_ value: [CoreEaselShareImage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreEaselShareImage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEaselShareImage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreEaselShareImage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreEaselShareImage.read(from: &buf))
         }
         return seq
     }
@@ -46541,6 +46843,20 @@ public func coreBoostFonts() -> [CoreBoostFont]  {
 })
 }
 /**
+ * A shared boost (the link's `boost`, as JSON) as this device keeps it under `sync_id`: on, and without its
+ * JavaScript unless `keeps_java_script`. `None` when it does not read or names no site.
+ */
+public func coreBoostFromShare(boostJson: String, syncId: String, keepsJavaScript: Bool) -> CoreBoost?  {
+    return try!  FfiConverterOptionTypeCoreBoost.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_from_share(
+        FfiConverterString.lower(boostJson),
+        FfiConverterString.lower(syncId),
+        FfiConverterBool.lower(keepsJavaScript),uniffiCallStatus
+    )
+})
+}
+/**
  * A synced boost as this device keeps it.
  */
 public func coreBoostFromSync(entry: CoreSyncBoostEntry) -> CoreBoost  {
@@ -46618,6 +46934,31 @@ public func coreBoostRgb(hue: Double, saturation: Double, lightness: Double) -> 
         FfiConverterDouble.lower(hue),
         FfiConverterDouble.lower(saturation),
         FfiConverterDouble.lower(lightness),uniffiCallStatus
+    )
+})
+}
+/**
+ * The request that shares a boost by link (`POST /v1/shares`, kind `boost`), as JSON: the site and everything the
+ * boost changes there, on for whoever adds it.
+ */
+public func coreBoostShareRequest(boost: CoreBoost) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_share_request(
+        FfiConverterTypeCoreBoost_lower(boost),uniffiCallStatus
+    )
+})
+}
+/**
+ * Shuffle: a new tint at a random hue and saturation, and a random font other than the boost's, from `seed`; the
+ * rest of the boost stays.
+ */
+public func coreBoostShuffled(boost: CoreBoost, seed: UInt64) -> CoreBoost  {
+    return try!  FfiConverterTypeCoreBoost_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_shuffled(
+        FfiConverterTypeCoreBoost_lower(boost),
+        FfiConverterUInt64.lower(seed),uniffiCallStatus
     )
 })
 }
@@ -46731,6 +47072,23 @@ public func coreBoostTintRgb(tint: CoreBoostTint, lightness: Double) -> [Double]
     uniffi_openarc_core_fn_func_core_boost_tint_rgb(
         FfiConverterTypeCoreBoostTint_lower(tint),
         FfiConverterDouble.lower(lightness),uniffiCallStatus
+    )
+})
+}
+/**
+ * Undo an editor change on its own site. A reset may have removed the Boost locally. When sync removed it
+ * instead, or another script now awaits permission, discard the stale snapshot. Preserve later edits to code
+ * and a later decision to turn the Boost off while undoing a style change.
+ */
+public func coreBoostUndo(id: String, host: String, previous: CoreBoost?, edited: CoreBoost?, current: CoreBoost?) -> CoreBoost?  {
+    return try!  FfiConverterOptionTypeCoreBoost.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_undo(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(host),
+        FfiConverterOptionTypeCoreBoost.lower(previous),
+        FfiConverterOptionTypeCoreBoost.lower(edited),
+        FfiConverterOptionTypeCoreBoost.lower(current),uniffiCallStatus
     )
 })
 }
@@ -47599,6 +47957,18 @@ public func coreFileViewerKind(fileName: String, engine: CoreFileViewerEngine) -
 })
 }
 /**
+ * A picture's text description as typed: one paragraph, its whitespace runs single spaces, at most 1,000
+ * characters; `None` when nothing is left, which removes the description.
+ */
+public func coreEaselAltText(typed: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_alt_text(
+        FfiConverterString.lower(typed),uniffiCallStatus
+    )
+})
+}
+/**
  * An Easel as stored; `None` when it does not read.
  */
 public func coreEaselDocumentRead(data: Data) -> CoreEaselDocument?  {
@@ -47703,6 +48073,38 @@ public func coreEaselWidth() -> Double  {
     uniffi_openarc_core_fn_func_core_easel_width(uniffiCallStatus
     )
 })
+}
+/**
+ * Export All Easels: the Easels `easel_ids` (in the list's order) of the store at `easels_directory` as a ZIP at
+ * `destination`, which replaces anything there; everything sits in one folder named as the ZIP. Returns how many
+ * Easels it holds; Easels that no longer read are left out.
+ */
+public func coreEaselExportAll(easelsDirectory: String, easelIds: [String], destination: String, fonts: [String], strings: CoreEaselExportStrings)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeCoreEaselExportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_export_all(
+        FfiConverterString.lower(easelsDirectory),
+        FfiConverterSequenceString.lower(easelIds),
+        FfiConverterString.lower(destination),
+        FfiConverterSequenceString.lower(fonts),
+        FfiConverterTypeCoreEaselExportStrings_lower(strings),uniffiCallStatus
+    )
+})
+}
+/**
+ * Export as Web Page…: the Easel `easel_id` of the store at `easels_directory` as the folder `destination`, which
+ * replaces anything there. `fonts` are the paths of the faces the app ships.
+ */
+public func coreEaselExportPage(easelsDirectory: String, easelId: String, destination: String, fonts: [String], strings: CoreEaselExportStrings)throws   {try rustCallWithError(FfiConverterTypeCoreEaselExportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_export_page(
+        FfiConverterString.lower(easelsDirectory),
+        FfiConverterString.lower(easelId),
+        FfiConverterString.lower(destination),
+        FfiConverterSequenceString.lower(fonts),
+        FfiConverterTypeCoreEaselExportStrings_lower(strings),uniffiCallStatus
+    )
+}
 }
 /**
  * An arrow's two head strokes, each from the returned point to `end`, for a drawing `scale` view points to an
@@ -47868,6 +48270,42 @@ public func coreEaselSnapOffset(frame: CoreEaselRect, others: [CoreEaselRect], d
         FfiConverterTypeCoreEaselRect_lower(frame),
         FfiConverterSequenceTypeCoreEaselRect.lower(others),
         FfiConverterDouble.lower(distance),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the platform can skip resizing. The request still checks and cleans the container.
+ */
+public func coreEaselShareImageFits(data: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_share_image_fits(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * Each picture of a shared Easel is at most this large; the platform makes larger ones smaller first.
+ */
+public func coreEaselShareImageLimit() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_share_image_limit(uniffiCallStatus
+    )
+})
+}
+/**
+ * The request that shares the Easel by link, as JSON: its objects back to front, and the pictures among `images`
+ * its objects name, in their order, while they fit the server's limits; an object whose picture did not fit keeps
+ * its place without it.
+ */
+public func coreEaselShareRequest(document: CoreEaselDocument, title: String, images: [CoreEaselShareImage]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_share_request(
+        FfiConverterTypeCoreEaselDocument_lower(document),
+        FfiConverterString.lower(title),
+        FfiConverterSequenceTypeCoreEaselShareImage.lower(images),uniffiCallStatus
     )
 })
 }
@@ -53746,6 +54184,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_boost_fonts() != 26467) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_boost_from_share() != 20338) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_boost_from_sync() != 19691) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -53765,6 +54206,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_rgb() != 53427) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_share_request() != 27128) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_shuffled() != 3477) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 53386) {
@@ -53792,6 +54239,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_tint_rgb() != 23001) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_undo() != 49473) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_webkit_user_scripts() != 12901) {
@@ -54022,6 +54472,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_file_viewer_kind() != 52717) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_easel_alt_text() != 26939) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_easel_document_read() != 1406) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -54047,6 +54500,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_width() != 30649) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_export_all() != 64456) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_export_page() != 34049) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_arrow_head() != 44537) {
@@ -54086,6 +54545,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_snap_offset() != 58812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_share_image_fits() != 156) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_share_image_limit() != 36544) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_share_request() != 64620) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_format_is_on() != 60074) {

@@ -2118,6 +2118,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_boost_fonts(RustCallStatus *_Nonnull
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_FROM_SHARE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_FROM_SHARE
+RustBuffer uniffi_openarc_core_fn_func_core_boost_from_share(RustBuffer boost_json, RustBuffer sync_id, int8_t keeps_java_script, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_FROM_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_FROM_SYNC
 RustBuffer uniffi_openarc_core_fn_func_core_boost_from_sync(RustBuffer entry, RustCallStatus *_Nonnull out_status
@@ -2151,6 +2156,16 @@ double uniffi_openarc_core_fn_func_core_boost_normalized_hue(double hue, RustCal
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_RGB
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_RGB
 RustBuffer uniffi_openarc_core_fn_func_core_boost_rgb(double hue, double saturation, double lightness, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SHARE_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SHARE_REQUEST
+RustBuffer uniffi_openarc_core_fn_func_core_boost_share_request(RustBuffer boost, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SHUFFLED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SHUFFLED
+RustBuffer uniffi_openarc_core_fn_func_core_boost_shuffled(RustBuffer boost, uint64_t seed, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_STYLE_SCRIPT
@@ -2196,6 +2211,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_boost_tint_filter(RustBuffer tint, d
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_TINT_RGB
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_TINT_RGB
 RustBuffer uniffi_openarc_core_fn_func_core_boost_tint_rgb(RustBuffer tint, double lightness, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_UNDO
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_UNDO
+RustBuffer uniffi_openarc_core_fn_func_core_boost_undo(RustBuffer id, RustBuffer host, RustBuffer previous, RustBuffer edited, RustBuffer current, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_WEBKIT_USER_SCRIPTS
@@ -2581,6 +2601,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_file_viewer_files(RustBuffer names, 
 RustBuffer uniffi_openarc_core_fn_func_core_file_viewer_kind(RustBuffer file_name, RustBuffer engine, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_ALT_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_ALT_TEXT
+RustBuffer uniffi_openarc_core_fn_func_core_easel_alt_text(RustBuffer typed, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DOCUMENT_READ
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DOCUMENT_READ
 RustBuffer uniffi_openarc_core_fn_func_core_easel_document_read(RustBuffer data, RustCallStatus *_Nonnull out_status
@@ -2625,6 +2650,16 @@ RustBuffer uniffi_openarc_core_fn_func_core_easel_url(RustBuffer easel_id, RustC
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_WIDTH
 double uniffi_openarc_core_fn_func_core_easel_width(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_EXPORT_ALL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_EXPORT_ALL
+uint32_t uniffi_openarc_core_fn_func_core_easel_export_all(RustBuffer easels_directory, RustBuffer easel_ids, RustBuffer destination, RustBuffer fonts, RustBuffer strings, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_EXPORT_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_EXPORT_PAGE
+void uniffi_openarc_core_fn_func_core_easel_export_page(RustBuffer easels_directory, RustBuffer easel_id, RustBuffer destination, RustBuffer fonts, RustBuffer strings, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_ARROW_HEAD
@@ -2690,6 +2725,22 @@ RustBuffer uniffi_openarc_core_fn_func_core_easel_resized_frame(RustBuffer frame
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SNAP_OFFSET
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SNAP_OFFSET
 RustBuffer uniffi_openarc_core_fn_func_core_easel_snap_offset(RustBuffer frame, RustBuffer others, double distance, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SHARE_IMAGE_FITS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SHARE_IMAGE_FITS
+int8_t uniffi_openarc_core_fn_func_core_easel_share_image_fits(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SHARE_IMAGE_LIMIT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SHARE_IMAGE_LIMIT
+uint32_t uniffi_openarc_core_fn_func_core_easel_share_image_limit(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SHARE_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SHARE_REQUEST
+RustBuffer uniffi_openarc_core_fn_func_core_easel_share_request(RustBuffer document, RustBuffer title, RustBuffer images, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_FORMAT_IS_ON
@@ -5929,6 +5980,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_boost_fonts(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_FROM_SHARE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_FROM_SHARE
+uint16_t uniffi_openarc_core_checksum_func_core_boost_from_share(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_FROM_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_FROM_SYNC
 uint16_t uniffi_openarc_core_checksum_func_core_boost_from_sync(void
@@ -5968,6 +6025,18 @@ uint16_t uniffi_openarc_core_checksum_func_core_boost_normalized_hue(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_RGB
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_RGB
 uint16_t uniffi_openarc_core_checksum_func_core_boost_rgb(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_SHARE_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_SHARE_REQUEST
+uint16_t uniffi_openarc_core_checksum_func_core_boost_share_request(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_SHUFFLED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_SHUFFLED
+uint16_t uniffi_openarc_core_checksum_func_core_boost_shuffled(void
     
 );
 #endif
@@ -6022,6 +6091,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_boost_tint_filter(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_TINT_RGB
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_TINT_RGB
 uint16_t uniffi_openarc_core_checksum_func_core_boost_tint_rgb(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_UNDO
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_UNDO
+uint16_t uniffi_openarc_core_checksum_func_core_boost_undo(void
     
 );
 #endif
@@ -6481,6 +6556,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_file_viewer_kind(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ALT_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ALT_TEXT
+uint16_t uniffi_openarc_core_checksum_func_core_easel_alt_text(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DOCUMENT_READ
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DOCUMENT_READ
 uint16_t uniffi_openarc_core_checksum_func_core_easel_document_read(void
@@ -6532,6 +6613,18 @@ uint16_t uniffi_openarc_core_checksum_func_core_easel_url(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_WIDTH
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_WIDTH
 uint16_t uniffi_openarc_core_checksum_func_core_easel_width(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_EXPORT_ALL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_EXPORT_ALL
+uint16_t uniffi_openarc_core_checksum_func_core_easel_export_all(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_EXPORT_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_EXPORT_PAGE
+uint16_t uniffi_openarc_core_checksum_func_core_easel_export_page(void
     
 );
 #endif
@@ -6610,6 +6703,24 @@ uint16_t uniffi_openarc_core_checksum_func_core_easel_resized_frame(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SNAP_OFFSET
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SNAP_OFFSET
 uint16_t uniffi_openarc_core_checksum_func_core_easel_snap_offset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SHARE_IMAGE_FITS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SHARE_IMAGE_FITS
+uint16_t uniffi_openarc_core_checksum_func_core_easel_share_image_fits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SHARE_IMAGE_LIMIT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SHARE_IMAGE_LIMIT
+uint16_t uniffi_openarc_core_checksum_func_core_easel_share_image_limit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SHARE_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SHARE_REQUEST
+uint16_t uniffi_openarc_core_checksum_func_core_easel_share_request(void
     
 );
 #endif
