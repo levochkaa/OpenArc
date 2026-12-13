@@ -4556,6 +4556,13 @@ impl BrowserWindow {
                     .role(Role::Button)
                     .accessibility_id(chip_id)
                     .aria_label(tab.display_title())
+                    .on_a11y_action(gpui::accesskit::Action::Click, {
+                        let entity = cx.entity().downgrade();
+                        let target = member.clone();
+                        move |_, window, cx| {
+                            entity.update(cx, |this, cx| this.focus_split_pane(&target, window, cx)).ok();
+                        }
+                    })
                     .absolute()
                     .left(x)
                     .top((theme::row_height() - px(28.)) / 2.)
