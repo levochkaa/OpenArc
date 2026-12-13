@@ -104,7 +104,15 @@ function Assert-Owner($processes, $record, $parents) {
   $known = @{}
   $times = @{}
   foreach ($process in $processes) {
-    $times[$process.Id] = $process.StartTime.ToFileTimeUtc()
+    $start = $process.StartTime
+    if ($null -eq $start) {
+      # A helper can exit during the CIM query. Its PID alone never identifies a process to stop.
+      if ($process.Id -ne [int]$record[0] -and $process.HasExited -eq $true) {
+        throw "test child exited during ownership check"
+      }
+      throw "unverified process in this Windows layout"
+    }
+    $times[$process.Id] = $start.ToFileTimeUtc()
     if ($process.Path -eq "$folder\openarc.exe" -and $process.Id -eq [int]$record[0] -and
         $times[$process.Id] -eq [long]$record[1]) { $known[$process.Id] = $true }
   }
@@ -121,11 +129,20 @@ function Assert-Owner($processes, $record, $parents) {
 
 function Owned-Processes {
   $remaining = @(Shell-Processes)
-  if ($remaining.Count) {
+  if (-not $remaining.Count) { return }
+  $record = @(Get-Content -LiteralPath $receipt)
+  for ($attempt = 0; ; $attempt++) {
     $filter = ($remaining | ForEach-Object { "ProcessId=$($_.Id)" }) -join " OR "
     $parents = Get-CimInstance Win32_Process -Filter $filter -Property ProcessId, ParentProcessId
-    Assert-Owner $remaining @(Get-Content -LiteralPath $receipt) $parents
-    $remaining
+    try {
+      Assert-Owner $remaining $record $parents
+      return $remaining
+    } catch {
+      if ($_.FullyQualifiedErrorId -ne "test child exited during ownership check" -or $attempt -ge 2) { throw }
+      # Discard both snapshots. Recheck the whole layout against the original launch receipt.
+      $remaining = @(Shell-Processes)
+      if (-not $remaining.Count) { return }
+    }
   }
 }
 

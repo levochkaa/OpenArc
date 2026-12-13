@@ -4,7 +4,7 @@ $source = Join-Path $PSScriptRoot "windows_check.ps1"
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile($source, [ref]$null, [ref]$errors)
 if ($errors.Count) { throw ($errors -join "; ") }
-foreach ($name in @("Shell-Processes", "Shell-Data", "Assert-Idle", "Assert-Owner")) {
+foreach ($name in @("Shell-Processes", "Shell-Data", "Assert-Idle", "Assert-Owner", "Owned-Processes")) {
   $definition = $tree.Find({ param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
   }, $true)
@@ -17,7 +17,10 @@ function Expect-Refusal([scriptblock]$action) {
   throw "expected refusal"
 }
 function Get-SyntheticProcess($Name, $ErrorAction) {
-  if ($Name) { return $samples }
+  if ($Name) {
+    if ($script:rounds) { return $script:rounds.Dequeue() }
+    return $samples
+  }
   return @()
 }
 
@@ -49,6 +52,34 @@ try {
   $env:OPENARC_DATA_DIR = "$folder\check-data"
   $ours[0].StartTime = $time.AddSeconds(2)
   Expect-Refusal { Assert-Owner $ours $record $parents }
+  # Never stop from a stale process list. Re-read parent links, and reject a reused PID or missing live start time.
+  function Get-Content($LiteralPath) { $script:reads++; $record }
+  function Get-CimInstance($ClassName, $Filter, $Property) { $script:queries++; $parents }
+  $receipt = 'test'
+  $samples[0].StartTime = $time
+  $child = [pscustomobject]@{Id=9; Path="$folder\chrome-engine\chrome.exe"; StartTime=$null; HasExited=$true}
+  $stale = @($samples[0], $child)
+  $script:rounds = New-Object System.Collections.Queue
+  $script:reads = $script:queries = 0
+  $script:rounds.Enqueue($stale)
+  $script:rounds.Enqueue($ours)
+  $verified = @(Owned-Processes)
+  if ($verified.Count -ne 2 -or $verified[1].Id -ne 2 -or $script:queries -ne 2 -or $script:reads -ne 1) {
+    throw "did not verify fresh processes and parents with the original launch receipt"
+  }
+  $script:rounds.Enqueue($stale)
+  $script:rounds.Enqueue(@($samples[0], [pscustomobject]@{Id=9; Path=$child.Path; StartTime=$time.AddSeconds(3)}))
+  Expect-Refusal { Owned-Processes }
+  $child.HasExited = $false
+  $script:rounds.Enqueue($stale)
+  $script:rounds.Enqueue($ours)
+  Expect-Refusal { Owned-Processes }
+  if ($script:rounds.Count -ne 1) { throw "retried an unknown live process" }
+  $script:rounds.Clear()
+  $child.HasExited = $true
+  1..4 | ForEach-Object { $script:rounds.Enqueue($stale) }
+  Expect-Refusal { Owned-Processes }
+  if ($script:rounds.Count -ne 1) { throw "retry limit changed" }
   "Windows ownership checks passed"
 } finally {
   $env:OPENARC_DATA_DIR = $original
