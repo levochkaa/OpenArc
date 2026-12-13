@@ -227,11 +227,17 @@ impl BrowserWindow {
     pub(super) fn reopen_closed_tab(&mut self, action: &ReopenClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(storage) = self.storage.clone() else { return };
         let Some(entry) = storage.archived("", 200).into_iter().find(|entry| entry.id == action.0) else { return };
-        let Some(tab) = self.session.restore_archived_tab(&entry.tab) else { return };
-        if let Err(error) = storage.restore_archived(self.session.snapshot(), &entry.id, &tab) {
-            log::error!("reopening the closed tab failed: {error:#}");
-        }
+        let result =
+            self.session.restore_persisted(&*storage, &entry.id, |draft| draft.restore_archived_tab(&entry.tab));
         super::windows::archive_edited(cx);
+        let tab = match result {
+            Ok(Some(tab)) => tab,
+            Ok(None) => return,
+            Err(error) => {
+                log::error!("reopening the closed tab failed: {error:#}");
+                return;
+            }
+        };
         self.select_tab(&tab, window, cx);
         self.schedule_save(cx);
     }

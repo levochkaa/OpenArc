@@ -435,6 +435,7 @@ impl SessionStorage for ProfileStorage {
 }
 
 /// A window's session: Spaces, folders, tabs and which ones are shown.
+#[derive(Clone)]
 pub struct Session {
     pub spaces: Vec<CoreSpaceSnapshot>,
     pub folders: Vec<CoreFolderSnapshot>,
@@ -802,6 +803,25 @@ impl Session {
     /// A tab as the session stores it, for the Archive.
     pub fn tab_record(&self, id: &str) -> Option<CoreTabSnapshot> {
         self.tab(id).map(|tab| tab.record.clone())
+    }
+
+    /// A different window may have consumed the entry since the row was drawn. Only publish
+    /// the proposed selection and tabs after SQLite has committed both sides of the restore.
+    pub fn restore_persisted(
+        &mut self,
+        storage: &dyn SessionStorage,
+        archive_id: &str,
+        restore: impl FnOnce(&mut Self) -> Option<TabId>,
+    ) -> Result<Option<TabId>> {
+        // Restores do not record edits. Leave the possibly large Undo and Redo stacks out of the draft.
+        let undo = std::mem::take(&mut self.undo);
+        let mut draft = self.clone();
+        self.undo = undo;
+        let Some(id) = restore(&mut draft) else { return Ok(None) };
+        storage.restore_archived(draft.snapshot(), archive_id, &id)?;
+        draft.undo = std::mem::take(&mut self.undo);
+        *self = draft;
+        Ok(Some(id))
     }
 
     /// Restore from the Archive: the page comes back as a new tab last among its Space's other tabs, shown, as the
@@ -2308,6 +2328,56 @@ mod tests {
             page_title: None,
             system_image_name: None,
         }
+    }
+
+    fn archived_fixture() -> (Session, ProfileStorage, CoreTabArchiveEntry) {
+        let storage = ProfileStorage {
+            store: CoreSessionStore::new(":memory:".into(), DEFAULT_SPACE_TITLE.into()).unwrap(),
+            path: PathBuf::new(),
+            today_groups: TodayGroupsPlace::File(PathBuf::new()),
+        };
+        let mut session = Session::new(None);
+        session.open_tab("https://stay.example/");
+        let id = session.open_tab("https://closed.example/");
+        storage.save(session.snapshot()).unwrap();
+        let entry = CoreTabArchiveEntry {
+            id: new_id(),
+            tab: session.tab_record(&id).unwrap(),
+            archived_at: now().floor(),
+            title: Some("Closed".into()),
+        };
+        let place = session.place_of(&id).unwrap();
+        session.close_tab(&id);
+        storage.archive(session.snapshot(), entry.clone()).unwrap();
+        session.record_closed(entry.tab.clone(), place, Some(entry.id.clone()));
+        (session, storage, entry)
+    }
+
+    #[test]
+    fn a_stale_archive_row_cannot_change_the_session_or_open_a_page() {
+        let (mut session, storage, entry) = archived_fixture();
+        let selected = session.shown_tab().unwrap().id().to_owned();
+        assert!(storage.remove_archived(&entry.id));
+        let result = session.restore_persisted(&storage, &entry.id, |draft| draft.restore_archived_tab(&entry.tab));
+        assert!(result.is_err());
+        assert_eq!(session.shown_tab().unwrap().id(), selected);
+        assert_eq!(session.snapshot().tabs.len(), 1);
+        assert_eq!(storage.load().unwrap().unwrap().tabs.len(), 1);
+        assert_eq!(session.undo_name(false), Some(ARCHIVE_TAB));
+    }
+
+    #[test]
+    fn undo_close_consumes_the_archive_entry_with_a_fresh_tab_id() {
+        let (mut session, storage, entry) = archived_fixture();
+        let undo = session.take_undo(false).unwrap();
+        let UndoStep::Reopen(closed) = &undo.step else { panic!() };
+        let old_id = entry.tab.id.unwrap();
+        let id = session.reopen_archived(&storage, closed).unwrap().unwrap();
+        assert_ne!(id, old_id);
+        assert!(session.tab(&id).is_some());
+        assert!(storage.archived("", 10).is_empty());
+        let saved = storage.load().unwrap().unwrap();
+        assert!(saved.tabs.iter().any(|tab| tab.id.as_deref() == Some(id.as_str())));
     }
 
     #[test]

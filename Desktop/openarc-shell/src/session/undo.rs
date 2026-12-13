@@ -106,7 +106,7 @@ pub struct UndoEntry {
     batch: Option<u64>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct UndoStack {
     undo: Vec<UndoEntry>,
     redo: Vec<UndoEntry>,
@@ -281,6 +281,18 @@ impl Session {
             }
         }
         self.undo.changed();
+    }
+
+    /// An archived tab cannot reuse the deleted sync ID, even when restored by Undo.
+    pub fn reopen_archived(
+        &mut self,
+        storage: &dyn super::SessionStorage,
+        closed: &ClosedTab,
+    ) -> anyhow::Result<Option<TabId>> {
+        let Some(archive) = closed.archive_id.as_deref() else { return Ok(None) };
+        let mut restored = closed.clone();
+        restored.record.id = Some(super::new_id());
+        self.restore_persisted(storage, archive, |draft| draft.reopen(&restored))
     }
 
     /// Brings a closed tab back as it was, under its own ID, before the row it was before (last in its container

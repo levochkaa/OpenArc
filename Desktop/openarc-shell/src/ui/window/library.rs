@@ -1494,13 +1494,17 @@ impl BrowserWindow {
     /// Restore: the page comes back as a new tab, shown, and leaves the Archive in the same write.
     fn restore_archived(&mut self, entry: &CoreTabArchiveEntry, window: &mut Window, cx: &mut Context<Self>) {
         let previous = self.session.selected_space().id.clone();
-        let Some(tab) = self.session.restore_archived_tab(&entry.tab) else { return };
-        if let Some(storage) = &self.storage
-            && let Err(error) = storage.restore_archived(self.session.snapshot(), &entry.id, &tab)
-        {
-            log::error!("restoring the archived tab failed: {error:#}");
-        }
+        let Some(storage) = self.storage.as_deref() else { return };
+        let result = self.session.restore_persisted(storage, &entry.id, |draft| draft.restore_archived_tab(&entry.tab));
         super::windows::archive_edited(cx);
+        match result {
+            Ok(Some(_)) => {}
+            Ok(None) => return,
+            Err(error) => {
+                log::error!("restoring the archived tab failed: {error:#}");
+                return;
+            }
+        }
         self.space_selected(previous, window, cx);
         cx.notify();
     }
