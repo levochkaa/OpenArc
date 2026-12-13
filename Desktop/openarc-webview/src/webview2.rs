@@ -2150,52 +2150,84 @@ pub fn certificate_chain(page: PageId) -> Vec<Vec<u8>> {
 /// The profile's extensions (the core's `webkit_pages::page_extensions` as JSON): its pages run them from their next
 /// page on.
 pub fn set_extensions(profile_key: &str, json: &str) {
-    let entries: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
-    let wanted: Vec<(String, String, bool)> = entries
+    let Ok(entries) = serde_json::from_str::<Vec<serde_json::Value>>(json) else { return };
+    let Some(wanted) = entries
         .iter()
-        .filter_map(|entry| {
+        .map(|entry| {
             Some((
                 entry["id"].as_str()?.to_owned(),
                 entry["directory"].as_str()?.to_owned(),
                 entry["allowsPrivate"].as_bool().unwrap_or(false),
             ))
         })
-        .collect();
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
     let profile = profile_name(Some(profile_key));
     with_state(|state| {
         if state.extensions.get(&profile) != Some(&wanted) {
             state.extensions.insert(profile.clone(), wanted);
             state.extensions_applied.remove(&profile);
+            state.extensions_applied.remove(&format!("{profile} private"));
         }
     });
 }
 
-/// Gives the page's WebView2 profile the extensions its profile runs, once a change: adds the missing ones from their
-/// folders and removes those the profile no longer runs. A private window's pages (the window profile's InPrivate
-/// profile) run those allowed in private browsing.
+#[test]
+fn private_extension_changes_invalidate_the_previous_selection() {
+    let key = "extension-update-fixture";
+    let profile = profile_name(Some(key));
+    let update = || with_state(|state| extension_update(state, &profile, true));
+    set_extensions(key, r#"[{"id":"one","directory":"folder","allowsPrivate":true}]"#);
+    assert_eq!(update(), Some(vec![("one".into(), "folder".into())]));
+    for broken in ["[", "[{}]"] {
+        set_extensions(key, broken);
+        assert_eq!(update(), None);
+    }
+    set_extensions(key, r#"[{"id":"one","directory":"folder","allowsPrivate":false}]"#);
+    assert_eq!(update(), Some(vec![]));
+    assert_eq!(update(), None);
+}
+
+/// None leaves installed extensions alone. Only an explicitly empty list removes them all.
+fn extension_update(state: &mut State, profile: &str, private: bool) -> Option<Vec<(String, String)>> {
+    let entries = state.extensions.get(profile)?;
+    let key = if private { format!("{profile} private") } else { profile.to_owned() };
+    if !state.extensions_applied.insert(key) {
+        return None;
+    }
+    Some(
+        entries
+            .iter()
+            .filter(|(_, _, allows_private)| !private || *allows_private)
+            .map(|(id, directory, _)| (id.clone(), directory.clone()))
+            .collect(),
+    )
+}
+
+#[test]
+fn another_page_does_not_request_removing_the_profiles_extensions() {
+    let mut state = State::default();
+    assert_eq!(extension_update(&mut state, "P", false), None);
+    state.extensions.insert("P".into(), vec![("one".into(), "folder".into(), false)]);
+    assert_eq!(extension_update(&mut state, "P", false), Some(vec![("one".into(), "folder".into())]));
+    assert_eq!(extension_update(&mut state, "P", false), None);
+    assert_eq!(extension_update(&mut state, "P", true), Some(vec![]));
+    assert_eq!(extension_update(&mut state, "P", true), None);
+    state.extensions.insert("Q".into(), vec![]);
+    assert_eq!(extension_update(&mut state, "Q", false), Some(vec![]));
+}
+
+/// Apply each profile's update once. InPrivate pages run only extensions allowed in private browsing.
 fn apply_extensions(id: PageId, webview: &ICoreWebView2) {
-    let Some((profile, private)) =
-        with_state(|state| state.pages.get(&id).map(|page| (page.profile.clone(), page.private)))
-    else {
+    let Some(wanted) = with_state(|state| {
+        let page = state.pages.get(&id)?;
+        let (profile, private) = (page.profile.clone(), page.private);
+        extension_update(state, &profile, private)
+    }) else {
         return;
     };
-    let key = if private { format!("{profile} private") } else { profile.clone() };
-    let source = profile;
-    let wanted: Vec<(String, String)> = with_state(|state| {
-        if state.extensions_applied.contains(&key) {
-            return None;
-        }
-        let entries = state.extensions.get(&source)?;
-        state.extensions_applied.insert(key);
-        Some(
-            entries
-                .iter()
-                .filter(|(_, _, allows_private)| !private || *allows_private)
-                .map(|(id, directory, _)| (id.clone(), directory.clone()))
-                .collect(),
-        )
-    })
-    .unwrap_or_default();
     // SAFETY: COM calls on the live web view's profile.
     unsafe {
         let Ok(profile) = webview
