@@ -372,6 +372,32 @@ fn profile_name(key: Option<&str>) -> String {
     key.map_or_else(|| "Default".to_owned(), |key| format!("P{:016x}", crate::digest(key)))
 }
 
+/// The runtime can accept an unusable user data folder and leave its controllers pending. Reject it before the
+/// first page gets a host, so the shell can fall back to Chrome synchronously.
+fn user_data_folder(root: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    let folder = root.join("WebView2");
+    if with_state(|state| state.environment.is_none() && state.waiting.is_empty()) {
+        std::fs::create_dir_all(&folder)?;
+    }
+    Ok(folder)
+}
+
+#[test]
+fn a_file_in_place_of_the_webview_folder_prevents_startup() {
+    let root = std::env::temp_dir().join(format!("openarc-webview2-folder-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let folder = root.join("WebView2");
+    std::fs::write(&folder, b"existing file").unwrap();
+    assert!(user_data_folder(&root).is_err());
+    assert_eq!(std::fs::read(&folder).unwrap(), b"existing file");
+    std::fs::remove_file(&folder).unwrap();
+    assert_eq!(user_data_folder(&root).unwrap(), folder);
+    assert!(folder.is_dir());
+    assert_eq!(user_data_folder(&root).unwrap(), folder);
+    std::fs::remove_dir(&folder).unwrap();
+    std::fs::remove_dir(root).unwrap();
+}
+
 /// # Safety
 ///
 /// `parent` is a live HWND of this thread.
@@ -385,6 +411,9 @@ pub unsafe fn create_page(
     if !available() {
         return None;
     }
+    let folder = user_data_folder(&crate::data_directory()?)
+        .inspect_err(|error| log::error!("WebView2 could not prepare its data folder: {error}"))
+        .ok()?;
     let id = with_state(|state| {
         let id = state.next_page;
         state.next_page += 1;
@@ -422,7 +451,7 @@ pub unsafe fn create_page(
             let _ = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
         });
     }
-    request_controller(id);
+    request_controller(id, &folder);
     Some(id)
 }
 
@@ -441,7 +470,7 @@ fn environment_ready(environment: Option<ICoreWebView2Environment>) {
     }
 }
 
-fn request_controller(id: PageId) {
+fn request_controller(id: PageId, folder: &std::path::Path) {
     if let Some(environment) = with_state(|state| state.environment.clone()) {
         make_controller(id, &environment, None);
         return;
@@ -452,10 +481,6 @@ fn request_controller(id: PageId) {
     }) {
         return;
     }
-    let Some(folder) = crate::data_directory().map(|folder| folder.join("WebView2")) else {
-        environment_ready(None);
-        return;
-    };
     let options = CoreWebView2EnvironmentOptions::default();
     // SAFETY: options of the crate's own implementation.
     unsafe {
