@@ -384,7 +384,11 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
     if input.primary.is_some() {
         assembly.append(CoreCommandSuggestionSource::Primary, None);
     }
-    if input.ai_search.is_some() {
+    // Keep all four directions immediately below the search, including when Ask is enabled.
+    let directions_first = input.ai_search.is_some()
+        && normalized(query) == "split"
+        && matches.iter().filter(|(_, action)| split_direction(action) < 4).count() == 4;
+    if input.ai_search.is_some() && !directions_first {
         assembly.append(CoreCommandSuggestionSource::AiSearch, None);
     }
     // Keep address completions and tab hits with their pages. Below a search, put matching commands
@@ -414,6 +418,9 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
                 break;
             }
         }
+    }
+    if directions_first {
+        assembly.append(CoreCommandSuggestionSource::AiSearch, None);
     }
     // The commands that did not make the top keep their rows at the end.
     let remaining: Vec<usize> = actions
@@ -934,6 +941,15 @@ mod tests {
                     assert_eq!(input.local[index as usize].display_text, title);
                 }
                 assert_eq!(rows.len(), if has_page { 7 } else { 5 });
+                input.ai_search = Some(CoreCommandSuggestion {
+                    kind: CoreCommandSuggestionKind::AiSearch,
+                    resolved_url: "https://ask.example/split".into(),
+                    ..command("Ask")
+                });
+                let with_ai = assemble(&input);
+                assert_eq!(with_ai[..search + 5], rows[..search + 5]);
+                assert_eq!(with_ai[search + 5].source, CoreCommandSuggestionSource::AiSearch);
+                input.ai_search = None;
             }
         }
     }
