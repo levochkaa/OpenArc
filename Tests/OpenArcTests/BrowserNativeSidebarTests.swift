@@ -20,15 +20,21 @@ import Testing
         window.appearance = NSAppearance(named: .aqua)
         for mode in [BrowserWindowMode.incognito, .blank, .normal] {
             let fixture = SidebarDragFixture(windowMode: mode)
-            let chrome = BrowserSidebarChromeView(
-                model: fixture.model,
-                updateController: BrowserUpdateController(preferencesStore: fixture.model.userPreferencesStore),
-            )
+            let model = fixture.model
+            let state = BrowserNativeSidebarState(model: model, snapshot: model.sidebarSnapshot, sidebarWidth: 228)
+            let header = NSView()
+            let footer = NSView()
+            let chrome = BrowserNativeSidebarNSView(state: state, header: header, footer: footer)
             window.contentView = chrome
+            chrome.appearance = BrowserChromeColors.chromeAppearance(
+                incognito: model.isIncognito,
+                palette: model.selectedSpaceTheme?.palette,
+            )
             chrome.refresh()
+            chrome.layoutSubtreeIfNeeded()
             let expected: NSAppearance.Name = mode.isIncognito ? .darkAqua : .aqua
-            #expect(chrome.header.effectiveAppearance.name == expected)
-            #expect(chrome.footer.effectiveAppearance.name == expected)
+            #expect(header.effectiveAppearance.name == expected)
+            #expect(footer.effectiveAppearance.name == expected)
             if mode.isIncognito {
                 func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
                 let heading = try #require(descendants(chrome).compactMap { $0 as? NSTextField }.first {

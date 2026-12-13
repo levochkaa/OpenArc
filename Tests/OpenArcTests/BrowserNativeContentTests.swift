@@ -259,8 +259,11 @@ import Testing
     }
 
     @Test func privateWindowsAndChildPanelsDoNotReadOrLoadRegularIcons() async throws {
-        let window = BrowserMainWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
-        window.allowsSharedFavicons = false
+        final class HostWindow: NSWindow, BrowserFaviconWindow {
+            var allowsSharedFavicons = false
+        }
+
+        let window = HostWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
         let panel = BrowserFaviconPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
         panel.allowsSharedFavicons = window.allowsSharedFavicons
         let cache = BrowserFaviconCache(dataLoader: { _ in
