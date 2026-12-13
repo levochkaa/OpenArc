@@ -14,6 +14,11 @@ class EngineBuild(unittest.TestCase):
         self.root = Path(temp.name)
         self.src = self.root / "chromium/src"
         self.src.mkdir(parents=True)
+        (self.root / "openarc/repo/Sources").mkdir(parents=True)
+        if not Path("/usr/bin/sha256sum").exists():
+            checksum = self.root / "sha256sum"
+            checksum.write_text('#!/bin/sh\nexec shasum -a 256 "$@"\n')
+            checksum.chmod(0o700)
         (self.src / ".openarc-engine-base").write_text("test")
         self.key = self.root / ".config/openarc-release/google-api-key"
         self.key.parent.mkdir(parents=True)
@@ -27,7 +32,7 @@ class EngineBuild(unittest.TestCase):
     def invoke(self, command, target="linux", success=True, **options):
         env = dict(HOME=str(self.root), PATH=f"{self.root}:/usr/bin:/bin", CHROMIUM_TAG="test", NINJA_JOBS="1",
                    CHROME_ENGINE_ROOT=str(self.root), CHROME_ENGINE_LINUX_ROOT=str(self.root),
-                   CHROME_ENGINE_TARGET=target, **options)
+                   CHROME_ENGINE_MAC_ROOT=str(self.root), CHROME_ENGINE_TARGET=target, **options)
         if command == "gen":
             env["EXTRA_GN_ARGS"] = "custom_option = true"
         result = subprocess.run(["bash", "-x", Path(__file__).with_name("engine_build.sh"), command],
@@ -38,12 +43,15 @@ class EngineBuild(unittest.TestCase):
     def test_generation(self):
         self.key.write_text("test_marker-1\n")
         self.key.chmod(0o600)
-        for target, out in (("mac", "OpenArc_arm64"), ("linux", "OpenArc_x64"), ("win", "OpenArc_win_x64")):
+        for target, out in (("mac", "OpenArc_arm64"), ("mac-x64", "OpenArc_x64"), ("linux", "OpenArc_x64"),
+                            ("win", "OpenArc_win_x64"), ("win-arm64", "OpenArc_win_arm64")):
             with self.subTest(target=target):
                 self.invoke("gen", target)
                 args = self.src / "out" / out / "args.gn"
                 self.assertEqual(args.stat().st_mode & 0o777, 0o600)
                 self.assertTrue(args.read_text().splitlines().count('google_api_key = "test_marker-1"') == 1)
+                cpu = "arm64" if target in ("mac", "win-arm64") else "x64"
+                self.assertIn(f'target_cpu = "{cpu}"', args.read_text().splitlines())
                 modified = args.stat().st_mtime_ns
                 self.invoke("gen", target)
                 self.assertEqual(args.stat().st_mtime_ns, modified)
@@ -57,6 +65,7 @@ class EngineBuild(unittest.TestCase):
             self.key.write_text(f"test_marker-{version}")
             self.key.chmod(0o600)
             self.invoke("build")
+            self.assertRegex((args.parent / ".openarc-layer").read_text().strip(), r"^[0-9a-f]{16}$")
             self.assertTrue(args.read_bytes() == initial + f'google_api_key = "test_marker-{version}"\n'.encode())
         self.key.unlink()
         self.invoke("build")

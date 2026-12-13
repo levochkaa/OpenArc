@@ -327,6 +327,8 @@ package_files() {
       libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 vk_swiftshader_icd.json)
   else
     [[ -f "$out/chrome.dll" ]] || die "no built chrome.dll in $out"
+    [[ -f "$out/$CHROMIUM_TAG.manifest" && -s "$out/$CHROMIUM_TAG.manifest" ]] ||
+      die "missing or empty $out/$CHROMIUM_TAG.manifest"
     files=(chrome.exe chrome.dll chrome_elf.dll chrome_proxy.exe chrome_pwa_launcher.exe elevation_service.exe
       notification_helper.exe icudtl.dat snapshot_blob.bin v8_context_snapshot.bin d3dcompiler_47.dll
       dxcompiler.dll dxil.dll libEGL.dll libGLESv2.dll vk_swiftshader.dll vulkan-1.dll vk_swiftshader_icd.json
@@ -343,7 +345,7 @@ package_files() {
   [[ -f "$ARTIFACTS/dist/chrome_sandbox" ]] && mv "$ARTIFACTS/dist/chrome_sandbox" "$ARTIFACTS/dist/chrome-sandbox"
   cp -L "$out"/*.pak "$ARTIFACTS/dist/"
   # Windows: chrome.exe's side-by-side manifest names the version's assembly (<version>.manifest).
-  [[ "$LAYER_TARGET" == win ]] && cp -L "$out"/*.manifest "$ARTIFACTS/dist/"
+  [[ "$LAYER_TARGET" == win ]] && cp -L "$out/$CHROMIUM_TAG.manifest" "$ARTIFACTS/dist/"
   rsync -a --copy-links "$out/locales" "$ARTIFACTS/dist/"
   [[ -d "$out/MEIPreload" ]] && rsync -a --copy-links "$out/MEIPreload" "$ARTIFACTS/dist/"
   package_credits
