@@ -398,6 +398,10 @@ pub(crate) fn front_profile(cx: &App) -> String {
         .unwrap_or_else(|| DEFAULT_PROFILE_ID.to_owned())
 }
 
+pub(crate) fn front_page_profile(cx: &App) -> Option<String> {
+    Some(source(cx, true)?.read(cx).ok()?.session.shown_page_profile())
+}
+
 pub(crate) fn can_open_profile(directory: &str, cx: &App) -> bool {
     let Some(windows) = cx.try_global::<Windows>() else { return false };
     if directory == DEFAULT_PROFILE_ID {

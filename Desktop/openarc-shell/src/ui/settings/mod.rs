@@ -242,6 +242,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
     };
     let pane = pane.unwrap_or_else(|| Pane::available()[0]);
     let pane = pane_for_profile(pane, &window_profile);
+    let active_profile = super::window::windows::front_page_profile(cx);
     let options = WindowOptions {
         // Over the browser window, on its display: its bounds count from that display.
         display_id,
@@ -256,8 +257,9 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
-    let opened =
-        cx.open_window(options, |window, cx| cx.new(|cx| SettingsWindow::new(pane, window_profile, window, cx)));
+    let opened = cx.open_window(options, |window, cx| {
+        cx.new(|cx| SettingsWindow::new(pane, window_profile, active_profile, window, cx))
+    });
     let handle = match opened {
         Ok(handle) => handle,
         Err(error) => {
@@ -307,7 +309,13 @@ fn pane_for_profile(pane: Pane, directory: &str) -> Pane {
 }
 
 impl SettingsWindow {
-    fn new(pane: Pane, window_profile: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        pane: Pane,
+        window_profile: String,
+        active_profile: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         window.set_window_title(&pane.title());
         let subscriptions = vec![
             cx.observe_window_activation(window, |view, window, cx| {
@@ -340,7 +348,7 @@ impl SettingsWindow {
             profile_message: None,
             saved_space_profiles: None,
             passwords_profile: None,
-            settings_profile: None,
+            settings_profile: active_profile,
             passwords_unlocked: false,
             passwords: None,
             recording_focus: None,

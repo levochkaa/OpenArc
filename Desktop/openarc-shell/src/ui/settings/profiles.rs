@@ -131,11 +131,7 @@ pub(super) fn render(
 fn settings_profile(view: &SettingsWindow) -> String {
     let profiles = crate::profiles::profiles();
     let exists = |directory: &String| profiles.iter().any(|profile| profile.directory_name == *directory);
-    view.settings_profile
-        .clone()
-        .filter(exists)
-        .or_else(|| Some(prefs::active_profile()).filter(exists))
-        .unwrap_or_else(|| view.window_profile.clone())
+    view.settings_profile.clone().filter(exists).unwrap_or_else(|| view.window_profile.clone())
 }
 
 /// With more than one profile, picks whose settings the sections below show (`settingsProfileSection`).
@@ -478,6 +474,7 @@ fn profile_rows(
                                 if let Some(store) = profile_store() {
                                     store.rename_profile(directory, current_name, name);
                                     crate::profiles::refresh();
+                                    cx.refresh_windows();
                                 }
                                 refresh(cx);
                             })

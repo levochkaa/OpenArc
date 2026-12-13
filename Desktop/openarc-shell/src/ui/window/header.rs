@@ -197,6 +197,45 @@ impl BrowserWindow {
             .is_some_and(|since| since.elapsed() >= STOP_DELAY)
     }
 
+    /// The window owns the session even when the shown Space uses a different page store.
+    fn profile_indicator(&self, theme: &Theme) -> Option<AnyElement> {
+        let owner = self.session.window_profile();
+        if self.is_spaceless() || owner == crate::profiles::WINDOW_PROFILE || theme::hides("profile") {
+            return None;
+        }
+        let profiles = crate::profiles::profiles();
+        if profiles.len() < 2 {
+            return None;
+        }
+        let name = crate::profiles::name(profiles.iter().find(|profile| profile.directory_name == owner)?);
+        let icon = symbol("person.crop.circle", 13., Weight::Semibold);
+        Some(
+            div()
+                .id("browser.sidebar.profile")
+                .flex()
+                .flex_none()
+                .w_full()
+                .h(px(28.))
+                .items_center()
+                .px(px(10.))
+                .gap(px(8.))
+                .rounded(px(7.))
+                .bg(theme.current_url_row)
+                .child(svg().path(icon.path.clone()).flex_none().size(px(13.)).text_color(theme.secondary_text))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme.primary_text)
+                        .child(name),
+                )
+                .into_any_element(),
+        )
+    }
+
     pub(super) fn render_header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tab = self.session.shown_tab();
         let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
@@ -427,6 +466,7 @@ impl BrowserWindow {
             .gap(theme::SIDEBAR_SECTION_SPACING)
             .child(window_drag::area(BarPress::DragOrDoubleClick))
             .child(buttons)
+            .children(self.profile_indicator(theme))
             // A Space being set up takes the address row away, as AppKit's header does.
             .when(self.space_draft.is_none() && !toolbar, |header| {
                 header.child(self.render_address_row(theme, window, cx))
