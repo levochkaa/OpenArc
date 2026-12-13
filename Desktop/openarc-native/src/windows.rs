@@ -217,8 +217,11 @@ impl PageContainer {
     pub fn set_corner_radius(&self, radius: f32) {
         // SAFETY: the window lives while `self` does.
         unsafe {
-            SetWindowLongPtrW(self.0.as_ptr(), GWLP_USERDATA, (radius * 100.).round() as isize);
-            round_corners(self.0.as_ptr());
+            let radius = (radius * 100.).round() as isize;
+            if GetWindowLongPtrW(self.0.as_ptr(), GWLP_USERDATA) != radius {
+                SetWindowLongPtrW(self.0.as_ptr(), GWLP_USERDATA, radius);
+                round_corners(self.0.as_ptr());
+            }
         }
     }
 

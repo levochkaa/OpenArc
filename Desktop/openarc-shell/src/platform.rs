@@ -18,6 +18,27 @@ use gpui::{AnyElement, App, FocusHandle, Focusable, IntoElement as _, NativeView
 
 use crate::engine::{PageEngine, PageId};
 
+/// The Windows and X11 holders take one radius and a mask of the corners that use it.
+#[cfg(any(windows, target_os = "linux", test))]
+fn holder_rounding(radii: gpui::Corners<gpui::Pixels>) -> (gpui::Pixels, i32) {
+    let round = |radius: gpui::Pixels, bit| if radius > gpui::px(0.) { bit } else { 0 };
+    let corners = round(radii.top_left, 1)
+        | round(radii.top_right, 2)
+        | round(radii.bottom_left, 4)
+        | round(radii.bottom_right, 8);
+    (radii.max(), corners)
+}
+
+#[test]
+fn the_holder_uses_the_pages_radius_and_only_its_rounded_corners() {
+    use gpui::{Corners, px};
+
+    assert_eq!(holder_rounding(Corners::default()), (px(0.), 0));
+    assert_eq!(holder_rounding(Corners::all(px(6.))), (px(6.), 15));
+    let peek = Corners { bottom_left: px(12.), bottom_right: px(12.), ..Default::default() };
+    assert_eq!(holder_rounding(peek), (px(12.), 4 | 8));
+}
+
 /// A page's place in a GPUI window, and the handle its engine embeds into. On macOS and Windows it is a
 /// native view GPUI lays out like an element. On Linux the page is an X11 child window of the GPUI window,
 /// and the surface's element moves it where GPUI lays the element out.
@@ -161,13 +182,9 @@ impl PageSurface {
     pub fn set_corner_radii(&self, radii: gpui::Corners<gpui::Pixels>, cx: &mut App) {
         #[cfg(windows)]
         {
-            let round = |radius: gpui::Pixels, bit: i32| if radius > gpui::px(0.) { bit } else { 0 };
-            self.container.set_rounded_corners(
-                round(radii.top_left, 1)
-                    | round(radii.top_right, 2)
-                    | round(radii.bottom_left, 4)
-                    | round(radii.bottom_right, 8),
-            );
+            let (radius, corners) = holder_rounding(radii);
+            self.container.set_corner_radius(f32::from(radius));
+            self.container.set_rounded_corners(corners);
         }
         self.view.set_corner_radii(radii, cx);
     }
@@ -206,7 +223,9 @@ pub struct PageSurface {
     /// How the holder takes what the window draws over the page.
     cover: Rc<std::cell::Cell<over_pages::Cover>>,
     /// The holder's rounded corners ([`openarc_native::PageHolder::place_rounding`]).
-    corners: Rc<std::cell::Cell<i32>>,
+    corners: Rc<std::cell::Cell<(gpui::Pixels, i32)>>,
+    /// Radius in device pixels and mask last sent to X11, across renders even if the bounds stay put.
+    placed_corners: Rc<std::cell::Cell<Option<(i32, i32)>>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -225,7 +244,8 @@ impl PageSurface {
             holes: Rc::default(),
             laid_out: Rc::default(),
             cover: Rc::default(),
-            corners: Rc::new(std::cell::Cell::new(openarc_native::ALL_CORNERS)),
+            corners: Rc::new(std::cell::Cell::new((crate::ui::theme::CONTENT_RADIUS, openarc_native::ALL_CORNERS))),
+            placed_corners: Rc::default(),
         })
     }
 
@@ -285,7 +305,7 @@ impl PageSurface {
         let laid_out = self.laid_out.clone();
         let cover = self.cover.clone();
         let corners = self.corners.clone();
-        let placed_corners = Rc::new(std::cell::Cell::new(corners.get()));
+        let placed_corners = self.placed_corners.clone();
         let holder = self.holder.window();
         // Placed as the window paints, once everything drawn over the page has been laid out.
         let canvas = gpui::canvas(
@@ -300,14 +320,15 @@ impl PageSurface {
                     (f32::from(bounds.size.height) * scale).round() as i32,
                 );
                 let holes = over_pages::holes(window, bounds, cover.get());
+                let (radius, corners) = corners.get();
+                let radius = (f32::from(radius) * scale).round() as i32;
                 if placed.get() != Some(device)
                     || *kept_holes.borrow() != holes
-                    || placed_corners.get() != corners.get()
+                    || placed_corners.get() != Some((radius, corners))
                 {
                     // A page window covers GPUI's corner overlay, so the holder itself is rounded.
-                    let radius = (f32::from(crate::ui::theme::CONTENT_RADIUS) * scale).round() as i32;
-                    crate::platform::place_holder(holder, device, radius, corners.get(), &holes);
-                    placed_corners.set(corners.get());
+                    crate::platform::place_holder(holder, device, radius, corners, &holes);
+                    placed_corners.set(Some((radius, corners)));
                     if placed.get() != Some(device)
                         && let Some((page, engine)) = page.borrow().as_ref()
                     {
@@ -343,16 +364,9 @@ impl PageSurface {
         self.cover.set(over_pages::Cover { in_panel, ..self.cover.get() });
     }
 
-    /// Rounds the corners of the page's holder that `radii` gives a radius (the content radius; the others stay
-    /// square, as the page's corners beside docked tools are), as the Mac's page view rounds its own.
+    /// Rounds the holder to match the page, leaving corners beside a header or docked tools square.
     pub fn set_corner_radii(&self, radii: gpui::Corners<gpui::Pixels>, _cx: &mut App) {
-        let round = |radius: gpui::Pixels, bit: i32| if radius > gpui::px(0.) { bit } else { 0 };
-        self.corners.set(
-            round(radii.top_left, 1)
-                | round(radii.top_right, 2)
-                | round(radii.bottom_left, 4)
-                | round(radii.bottom_right, 8),
-        );
+        self.corners.set(holder_rounding(radii));
     }
 }
 
