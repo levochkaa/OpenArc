@@ -4,7 +4,7 @@
 //! window can do now, finds them by the typed text and ranks them, so every interface lists the same rows.
 
 use crate::fasthash::{FastMap, FastSet};
-use crate::search::words;
+use crate::search::{normalized, words};
 use crate::sync::text::has_prefix;
 
 /// A named action's row address in the command bar's list, followed by its place in the platform's list.
@@ -15,6 +15,8 @@ pub const ROW_PREFIX: &str = "openarc-named-action:";
 pub enum CoreNamedActionKind {
     /// The Space shows ("Focus on").
     GoToSpace,
+    /// Pin the temporary tab in the Space shown, using the window's Pin Tab command.
+    PinTab,
     /// The tab goes to the Space's Today (its temporary tabs).
     MoveToToday,
     /// The tab goes to the Space's pinned tabs.
@@ -124,6 +126,8 @@ pub struct CoreNamedAction {
     pub detail: Option<String>,
     /// The text names the thing itself, not only the action's verb: such rows come before the app's commands.
     pub names_target: bool,
+    /// The command to prefer for an unambiguous Space name. Passed to the ranker, never used for dispatch.
+    pub preferred_command_id: Option<String>,
 }
 
 fn titled(template: &str, name: &str) -> String {
@@ -142,7 +146,7 @@ struct Candidate {
 }
 
 /// Every action the window can do now, in the order the list prefers among equals.
-fn candidates(context: &CoreNamedActionContext) -> Vec<Candidate> {
+fn candidates(context: &CoreNamedActionContext, terms: &[String]) -> Vec<Candidate> {
     let titles = &context.titles;
     let mut found = Vec::new();
     let make =
@@ -157,6 +161,7 @@ fn candidates(context: &CoreNamedActionContext) -> Vec<Candidate> {
                 name: name.to_owned(),
                 detail,
                 names_target: false,
+                preferred_command_id: None,
             },
             verb_words: Vec::new(),
         };
@@ -174,10 +179,13 @@ fn candidates(context: &CoreNamedActionContext) -> Vec<Candidate> {
     for space in context.spaces.iter().filter(|space| valid(&space.id, &space.name)) {
         let tab_here = tab.is_some_and(|tab| tab.space_id == space.id);
         let pinned = tab.is_some_and(|tab| tab.pinned || tab.folder_id.is_some());
-        // Focus on any Space (the one shown comes into view again); the tab to the Space's Today or pinned tabs,
-        // unless it is there already.
+        let selected = context.selected_space_id.as_ref() == Some(&space.id);
+        // An explicit move still uses its own wording and destination. The current Space's name alone
+        // offers the same action as Pin Tab, including its insertion position and undo step.
+        let pin_here = selected && tab_here && !pinned && names_space(terms, &space.name);
         let rows = [
-            (CoreNamedActionKind::GoToSpace, &titles.go_to_space, true, Vec::new()),
+            (CoreNamedActionKind::GoToSpace, &titles.go_to_space, !selected, Vec::new()),
+            (CoreNamedActionKind::PinTab, &titles.pin_to_folder, pin_here, Vec::new()),
             (
                 CoreNamedActionKind::MoveToToday,
                 &titles.move_to_today,
@@ -187,7 +195,7 @@ fn candidates(context: &CoreNamedActionContext) -> Vec<Candidate> {
             (
                 CoreNamedActionKind::MoveToPinned,
                 &titles.move_to_pinned,
-                tab.is_some() && !(tab_here && pinned),
+                tab.is_some() && !(tab_here && pinned) && !pin_here,
                 pinned_words.clone(),
             ),
         ];
@@ -284,6 +292,24 @@ pub fn action_limit(query: String) -> u32 {
     if lists_spaces(&query) { (crate::command_bar::MAXIMUM_SUGGESTIONS - 2) as u32 } else { 6 }
 }
 
+fn names_space(terms: &[String], name: &str) -> bool {
+    let name_words = words(name);
+    terms.iter().all(|term| name_words.iter().any(|word| has_prefix(word, term)))
+}
+
+/// Count distinct Spaces before filtering unavailable actions or truncating the list. Even an empty
+/// current Space can make a prefix ambiguous. Only a prefix of the name itself can take Return.
+fn unique_space<'a>(query: &str, terms: &[String], spaces: &'a [CoreNamedSpace]) -> Option<&'a str> {
+    let mut matching = spaces.iter().filter(|space| !space.id.trim().is_empty() && names_space(terms, &space.name));
+    let first = matching.next()?;
+    if matching.any(|space| space.id != first.id)
+        || !has_prefix(&normalized(first.name.trim()), &normalized(query.trim()))
+    {
+        return None;
+    }
+    Some(&first.id)
+}
+
 /// The actions whose title (or name) has a word starting with each typed word, at most `maximum`: those whose thing the text
 /// names first, the more of its words named the earlier, then the rest in the window's order.
 pub fn named_actions(query: &str, context: &CoreNamedActionContext, maximum: usize) -> Vec<CoreNamedAction> {
@@ -295,17 +321,17 @@ pub fn named_actions(query: &str, context: &CoreNamedActionContext, maximum: usi
     if lists_spaces(query) {
         // Leave two desktop action slots for Manage Spaces and New Space.
         let mut seen = FastSet::default();
-        return candidates(context)
+        return candidates(context, &terms)
             .into_iter()
             .map(|candidate| candidate.action)
             .filter(|action| action.kind == CoreNamedActionKind::GoToSpace)
-            .filter(|action| Some(&action.target) != context.selected_space_id.as_ref())
             .filter(|action| seen.insert(action.target.clone()))
             .take(maximum.min(crate::command_bar::MAXIMUM_SUGGESTIONS - 4))
             .map(|action| CoreNamedAction { names_target: true, ..action })
             .collect();
     }
-    let mut ranked: Vec<(usize, usize, CoreNamedAction)> = candidates(context)
+    let preferred = unique_space(query, &terms, &context.spaces);
+    let mut ranked: Vec<(usize, usize, CoreNamedAction)> = candidates(context, &terms)
         .into_iter()
         .enumerate()
         .filter_map(|(order, candidate)| {
@@ -326,6 +352,15 @@ pub fn named_actions(query: &str, context: &CoreNamedActionContext, maximum: usi
             }
             let mut action = candidate.action;
             action.names_target = named > 0;
+            if preferred == Some(action.target.as_str()) {
+                action.preferred_command_id = match action.kind {
+                    CoreNamedActionKind::GoToSpace => {
+                        Some(crate::shortcuts::space_shortcut_command(action.target.clone()))
+                    }
+                    CoreNamedActionKind::PinTab => Some("togglePinTab".into()),
+                    _ => None,
+                };
+            }
             Some((named, order, action))
         })
         .collect();
@@ -367,6 +402,10 @@ pub fn named_action_index(url: String) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command_bar::{
+        CoreCommandBarInput, CoreCommandSuggestion as Suggestion, CoreCommandSuggestionKind as Kind,
+        CoreCommandSuggestionSource as Source, assemble,
+    };
 
     fn titles() -> CoreNamedActionTitles {
         CoreNamedActionTitles {
@@ -420,10 +459,13 @@ mod tests {
         let actions = named_actions("Space", &ctx, 6);
         assert_eq!(actions.iter().map(|a| a.target.as_str()).collect::<Vec<_>>(), ["s2", "s3"]);
         assert!(actions.iter().all(|a| a.kind == CoreNamedActionKind::GoToSpace));
+        let own = named_actions("space 1", &ctx, 6);
+        assert_eq!(own[0].target, "s1");
+        assert_eq!(own[0].kind, CoreNamedActionKind::PinTab);
         ctx.tab = None;
         assert_eq!(named_actions("space", &ctx, 6), actions);
         assert_eq!(named_actions("space", &ctx, 1), actions[..1]);
-        assert_eq!(named_actions("space 1", &ctx, 6)[0].target, "s1");
+        assert!(named_actions("space 1", &ctx, 6).is_empty());
         for i in 4..=8 {
             ctx.spaces.push(CoreNamedSpace { id: format!("s{i}"), name: format!("Desk {i}"), icon: "house".into() });
         }
@@ -444,7 +486,7 @@ mod tests {
             ["Focus on Work", "Move to Today in Work", "Pin to Work Docs", "Open Folder Work Docs"]
         );
         // The tab is in the Today of the Space shown: nothing moves it there.
-        assert_eq!(found("personal"), ["Focus on Personal"]);
+        assert_eq!(found("personal"), ["Pin to Personal"]);
         assert_eq!(found("pin personal"), ["Move to Pinned in Personal"]);
         assert_eq!(found("focus on w"), ["Focus on Work"]);
         let work = named_actions("work", &context(), 6);
@@ -458,7 +500,8 @@ mod tests {
     fn the_verb_alone_needs_four_letters() {
         assert!(found("fo").is_empty());
         assert_eq!(found("undo"), ["Undo Close Tab"]);
-        assert_eq!(found("focus"), ["Focus on Personal", "Focus on Work"]);
+        assert_eq!(found("focus"), ["Focus on Work"]);
+        assert!(found("focus on personal").is_empty());
         assert!(found("w").is_empty());
     }
 
@@ -491,7 +534,7 @@ mod tests {
         assert_eq!(titles, ["Open Folder Reading"]);
         let titles: Vec<String> =
             named_actions("personal", &context, 6).into_iter().map(|action| action.title).collect();
-        assert_eq!(titles, ["Focus on Personal", "Move to Today in Personal"]);
+        assert_eq!(titles, ["Move to Today in Personal"]);
     }
 
     #[test]
@@ -515,24 +558,14 @@ mod tests {
             assert!(named_actions(query, &context, 6).is_empty(), "{query}");
         }
         assert_eq!(named_actions("settings", &context, 6).len(), 1);
-        assert_eq!(named_actions("focus", &context, 6).len(), 1);
+        assert!(named_actions("focus", &context, 6).is_empty());
         assert_eq!(named_actions("dark", &context, 6).len(), 1);
     }
 
-    #[test]
-    fn space_matches_keep_their_targets_through_assembly() {
-        use crate::command_bar::{
-            CoreCommandBarInput, CoreCommandSuggestion as Suggestion, CoreCommandSuggestionKind as Kind,
-            CoreCommandSuggestionSource as Source, assemble,
-        };
-        let mut context = context();
-        context.spaces.push(context.spaces[1].clone());
-        context.spaces.push(CoreNamedSpace { id: "s3".into(), name: "Work".into(), icon: "star".into() });
-        let actions = named_actions("work", &context, 4);
-        assert_eq!(actions.iter().map(|action| action.target.as_str()).collect::<Vec<_>>(), ["s2", "s2", "s3", "s3"]);
+    fn input(query: &str, actions: &[CoreNamedAction]) -> CoreCommandBarInput {
         let search = Suggestion {
             kind: Kind::Search,
-            display_text: "work".into(),
+            display_text: query.into(),
             resolved_url: "https://example.org/?q=work".into(),
             command_id: None,
             tab_ids: vec![],
@@ -546,20 +579,115 @@ mod tests {
                 kind: Kind::Command,
                 display_text: action.title.clone(),
                 resolved_url: named_action_row(index as u32),
+                command_id: action.preferred_command_id.clone(),
                 is_action: true,
                 ..search.clone()
             })
             .collect();
-        let input = CoreCommandBarInput {
-            query: "work".into(),
-            field: "work".into(),
+        CoreCommandBarInput {
+            query: query.into(),
+            field: query.into(),
             completion_removed: false,
             show_known_addresses: true,
             local,
             primary: Some(search),
             ai_search: None,
             remote: vec![],
-        };
+        }
+    }
+
+    fn ranked(query: &str, ctx: &CoreNamedActionContext) -> Vec<String> {
+        let actions = named_actions(query, ctx, 6);
+        assemble(&input(query, &actions))
+            .iter()
+            .map(|row| match row.source {
+                Source::Local { index } => actions[index as usize].title.clone(),
+                Source::Primary => query.to_owned(),
+                _ => panic!("unexpected source"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_unique_space_name_prefers_focus_elsewhere_and_pin_here() {
+        let mut ctx = context();
+        ctx.spaces[0].name = "ZetaProbe3".into();
+        ctx.spaces[1].name = "Scout".into();
+        for q in ["zetaprobe3", "zetaprobe", "zeta", "zet"] {
+            assert_eq!(ranked(q, &ctx), ["Pin to ZetaProbe3", q]);
+        }
+        for q in ["scout", "scou"] {
+            assert_eq!(ranked(q, &ctx), ["Focus on Scout", q, "Move to Today in Scout"]);
+        }
+        assert_eq!(ranked("sc", &ctx), ["sc", "Focus on Scout", "Move to Today in Scout"]);
+        assert_eq!(ranked("focus on scout", &ctx), ["Focus on Scout", "focus on scout"]);
+        assert_eq!(ranked("move to today in scout", &ctx), ["Move to Today in Scout", "move to today in scout"]);
+        assert_eq!(ranked("settings adv", &ctx)[0], "settings adv");
+        assert_eq!(ranked("unmatched", &ctx), ["unmatched"]);
+        ctx.tab.as_mut().unwrap().pinned = true;
+        assert_eq!(ranked("zet", &ctx), ["zet", "Move to Today in ZetaProbe3"]);
+        ctx.tab = None;
+        assert_eq!(ranked("zet", &ctx), ["zet"]);
+        assert_eq!(ranked("scout", &ctx), ["Focus on Scout", "scout"]);
+        ctx.titles.go_to_space = "Ouvrir {}".into();
+        ctx.spaces[1].name = "Réseau".into();
+        assert_eq!(ranked("RESE", &ctx), ["Ouvrir Réseau", "RESE"]);
+    }
+
+    #[test]
+    fn ambiguity_includes_the_empty_space_and_spaces_beyond_the_limit() {
+        let mut ctx = context();
+        ctx.spaces[0].name = "Workshop".into();
+        for tab in [ctx.tab.clone(), None] {
+            ctx.tab = tab;
+            assert_eq!(ranked("work", &ctx)[0], "work");
+            let limited = named_actions("work", &ctx, 1);
+            assert_eq!(assemble(&input("work", &limited))[0].source, Source::Primary);
+        }
+        ctx.spaces[0].name = "Personal".into();
+        ctx.spaces.push(ctx.spaces[1].clone());
+        assert_eq!(ranked("work", &ctx)[0], "Focus on Work");
+    }
+
+    #[test]
+    fn space_names_preserve_completions_tabs_and_explicit_searches() {
+        let mut ctx = context();
+        ctx.spaces[1].name = "Scout".into();
+        let mut data = input("sco", &named_actions("sco", &ctx, 6));
+        data.local.push(Suggestion {
+            kind: Kind::History,
+            display_text: "Scout page".into(),
+            resolved_url: "https://scout.example/".into(),
+            ..data.primary.clone().unwrap()
+        });
+        let rows = assemble(&data);
+        assert_eq!(rows[0].completion_text.as_deref(), Some("scout.example"));
+        assert_eq!(
+            rows.into_iter().map(|r| r.source).collect::<Vec<_>>(),
+            [Source::Local { index: 2 }, Source::Primary, Source::Local { index: 0 }, Source::Local { index: 1 }]
+        );
+        data.local[2].kind = Kind::OpenTab;
+        data.local[2].resolved_url = "https://example.org/".into();
+        assert_eq!(assemble(&data)[0].source, Source::Local { index: 2 });
+        data.local.pop();
+        data.field.push(' ');
+        assert_eq!(assemble(&data)[0].source, Source::Primary);
+        data.field.pop();
+        data.completion_removed = true;
+        assert_eq!(assemble(&data)[0].source, Source::Primary);
+        data.completion_removed = false;
+        data.primary.as_mut().unwrap().kind = Kind::Url;
+        assert_eq!(assemble(&data)[0].source, Source::Primary);
+    }
+
+    #[test]
+    fn space_matches_keep_their_targets_through_assembly() {
+        let mut context = context();
+        context.spaces.push(context.spaces[1].clone());
+        context.spaces.push(CoreNamedSpace { id: "s3".into(), name: "Work".into(), icon: "star".into() });
+        let actions = named_actions("work", &context, 4);
+        assert_eq!(actions.iter().map(|action| action.target.as_str()).collect::<Vec<_>>(), ["s2", "s2", "s3", "s3"]);
+        let input = input("work", &actions);
         let rows = assemble(&input);
         assert_eq!(rows.len(), 5);
         assert_eq!(rows[0].source, Source::Primary);

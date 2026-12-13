@@ -422,13 +422,23 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
                 // Both catalogs offer "split view" as a direct alias when a pane can be added.
                 let needle = normalized(query);
                 let can_name_command = !ends_word && f::character_count(&needle) >= 3;
-                if let Some((index, _)) = matches.iter().find(|(_, action)| {
+                let direct = matches.iter().find(|(_, action)| {
                     !searching
                         || (can_name_command
                             && (has_prefix(&normalized(&action.display_text), &needle)
                                 || (command_identifier(action) == Some("addSplitView")
                                     && has_prefix("split view", &needle))))
-                }) {
+                });
+                // A Space name is a fallback for a search, after direct command hits and before results.
+                let by_name = || {
+                    matches.iter().find(|(_, action)| {
+                        can_name_command
+                            && !lists_spaces
+                            && action.command_id.is_some()
+                            && action.resolved_url.starts_with(crate::command_actions::ROW_PREFIX)
+                    })
+                };
+                if let Some((index, _)) = direct.or_else(by_name) {
                     assembly.append(local(*index), None);
                 }
             }
