@@ -290,8 +290,9 @@ paths:
     post:
       operationId: publishShare
       description: >-
-        Publishes a Space, a folder, a quote, an Easel or a Boost as a public link. Sharing the same Space, folder,
-        Easel or Boost (`sourceID`) or the same quote again updates its link. An Easel's link shows the drawing to
+        Publishes a Space, folder, quote, Easel, Boost or Split View. Republishing the same kind and sourceID
+        for one account, or the same quote, updates its link. Split Views require publication version 3.
+        Their public pages show the panes in order as links. An Easel's link shows the drawing to
         anyone with it; a Boost's offers to add it to OpenArc. An account can publish 60 times an hour and 200 times a
         day (429), keep 1,000 links, and keep 50 MB of pictures in its shared Easels (413).
       tags: [Shares]
@@ -319,10 +320,19 @@ paths:
         - name: shareVersion
           in: query
           description: >-
-            Pass `2` once to include Easels and Boosts. A missing, repeated or other value
-            lists only Spaces, folders and quotes.
+            Pass `2` once to include Easels and Boosts or `3` once to include those and Split Views.
+            A missing, repeated or other value lists only Spaces, folders and quotes.
           schema:
             type: string
+        - name: includeSplits
+          in: query
+          required: false
+          description: >-
+            Or pass `shareVersion=2` with `includeSplits=true` to request all six kinds and stay compatible with earlier servers.
+            Each parameter must occur exactly once. Version 3 includes Split Views without this parameter.
+          schema:
+            type: boolean
+            default: false
       tags: [Shares]
       security:
         - bearerAuth: []
@@ -680,7 +690,68 @@ components:
         data:
           type: string
           description: A PNG, JPEG, GIF or WebP data URL of at most 1.5 MiB; 5 MiB for all of an Easel's.
+    ShareSplitPanes:
+      type: array
+      description: Pane order, left to right for horizontal and top to bottom for vertical.
+      minItems: 2
+      maxItems: 4
+      items:
+        type: object
+        additionalProperties: false
+        required: [url]
+        properties:
+          url:
+            type: string
+            description: An absolute HTTP or HTTPS address without credentials. The normalized address must also fit.
+            minLength: 1
+            maxLength: 8192
+          title:
+            type: string
+            minLength: 1
+            maxLength: 300
+    ShareSplitFractions:
+      type: array
+      description: One positive finite weight per pane. The server normalizes weights and uses equal sizes if omitted.
+      minItems: 2
+      maxItems: 4
+      items:
+        type: number
+        minimum: 0
+        exclusiveMinimum: true
+    ShareSplitPublishRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, sourceID, title, orientation, focusedIndex, panes]
+      properties:
+        kind:
+          type: string
+          enum: [split]
+        sourceID:
+          type: string
+          description: The stable group identifier, visible only to its owner.
+          minLength: 1
+          maxLength: 200
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        orientation:
+          type: string
+          enum: [horizontal, vertical]
+        focusedIndex:
+          type: integer
+          description: Zero-based index within panes.
+          minimum: 0
+          maximum: 3
+        fractions:
+          $ref: "#/components/schemas/ShareSplitFractions"
+        panes:
+          $ref: "#/components/schemas/ShareSplitPanes"
     SharePublishRequest:
+      oneOf:
+        - $ref: "#/components/schemas/SharePublishRequestV2"
+        - $ref: "#/components/schemas/ShareSplitPublishRequest"
+    SharePublishRequestV2:
       type: object
       required: [kind]
       properties:
@@ -754,7 +825,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [space, folder, quote, easel, boost]
+          enum: [space, folder, quote, easel, boost, split]
         url:
           type: string
           description: The public page.
@@ -768,7 +839,7 @@ components:
           description: A quote's opening words, or a Boost's site.
         itemCount:
           type: integer
-          description: The tabs a Space or folder shares, or the objects of an Easel.
+          description: The number of shared tabs, panes or Easel objects.
         createdAt:
           type: string
           format: date-time
@@ -784,6 +855,43 @@ components:
           items:
             $ref: "#/components/schemas/ShareSummary"
     SharedContent:
+      oneOf:
+        - $ref: "#/components/schemas/SharedContentV2"
+        - $ref: "#/components/schemas/SharedSplitContent"
+    SharedSplitContent:
+      type: object
+      additionalProperties: false
+      required: [id, kind, shareURL, createdAt, updatedAt, title, orientation, focusedIndex, fractions, panes]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [split]
+        shareURL:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        orientation:
+          type: string
+          enum: [horizontal, vertical]
+        focusedIndex:
+          type: integer
+          minimum: 0
+          maximum: 3
+        fractions:
+          $ref: "#/components/schemas/ShareSplitFractions"
+        panes:
+          $ref: "#/components/schemas/ShareSplitPanes"
+    SharedContentV2:
       type: object
       required: [id, kind, shareURL, createdAt, updatedAt]
       properties:

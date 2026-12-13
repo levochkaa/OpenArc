@@ -5,6 +5,7 @@ import Testing
 
 // MARK: - BrowserAuthSessionRenewalTests
 
+@Suite(.serialized)
 @MainActor struct BrowserAuthSessionRenewalTests {
     @Test func aSessionAsksForANewTokenInItsLastWeekOrForItsFirstRefreshToken() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -140,11 +141,44 @@ import Testing
 
         let requests = RenewalURLProtocol.requests
         #expect(requests.map(\.path) == ["/v1/auth/refresh", "/v1/shares"])
-        #expect(requests[1].query == "shareVersion=2")
+        #expect(requests[1].query == "shareVersion=2&includeSplits=true")
         #expect(try JSONSerialization.jsonObject(with: #require(requests[0].body)) as? [String: String]
             == ["accessToken": legacyToken, "deviceID": legacy.deviceID])
         #expect(requests[1].authorization == "Bearer \(new)")
         #expect(store.loadSession()?.refreshToken == "r1")
+    }
+
+    @Test func splitPublicationAndImportUseTheTypedWireFormatAndKeepThePublicReadAnonymous() async throws {
+        let session = renewalSession(token: "synthetic", refresh: "r")
+        let client = renewalClient()
+        let timeline = #""createdAt":"2026-12-09T10:00:00.000Z","updatedAt":"2026-12-09T10:00:00.000Z""#
+        let publicURL = "https://renewal.example/s/AbCdEfGh12"
+        let base = #""kind":"split","id":"AbCdEfGh12","title":"Pair""#
+        let link = "{\(base),\(timeline),\"sourceID\":\"g\",\"itemCount\":2,\"url\":\"\(publicURL)\"}"
+        let content = """
+        {\(base),\(timeline),"shareURL":"\(
+            publicURL
+        )","orientation":"vertical","focusedIndex":1,"fractions":[0.25,0.75],
+         "panes":[{"url":"https://a.example/","title":"First"},{"url":"https://b.example/"}]}
+        """
+        RenewalURLProtocol.respond([(201, link), (200, "{\"shares\":[\(link)]}"), (200, content), (204, "")])
+        let split = try #require(coreShareReadSplit(json: content))
+        let json = try #require(coreShareSplitRequest(sourceId: "g", split: split))
+        let document = BrowserShareDocument(kind: .split, sourceID: "g", title: "Pair", json: json)
+        let published = try await client.publishShare(.document(document), authSession: session)
+        #expect(published.kind == .split && published.sourceID == "g" && published.itemCount == 2)
+        #expect(try await client.listShares(authSession: session) == [published])
+        let read = try await client.readShare(id: published.id)
+        #expect(read.kind == .split && read.split == split)
+        try await client.deleteShare(id: published.id, authSession: session)
+        let requests = RenewalURLProtocol.requests
+        try #require(requests.count == 4)
+        #expect(requests.map(\.authorization) == ["Bearer synthetic", "Bearer synthetic", nil, "Bearer synthetic"])
+        #expect(requests[1].query == "shareVersion=2&includeSplits=true")
+        let sent = try #require(requests.first?.body)
+        let dictionary = try #require(JSONSerialization.jsonObject(with: sent) as? NSDictionary)
+        let expected = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? NSDictionary)
+        #expect(dictionary == expected)
     }
 
     @Test func aRefusedRefreshLeavesTheRequestsOwnRefusal() async throws {

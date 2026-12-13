@@ -105,9 +105,17 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private var pendingNavigationURLs = [URL]()
     /// Shared links opened before a window could take them.
     private var pendingShareIDs = [String]()
-    private lazy var shareFlow = BrowserShareFlowController { [weak self] in
-        self?.presentSettingsWindow(pane: .accounts)
-    }
+    private lazy var shareFlow = BrowserShareFlowController(
+        isCurrent: { [weak self] model, window in
+            guard let self, let window, window.isVisible, activeIncognitoWindowSession == nil,
+                  let session = profileWindowSession(containing: window), session.chromeModel === model
+            else { return false }
+            if let activeProfileWindowSession { return activeProfileWindowSession === session }
+            if let lastKeyProfileWindow { return lastKeyProfileWindow === window }
+            return profileWindowSessions.count == 1
+        },
+        openAccountSettings: { [weak self] in self?.presentSettingsWindow(pane: .accounts) },
+    )
 
     private var hasReceivedBrowserContext = false
     /// NSRunningApplication can report a finished launch before AppKit delivers its initial open event.
@@ -347,8 +355,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
             let id = (note.userInfo?[BrowserShareLinkEvents.urlKey] as? String)
                 .flatMap(URL.init(string:))
                 .flatMap(BrowserShareLink.id(from:))
+            let source = note.object as? NSWindow
             MainActor.assumeIsolated {
-                if let id { self?.openShareLink(id: id) }
+                // An in-app link belongs to the window that sent it, including a Peek's parent. Never
+                // route a private, detached or already closed page into another profile.
+                guard let self, let id, let window = source, window.isVisible,
+                      let session = self.profileWindowSession(containing: window), self.hasReceivedBrowserContext
+                else { return }
+                self.addSharedLink(id: id, in: session)
             }
         }
         // A page's navigator.registerProtocolHandler call, handed over by its page script on every engine.
@@ -1874,9 +1888,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
     }
 
-    /// `openarc://share/<id>`, from a shared page's Add to OpenArc button: asks
-    /// to add the shared Space or folder to the frontmost window's profile.
+    /// A link handed to the application from outside, possibly before the first window opens.
     private func openShareLink(id: String) {
+        guard webAppConfiguration == nil, activeIncognitoWindowSession == nil else { return }
         guard let session = activeProfileWindowSession
             ?? profileWindowSessions.first(where: { $0.window === lastKeyProfileWindow })
             ?? profileWindowSessions.first,
@@ -1885,7 +1899,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
             pendingShareIDs.append(id)
             return
         }
-        NSApp.activate(ignoringOtherApps: true)
+        guard session.chromeModel.windowMode == .normal else { return }
+        activateApplication()
+        addSharedLink(id: id, in: session)
+    }
+
+    private func addSharedLink(id: String, in session: BrowserProfileWindowSession) {
+        guard session.chromeModel.windowMode == .normal, activeIncognitoWindowSession == nil else { return }
         shareFlow.addShared(id: id, model: session.chromeModel, store: session.shareStore, window: session.window)
     }
 
@@ -5088,7 +5108,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 window: session.window,
             )
         }
-        for kind in [BrowserShareKind.easel, .boost] {
+        for kind in [BrowserShareKind.easel, .boost, .split] {
             let share: (String) -> Void = { [weak self, weak session] sourceID in
                 guard let self, let session else { return }
                 shareFlow.share(
@@ -5099,7 +5119,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
                     window: session.window,
                 )
             }
-            if kind == .easel { chromeModel.onShareEasel = share } else { chromeModel.onShareBoost = share }
+            switch kind {
+            case .easel: chromeModel.onShareEasel = share
+            case .boost: chromeModel.onShareBoost = share
+            case .split: chromeModel.onShareSplit = share
+            default: break
+            }
         }
         connectPageCommands(to: chromeModel)
         if let store = profileStore {

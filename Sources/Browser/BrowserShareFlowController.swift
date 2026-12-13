@@ -10,10 +10,12 @@ import Foundation
 @MainActor final class BrowserShareFlowController {
     // MARK: Private
 
+    private let isCurrent: (BrowserChromeModel, NSWindow?) -> Bool
     private let openAccountSettings: () -> Void
     private var isBusy = false
 
-    init(openAccountSettings: @escaping () -> Void) {
+    init(isCurrent: @escaping (BrowserChromeModel, NSWindow?) -> Bool, openAccountSettings: @escaping () -> Void) {
+        self.isCurrent = isCurrent
         self.openAccountSettings = openAccountSettings
     }
 
@@ -35,6 +37,10 @@ import Foundation
                 confirm: BrowserStrings.shareOpenSettings,
                 in: window,
             ) { [openAccountSettings] in openAccountSettings() }
+            return
+        }
+        if kind == .split {
+            shareSplit(sourceID: sourceID, model: model, store: store, owner: owner, window: window)
             return
         }
         if kind == .easel || kind == .boost {
@@ -81,6 +87,7 @@ import Foundation
     /// Reads a shared link and adds it after asking: a Space, a folder or a Boost. An Easel's link opens its page.
     func addShared(id: String, model: BrowserChromeModel, store: BrowserShareStore, window: NSWindow?) {
         guard model.windowMode == .normal, !isBusy else { return }
+        let destination = model.splitShareDestination
         isBusy = true
         Task { [weak self] in
             let content: Result<BrowserSharedContent, Error>
@@ -92,6 +99,28 @@ import Foundation
             guard let self else { return }
             isBusy = false
             switch content {
+            case .success(let content) where content.kind == .split:
+                guard isCurrent(model, window), model.shareStore === store else { return }
+                guard let destination, destination == model.splitShareDestination, content.id == id,
+                      let split = content.split
+                else {
+                    tell(BrowserStrings.shareSplitChanged, detail: nil, in: window)
+                    return
+                }
+                askSplit(
+                    split,
+                    title: BrowserStrings.shareSplitFallback,
+                    message: BrowserStrings.shareSplitAdd,
+                    action: BrowserStrings.downloadsOpen,
+                    in: window,
+                ) {
+                    [weak self] in
+                    guard let self, isCurrent(model, window) else { return }
+                    guard model.addSharedSplit(split, to: destination) else {
+                        tell(BrowserStrings.shareSplitChanged, detail: nil, in: window)
+                        return
+                    }
+                }
             case .success(let content) where content.kind == .boost:
                 confirmAddingBoost(content, model: model, window: window)
             case .success(let content) where content.kind == .easel:
@@ -100,6 +129,87 @@ import Foundation
             default:
                 addSharedTabs(content, model: model, window: window)
             }
+        }
+    }
+
+    private func shareSplit(
+        sourceID: String,
+        model: BrowserChromeModel,
+        store: BrowserShareStore,
+        owner: BrowserShareStore.Owner,
+        window: NSWindow?,
+    ) {
+        guard isCurrent(model, window), model.shareStore === store, let destination = model.splitShareDestination,
+              let selection = model.splitShareSelection(groupID: sourceID),
+              let json = coreShareSplitRequest(sourceId: sourceID, split: selection.split)
+        else {
+            tell(BrowserStrings.shareSplitInvalid, detail: nil, in: window)
+            return
+        }
+        let split = selection.split
+        let document = BrowserShareDocument(kind: .split, sourceID: sourceID, title: split.title, json: json)
+        isBusy = true
+        Task { [weak self] in
+            // A second share replaces the existing link. Ask about the current version, even after a previous visit.
+            guard store.owner == owner else {
+                self?.isBusy = false
+                return
+            }
+            await store.refresh()
+            guard let self else { return }
+            isBusy = false
+            guard isCurrent(model, window) else { return }
+            guard store.loadState == .loaded else {
+                if case .failed(let detail) = store.loadState {
+                    tell(BrowserStrings.shareFailed, detail: detail, in: window)
+                }
+                return
+            }
+            let previous = store.link(forSourceID: sourceID, kind: .split)
+            let unchanged = {
+                model.splitShareDestination == destination && model
+                    .splitShareSelection(groupID: sourceID) == selection &&
+                    store.link(forSourceID: sourceID, kind: .split) == previous
+            }
+            guard unchanged() else {
+                tell(BrowserStrings.shareSplitChanged, detail: nil, in: window)
+                return
+            }
+            askSplit(
+                split, title: BrowserStrings.shareSplitTitle, message: previous == nil
+                    ? BrowserStrings.shareSplitConfirm
+                    : BrowserStrings.shareSplitUpdate,
+                action: BrowserStrings.shareConfirmAction, in: window,
+            ) { [weak self] in
+                self?.publish(
+                    .document(document),
+                    owner: owner,
+                    store: store,
+                    model: model,
+                    window: window,
+                    unchanged: unchanged,
+                )
+            }
+        }
+    }
+
+    private func askSplit(
+        _ split: CoreSharedSplit,
+        title: String,
+        message: String,
+        action: String,
+        in window: NSWindow?,
+        confirm: @escaping () -> Void,
+    ) {
+        let alert = BrowserAlert()
+        alert.messageText = title
+        alert.informativeText = message + "\n\n" + split.sharingPreview
+        alert.addButton(withTitle: action)
+        alert.addButton(withTitle: BrowserStrings.shareCancel, role: .cancel)
+        isBusy = true
+        present(alert, in: window) { [weak self] response in
+            self?.isBusy = false
+            if response == .alertFirstButtonReturn { confirm() }
         }
     }
 
@@ -211,9 +321,18 @@ import Foundation
         store: BrowserShareStore,
         model: BrowserChromeModel,
         window: NSWindow?,
+        unchanged: (() -> Bool)? = nil,
     ) {
         isBusy = true
         Task { [weak self] in
+            if let unchanged {
+                guard let self else { return }
+                guard isCurrent(model, window), unchanged() else {
+                    isBusy = false
+                    if isCurrent(model, window) { tell(BrowserStrings.shareSplitChanged, detail: nil, in: window) }
+                    return
+                }
+            }
             let result: Result<BrowserSharedLink, Error>
             do {
                 result = try await .success(store.publish(request, for: owner))
@@ -222,8 +341,13 @@ import Foundation
             }
             guard let self else { return }
             isBusy = false
-            guard store.owner == owner else { return }
+            guard store.owner == owner, request.kind != .split || isCurrent(model, window) else { return }
             switch result {
+            case .failure(let error) where request.kind == .split && BrowserShareError.isUnsupportedKind(
+                error,
+                of: request,
+            ):
+                tell(BrowserStrings.shareSplitUnavailable, detail: nil, in: window)
             case .failure(let error) where BrowserShareError.isUnsupportedKind(error, of: request):
                 tell(
                     request.kind == .easel
@@ -294,7 +418,8 @@ import Foundation
             }
             model.selectSpace(id: added.id)
         case .boost,
-             .easel:
+             .easel,
+             .split:
             return
         }
         window?.makeKeyAndOrderFront(nil)

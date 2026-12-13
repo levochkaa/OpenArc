@@ -69,6 +69,11 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
     private static let session = BrowserAuthSession(accessToken: "token", userID: "user", userEmail: nil, deviceID: "d")
     private static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
 
+    private static let sharedSplit = """
+    {"kind":"split","title":"Study","orientation":"vertical","focusedIndex":1,"fractions":[0.25,0.75],
+     "panes":[{"url":"https://a.example/one","title":"First"},{"url":"https://b.example/two#here"}]}
+    """
+
     @Test func shareLinksNameOneIdentifier() throws {
         let url = try #require(BrowserShareLink.url(id: "AbCdEfGh12"))
         #expect(url.absoluteString == "openarc://share/AbCdEfGh12")
@@ -228,7 +233,7 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         var session = Self.session
         let store = BrowserShareStore(transport: transport) { session }
         let owner = try #require(store.owner)
-        for kind in [BrowserShareKind.easel, .boost] {
+        for kind in [BrowserShareKind.easel, .boost, .split] {
             let document = BrowserShareDocument(kind: kind, sourceID: "D", title: "Trip", json: "{}")
             let link = try await store.publish(.document(document), for: owner)
             #expect(store.link(forSourceID: "D", kind: kind) == link)
@@ -252,7 +257,154 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         #expect(store.links.isEmpty && store.loadState == .idle)
         let request = BrowserShareRequest.document(.init(kind: .easel, sourceID: "D", title: "Trip", json: "{}"))
         await #expect(throws: BrowserShareError.signedOut) { try await store.publish(request, for: owner) }
-        #expect(transport.published.count == 2)
+        #expect(transport.published.count == 3)
+    }
+
+    @Test func publishingABackgroundSplitUsesOnlyItsPanesInOrderAndLeavesFocusAlone() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y", "z"])
+        let model = f.model
+        model.selectTab(id: f.id("y"))
+        try #require(model.openInSplitView(tabID: f.id("x"), orientation: .vertical))
+        let group = try #require(model.selectedSplitGroup)
+        try #require(model.setSplitFractions([0.25, 0.75], groupID: group.id))
+        try #require(model.setSplitTitle("Reading", groupID: group.id))
+        model.selectTab(id: f.id("z"))
+        let split = try #require(model.sharedSplit(groupID: group.id))
+        #expect(split.title == "Reading")
+        #expect(split.focusedIndex == 1)
+        #expect(split.orientation == .vertical)
+        #expect(split.fractions == [0.25, 0.75])
+        #expect(split.panes.map(\.url) == ["https://y.example/", "https://x.example/"])
+        #expect(split.panes.compactMap(\.title) == ["y", "x"])
+        #expect(split.sharingPreview == "Reading\n\n1. y\nhttps://y.example/\n\n2. x\nhttps://x.example/")
+        #expect(model.selectedTabID == f.id("z"))
+        #expect(model.setSplitTitle("New", groupID: group.id))
+        #expect(model.sharedSplit(groupID: group.id) != split)
+        #expect(model.separateSplitGroup(id: group.id))
+        #expect(model.sharedSplit(groupID: group.id) == nil)
+    }
+
+    @Test func replacingAPaneWithTheSamePageInvalidatesItsShareConfirmation() throws {
+        let f = SidebarDragFixture()
+        let model = f.model
+        model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { nil }
+        let destination = try #require(model.splitShareDestination)
+        let split = try #require(coreShareReadSplit(json: Self.sharedSplit))
+        try #require(model.addSharedSplit(split, to: destination))
+        var group = try #require(model.selectedSplitGroup)
+        let original = try #require(model.splitShareSelection(groupID: group.id))
+        try #require(model.addSharedSplit(split, to: destination))
+        let replacement = try #require(model.selectedSplitGroup)
+        group.tabSyncIDs[0] = replacement.tabSyncIDs[0]
+        model.splitGroups = [group]
+        let changed = try #require(model.splitShareSelection(groupID: group.id))
+        #expect(changed.split == original.split)
+        #expect(changed.members != original.members)
+        #expect(changed != original)
+    }
+
+    @Test func addingASharedSplitCreatesFreshLocalIdentitiesWithItsLayoutAndFocus() throws {
+        let f = SidebarDragFixture()
+        let model = f.model
+        model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { nil }
+        let destination = try #require(model.splitShareDestination)
+        let split = try #require(coreShareReadSplit(json: Self.sharedSplit))
+        let originalIDs = Set(model.tabs.map(\.syncID))
+        try #require(model.addSharedSplit(split, to: destination))
+        f.driver.flushPendingCreateEvents()
+        let group = try #require(model.selectedSplitGroup)
+        #expect(group.title == "Study")
+        #expect(group.orientation == .vertical)
+        #expect(group.fractions == [0.25, 0.75])
+        #expect(group.tabSyncIDs.count == 2)
+        #expect(originalIDs.isDisjoint(with: group.tabSyncIDs))
+        #expect(group.focusedTabSyncID == group.tabSyncIDs.last)
+        #expect(model.tabs.first(where: { $0.id == model.selectedTabID })?.urlString == "https://b.example/two#here")
+        #expect(model.tabs.suffix(2).map(\.syncID) == group.tabSyncIDs)
+        #expect(model.tabs.suffix(2).map(\.urlString) == split.panes.map(\.url))
+        #expect(model.tabs.suffix(2).allSatisfy { $0.spaceID == destination.spaceID && $0.placement == .temporary })
+        #expect(f.store.savedSnapshots.last?.splitGroups?.last?.tabIDs == group.tabSyncIDs)
+        try #require(model.addSharedSplit(split, to: destination))
+        let again = try #require(model.selectedSplitGroup)
+        #expect(again.id != group.id)
+        #expect(Set(group.tabSyncIDs).isDisjoint(with: again.tabSyncIDs))
+    }
+
+    @Test func aSharedSplitNeverFollowsAChangedDestinationOrOpensHalfItsPanes() throws {
+        let f = SidebarDragFixture()
+        let model = f.model
+        var session: BrowserAuthSession? = Self.session
+        model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { session }
+        let first = try #require(model.splitShareDestination)
+        let split = try #require(coreShareReadSplit(json: Self.sharedSplit))
+        model.selectSpace(id: "t")
+        #expect(!model.addSharedSplit(split, to: first))
+        let second = try #require(model.splitShareDestination)
+        session = nil
+        #expect(!model.addSharedSplit(split, to: second))
+        let signedOut = try #require(model.splitShareDestination)
+        let previous = BrowserChromeModel.decideTabOpening
+        defer { BrowserChromeModel.decideTabOpening = previous }
+        let before = f.driver.createdTabRequests
+        let ids = model.tabs.map(\.id)
+        for action in ["cancel", "redirect"] {
+            BrowserChromeModel.decideTabOpening = { url in
+                url == split.panes.last?.url ? CorePluginDecision(kind: action, url: "https://other.example/") : nil
+            }
+            #expect(!model.addSharedSplit(split, to: signedOut))
+        }
+        #expect(f.driver.createdTabRequests == before)
+        #expect(model.tabs.map(\.id) == ids)
+        #expect(model.splitGroups.isEmpty)
+        model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { nil }
+        #expect(!model.addSharedSplit(split, to: signedOut))
+    }
+
+    @Test func splitLinksRequireNormalWindowsAndAnExplicitTopLevelClick() {
+        for mode in [BrowserWindowMode.incognito, .blank] {
+            let f = SidebarDragFixture(windowMode: mode)
+            f.model.shareStore = BrowserShareStore(transport: FakeShareTransport()) { Self.session }
+            #expect(f.model.splitShareDestination == nil)
+            #expect(f.model.sharedSplit(groupID: "group") == nil)
+        }
+        for target in [true, false, nil] {
+            #expect(BrowserShareLink.canOpenFromPage(
+                isPrivate: false,
+                clicked: true,
+                mainFrame: true,
+                targetMainFrame: target,
+            ) == (target != false))
+            #expect(!BrowserShareLink.canOpenFromPage(
+                isPrivate: true,
+                clicked: true,
+                mainFrame: true,
+                targetMainFrame: target,
+            ))
+            #expect(!BrowserShareLink.canOpenFromPage(
+                isPrivate: false,
+                clicked: false,
+                mainFrame: true,
+                targetMainFrame: target,
+            ))
+            #expect(!BrowserShareLink.canOpenFromPage(
+                isPrivate: false,
+                clicked: true,
+                mainFrame: false,
+                targetMainFrame: target,
+            ))
+        }
+        let request = BrowserShareRequest.document(.init(
+            kind: .split,
+            sourceID: "g",
+            title: "Study",
+            json: Self.sharedSplit,
+        ))
+        #expect(BrowserShareError.isUnsupportedKind(BrowserShareError.rejected("kind: Invalid option"), of: request))
+        #expect(BrowserShareError.isUnsupportedKind(
+            BrowserShareError.server(statusCode: 503, message: nil),
+            of: request,
+        ))
+        #expect(!BrowserShareError.isUnsupportedKind(BrowserShareError.signedOut, of: request))
     }
 
     @Test func theStorePublishesListsAndRemovesForTheSignedInAccount() async throws {

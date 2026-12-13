@@ -10,6 +10,7 @@ enum BrowserShareKind: String, Equatable {
     case quote
     case easel
     case boost
+    case split
 }
 
 // MARK: - BrowserShareItem
@@ -68,7 +69,7 @@ struct BrowserShareQuote: Equatable {
 
 // MARK: - BrowserShareDocument
 
-/// An Easel or a Boost as it is shared: the request the Rust core wrote, as JSON.
+/// A Split View, an Easel or a Boost as it is shared: the request the Rust core wrote, as JSON.
 struct BrowserShareDocument: Equatable {
     var kind: BrowserShareKind
     var sourceID: String
@@ -86,7 +87,7 @@ enum BrowserShareRequest: Equatable {
     case space(BrowserShareCollection)
     case folder(BrowserShareCollection)
     case quote(BrowserShareQuote)
-    /// An Easel or a Boost.
+    /// A Split View, an Easel or a Boost.
     case document(BrowserShareDocument)
 
     // MARK: Internal
@@ -118,7 +119,7 @@ struct BrowserSharedLink: Equatable, Identifiable {
 
 // MARK: - BrowserSharedContent
 
-/// What anyone with a link reads, to add it: a Space's or folder's tree, or a Boost.
+/// What anyone with a link reads, to add it: a Space's or folder's tree, a Split View or a Boost.
 struct BrowserSharedContent: Equatable {
     let id: String
     let kind: BrowserShareKind
@@ -131,6 +132,7 @@ struct BrowserSharedContent: Equatable {
     var pageURL: URL?
     /// A Boost as the sync protocol writes it, as JSON.
     var boostJSON: String?
+    var split: CoreSharedSplit?
 
     var tabCount: Int { items.count { $0.kind == .tab } }
     var folderCount: Int { items.count { $0.kind == .folder } }
@@ -145,9 +147,10 @@ enum BrowserShareError: Error, Equatable {
     case rejected(String?)
     case server(statusCode: Int, message: String?)
 
-    /// A server from before Easel and Boost links refuses their kind.
+    /// Older servers reject unknown kinds. A server that paused Split View publication returns 503.
     static func isUnsupportedKind(_ error: Error, of request: BrowserShareRequest) -> Bool {
-        guard request.kind == .easel || request.kind == .boost,
+        if request.kind == .split, case .server(503, _) = error as? BrowserShareError { return true }
+        guard request.kind == .easel || request.kind == .boost || request.kind == .split,
               case .rejected(let message) = error as? BrowserShareError
         else { return false }
         return message?.hasPrefix("kind") ?? false
@@ -172,6 +175,11 @@ enum BrowserShareLink {
 
     static let scheme = "openarc"
     static let host = "share"
+
+    /// A link targeting a new window has no target frame.
+    static func canOpenFromPage(isPrivate: Bool, clicked: Bool, mainFrame: Bool, targetMainFrame: Bool?) -> Bool {
+        !isPrivate && clicked && mainFrame && targetMainFrame != false
+    }
 
     /// The identifier a share link names, nil for any other address.
     static func id(from url: URL) -> String? {
@@ -217,5 +225,18 @@ extension BrowserShareItem {
             icon: icon,
             parent: parent.flatMap(UInt32.init(exactly:)),
         )
+    }
+}
+
+// MARK: - CoreSharedSplit
+
+extension CoreSharedSplit {
+    /// List each full address immediately after its title in the confirmed pane order.
+    var sharingPreview: String {
+        let rows = panes.enumerated().map { index, pane in
+            let title = pane.title.map { "\($0)\n" } ?? ""
+            return "\(index + 1). \(title)\(pane.url)"
+        }
+        return ([title] + rows).joined(separator: "\n\n")
     }
 }

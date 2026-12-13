@@ -332,9 +332,43 @@ private final class BrowserAlertCardView: NSView {
         ])
         field.isSelectable = false
         field.preferredMaxLayoutWidth = width
-        let height = ceil(field.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 10000)).height ?? 0)
+        let height = ceil(field.cell?
+            .cellSize(forBounds: NSRect(
+                x: 0,
+                y: 0,
+                width: width,
+                height: .greatestFiniteMagnitude,
+            ))
+            .height ?? 0)
         field.frame.size = NSSize(width: width, height: height)
         return field
+    }
+
+    /// Match the Mac shell's OAAlert. Several full addresses can be taller than the screen.
+    private static func messageBody(_ text: String, width: CGFloat) -> NSView {
+        let layout = BrowserChromeLayout.self
+        func field(_ width: CGFloat) -> NSTextField {
+            label(
+                text,
+                font: .systemFont(ofSize: layout.alertMessageFontSize),
+                color: BrowserChromeColors.alertMessage,
+                lineHeight: layout.alertMessageLineHeight,
+                width: width,
+            )
+        }
+        let message = field(width)
+        let limit = 16 * layout.alertMessageLineHeight
+        guard message.frame.height > limit else { return message }
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: limit))
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        // A permanent scroll bar narrows the text column. Measure again so the last line is reachable.
+        let available = scroll.contentSize.width
+        let document = available < width ? field(available) : message
+        scroll.documentView = document
+        document.scroll(NSPoint(x: 0, y: document.isFlipped ? 0 : document.frame.height - limit))
+        return scroll
     }
 
     func configure(
@@ -392,16 +426,10 @@ private final class BrowserAlertCardView: NSView {
         var gapToButtons = layout.alertMessageButtonsSpacing
 
         if !message.isEmpty {
-            let messageField = Self.label(
-                message,
-                font: .systemFont(ofSize: layout.alertMessageFontSize),
-                color: BrowserChromeColors.alertMessage,
-                lineHeight: layout.alertMessageLineHeight,
-                width: width,
-            )
-            messageField.frame.origin = NSPoint(x: inset, y: y + layout.alertTitleMessageSpacing)
-            addSubview(messageField)
-            y = messageField.frame.maxY
+            let body = Self.messageBody(message, width: width)
+            body.frame.origin = NSPoint(x: inset, y: y + layout.alertTitleMessageSpacing)
+            addSubview(body)
+            y = body.frame.maxY
         }
         if let accessory {
             let isField = accessory is NSTextField

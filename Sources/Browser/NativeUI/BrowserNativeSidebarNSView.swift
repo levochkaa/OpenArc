@@ -1888,6 +1888,10 @@ final class BrowserNativeSidebarNSView: NSView {
         let model = state.model
         let menu = BrowserNativeMenus.menu()
         guard let first = members.first, let group = model.splitGroup(containingTabID: first.id) else { return menu }
+        if model.windowMode == .normal, let share = model.onShareSplit {
+            BrowserNativeMenus.add(BrowserStrings.shareSplitMenu, to: menu) { share(group.id) }
+            menu.addItem(.separator())
+        }
         BrowserNativeMenus.add(BrowserStrings.splitSeparateAllTabsAction, to: menu) { [weak state] in
             state?.withSidebarAnimation { _ = model.separateSplitGroup(id: group.id) }
         }

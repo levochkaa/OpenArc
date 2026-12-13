@@ -31,6 +31,40 @@ import Testing
         #expect((buttons[1] as? BrowserAlertButton)?.style == .secondary)
     }
 
+    @Test func longMessagesScrollToTheLastAddressWithoutHidingTheButtons() throws {
+        let alert = BrowserAlert()
+        alert.messageText = "Share Split View"
+        alert.informativeText = "Review these pages.\n\n1. https://a.example/\n\n2. https://b.example/"
+        alert.addButton(withTitle: "Share")
+        alert.addButton(withTitle: "Cancel", role: .cancel)
+        alert.layout()
+        let content = try #require(alert.window.contentView)
+        #expect(!content.subviews.contains { $0 is NSScrollView })
+        let address = "https://a.example/" + String(repeating: "w", count: 8000)
+        alert.informativeText = (1...4).map { "\($0). \(address)/\($0)" }.joined(separator: "\n\n")
+        alert.layout()
+        let scroll = try #require(content.subviews.compactMap { $0 as? NSScrollView }.first)
+        let field = try #require(scroll.documentView as? NSTextField)
+        #expect(!scroll.drawsBackground)
+        #expect(scroll.frame.height == 16 * BrowserChromeLayout.alertMessageLineHeight)
+        #expect(scroll.frame.maxY < alert.buttons[0].frame.minY)
+        #expect(field.stringValue == alert.informativeText)
+        #expect(field.frame.width <= scroll.contentSize.width)
+        #expect(field.frame.height > 10000)
+        #expect(try answer(alert, code: 53, characters: "\u{1b}") == 1)
+    }
+
+    @Test func stoppingSharingRequiresChoosingTheDestructiveButton() throws {
+        let alert = BrowserSettingsViewController.stopSharingAlert(title: "Reading")
+        alert.layout()
+        #expect(alert.buttons.map(\.title) == [BrowserStrings.shareCancel, BrowserStrings.settingsSharedLinksStop])
+        #expect((alert.buttons[1] as? BrowserAlertButton)?.style == .destructive)
+        #expect(alert.buttons[1].keyEquivalent.isEmpty)
+        #expect(try answer(alert, code: 53, characters: "\u{1b}") == 0)
+        #expect(try answer(alert, code: 36, characters: "\r") == 0)
+        #expect(try answer(alert, code: 76, characters: "\u{3}", flags: .numericPad) == 0)
+    }
+
     @Test func localizedCancellationAndDefaultUseTheAdvertisedKeys() throws {
         let alert = BrowserAlert()
         alert.addButton(withTitle: "Delete", role: .destructive)

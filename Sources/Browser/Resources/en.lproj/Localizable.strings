@@ -1397,6 +1397,15 @@
 "browser.share.kind.quote" = "Quote";
 "browser.share.kind.easel" = "Easel";
 "browser.share.kind.boost" = "Boost";
+"browser.share.split.menu" = "Share Split View…";
+"browser.share.split.title" = "Share Split View";
+"browser.share.split.fallback" = "Split View";
+"browser.share.split.confirm" = "Anyone with the link can see these titles and addresses.";
+"browser.share.split.update" = "This replaces the titles and addresses at your existing link. Anyone with the link can see them.";
+"browser.share.split.add" = "Open these pages together in Split View?";
+"browser.share.split.unavailable" = "This server doesn’t support sharing Split Views yet.";
+"browser.share.split.invalid" = "You can share a Split View with two to four HTTP or HTTPS pages. Addresses can’t contain credentials.";
+"browser.share.split.changed" = "The Split View or destination changed. Try again.";
 "browser.share.easel" = "Share View-Only Link…";
 "browser.share.boost" = "Share Boost…";
 "browser.share.nothing.easel" = "This Easel is empty. Add something to it first.";

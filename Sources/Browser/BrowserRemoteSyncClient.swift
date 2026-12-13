@@ -1256,7 +1256,7 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         let output = try await authorized(authSession) {
             let output = try await openAPIClient(accessToken: $0.accessToken)
-                .listShares(.init(query: .init(shareVersion: "2")))
+                .listShares(.init(query: .init(shareVersion: "2", includeSplits: true)))
             if case .default(401, _) = output { throw BrowserShareError.signedOut }
             return output
         }
@@ -1288,7 +1288,16 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
         switch try await openAPIClient(accessToken: nil).readShare(.init(path: .init(id: id))) {
         case .ok(let response):
             switch response.body {
-            case .json(let body):
+            case .json(.SharedSplitContent(let body)):
+                let json = try String(decoding: JSONEncoder().encode(body), as: UTF8.self)
+                guard body.id == id, let split = coreShareReadSplit(json: json) else {
+                    throw BrowserRemoteSyncError.unexpectedOpenAPIResponse
+                }
+                return BrowserSharedContent(
+                    id: body.id, kind: .split, title: split.title, icon: nil, colors: [], items: [],
+                    updatedAt: body.updatedAt, pageURL: URL(string: body.shareURL), split: split,
+                )
+            case .json(.SharedContentV2(let body)):
                 guard let kind = BrowserShareKind(rawValue: body.kind.rawValue) else {
                     throw BrowserRemoteSyncError.unexpectedOpenAPIResponse
                 }
@@ -1315,7 +1324,7 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
         switch request {
         case .folder(let collection),
              .space(let collection):
-            Components.Schemas.SharePublishRequest(
+            .SharePublishRequestV2(.init(
                 kind: request.kind == .space ? .space : .folder,
                 sourceID: collection.sourceID,
                 title: collection.title,
@@ -1332,15 +1341,15 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
                         parent: item.parent,
                     )
                 },
-            )
+            ))
         case .quote(let quote):
-            Components.Schemas.SharePublishRequest(
+            .SharePublishRequestV2(.init(
                 kind: .quote,
                 title: quote.title,
                 text: quote.text,
                 url: quote.urlString,
                 favicon: quote.faviconPNG.map(BrowserShareLink.dataURL(png:)),
-            )
+            ))
         case .document(let document):
             try JSONDecoder().decode(Components.Schemas.SharePublishRequest.self, from: Data(document.json.utf8))
         }

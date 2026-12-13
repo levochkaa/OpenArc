@@ -6068,6 +6068,36 @@ extension BrowserStrings {
         "browser.share.kind.boost",
         comment: "Kind of a shared link.",
     )
+    static let shareSplitMenu = NSLocalizedString("browser.share.split.menu", comment: "Sharing a Split View by link.")
+    static let shareSplitTitle = NSLocalizedString(
+        "browser.share.split.title",
+        comment: "Sharing a Split View by link.",
+    )
+    static let shareSplitFallback = NSLocalizedString(
+        "browser.share.split.fallback",
+        comment: "Sharing a Split View by link.",
+    )
+    static let shareSplitConfirm = NSLocalizedString(
+        "browser.share.split.confirm",
+        comment: "Sharing a Split View by link.",
+    )
+    static let shareSplitUpdate = NSLocalizedString(
+        "browser.share.split.update",
+        comment: "Sharing a Split View by link.",
+    )
+    static let shareSplitAdd = NSLocalizedString("browser.share.split.add", comment: "Sharing a Split View by link.")
+    static let shareSplitUnavailable = NSLocalizedString(
+        "browser.share.split.unavailable",
+        comment: "Sharing a Split View by link.",
+    )
+    static let shareSplitInvalid = NSLocalizedString(
+        "browser.share.split.invalid",
+        comment: "Sharing a Split View by link.",
+    )
+    static let shareSplitChanged = NSLocalizedString(
+        "browser.share.split.changed",
+        comment: "Sharing a Split View by link.",
+    )
     static let shareEaselAction = NSLocalizedString(
         "browser.share.easel",
         comment: "Easel share menu item: publish a link anyone can view.",
@@ -6191,6 +6221,7 @@ extension BrowserStrings {
         case .quote: shareKindQuote
         case .easel: shareKindEasel
         case .boost: shareKindBoost
+        case .split: shareSplitFallback
         }
     }
 

@@ -679,6 +679,15 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         return (alert, clearBrowsingData)
     }
 
+    static func stopSharingAlert(title: String) -> BrowserAlert {
+        let alert = BrowserAlert()
+        alert.messageText = BrowserStrings.settingsSharedLinksStopTitle(title)
+        alert.informativeText = BrowserStrings.settingsSharedLinksStopDetail
+        alert.addButton(withTitle: BrowserStrings.shareCancel, role: .cancel)
+        alert.addButton(withTitle: BrowserStrings.settingsSharedLinksStop, role: .destructive)
+        return alert
+    }
+
     private static func signInTitle(for provider: BrowserAccountProvider) -> String {
         switch provider {
         case .apple: BrowserStrings.syncAccountContinueWithApple
@@ -2657,13 +2666,14 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             case .quote: "quote.opening"
             case .easel: "scribble.variable"
             case .boost: "paintbrush.pointed"
+            case .split: "rectangle.split.2x1"
             }
         let what: String? =
             switch link.kind {
             case .quote: link.excerpt.map { "“\($0)”" }
             case .easel: nil
             case .boost: link.excerpt
-            case .folder, .space: BrowserStrings.shareTabCount(link.itemCount)
+            case .folder, .space, .split: BrowserStrings.shareTabCount(link.itemCount)
             }
         let detail = [
             BrowserStrings.shareKindName(link.kind),
@@ -2696,11 +2706,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     }
 
     private func confirmStopSharing(_ link: BrowserSharedLink, store: BrowserShareStore) {
-        let alert = BrowserAlert()
-        alert.messageText = BrowserStrings.settingsSharedLinksStopTitle(link.title)
-        alert.informativeText = BrowserStrings.settingsSharedLinksStopDetail
-        alert.addButton(withTitle: BrowserStrings.settingsSharedLinksStop)
-        alert.addButton(withTitle: BrowserStrings.shareCancel)
+        let alert = Self.stopSharingAlert(title: link.title)
         let stop: @MainActor () -> Void = { [weak self] in
             Task { @MainActor in
                 do {
@@ -2719,9 +2725,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         }
         if let window = view.window {
             alert.beginSheetModal(for: window) { response in
-                if response == .alertFirstButtonReturn { stop() }
+                if response == .alertSecondButtonReturn { stop() }
             }
-        } else if alert.runModal() == .alertFirstButtonReturn {
+        } else if alert.runModal() == .alertSecondButtonReturn {
             stop()
         }
     }

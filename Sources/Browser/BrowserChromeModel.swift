@@ -72,6 +72,21 @@ enum BrowserWindowMode: Equatable {
         case undoRedo
     }
 
+    /// The same links can belong to different tabs. Keep their identities local to the confirmation.
+    struct SplitShareSelection: Equatable {
+        let members: [String]
+        let split: CoreSharedSplit
+    }
+
+    /// Keep the window, its Space and the account behind the link fixed while a share sheet is open.
+    struct SplitShareDestination: Equatable {
+        let model: ObjectIdentifier
+        let spaceID: String
+        let profileID: String
+        let store: ObjectIdentifier
+        let owner: BrowserShareStore.Owner?
+    }
+
     // MARK: Private
 
     private struct LocalAutomaticArchiveCandidate {
@@ -568,6 +583,7 @@ enum BrowserWindowMode: Equatable {
     /// Share View-Only Link… of an Easel, and Share Boost….
     var onShareEasel: ((String) -> Void)?
     var onShareBoost: ((String) -> Void)?
+    var onShareSplit: ((String) -> Void)?
     /// The profile's shared links; Copy URL as Quote publishes through it when signed in.
     var shareStore: BrowserShareStore?
     /// UI-only: opens the window's Boost editor for a site's host.
@@ -1189,6 +1205,24 @@ enum BrowserWindowMode: Equatable {
     /// offers it whenever a tab can open, so its state needs no look at the clipboard.
     var canPasteURLAsNewTab: Bool {
         canCreateTab
+    }
+
+    var splitShareDestination: SplitShareDestination? {
+        guard windowMode == .normal, canCreateTab, let shareStore, let spaceID = selectedSpaceID,
+              spaces.contains(where: { $0.id == spaceID }) else { return nil }
+        let directory = spaceProfilesByID[spaceID] ?? profile.id
+        if let profileDirectories {
+            guard profileDirectories.cachePath(directory) != nil else { return nil }
+        } else if directory != profile.id {
+            return nil
+        }
+        return SplitShareDestination(
+            model: ObjectIdentifier(self),
+            spaceID: spaceID,
+            profileID: directory,
+            store: ObjectIdentifier(shareStore),
+            owner: shareStore.owner,
+        )
     }
 
     /// A Peek card or another window can change the site's zoom without a tab selection.
@@ -4109,6 +4143,67 @@ enum BrowserWindowMode: Equatable {
         pasteboard.clearContents()
         pasteboard.setString(link, forType: .URL)
         return pasteboard.setString(link, forType: .string)
+    }
+
+    /// Read only the panes in this row. The corresponding sidebar slots can be in a different order.
+    func sharedSplit(groupID: String) -> CoreSharedSplit? {
+        splitShareSelection(groupID: groupID)?.split
+    }
+
+    func splitShareSelection(groupID: String) -> SplitShareSelection? {
+        guard windowMode == .normal, let spaceID = selectedSpaceID,
+              let group = validatedSplitGroups().first(where: { $0.id == groupID }) else { return nil }
+        let panes = tabs.filter { group.tabSyncIDs.contains($0.syncID) }
+        guard panes.count == group.tabSyncIDs.count, panes.allSatisfy({
+            $0.spaceID == spaceID && !closingTabIDs.contains($0.id) && !tabsLeavingSidebar.contains($0.id)
+        }), let split = coreShareSplitSnapshot(
+            group: group.core,
+            tabs: panes.map { CoreShareSplitTab(id: $0.syncID, url: $0.urlString, title: $0.displayTitle) },
+            fallbackTitle: BrowserStrings.shareSplitFallback,
+        ) else { return nil }
+        return SplitShareSelection(members: group.tabSyncIDs, split: split)
+    }
+
+    /// The whole group must be able to open exactly as confirmed. In particular a plugin veto or redirect on a
+    /// later pane must not leave earlier panes behind, even briefly.
+    @discardableResult func addSharedSplit(_ split: CoreSharedSplit, to destination: SplitShareDestination) -> Bool {
+        guard splitShareDestination == destination else { return false }
+        let syncIDs = split.panes.map { _ in tabSyncIDProvider() }
+        guard let group = coreShareImportSplit(split: split, groupId: UUID().uuidString, tabIds: syncIDs),
+              Set(syncIDs).isDisjoint(with: tabs.map(\.syncID)),
+              let focused = group.focusedTabId, let index = syncIDs.firstIndex(of: focused)
+        else { return false }
+        for pane in split.panes {
+            guard resolvedBrowserURLString(pane.url) == pane.url else { return false }
+            if let decision = Self.decideTabOpening?(pane.url),
+               decision.kind == "cancel" || decision.kind == "redirect"
+            {
+                return false
+            }
+        }
+        guard splitShareDestination == destination else { return false }
+        closeLibrary()
+        changingTabRowsTogether {
+            let added = zip(split.panes, syncIDs).map { pane, syncID in
+                let id = createEngineTab(withURLString: pane.url, makeActive: false, spaceID: destination.spaceID)
+                restoredTabCreationIDs.insert(id)
+                recordFirstNavigation(id: id, urlString: pane.url)
+                return Tab(
+                    id: id,
+                    syncID: syncID,
+                    spaceID: destination.spaceID,
+                    title: pane.title ?? "",
+                    urlString: pane.url,
+                    placement: .temporary,
+                    lastActivityAt: dateProvider(),
+                )
+            }
+            tabs.append(contentsOf: added)
+            splitGroups.append(SplitGroup(group))
+            selectTab(id: added[index].id)
+            persistSplitGroupChange()
+        }
+        return true
     }
 
     /// What Share Space… publishes: the Space's pinned tabs and folders with
