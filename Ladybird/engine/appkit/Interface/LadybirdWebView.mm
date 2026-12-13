@@ -168,6 +168,12 @@ struct LadybirdPasskeyChoice final : public RefCounted<LadybirdPasskeyChoice> {
 
     Optional<HideCursor> m_hidden_cursor;
 
+    // While a page has the pointer locked, the cursor stays hidden where it was locked, detached from the mouse, and
+    // the page hears how far the mouse moves.
+    Optional<HideCursor> m_pointer_lock_hidden_cursor;
+    bool m_pointer_is_locked;
+    NSPoint m_pointer_lock_position;
+
     id<MTLDevice> m_metal_device;
     id<MTLCommandQueue> m_metal_queue;
 
@@ -226,6 +232,7 @@ static __weak LadybirdWebView* s_color_panel_owner;
 - (void)dealloc
 {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self releasePointerFromLock];
 }
 
 - (instancetype)initAsChild:(id<LadybirdWebViewObserver>)observer
@@ -279,12 +286,23 @@ static __weak LadybirdWebView* s_color_panel_owner;
 
         [self registerForDraggedTypes:[NSArray arrayWithObjects:NSPasteboardTypeFileURL, nil]];
 
+        // A locked pointer goes back to the user when the window or the app stops taking input.
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(giveUpPointerLock:)
+                                                     name:NSWindowDidResignKeyNotification
+                                                   object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(giveUpPointerLock:)
+                                                     name:NSApplicationDidResignActiveNotification
+                                                   object:nil];
+
         self.pinch_recognizer = [[NSMagnificationGestureRecognizer alloc] initWithTarget:self
                                                                                   action:@selector(onPinch:)];
         [self addGestureRecognizer:self.pinch_recognizer];
 
         m_modifier_flags = 0;
         m_last_pressure_stage = 0;
+        m_pointer_is_locked = false;
     }
 
     return self;
@@ -697,6 +715,17 @@ static __weak LadybirdWebView* s_color_panel_owner;
             return;
         }
         [self.observer onTitleChange:title];
+    };
+
+    m_web_view_bridge->on_pointer_lock_change = [weak_self](bool locked, String const&) {
+        LadybirdWebView* self = weak_self;
+        if (self == nil) {
+            return;
+        }
+        if (locked)
+            [self lockPointer];
+        else
+            [self releasePointerFromLock];
     };
 
     m_web_view_bridge->on_favicon_change = [weak_self](auto const& bitmap, auto const&) {
@@ -1540,6 +1569,19 @@ static void copy_text_to_pasteboard(NSString* text)
         add_media_item(media.is_muted ? @"Unmute" : @"Mute", WebView::ContextMenuMediaAction::ToggleMute);
         add_media_item(media.has_user_agent_controls ? @"Hide Controls" : @"Show Controls", WebView::ContextMenuMediaAction::ToggleControls);
         [add_media_item(@"Loop", WebView::ContextMenuMediaAction::ToggleLoop) setState:media.is_looping ? NSControlStateValueOn : NSControlStateValueOff];
+        if (media.playback_rate.has_value()) {
+            auto* speed_menu = [[NSMenu alloc] initWithTitle:@"Playback Speed"];
+            for (double rate : { 0.5, 0.75, 1.0, 1.25, 1.5, 2.0 }) {
+                auto* title = rate == 1.0 ? @"Normal" : [NSString stringWithFormat:@"%g×", rate];
+                auto* item = add_item(title, YES, ^(Ladybird::WebViewBridge& view) { view.set_context_menu_media_playback_rate(rate); });
+                [item setState:*media.playback_rate == rate ? NSControlStateValueOn : NSControlStateValueOff];
+                [menu removeItem:item];
+                [speed_menu addItem:item];
+            }
+            auto* speed_item = [[NSMenuItem alloc] initWithTitle:@"Playback Speed" action:nil keyEquivalent:@""];
+            [speed_item setSubmenu:speed_menu];
+            [menu addItem:speed_item];
+        }
         if (media.is_video) {
             add_separator();
             add_media_item(media.is_fullscreen ? @"Exit Full Screen" : @"Full Screen", WebView::ContextMenuMediaAction::ToggleFullscreen);
@@ -1892,9 +1934,76 @@ static NSImage* crash_overlay_icon()
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
+#pragma mark - Pointer lock
+
+- (void)lockPointer
+{
+    if (m_pointer_is_locked)
+        return;
+    // A view that is not taking input when the page asks does not take the pointer.
+    auto* window = [self window];
+    if (window == nil || ![window isKeyWindow] || [window firstResponder] != self || ![NSApp isActive] || [self isHiddenOrHasHiddenAncestor]) {
+        m_web_view_bridge->exit_pointer_lock();
+        return;
+    }
+
+    auto position = [self convertPoint:[window mouseLocationOutsideOfEventStream] fromView:nil];
+    if (!NSPointInRect(position, [self bounds]))
+        position = NSMakePoint(NSMidX([self bounds]), NSMidY([self bounds]));
+    m_pointer_lock_position = position;
+    m_pointer_is_locked = true;
+    m_pointer_lock_hidden_cursor.emplace();
+    // The cursor stays where it is however far the mouse moves, and AppKit still reports each move.
+    CGAssociateMouseAndMouseCursorPosition(false);
+    m_web_view_bridge->did_capture_pointer();
+}
+
+- (void)releasePointerFromLock
+{
+    if (!m_pointer_is_locked)
+        return;
+    m_pointer_is_locked = false;
+    m_pointer_lock_hidden_cursor.clear();
+    CGAssociateMouseAndMouseCursorPosition(true);
+}
+
+- (void)giveUpPointerLock:(NSNotification*)notification
+{
+    if (!m_pointer_is_locked)
+        return;
+    if ([notification.name isEqualToString:NSWindowDidResignKeyNotification] && notification.object != [self window])
+        return;
+    [self releasePointerFromLock];
+    m_web_view_bridge->exit_pointer_lock();
+}
+
+- (void)viewWillMoveToWindow:(NSWindow*)window
+{
+    [super viewWillMoveToWindow:window];
+    if (m_pointer_is_locked && window != [self window]) {
+        [self releasePointerFromLock];
+        m_web_view_bridge->exit_pointer_lock();
+    }
+}
+
+// The pointer stays where it was locked, and a move tells the page how far the mouse went, in device pixels.
+- (void)enqueueLockedPointerEvent:(Web::MouseEvent)mouse_event from:(NSEvent*)event
+{
+    mouse_event.position = Ladybird::ns_point_to_gfx_point(m_pointer_lock_position).to_type<Web::DevicePixels>();
+    if (mouse_event.type == Web::MouseEvent::Type::MouseMove) {
+        auto device_pixel_ratio = m_web_view_bridge->device_pixel_ratio();
+        mouse_event.locked_pointer_movement = Gfx::FloatPoint { static_cast<float>(event.deltaX * device_pixel_ratio), static_cast<float>(event.deltaY * device_pixel_ratio) };
+    }
+    m_web_view_bridge->enqueue_input_event(move(mouse_event));
+}
+
 - (void)mouseMoved:(NSEvent*)event
 {
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseMove, event, self, Web::UIEvents::MouseButton::None);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     if (m_web_view_bridge->is_node_picker_active()) {
         m_web_view_bridge->node_picker_hover(node_picker_position_for(*m_web_view_bridge, mouse_event.position));
         return;
@@ -1917,6 +2026,10 @@ static NSImage* crash_overlay_icon()
     [[self window] makeFirstResponder:self];
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseDown, event, self, Web::UIEvents::MouseButton::Primary);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     if (m_web_view_bridge->is_node_picker_active()) {
         if ((event.modifierFlags & NSEventModifierFlagCommand) != 0)
             m_web_view_bridge->node_picker_preview(node_picker_position_for(*m_web_view_bridge, mouse_event.position));
@@ -1934,6 +2047,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseUp, event, self, Web::UIEvents::MouseButton::Primary);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
@@ -1943,6 +2060,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseMove, event, self, Web::UIEvents::MouseButton::Primary);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
@@ -1954,6 +2075,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseDown, event, self, Web::UIEvents::MouseButton::Secondary);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
@@ -1963,6 +2088,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseUp, event, self, Web::UIEvents::MouseButton::Secondary);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
@@ -1972,6 +2101,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseMove, event, self, Web::UIEvents::MouseButton::Secondary);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
@@ -1986,6 +2119,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseDown, event, self, Web::UIEvents::MouseButton::Middle);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
@@ -1998,6 +2135,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseUp, event, self, Web::UIEvents::MouseButton::Middle);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 
@@ -2010,6 +2151,10 @@ static NSImage* crash_overlay_icon()
         return;
 
     auto mouse_event = Ladybird::ns_event_to_mouse_event(Web::MouseEvent::Type::MouseMove, event, self, Web::UIEvents::MouseButton::Middle);
+    if (m_pointer_is_locked) {
+        [self enqueueLockedPointerEvent:move(mouse_event) from:event];
+        return;
+    }
     m_web_view_bridge->enqueue_input_event(move(mouse_event));
 }
 

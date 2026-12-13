@@ -109,6 +109,9 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
     could be another OpenArc), also when the provider sends the person straight back with no click in the page
     (`on_hand_over_url`), and closes the tab; closing the tab ends the sign-in.
   - **Forms.** A form that fails validation shows its message in a popover below the invalid field.
+  - **Pointer lock.** When a page locks the pointer (`requestPointerLock()`), the web view hides the cursor and holds
+    it where it was, detached from the mouse, and the page hears how far the mouse moves. Escape, another window or
+    app taking the keyboard, or the page leaving its window ends the lock.
   - **Scrollbars** follow macOS's "Show scroll bars" setting: classic scrollbars stay shown, overlay ones fade.
   - **Notifications.** Ladybird's notification manager decides what a site's `new Notification(…)` shows; the layer's
     backend shows it as a macOS notification from OpenArc, with the site under the title, as a banner even while
