@@ -70,13 +70,11 @@ struct CardState {
     closing: bool,
     /// 0 the page as it is, 1 stepped back and dimmed.
     back: Animated,
-    /// With a live layer, the two windows can draw on different display ticks.
-    closing_frame: Option<std::time::Instant>,
 }
 
 impl CardState {
     fn new(source: PageId, directory: Option<String>, url: String) -> Self {
-        Self { source, directory, url, hidden: false, closing: false, back: Animated::new(0.), closing_frame: None }
+        Self { source, directory, url, hidden: false, closing: false, back: Animated::new(0.) }
     }
 
     /// A closed or handed-off page no longer owns a card, even if its row is still in the sidebar.
@@ -96,24 +94,10 @@ impl CardState {
             && !self.hidden
         {
             self.back.set(0., peek::CARD_OPENS);
-            self.closing_frame = start;
             if let Some(start) = start {
                 self.back.value_at(start);
             }
         }
-    }
-
-    fn back_value(&self) -> f32 {
-        self.closing_frame.map_or_else(|| self.back.value(), |at| self.back.value_at(at))
-    }
-
-    #[cfg(any(target_os = "macos", test))]
-    fn present_close(&mut self, at: std::time::Instant) -> Option<f32> {
-        if self.hidden || at < self.closing_frame? {
-            return None;
-        }
-        self.closing_frame = Some(at);
-        Some(page_opacity(self.back_value()))
     }
 
     /// Switching tabs skips both springs, even if the card was still opening.
@@ -122,7 +106,6 @@ impl CardState {
             return false;
         }
         self.hidden = hidden;
-        self.closing_frame = None;
         self.back.jump(if hidden { 0. } else { 1. });
         true
     }
@@ -141,10 +124,6 @@ impl Card {
                 .ok();
         });
     }
-}
-
-fn page_opacity(back: f32) -> f32 {
-    1. - (1. - peek::PAGE_OPACITY) * back
 }
 
 /// Only one layer fades a page. A native view that returns without a card must also restore its opacity.
@@ -348,16 +327,6 @@ impl BrowserWindow {
                 }
             }
             PeekEvent::Closing(phase) => card.state.close(phase),
-            #[cfg(target_os = "macos")]
-            PeekEvent::ClosingFrame(at) => {
-                if shown
-                    && let Some(live) = self.pages.get(tab)
-                    && let Some(alpha) = card.state.present_close(at)
-                {
-                    live.surface.set_alpha(alpha);
-                }
-                return;
-            }
             PeekEvent::Closed => {
                 self.session.record_peek_closed(tab, &card.state.url);
                 self.remove_peek(tab, cx);
@@ -455,12 +424,12 @@ impl BrowserWindow {
     /// The page behind the card while it steps back, in its frame of `width` x `height`: how far its view shows from
     /// the frame's corner, how large, and how much of it shows through the dimming.
     pub(super) fn peek_page_behind(&self, width: Pixels, height: Pixels) -> Option<(Point<Pixels>, f32, f32)> {
-        let back = self.shown_peek()?.state.back_value();
+        let back = self.shown_peek()?.state.back.value();
         if back == 0. {
             return None;
         }
         let scale = 1. - (1. - peek::PAGE_SCALE) * back;
-        let opacity = page_opacity(back);
+        let opacity = 1. - (1. - peek::PAGE_OPACITY) * back;
         Some((point(width * ((1. - scale) / 2.), height * ((1. - scale) / 2.)), scale, opacity))
     }
 }
@@ -513,41 +482,6 @@ mod tests {
         card.close(peek::ClosePhase::Animating(Some(start)));
         let later = start + std::time::Duration::from_secs_f64(peek::CARD_OPENS.duration());
         assert_eq!(card.back.value_at(later), 0.);
-    }
-
-    #[test]
-    fn the_live_card_advances_the_page_even_between_parent_frames() {
-        use std::time::{Duration, Instant};
-        let mut card = CardState::new(1, None, String::new());
-        card.back.jump(1.);
-        let start = Instant::now();
-        card.close(peek::ClosePhase::Animating(Some(start)));
-        let first = start + Duration::from_millis(42);
-        let next = start + Duration::from_millis(60);
-        let alpha = card.present_close(first).unwrap();
-        assert!(alpha > peek::PAGE_OPACITY);
-        assert_eq!(alpha, page_opacity(card.back.value_at(first)));
-        let brighter = card.present_close(next).unwrap();
-        assert!(brighter > alpha);
-        assert_eq!(card.present_close(first), None);
-        assert_eq!(page_opacity(card.back_value()), brighter);
-        assert_eq!(card.present_close(start + Duration::from_secs(1)), Some(1.));
-    }
-
-    #[test]
-    fn only_a_live_closing_card_can_change_the_page_between_frames() {
-        let mut card = CardState::new(1, None, String::new());
-        let start = std::time::Instant::now();
-        card.back.jump(1.);
-        assert_eq!(card.present_close(start), None);
-        card.close(peek::ClosePhase::Requested);
-        assert_eq!(card.present_close(start), None);
-        card.close(peek::ClosePhase::Animating(None));
-        assert_eq!(card.present_close(start), None);
-        card.close(peek::ClosePhase::Animating(Some(start)));
-        assert!(card.set_hidden(true));
-        assert_eq!(card.present_close(start), None);
-        assert_eq!(card.back_value(), 0.);
     }
 
     #[test]
