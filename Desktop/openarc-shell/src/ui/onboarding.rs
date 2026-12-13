@@ -282,6 +282,23 @@ impl Onboarding {
         cx: &mut Context<Self>,
     ) -> Self {
         let selected = initial_selection(&profiles, source);
+        let mut subscriptions = vec![cx.observe_window_activation(window, |_, _, cx| cx.notify())];
+        if import_only && let Some(owner) = import_target {
+            let dialog = window.window_handle().window_id();
+            subscriptions.push(cx.on_window_closed(move |cx, closed| {
+                if closed == owner.window_id() {
+                    // Dismiss this dialog only. A replacement can already belong to another profile.
+                    cx.defer(move |cx| {
+                        if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0)
+                            && handle.window_id() == dialog
+                        {
+                            cx.set_global(OpenWindow(None));
+                            handle.update(cx, |_, window, _| window.remove_window()).ok();
+                        }
+                    });
+                }
+            }));
+        }
         Self {
             steps: if import_only {
                 vec![Step::Import]
@@ -311,7 +328,7 @@ impl Onboarding {
             pictures: Default::default(),
             leaving: None,
             fade: crate::ui::motion::Animated::new(1.),
-            _subscriptions: vec![cx.observe_window_activation(window, |_, _, cx| cx.notify())],
+            _subscriptions: subscriptions,
         }
     }
 
