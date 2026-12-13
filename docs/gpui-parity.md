@@ -859,8 +859,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   View ▸ Zoom In stayed off (`patches/0020-macos-active-panel.patch`). `peek-front-zoomed` and `peek-card-zoomed`
   (pointer: a click into the card's page, then ⌘=) now read 110 % and 125 % in both cards, with the note alone:
   the rebuilt engine shows no zoom bubble of Chrome's in GPUI's card (`peek-front-zoomed` 0.5 %, `peek-card-zoomed`
-  0.7 %, 2026-12-08). `peek-zoomed` in the background still reaches only AppKit's card: a background GPUI app
-  has no active window. Open In's menu is unchecked live. Undo, or Restore Last Closed Tab, opens a closed card again on the
+  0.7 %, 2026-12-08).
+  The background check uses separate hosts because Chrome shares zoom across pages on the same host. With the
+  card open, `peek-origin-in` (⌘=) zoomed the card to 110% while the tab stayed at 100%. `peek-origin-reset`
+  (⌘0) restored the card to 100% in both interfaces (2026-12-13).
+  Open In's menu is unchecked live. Undo, or Restore Last Closed Tab, opens a closed card again on the
   page it showed ("Undo Close Peek", checked in GPUI). With Settings' Peek for links from pinned tabs to other sites
   on, a pinned tab's or a Favorite's clicked link to another site than the one it shows and its pinned one opens in
   Peek and the tab keeps its page (`peeks_link`, the Chrome engine's `peeksLinkToURLString:`, the core's
