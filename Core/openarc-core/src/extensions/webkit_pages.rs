@@ -541,13 +541,14 @@ mod tests {
         assert_eq!(extensions.len(), 1);
         let addon = &extensions[0];
         assert_eq!(addon.id, "addon@example");
-        assert_eq!(addon.directory, root.join("Installed/ABC").to_string_lossy());
+        assert_eq!(addon.directory, root.join("Installed").join("ABC").to_string_lossy());
         assert_eq!(addon.base_host, "abc");
         assert!(addon.allows_private);
         assert_eq!(addon.sites.as_deref(), Some(&["example.com".to_owned()][..]));
         assert_eq!(addon.granted_match_patterns, ["*://a.test/*"]);
         assert_eq!(addons(&profile).len(), 2);
         let json: Value = serde_json::from_str(&page_extensions_json(&extensions)).unwrap();
+        assert_eq!(json[0]["directory"], addon.directory);
         assert_eq!(json[0]["sites"][0], "example.com");
         fs::remove_dir_all(profile).ok();
     }

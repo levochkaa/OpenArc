@@ -31,6 +31,21 @@ fn by_id(mut values: Vec<Value>) -> Vec<Value> {
     values
 }
 
+// Swift wrote paths with slash separators. Convert only the filesystem paths, never resource URLs.
+fn fixture_directory(base: &Path, directory: &str) -> String {
+    let relative = Path::new(directory).strip_prefix(base).unwrap();
+    format!("$ROOT/{}", relative.to_str().unwrap().replace(std::path::MAIN_SEPARATOR, "/"))
+}
+
+#[test]
+fn fixture_paths_keep_backslashes_in_unix_names() {
+    let base = Path::new("fixture");
+    let directory = base.join("Profile 1").join(r"Extensions\id/1.0");
+    let expected =
+        if cfg!(windows) { "$ROOT/Profile 1/Extensions/id/1.0" } else { r"$ROOT/Profile 1/Extensions\id/1.0" };
+    assert_eq!(fixture_directory(base, directory.to_str().unwrap()), expected);
+}
+
 #[test]
 fn extensions_match_the_swift_ones() {
     let path = std::env::var("OPENARC_CHROMIUM_EXTENSION_FIXTURE")
@@ -46,20 +61,20 @@ fn extensions_match_the_swift_ones() {
     {
         let base = root.join(format!("case{index}"));
         materialize(case, &base);
-        let prefix = base.to_string_lossy().into_owned();
         let profiles: Vec<String> = case["profiles"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|profile| format!("{prefix}/{}", profile.as_str().unwrap()))
+            .map(|profile| base.join(profile.as_str().unwrap()).to_string_lossy().into_owned())
             .collect();
         let files: Vec<Value> = installed_extension_files(profiles.clone())
             .into_iter()
             .map(|files| {
+                assert!(Path::new(&files.directory).join("manifest.json").is_file());
                 json!({
                     "id": files.id, "name": files.name, "version": files.version,
                     // Foundation lists names decomposed; both name the same folder.
-                    "directory": canonical(&files.directory.replacen(&prefix, "$ROOT", 1)),
+                    "directory": canonical(&fixture_directory(&base, &files.directory)),
                     "isEnabled": files.is_enabled, "allowsIncognito": files.allows_incognito,
                 })
             })
