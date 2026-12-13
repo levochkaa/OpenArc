@@ -24,8 +24,8 @@ openarc_remove_chromium() {
 
 # Release editions (docs/releasing.md). Every edition has WebKit, the system's framework. `chrome` is the default: the
 # website's download and the feed apps without an edition read; `full` is what every local build is.
-OPENARC_EDITIONS=(chrome full ladybird webkit)
 OPENARC_DEFAULT_EDITION=chrome
+OPENARC_EDITIONS=("$OPENARC_DEFAULT_EDITION" full ladybird webkit)
 
 openarc_is_edition() {
   local edition
