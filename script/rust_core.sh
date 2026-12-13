@@ -58,7 +58,9 @@ rust_target() {
 run_cargo() {
   # Cargo can reuse Darwin objects built for a newer OS when only the deployment
   # environment changes. Include the minimum in the target's compiler fingerprint.
-  local mac_min="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+  # The app and its tests share the same archives. Keep the app's minimum even
+  # when Xcode builds the test bundle (Testing itself requires macOS 14).
+  local mac_min="13.0"
   local environment=(
     "HOME=$HOME"
     "PATH=$PATH"
