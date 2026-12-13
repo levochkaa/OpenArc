@@ -97,6 +97,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private var hasReceivedBrowserContext = false
+    /// NSRunningApplication can report a finished launch before AppKit delivers its initial open event.
+    /// Only our delegate's applicationDidFinishLaunching marks the end of that delivery.
     private var hasFinishedLaunching = false
     private var isTerminationRequested = false
     /// The first window waits behind a first-run welcome, which shows alone.
@@ -464,7 +466,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
         startBatterySaverController()
         // Chromium's Picture in Picture windows get the app's controls.
         BrowserPictureInPictureWindows.shared.start()
-        hasFinishedLaunching = NSRunningApplication.current.isFinishedLaunching
         app.delegate = self
         if let webAppConfiguration {
             createWebAppWindow(configuration: webAppConfiguration)
