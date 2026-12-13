@@ -80,10 +80,9 @@ impl BrowserWindow {
     }
 
     pub(super) fn select_download_profile(&mut self, cx: &mut Context<Self>) {
-        let name =
-            self.session.selected_space().profile_directory.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE);
+        let name = self.session.shown_page_profile();
         if name != self.download_profile {
-            self.download_profile = name.to_owned();
+            self.download_profile = name;
             self.refresh_downloads(None, cx);
         }
     }

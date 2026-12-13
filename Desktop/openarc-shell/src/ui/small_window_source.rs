@@ -4,32 +4,44 @@
 use std::rc::Rc;
 
 use crate::session::SessionStorage;
+use gpui::EntityId;
 
 #[derive(Clone, Default)]
 pub(crate) enum SmallWindowSource {
     #[default]
     Detached,
     SignIn,
-    Incognito,
+    Incognito(EntityId),
     Browser {
-        storage: Rc<dyn SessionStorage>,
+        owner: EntityId,
+        storage: Option<Rc<dyn SessionStorage>>,
         space_id: String,
+        profile: String,
     },
 }
 
 impl SmallWindowSource {
-    pub(crate) fn browser(storage: Option<Rc<dyn SessionStorage>>, space_id: &str, incognito: bool) -> Self {
-        if incognito {
-            Self::Incognito
-        } else if let Some(storage) = storage {
-            Self::Browser { storage, space_id: space_id.to_owned() }
-        } else {
-            Self::Detached
+    pub(crate) fn owner(&self) -> Option<EntityId> {
+        match self {
+            Self::Browser { owner, .. } | Self::Incognito(owner) => Some(*owner),
+            Self::Detached | Self::SignIn => None,
         }
     }
 
     pub(crate) fn allows_profile_selection(&self) -> bool {
-        !matches!(self, Self::SignIn | Self::Incognito)
+        matches!(self, Self::Browser { .. } | Self::Detached)
+    }
+
+    pub(crate) fn initial_profile(&self, url: &str, stored: Option<String>, profiles: Vec<String>) -> String {
+        let fallback = match self {
+            Self::Browser { profile, .. } => profile.clone(),
+            Self::Detached => crate::ui::settings::prefs::active_profile(),
+            Self::Incognito(_) | Self::SignIn => return crate::profiles::WINDOW_PROFILE.to_owned(),
+        };
+        let fallback = profiles.contains(&fallback).then_some(fallback);
+        openarc_core::site_profiles::profile_for_url(stored, url.to_owned(), profiles)
+            .or(fallback)
+            .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
     }
 
     pub(crate) fn is_sign_in(&self) -> bool {
@@ -38,7 +50,7 @@ impl SmallWindowSource {
 
     /// Only an ordinary browser page can leave an archive entry. A sign-in stays private across redirects.
     pub(crate) fn archive_page(&self, url: &str, title: &str) -> anyhow::Result<bool> {
-        let Self::Browser { storage, space_id } = self else { return Ok(false) };
+        let Self::Browser { storage: Some(storage), space_id, .. } = self else { return Ok(false) };
         let now =
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64());
         let Some(entry) = openarc_core::sync::archive::small_window_archive_entry(
@@ -82,13 +94,43 @@ mod tests {
         }
     }
 
+    fn browser(storage: Rc<Archive>, space: &str, owner: u64) -> SmallWindowSource {
+        SmallWindowSource::Browser {
+            owner: owner.into(),
+            storage: Some(storage),
+            space_id: space.into(),
+            profile: "Profile 1".into(),
+        }
+    }
+
+    #[test]
+    fn only_regular_pages_apply_site_rules_and_keep_their_original_owner() {
+        let url = "https://example.test/report";
+        let stored = openarc_core::site_profiles::remember(None, url.into(), "Profile 2".into());
+        let profiles = vec!["Default".to_string(), "Profile 1".into(), "Profile 2".into()];
+        let regular = browser(Rc::new(Archive::default()), "first", 10);
+        assert!(regular.allows_profile_selection());
+        assert_eq!(regular.initial_profile(url, None, profiles.clone()), "Profile 1");
+        assert_eq!(regular.initial_profile(url, Some(stored.clone()), profiles.clone()), "Profile 2");
+        assert_eq!(regular.owner(), Some(10.into()));
+        let private = SmallWindowSource::Incognito(20.into());
+        assert_eq!(private.owner(), Some(20.into()));
+        for source in [private, SmallWindowSource::SignIn] {
+            assert!(!source.allows_profile_selection());
+            assert_eq!(
+                source.initial_profile(url, Some(stored.clone()), profiles.clone()),
+                crate::profiles::WINDOW_PROFILE
+            );
+        }
+    }
+
     #[test]
     fn switching_windows_and_spaces_keeps_the_original_archive() {
         let original = Rc::new(Archive::default());
         let other = Rc::new(Archive::default());
-        let mut front = SmallWindowSource::browser(Some(original.clone()), "first", false);
+        let mut front = browser(original.clone(), "first", 10);
         let source = front.clone();
-        front = SmallWindowSource::browser(Some(other.clone()), "second", false);
+        front = browser(other.clone(), "second", 20);
         assert!(source.archive_page("https://example.test/last", "Last page").unwrap());
         assert!(other.0.borrow().is_empty());
         assert!(front.archive_page("https://other.test/", "Other").unwrap());
@@ -110,8 +152,8 @@ mod tests {
     #[test]
     fn incognito_and_empty_pages_leave_no_entry() {
         let storage = Rc::new(Archive::default());
-        let private = SmallWindowSource::browser(Some(storage.clone()), "private", true);
-        let regular = SmallWindowSource::browser(Some(storage.clone()), "first", false);
+        let private = SmallWindowSource::Incognito(20.into());
+        let regular = browser(storage.clone(), "first", 10);
         assert!(!private.archive_page("https://example.test/", "Private").unwrap());
         assert!(!regular.archive_page("about:blank", "").unwrap());
         assert!(storage.0.borrow().is_empty());

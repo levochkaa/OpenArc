@@ -208,7 +208,9 @@ pub fn launch(cx: &mut App) {
                     }
                 }
                 CommandBarEvent::RemovedSuggestion(suggestion) => {
-                    if let Suggestion::Open { url, .. } = suggestion {
+                    if source.allows_profile_selection()
+                        && let Suggestion::Open { url, .. } = suggestion
+                    {
                         crate::ui::favicons::remove_history_page(url);
                     }
                     let height = bar.read(cx).height();
@@ -382,14 +384,8 @@ impl SmallWindow {
                 this.navigate(&text, window, cx);
             }
         });
-        let events = crate::ui::window::windows::listen(
-            events,
-            engine.clone(),
-            window,
-            cx,
-            Self::owns_page,
-            Self::page_event,
-        );
+        let events =
+            crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::owns_page, Self::page_event);
         // Every minute: a window in front counts as used; one unused for longer than Settings ▸ Links ▸ Close
         // Unused Small Windows After closes, as the Mac app's `sweepSmallWindows`.
         let sweep = cx.spawn_in(window, async move |this, cx| {
@@ -410,14 +406,7 @@ impl SmallWindow {
         });
         let profiles: Vec<String> =
             crate::profiles::profiles().into_iter().map(|profile| profile.directory_name).collect();
-        let active = Some(prefs::active_profile()).filter(|active| profiles.contains(active));
-        let profile = if !source.allows_profile_selection() {
-            crate::profiles::WINDOW_PROFILE.to_owned()
-        } else {
-            openarc_core::site_profiles::profile_for_url(prefs::text(prefs::key::SITE_PROFILES), url.clone(), profiles)
-                .or(active)
-                .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
-        };
+        let profile = source.initial_profile(&url, prefs::text(prefs::key::SITE_PROFILES), profiles);
         let mut this = Self {
             permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
@@ -461,7 +450,7 @@ impl SmallWindow {
         let size = window.viewport_size();
         // SAFETY: the surface's handle is live while the surface is.
         let page = unsafe {
-            if matches!(self.source, SmallWindowSource::Incognito) {
+            if matches!(self.source, SmallWindowSource::Incognito(_)) {
                 self.engine.create_private_page(surface.parent(), url, false)
             } else {
                 self.engine.create_page_in_profile(
@@ -474,6 +463,7 @@ impl SmallWindow {
             }
         };
         if let Some(page) = page {
+            crate::ui::window::windows::note_small_window_owner(page, &self.source, &self.profile, cx);
             surface.set_page(page, self.engine.clone());
             self.page = Some((page, surface));
         }

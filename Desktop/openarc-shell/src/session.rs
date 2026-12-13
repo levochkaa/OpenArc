@@ -1128,6 +1128,15 @@ impl Session {
         if tab.is_favorite() { None } else { self.space_profile(tab.space_id()) }
     }
 
+    /// The Library and links opened in a small window follow the page. An empty Space uses its own profile.
+    pub fn shown_page_profile(&self) -> String {
+        match self.shown_tab() {
+            Some(tab) => self.tab_profile(tab),
+            None => self.space_profile(&self.selected_space),
+        }
+        .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+    }
+
     /// The profile a Space's pages use, by folder name; `None` is the window's own.
     pub fn space_profile(&self, space_id: &str) -> Option<String> {
         self.spaces
@@ -3098,6 +3107,21 @@ mod tests {
         assert_eq!(from_stored(space.color_name.clone().unwrap()).unwrap().colors, theme.colors);
         assert!(session.set_space_theme("work", &removing_color(theme)));
         assert_eq!(session.spaces.iter().find(|space| space.id == "work").unwrap().color_name, None);
+    }
+
+    #[test]
+    fn downloads_and_small_windows_follow_favorites_and_empty_spaces() {
+        let mut session = sample();
+        assert!(session.set_space_profile("work", "Profile 1"));
+        session.select_tab("a");
+        assert_eq!(session.shown_page_profile(), "Profile 1");
+        session.select_tab("f");
+        assert_eq!(session.selected_space().id, "work");
+        assert_eq!(session.shown_page_profile(), crate::profiles::WINDOW_PROFILE);
+        let empty = session.create_space("Empty", None, None).unwrap();
+        assert!(session.set_space_profile(&empty, "Profile 2"));
+        assert!(session.shown_tab().is_none());
+        assert_eq!(session.shown_page_profile(), "Profile 2");
     }
 
     #[test]

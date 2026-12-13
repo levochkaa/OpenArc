@@ -257,7 +257,7 @@ impl BrowserWindow {
         match command {
             "openLinkInNewWindow" if !link.is_empty() => super::windows::new_window_at(&link, cx),
             "openLinkInLittleWindow" if !link.is_empty() => {
-                crate::ui::small_window::open_from(Some(link), self.small_window_source(), cx);
+                crate::ui::small_window::open_from(Some(link), self.small_window_source(cx.entity_id()), cx);
             }
             "openLinkInIncognito" if !link.is_empty() => super::windows::new_incognito_window_at(&link, cx),
             "openLinkInSplitView" if !link.is_empty() => {

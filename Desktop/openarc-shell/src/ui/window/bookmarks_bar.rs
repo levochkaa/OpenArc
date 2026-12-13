@@ -1195,7 +1195,7 @@ impl BrowserWindow {
             }
             MenuChoice::OpenSmallWindow => {
                 self.close_bookmark_panels(0, cx);
-                crate::ui::small_window::open_from(url, self.small_window_source(), cx);
+                crate::ui::small_window::open_from(url, self.small_window_source(cx.entity_id()), cx);
             }
             MenuChoice::OpenSplitView => {
                 self.close_bookmark_panels(0, cx);

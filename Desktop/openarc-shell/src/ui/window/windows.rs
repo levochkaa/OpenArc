@@ -161,10 +161,10 @@ struct Entry {
     key: u64,
 }
 
-/// Kept until the engine confirms closure, even while the card is off screen.
-struct PeekOwner {
-    browser: EntityId,
-    card: EntityId,
+/// Retain the page's download destination until the engine confirms closure, even after a profile change.
+struct PanelOwner {
+    browser: Option<EntityId>,
+    card: Option<EntityId>,
     profile: String,
 }
 
@@ -175,7 +175,7 @@ pub(crate) struct Windows {
     activate: bool,
     entries: Vec<Entry>,
     small: Vec<SmallEntry>,
-    peek_owners: HashMap<PageId, PeekOwner>,
+    panel_owners: HashMap<PageId, PanelOwner>,
     clearing_archive: std::rc::Weak<()>,
     forward: u64,
     /// Not on the Mac: where the record of the windows besides the first is kept.
@@ -390,7 +390,7 @@ fn start(
         activate,
         entries: Vec::new(),
         small: Vec::new(),
-        peek_owners: HashMap::new(),
+        panel_owners: HashMap::new(),
         clearing_archive: std::rc::Weak::new(),
         forward: 0,
         records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
@@ -1057,7 +1057,7 @@ fn route(event: PageEvent, cx: &mut App) {
     if let PageEvent::Closed(page) = &event
         && cx.has_global::<Windows>()
     {
-        cx.global_mut::<Windows>().peek_owners.remove(page);
+        cx.global_mut::<Windows>().panel_owners.remove(page);
     }
     if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
         && open_from_peek(*opener, &event, cx)
@@ -1089,11 +1089,11 @@ fn route(event: PageEvent, cx: &mut App) {
         }
     }
     // A download may first arrive after switching Spaces or opening a public window over a
-    // private one. The card has no Library. Only its own browser may record this download.
+    // private one. Only the browser that opened the card or small window may record this download.
     if let PageEvent::DownloadUpdated(download) = &event
-        && let Some(owner) = windows.peek_owners.get(&download.page)
+        && let Some(owner) = windows.panel_owners.get(&download.page)
     {
-        if let Some(browser) = browser_handle(owner.browser, cx) {
+        if let Some(browser) = owner.browser.and_then(|id| browser_handle(id, cx)) {
             let profile = owner.profile.clone();
             browser.update(cx, |view, _, cx| view.download_updated_from(download.clone(), &profile, cx)).ok();
         }
@@ -1127,7 +1127,7 @@ fn route(event: PageEvent, cx: &mut App) {
         deliver_request(event, Some(&small.events), |reply| reply.dismiss(&*windows.engine));
         return;
     }
-    // Small windows have no Library. Use their browser fallback. Never infer a page from a download ID.
+    // A transfer can continue after the source page closes.
     let owner = match &event {
         PageEvent::DownloadUpdated(download) => owner_of(download.page, windows, cx).or_else(|| {
             windows
@@ -1428,7 +1428,29 @@ fn dropped_frame(point: gpui::Point<Pixels>, size: gpui::Size<Pixels>, visible: 
 pub(super) fn note_peek_owner(page: PageId, browser: EntityId, card: EntityId, directory: Option<&str>, cx: &mut App) {
     if cx.has_global::<Windows>() {
         let profile = directory.unwrap_or(crate::profiles::WINDOW_PROFILE).to_owned();
-        cx.global_mut::<Windows>().peek_owners.insert(page, PeekOwner { browser, card, profile });
+        cx.global_mut::<Windows>()
+            .panel_owners
+            .insert(page, PanelOwner { browser: Some(browser), card: Some(card), profile });
+    }
+}
+
+pub(crate) fn note_small_window_owner(page: PageId, source: &SmallWindowSource, profile: &str, cx: &mut App) {
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let owner = PanelOwner::small_window(source, profile, || {
+        windows
+            .entries
+            .iter()
+            .filter(|entry| !entry.incognito)
+            .max_by_key(|entry| entry.forward)
+            .map(|entry| entry.view.entity_id())
+    });
+    cx.global_mut::<Windows>().panel_owners.insert(page, owner);
+}
+
+impl PanelOwner {
+    fn small_window(source: &SmallWindowSource, profile: &str, regular: impl FnOnce() -> Option<EntityId>) -> Self {
+        // A missing browser still claims this page, so a download cannot fall through to an unrelated window.
+        Self { browser: source.owner().or_else(regular), card: None, profile: profile.to_owned() }
     }
 }
 
@@ -1436,7 +1458,9 @@ pub(super) fn note_peek_owner(page: PageId, browser: EntityId, card: EntityId, d
 /// Recheck the card and profile in that window before loading the URL or attaching an engine page.
 fn open_from_peek(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
     let Some(windows) = cx.try_global::<Windows>() else { return false };
-    let Some(&PeekOwner { browser, card, .. }) = windows.peek_owners.get(&page) else { return false };
+    let Some(&PanelOwner { browser: Some(browser), card: Some(card), .. }) = windows.panel_owners.get(&page) else {
+        return false;
+    };
     let engine = windows.engine.clone();
     let opened = browser_handle(browser, cx).is_some_and(|handle| {
         handle
@@ -1649,13 +1673,22 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
 }
 
 impl BrowserWindow {
-    pub(super) fn small_window_source(&self) -> SmallWindowSource {
-        SmallWindowSource::browser(self.storage.clone(), &self.session.selected_space().id, self.is_incognito())
+    pub(super) fn small_window_source(&self, owner: EntityId) -> SmallWindowSource {
+        if self.is_incognito() {
+            return SmallWindowSource::Incognito(owner);
+        }
+        SmallWindowSource::Browser {
+            owner,
+            storage: self.storage.clone(),
+            space_id: self.session.selected_space().id.clone(),
+            profile: self.session.shown_page_profile(),
+        }
     }
 }
 
 pub(crate) fn front_small_window_source(cx: &App) -> SmallWindowSource {
-    front(cx).and_then(|handle| handle.read(cx).ok()).map(BrowserWindow::small_window_source).unwrap_or_default()
+    let Some(entry) = front_entry(cx) else { return SmallWindowSource::Detached };
+    entry.handle.read(cx).map(|view| view.small_window_source(entry.view.entity_id())).unwrap_or_default()
 }
 
 /// The chat's sign-in page: a tab of the front window, shown; answers the window, the tab shown before and the new
@@ -1745,9 +1778,9 @@ pub(crate) fn handles(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
 
 /// The window handling Quit checks itself directly. Its handle cannot be read during its update.
 pub(crate) fn downloads_active(cx: &App) -> bool {
-    handles(cx).into_iter().any(|handle| {
-        handle.read(cx).is_ok_and(|view| view.download_history.read(cx).has_active_downloads())
-    })
+    handles(cx)
+        .into_iter()
+        .any(|handle| handle.read(cx).is_ok_and(|view| view.download_history.read(cx).has_active_downloads()))
 }
 
 /// Draws every browser window again, as after a setting they read as they lay out changed. Deferred: a menu's action
@@ -2656,6 +2689,27 @@ mod tests {
         assert!(claim_archive_prompt(&mut pending).is_none());
         drop(prompt);
         assert!(claim_archive_prompt(&mut pending).is_some());
+    }
+
+    #[test]
+    fn small_window_downloads_keep_each_pages_profile_and_private_owner() {
+        let first = SmallWindowSource::Browser {
+            owner: 10.into(),
+            storage: None,
+            space_id: "work".into(),
+            profile: "Profile 1".into(),
+        };
+        let other = || Some(20.into());
+        let original = PanelOwner::small_window(&first, "Profile 1", other);
+        let moved = PanelOwner::small_window(&first, "Profile 2", other);
+        assert_eq!(original.browser, Some(10.into()));
+        assert_eq!(moved.browser, original.browser);
+        assert_eq!(original.profile, "Profile 1");
+        assert_eq!(moved.profile, "Profile 2");
+        assert!(moved.card.is_none());
+        let private = SmallWindowSource::Incognito(30.into());
+        assert_eq!(PanelOwner::small_window(&private, "Default", other).browser, Some(30.into()));
+        assert!(PanelOwner::small_window(&SmallWindowSource::SignIn, "Default", || None).browser.is_none());
     }
 
     #[test]
