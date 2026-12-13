@@ -1869,6 +1869,9 @@ class SmokeTest:
         """Visited pages come back in OpenArc's history on every engine; Chromium engines also keep them in History."""
         wanted = [self.server.url("index.html"), self.server.url("two.html")]
         prefix = f"http://127.0.0.1:{self.server.port}/"
+        # Only create the missing visit when the caller skipped the navigation check.
+        if self.options.only and "page-load-js-navigation" not in self.options.only:
+            self.instance.cli("navigate", "--tab", self.start_tab(), wanted[1])
 
         def listed():
             urls = {page["url"] for page in self.instance.cli("history", "--limit", "100") or []}

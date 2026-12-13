@@ -1,0 +1,55 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
+
+import smoke_test
+
+
+class SmokeHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.smoke = object.__new__(smoke_test.SmokeTest)
+        self.smoke.options = SimpleNamespace(engine="webkit", only=["history"])
+        self.smoke.tabs = {}
+        prefix = "http://127.0.0.1:8080/"
+        self.smoke.server = SimpleNamespace(port=8080, url=lambda name: prefix + name)
+        self.start = prefix + "index.html"
+        self.second = prefix + "two.html"
+        self.history = []
+
+        def cli(command, *args, **kwargs):
+            if command == "history":
+                return self.history
+            self.history.append({"url": args[-1]})
+            return {"tab": "fixture"}
+
+        self.smoke.instance = Mock()
+        self.smoke.instance.cli.side_effect = cli
+        poll = patch.object(smoke_test, "wait_until", lambda read, *_: read())
+        poll.start()
+        self.addCleanup(poll.stop)
+
+    def test_history_alone_visits_both_pages_in_one_tab(self):
+        self.smoke.check_history()
+        self.assertEqual(self.smoke.instance.cli.call_args_list, [
+            call("open", self.start, timeout=60),
+            call("navigate", "--tab", "fixture", self.second),
+            call("history", "--limit", "100"),
+        ])
+
+    def test_reuse_start_tab_from_engine_version(self):
+        self.smoke.options.only.append("engine-version")
+        self.smoke.tabs["start"] = "existing"
+        self.history.append({"url": self.start})
+        self.smoke.check_history()
+        self.assertEqual(self.smoke.instance.cli.call_args_list[0],
+                         call("navigate", "--tab", "existing", self.second))
+
+    def test_full_and_navigation_runs_do_not_repair_missing_history(self):
+        self.history.append({"url": self.start})
+        for only in (None, ["page-load-js-navigation", "history"]):
+            with self.subTest(only=only):
+                self.smoke.options.only = only
+                self.smoke.instance.cli.reset_mock()
+                with self.assertRaises(smoke_test.CheckFailed):
+                    self.smoke.check_history()
+                self.smoke.instance.cli.assert_called_once_with("history", "--limit", "100")
