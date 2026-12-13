@@ -15,6 +15,11 @@ import UserNotifications
 NSMenuDelegate, NSUserInterfaceValidations {
     // MARK: Private
 
+    private enum RelaunchSetting {
+        case engine
+        case interface
+    }
+
     private static let spacesMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.spaces")
     private static let mobileTabsMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.mobileTabs")
     private static let recentlyClosedMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.recentlyClosed")
@@ -438,14 +443,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
             object: nil,
             queue: .main,
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.relaunchApplication() }
+            MainActor.assumeIsolated { self?.relaunchApplication(taking: .engine) }
         }
         NotificationCenter.default.addObserver(
             forName: BrowserInterfaceChoice.relaunchRequestedNotification,
             object: nil,
             queue: .main,
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.relaunchApplication(takingInterfaceSetting: true) }
+            MainActor.assumeIsolated { self?.relaunchApplication(taking: .interface) }
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
@@ -3017,13 +3022,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
         window.show()
     }
 
-    /// Waits for this process to end, then opens the app again with the same arguments. After an interface change the
-    /// next launch takes the setting: `--openarc-ui=` and `OPENARC_UI` stay behind.
-    private func relaunchApplication(takingInterfaceSetting: Bool = false) {
+    /// Reopen the app after this process exits. Only the setting that prompted the relaunch loses its override.
+    private func relaunchApplication(taking setting: RelaunchSetting? = nil) {
         let waiter = Process()
         waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
         var arguments = Array(CommandLine.arguments.dropFirst())
-        if takingInterfaceSetting {
+        if setting == .engine {
+            arguments = BrowserEngineChoice.relaunchArguments(arguments)
+        } else if setting == .interface {
             arguments = BrowserInterfaceChoice.relaunchArguments(arguments)
             var environment = ProcessInfo.processInfo.environment
             environment[BrowserInterfaceChoice.environmentKey] = nil

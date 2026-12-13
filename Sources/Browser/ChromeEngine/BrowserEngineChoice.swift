@@ -207,6 +207,11 @@ import Security
         }
     }
 
+    /// Relaunch after an engine change with the saved choice, even when several overrides were passed.
+    static func relaunchArguments(_ arguments: [String]) -> [String] {
+        arguments.filter { !$0.hasPrefix(argumentPrefix) }
+    }
+
     /// The engine a launch runs on: the argument's, else the setting's. Ladybird without its framework runs on the
     /// Chrome engine, and the Chrome engine without its framework on Ladybird or WebKit, the first the bundle
     /// carries.

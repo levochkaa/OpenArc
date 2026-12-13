@@ -38,6 +38,19 @@ struct BrowserEngineChoiceTests {
         #expect(BrowserEngine.ladybird.rawValue == 3)
     }
 
+    @Test func relaunchAfterAnEngineChangeKeepsOnlyUnrelatedArguments() {
+        let kept = [
+            "--openarc-ui=gpui", "--runtime-suffix=copy", "--no-activate",
+            "https://example.test/?flag=--openarc-engine=webkit", "--openarc-engine-log",
+        ]
+        let arguments = ["--openarc-engine=cef"] + kept + ["--openarc-engine=ladybird", "--openarc-engine=webkit"]
+        let next = BrowserEngineChoice.relaunchArguments(arguments)
+        #expect(next == kept)
+        #expect(BrowserEngineChoice.launchEngine(arguments: next, preferred: .chrome, chromeEngineAvailable: true)
+            == .chrome)
+        #expect(BrowserInterfaceChoice.relaunchArguments(arguments) == arguments.filter { $0 != "--openarc-ui=gpui" })
+    }
+
     @Test func theWebKitToggleGoesBackToTheChromeEngineWhenItIsOff() throws {
         let defaults = try scratchDefaults()
         BrowserEngineChoice.setWebKitPreferred(true, defaults: defaults)

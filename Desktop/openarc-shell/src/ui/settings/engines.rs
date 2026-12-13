@@ -3,7 +3,14 @@
 
 use gpui::{AnyElement, IntoElement, Window};
 
-use super::{advanced::relaunch_with, controls, controls::Colors, prefs, prefs::key, refresh, t};
+use super::{
+    advanced::{RelaunchSetting, relaunch_with},
+    controls,
+    controls::Colors,
+    prefs,
+    prefs::key,
+    refresh, t,
+};
 
 /// Which engines this bundle carries, by the frameworks it holds (`BrowserEngineChoice`). WebKit is the system's: on
 /// Windows and Linux the system's web view (WebView2, WebKitGTK), where it is installed.
@@ -99,7 +106,7 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
                 offer_relaunch(
                     "browser.settings.engine.relaunch.title",
                     "browser.settings.engine.relaunch.message",
-                    false,
+                    RelaunchSetting::Engine,
                     window,
                     cx,
                 );
@@ -135,7 +142,7 @@ fn engine_title(value: &str, title: &str) -> String {
 }
 
 /// Relaunch Now or Later, in a sheet over Settings, as AppKit's `offerRelaunchForEngineChange` does.
-fn offer_relaunch(title: &str, message: &str, taking_interface_setting: bool, window: &mut Window, cx: &mut gpui::App) {
+fn offer_relaunch(title: &str, message: &str, setting: RelaunchSetting, window: &mut Window, cx: &mut gpui::App) {
     let answer = window.prompt(
         gpui::PromptLevel::Info,
         &t(title),
@@ -149,7 +156,7 @@ fn offer_relaunch(title: &str, message: &str, taking_interface_setting: bool, wi
     );
     cx.spawn(async move |cx| {
         if answer.await == Ok(0) {
-            cx.update(|cx| relaunch_with(taking_interface_setting, cx));
+            cx.update(|cx| relaunch_with(Some(setting), cx));
         }
     })
     .detach();
@@ -182,7 +189,7 @@ pub(super) fn interface_row(colors: &Colors, window: &Window) -> AnyElement {
                 offer_relaunch(
                     "browser.settings.interface.relaunch.title",
                     "browser.settings.interface.relaunch.message",
-                    true,
+                    RelaunchSetting::Interface,
                     window,
                     cx,
                 );

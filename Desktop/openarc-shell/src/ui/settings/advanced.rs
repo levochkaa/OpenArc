@@ -241,22 +241,28 @@ fn export_data(window: &mut Window, cx: &mut gpui::App) {
 
 /// Starts the app again once this process has quit, with the same arguments, and quits: `relaunchApplication`.
 pub(crate) fn relaunch(cx: &mut gpui::App) {
-    relaunch_with(false, cx);
+    relaunch_with(None, cx);
 }
 
-/// `relaunch`; after an interface change the next launch takes the setting, so `--openarc-ui=` and `OPENARC_UI`
-/// stay behind.
-pub(super) fn relaunch_with(taking_interface_setting: bool, cx: &mut gpui::App) {
+/// The setting that prompted a relaunch. Restoring a session keeps both overrides.
+#[derive(Clone, Copy)]
+pub(super) enum RelaunchSetting {
+    Engine,
+    #[cfg(target_os = "macos")]
+    Interface,
+}
+
+pub(super) fn relaunch_with(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = taking_interface_setting;
+        let _ = setting;
         match relaunch_program() {
             Ok(()) => cx.quit(),
             Err(error) => log::error!("cannot relaunch: {error}"),
         }
     }
     #[cfg(target_os = "macos")]
-    relaunch_mac(taking_interface_setting, cx);
+    relaunch_mac(setting, cx);
 }
 
 /// Windows and Linux: starts the `openarc` program again once this process has gone. From inside Chrome's process
@@ -311,7 +317,27 @@ fn relaunch_program() -> std::io::Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-fn relaunch_mac(taking_interface_setting: bool, cx: &mut gpui::App) {
+fn relaunch_arguments(
+    command: &mut std::process::Command,
+    arguments: impl Iterator<Item = std::ffi::OsString>,
+    setting: Option<RelaunchSetting>,
+) {
+    let prefix = match setting {
+        Some(RelaunchSetting::Engine) => "--openarc-engine=",
+        Some(RelaunchSetting::Interface) => {
+            command.env_remove("OPENARC_UI");
+            "--openarc-ui="
+        }
+        None => {
+            command.args(arguments);
+            return;
+        }
+    };
+    command.args(arguments.filter(|arg| !arg.as_encoded_bytes().starts_with(prefix.as_bytes())));
+}
+
+#[cfg(target_os = "macos")]
+fn relaunch_mac(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
     let Ok(program) = std::env::current_exe() else { return };
     // A Mac app opens again through LaunchServices; elsewhere the program starts itself.
     let bundle = program.ancestors().find(|folder| folder.extension().is_some_and(|extension| extension == "app"));
@@ -326,15 +352,7 @@ fn relaunch_mac(taking_interface_setting: bool, cx: &mut gpui::App) {
         format!(r#"pid=$1; target=$2; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; {start}"#);
     let mut command = std::process::Command::new("/bin/sh");
     command.args(["-c", &script, "sh", &std::process::id().to_string()]).arg(target);
-    if taking_interface_setting {
-        command
-            .args(
-                std::env::args_os().skip(1).filter(|argument| !argument.to_string_lossy().starts_with("--openarc-ui=")),
-            )
-            .env_remove("OPENARC_UI");
-    } else {
-        command.args(std::env::args_os().skip(1));
-    }
+    relaunch_arguments(&mut command, std::env::args_os().skip(1), setting);
     let started = command.spawn();
     match started {
         Ok(_) => cx.quit(),
@@ -833,4 +851,27 @@ fn performance_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context
         )
         .into_any_element(),
     ]
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn relaunch_only_drops_overrides_for_the_changed_setting() {
+    use std::ffi::OsStr;
+
+    let engines = ["--openarc-engine=ladybird", "--openarc-engine=webkit"];
+    let ui = ["--openarc-ui=appkit", "--openarc-ui=gpui"];
+    let other =
+        ["--runtime-suffix=copy", "--no-activate", "file:///a b/--openarc-engine=webkit", "--openarc-engine-log"];
+    let all = [engines.as_slice(), &ui, &other].concat();
+    for (setting, expected, clear_ui) in [
+        (Some(RelaunchSetting::Engine), [ui.as_slice(), &other].concat(), false),
+        (Some(RelaunchSetting::Interface), [engines.as_slice(), &other].concat(), true),
+        (None, all.clone(), false),
+    ] {
+        let mut command = std::process::Command::new("/bin/sh");
+        relaunch_arguments(&mut command, all.iter().map(std::ffi::OsString::from), setting);
+        assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+        let removed = command.get_envs().any(|entry| entry == (OsStr::new("OPENARC_UI"), None));
+        assert_eq!(removed, clear_ui);
+    }
 }
