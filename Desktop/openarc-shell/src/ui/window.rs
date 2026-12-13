@@ -1076,7 +1076,9 @@ impl BrowserWindow {
                         crate::ui::settings::prefs::key::SELECTED_SPACE_INDEX,
                         Some(&self.session.selected_space_index().to_string()),
                     );
-                    crate::sync::send(crate::sync::SyncCommand::LocalSaved);
+                    if self.session.window_profile() == crate::profiles::WINDOW_PROFILE {
+                        crate::sync::send(crate::sync::SyncCommand::LocalSaved);
+                    }
                 }
                 Err(error) => log::error!("saving the session failed: {error:#}"),
             }
@@ -2394,7 +2396,9 @@ impl BrowserWindow {
     }
 
     fn container_archive_changed(&mut self, cx: &mut Context<Self>) {
-        crate::sync::send(crate::sync::SyncCommand::LocalSaved);
+        if self.session.window_profile() == crate::profiles::WINDOW_PROFILE {
+            crate::sync::send(crate::sync::SyncCommand::LocalSaved);
+        }
         windows::archive_edited(cx);
     }
 
@@ -2609,7 +2613,7 @@ impl BrowserWindow {
             can_edit_boost: self.current_boost_host().is_some(),
             site_has_boost: self.current_site_has_boost(),
             recently_closed: self.recently_closed(),
-            mobile_tabs: crate::ui::sync::mobile_tabs()
+            mobile_tabs: crate::ui::sync::mobile_tabs(self.session.window_profile())
                 .into_iter()
                 .take(50)
                 .map(|tab| {
@@ -3444,7 +3448,7 @@ impl BrowserWindow {
         let mut details = std::collections::HashMap::<String, String>::new();
         // Then the tabs open on the account's phones and tablets, three at most, matched by the Rust core.
         if !self.is_incognito() {
-            let mobile = crate::ui::sync::mobile_tabs();
+            let mobile = crate::ui::sync::mobile_tabs(self.session.window_profile());
             let texts = mobile
                 .iter()
                 .map(|tab| openarc_core::command_bar::CoreMobileTabText {

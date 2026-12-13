@@ -223,7 +223,10 @@ thread_local! {
 }
 
 /// The account's mobile tabs, the latest used first; none while the profile does not sync them.
-pub(crate) fn mobile_tabs() -> Vec<CoreSyncMobileTabEntry> {
+pub(crate) fn mobile_tabs(profile: &str) -> Vec<CoreSyncMobileTabEntry> {
+    if profile != crate::profiles::WINDOW_PROFILE {
+        return Vec::new();
+    }
     MOBILE_TABS.with(|tabs| tabs.borrow().clone())
 }
 

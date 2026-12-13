@@ -485,7 +485,9 @@ impl BrowserWindow {
         let Some(page) = self.shown_page_id() else { return };
         let Some(tab) = self.session.shown_tab() else { return };
         let (tab_id, url, title) = (tab.id().to_owned(), tab.url().to_owned(), tab.display_title());
-        let account = (!self.is_incognito()).then(crate::account::load_session).flatten();
+        let account = (!self.is_incognito() && self.session.window_profile() == crate::profiles::WINDOW_PROFILE)
+            .then(crate::account::load_session)
+            .flatten();
         let browser = cx.entity().downgrade();
         let mut app = cx.to_async();
         self.engine.evaluate(

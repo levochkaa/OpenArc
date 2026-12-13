@@ -24,7 +24,9 @@ impl Destination {
             space: space.id.clone(),
             profile: space.profile_directory.clone(),
             server: account::base_url(),
-            account: account::load_session(),
+            account: (view.session.window_profile() == crate::profiles::WINDOW_PROFILE)
+                .then(account::load_session)
+                .flatten(),
         }
     }
 

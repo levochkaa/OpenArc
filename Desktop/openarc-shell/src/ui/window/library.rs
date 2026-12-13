@@ -667,7 +667,7 @@ impl BrowserWindow {
         if section == LibrarySection::Mobile {
             // The account's phone and tablet tabs under the day each was last used, the latest first.
             let mut last: Option<String> = None;
-            for tab in crate::ui::sync::mobile_tabs() {
+            for tab in crate::ui::sync::mobile_tabs(self.session.window_profile()) {
                 let record = &tab.record;
                 if !query.is_empty()
                     && !record.title.as_deref().is_some_and(|title| title.to_lowercase().contains(&query))
@@ -2010,8 +2010,8 @@ impl BrowserWindow {
         // would be left too little room.
         let profile = crate::profiles::profiles()
             .iter()
-            .find(|profile| profile.directory_name == crate::profiles::WINDOW_PROFILE)
-            .map_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned(), crate::profiles::name);
+            .find(|profile| profile.directory_name == self.session.window_profile())
+            .map_or_else(|| self.session.window_profile().to_owned(), crate::profiles::name);
         let title_x = 44.;
         let edit_x = SPACE_CARD_WIDTH - 39.25;
         let available = (edit_x - 6. - title_x).max(0.);

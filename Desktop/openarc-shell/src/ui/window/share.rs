@@ -335,6 +335,10 @@ impl BrowserWindow {
         if self.is_spaceless() || BUSY.load(Ordering::Relaxed) {
             return;
         }
+        if self.session.window_profile() != crate::profiles::WINDOW_PROFILE {
+            tell(&t("browser.share.profile.title"), &t("browser.share.profile.detail"), window, cx);
+            return;
+        }
         let server = ShareServer::current();
         let session = account::load_session();
         let (Some(server), Some(session)) = (server, session) else {

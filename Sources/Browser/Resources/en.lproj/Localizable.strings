@@ -1361,6 +1361,8 @@
 /* Sharing */
 "browser.share.space" = "Share Space…";
 "browser.share.folder" = "Share Folder…";
+"browser.share.profile.title" = "Can't share from this profile";
+"browser.share.profile.detail" = "Only the primary profile can publish links.";
 "browser.share.sign_in.title" = "Sign in to share";
 "browser.share.sign_in.detail" = "A shared link belongs to your OpenArc account, so you can stop sharing it later in Settings.";
 "browser.share.open_settings" = "Open Settings";
