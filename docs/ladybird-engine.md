@@ -183,6 +183,11 @@ from source for the new triplet the first time. Each build records a hash of `La
 says why; `OPENARC_LADYBIRD_ARCHS=universal` makes that an error, `=arm64` skips the merge) and signs the result ad
 hoc.
 
+If the two `Resources/ladybird/LICENSES.txt.br` files differ, `pull` needs the `brotli` command on the Mac
+(`brew install brotli`). The Rust targets can use different crates. The merger keeps the original compressed file
+that contains every line of the other in order, including repeated lines. It stops if either list is empty or
+neither covers the other. Run `python3 script/test_universal_merge.py` to check this with temporary bundles.
+
 ```sh
 OPENARC_LADYBIRD_ARCH=x86_64 ./script/ladybird_engine.sh fetch
 OPENARC_LADYBIRD_ARCH=x86_64 ./script/ladybird_engine.sh build

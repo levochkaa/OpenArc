@@ -5,8 +5,8 @@ Usage: universal_merge.py ARM64 X86_64 OUTPUT
 
 ARM64 and X86_64 are parallel trees: a framework, an app or a single Mach-O
 file. A Mach-O file present in both is merged with lipo; any other file must be
-the same in both, except an Info.plist, whose build-environment keys may differ
-(they are dropped). A file in only one tree is copied: a per-architecture
+the same in both, except for Info.plist build keys and the architecture-specific
+crate notices in Ladybird's license bundle. A file in only one tree is copied: a per-architecture
 resource such as the Chrome engine's snapshot_blob.<arch>.bin. Symbolic links
 must point to the same place. Code signatures are left out: the merged bundle
 is signed again (script/stage_engines.sh, script/sign_release_app.sh).
@@ -75,11 +75,28 @@ def merge_plists(arm64, x86_64, output):
         plistlib.dump(first, file)
 
 
+def merge_ladybird_licenses(arm64, x86_64, output):
+    # The two Rust targets can pull in different crates. Keep the original compressed
+    # bundle only if it covers every line of the other, in order and with repetitions.
+    brotli = shutil.which("brotli")
+    if not brotli:
+        raise MergeError("install brotli to compare Ladybird license bundles")
+    notices = [(subprocess.check_output([brotli, "-dc", path]).splitlines(keepends=True), path)
+               for path in (arm64, x86_64)]
+    (required, _), (candidate, source) = sorted(notices, key=lambda item: len(item[0]))
+    remaining = iter(candidate)
+    if not required or not all(line in remaining for line in required):
+        raise MergeError("neither Ladybird license bundle covers both architectures")
+    shutil.copy2(source, output)
+
+
 def merge_file(arm64, x86_64, output):
     if filecmp.cmp(arm64, x86_64, shallow=False):
         shutil.copy2(arm64, output)
     elif is_macho(arm64) and is_macho(x86_64):
         lipo(arm64, x86_64, output)
+    elif output.endswith("/Resources/ladybird/LICENSES.txt.br"):
+        merge_ladybird_licenses(arm64, x86_64, output)
     elif os.path.basename(output) == "Info.plist" or output.endswith("-Info.plist"):
         merge_plists(arm64, x86_64, output)
     else:
