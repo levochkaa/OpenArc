@@ -42,12 +42,46 @@ VALUES (?, ?, ?, ?, ?, ?, ?)",
             entry.id,
             payload,
             entry.archived_at,
-            fold_search(&entry.tab.url_string),
-            fold_search(entry.tab.user_title_override.as_deref().unwrap_or_default()),
-            fold_search(entry.title.as_deref().unwrap_or_default()),
+            fold_search(&search_urls(entry)),
+            fold_search(&search_user_titles(entry)),
+            fold_search(&search_titles(entry)),
         ],
     )?;
     Ok(())
+}
+
+/// A deleted Space or folder is found by any of its tabs, one per line, and by its own name.
+fn search_urls(entry: &CoreTabArchiveEntry) -> String {
+    match &entry.group {
+        Some(group) => group
+            .tabs
+            .iter()
+            .flat_map(|tab| std::iter::once(tab.url_string.as_str()).chain(tab.pinned_url_string.as_deref()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => entry.tab.url_string.clone(),
+    }
+}
+
+fn search_user_titles(entry: &CoreTabArchiveEntry) -> String {
+    match &entry.group {
+        Some(group) => {
+            group.tabs.iter().filter_map(|tab| tab.user_title_override.as_deref()).collect::<Vec<_>>().join("\n")
+        }
+        None => entry.tab.user_title_override.clone().unwrap_or_default(),
+    }
+}
+
+fn search_titles(entry: &CoreTabArchiveEntry) -> String {
+    let title = entry.title.clone().unwrap_or_default();
+    match &entry.group {
+        Some(group) => std::iter::once(title.as_str())
+            .chain(group.folders.iter().map(|folder| folder.title.as_str()))
+            .chain(group.tabs.iter().filter_map(|tab| tab.page_title.as_deref()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => title,
+    }
 }
 
 /// Records the receipt and stores the entry.

@@ -1336,7 +1336,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   empty list opens its menu in both, `browser.settings.showsSpaceHeader`, `space-header-hidden`, by name), Export
   into Folder, Manage Spaces… (the Library on Spaces,
   `manage-spaces` 0.8 %), Reset all tabs in this Space (its pinned tabs back to their pages, the shown one loading
-  it and the others unloading, `space-reset` 0.1 %) and Delete Space work. Set Profile (and Spaces ▸ Change Profile)
+  it and the others unloading, `space-reset` 0.1 %) and Delete Space work. Delete Space and a folder's Delete ask
+  first when they close tabs ("Delete “Work”?", a red Delete), then keep the Space or folder with its tabs as one
+  Archive entry in the write that removes them (`core_tab_archive_group_entry`); Undo ("Undo Delete Space") and the
+  entry's Restore bring it back with its folders and tabs in order under new ids (`core_tab_archive_group_restore`),
+  a Space at its place among the Spaces, and the entry goes (`BrowserContainerDeletion`, the shell's
+  `request_delete_container`). Set Profile (and Spaces ▸ Change Profile)
   lists the engine's profiles (`profiles.rs`, the core's `CoreProfileStore` over the user data folder), the Space's
   checked, and New Profile… makes one named after the Space and moves it there at once; a choice asks first on the AppKit sheet with its Don't ask again (`browser.settings.confirmsProfileMoves`),
   then the Space's pages close and load again with that profile's data, Favorites staying in the window's, as the
@@ -2057,7 +2062,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   phased gestures posted to the copy's window in the background (Archived Tabs: a slow short swipe goes back, a
   quick one closes).
   A Today tab closed by hand goes to the profile's Archive in the same write as the session, as the Mac app archives
-  it (a Space deleted takes its tabs without archiving); Archived Tabs lists them by day with a filter by Space, a
+  it; Archived Tabs lists them by day with a filter by Space and by how they closed (Closed manually, Archived
+  automatically, From a deleted Space or folder: the core's `CoreTabArchiveCloseKind` on each entry), a
   click restoring the page as a new tab last in Today, shown, and the row's menu restores or deletes it; a row shows
   the page's icon or its site's as the profile recorded them, else the plain square without asking the icon service,
   as AppKit's (`archive-closed`, `archive-section` 0.4 %, `archive-restored` 0.2 %); a phone's tab and a Boost's tile

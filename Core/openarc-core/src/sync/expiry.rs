@@ -82,6 +82,9 @@ pub fn archive_entry(
         },
         archived_at,
         title: tab.title.clone(),
+        // Keep the recovery codec stable. The local archive adds its close kind on import.
+        closed_by: None,
+        group: None,
     };
     super::archive::validate(&entry).map_err(|_| CoreSyncError::InvalidEvent)?;
     Ok(entry)
@@ -215,6 +218,8 @@ pub fn local_entries(
             },
             archived_at: canonical.archived_at,
             title: content.title,
+            closed_by: canonical.closed_by,
+            group: None,
         })
         .collect()
 }
@@ -240,7 +245,9 @@ pub fn sync_expiry_archive_entry(
     event: CoreSyncEvent,
     id: String,
 ) -> Result<CoreTabArchiveEntry, CoreSyncError> {
-    archive_entry(&recovery, &event, &id)
+    let mut entry = archive_entry(&recovery, &event, &id)?;
+    entry.closed_by = Some(CoreTabArchiveCloseKind::Automatic);
+    Ok(entry)
 }
 
 #[uniffi::export(name = "core_sync_expiry_local_entries")]

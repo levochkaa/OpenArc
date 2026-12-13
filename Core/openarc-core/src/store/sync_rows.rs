@@ -709,7 +709,9 @@ pub fn import_expiry_recovery(db: &Connection, events: &[CoreSyncEvent], owner: 
         .write(Format::SORTED)
         .map_err(|_| CoreStoreError::InvalidEvent)?;
         let event_id = format!("sync-expiry-{}", hex(&archive::sha256(&identity)));
-        let canonical = expiry::archive_entry(recovery, event, &event_id).map_err(|_| CoreStoreError::InvalidEvent)?;
+        let mut canonical =
+            expiry::archive_entry(recovery, event, &event_id).map_err(|_| CoreStoreError::InvalidEvent)?;
+        canonical.closed_by = Some(CoreTabArchiveCloseKind::Automatic);
         let digest = archive::sha256(
             &codec::auto_archive_json(recovery).write(Format::SORTED).map_err(|_| CoreStoreError::InvalidEvent)?,
         );
@@ -784,13 +786,53 @@ pub fn apply_archive_action(
             }
             let tab_id = entry.tab.id.as_deref().unwrap_or_default();
             let previous = session_rows::read(db)?;
-            let valid = previous.is_some_and(|previous| {
-                previous
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.id.as_deref().is_some_and(|id| same(id, tab_id)))
-                    .is_some_and(|tab| session_rows::same_tab(tab, &entry.tab))
-            }) && !has(snapshot, tab_id);
+            let valid = match &entry.group {
+                // A deleted Space's or folder's tabs leave the session now. The group holds them as the window had
+                // them, which may be newer than the last save, so a tab opened a moment ago need not be saved yet.
+                Some(group) => {
+                    let removed = archive::archived_tab_ids(entry);
+                    let belongs = |tab: &CoreTabSnapshot| match &group.space {
+                        Some(space) => {
+                            tab.placement != CoreTabPlacement::App
+                                && same(tab.space_id.as_deref().unwrap_or(DEFAULT_SPACE_ID), &space.id)
+                        }
+                        None => {
+                            tab.placement == CoreTabPlacement::SpacePinned
+                                && tab
+                                    .pinned_folder_id
+                                    .as_deref()
+                                    .is_some_and(|id| group.folders.iter().any(|folder| same(id, &folder.id)))
+                        }
+                    };
+                    // A stale window must not discard a tab added by sync or a peer after the prompt.
+                    !removed.iter().any(|id| has(snapshot, id))
+                        && !snapshot.tabs.iter().any(belongs)
+                        && !snapshot
+                            .spaces
+                            .iter()
+                            .flatten()
+                            .any(|space| group.space.as_ref().is_some_and(|old| same(&old.id, &space.id)))
+                        && !snapshot
+                            .pinned_tab_folders
+                            .iter()
+                            .flatten()
+                            .any(|folder| group.folders.iter().any(|old| same(&old.id, &folder.id)))
+                        && previous.iter().flat_map(|session| &session.tabs).filter(|tab| belongs(tab)).all(|tab| {
+                            tab.id
+                                .as_deref()
+                                .is_some_and(|id| has(snapshot, id) || removed.iter().any(|old| same(old, id)))
+                        })
+                }
+                None => {
+                    previous.is_some_and(|previous| {
+                        previous
+                            .tabs
+                            .iter()
+                            .find(|tab| tab.id.as_deref().is_some_and(|id| same(id, tab_id)))
+                            .is_some_and(|tab| session_rows::same_tab(tab, &entry.tab))
+                    }) && !has(snapshot, tab_id)
+                }
+            };
             if !valid {
                 return Err(CoreStoreError::InvalidArchiveTransition);
             }
@@ -827,17 +869,32 @@ pub fn apply_archive_action(
                 return Err(CoreStoreError::RestoredTabIdNotFresh);
             }
             let restored = snapshot.tabs.iter().find(|tab| tab.id.as_deref().is_some_and(|id| same(id, tab_id)));
-            let valid = restored.is_some_and(|restored| {
-                restored.space_id.as_deref().is_some_and(|space_id| {
-                    snapshot.spaces.as_ref().is_some_and(|spaces| spaces.iter().any(|space| same(&space.id, space_id)))
-                }) && restored.placement == CoreTabPlacement::Temporary
-                    && restored.pinned_folder_id.is_none()
-                    && same(&restored.url_string, &entry.tab.url_string)
-                    && crate::sync::text::same_option(
-                        restored.user_title_override.as_deref(),
-                        entry.tab.user_title_override.as_deref(),
-                    )
-            });
+            let valid = if let Some(group) = &entry.group {
+                let previous = session_rows::read(db)?.unwrap_or_default();
+                if stored_owner(db)?.is_some() {
+                    let deleted = read_baseline(db)?.deleted;
+                    let removed = outbox::removed_entities(snapshot, &deleted);
+                    if !removed.tabs.is_empty() || !removed.folders.is_empty() || !removed.spaces.is_empty() {
+                        return Err(CoreStoreError::InvalidArchiveTransition);
+                    }
+                }
+                group_restore_matches(group, tab_id, snapshot, &previous)
+            } else {
+                restored.is_some_and(|restored| {
+                    restored.space_id.as_deref().is_some_and(|space_id| {
+                        snapshot
+                            .spaces
+                            .as_ref()
+                            .is_some_and(|spaces| spaces.iter().any(|space| same(&space.id, space_id)))
+                    }) && restored.placement == CoreTabPlacement::Temporary
+                        && restored.pinned_folder_id.is_none()
+                        && same(&restored.url_string, &entry.tab.url_string)
+                        && crate::sync::text::same_option(
+                            restored.user_title_override.as_deref(),
+                            entry.tab.user_title_override.as_deref(),
+                        )
+                })
+            };
             if !valid {
                 return Err(CoreStoreError::InvalidArchiveTransition);
             }
@@ -849,4 +906,67 @@ pub fn apply_archive_action(
             Ok(true)
         }
     }
+}
+
+/// Both UIs append the restore plan before publishing the new sidebar. The first new tab identifies
+/// the receipt. Check the complete plan so a partial restore cannot consume the only recovery copy.
+fn group_restore_matches(
+    group: &CoreTabArchiveGroup,
+    tab_id: &str,
+    snapshot: &CoreSessionSnapshot,
+    previous: &CoreSessionSnapshot,
+) -> bool {
+    let all_folders = snapshot.pinned_tab_folders.as_deref().unwrap_or_default();
+    let Some(start) = snapshot.tabs.len().checked_sub(group.tabs.len()) else { return false };
+    let Some(folder_start) = all_folders.len().checked_sub(group.folders.len()) else { return false };
+    let tabs = &snapshot.tabs[start..];
+    let folders = &all_folders[folder_start..];
+    let Some(first) = tabs.first() else { return false };
+    let Some(space_id) = &first.space_id else { return false };
+    let Some(space) = snapshot.spaces.iter().flatten().find(|space| same(&space.id, space_id)) else { return false };
+    if !first.id.as_deref().is_some_and(|id| same(id, tab_id)) {
+        return false;
+    }
+    let mut ids = Vec::new();
+    if group.kind == CoreTabArchiveGroupKind::Space {
+        if previous.spaces.iter().flatten().any(|old| same(&old.id, space_id)) {
+            return false;
+        }
+        ids.push(space_id.clone());
+    }
+    for folder in folders {
+        if previous.pinned_tab_folders.iter().flatten().any(|old| same(&old.id, &folder.id)) {
+            return false;
+        }
+        ids.push(folder.id.clone());
+    }
+    for tab in tabs {
+        let Some(id) = &tab.id else { return false };
+        if previous.tabs.iter().any(|old| old.id.as_deref().is_some_and(|old| same(id, old))) {
+            return false;
+        }
+        ids.push(id.clone());
+    }
+    let now = tabs
+        .iter()
+        .find(|tab| tab.placement == CoreTabPlacement::Temporary)
+        .and_then(|tab| tab.last_activity_timestamp)
+        .unwrap_or_default();
+    let Some(plan) = archive::tab_archive_group_restore(
+        group.clone(),
+        ids,
+        Some(space_id.clone()),
+        folders.first().and_then(|folder| folder.parent_folder_id.clone()),
+        now,
+    ) else {
+        return false;
+    };
+    plan.space.as_ref().is_none_or(|expected| {
+        session_rows::same_space(
+            expected,
+            &CoreSpaceSnapshot { selected_tab_index: expected.selected_tab_index, ..space.clone() },
+        ) && expected.profile_directory == space.profile_directory
+            && expected.color_name == space.color_name
+    }) && plan.folders.iter().zip(folders).all(|(expected, actual)| session_rows::same_folder(expected, actual))
+        && plan.tabs.iter().zip(tabs).all(|(expected, actual)| session_rows::same_tab(expected, actual))
 }

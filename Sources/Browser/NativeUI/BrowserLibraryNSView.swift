@@ -376,14 +376,16 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         model: BrowserChromeModel,
         query: String,
         maximumCount: Int = BrowserLibraryNSView.archiveMaximumCount,
+        filter: String? = nil,
     ) async -> [BrowserTabArchiveEntry] {
         var entries = [BrowserTabArchiveEntry]()
         var cursor: BrowserTabArchiveCursor?
         while entries.count < maximumCount, !Task.isCancelled {
-            let limit = min(Self.archivePageSize, maximumCount - entries.count)
+            let remaining = maximumCount - entries.count
+            let limit = filter == nil ? min(Self.archivePageSize, remaining) : Self.archivePageSize
             guard let page = try? await model.loadArchivedTabs(query: query, before: cursor, limit: limit)
             else { break }
-            entries += page.entries
+            entries += page.entries.lazy.filter { archiveEntry($0, matches: filter) }.prefix(remaining)
             guard let next = page.nextCursor, !page.entries.isEmpty else { break }
             cursor = next
         }
@@ -496,6 +498,14 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         }
     }
 
+    static func archiveEntry(_ entry: BrowserTabArchiveEntry, matches filter: String?) -> Bool {
+        guard let filter else { return true }
+        if filter.hasPrefix("closed:") {
+            return archiveKindFilter(entry.closeKind) == filter
+        }
+        return entry.tab.spaceID.map { "space:" + $0 } == filter
+    }
+
     private static func matches(fileName: String, kind: String) -> Bool {
         let type = UTType(filenameExtension: (fileName as NSString).pathExtension)
         return switch kind {
@@ -507,30 +517,18 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         }
     }
 
-    /// The Space menu, as on its sidebar header; Rename goes back to the sidebar to type.
-    private static func spaceMenu(_ space: BrowserChromeModel.Space, model: BrowserChromeModel) -> NSMenu {
-        BrowserNativeMenus.space(
-            space,
-            canDelete: model.spaces.count > 1,
-            canResetTabs: model.canResetSpaceTabs(spaceID: space.id),
-            onRename: { [weak model] in
-                model?.closeLibrary()
-                model?.selectSpace(id: space.id)
-                model?.sidebarSpaceRenameRequestID &+= 1
-            },
-            onChangeIcon: { [weak model] in model?.setIcon($0, forSpaceID: space.id) },
-            onEditTheme: { [weak model] in model?.onEditSpaceTheme?(space.id) },
-            profiles: model.profileDirectories?.profiles() ?? [],
-            selectedProfile: model.profileDirectory(forSpaceID: space.id),
-            onSetProfile: { [weak model] in model?.requestProfile($0, forSpaceID: space.id) },
-            onShare: model.onShareSpace.map { share in { share(space.id) } },
-            exportTargets: model.spaces.filter { $0.id != space.id },
-            onExport: { [weak model] targetID in
-                _ = model?.exportSpace(id: space.id, intoFolderInSpaceID: targetID)
-            },
-            onResetTabs: { [weak model] in model?.resetSpaceTabs(spaceID: space.id) },
-            onDelete: { [weak model] in _ = model?.deleteSpace(id: space.id) },
-        )
+    /// The Archive filter's value for entries that closed one way; Space filters are Space ids.
+    private static func archiveKindFilter(_ kind: BrowserTabArchiveCloseKind) -> String {
+        "closed:" + kind.rawValue
+    }
+
+    private static func archiveGroupIcon(_ group: BrowserTabArchiveGroup) -> NSImage? {
+        let name = group.systemImageName.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        return (name ?? NSImage(
+            systemSymbolName: group.kind == .space ? "square.grid.2x2" : "folder",
+            accessibilityDescription: nil,
+        ))?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
     }
 
     /// Whether the Spaces cards can still scroll the way a sideways swipe with this delta
@@ -602,6 +600,35 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         refresh()
     }
 
+    /// The Space menu, as on its sidebar header; Rename goes back to the sidebar to type.
+    private func spaceMenu(_ space: BrowserChromeModel.Space) -> NSMenu {
+        BrowserNativeMenus.space(
+            space,
+            canDelete: model.spaces.count > 1,
+            canResetTabs: model.canResetSpaceTabs(spaceID: space.id),
+            onRename: { [weak model] in
+                model?.closeLibrary()
+                model?.selectSpace(id: space.id)
+                model?.sidebarSpaceRenameRequestID &+= 1
+            },
+            onChangeIcon: { [weak model] in model?.setIcon($0, forSpaceID: space.id) },
+            onEditTheme: { [weak model] in model?.onEditSpaceTheme?(space.id) },
+            profiles: model.profileDirectories?.profiles() ?? [],
+            selectedProfile: model.profileDirectory(forSpaceID: space.id),
+            onSetProfile: { [weak model] in model?.requestProfile($0, forSpaceID: space.id) },
+            onShare: model.onShareSpace.map { share in { share(space.id) } },
+            exportTargets: model.spaces.filter { $0.id != space.id },
+            onExport: { [weak model] targetID in
+                _ = model?.exportSpace(id: space.id, intoFolderInSpaceID: targetID)
+            },
+            onResetTabs: { [weak model] in model?.resetSpaceTabs(spaceID: space.id) },
+            onDelete: { [weak model, weak self] in
+                guard let model else { return }
+                BrowserContainerDeletion.deleteSpace(id: space.id, model: model, in: self?.window)
+            },
+        )
+    }
+
     private func reloadFilterMenu() {
         filterButton.removeAllItems()
         filterButton.addItem(withTitle: BrowserStrings.libraryFilter)
@@ -613,7 +640,12 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let options: [(title: String, value: String?)] =
             switch shownSection {
             case .archive:
-                [(BrowserStrings.libraryFilterAll, nil)] + model.spaces.map { ($0.title, $0.id) }
+                [(BrowserStrings.libraryFilterAll, nil)] + model.spaces.map { ($0.title, "space:" + $0.id) }
+                    + [
+                        (BrowserStrings.archiveFilterClosedManually, Self.archiveKindFilter(.manual)),
+                        (BrowserStrings.archiveFilterClosedAutomatically, Self.archiveKindFilter(.automatic)),
+                        (BrowserStrings.archiveFilterDeletedContainers, Self.archiveKindFilter(.deletedContainer)),
+                    ]
             case .downloads:
                 [
                     (BrowserStrings.libraryFilterAll, nil),
@@ -624,6 +656,10 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             default: []
             }
         for option in options {
+            // How the tabs closed follows the Spaces, apart from them.
+            if option.value == Self.archiveKindFilter(.manual) {
+                filterButton.menu?.addItem(.separator())
+            }
             let item = NSMenuItem(title: option.title, action: #selector(chooseFilter(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = option.value
@@ -643,8 +679,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         loadedArchiveKey = key
         archiveTask?.cancel()
         let query = query
+        let filter = filter
         archiveTask = Task { [weak self, model] in
-            let entries = await Self.loadArchive(model: model, query: query)
+            let entries = await Self.loadArchive(model: model, query: query, filter: filter)
             guard let self, !Task.isCancelled else { return }
             archiveEntries = entries
             guard !isHiddenOrHasHiddenAncestor else {
@@ -683,7 +720,6 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let model = model
         let icons = model.pageIcons(for: archiveEntries.map(\.tab.urlString))
         for entry in archiveEntries {
-            if let filter, entry.tab.spaceID != filter { continue }
             let date = Date(timeIntervalSince1970: entry.archivedAt)
             let header = Self.dayHeader(for: date)
             if header != lastHeader {
@@ -693,12 +729,16 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             let urlString = entry.tab.urlString
             let host = URLComponents(string: urlString)?.host.map { $0.replacingOccurrences(of: "www.", with: "") }
             let id = entry.id
+            // A deleted Space or folder is one row, with its own icon and how many tabs it held.
+            let group = entry.group
             result.append(.item(BrowserLibraryRowContent(
-                title: entry.title ?? host ?? urlString,
-                detail: Self.archiveDetail(for: urlString),
-                faviconPageURL: urlString,
-                faviconImage: archiveFavicon(for: urlString, data: icons[urlString]),
-                fileIcon: nil,
+                title: group?.title ?? entry.title ?? host ?? urlString,
+                detail: group.map {
+                    BrowserStrings.archiveGroupDetail(isSpace: $0.kind == .space, tabCount: $0.tabs.count)
+                } ?? Self.archiveDetail(for: urlString),
+                faviconPageURL: group == nil ? urlString : nil,
+                faviconImage: group == nil ? archiveFavicon(for: urlString, data: icons[urlString]) : nil,
+                fileIcon: group.flatMap { Self.archiveGroupIcon($0) },
                 progress: nil,
                 onOpen: { [weak model] in
                     _ = model?.restoreArchivedTab(id: id)
@@ -1016,9 +1056,8 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 model?.moveSpace(id: space.id, toIndex: index)
                 self?.layoutSpaces()
             }
-            card.menuProvider = { [weak model] in
-                guard let model else { return NSMenu() }
-                return Self.spaceMenu(space, model: model)
+            card.menuProvider = { [weak self] in
+                self?.spaceMenu(space) ?? NSMenu()
             }
             let inset = BrowserLibraryLayout.spaceCardVerticalInset
             card.frame = NSRect(

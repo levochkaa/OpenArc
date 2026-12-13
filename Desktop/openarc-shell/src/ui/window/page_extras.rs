@@ -278,6 +278,10 @@ impl BrowserWindow {
     pub(super) fn reopen_closed_tab(&mut self, action: &ReopenClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(storage) = self.storage.clone() else { return };
         let Some(entry) = storage.archived("", 200).into_iter().find(|entry| entry.id == action.0) else { return };
+        if let Some(group) = &entry.group {
+            self.restore_container(group, Some(&entry.id), window, cx);
+            return;
+        }
         let result =
             self.session.restore_persisted(&*storage, &entry.id, |draft| draft.restore_archived_tab(&entry.tab));
         super::windows::archive_edited(cx);

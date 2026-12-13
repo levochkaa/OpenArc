@@ -2123,6 +2123,13 @@ impl BrowserWindow {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0., |since| since.as_secs_f64()),
             title: Some(title),
+            // Only the Archive's own clean-up closes a tab without Undo.
+            closed_by: Some(if registers_undo {
+                openarc_core::sync::model::CoreTabArchiveCloseKind::Manual
+            } else {
+                openarc_core::sync::model::CoreTabArchiveCloseKind::Automatic
+            }),
+            group: None,
         };
         let archive_id = entry.id.clone();
         let archived = match storage.archive(self.session.snapshot(), entry) {
@@ -2148,6 +2155,158 @@ impl BrowserWindow {
                 cx,
             );
         }
+    }
+
+    /// Delete Space or Delete Folder from its menu: one with tabs asks first, then goes to the Archive with them, as
+    /// the Mac app's `BrowserContainerDeletion`.
+    pub(super) fn request_delete_container(
+        &mut self,
+        kind: openarc_core::sync::model::CoreTabArchiveGroupKind,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::ui::settings::{t, tf};
+        use openarc_core::sync::model::CoreTabArchiveGroupKind;
+        let (name, tabs, message) = match kind {
+            CoreTabArchiveGroupKind::Space => {
+                let Some(space) = self.session.spaces.iter().find(|space| space.id == id) else { return };
+                (space.title.clone(), self.session.space_tabs(id), t("browser.delete_space.message"))
+            }
+            CoreTabArchiveGroupKind::Folder => {
+                let Some(folder) = self.session.folders.iter().find(|folder| folder.id == id) else { return };
+                (folder.title.clone(), self.session.folder_tabs(id), t("browser.delete_folder.message"))
+            }
+        };
+        if tabs.is_empty() {
+            self.delete_container_to_archive(kind, id, true, window, cx);
+            return;
+        }
+        let title = tf("browser.delete_container.title", &[&name]);
+        let id = id.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let question = openarc_native::Confirmation {
+                title: &title,
+                message: &message,
+                confirm: &t("browser.delete_container.confirm"),
+                cancel: &t("browser.action.cancel"),
+                suppression: None,
+            };
+            if !crate::ui::dialogs::confirm(cx, &question).await.0 {
+                return;
+            }
+            this.update_in(cx, |this, window, cx| {
+                // A peer or sync can add tabs while the question is open.
+                let current = match kind {
+                    CoreTabArchiveGroupKind::Space => this.session.space_tabs(&id),
+                    CoreTabArchiveGroupKind::Folder => this.session.folder_tabs(&id),
+                };
+                if current != tabs {
+                    this.request_delete_container(kind, &id, window, cx);
+                } else {
+                    this.delete_container_to_archive(kind, &id, true, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Deletes a Space or folder: its tabs close and go to the Archive as one entry, in the session write that
+    /// removes them, and `records` puts its Undo on the stack. What went, for Undo, with the entry's id.
+    pub(super) fn delete_container_to_archive(
+        &mut self,
+        kind: openarc_core::sync::model::CoreTabArchiveGroupKind,
+        id: &str,
+        records: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(openarc_core::sync::model::CoreTabArchiveGroup, Option<String>)> {
+        use openarc_core::sync::model::CoreTabArchiveGroupKind;
+        if kind == CoreTabArchiveGroupKind::Space && self.session.spaces.len() < 2 {
+            return None;
+        }
+        let archived_at =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64());
+        let entry = openarc_core::sync::archive::tab_archive_group_entry(
+            self.session.snapshot(),
+            kind,
+            id.to_owned(),
+            crate::session::new_id(),
+            archived_at,
+        )?;
+        let group = entry.group.clone()?;
+        let previous = self.session.selected_space().id.clone();
+        let tabs = openarc_core::sync::archive::archived_tab_ids(&entry);
+        let archive_id = (!tabs.is_empty()).then(|| entry.id.clone());
+        let storage = self.storage.as_deref();
+        self.session.commit_container_edit(|next| {
+            for tab in &tabs {
+                next.close_tab(tab);
+            }
+            let deleted = match kind {
+                CoreTabArchiveGroupKind::Space => next.delete_space(id),
+                CoreTabArchiveGroupKind::Folder => next.delete_folder(id),
+            };
+            if !deleted {
+                return None;
+            }
+            if archive_id.is_some() {
+                storage?
+                    .archive(next.snapshot(), entry)
+                    .inspect_err(|error| log::error!("archiving the deleted tabs failed: {error:#}"))
+                    .ok()?;
+            }
+            Some(())
+        })?;
+        for tab in &tabs {
+            self.unload_page(tab);
+            self.tab_media.forget(tab);
+        }
+        if archive_id.is_some() {
+            self.container_archive_changed(cx);
+        }
+        if records {
+            self.session.record_deleted_group(group.clone(), archive_id.clone());
+        }
+        self.space_selected(previous, window, cx);
+        cx.notify();
+        Some((group, archive_id))
+    }
+
+    fn container_archive_changed(&mut self, cx: &mut Context<Self>) {
+        crate::sync::send(crate::sync::SyncCommand::LocalSaved);
+        windows::archive_edited(cx);
+    }
+
+    fn restore_container(
+        &mut self,
+        group: &openarc_core::sync::model::CoreTabArchiveGroup,
+        archive_id: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let previous = self.session.selected_space().id.clone();
+        let storage = self.storage.as_deref();
+        let id = self.session.commit_container_edit(|next| {
+            let id = next.restore_archive_group(group, None)?;
+            if let Some(archive) = archive_id {
+                let snapshot = next.snapshot();
+                let first = snapshot.tabs.len().checked_sub(group.tabs.len())?;
+                let tab = snapshot.tabs.get(first)?.id.clone()?;
+                storage?
+                    .restore_archived(snapshot, archive, &tab)
+                    .inspect_err(|error| log::error!("restoring the deleted tabs failed: {error:#}"))
+                    .ok()?;
+            }
+            Some(id)
+        })?;
+        if archive_id.is_some() {
+            self.container_archive_changed(cx);
+        }
+        self.space_selected(previous, window, cx);
+        cx.notify();
+        Some(id)
     }
 
     /// Set Profile chosen: asks first, as the Mac app does unless told not to, then moves the Space.
@@ -2242,7 +2401,7 @@ impl BrowserWindow {
         }
     }
 
-    /// Closes a tab without archiving it, as deleting its Space does.
+    /// Closes a tab without creating an individual Archive entry.
     fn close_tab_quietly(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.remove_peek(tab, cx);
         self.unload_page(tab);

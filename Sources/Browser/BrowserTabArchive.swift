@@ -10,20 +10,70 @@ struct BrowserTabArchiveEntry: Codable, Equatable {
     // MARK: Internal
 
     let id: String
+    /// The closed tab; for a deleted Space or folder, its first tab, which search and the icon read.
     let tab: BrowserTabSessionSnapshotTab
     let archivedAt: TimeInterval
     let title: String?
+    /// How the entry came to the Archive; nil in entries kept before this was recorded.
+    let closedBy: BrowserTabArchiveCloseKind?
+    /// A deleted Space's or folder's contents, which come back together.
+    let group: BrowserTabArchiveGroup?
 
-    init(id: String, tab: BrowserTabSessionSnapshotTab, archivedAt: TimeInterval, title: String? = nil) {
+    /// How the Archive's filter sorts it: an entry from before this was kept reads as closed by hand.
+    var closeKind: BrowserTabArchiveCloseKind {
+        .init(coreTabArchiveEntryCloseKind(entry: core))
+    }
+
+    init(
+        id: String,
+        tab: BrowserTabSessionSnapshotTab,
+        archivedAt: TimeInterval,
+        title: String? = nil,
+        closedBy: BrowserTabArchiveCloseKind? = nil,
+        group: BrowserTabArchiveGroup? = nil,
+    ) {
         self.id = id
         self.tab = tab
         self.archivedAt = archivedAt
         self.title = title
+        self.closedBy = closedBy
+        self.group = group
     }
 
     func validate() throws {
         guard coreTabArchiveEntryIsValid(entry: core) else { throw BrowserTabArchiveError.invalidEntry }
     }
+
+    /// The same entry with another copy of its tab.
+    func replacingTab(_ tab: BrowserTabSessionSnapshotTab) -> Self {
+        .init(id: id, tab: tab, archivedAt: archivedAt, title: title, closedBy: closedBy, group: group)
+    }
+}
+
+// MARK: - BrowserTabArchiveCloseKind
+
+enum BrowserTabArchiveCloseKind: String, Codable, CaseIterable {
+    case manual
+    case automatic
+    case deletedContainer
+}
+
+// MARK: - BrowserTabArchiveGroup
+
+/// A deleted Space or folder as the session had it: the record Archive's Restore and Undo bring back.
+struct BrowserTabArchiveGroup: Codable, Equatable {
+    enum Kind: String, Codable {
+        case space
+        case folder
+    }
+
+    let kind: Kind
+    let title: String
+    let systemImageName: String?
+    let space: BrowserSpaceSessionSnapshot?
+    let spaceIndex: Int?
+    let folders: [BrowserPinnedTabFolderSessionSnapshot]
+    let tabs: [BrowserTabSessionSnapshotTab]
 }
 
 // MARK: - BrowserTabArchiveCursor

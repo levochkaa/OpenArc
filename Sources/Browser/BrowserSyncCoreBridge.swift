@@ -123,10 +123,56 @@ extension BrowserTabSplitGroupSessionSnapshot {
 
 extension BrowserTabArchiveEntry {
     init(_ core: CoreTabArchiveEntry) {
-        self.init(id: core.id, tab: .init(core.tab), archivedAt: core.archivedAt, title: core.title)
+        self.init(
+            id: core.id, tab: .init(core.tab), archivedAt: core.archivedAt, title: core.title,
+            closedBy: core.closedBy.map(BrowserTabArchiveCloseKind.init),
+            group: core.group.map(BrowserTabArchiveGroup.init),
+        )
     }
 
-    var core: CoreTabArchiveEntry { .init(id: id, tab: tab.core, archivedAt: archivedAt, title: title) }
+    var core: CoreTabArchiveEntry {
+        .init(
+            id: id, tab: tab.core, archivedAt: archivedAt, title: title, closedBy: closedBy?.core, group: group?.core,
+        )
+    }
+}
+
+extension BrowserTabArchiveCloseKind {
+    init(_ core: CoreTabArchiveCloseKind) {
+        self =
+            switch core {
+            case .manual: .manual
+            case .automatic: .automatic
+            case .deletedContainer: .deletedContainer
+            }
+    }
+
+    var core: CoreTabArchiveCloseKind {
+        switch self {
+        case .manual: .manual
+        case .automatic: .automatic
+        case .deletedContainer: .deletedContainer
+        }
+    }
+}
+
+extension BrowserTabArchiveGroup {
+    init(_ core: CoreTabArchiveGroup) {
+        self.init(
+            kind: core.kind == .space ? .space : .folder, title: core.title, systemImageName: core.systemImageName,
+            space: core.space.map(BrowserSpaceSessionSnapshot.init), spaceIndex: core.spaceIndex.map(Int.init),
+            folders: core.folders.map(BrowserPinnedTabFolderSessionSnapshot.init),
+            tabs: core.tabs.map(BrowserTabSessionSnapshotTab.init),
+        )
+    }
+
+    var core: CoreTabArchiveGroup {
+        .init(
+            kind: kind == .space ? .space : .folder, title: title, systemImageName: systemImageName,
+            space: space?.core, spaceIndex: spaceIndex.map(UInt32.init), folders: folders.map(\.core),
+            tabs: tabs.map(\.core),
+        )
+    }
 }
 
 // MARK: - Canonical entities

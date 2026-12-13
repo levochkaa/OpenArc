@@ -4582,16 +4582,12 @@ impl BrowserWindow {
                 SpaceMenuAction::SetProfile(directory) => this.request_space_profile(&space_id, &directory, window, cx),
                 SpaceMenuAction::Manage => this.open_library(super::library::LibrarySection::Spaces, window, cx),
                 SpaceMenuAction::Reset => this.reset_space_tabs(&space_id, window, cx),
-                SpaceMenuAction::Delete => {
-                    for tab in this.session.space_tabs(&space_id) {
-                        this.close_tab_quietly(&tab, window, cx);
-                    }
-                    if this.session.delete_space(&space_id) {
-                        this.show_current_tab(window, cx);
-                        this.schedule_save(cx);
-                    }
-                    cx.notify();
-                }
+                SpaceMenuAction::Delete => this.request_delete_container(
+                    openarc_core::sync::model::CoreTabArchiveGroupKind::Space,
+                    &space_id,
+                    window,
+                    cx,
+                ),
                 SpaceMenuAction::None => {}
             })
             .ok();
@@ -4837,12 +4833,12 @@ impl BrowserWindow {
                         this.session.move_folder_to_space(&folder_id, &space);
                         this.show_current_tab(window, cx);
                     }
-                    FolderMenuAction::Delete => {
-                        for tab in this.session.folder_tabs(&folder_id) {
-                            this.close_tab_id(&tab, window, cx);
-                        }
-                        this.session.delete_folder(&folder_id);
-                    }
+                    FolderMenuAction::Delete => this.request_delete_container(
+                        openarc_core::sync::model::CoreTabArchiveGroupKind::Folder,
+                        &folder_id,
+                        window,
+                        cx,
+                    ),
                     FolderMenuAction::None => {}
                 }
                 this.schedule_save(cx);

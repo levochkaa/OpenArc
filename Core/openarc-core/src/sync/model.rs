@@ -743,13 +743,51 @@ impl CoreSyncMobileTabOperation {
 
 // MARK: - Archive and split groups
 
-/// A profile-local recovery record of a closed tab.
+/// A profile-local recovery record of a closed tab, or of a deleted Space or folder with what it held.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct CoreTabArchiveEntry {
     pub id: String,
+    /// The closed tab; for a deleted Space or folder, its first tab as a Today tab, which the Archive's search and
+    /// icon read.
     pub tab: CoreTabSnapshot,
     pub archived_at: f64,
     pub title: Option<String>,
+    /// How it came to the Archive; `None` in entries kept before this was recorded, which read as closed by hand.
+    #[uniffi(default = None)]
+    pub closed_by: Option<CoreTabArchiveCloseKind>,
+    /// A deleted Space's or folder's contents, which come back together.
+    #[uniffi(default = None)]
+    pub group: Option<CoreTabArchiveGroup>,
+}
+
+/// How an Archive entry's tabs closed: the Archive filters by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum CoreTabArchiveCloseKind {
+    Manual,
+    Automatic,
+    DeletedContainer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum CoreTabArchiveGroupKind {
+    Space,
+    Folder,
+}
+
+/// A deleted Space or folder as the session had it. Its folders and tabs keep their ids and ranks; a restore gives
+/// them new ones (`core_tab_archive_group_restore`).
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreTabArchiveGroup {
+    pub kind: CoreTabArchiveGroupKind,
+    pub title: String,
+    pub system_image_name: Option<String>,
+    /// The deleted Space and its place among the Spaces.
+    pub space: Option<CoreSpaceSnapshot>,
+    pub space_index: Option<u32>,
+    /// The deleted folder first, then the folders inside it; a Space's folders.
+    pub folders: Vec<CoreFolderSnapshot>,
+    /// Its tabs in session order: pinned ones with their folders and ranks, and a Space's Today tabs.
+    pub tabs: Vec<CoreTabSnapshot>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

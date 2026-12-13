@@ -76,7 +76,21 @@ impl BrowserWindow {
     /// An explicit command bar row names a browser step even when the page has an editable selection.
     pub(super) fn undo_browser_step(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(entry) = self.session.take_undo(redo) else { return };
+        if let UndoStep::RestoreGroup { archive_id: Some(id), .. } = &entry.step
+            && let Some(store) = self.storage.as_ref().and_then(|storage| storage.core_store())
+            && matches!(store.load_archive_entry(id.clone()), Ok(None))
+        {
+            // Restore or Clear already consumed the entry. Do not block earlier actions.
+            self.session.finish_undo(redo, &entry, None);
+            cx.notify();
+            return;
+        }
         let inverse = self.perform_undo_step(entry.step.clone(), window, cx);
+        if inverse.is_none() && matches!(&entry.step, UndoStep::RestoreGroup { .. } | UndoStep::DeleteGroup { .. }) {
+            self.session.retry_container_undo(redo, entry);
+            cx.notify();
+            return;
+        }
         self.session.finish_undo(redo, &entry, inverse);
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
@@ -130,6 +144,14 @@ impl BrowserWindow {
                     self.open_peek(source, url, window, cx);
                 }
                 None
+            }
+            UndoStep::RestoreGroup { group, archive_id } => {
+                let id = self.restore_container(&group, archive_id.as_deref(), window, cx)?;
+                Some(UndoStep::DeleteGroup { kind: group.kind, id })
+            }
+            UndoStep::DeleteGroup { kind, id } => {
+                let (group, archive_id) = self.delete_container_to_archive(kind, &id, false, window, cx)?;
+                Some(UndoStep::RestoreGroup { group: Box::new(group), archive_id })
             }
             UndoStep::Steps(steps) => {
                 let mut inverses: Vec<UndoStep> =

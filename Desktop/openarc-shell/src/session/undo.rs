@@ -12,7 +12,10 @@ use std::collections::{BTreeMap, HashMap};
 use openarc_core::{
     arrangement::{CoreArrangedContainer, moved_items, restored_split_groups},
     sidebar::{CoreSidebarContainer, CoreSidebarItem, CoreSidebarSection, CoreSidebarTab, sidebar_move_plan},
-    sync::model::{CoreTabPlacement, CoreTabSnapshot, CoreTabSplitGroup, CoreTabSplitOrientation},
+    sync::model::{
+        CoreTabArchiveGroup, CoreTabArchiveGroupKind, CoreTabPlacement, CoreTabSnapshot, CoreTabSplitGroup,
+        CoreTabSplitOrientation,
+    },
 };
 
 use super::{Session, Tab, TabId};
@@ -33,6 +36,8 @@ pub const SPLIT_VIEW: &str = "browser.split.button";
 pub const SEPARATE_ALL: &str = "browser.split.separate_all_tabs";
 pub const SEPARATE_TAB: &str = "browser.split.separate_tab";
 pub const PEEK_CLOSE: &str = "browser.peek.close";
+pub const DELETE_SPACE: &str = "browser.delete_space.undo";
+pub const DELETE_FOLDER: &str = "browser.delete_folder.undo";
 
 /// The sidebar as an edit leaves it: what each container holds in order, the titles the person gave, the Spaces'
 /// order and the Split Views.
@@ -96,6 +101,11 @@ pub enum UndoStep {
     Steps(Vec<UndoStep>),
     /// Opens a closed Peek card on its page again, as the Mac app's `registerPeekReopenUndo`.
     ReopenPeek { tab: TabId, directory: Option<String>, url: String },
+    /// Brings a deleted Space or folder back and takes its Archive entry out, as the Mac app's
+    /// `restoreDeletedContainerAction`.
+    RestoreGroup { group: Box<CoreTabArchiveGroup>, archive_id: Option<String> },
+    /// Deletes the Space or folder `id` again, into the Archive.
+    DeleteGroup { kind: CoreTabArchiveGroupKind, id: String },
 }
 
 #[derive(Clone, Debug)]
@@ -225,6 +235,16 @@ impl Session {
         }
     }
 
+    /// The person deleted a Space or folder: Undo brings it back from `group`, and its Archive entry out.
+    pub fn record_deleted_group(&mut self, group: CoreTabArchiveGroup, archive_id: Option<String>) {
+        if !self.undo.records() {
+            return;
+        }
+        let name = if group.kind == CoreTabArchiveGroupKind::Space { DELETE_SPACE } else { DELETE_FOLDER };
+        let step = UndoStep::RestoreGroup { group: Box::new(group), archive_id };
+        self.undo.push(UndoEntry { name, step, batch: None });
+    }
+
     /// The person closed a Peek card on `url`: Undo, or Restore Last Closed Tab, opens it again.
     pub fn record_peek_closed(&mut self, tab: &str, url: &str) {
         if self.undo.records() && !url.is_empty() && url != "about:blank" {
@@ -267,6 +287,13 @@ impl Session {
     /// The tab the window closed while the step ran, with its Archive entry.
     pub fn take_closed_while_applying(&mut self) -> Option<ClosedTab> {
         self.undo.closed_while_applying.take()
+    }
+
+    /// Storage failed before changing the live rows. Leave the command available for retry.
+    pub fn retry_container_undo(&mut self, redo: bool, entry: UndoEntry) {
+        self.undo.applying = false;
+        let stack = if redo { &mut self.undo.redo } else { &mut self.undo.undo };
+        stack.push(entry);
     }
 
     /// The step ran: its inverse goes onto the other stack, as Redo (or Undo again).

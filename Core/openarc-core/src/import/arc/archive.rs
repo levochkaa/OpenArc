@@ -44,6 +44,8 @@ pub fn read(data: &[u8], limit: usize) -> Option<Vec<CoreTabArchiveEntry>> {
                 },
                 archived_at,
                 title: page_title,
+                closed_by: None,
+                group: None,
             })
         })
         .collect();
@@ -75,6 +77,7 @@ mod tests {
         ]});
         let entries = read(file.to_string().as_bytes(), 10).expect("entries");
         assert_eq!(entries.len(), 2);
+        assert!(entries.iter().all(|entry| entry.group.is_none() && entry.closed_by.is_none()));
         assert_eq!(entries[0].id, "IMPORTED-B");
         assert_eq!(entries[0].tab.url_string, "https://two.example/");
         assert_eq!(entries[0].archived_at, 200.0 + SINCE_2001);

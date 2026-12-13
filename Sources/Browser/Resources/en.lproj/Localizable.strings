@@ -1841,3 +1841,18 @@
 "browser.settings.protocol_handlers_detail" = "Sites you allowed to open links of a kind, such as a webmail for email links.";
 "browser.settings.protocol_handlers_empty" = "No sites yet. A site asks when it wants to open links.";
 "browser.settings.protocol_handler_kind" = "Opens %@ links";
+
+/* Deleting a Space or folder, and its Archive entry. */
+"browser.delete_space.undo" = "Delete Space";
+"browser.delete_folder.undo" = "Delete Folder";
+"browser.delete_container.title" = "Delete “%@”?";
+"browser.delete_space.message" = "This will close all tabs in it. You can bring the Space back from the Archive.";
+"browser.delete_folder.message" = "This will close all tabs in it. You can bring the folder back from the Archive.";
+"browser.delete_container.confirm" = "Delete";
+"browser.archive.filter.manual" = "Closed manually";
+"browser.archive.filter.automatic" = "Archived automatically";
+"browser.archive.filter.deleted_container" = "From a deleted Space or folder";
+"browser.archive.group.space" = "Space";
+"browser.archive.group.folder" = "Folder";
+"browser.archive.group.one_tab" = "1 tab";
+"browser.archive.group.tabs" = "%ld tabs";

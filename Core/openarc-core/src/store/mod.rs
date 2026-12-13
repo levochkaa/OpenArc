@@ -259,7 +259,7 @@ fn validate_write(write: &CoreSessionWrite) -> Result<()> {
     match action {
         CoreTabArchiveAction::Insert { entry } => {
             archive::validate(entry).map_err(|_| CoreStoreError::InvalidArchiveEntry)?;
-            if !has_tab(entry.tab.id.as_deref().unwrap_or_default()).is_empty() {
+            if archive::archived_tab_ids(entry).iter().any(|id| !has_tab(id).is_empty()) {
                 return Err(CoreStoreError::InvalidArchiveTransition);
             }
         }
@@ -268,7 +268,7 @@ fn validate_write(write: &CoreSessionWrite) -> Result<()> {
             if archive_id.is_empty()
                 || tab_id.is_empty()
                 || matching.len() != 1
-                || matching[0].placement != CoreTabPlacement::Temporary
+                || matching[0].placement == CoreTabPlacement::App
             {
                 return Err(CoreStoreError::InvalidArchiveTransition);
             }
@@ -970,6 +970,9 @@ WHERE id = 1",
                 let Some(tab_id) = tabs.last().map(|tab| tab.id.clone()) else {
                     return Err(CoreStoreError::RestoredTabIdNotFresh);
                 };
+                if restored.group.is_some() {
+                    return Err(CoreStoreError::InvalidArchiveTransition);
+                }
                 if restored.tab.id.as_deref().is_some_and(|id| same(id, &tab_id)) {
                     return Err(CoreStoreError::RestoredTabIdNotFresh);
                 }

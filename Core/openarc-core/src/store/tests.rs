@@ -255,6 +255,8 @@ fn a_small_windows_page_goes_to_the_archive_without_a_tab() {
     )
     .unwrap();
     assert_eq!(entry.title.as_deref(), Some("Example"));
+    assert_eq!(entry.closed_by, Some(CoreTabArchiveCloseKind::Manual));
+    assert!(entry.group.is_none());
     assert_eq!(entry.tab.placement, CoreTabPlacement::Temporary);
     store.archive_page(entry.clone()).unwrap();
     let page = store.load_archive_page(String::new(), None, 10).unwrap();
@@ -262,4 +264,272 @@ fn a_small_windows_page_goes_to_the_archive_without_a_tab() {
     // The session keeps its tabs, and the same entry twice is refused.
     assert!(session_rows::is_stored_unchanged(&store.load_snapshot().unwrap().unwrap(), &session()));
     assert!(store.archive_page(entry).is_err());
+}
+
+fn folder(id: &str, parent: Option<&str>, rank: f64) -> CoreFolderSnapshot {
+    CoreFolderSnapshot {
+        id: id.into(),
+        space_id: "s".into(),
+        parent_folder_id: parent.map(Into::into),
+        title: format!("Folder {id}"),
+        system_image_name: None,
+        is_expanded: true,
+        pinned_sibling_rank: Some(rank),
+    }
+}
+
+fn pinned(id: &str, folder: &str, rank: f64) -> CoreTabSnapshot {
+    CoreTabSnapshot {
+        placement: CoreTabPlacement::SpacePinned,
+        pinned_folder_id: Some(folder.into()),
+        pinned_sibling_rank: Some(rank),
+        pinned_url_string: Some(format!("https://{id}.example/")),
+        ..tab(id, &format!("https://{id}.example/"))
+    }
+}
+
+#[test]
+fn a_deleted_folder_is_one_archive_entry_that_comes_back_whole() {
+    let path = temporary("group");
+    let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    let before = CoreSessionSnapshot {
+        pinned_tab_folders: Some(vec![folder("f", None, 1.), folder("n", Some("f"), 2.), folder("o", None, 3.)]),
+        tabs: vec![
+            pinned("p1", "f", 1.),
+            pinned("p2", "n", 1.),
+            pinned("p3", "o", 1.),
+            tab("t", "https://today.example/"),
+        ],
+        split_groups: None,
+        ..session()
+    };
+    store.write_session_batch(vec![local(before.clone())]).unwrap();
+    let entry = crate::sync::archive::tab_archive_group_entry(
+        before.clone(),
+        CoreTabArchiveGroupKind::Folder,
+        "f".into(),
+        "entry".into(),
+        1_800_000_100.,
+    )
+    .unwrap();
+    let group = entry.group.clone().unwrap();
+    assert_eq!(group.folders.iter().map(|folder| folder.id.as_str()).collect::<Vec<_>>(), ["f", "n"]);
+    assert_eq!(group.tabs.iter().map(|tab| tab.id.clone().unwrap()).collect::<Vec<_>>(), ["p1", "p2"]);
+    assert_eq!(entry.tab.url_string, "https://p1.example/");
+    assert_eq!(entry.title.as_deref(), Some("Folder f"));
+
+    // The folder's tabs must leave the session with the entry.
+    let mut kept = local(before.clone());
+    kept.archive_action = Some(CoreTabArchiveAction::Insert { entry: entry.clone() });
+    assert!(store.write_session_batch(vec![kept]).is_err());
+
+    let after = CoreSessionSnapshot {
+        pinned_tab_folders: Some(vec![folder("o", None, 3.)]),
+        tabs: vec![pinned("p3", "o", 1.), tab("t", "https://today.example/")],
+        ..before.clone()
+    };
+    let mut write = local(after);
+    write.archive_action = Some(CoreTabArchiveAction::Insert { entry: entry.clone() });
+    let mut stale = write.clone();
+    if let Some(CoreTabArchiveAction::Insert { entry }) = &mut stale.archive_action {
+        entry.group.as_mut().unwrap().tabs.pop();
+    }
+    assert_eq!(store.write_session_batch(vec![stale]), Err(CoreStoreError::InvalidArchiveTransition));
+    assert!(store.load_archive_entry("entry".into()).unwrap().is_none());
+    store.write_session_batch(vec![write]).unwrap();
+
+    // Stored with its group and close kind, and found by a tab inside a nested folder.
+    let page = store.load_archive_page("p2.example".into(), None, 10).unwrap();
+    assert_eq!(page.entries.len(), 1);
+    let stored = &page.entries[0];
+    assert_eq!(stored.closed_by, Some(CoreTabArchiveCloseKind::DeletedContainer));
+    assert_eq!(stored.group.as_ref().unwrap().tabs.len(), 2);
+    assert_eq!(
+        crate::sync::archive::tab_archive_entry_close_kind(stored.clone()),
+        CoreTabArchiveCloseKind::DeletedContainer
+    );
+
+    let restored = crate::sync::archive::tab_archive_group_restore(
+        stored.group.clone().unwrap(),
+        vec!["F".into(), "N".into(), "P1".into(), "P2".into()],
+        Some("s".into()),
+        None,
+        1_800_000_200.,
+    )
+    .unwrap();
+    assert!(restored.space.is_none());
+    assert_eq!(restored.folders[0].id, "F");
+    assert_eq!(restored.folders[0].parent_folder_id, None);
+    assert_eq!(restored.folders[0].pinned_sibling_rank, Some(1.));
+    assert_eq!(restored.folders[1].parent_folder_id.as_deref(), Some("F"));
+    assert_eq!(restored.tabs[0].pinned_folder_id.as_deref(), Some("F"));
+    assert_eq!(restored.tabs[1].pinned_folder_id.as_deref(), Some("N"));
+    assert_eq!(restored.tabs[1].id.as_deref(), Some("P2"));
+    // Too few ids restores nothing.
+    assert!(
+        crate::sync::archive::tab_archive_group_restore(group, vec!["F".into()], Some("s".into()), None, 0.).is_none()
+    );
+    assert!(store.remove_archive_entry("entry".into()).unwrap());
+}
+
+#[test]
+fn a_deleted_space_keeps_its_today_tabs_but_not_its_favorites() {
+    let mut favorite = tab("fav", "https://fav.example/");
+    favorite.placement = CoreTabPlacement::App;
+    let snapshot = CoreSessionSnapshot {
+        pinned_tab_folders: Some(vec![folder("f", None, 1.)]),
+        tabs: vec![favorite, pinned("p1", "f", 1.), tab("t", "https://today.example/")],
+        split_groups: None,
+        ..session()
+    };
+    let entry = crate::sync::archive::tab_archive_group_entry(
+        snapshot,
+        CoreTabArchiveGroupKind::Space,
+        "s".into(),
+        "entry".into(),
+        1.,
+    )
+    .unwrap();
+    let group = entry.group.clone().unwrap();
+    assert_eq!(group.space_index, Some(0));
+    assert_eq!(group.tabs.iter().map(|tab| tab.id.clone().unwrap()).collect::<Vec<_>>(), ["p1", "t"]);
+    assert!(crate::sync::archive::validate(&entry).is_ok());
+    let restored = crate::sync::archive::tab_archive_group_restore(
+        group,
+        vec!["S".into(), "F".into(), "P1".into(), "T".into()],
+        None,
+        None,
+        5.,
+    )
+    .unwrap();
+    let space = restored.space.unwrap();
+    assert_eq!((space.id.as_str(), space.title.as_str(), space.color_name.as_deref()), ("S", "Work", Some("blue")));
+    assert!(restored.tabs.iter().all(|tab| tab.space_id.as_deref() == Some("S")));
+    assert_eq!(restored.tabs[1].last_activity_timestamp, Some(5.));
+    // The JSON keeps every part.
+    let json = crate::sync::codec::archive_entry(&entry).write(crate::sync::json::Format::DEFAULT).unwrap();
+    let decoded = crate::sync::codec::archive_entry_value(&crate::sync::json::parse(&json).unwrap()).unwrap();
+    assert_eq!(decoded.group.unwrap().space.unwrap().title, "Work");
+    assert_eq!(decoded.closed_by, Some(CoreTabArchiveCloseKind::DeletedContainer));
+}
+
+#[test]
+fn restoring_a_group_is_atomic_with_sync_and_cannot_reuse_tombstones() {
+    let store =
+        CoreSessionStore::new(temporary("group-sync").to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    let owner = CoreSyncOwner { base_url: "https://sync.example".into(), user_id: "user".into() };
+    store.bind_sync_owner(owner.clone()).unwrap();
+    store.connection().execute("UPDATE browser_sync_state SET new_mutation_version=4 WHERE id=1", []).unwrap();
+    let mut before = session();
+    before.pinned_tab_folders = Some(vec![folder("f", None, 1.), folder("n", Some("f"), 1.)]);
+    before.tabs = vec![pinned("a", "f", 1.), pinned("b", "n", 1.), tab("c", "https://c.example/")];
+    before.split_groups = None;
+    store.write_session_batch(vec![local(before.clone())]).unwrap();
+    let entry = archive::tab_archive_group_entry(
+        before.clone(),
+        CoreTabArchiveGroupKind::Folder,
+        "f".into(),
+        "entry".into(),
+        2.,
+    )
+    .unwrap();
+    let group = entry.group.clone().unwrap();
+    let mut after = before.clone();
+    after.pinned_tab_folders = None;
+    after.tabs.drain(..2);
+    let mut deletion = local(after.clone());
+    deletion.archive_action = Some(CoreTabArchiveAction::Insert { entry });
+    store.write_session_batch(vec![deletion.clone()]).unwrap();
+    let queue = store.pending_sync_queue(owner.clone(), 100).unwrap();
+    assert!(queue.iter().any(|item| matches!(item, CoreQueuedMutation::Folders { operations, .. }
+        if operations.iter().any(|op| matches!(op, CoreFolderOperation::DeleteFolder {id} if id == "f")))));
+    let plan = archive::tab_archive_group_restore(
+        group,
+        vec!["F".into(), "N".into(), "A".into(), "B".into()],
+        Some("s".into()),
+        None,
+        3.,
+    )
+    .unwrap();
+    let mut restored = local(after);
+    restored.archive_action = Some(CoreTabArchiveAction::Restore { archive_id: "entry".into(), tab_id: "A".into() });
+    restored.snapshot.pinned_tab_folders = Some(plan.folders);
+    restored.snapshot.tabs.extend(plan.tabs);
+    let mut partial = restored.clone();
+    partial.snapshot.tabs.pop();
+    assert!(store.write_session_batch(vec![partial]).is_err());
+    let mut stale = restored.clone();
+    stale.snapshot.tabs.last_mut().unwrap().id = Some("b".into());
+    assert!(store.write_session_batch(vec![stale]).is_err());
+    store.connection().execute_batch("CREATE TRIGGER fail_restore BEFORE INSERT ON browser_sync_outbox BEGIN SELECT RAISE(ABORT,'injected'); END;").unwrap();
+    assert!(store.write_session_batch(vec![restored.clone()]).is_err());
+    assert_eq!(store.pending_sync_queue(owner.clone(), 100).unwrap().len(), queue.len());
+    assert_eq!(store.load_snapshot().unwrap().unwrap().tabs.len(), 1);
+    assert!(store.load_archive_entry("entry".into()).unwrap().is_some());
+    store.connection().execute_batch("DROP TRIGGER fail_restore;").unwrap();
+    store.write_session_batch(vec![restored.clone()]).unwrap();
+    assert!(store.load_archive_entry("entry".into()).unwrap().is_none());
+    let mut later = restored.snapshot.clone();
+    later.tabs.push(tab("later", "https://later.example/"));
+    store.write_session_batch(vec![local(later), deletion, restored]).unwrap();
+    let saved = store.load_snapshot().unwrap().unwrap();
+    assert_eq!(saved.tabs.len(), 4);
+    assert_eq!(saved.tabs[2].pinned_folder_id.as_deref(), Some("N"));
+    assert!(store.pending_sync_queue(owner, 100).unwrap().iter().any(|item| matches!(item,
+        CoreQueuedMutation::Folders {operations,..} if operations.iter().any(|op| matches!(op,
+            CoreFolderOperation::CreateTab {id,..} if id=="B")))));
+}
+
+#[test]
+fn close_filters_recognize_legacy_entries_and_automatic_recovery() {
+    let legacy = serde_json::json!({"id":"old", "archivedAt":1, "tab":{"id":"t", "urlString":"https://example.org/", "placement":"temporary"}});
+    let mut entry = codec::archive_entry_value(&legacy).unwrap();
+    assert_eq!(archive::tab_archive_entry_close_kind(entry.clone()), CoreTabArchiveCloseKind::Manual);
+    entry.id = "sync-expiry-abc-local-0".into();
+    assert_eq!(archive::tab_archive_entry_close_kind(entry.clone()), CoreTabArchiveCloseKind::Automatic);
+    entry.closed_by = Some(CoreTabArchiveCloseKind::Manual);
+    assert_eq!(archive::tab_archive_entry_close_kind(entry), CoreTabArchiveCloseKind::Manual);
+}
+
+#[test]
+fn restoring_a_space_with_a_selected_tab_and_a_nested_folder_keeps_all_pages() {
+    let store =
+        CoreSessionStore::new(temporary("space-selection").to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    let mut before = session();
+    let mut home = before.spaces.as_ref().unwrap()[0].clone();
+    home.id = "home".into();
+    before.spaces.as_mut().unwrap().push(home.clone());
+    before.pinned_tab_folders = Some(vec![folder("f", None, 1.)]);
+    before.tabs[0] = pinned("a", "f", 1.);
+    before.split_groups = None;
+    store.write_session_batch(vec![local(before.clone())]).unwrap();
+    let entry =
+        archive::tab_archive_group_entry(before, CoreTabArchiveGroupKind::Space, "s".into(), "entry".into(), 2.)
+            .unwrap();
+    let plan = archive::tab_archive_group_restore(
+        entry.group.clone().unwrap(),
+        vec!["S".into(), "F".into(), "A".into(), "B".into()],
+        None,
+        None,
+        3.,
+    )
+    .unwrap();
+    let mut deletion = local(CoreSessionSnapshot { spaces: Some(vec![home.clone()]), ..Default::default() });
+    deletion.archive_action = Some(CoreTabArchiveAction::Insert { entry });
+    store.write_session_batch(vec![deletion]).unwrap();
+    let mut space = plan.space.unwrap();
+    space.selected_tab_index = Some(1);
+    let mut restore = local(CoreSessionSnapshot {
+        spaces: Some(vec![space, home]),
+        pinned_tab_folders: Some(plan.folders),
+        tabs: plan.tabs,
+        split_groups: None,
+    });
+    restore.archive_action = Some(CoreTabArchiveAction::Restore { archive_id: "entry".into(), tab_id: "A".into() });
+    store.write_session_batch(vec![restore]).unwrap();
+    assert!(store.load_archive_entry("entry".into()).unwrap().is_none());
+    let snapshot = store.load_snapshot().unwrap().unwrap();
+    assert_eq!(snapshot.tabs.len(), 2);
+    assert_eq!(snapshot.tabs[0].pinned_folder_id.as_deref(), Some("F"));
+    assert_eq!(snapshot.spaces.unwrap()[0].selected_tab_index, Some(1));
 }

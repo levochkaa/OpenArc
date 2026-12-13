@@ -182,7 +182,7 @@ pub struct LibraryState {
     /// Bumped by every archive and restore, so the archived rows read again.
     pub archive_revision: u64,
     /// The archived tabs last read, for the query and revision they were read for.
-    archived: Option<(String, u64, Vec<CoreTabArchiveEntry>)>,
+    archived: Option<(String, Option<String>, u64, Vec<CoreTabArchiveEntry>)>,
     /// Starts of the visible downloads, so progress never replays the launch animation.
     pub seen: HashMap<u32, SystemTime>,
     flight: Option<download::Flight>,
@@ -346,6 +346,42 @@ enum Row {
     Boost(openarc_core::boosts::CoreBoost),
     /// A tab open on the account's phone or tablet.
     Mobile(openarc_core::sync::model::CoreSyncMobileTabEntry),
+}
+
+/// The Archive's filters by how the tabs closed: a title's key and the filter's value. Space filters are Space ids.
+const ARCHIVE_CLOSE_FILTERS: [(&str, &str); 3] = [
+    ("browser.archive.filter.manual", "closed:manual"),
+    ("browser.archive.filter.automatic", "closed:automatic"),
+    ("browser.archive.filter.deleted_container", "closed:deletedContainer"),
+];
+
+/// Whether an Archive entry passes the filter: a Space's id, or one of [`ARCHIVE_CLOSE_FILTERS`].
+fn archive_entry_matches(entry: &CoreTabArchiveEntry, filter: &str) -> bool {
+    use openarc_core::sync::model::CoreTabArchiveCloseKind;
+    let Some(kind) = filter.strip_prefix("closed:") else {
+        return entry.tab.space_id.as_deref() == filter.strip_prefix("space:");
+    };
+    let closed = match openarc_core::sync::archive::tab_archive_entry_close_kind(entry.clone()) {
+        CoreTabArchiveCloseKind::Manual => "manual",
+        CoreTabArchiveCloseKind::Automatic => "automatic",
+        CoreTabArchiveCloseKind::DeletedContainer => "deletedContainer",
+    };
+    closed == kind
+}
+
+/// A deleted Space's or folder's Archive row's second line, as the Mac app's `archiveGroupDetail`.
+fn archive_group_detail(group: &openarc_core::sync::model::CoreTabArchiveGroup) -> String {
+    let kind = if group.kind == openarc_core::sync::model::CoreTabArchiveGroupKind::Space {
+        crate::ui::settings::t("browser.archive.group.space")
+    } else {
+        crate::ui::settings::t("browser.archive.group.folder")
+    };
+    let count = if group.tabs.len() == 1 {
+        crate::ui::settings::t("browser.archive.group.one_tab")
+    } else {
+        crate::ui::settings::t("browser.archive.group.tabs").replace("%ld", &group.tabs.len().to_string())
+    };
+    format!("{kind} · {count}")
 }
 
 /// The archived page's address without `https://` and `www.`, its path and query kept; other schemes stay whole.
@@ -579,14 +615,24 @@ impl BrowserWindow {
     /// The archived tabs for the query, read again after an archive or restore.
     fn archived_entries(&mut self, query: &str) -> Vec<CoreTabArchiveEntry> {
         let revision = self.library.archive_revision;
-        if let Some((cached, cached_revision, entries)) = &self.library.archived
+        if let Some((cached, filter, cached_revision, entries)) = &self.library.archived
             && cached == query
+            && *filter == self.library.filter
             && *cached_revision == revision
         {
             return entries.clone();
         }
-        let entries = self.storage.as_ref().map(|storage| storage.archived(query, 500)).unwrap_or_default();
-        self.library.archived = Some((query.to_owned(), revision, entries.clone()));
+        let filter = self.library.filter.clone();
+        let entries = self
+            .storage
+            .as_ref()
+            .map(|storage| {
+                storage.archived_matching(query, 500, &|entry| {
+                    filter.as_deref().is_none_or(|value| archive_entry_matches(entry, value))
+                })
+            })
+            .unwrap_or_default();
+        self.library.archived = Some((query.to_owned(), filter, revision, entries.clone()));
         entries
     }
 
@@ -596,11 +642,6 @@ impl BrowserWindow {
         if section == LibrarySection::Archive {
             let mut last: Option<String> = None;
             for entry in self.archived_entries(&query) {
-                if let Some(space) = &self.library.filter
-                    && entry.tab.space_id.as_deref() != Some(space.as_str())
-                {
-                    continue;
-                }
                 let day =
                     day_header(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(entry.archived_at.max(0.)));
                 if last.as_ref() != Some(&day) {
@@ -1375,7 +1416,8 @@ impl BrowserWindow {
         let id: SharedString = format!("browser.library.archived.{}", entry.id).into();
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
         let url = entry.tab.url_string.clone();
-        let detail = archive_detail(&url);
+        // A deleted Space or folder is one row, with its own icon and how many tabs it held.
+        let detail = entry.group.as_ref().map_or_else(|| archive_detail(&url), archive_group_detail);
         let host = url
             .split_once("://")
             .map(|(_, rest)| {
@@ -1387,12 +1429,38 @@ impl BrowserWindow {
         let row_width = width - 17.;
         let restored = entry.clone();
         let menu_entry = entry.clone();
+        let glyph = entry.group.as_ref().map(|group| {
+            let fallback = if group.kind == openarc_core::sync::model::CoreTabArchiveGroupKind::Space {
+                "square.grid.2x2"
+            } else {
+                "folder"
+            };
+            let name = group
+                .system_image_name
+                .clone()
+                .filter(|name| !name.starts_with("emoji:") && crate::ui::symbols::exists(name))
+                .unwrap_or_else(|| fallback.to_owned());
+            let glyph = crate::ui::symbols::symbol(&name, 13., crate::ui::symbols::Weight::Regular);
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    gpui::svg()
+                        .path(glyph.path)
+                        .w(glyph.size.width)
+                        .h(glyph.size.height)
+                        .text_color(theme.secondary_text),
+                )
+                .into_any_element()
+        });
         let icon = div()
             .absolute()
             .left(px(14.))
             .top(px((ROW_HEIGHT - 16.) / 2.))
             .size(px(16.))
-            .child(recorded_icon(&url, theme))
+            .child(glyph.unwrap_or_else(|| recorded_icon(&url, theme)))
             .into_any_element();
         let row = library_row(id, title, detail, icon, row_width, 33., 42., hovered, theme)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
@@ -1492,6 +1560,13 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let previous = self.session.selected_space().id.clone();
+        if let Some(group) = &entry.group {
+            let restored = self.restore_container(group, Some(&entry.id), window, cx).is_some();
+            if !restored {
+                super::windows::archive_edited(cx);
+            }
+            return restored;
+        }
         let Some(storage) = self.storage.as_deref() else { return false };
         let result = self.session.restore_persisted(storage, &entry.id, |draft| draft.restore_archived_tab(&entry.tab));
         super::windows::archive_edited(cx);
@@ -1623,12 +1698,28 @@ impl BrowserWindow {
         let mut options: Vec<(String, Option<String>)> =
             section.filters().iter().map(|(title, value)| ((*title).to_owned(), value.map(str::to_owned))).collect();
         if section == LibrarySection::Archive {
+            // The Spaces, then how the tabs closed, apart from them.
             options = std::iter::once(("All".to_owned(), None))
-                .chain(self.session.spaces.iter().map(|space| (space.title.clone(), Some(space.id.clone()))))
+                .chain(
+                    self.session.spaces.iter().map(|space| (space.title.clone(), Some(format!("space:{}", space.id)))),
+                )
+                .chain(std::iter::once((String::new(), None)))
+                .chain(
+                    ARCHIVE_CLOSE_FILTERS
+                        .iter()
+                        .map(|(key, value)| (crate::ui::settings::t(key), Some((*value).to_owned()))),
+                )
                 .collect();
         }
         cx.spawn_in(window, async move |this, cx| {
-            let menu: Vec<MenuItem> = options.iter().map(|(title, _)| MenuItem::new(title.clone(), true)).collect();
+            let menu: Vec<MenuItem> = options
+                .iter()
+                .map(
+                    |(title, _)| {
+                        if title.is_empty() { MenuItem::separator() } else { MenuItem::new(title.clone(), true) }
+                    },
+                )
+                .collect();
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let value = options[chosen].1.clone();
             this.update(cx, |this, cx| {
@@ -2267,6 +2358,37 @@ mod tests {
         assert!(close_swipe_closes(-WIDTH / 2., 0.8));
         // One that went back to where it began leaves the Library open.
         assert!(!close_swipe_closes(0., 0.1));
+    }
+
+    #[test]
+    fn archive_filters_match_close_kind_and_distinguish_space_ids() {
+        use openarc_core::sync::model::{CoreTabArchiveCloseKind, CoreTabPlacement, CoreTabSnapshot};
+        let mut entry = CoreTabArchiveEntry {
+            id: "legacy".into(),
+            archived_at: 1.,
+            title: None,
+            closed_by: None,
+            group: None,
+            tab: CoreTabSnapshot {
+                id: Some("t".into()),
+                url_string: "https://example.org/".into(),
+                placement: CoreTabPlacement::Temporary,
+                space_id: Some("closed:automatic".into()),
+                pinned_url_string: None,
+                user_title_override: None,
+                pinned_folder_id: None,
+                pinned_sibling_rank: None,
+                last_activity_timestamp: None,
+                page_title: None,
+                system_image_name: None,
+            },
+        };
+        assert!(archive_entry_matches(&entry, "space:closed:automatic"));
+        assert!(archive_entry_matches(&entry, ARCHIVE_CLOSE_FILTERS[0].1));
+        assert!(!archive_entry_matches(&entry, ARCHIVE_CLOSE_FILTERS[1].1));
+        entry.closed_by = Some(CoreTabArchiveCloseKind::Automatic);
+        assert!(archive_entry_matches(&entry, ARCHIVE_CLOSE_FILTERS[1].1));
+        assert!(!archive_entry_matches(&entry, ARCHIVE_CLOSE_FILTERS[2].1));
     }
 
     #[test]

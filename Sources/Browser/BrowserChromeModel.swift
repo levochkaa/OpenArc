@@ -1206,6 +1206,13 @@ enum BrowserWindowMode: Equatable {
         )
     }
 
+    /// Never turn an unfinished sync projection into a local deletion.
+    private var canCommitContainerEdit: Bool {
+        canRegisterTabUndo && !isApplyingRemoteSync && !isReconcilingRemoteProjection &&
+            !hasUncommittedSessionWrites && !hasDiscardedSessionForClosure &&
+            deferredRemoteSyncSnapshot == nil && pendingRemoteTabCreations.isEmpty && !isCompletingTabClose
+    }
+
     init(
         tabDriver: BrowserTabDriving,
         sessionSnapshotStore: BrowserTabSessionSnapshotStoring,
@@ -2971,6 +2978,34 @@ enum BrowserWindowMode: Equatable {
         persistCurrentSessionIfAllowed()
         finishRemoteSyncProjectionIfReady()
         return true
+    }
+
+    // MARK: Deleting a Space or folder from its menu
+
+    func deletionTabIDs(spaceID: String) -> Set<String> {
+        Set(tabs.filter { $0.spaceID == spaceID && $0.placement != .app }.map(\.syncID))
+    }
+
+    func deletionTabIDs(folderID: String) -> Set<String> {
+        let removed = descendantPinnedTabFolderIDs(including: folderID)
+        return Set(tabs.filter {
+            $0.placement == .spacePinned && $0.pinnedFolderID.map(removed.contains) == true
+        }
+        .map(\.syncID))
+    }
+
+    /// Delete Space from a menu: its tabs go to the Archive as one entry under the Space's name, and Undo brings
+    /// the Space back with them.
+    @discardableResult func deleteSpaceToArchive(id spaceID: String) -> Bool {
+        guard canDeleteSpace(id: spaceID) else { return false }
+        return deleteContainerToArchive(kind: .space, id: spaceID, registersUndo: true) != nil
+    }
+
+    /// Delete Folder from a menu: the folder, the folders inside it and their tabs become one Archive entry that
+    /// comes back as the folder, and Undo brings it back where it was.
+    @discardableResult func deleteFolderToArchive(id folderID: String) -> Bool {
+        guard pinnedTabFolders.contains(where: { $0.id == folderID }) else { return false }
+        return deleteContainerToArchive(kind: .folder, id: folderID, registersUndo: true) != nil
     }
 
     func togglePinnedTabFolderExpanded(id folderID: String) {
@@ -5568,6 +5603,222 @@ enum BrowserWindowMode: Equatable {
         moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
     }
 
+    /// Brings back a deleted Space or folder with its folders and tabs in their order, under new ids: a Space at its
+    /// place among the Spaces, a folder in its Space and parent folder when they are still there, else at the top
+    /// level of the shown Space. Pinned tabs come back unloaded; Today tabs load in the background. Returns the new
+    /// Space's or folder's id.
+    private func restoreArchivedGroup(
+        _ group: BrowserTabArchiveGroup, archiveID: String?, toSpaceID: String? = nil,
+    ) -> String? {
+        guard canCommitContainerEdit, group.kind == .folder || supportsSpaces else { return nil }
+        let original = group.folders.first
+        let spaceID = [toSpaceID, original?.spaceID, selectedSpaceID, spaces.first?.id]
+            .compactMap(\.self)
+            .first { id in spaces.contains { $0.id == id } }
+        let parentID = pinnedTabFolders.first {
+            $0.id == original?.parentFolderID && $0.spaceID == spaceID
+        }?.id
+        var ids = group.kind == .space ? [uniqueSpaceID()] : []
+        ids += group.folders.map { _ in uniquePinnedTabFolderID() }
+        ids += group.tabs.map { _ in tabSyncIDProvider() }
+        guard let plan = coreTabArchiveGroupRestore(
+            group: group.core, freshIds: ids, spaceId: spaceID, parentFolderId: parentID,
+            now: dateProvider().timeIntervalSince1970,
+        ) else { return nil }
+        var next = currentSessionSnapshot().core
+        if let space = plan.space {
+            next.spaces?.insert(space, at: min(group.spaceIndex ?? spaces.count, spaces.count))
+        }
+        next.pinnedTabFolders = (next.pinnedTabFolders ?? []) + plan.folders
+        next.tabs += plan.tabs
+        var action: BrowserTabArchiveAction?
+        if let archiveID {
+            guard let firstID = plan.tabs.first?.id else { return nil }
+            action = .restore(archiveID: archiveID, tabID: firstID)
+        }
+        guard commitContainerEdit(next, action: action) else { return nil }
+
+        isRestoringSession = true
+        defer { isRestoringSession = false }
+        let restoredSpaceID: String
+        if let space = plan.space {
+            restoredSpaceID = space.id
+            let index = min(group.spaceIndex ?? spaces.count, spaces.count)
+            spaces.insert(Space(
+                id: space.id, title: space.title, systemImageName: space.systemImageName,
+                isPinnedSectionCollapsed: space.isPinnedSectionCollapsed, selectedTabID: nil,
+            ), at: index)
+            spaceThemesByID[space.id] = space.colorName.flatMap(BrowserSpaceTheme.init(stored:))
+            if let profile = space.profileDirectory, profile != profileDirectories?.windowProfile {
+                spaceProfilesByID[space.id] = profile
+            }
+        } else if let spaceID {
+            restoredSpaceID = spaceID
+        } else {
+            return nil
+        }
+        pinnedTabFolders += plan.folders.map { folder in
+            PinnedTabFolder(
+                id: folder.id, spaceID: folder.spaceId, parentFolderID: folder.parentFolderId, title: folder.title,
+                systemImageName: folder.systemImageName, isExpanded: folder.isExpanded,
+                pinnedSiblingRank: folder.pinnedSiblingRank,
+            )
+        }
+        changingTabRowsTogether {
+            for tab in plan.tabs {
+                guard let syncID = tab.id else { continue }
+                let pinned = tab.placement == .spacePinned
+                let id = pinned
+                    ? UUID().uuidString
+                    : createEngineTab(
+                        withURLString: resolvedBrowserURLString(tab.urlString), makeActive: false,
+                        spaceID: restoredSpaceID,
+                    )
+                restoredTabCreationIDs.insert(id)
+                tabs.append(Tab(
+                    id: id, syncID: syncID, spaceID: restoredSpaceID, title: tab.pageTitle ?? "",
+                    userTitleOverride: tab.userTitleOverride, urlString: tab.urlString,
+                    pinnedURLString: pinned ? tab.pinnedUrlString ?? tab.urlString : nil,
+                    placement: pinned ? .spacePinned : .temporary, pinnedFolderID: tab.pinnedFolderId,
+                    pinnedSiblingRank: tab.pinnedSiblingRank,
+                    lastActivityAt: Date(timeIntervalSince1970: tab.lastActivityTimestamp ?? 0),
+                ))
+                if pinned {
+                    markWithoutPage(id, placement: .spacePinned)
+                }
+                tabIconsBySyncID[syncID] = tab.systemImageName
+            }
+        }
+        applyPinnedTree(BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot()))
+        if plan.space != nil {
+            selectSpace(id: restoredSpaceID)
+        }
+        tabRowsChanged()
+        publishContainerEdit(archiveChanged: action != nil)
+        return plan.space?.id ?? plan.folders.first?.id
+    }
+
+    /// Like Restore Tab, commit before changing the live tree or touching any engine. A failed write
+    /// leaves both the Archive and the window as they were, so the action can be retried.
+    private func commitContainerEdit(_ next: CoreSessionSnapshot, action: BrowserTabArchiveAction?) -> Bool {
+        do {
+            try sessionSnapshotStore.writeSessionBatch([.init(
+                snapshot: .init(next), origin: .local(syncMove: nil), archiveAction: action,
+            )])
+            isSessionClosurePrepared = false
+            archiveError = nil
+            return true
+        } catch {
+            archiveError = BrowserStrings.archiveActionFailed
+            return false
+        }
+    }
+
+    private func publishContainerEdit(archiveChanged: Bool) {
+        let snapshot = currentSessionSnapshot()
+        if archiveChanged { archiveRevision &+= 1 }
+        sessionPreferencesStore.saveSelectedSpaceIndex(selectedSpaceIndex)
+        sessionPreferencesStore.saveSelectedTabIndex(snapshot.tabs.firstIndex { $0.id == selectedTab?.syncID })
+        windowGroup?.sessionDidChange(snapshot, from: self)
+        syncCoordinator?.schedulePush(snapshot: snapshot)
+    }
+
+    private func deleteContainerToArchive(
+        kind: CoreTabArchiveGroupKind, id: String, registersUndo: Bool,
+    ) -> (group: BrowserTabArchiveGroup, archiveID: String?)? {
+        guard canCommitContainerEdit, !isArchiveOperationInFlight,
+              !registersUndo || !undoManager.isTabTransitionPending,
+              kind != .space || canDeleteSpace(id: id)
+        else { return nil }
+        var next = currentSessionSnapshot().core
+        guard let core = coreTabArchiveGroupEntry(
+            snapshot: next, kind: kind, containerId: id, entryId: UUID().uuidString,
+            archivedAt: dateProvider().timeIntervalSince1970,
+        ), let group = core.group.map(BrowserTabArchiveGroup.init) else { return nil }
+
+        let entry = BrowserTabArchiveEntry(core)
+        let archives = !group.tabs.isEmpty
+        guard !archives || canBrowseArchive else {
+            archiveError = BrowserStrings.archiveUnavailable
+            return nil
+        }
+        let removed = Set(group.tabs.compactMap(\.id))
+        let folders = Set(group.folders.map(\.id))
+        next.tabs.removeAll { $0.id.map(removed.contains) == true }
+        next.pinnedTabFolders?.removeAll { folders.contains($0.id) }
+        if var splits = next.splitGroups, !splits.isEmpty {
+            for syncID in removed {
+                splits = coreSplitRemoving(groups: splits, syncId: syncID)
+            }
+            next.splitGroups = splits
+        }
+        if kind == .space {
+            guard let index = spaces.firstIndex(where: { $0.id == id }),
+                  let fallback = fallbackSpaceID(afterDeletingSpaceAt: index) else { return nil }
+            next.spaces?.removeAll { $0.id == id }
+            for index in next.tabs.indices where next.tabs[index].placement == .app && next.tabs[index].spaceId == id {
+                next.tabs[index].spaceId = fallback
+            }
+        }
+        guard commitContainerEdit(next, action: archives ? .insert(entry) : nil) else { return nil }
+        isPersistenceEnabled = false
+        _ =
+            switch kind {
+            case .space: deleteSpace(id: id)
+            case .folder: deletePinnedTabFolder(id: id)
+            }
+        isPersistenceEnabled = true
+        publishContainerEdit(archiveChanged: archives)
+        let archiveID = archives ? entry.id : nil
+        if registersUndo, undoManager.isUndoRegistrationEnabled {
+            undoManager.registerTabAction(restoreDeletedContainerAction(group, archiveID: archiveID))
+        }
+        return (group, archiveID)
+    }
+
+    /// Undo of Delete Space or Delete Folder: the group comes back and its Archive entry goes; Redo deletes it again.
+    private func restoreDeletedContainerAction(
+        _ group: BrowserTabArchiveGroup, archiveID: String?,
+    ) -> BrowserTabUndoManager.Action {
+        let name = group.kind == .space ? BrowserStrings.deleteSpaceUndoAction : BrowserStrings.deleteFolderUndoAction
+        return .init(name: name) { [weak self] completion in
+            guard let self else {
+                completion(.cancelled)
+                return
+            }
+            if let archiveID, let archive = sessionSnapshotStore as? any BrowserTabArchiveStoring {
+                do {
+                    guard try archive.loadArchiveEntry(id: archiveID) != nil else {
+                        completion(.committed(inverse: nil))
+                        return
+                    }
+                } catch {
+                    archiveError = BrowserStrings.archiveActionFailed
+                    completion(.cancelled)
+                    return
+                }
+            }
+            guard let restoredID = restoreArchivedGroup(group, archiveID: archiveID) else {
+                completion(.cancelled)
+                return
+            }
+            completion(.committed(inverse: .init(name: name) { [weak self] completion in
+                guard let self,
+                      let deleted = deleteContainerToArchive(
+                          kind: group.kind == .space ? .space : .folder, id: restoredID, registersUndo: false,
+                      )
+                else {
+                    completion(.cancelled)
+                    return
+                }
+                completion(.committed(inverse: restoreDeletedContainerAction(
+                    deleted.group,
+                    archiveID: deleted.archiveID,
+                )))
+            }))
+        }
+    }
+
     /// The tabs in the order a core move gives, with the moved tabs' new places.
     private func tabs(applying move: CoreTabMove) -> [Tab] {
         var result = move.order.map { tabs[Int($0)] }
@@ -6161,7 +6412,8 @@ enum BrowserWindowMode: Equatable {
             return finishTabClose(
                 id: id, forceClose: false, requestsEngineClose: false,
                 registersUndo: registersUndo, undoActionName: actionName,
-                createsArchive: createsArchive, historyKind: historyKind, completion: completion,
+                createsArchive: createsArchive, archiveCloseKind: localAutomaticCandidate == nil ? .manual : .automatic,
+                historyKind: historyKind, completion: completion,
             )
         }
         let requestID = UUID().uuidString
@@ -6193,6 +6445,7 @@ enum BrowserWindowMode: Equatable {
         id: String, forceClose: Bool, requestsEngineClose: Bool,
         registersUndo: Bool, undoActionName: String, createsArchive: Bool = false,
         preferredFallback: String? = nil,
+        archiveCloseKind: BrowserTabArchiveCloseKind = .manual,
         historyKind: TabHistoryKind = .archive,
         completion: ((HistoryCloseResult) -> Void)? = nil,
     ) -> Bool {
@@ -6210,7 +6463,7 @@ enum BrowserWindowMode: Equatable {
         let archiveEntry = archivedTab.map {
             BrowserTabArchiveEntry(
                 id: UUID().uuidString, tab: $0, archivedAt: dateProvider().timeIntervalSince1970,
-                title: closingTab.title,
+                title: closingTab.title, closedBy: archiveCloseKind,
             )
         }
         let closingTabWasSelected = selectedTabID == id
@@ -6910,14 +7163,14 @@ enum BrowserWindowMode: Equatable {
         let rebased = writes.map { write -> BrowserSessionWrite in
             defer { preimage = write.snapshot }
             guard write.archiveProjectionSnapshot == nil, case .insert(let entry)? = write.archiveAction,
-                  let tab = preimage.tabs.first(where: { $0.id == entry.tab.id }),
+                  entry.group == nil, let tab = preimage.tabs.first(where: { $0.id == entry.tab.id }),
                   tab != entry.tab, tab.placement == entry.tab.placement
             else { return write }
             changed = true
             return BrowserSessionWrite(
                 snapshot: write.snapshot,
                 origin: write.origin,
-                archiveAction: .insert(.init(id: entry.id, tab: tab, archivedAt: entry.archivedAt, title: entry.title)),
+                archiveAction: .insert(entry.replacingTab(tab)),
             )
         }
         return changed ? rebased : nil
@@ -8204,6 +8457,14 @@ extension BrowserChromeModel {
                 archiveRevision &+= 1
                 return nil
             }
+            if let group = entry.group {
+                // A deleted Space or folder comes back whole, and its entry goes.
+                guard let restored = restoreArchivedGroup(group, archiveID: id, toSpaceID: toSpaceID) else {
+                    archiveError = BrowserStrings.archiveRestoreFailed
+                    return nil
+                }
+                return restored
+            }
             guard let destination = toSpaceID ?? entry.tab.spaceID,
                   spaces.contains(where: { $0.id == destination })
             else {
@@ -8842,8 +9103,9 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             finishTabClose(
                 id: id, forceClose: false, requestsEngineClose: false,
                 registersUndo: request.registersUndo, undoActionName: request.undoActionName,
-                createsArchive: request.createsArchive, historyKind: request.historyKind,
-                completion: request.completion,
+                createsArchive: request.createsArchive,
+                archiveCloseKind: request.localAutomaticCandidate == nil ? .manual : .automatic,
+                historyKind: request.historyKind, completion: request.completion,
             )
         } else {
             // Pin/Favorite may have arrived while the page's dialog was open.

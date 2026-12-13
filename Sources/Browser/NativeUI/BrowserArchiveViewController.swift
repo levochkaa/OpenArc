@@ -215,7 +215,9 @@ NSSearchFieldDelegate {
         label.stringValue =
             switch column.identifier.rawValue {
             case "title": title(for: entry)
-            case "url": entry.tab.urlString
+            case "url": entry.group.map {
+                    BrowserStrings.archiveGroupDetail(isSpace: $0.kind == .space, tabCount: $0.tabs.count)
+                } ?? entry.tab.urlString
             default: dateFormatter.string(from: Date(timeIntervalSince1970: entry.archivedAt))
             }
         label.toolTip = label.stringValue
@@ -395,7 +397,8 @@ NSSearchFieldDelegate {
     }
 
     private func requestRestore(_ entry: BrowserTabArchiveEntry) {
-        guard model.spaces.contains(where: { $0.id == entry.tab.spaceID }) else {
+        // A deleted Space comes back as itself; a folder whose Space is gone goes to the shown one.
+        guard entry.group != nil || model.spaces.contains(where: { $0.id == entry.tab.spaceID }) else {
             showDestination(entry)
             return
         }
@@ -443,7 +446,7 @@ NSSearchFieldDelegate {
             guard let self, !isClosed, !Task.isCancelled else { return }
             switch intent {
             case .restore(let id, let destination):
-                if destination == nil, let entry = entries.first(where: { $0.id == id }),
+                if destination == nil, let entry = entries.first(where: { $0.id == id }), entry.group == nil,
                    !model.spaces.contains(where: { $0.id == entry.tab.spaceID })
                 {
                     isWorking = false

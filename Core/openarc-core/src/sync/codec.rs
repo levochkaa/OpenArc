@@ -1212,28 +1212,8 @@ pub fn tab_snapshot_json(tab: &CoreTabSnapshot) -> Json {
 /// folders, tabs, their addresses again as `tabURLStrings`, and its Split Views. Write it with
 /// [`Json::write_pretty`] and [`json::Format::SORTED`].
 pub fn session_recovery_json(snapshot: &CoreSessionSnapshot) -> Json {
-    let space = |space: &CoreSpaceSnapshot| {
-        Object::new()
-            .put("id", Json::string(&space.id))
-            .put("title", Json::string(&space.title))
-            .put("systemImageName", Json::string(&space.system_image_name))
-            .put("isPinnedSectionCollapsed", Json::Bool(space.is_pinned_section_collapsed))
-            .put_some("selectedTabIndex", space.selected_tab_index.map(Json::Int))
-            .put_some("colorName", some_string(&space.color_name))
-            .put_some("profileDirectory", some_string(&space.profile_directory))
-            .build()
-    };
-    let folder = |folder: &CoreFolderSnapshot| {
-        Object::new()
-            .put("id", Json::string(&folder.id))
-            .put("spaceID", Json::string(&folder.space_id))
-            .put_some("parentFolderID", some_string(&folder.parent_folder_id))
-            .put("title", Json::string(&folder.title))
-            .put_some("systemImageName", some_string(&folder.system_image_name))
-            .put("isExpanded", Json::Bool(folder.is_expanded))
-            .put_some("pinnedSiblingRank", some_double(folder.pinned_sibling_rank))
-            .build()
-    };
+    let space = space_snapshot_json;
+    let folder = folder_snapshot_json;
     let urls: Vec<String> = snapshot.tabs.iter().map(|tab| tab.url_string.clone()).collect();
     Object::new()
         .put("version", Json::Int(crate::profile_document::current_version()))
@@ -1251,6 +1231,106 @@ pub fn session_recovery_json(snapshot: &CoreSessionSnapshot) -> Json {
         .build()
 }
 
+pub fn space_snapshot_json(space: &CoreSpaceSnapshot) -> Json {
+    Object::new()
+        .put("id", Json::string(&space.id))
+        .put("title", Json::string(&space.title))
+        .put("systemImageName", Json::string(&space.system_image_name))
+        .put("isPinnedSectionCollapsed", Json::Bool(space.is_pinned_section_collapsed))
+        .put_some("selectedTabIndex", space.selected_tab_index.map(Json::Int))
+        .put_some("colorName", some_string(&space.color_name))
+        .put_some("profileDirectory", some_string(&space.profile_directory))
+        .build()
+}
+
+pub fn space_snapshot(value: &Value) -> Decoded<CoreSpaceSnapshot> {
+    let keys = Keyed::of(value)?;
+    Ok(CoreSpaceSnapshot {
+        id: keys.decode("id", string)?,
+        title: keys.decode("title", string)?,
+        system_image_name: keys.decode("systemImageName", string)?,
+        is_pinned_section_collapsed: keys.decode_if_present("isPinnedSectionCollapsed", boolean)?.unwrap_or(false),
+        selected_tab_index: keys.decode_if_present("selectedTabIndex", integer)?,
+        color_name: keys.decode_if_present("colorName", string)?,
+        profile_directory: keys.decode_if_present("profileDirectory", string)?,
+    })
+}
+
+pub fn folder_snapshot_json(folder: &CoreFolderSnapshot) -> Json {
+    Object::new()
+        .put("id", Json::string(&folder.id))
+        .put("spaceID", Json::string(&folder.space_id))
+        .put_some("parentFolderID", some_string(&folder.parent_folder_id))
+        .put("title", Json::string(&folder.title))
+        .put_some("systemImageName", some_string(&folder.system_image_name))
+        .put("isExpanded", Json::Bool(folder.is_expanded))
+        .put_some("pinnedSiblingRank", some_double(folder.pinned_sibling_rank))
+        .build()
+}
+
+pub fn folder_snapshot(value: &Value) -> Decoded<CoreFolderSnapshot> {
+    let keys = Keyed::of(value)?;
+    Ok(CoreFolderSnapshot {
+        id: keys.decode("id", string)?,
+        space_id: keys.decode("spaceID", string)?,
+        parent_folder_id: keys.decode_if_present("parentFolderID", string)?,
+        title: keys.decode("title", string)?,
+        system_image_name: keys.decode_if_present("systemImageName", string)?,
+        is_expanded: keys.decode_if_present("isExpanded", boolean)?.unwrap_or(true),
+        pinned_sibling_rank: keys.decode_if_present("pinnedSiblingRank", double)?,
+    })
+}
+
+fn archive_close_kind(value: &Value) -> Decoded<CoreTabArchiveCloseKind> {
+    Ok(match strict_raw(value, &["manual", "automatic", "deletedContainer"])? {
+        "automatic" => CoreTabArchiveCloseKind::Automatic,
+        "deletedContainer" => CoreTabArchiveCloseKind::DeletedContainer,
+        _ => CoreTabArchiveCloseKind::Manual,
+    })
+}
+
+fn archive_close_kind_json(kind: CoreTabArchiveCloseKind) -> Json {
+    Json::string(match kind {
+        CoreTabArchiveCloseKind::Manual => "manual",
+        CoreTabArchiveCloseKind::Automatic => "automatic",
+        CoreTabArchiveCloseKind::DeletedContainer => "deletedContainer",
+    })
+}
+
+fn archive_group(value: &Value) -> Decoded<CoreTabArchiveGroup> {
+    let keys = Keyed::of(value)?;
+    Ok(CoreTabArchiveGroup {
+        kind: match strict_raw(keys.value("kind")?, &["space", "folder"])? {
+            "space" => CoreTabArchiveGroupKind::Space,
+            _ => CoreTabArchiveGroupKind::Folder,
+        },
+        title: keys.decode("title", string)?,
+        system_image_name: keys.decode_if_present("systemImageName", string)?,
+        space: keys.decode_if_present("space", space_snapshot)?,
+        space_index: keys.decode_if_present("spaceIndex", integer)?.and_then(|index| u32::try_from(index).ok()),
+        folders: keys.decode("folders", |value| array(value, folder_snapshot))?,
+        tabs: keys.decode("tabs", |value| array(value, tab_snapshot))?,
+    })
+}
+
+fn archive_group_json(group: &CoreTabArchiveGroup) -> Json {
+    Object::new()
+        .put(
+            "kind",
+            Json::string(match group.kind {
+                CoreTabArchiveGroupKind::Space => "space",
+                CoreTabArchiveGroupKind::Folder => "folder",
+            }),
+        )
+        .put("title", Json::string(&group.title))
+        .put_some("systemImageName", some_string(&group.system_image_name))
+        .put_some("space", group.space.as_ref().map(space_snapshot_json))
+        .put_some("spaceIndex", group.space_index.map(|index| Json::Int(i64::from(index))))
+        .put("folders", Json::Array(group.folders.iter().map(folder_snapshot_json).collect()))
+        .put("tabs", Json::Array(group.tabs.iter().map(tab_snapshot_json).collect()))
+        .build()
+}
+
 pub fn archive_entry_value(value: &Value) -> Decoded<CoreTabArchiveEntry> {
     let keys = Keyed::of(value)?;
     Ok(CoreTabArchiveEntry {
@@ -1258,15 +1338,20 @@ pub fn archive_entry_value(value: &Value) -> Decoded<CoreTabArchiveEntry> {
         tab: keys.decode("tab", tab_snapshot)?,
         archived_at: keys.decode("archivedAt", double)?,
         title: keys.decode_if_present("title", string)?,
+        closed_by: keys.lenient("closedBy", archive_close_kind),
+        group: keys.decode_if_present("group", archive_group)?,
     })
 }
 
+/// Entries without a close kind or group write neither key, so their digests stay those of earlier versions.
 pub fn archive_entry(entry: &CoreTabArchiveEntry) -> Json {
     Object::new()
         .put("id", Json::string(&entry.id))
         .put("tab", tab_snapshot_json(&entry.tab))
         .put("archivedAt", Json::Double(entry.archived_at))
         .put_some("title", some_string(&entry.title))
+        .put_some("closedBy", entry.closed_by.map(archive_close_kind_json))
+        .put_some("group", entry.group.as_ref().map(archive_group_json))
         .build()
 }
 

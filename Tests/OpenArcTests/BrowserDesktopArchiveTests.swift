@@ -306,6 +306,173 @@ import Testing
         #expect(try f.store.loadArchivePage().entries.map(\.id) == ["archive-c"])
         #expect(f.model.archiveError == nil)
     }
+
+    @Test func cancellingContainerConfirmationPreservesTheTabs() throws {
+        let f = try DesktopArchiveFixture(archivedIDs: [])
+        defer { f.close() }
+        f.restoreModel()
+        let before = try f.evidence()
+        var prompts = 0
+        BrowserContainerDeletion.deleteSpace(id: "source", model: f.model, in: nil, presenter: { alert, reply in
+            prompts += 1
+            #expect(alert.messageText == BrowserStrings.deleteContainerTitle("Source"))
+            #expect(alert.buttons.first?.hasDestructiveAction == true)
+            reply(.alertSecondButtonReturn)
+        })
+        #expect(prompts == 1)
+        #expect(try f.evidence() == before)
+        let ids = Set(f.model.tabs.filter { ["a", "b"].contains($0.syncID) }.map(\.id))
+        f.model.selectSpace(id: "source")
+        let folder = try #require(f.model.createPinnedTabFolder(containingTabIDs: ids))
+        BrowserContainerDeletion.deleteFolder(id: folder, model: f.model, in: nil, presenter: { alert, reply in
+            prompts += 1
+            #expect(alert.informativeText == BrowserStrings.deleteFolderMessage)
+            reply(.cancel)
+        })
+        #expect(prompts == 2)
+        #expect(f.model.deletionTabIDs(folderID: folder) == ["a", "b"])
+        #expect(try f.store.loadArchivePage().entries.isEmpty)
+    }
+
+    @Test func changedTabsRequireAnotherConfirmation() throws {
+        let f = try DesktopArchiveFixture(archivedIDs: [])
+        defer { f.close() }
+        f.restoreModel()
+        f.model.selectSpace(id: "source")
+        let ids = Set(f.model.tabs.filter { ["a", "b"].contains($0.syncID) }.map(\.id))
+        let folder = try #require(f.model.createPinnedTabFolder(containingTabIDs: ids))
+        var prompts = 0
+        BrowserContainerDeletion.deleteSpace(id: "source", model: f.model, in: nil, presenter: { _, reply in
+            prompts += 1
+            if prompts == 1 {
+                #expect(f.model.deleteFolderToArchive(id: folder))
+                reply(.alertFirstButtonReturn)
+            } else {
+                reply(.alertSecondButtonReturn)
+            }
+        })
+        #expect(prompts == 2)
+        #expect(f.model.deletionTabIDs(spaceID: "source") == ["c"])
+        #expect(try f.store.loadArchivePage().entries.map(\.group?.kind) == [.folder])
+    }
+
+    @Test func failedContainerWritesLeaveTheWindowAndArchiveUntouched() throws {
+        let f = try DesktopArchiveFixture(archivedIDs: [])
+        defer { f.close() }
+        f.restoreModel()
+        let before = try f.evidence()
+        try f
+            .sql(
+                "CREATE TRIGGER fail_delete BEFORE INSERT ON browser_tab_archive BEGIN SELECT RAISE(ABORT,'injected'); END",
+            )
+        #expect(!f.model.deleteSpaceToArchive(id: "source"))
+        #expect(try f.evidence() == before)
+        #expect(f.model.deletionTabIDs(spaceID: "source").count == 3)
+        try f.sql("DROP TRIGGER fail_delete")
+        #expect(f.model.deleteSpaceToArchive(id: "source"))
+        let deleted = try f.evidence()
+        let requests = f.driver.createdTabRequests.count
+        try f
+            .sql(
+                "CREATE TRIGGER fail_restore BEFORE INSERT ON browser_sync_outbox BEGIN SELECT RAISE(ABORT,'injected'); END",
+            )
+        f.model.undoManager.undo()
+        #expect(try f.evidence() == deleted)
+        #expect(f.model.undoManager.canUndo)
+        #expect(f.driver.createdTabRequests.count == requests)
+        #expect(f.model.spaces.count == 1)
+        try f.sql("DROP TRIGGER fail_restore")
+        f.model.undoManager.undo()
+        #expect(f.model.spaces.count == 2)
+        #expect(try f.store.loadArchivePage().entries.isEmpty)
+    }
+
+    @Test func archiveFiltersApplyBeforeTheResultLimit() async throws {
+        let f = try DesktopArchiveFixture(archivedIDs: ["a"])
+        defer { f.close() }
+        f.restoreModel()
+        #expect(f.model.deleteSpaceToArchive(id: "source"))
+        let manual = await BrowserLibraryNSView.loadArchive(
+            model: f.model,
+            query: "",
+            maximumCount: 1,
+            filter: "closed:manual",
+        )
+        #expect(manual.map(\.id) == ["archive-a"])
+        let groups = await BrowserLibraryNSView.loadArchive(
+            model: f.model,
+            query: "",
+            maximumCount: 1,
+            filter: "closed:deletedContainer",
+        )
+        let group = try #require(groups.first)
+        #expect(group.group?.tabs.count == 2)
+        #expect(BrowserLibraryNSView.archiveEntry(group, matches: "space:source"))
+        #expect(!BrowserLibraryNSView.archiveEntry(group, matches: "closed:automatic"))
+        #expect(!BrowserLibraryNSView.archiveEntry(group, matches: "space:target"))
+    }
+
+    /// Delete Space keeps its tabs as one Archive entry under its name; Undo brings the Space back with them and
+    /// takes the entry away.
+    @Test func deletingASpaceArchivesItsTabsAndUndoBringsItBack() throws {
+        let f = try DesktopArchiveFixture(archivedIDs: [])
+        defer { f.close() }
+        f.restoreModel()
+        #expect(f.model.deletionTabIDs(spaceID: "source") == ["a", "b", "c"])
+        #expect(f.model.deleteSpaceToArchive(id: "source"))
+        #expect(!f.model.spaces.contains { $0.id == "source" })
+        let entries = try f.store.loadArchivePage().entries
+        try #require(entries.count == 1)
+        let entry = entries[0]
+        #expect(entry.title == "Source" && entry.closeKind == .deletedContainer)
+        #expect(entry.group?.kind == .space)
+        #expect(entry.group?.tabs.compactMap(\.id) == ["a", "b", "c"])
+        #expect(f.model.tabs.map(\.syncID) == ["survivor"])
+
+        f.model.undoManager.undo()
+        let restored = try #require(f.model.spaces.first { $0.title == "Source" })
+        #expect(f.model.spaces.firstIndex { $0.id == restored.id } == 0, "Back where it was")
+        #expect(f.model.tabs.filter { $0.spaceID == restored.id }.map(\.urlString)
+            == ["https://example.com/a?q=100%25_", "https://example.com/b", "https://example.com/c"])
+        #expect(try f.store.loadArchivePage().entries.isEmpty, "Undo takes the entry back out of the Archive")
+        let saved = try #require(try f.store.loadSnapshotStrict())
+        #expect(saved.tabs.count(where: { $0.spaceID == restored.id }) == 3)
+
+        f.model.undoManager.redo()
+        #expect(!f.model.spaces.contains { $0.id == restored.id })
+        #expect(try f.store.loadArchivePage().entries.count == 1, "Redo archives it again")
+    }
+
+    /// Delete Folder makes one Archive entry; Restore brings the folder back with its tabs in order.
+    @Test func aDeletedFolderComesBackFromTheArchiveAsAFolder() async throws {
+        let f = try DesktopArchiveFixture(archivedIDs: [])
+        defer { f.close() }
+        f.restoreModel()
+        f.model.selectSpace(id: "source")
+        let ids = Set(f.model.tabs.filter { ["a", "b"].contains($0.syncID) }.map(\.id))
+        let folderID = try #require(f.model.createPinnedTabFolder(containingTabIDs: ids))
+        let title = try #require(f.model.pinnedTabFolders.first { $0.id == folderID }?.title)
+        #expect(f.model.deletionTabIDs(folderID: folderID) == ["a", "b"])
+        #expect(f.model.deleteFolderToArchive(id: folderID))
+        #expect(f.model.pinnedTabFolders.isEmpty)
+        #expect(!f.model.tabs.contains { ["a", "b"].contains($0.syncID) })
+        let entry = try #require(try f.store.loadArchivePage().entries.first)
+        #expect(entry.group?.kind == .folder && entry.group?.folders.count == 1 && entry.group?.tabs.count == 2)
+        #expect(
+            try await f.store.searchArchivePage(query: "example.com/b", before: nil, limit: 10).entries.map(\.id)
+                == [entry.id],
+            "Found by a tab inside it",
+        )
+
+        let restoredID = try #require(f.model.restoreArchivedTab(id: entry.id))
+        let folder = try #require(f.model.pinnedTabFolders.first { $0.id == restoredID })
+        #expect(folder.title == title && folder.spaceID == "source")
+        #expect(f.model.tabs.filter { $0.pinnedFolderID == restoredID }.map(\.urlString)
+            == ["https://example.com/a?q=100%25_", "https://example.com/b"])
+        #expect(try f.store.loadArchivePage().entries.isEmpty)
+        f.model.undoManager.undo()
+        #expect(f.model.pinnedTabFolders.count == 1, "Undo after Restore cannot create a second copy")
+    }
 }
 
 // MARK: - DesktopArchiveFixture

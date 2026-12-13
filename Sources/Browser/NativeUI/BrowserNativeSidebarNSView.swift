@@ -1505,7 +1505,7 @@ final class BrowserNativeSidebarNSView: NSView {
                     state?.renamingPinnedTabFolderID = nil
                 }
                 row.onCancelRename = { [weak state] in state?.renamingPinnedTabFolderID = nil }
-                row.menuProvider = { [weak row, weak state] in BrowserNativeMenus.folder(
+                row.menuProvider = { [weak row, weak state, weak self] in BrowserNativeMenus.folder(
                     folder,
                     onRename: { row?.onBeginRename() },
                     onChangeIcon: { model.setIcon($0, forPinnedTabFolderID: folder.id) },
@@ -1531,8 +1531,10 @@ final class BrowserNativeSidebarNSView: NSView {
                     onMove: { [weak state] spaceID in
                         state?.withSidebarAnimation { model.moveFolder(id: folder.id, toSpaceID: spaceID) }
                     },
-                    onDelete: { [weak state] in
-                        state?.withSidebarAnimation { _ = model.deletePinnedTabFolder(id: folder.id) }
+                    onDelete: { [weak state, weak self] in
+                        BrowserContainerDeletion.deleteFolder(id: folder.id, model: model, in: self?.window) { delete in
+                            state?.withSidebarAnimation { delete() }
+                        }
                     },
                 ) }
                 row.dragCoordinateView = content
@@ -2215,9 +2217,11 @@ final class BrowserNativeSidebarNSView: NSView {
             exportTargets: state.snapshot.spaces.filter { $0.id != space.id },
             onExport: { targetID in model.exportSpace(id: space.id, intoFolderInSpaceID: targetID) },
             onResetTabs: { model.resetSpaceTabs(spaceID: space.id) },
-            onDelete: { [weak state] in state?.dismissRenamingIfNeeded()
-                state?.clearSidebarTabSelection()
-                model.deleteSpace(id: space.id)
+            onDelete: { [weak state, weak self] in
+                BrowserContainerDeletion.deleteSpace(id: space.id, model: model, in: self?.window) {
+                    state?.dismissRenamingIfNeeded()
+                    state?.clearSidebarTabSelection()
+                }
             },
         )
     }

@@ -46,13 +46,14 @@ struct BrowserSessionWrite: Equatable {
         switch archiveAction {
         case .insert(let entry):
             try entry.validate()
-            guard !snapshot.tabs.contains(where: { $0.id == entry.tab.id }) else {
+            let archived = Set([entry.tab.id] + (entry.group?.tabs.map(\.id) ?? []))
+            guard !snapshot.tabs.contains(where: { archived.contains($0.id) }) else {
                 throw BrowserTabArchiveError.invalidTransition
             }
         case .restore(let archiveID, let tabID):
             guard !archiveID.isEmpty, !tabID.isEmpty,
                   snapshot.tabs.count(where: { $0.id == tabID }) == 1,
-                  snapshot.tabs.first(where: { $0.id == tabID })?.placement == .temporary
+                  snapshot.tabs.first(where: { $0.id == tabID })?.placement != .app
             else { throw BrowserTabArchiveError.invalidTransition }
         }
     }

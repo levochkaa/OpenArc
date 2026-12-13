@@ -21,8 +21,8 @@ use openarc_core::{
         records::{CoreSessionWrite, CoreSessionWriteOrigin, CoreTabArchiveAction},
     },
     sync::model::{
-        CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreTabArchiveEntry, CoreTabPlacement,
-        CoreTabSnapshot, DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
+        CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreTabArchiveEntry, CoreTabArchiveGroup,
+        CoreTabArchiveGroupKind, CoreTabPlacement, CoreTabSnapshot, DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
     },
     tab_selection::{CoreListedTab, CoreTabList},
     web::{
@@ -201,7 +201,16 @@ pub trait SessionStorage {
     }
 
     /// The newest archived tabs whose title or address holds `query`, at most `limit`.
-    fn archived(&self, _query: &str, _limit: usize) -> Vec<CoreTabArchiveEntry> {
+    fn archived(&self, query: &str, limit: usize) -> Vec<CoreTabArchiveEntry> {
+        self.archived_matching(query, limit, &|_| true)
+    }
+
+    fn archived_matching(
+        &self,
+        _query: &str,
+        _limit: usize,
+        _matches: &dyn Fn(&CoreTabArchiveEntry) -> bool,
+    ) -> Vec<CoreTabArchiveEntry> {
         Vec::new()
     }
 
@@ -371,15 +380,21 @@ impl SessionStorage for ProfileStorage {
         Ok(())
     }
 
-    fn archived(&self, query: &str, limit: usize) -> Vec<CoreTabArchiveEntry> {
+    fn archived_matching(
+        &self,
+        query: &str,
+        limit: usize,
+        matches: &dyn Fn(&CoreTabArchiveEntry) -> bool,
+    ) -> Vec<CoreTabArchiveEntry> {
         // The store hands out at most 100 entries a page.
         let mut entries = Vec::new();
         let mut cursor = None;
         while entries.len() < limit {
-            let page_limit = (limit - entries.len()).min(100) as i64;
+            let page_limit = limit.min(100) as i64;
             let Ok(page) = self.store.load_archive_page(query.to_owned(), cursor, page_limit) else { break };
             let done = page.entries.is_empty() || page.next_cursor.is_none();
-            entries.extend(page.entries);
+            let remaining = limit - entries.len();
+            entries.extend(page.entries.into_iter().filter(matches).take(remaining));
             cursor = page.next_cursor;
             if done {
                 break;
@@ -857,6 +872,76 @@ impl Session {
         Some(id)
     }
 
+    /// Only publish the new rows after their Archive write succeeds. Leave the window's history in place.
+    pub fn commit_container_edit<T>(&mut self, edit: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
+        let history = std::mem::take(&mut self.undo);
+        let mut next = self.clone();
+        self.undo = history;
+        let result = edit(&mut next)?;
+        next.undo = std::mem::take(&mut self.undo);
+        *self = next;
+        Some(result)
+    }
+
+    /// Restore or Undo of a deleted Space or folder: it comes back with its folders and tabs in their order, under
+    /// new ids, as the Mac app's `restoreArchivedGroup`: a Space at its place among the Spaces, and shown; a folder in
+    /// `to_space` or its own Space and parent folder when they are still there, else at the top of the shown Space.
+    /// Pinned tabs come back unloaded. The new Space's or folder's id.
+    pub fn restore_archive_group(&mut self, group: &CoreTabArchiveGroup, to_space: Option<&str>) -> Option<String> {
+        let original = group.folders.first();
+        let known_space = |id: &str| self.spaces.iter().any(|space| space.id == id);
+        let space_id = to_space
+            .filter(|id| known_space(id))
+            .map(str::to_owned)
+            .or_else(|| original.map(|folder| folder.space_id.clone()).filter(|id| known_space(id)))
+            .unwrap_or_else(|| self.selected_space.clone());
+        let parent = original
+            .and_then(|folder| folder.parent_folder_id.clone())
+            .filter(|parent| self.folders.iter().any(|folder| folder.id == *parent && folder.space_id == space_id));
+        let count = usize::from(group.kind == CoreTabArchiveGroupKind::Space) + group.folders.len() + group.tabs.len();
+        let plan = openarc_core::sync::archive::tab_archive_group_restore(
+            group.clone(),
+            (0..count).map(|_| new_id()).collect(),
+            Some(space_id.clone()),
+            parent,
+            now().floor(),
+        )?;
+        let container = plan
+            .space
+            .as_ref()
+            .map(|space| space.id.clone())
+            .or_else(|| plan.folders.first().map(|folder| folder.id.clone()))?;
+        let restored_space = match plan.space {
+            Some(space) => {
+                let id = space.id.clone();
+                let index = group.space_index.map_or(self.spaces.len(), |index| index as usize).min(self.spaces.len());
+                self.spaces.insert(index, space);
+                id
+            }
+            None => space_id,
+        };
+        self.folders.extend(plan.folders);
+        for record in plan.tabs {
+            if record.placement == CoreTabPlacement::SpacePinned
+                && let Some(id) = &record.id
+            {
+                self.unloaded.insert(id.clone());
+            }
+            self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
+        }
+        if group.kind == CoreTabArchiveGroupKind::Space {
+            if let Some(tab) = self
+                .tabs
+                .iter()
+                .find(|tab| tab.space_id() == restored_space && tab.record.placement == CoreTabPlacement::Temporary)
+            {
+                self.shown.insert(restored_space.clone(), tab.id().to_owned());
+            }
+            self.select_space(&restored_space);
+        }
+        Some(container)
+    }
+
     /// Opens a tab after the selected Space's other tabs without showing it.
     pub(crate) fn open_background_tab_now(&mut self, url: &str) -> TabId {
         let shown = self.shown.get(&self.selected_space).cloned();
@@ -1210,7 +1295,13 @@ impl Session {
         }
         self.spaces.remove(index);
         self.folders.retain(|folder| folder.space_id != space_id);
-        self.tabs.retain(|tab| tab.is_favorite() || tab.space_id() != space_id);
+        let removed = self.space_tabs(space_id);
+        self.remove_container_tabs(&removed);
+        for tab in &mut self.tabs {
+            if tab.is_favorite() && tab.space_id() == space_id {
+                tab.record.space_id = Some(self.selected_space.clone());
+            }
+        }
         self.shown.remove(space_id);
         true
     }
@@ -1229,7 +1320,8 @@ impl Session {
         self.folder_container(folder_id).map(|container| self.tree().tab_ids(container)).unwrap_or_default()
     }
 
-    /// Delete a folder, once its tabs are closed: it goes with the folders inside it.
+    /// Delete a folder, once its tabs' pages are closed: it goes with the folders inside it and their pinned tabs,
+    /// which closing only sent back to their pinned pages.
     pub fn delete_folder(&mut self, folder_id: &str) -> bool {
         if !self.folders.iter().any(|folder| folder.id == folder_id) {
             return false;
@@ -1237,7 +1329,31 @@ impl Session {
         let gone: std::collections::HashSet<String> =
             self.tree().descendant_folder_ids(folder_id.to_owned()).into_iter().chain([folder_id.to_owned()]).collect();
         self.folders.retain(|folder| !gone.contains(&folder.id));
+        let removed: Vec<TabId> = self
+            .tabs
+            .iter()
+            .filter(|tab| {
+                tab.record.placement == CoreTabPlacement::SpacePinned
+                    && tab.record.pinned_folder_id.as_ref().is_some_and(|folder| gone.contains(folder))
+            })
+            .map(|tab| tab.id().to_owned())
+            .collect();
+        self.remove_container_tabs(&removed);
         true
+    }
+
+    fn remove_container_tabs(&mut self, removed: &[TabId]) {
+        let gone: std::collections::HashSet<&str> = removed.iter().map(String::as_str).collect();
+        self.tabs.retain(|tab| !gone.contains(tab.id()));
+        self.unloaded.retain(|id| !gone.contains(id.as_str()));
+        self.shown.retain(|_, id| !gone.contains(id.as_str()));
+        self.selection_history.retain(|id| !gone.contains(id.as_str()));
+        self.openers.retain(|id, opener| !gone.contains(id.as_str()) && !gone.contains(opener.as_str()));
+        if let Some(groups) = &mut self.split_groups {
+            for id in removed {
+                *groups = openarc_core::split_view::removing(groups, id);
+            }
+        }
     }
 
     /// Rename a folder: the title trimmed; an empty one keeps "Untitled".
@@ -2430,6 +2546,8 @@ mod tests {
             tab: session.tab_record(&id).unwrap(),
             archived_at: now().floor(),
             title: Some("Closed".into()),
+            closed_by: None,
+            group: None,
         };
         let place = session.place_of(&id).unwrap();
         session.close_tab(&id);
@@ -2762,6 +2880,88 @@ mod tests {
         parent(&mut session, &other);
         session.open_folder(&child);
         assert!(!session.folders.iter().find(|folder| folder.id == other).unwrap().is_expanded);
+    }
+
+    #[test]
+    fn a_failed_container_write_leaves_the_rows_and_history_alone() {
+        let mut session = sample();
+        let entry = openarc_core::sync::archive::tab_archive_group_entry(
+            session.snapshot(),
+            CoreTabArchiveGroupKind::Space,
+            "work".into(),
+            "entry".into(),
+            1.,
+        )
+        .unwrap();
+        let result: Option<()> = session.commit_container_edit(|next| {
+            assert!(next.delete_space("work"));
+            None
+        });
+        assert!(result.is_none());
+        assert_eq!(session.space_tabs("work").len(), 3);
+        session.record_deleted_group(entry.group.unwrap(), Some(entry.id));
+        let step = session.take_undo(false).unwrap();
+        session.retry_container_undo(false, step);
+        assert_eq!(session.undo_name(false), Some(undo::DELETE_SPACE));
+    }
+
+    #[test]
+    fn a_deleted_folder_takes_its_pinned_tabs_and_comes_back_whole() {
+        let mut session = sample();
+        let folder = session.create_empty_folder("work");
+        let a = session.tab("a").unwrap().record.clone();
+        session.tabs.iter_mut().find(|tab| tab.id() == "a").unwrap().record.pinned_folder_id = Some(folder.clone());
+        let entry = openarc_core::sync::archive::tab_archive_group_entry(
+            session.snapshot(),
+            CoreTabArchiveGroupKind::Folder,
+            folder.clone(),
+            "entry".into(),
+            1.,
+        )
+        .unwrap();
+        let group = entry.group.unwrap();
+        assert_eq!(group.tabs.len(), 1);
+        for tab in session.folder_tabs(&folder) {
+            session.close_tab(&tab);
+        }
+        assert!(session.delete_folder(&folder));
+        assert!(session.tab("a").is_none(), "the pinned tab goes with its folder");
+        let restored = session.restore_archive_group(&group, None).unwrap();
+        let back = session.tabs.iter().find(|tab| tab.record.pinned_folder_id.as_deref() == Some(&restored)).unwrap();
+        assert_eq!(back.record.url_string, a.url_string);
+        assert!(session.folders.iter().any(|folder| folder.id == restored));
+    }
+
+    #[test]
+    fn a_deleted_space_comes_back_where_it_was_with_its_tabs() {
+        let mut session = sample();
+        let folder = session.create_empty_folder("work");
+        session.tab_mut("a").unwrap().record.pinned_folder_id = Some(folder);
+        let entry = openarc_core::sync::archive::tab_archive_group_entry(
+            session.snapshot(),
+            CoreTabArchiveGroupKind::Space,
+            "work".into(),
+            "entry".into(),
+            1.,
+        )
+        .unwrap();
+        let group = entry.group.unwrap();
+        for tab in session.space_tabs("work") {
+            session.close_tab(&tab);
+        }
+        assert!(session.delete_space("work"));
+        assert_eq!(session.spaces.len(), 1);
+        let id = session.restore_archive_group(&group, None).unwrap();
+        assert_eq!(session.spaces[0].id, id, "first again");
+        assert_eq!(session.spaces[0].title, "work");
+        assert_eq!(session.selected_space().id, id);
+        let rows = session.rows(&id);
+        assert!(session.folders.iter().any(|folder| folder.space_id == id));
+        assert_eq!(session.space_tabs(&id).len(), 3);
+        assert_eq!(session.shown_tab().unwrap().space_id(), id);
+        assert_eq!(rows.temporary.len(), 2);
+        assert_eq!(session.tab("f").unwrap().space_id(), "home");
+        assert_eq!(session.favorites(), vec!["f".to_owned()], "Favorites never left");
     }
 
     #[test]
