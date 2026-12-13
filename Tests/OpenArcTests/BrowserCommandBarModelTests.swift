@@ -279,6 +279,62 @@ private let defaultAISuggestionTitle = BrowserStrings.commandBarAskAI(BrowserAIS
     #expect(model.suggestions.map(\.displayText) == ["browser", defaultAISuggestionTitle])
 }
 
+@MainActor @Test func aKnownAddressNeedsAnExplicitChoiceAndNoRemoteLookup() async throws {
+    let provider = FakeSuggestionProvider()
+    var submitted = [String]()
+    let model = BrowserCommandBarModel(
+        suggestionProvider: provider,
+        navigationResolver: BrowserNavigationResolver(searchEngineProvider: { .duckDuckGo }),
+        remoteSuggestionsEnabledProvider: { false },
+        knownAddressesEnabledProvider: { true },
+        aiSearchEnabledProvider: { false },
+        submitHandler: { submitted.append($0) },
+    )
+    model.present()
+    model.query = "you"
+    await model.waitForPendingSuggestionLoad()
+    #expect(provider.requestedQueries.isEmpty)
+    #expect(model.suggestions.map(\.kind) == [.search, .url])
+    #expect(model.selectedSuggestion?.kind == .search)
+    #expect(model.previewDisplayText == nil)
+    let address = try #require(model.suggestions.last)
+    #expect(address.displayText == "youtube.com")
+    #expect(address.faviconURL == nil)
+    #expect(!model.canRemoveSuggestion(address))
+    model.submitSelection()
+    #expect(submitted == [BrowserSearchEngine.duckDuckGo.searchURLString(for: "you")])
+
+    model.present()
+    model.query = "you"
+    model.moveSelection(by: 1)
+    #expect(model.inlineCompletionSuffix == "tube.com")
+    model.submitSelection()
+    #expect(submitted.last == "https://www.youtube.com/")
+}
+
+@MainActor @Test func aKnownAddressRespectsTheProfileAndDelete() async {
+    let model = BrowserCommandBarModel(
+        suggestionProvider: FakeSuggestionProvider(suggestionsByQuery: ["git": ["git status"]]),
+        suggestionDebounceNanoseconds: 0,
+        knownAddressesEnabledProvider: { false },
+        aiSearchEnabledProvider: { false },
+        submitHandler: { _ in },
+    )
+    model.present()
+    model.query = "git"
+    await model.waitForPendingSuggestionLoad()
+    #expect(model.suggestions.map(\.displayText) == ["git", "git status"])
+
+    let enabled = await rankingModel(pages: [], remote: ["github.com"], query: "git")
+    #expect(enabled.suggestions.map(\.displayText) == ["git", "github.com"])
+    enabled.deleteText(leaving: "gi")
+    await enabled.waitForPendingSuggestionLoad()
+    #expect(enabled.suggestions.map(\.displayText) == ["gi"])
+    #expect(enabled.selectedSuggestion?.kind == .search)
+    enabled.query = "git"
+    #expect(enabled.suggestions.map(\.displayText) == ["git", "github.com"])
+}
+
 @Test
 @MainActor func remoteURLSuggestionUsesURLPresentationKind() async throws {
     let suggestionProvider = FakeSuggestionProvider(

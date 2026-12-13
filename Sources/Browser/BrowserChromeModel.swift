@@ -6151,6 +6151,10 @@ enum BrowserWindowMode: Equatable {
                 }
                 return self?.canLoadRemoteSearchSuggestions ?? false
             },
+            knownAddressesEnabledProvider: { [weak self] in
+                guard let self, !isIncognito else { return false }
+                return profile?.searchEngineSuggestionsEnabled ?? userPreferencesStore.searchEngineSuggestionsEnabled
+            },
             instantAnswersEnabledProvider: { [weak self] in
                 self?.userPreferencesStore.instantAnswersEnabled ?? false
             },

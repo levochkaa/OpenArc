@@ -252,7 +252,7 @@ struct BrowserCommandBarAnswer: Equatable {
 
     /// The list scrolls past the first five rows.
     static let maximumSuggestions = Int(limits[0])
-    /// Pages from tabs, bookmarks and history, besides the top hit.
+    /// Pages from tabs, bookmarks, history and built-in addresses, besides the top hit.
     static let maximumPages = Int(limits[1])
     /// The search engine's suggestions.
     static let maximumRemoteSuggestions = Int(limits[2])
@@ -328,6 +328,7 @@ struct BrowserCommandBarAnswer: Equatable {
     private let suggestionDebounceNanoseconds: UInt64
     private let localSuggestionProvider: (String, Int) -> [BrowserCommandSuggestion]
     private let remoteSuggestionsEnabledProvider: () -> Bool
+    private let knownAddressesEnabledProvider: () -> Bool
     /// Settings ▸ Search ▸ Instant Answers: off, no answer card shows and none is asked for.
     private let instantAnswersEnabledProvider: () -> Bool
     private let aiSearchEnabledProvider: () -> Bool
@@ -399,6 +400,7 @@ struct BrowserCommandBarAnswer: Equatable {
         suggestionDebounceNanoseconds: UInt64 = 150_000_000,
         localSuggestionProvider: @escaping (String, Int) -> [BrowserCommandSuggestion] = { _, _ in [] },
         remoteSuggestionsEnabledProvider: @escaping () -> Bool = { true },
+        knownAddressesEnabledProvider: (() -> Bool)? = nil,
         instantAnswersEnabledProvider: @escaping () -> Bool = { true },
         aiSearchProviderProvider: @escaping () -> BrowserAISearchProvider = { .chatGPT },
         aiSearchEnabledProvider: @escaping () -> Bool = { true },
@@ -420,6 +422,7 @@ struct BrowserCommandBarAnswer: Equatable {
         self.suggestionDebounceNanoseconds = suggestionDebounceNanoseconds
         self.localSuggestionProvider = localSuggestionProvider
         self.remoteSuggestionsEnabledProvider = remoteSuggestionsEnabledProvider
+        self.knownAddressesEnabledProvider = knownAddressesEnabledProvider ?? remoteSuggestionsEnabledProvider
         self.instantAnswersEnabledProvider = instantAnswersEnabledProvider
         self.aiSearchProviderProvider = aiSearchProviderProvider
         self.aiSearchEnabledProvider = aiSearchEnabledProvider
@@ -919,6 +922,7 @@ struct BrowserCommandBarAnswer: Equatable {
             query: query,
             field: self.query,
             completionRemoved: completionRemovedQuery == self.query,
+            showKnownAddresses: knownAddressesEnabledProvider(),
             local: localSuggestions.map(\.core),
             primary: primary?.core,
             aiSearch: aiSearch?.core,
@@ -931,6 +935,8 @@ struct BrowserCommandBarAnswer: Equatable {
                 case .primary: primary
                 case .aiSearch: aiSearch
                 case .remote(let index): remote[remote.startIndex + Int(index)]
+                case .knownAddress(let displayText, let resolvedURL):
+                    BrowserCommandSuggestion(kind: .url, displayText: displayText, resolvedURLString: resolvedURL)
                 }
             suggestion?.tabIDs = row.tabIds
             suggestion?.completionText = row.completionText
