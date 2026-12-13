@@ -4694,6 +4694,19 @@ def peek_page_height(image: Image.Image, color: str) -> int:
     return sum(all(abs(a - b) <= 40 for a, b in zip(column.getpixel((0, y)), expected)) for y in range(image.height))
 
 
+def check_peek_closing(motion: dict, files: list[Path], before: int, blue: bool) -> None:
+    """A later window list cannot tell whether the recording actually captured the card going away."""
+    # The card and then the link filling peek-second.html or peek.html, sampled as in check_peek_card.
+    for index, label, expected in ((before, "card", PEEK_COLORS["blue" if blue else "green"]),
+                                   (-1, "page", (232, 130, 42) if blue else (216, 228, 240))):
+        image = load(files[index])
+        width, height = image.size
+        rgb = ImageStat.Stat(image.crop((width // 2, height // 3, width * 3 // 4, height * 2 // 3))).median
+        if any(abs(a - b) > 40 for a, b in zip(rgb, expected)):
+            motion["problem"] = f"incomplete Peek closing recording: expected {label} RGB {expected}, got {rgb}"
+            return
+
+
 def check_peek_transition(motion: dict, opening: bool, times: list[float], heights: list[int],
                           original: int | None = None) -> None:
     """A new card grows into place. Returning to its tab should show it at full height immediately."""
@@ -6206,6 +6219,10 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                 copy.peek_label_width = widths[-1]
             if "zoom" in peek:
                 check_peek_zoom(facts, peek["zoom"], copy.peek_label_width, times, widths)
+            # In background GPUI the first Escape dismisses Find and can leave the card open.
+            if name in ("peek-closed", "peek-second-closed") or (
+                    name == "peek-find-closed" and (FRONT_ALLOWED or not copy.gpui)):
+                check_peek_closing(facts, files, before, name == "peek-second-closed")
             if color := peek.get("card_color"):
                 opening = peek["peek"] == "shift_click"
                 check_peek_transition(facts, opening, times, heights, copy.peek_page_heights.get(color))

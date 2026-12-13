@@ -125,6 +125,26 @@ class PeekMotionTests(unittest.TestCase):
             self.assertIn("problem", measure(sent))
         self.assertIsNone(measure(10)["starts_ms"])
 
+    def test_closing_requires_the_card_and_then_its_underlying_page(self):
+        copy = self.copies[0]
+        folder = self.out / str(copy.window)
+        folder.mkdir()
+        for name, color, page in (("peek-second-closed", "blue", "#e8822a"), ("peek-closed", "green", "#d8e4f0")):
+            card = runner.PEEK_COLORS[color]
+
+            def measure(initial, final):
+                for t, rgb in [(90, initial), (150, initial), (500, final)]:
+                    image = Image.new("RGB", (320, 205), rgb)
+                    if t == 500:  # Sidebar noise can give an otherwise frozen window real start and end times.
+                        image.putpixel((2, 10), (120, 120, 120))
+                    image.save(folder / f"{t}.png")
+                return runner.analyse_motion(name, self.out, (copy,), {"appkit": 100}, self.out,
+                                             peek=STEPS[name])["appkit"]
+
+            self.assertIn("problem", measure(card, card))
+            self.assertIn("problem", measure(page, page))
+            self.assertNotIn("problem", measure(card, page))
+
     def test_zoom_requires_the_target_and_its_starting_size(self):
         for start, end in [(100, 110), (110, 125), (125, 100), (110, 100)]:
             motion = {}
