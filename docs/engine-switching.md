@@ -26,13 +26,15 @@ An engine whose framework needs a newer macOS than the Mac's counts as missing: 
 
 ## The GPUI shell
 
-The GPUI shell ([gpui-shell.md](gpui-shell.md)) switches the same way on macOS, Windows and Linux. It always
-launches on the Chrome engine where the bundle carries it, also under a WebKit or Ladybird choice, and starts WebKit
-(the system's web view on Windows and Linux) or Ladybird beside it at launch or at the switch, so it can always go
-back to Chrome without a relaunch. A bundle without the Chrome engine, or `--openarc-engine=webkit` on the Mac,
-launches it on WebKit alone, on GPUI's own loop. A stored choice of CEF, the engine of earlier builds, is the Chrome
-engine (`EngineKind::from_key`); on Windows and Linux the launch rewrites it and moves CEF's profile folder to the
-Chrome engine's (`launch::migrate_from_cef`).
+The [GPUI shell](gpui-shell.md) uses Chrome's loop when the bundle includes it, even when Settings selects WebKit or
+Ladybird. This lets pages switch back to Chrome without restarting. The last `--openarc-engine=` overrides Settings
+for this launch. On macOS, an explicit `--openarc-engine=webkit` starts GPUI's own loop. A bundle without Chrome also
+uses GPUI's loop and can open Ladybird pages with a saved preference or `--openarc-engine=ladybird`. Both loops open
+installed web apps directly at their start URL.
+
+On macOS, restarting for an engine change drops the previous engine arguments. An interface change drops only
+`--openarc-ui=` and `OPENARC_UI`. Legacy `cef` means Chrome (`EngineKind::from_key`). Windows and Linux migrate the
+old preference and profile folder (`launch::migrate_from_cef`).
 
 | Shell launched on | Switches without a relaunch to | Needs a relaunch |
 | --- | --- | --- |
