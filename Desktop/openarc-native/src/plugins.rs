@@ -1,5 +1,5 @@
 //! What the shell's plugins (docs/plugins.md) need from the system on macOS: the consent panel and `net.fetch`'s
-//! request, which reports the address the answer came from so a redirect off the plugin's hosts can be refused.
+//! request, which holds each redirect to the plugin's network permission.
 
 use std::ffi::{CString, c_char, c_void};
 
@@ -26,6 +26,10 @@ mod ffi {
             final_url: *mut *mut c_char,
             response_headers: *mut *mut c_char,
             length: *mut usize,
+            context: *mut c_void,
+            allows: unsafe extern "C" fn(*mut c_void, *const c_char) -> bool,
+            release: unsafe extern "C" fn(*mut c_void),
+            refused: *mut bool,
         ) -> *mut u8;
         pub fn oa_native_free(pointer: *mut c_void);
     }
@@ -79,19 +83,51 @@ pub struct Answer {
     pub body: Vec<u8>,
 }
 
-/// Sends a request without cookies or cache and waits for it (off the main thread); `None` when no answer came.
-pub fn request(method: &str, url: &str, headers: &[(String, String)], body: Option<&[u8]>) -> Option<Answer> {
+/// Owned by the session delegate. URLSession may finish a redirect callback after the caller times out.
+struct NetworkPolicy(Box<dyn Fn(&str) -> bool + Send + Sync>);
+
+unsafe extern "C" fn permits(context: *mut c_void, address: *const c_char) -> bool {
+    if address.is_null() {
+        return false;
+    }
+    // SAFETY: the delegate holds the policy through this call and supplies a live, NUL-terminated URL.
+    let (policy, address) = unsafe { (&*context.cast::<NetworkPolicy>(), std::ffi::CStr::from_ptr(address)) };
+    address.to_str().is_ok_and(|url| (policy.0)(url))
+}
+
+unsafe extern "C" fn release_policy(context: *mut c_void) {
+    // SAFETY: the session delegate releases the policy once, after the last callback.
+    drop(unsafe { Box::from_raw(context.cast::<NetworkPolicy>()) });
+}
+
+/// A denied redirect is distinct from a connection failure.
+pub enum RequestError {
+    Refused,
+    NoAnswer,
+}
+
+/// Sends a request without cookies or cache and waits for it off the main thread. Check the actual URL
+/// selected by the transport before the first request, before following each redirect and on the answer.
+pub fn request(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Option<&[u8]>,
+    allows: impl Fn(&str) -> bool + Send + Sync + 'static,
+) -> Result<Answer, RequestError> {
     let lines: Vec<String> = headers.iter().map(|(name, value)| format!("{name}: {value}")).collect();
     let [Ok(method), Ok(url), Ok(headers)] = [method, url, &lines.join("\n")].map(|text| CString::new(text.as_bytes()))
     else {
-        return None;
+        return Err(RequestError::NoAnswer);
     };
     let (body, body_length) = body.map_or((std::ptr::null(), 0), |body| (body.as_ptr(), body.len()));
     let (mut status, mut length) = (0i32, 0usize);
     let (mut final_url, mut response_headers): (*mut c_char, *mut c_char) =
         (std::ptr::null_mut(), std::ptr::null_mut());
-    // SAFETY: valid C strings, `body_length` readable bytes or NULL, and live out pointers; what comes back is freed
-    // after the copies.
+    let mut refused = false;
+    let policy = Box::into_raw(Box::new(NetworkPolicy(Box::new(allows))));
+    // SAFETY: live input and output pointers for the duration of the call. The shim takes ownership of policy
+    // on every path, including a malformed URL. Its delegate outlives any calls to permits.
     let bytes = unsafe {
         ffi::oa_native_request_detailed(
             method.as_ptr(),
@@ -103,6 +139,10 @@ pub fn request(method: &str, url: &str, headers: &[(String, String)], body: Opti
             &mut final_url,
             &mut response_headers,
             &mut length,
+            policy.cast(),
+            permits,
+            release_policy,
+            &mut refused,
         )
     };
     let take = |pointer: *mut c_char| {
@@ -116,7 +156,7 @@ pub fn request(method: &str, url: &str, headers: &[(String, String)], body: Opti
     };
     let (final_url, response_headers) = (take(final_url), take(response_headers));
     if bytes.is_null() {
-        return None;
+        return Err(if refused { RequestError::Refused } else { RequestError::NoAnswer });
     }
     // SAFETY: `length` bytes the layer allocated with malloc, freed after the copy.
     let body = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
@@ -125,5 +165,5 @@ pub fn request(method: &str, url: &str, headers: &[(String, String)], body: Opti
         .lines()
         .filter_map(|line| line.split_once(": ").map(|(name, value)| (name.to_owned(), value.to_owned())))
         .collect();
-    Some(Answer { status: status as u16, final_url, headers, body })
+    Ok(Answer { status: status as u16, final_url, headers, body })
 }

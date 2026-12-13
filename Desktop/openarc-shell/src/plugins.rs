@@ -241,8 +241,14 @@ impl Plugins {
     }
 
     fn should_run(&self, entry: &Entry) -> bool {
+        self.should_run_on(entry, platform())
+    }
+
+    fn should_run_on(&self, entry: &Entry, platform: CorePluginPlatform) -> bool {
         let (Some(manifest), Some(record)) = (&entry.manifest, self.registry.get(&entry.name)) else { return false };
-        record.enabled && record.approved.as_deref() == Some(manifest.approval_key.as_str())
+        record.enabled
+            && record.approved.as_deref() == Some(manifest.approval_key.as_str())
+            && plugins::sandbox(platform).unavailable_reason().is_none()
     }
 
     /// The plugins whose additions show: on and approved.
@@ -302,7 +308,12 @@ impl Plugins {
                 }
                 .and_then(|json| plugins::read_manifest(name.clone(), json).map_err(|error| error.to_string()));
                 match read {
-                    Ok(manifest) => Entry { name, folder: path, manifest: Some(manifest), problem: None },
+                    Ok(manifest) => Entry {
+                        name,
+                        folder: path,
+                        manifest: Some(manifest),
+                        problem: plugins::sandbox(platform()).unavailable_reason(),
+                    },
                     Err(problem) => Entry { name, folder: path, manifest: None, problem: Some(problem) },
                 }
             })
@@ -363,6 +374,7 @@ pub fn reload(cx: &mut App) {
             // A problem a host left stays until it starts again.
             if let Some(old) = previous.iter().find(|old| old.name == entry.name)
                 && entry.manifest.is_some()
+                && entry.problem.is_none()
                 && old.manifest.is_some()
                 && !to_start.contains(&entry.name)
                 && let Some(found) = plugins.entries.iter_mut().find(|found| found.name == entry.name)
@@ -483,9 +495,12 @@ fn start_host(name: &str, cx: &mut App) {
     }
 }
 
+fn current_host(name: &str, host: &Rc<host::Host>, cx: &App) -> bool {
+    cx.global::<Plugins>().hosts.get(name).is_some_and(|running| Rc::ptr_eq(running, host))
+}
+
 fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut App) {
-    let current = cx.global::<Plugins>().hosts.get(name).is_some_and(|running| Rc::ptr_eq(running, host));
-    if !current {
+    if !current_host(name, host, cx) {
         return;
     }
     match event {
@@ -500,7 +515,11 @@ fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut Ap
             });
             sync_deciders(cx);
         }
-        host::Event::Request { id, method, params } => answer(name, host.clone(), id, method, params, cx),
+        host::Event::Request { id, method, params } => {
+            if host.is_running() {
+                answer(name, host.clone(), id, method, params, cx);
+            }
+        }
     }
 }
 
@@ -565,6 +584,9 @@ pub fn list(cx: &mut App) -> Value {
 /// Turns a plugin on. The person approves its reach first in the consent panel, unless they approved this manifest
 /// already; waits for its main to run.
 pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
+    if let Some(reason) = plugins::sandbox(platform()).unavailable_reason() {
+        return Err(reason);
+    }
     cx.update(reload);
     let entry = cx
         .update(|cx| cx.global::<Plugins>().entries.iter().find(|entry| entry.name == name).cloned())
@@ -944,8 +966,15 @@ fn answer(name: &str, host: Rc<host::Host>, id: Value, method: String, params: S
     if method == "net.fetch" {
         let name = name.to_owned();
         cx.spawn(async move |cx| {
+            // A reload may replace the host while this request waits for the foreground executor.
+            if !cx.update(|cx| current_host(&name, &host, cx)) || !host.is_running() {
+                return;
+            }
             let request = params.clone();
             let answer = cx.background_executor().spawn(async move { fetch(&request, &manifest) }).await;
+            if !cx.update(|cx| current_host(&name, &host, cx)) || !host.is_running() {
+                return;
+            }
             let reply = match answer {
                 Ok(result) => json!({ "id": id, "result": result }),
                 Err(error) => {
@@ -1167,6 +1196,11 @@ fn save_storage(name: &str, values: &Map<String, Value>) -> Result<(), String> {
     std::fs::write(path, text).map_err(|error| error.to_string())
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn allows_fetch(manifest: &CorePluginManifest, url: &str) -> bool {
+    plugins::check_request(manifest.clone(), "net.fetch".into(), json!({ "url": url }).to_string()).allowed
+}
+
 /// `net.fetch`, off the main thread: the answer's status, headers and body, refused when a redirect took it off the
 /// manifest's hosts.
 fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<Value, String> {
@@ -1180,17 +1214,19 @@ fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<V
     let body = params.get("body").and_then(Value::as_str).map(str::as_bytes);
     #[cfg(target_os = "macos")]
     {
-        let answer = openarc_native::plugins::request(&method, url, &headers, body)
-            .ok_or_else(|| format!("{url} didn't answer."))?;
+        use openarc_native::plugins::RequestError;
+        let policy = manifest.clone();
+        let answer =
+            openarc_native::plugins::request(&method, url, &headers, body, move |target| allows_fetch(&policy, target))
+                .map_err(|error| match error {
+                    RequestError::Refused => "refused: outside permissions.network".to_owned(),
+                    RequestError::NoAnswer => format!("{url} didn't answer."),
+                })?;
         if answer.body.len() > MAX_FETCH {
             return Err("The answer is over 8 MB.".into());
         }
-        // A redirect that left the manifest's hosts gives the plugin nothing.
-        let final_url = if answer.final_url.is_empty() { url.to_owned() } else { answer.final_url.clone() };
-        let verdict =
-            plugins::check_request(manifest.clone(), "net.fetch".into(), json!({ "url": final_url }).to_string());
-        if !verdict.allowed {
-            return Err(format!("refused: the answer came from {final_url}, outside permissions.network"));
+        if !allows_fetch(manifest, &answer.final_url) {
+            return Err("refused: outside permissions.network".to_owned());
         }
         let headers: Map<String, Value> =
             answer.headers.into_iter().map(|(name, value)| (name, value.into())).collect();
@@ -1500,6 +1536,46 @@ mod host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fetch_checks_each_address_against_the_same_network_permission() {
+        let manifest = plugins::read_manifest(
+            "sample".into(),
+            r#"{"manifest":1,"name":"sample","title":"Sample","version":"1","main":"main.js",
+                "permissions":{"network":["api.example.test","*.cdn.example.test"]}}"#
+                .into(),
+        )
+        .unwrap();
+        assert!(allows_fetch(&manifest, "https://api.example.test/index"));
+        assert!(allows_fetch(&manifest, "https://img.cdn.example.test/picture"));
+        assert!(!allows_fetch(&manifest, "https://other.example.test/data"));
+        assert!(!allows_fetch(&manifest, ""));
+    }
+
+    #[test]
+    fn imported_approval_requires_a_supported_sandbox() {
+        let name = "sample".to_owned();
+        let manifest = plugins::read_manifest(
+            name.clone(),
+            r#"{"manifest":1,"name":"sample","title":"Sample","version":"1","main":"main.js"}"#.into(),
+        )
+        .unwrap();
+        let mut plugins = Plugins::default();
+        let approval = manifest.approval_key.clone();
+        let entry = Entry { name: name.clone(), folder: PathBuf::new(), manifest: Some(manifest), problem: None };
+        assert!(!plugins.should_run_on(&entry, CorePluginPlatform::Mac));
+        plugins
+            .registry
+            .insert(name.clone(), Record { enabled: true, approved: Some(approval.clone()), ..Default::default() });
+        for platform in [CorePluginPlatform::Linux, CorePluginPlatform::Windows] {
+            assert!(!plugins.should_run_on(&entry, platform));
+        }
+        assert!(plugins.should_run_on(&entry, CorePluginPlatform::Mac));
+        // Reading the same record on another platform leaves the approval intact.
+        assert_eq!(plugins.registry[&name].approved.as_ref(), Some(&approval));
+        plugins.registry.get_mut(&name).unwrap().approved = Some("previous".into());
+        assert!(!plugins.should_run_on(&entry, CorePluginPlatform::Mac));
+    }
 
     #[test]
     fn the_registry_reads_what_the_mac_app_writes_and_writes_it_back() {

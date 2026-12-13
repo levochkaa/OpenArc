@@ -430,19 +430,59 @@ uint8_t* oa_native_request(const char* method, const char* url, const char* head
   }
 }
 
+/// The session retains its policy until outstanding callbacks finish, including after a timeout.
+@interface OpenArcPluginNetworkPolicy : NSObject <NSURLSessionTaskDelegate>
+@property(nonatomic) void* context;
+@property(nonatomic) bool (*allows)(void*, const char*);
+@property(nonatomic) void (*releaseContext)(void*);
+@property(atomic) BOOL refused;
+- (BOOL)permitsURL:(NSURL*)url;
+@end
+
+@implementation OpenArcPluginNetworkPolicy
+- (void)dealloc {
+  if (_releaseContext) _releaseContext(_context);
+}
+
+- (BOOL)permitsURL:(NSURL*)url {
+  return url && self.allows(self.context, url.absoluteString.UTF8String);
+}
+
+- (void)URLSession:(NSURLSession*)session
+                       task:(NSURLSessionTask*)task
+    willPerformHTTPRedirection:(NSHTTPURLResponse*)response
+                    newRequest:(NSURLRequest*)request
+             completionHandler:(void (^)(NSURLRequest*))completionHandler {
+  if (self.refused || ![self permitsURL:request.URL]) {
+    // Declining the redirect can return the original 3xx response. Never expose its body or headers.
+    self.refused = YES;
+    completionHandler(nil);
+    return;
+  }
+  completionHandler(request);
+}
+@end
+
 /// Sends an HTTP request as `oa_native_request` does, cookie-free and uncached, and also hands back the address the
 /// answer came from after redirects (`final_url`) and its header lines (`name: value`, lowercase names, one a line),
 /// both for the caller to free with `oa_native_free`. NULL with a zero status when no answer came.
 uint8_t* oa_native_request_detailed(const char* method, const char* url, const char* headers, const uint8_t* body,
                                     size_t body_length, int32_t* status, char** final_url, char** response_headers,
-                                    size_t* length) {
+                                    size_t* length, void* context, bool (*allows)(void*, const char*),
+                                    void (*release_context)(void*), bool* refused) {
   @autoreleasepool {
+    OpenArcPluginNetworkPolicy* policy = [[OpenArcPluginNetworkPolicy alloc] init];
+    policy.context = context;
+    policy.allows = allows;
+    policy.releaseContext = release_context;
+    *refused = false;
     *status = 0;
     *length = 0;
     *final_url = NULL;
     *response_headers = NULL;
     NSURL* address = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
-    if (!address) {
+    if (![policy permitsURL:address]) {
+      *refused = true;
       return NULL;
     }
     NSURLSessionConfiguration* configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
@@ -451,7 +491,7 @@ uint8_t* oa_native_request_detailed(const char* method, const char* url, const c
     configuration.URLCache = nil;
     configuration.timeoutIntervalForRequest = 30;
     configuration.timeoutIntervalForResource = 30;
-    NSURLSession* session = [NSURLSession sessionWithConfiguration:configuration];
+    NSURLSession* session = [NSURLSession sessionWithConfiguration:configuration delegate:policy delegateQueue:nil];
     NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:address];
     request.HTTPMethod = [NSString stringWithUTF8String:method];
     for (NSString* line in [[NSString stringWithUTF8String:headers] componentsSeparatedByString:@"\n"]) {
@@ -478,8 +518,15 @@ uint8_t* oa_native_request_detailed(const char* method, const char* url, const c
                                               dispatch_semaphore_signal(done);
                                             }];
     [task resume];
-    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 31 * NSEC_PER_SEC));
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 31 * NSEC_PER_SEC)) != 0) {
+      [session invalidateAndCancel];
+      return NULL;
+    }
     [session finishTasksAndInvalidate];
+    if (policy.refused || (reply && ![policy permitsURL:reply.URL])) {
+      *refused = true;
+      return NULL;
+    }
     if (!reply) {
       return NULL;
     }

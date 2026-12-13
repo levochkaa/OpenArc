@@ -2,6 +2,7 @@
 
 import Combine
 import Foundation
+import os
 import Security
 
 // MARK: - BrowserPlugin
@@ -384,7 +385,10 @@ struct BrowserPlugin: Equatable {
             )
             let host = try BrowserPluginHost(name: plugin.name, argv: argv)
             let name = plugin.name
-            host.onRequest = { [weak self] id, method, params in self?.answer(name, id, method, params) }
+            host.onRequest = { [weak self, weak host] id, method, params in
+                guard let self, let host, host.isRunning, hosts[name] === host else { return }
+                answer(host, id, method, params)
+            }
             host.onLog = { [weak self] level, text in self?.log(name, "\(level): \(text)") }
             host.onExit = { [weak self, weak host] status in
                 guard let self, let host, hosts[name] === host else { return }
@@ -420,8 +424,9 @@ struct BrowserPlugin: Equatable {
 
     // MARK: Requests
 
-    private func answer(_ name: String, _ id: Int, _ method: String, _ params: String) {
-        guard let host = hosts[name], let manifest = active.first(where: { $0.name == name }) else { return }
+    private func answer(_ host: BrowserPluginHost, _ id: Int, _ method: String, _ params: String) {
+        let name = host.name
+        guard let manifest = active.first(where: { $0.name == name }) else { return }
         let verdict = corePluginCheckRequest(manifest: manifest, method: method, params: params)
         guard verdict.allowed else {
             log(name, "refused \(method): \(verdict.reason)")
@@ -430,6 +435,8 @@ struct BrowserPlugin: Equatable {
         }
         let arguments = (try? JSONSerialization.jsonObject(with: Data(params.utf8))) as? [String: Any] ?? [:]
         Task { @MainActor in
+            // The main actor may have stopped or replaced this host while the request was queued.
+            guard hosts[name] === host, host.isRunning else { return }
             do {
                 let result = try await perform(name, manifest, method, arguments)
                 host.send(["id": id, "result": result])
@@ -605,27 +612,64 @@ struct BrowserPlugin: Equatable {
         if let body = params["body"] as? String { request.httpBody = Data(body.utf8) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        let redirects = BrowserPluginRedirects(manifest: manifest)
+        guard redirects.permits(request.url) else { throw BrowserAgentError("refused: outside permissions.network") }
         let session = URLSession(configuration: configuration)
-        let (data, response) = try await session.data(for: request)
-        guard data.count <= 8 << 20 else { throw BrowserAgentError("The answer is over 8 MB.") }
-        // A redirect that left the manifest's hosts gives the plugin nothing.
-        if let final = response.url?.absoluteString,
-           !corePluginCheckRequest(
-               manifest: manifest,
-               method: "net.fetch",
-               params: BrowserAgentService.encode(["url": final]),
-           )
-           .allowed
-        {
-            throw BrowserAgentError(
-                "refused: the answer came from \(response.url?.host() ?? final), outside permissions.network",
-            )
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request, delegate: redirects)
+        guard !redirects.refused, redirects.permits(response.url) else {
+            throw BrowserAgentError("refused: outside permissions.network")
         }
+        guard data.count <= 8 << 20 else { throw BrowserAgentError("The answer is over 8 MB.") }
         let http = response as? HTTPURLResponse
         var headers = [String: String]()
         for (field, value) in http?.allHeaderFields ?? [:] {
             headers["\(field)".lowercased()] = "\(value)"
         }
         return ["status": http?.statusCode ?? 0, "headers": headers, "body": String(decoding: data, as: UTF8.self)]
+    }
+}
+
+// MARK: - BrowserPluginRedirects
+
+/// One delegate per request. Returning nil stops the redirect but can still deliver a 3xx response, so the
+/// caller also checks whether a redirect was refused before handing any headers or data to the plugin.
+final class BrowserPluginRedirects: NSObject, URLSessionTaskDelegate {
+    private let manifest: CorePluginManifest
+    private let denied = OSAllocatedUnfairLock(initialState: false)
+
+    var refused: Bool { denied.withLock { $0 } }
+
+    init(manifest: CorePluginManifest) {
+        self.manifest = manifest
+    }
+
+    func permits(_ url: URL?) -> Bool {
+        guard let url, let params = try? JSONEncoder().encode(["url": url.absoluteString]) else { return false }
+        return corePluginCheckRequest(
+            manifest: manifest,
+            method: "net.fetch",
+            params: String(decoding: params, as: UTF8.self),
+        ).allowed
+    }
+
+    func redirect(_ request: URLRequest) -> URLRequest? {
+        guard !refused, permits(request.url) else {
+            denied.withLock { $0 = true }
+            return nil
+        }
+        return request
+    }
+
+    func urlSession(
+        _: URLSession,
+        task _: URLSessionTask,
+        willPerformHTTPRedirection _: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void,
+    ) {
+        completionHandler(redirect(request))
     }
 }

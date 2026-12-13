@@ -690,6 +690,9 @@ pub struct CorePluginLaunchRequest {
 /// Starts a plugin's host confined to its folder. Each platform has its own; one that can't confine the host
 /// refuses rather than start it unconfined.
 pub trait PluginSandbox {
+    /// Also checked before honoring an approval or publishing any of the plugin's contributions.
+    fn unavailable_reason(&self) -> Option<String>;
+
     /// The argv that starts the host inside the sandbox; the channel is descriptor 3.
     fn command(&self, request: &CorePluginLaunchRequest) -> Result<Vec<String>, CorePluginError>;
 }
@@ -711,6 +714,10 @@ pub const SEATBELT_PROFILE: &str = r#"(version 1)
 "#;
 
 impl PluginSandbox for SeatbeltSandbox {
+    fn unavailable_reason(&self) -> Option<String> {
+        None
+    }
+
     fn command(&self, request: &CorePluginLaunchRequest) -> Result<Vec<String>, CorePluginError> {
         if !request.host.starts_with('/') || !request.plugin_folder.starts_with('/') {
             return Err(invalid("the host and the plugin's folder must be absolute paths"));
@@ -735,9 +742,19 @@ impl PluginSandbox for SeatbeltSandbox {
 /// Linux and Windows, for now: plugins don't run there until a sandbox confines the host as Seatbelt does.
 pub struct UnsupportedSandbox(pub &'static str);
 
+impl UnsupportedSandbox {
+    fn reason(&self) -> String {
+        format!("Plugins don't run on {} yet: no sandbox confines their host there.", self.0)
+    }
+}
+
 impl PluginSandbox for UnsupportedSandbox {
+    fn unavailable_reason(&self) -> Option<String> {
+        Some(self.reason())
+    }
+
     fn command(&self, _request: &CorePluginLaunchRequest) -> Result<Vec<String>, CorePluginError> {
-        Err(invalid(format!("Plugins don't run on {} yet: no sandbox confines their host there.", self.0)))
+        Err(invalid(self.reason()))
     }
 }
 
@@ -886,7 +903,11 @@ mod tests {
         assert!(argv.contains(&"/c/plugins/example/main.js".to_owned()));
         assert_eq!(argv.last().unwrap(), "1024");
         assert!(!SEATBELT_PROFILE.contains("/c/plugins"));
-        assert!(launch_command(CorePluginPlatform::Linux, request.clone()).unwrap_err().to_string().contains("Linux"));
-        assert!(launch_command(CorePluginPlatform::Windows, request).is_err());
+        assert_eq!(sandbox(CorePluginPlatform::Mac).unavailable_reason(), None);
+        for platform in [CorePluginPlatform::Linux, CorePluginPlatform::Windows] {
+            let reason = sandbox(platform).unavailable_reason().unwrap();
+            assert!(reason.contains(&format!("{platform:?}")));
+            assert_eq!(launch_command(platform, request.clone()).unwrap_err().to_string(), reason);
+        }
     }
 }
