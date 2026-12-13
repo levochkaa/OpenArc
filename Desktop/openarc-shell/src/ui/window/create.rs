@@ -477,11 +477,16 @@ impl BrowserWindow {
         let title = draft.name.read(cx).text().to_owned();
         let (icon, theme) = (draft.icon.clone(), draft.theme.clone());
         let (profile, creates_profile) = (draft.profile.clone(), draft.creates_profile);
+        if (creates_profile || profile.as_deref().is_some_and(|id| id != crate::profiles::WINDOW_PROFILE))
+            && crate::engine::engines().is_some_and(|engines| engines.active() == crate::engine::EngineKind::Ladybird)
+        {
+            return;
+        }
         let previous = self.session.selected_space().id.clone();
         let Some(space) = self.session.create_space(&title, icon.as_deref(), theme.as_ref()) else { return };
         // A new profile named after the Space, or the one chosen, as the Mac app's `commitCreatingSpace`.
         let profile = if creates_profile { crate::profiles::create(&title) } else { profile };
-        if let Some(directory) = profile.filter(|directory| directory != crate::profiles::WINDOW_PROFILE) {
+        if let Some(directory) = profile.filter(|directory| directory != self.session.window_profile()) {
             self.session.set_space_profile(&space, &directory);
         }
         let moving = match &draft.moving {
@@ -509,7 +514,7 @@ impl BrowserWindow {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         crate::profiles::refresh();
         let profiles = crate::profiles::profiles();
-        let chosen = draft.profile.clone().unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
+        let chosen = draft.profile.clone().unwrap_or_else(|| self.session.window_profile().to_owned());
         let mut items: Vec<MenuItem> = profiles
             .iter()
             .map(|profile| {
@@ -568,7 +573,7 @@ impl BrowserWindow {
         let profile_title: SharedString = if draft.creates_profile {
             "New Profile".into()
         } else {
-            let chosen = draft.profile.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE);
+            let chosen = draft.profile.as_deref().unwrap_or(self.session.window_profile());
             profiles
                 .iter()
                 .find(|profile| profile.directory_name == chosen)

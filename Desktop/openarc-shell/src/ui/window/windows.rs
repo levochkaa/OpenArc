@@ -26,8 +26,7 @@ actions!(openarc, [NewWindow, NewIncognitoWindow, NewBlankWindow]);
 /// The Mac app's record of the windows besides the first (`BrowserAdditionalWindowRecord`), in its defaults.
 const ADDITIONAL_WINDOWS_KEY: &str = "browser.windows.additional";
 const RESTORE_WINDOWS_KEY: &str = "browser.settings.restoreWindowsOnLaunch";
-/// The profile the windows show; the shell opens only the default one's.
-const DEFAULT_PROFILE_ID: &str = "Default";
+use crate::profiles::WINDOW_PROFILE as DEFAULT_PROFILE_ID;
 /// A new window opens this far right of and below the window it comes from, at its size.
 const NEW_WINDOW_OFFSET: f32 = 28.;
 /// A window's size where nothing gives it one: the profile's first window before its frame is kept, and a new window
@@ -116,24 +115,54 @@ fn records_from_json(data: &[u8]) -> Vec<WindowRecord> {
 /// A Today tab's page on its way to a window of another session (a Blank Window), which takes it in place of loading
 /// its address anew ([`BrowserWindow::adopt_page`]).
 #[derive(Default)]
-struct PageHandoff(Option<(String, LivePage, (bool, bool, bool))>);
+struct PageHandoff(Option<(HandoffTarget, LivePage, (bool, bool, bool))>);
+
+#[derive(PartialEq, Eq, Debug)]
+struct HandoffTarget {
+    owner: String,
+    tab: TabId,
+    profile: Option<String>,
+    url: String,
+}
+
+impl HandoffTarget {
+    fn new(session: &Session, id: &str) -> Option<Self> {
+        let tab = session.tab(id)?;
+        Some(Self {
+            owner: session.window_profile().to_owned(),
+            tab: id.to_owned(),
+            profile: session.tab_profile(tab),
+            url: tab.url().to_owned(),
+        })
+    }
+}
 
 impl Global for PageHandoff {}
 
-/// Hands the page of `tab` in `from` to the window that next loads `url`. One left unclaimed a moment later closes.
-fn hand_off_page(from: WindowHandle<BrowserWindow>, tab: &str, url: &str, cx: &mut App) {
-    let Ok(Some((live, reported))) = from.update(cx, |view, window, cx| view.give_page(tab, window, cx)) else {
+/// Hand off only to the tab just created in the destination session, with the same page store.
+fn hand_off_page(from: WindowHandle<BrowserWindow>, tab: &str, target: HandoffTarget, cx: &mut App) {
+    let Ok(Some((live, reported))) = from.update(cx, |view, window, cx| {
+        let mut source = HandoffTarget::new(&view.session, tab)?;
+        source.tab.clone_from(&target.tab);
+        if source != target {
+            return None;
+        }
+        view.give_page(tab, window, cx)
+    }) else {
         return;
     };
+    let page = live.page;
     let engine = cx.global::<Windows>().engine.clone();
-    if let Some((_, previous, _)) = cx.default_global::<PageHandoff>().0.replace((url.to_owned(), live, reported)) {
+    if let Some((_, previous, _)) = cx.default_global::<PageHandoff>().0.replace((target, live, reported)) {
         previous.surface.release();
         engine.close(previous.page);
     }
     cx.spawn(async move |cx| {
         cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
         cx.update(|cx| {
-            if let Some((_, live, _)) = cx.default_global::<PageHandoff>().0.take() {
+            if cx.default_global::<PageHandoff>().0.as_ref().is_some_and(|(_, live, _)| live.page == page)
+                && let Some((_, live, _)) = cx.default_global::<PageHandoff>().0.take()
+            {
                 live.surface.release();
                 engine.close(live.page);
             }
@@ -154,6 +183,8 @@ struct Entry {
     view: WeakEntity<BrowserWindow>,
     events: async_channel::Sender<PageEvent>,
     incognito: bool,
+    profile: String,
+    space_profiles: Vec<String>,
     private_downloads: Option<WeakEntity<super::download_history::Histories>>,
     /// When the window last came forward: the largest is the front window.
     forward: u64,
@@ -341,29 +372,104 @@ fn initial_space_index(stored: Option<&str>, count: usize, legacy: impl FnOnce()
 /// The profile's first window on `session`: where the profile's first window was left (the frame the Mac app keeps
 /// under its autosave name), else at 1360 x 860 centered on the primary display (the run's own in a check), as
 /// `NSWindow.center` places a window made at the screen's origin. It keeps its frame from then on.
-fn open_profile_first(mut session: Session, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+fn open_profile_first(session: Session, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+    open_profile_with_storage(session, cx.global::<Windows>().storage.clone(), cx)
+}
+
+fn space_profiles(session: &Session) -> Vec<String> {
+    session.spaces().iter().filter_map(|space| space.profile_directory.clone()).collect()
+}
+
+pub(crate) fn can_switch_engine(kind: crate::engine::EngineKind, cx: &App) -> bool {
+    cx.try_global::<Windows>().is_none_or(|windows| {
+        windows.entries.iter().all(|entry| {
+            kind.supports_window_profile(&entry.profile)
+                && entry.space_profiles.iter().all(|directory| kind.supports_window_profile(directory))
+        })
+    })
+}
+
+pub(crate) fn front_profile(cx: &App) -> String {
+    cx.try_global::<Windows>()
+        .and_then(|windows| {
+            let source = source(cx, true)?;
+            windows.entries.iter().find(|entry| entry.handle == source).map(|entry| entry.profile.clone())
+        })
+        .unwrap_or_else(|| DEFAULT_PROFILE_ID.to_owned())
+}
+
+pub(crate) fn can_open_profile(directory: &str, cx: &App) -> bool {
+    let Some(windows) = cx.try_global::<Windows>() else { return false };
+    if directory == DEFAULT_PROFILE_ID {
+        return true;
+    }
+    crate::profiles::session_root().is_some()
+        && crate::engine::engines()
+            .map(|engines| engines.active())
+            .or_else(|| crate::engine::EngineKind::from_key(windows.engine.name()))
+            .is_some_and(|kind| kind.supports_window_profile(directory))
+}
+
+pub(crate) fn open_profile(directory: &str, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+    anyhow::ensure!(can_open_profile(directory, cx), "profile unavailable");
+    let windows = cx.global::<Windows>();
+    let activate = windows.activate;
+    if let Some(handle) =
+        windows.entries.iter().find(|entry| !entry.incognito && entry.profile == directory).map(|entry| entry.handle)
+    {
+        // On the Mac this selects a window within the app without activating the app itself.
+        if activate || cfg!(target_os = "macos") {
+            handle.update(cx, |view, window, cx| {
+                view.came_forward(cx);
+                window.activate_window();
+            })?;
+        }
+        return Ok(handle);
+    }
+    let storage = if directory == DEFAULT_PROFILE_ID {
+        windows.storage.clone()
+    } else {
+        anyhow::ensure!(crate::profiles::registered(directory), "profile directory unavailable");
+        let root = crate::profiles::session_root().ok_or_else(|| anyhow::anyhow!("missing session directory"))?;
+        Some(Rc::new(crate::session::ProfileStorage::open_profile(root, directory)?) as Rc<dyn SessionStorage>)
+    };
+    let snapshot = storage.as_ref().map(|store| store.load()).transpose()?.flatten();
+    let handle = open_profile_with_storage(Session::for_profile(directory, snapshot), storage, cx)?;
+    #[cfg(target_os = "macos")]
+    if !activate {
+        handle.update(cx, |_, window, _| window.activate_window())?;
+    }
+    Ok(handle)
+}
+
+fn open_profile_with_storage(
+    mut session: Session,
+    storage: Option<Rc<dyn SessionStorage>>,
+    cx: &mut App,
+) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+    let profile = session.window_profile().to_owned();
     // It opens on the Space it was left on.
     use crate::ui::settings::prefs;
     let key = prefs::key::SELECTED_SPACE_INDEX;
-    let stored = cx.global::<Windows>().storage.as_ref().and_then(|storage| storage.preference(key));
-    if let Some(index) =
-        initial_space_index(stored.as_deref(), session.spaces().len(), || prefs::defaults_double(key, 0.))
-    {
+    let stored = storage.as_ref().and_then(|storage| storage.preference(key));
+    if let Some(index) = initial_space_index(stored.as_deref(), session.spaces().len(), || {
+        if profile == DEFAULT_PROFILE_ID { prefs::defaults_double(key, 0.) } else { 0. }
+    }) {
         session.restore_selected_space(index);
     }
-    let (display, bounds) = match screen_frames::saved_first_frame(DEFAULT_PROFILE_ID, cx) {
+    let (display, bounds) = match screen_frames::saved_first_frame(&profile, cx) {
         Some((display, bounds)) => (Some(display), bounds),
         None => {
             let display = crate::ui::parity_display(cx).or_else(|| cx.primary_display()).map(|display| display.id());
             (display, system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), display, cx))
         }
     };
-    let handle = open(session, None, WindowBounds::Windowed(bounds), Opening { display, ..Opening::default() }, cx)?;
+    let handle = open(session, storage, WindowBounds::Windowed(bounds), Opening { display, ..Opening::default() }, cx)?;
     handle
         .update(cx, |_, window, cx| {
-            screen_frames::save_first_frame(DEFAULT_PROFILE_ID, window, cx);
-            cx.observe_window_bounds(window, |_, window, cx| {
-                screen_frames::save_first_frame(DEFAULT_PROFILE_ID, window, cx);
+            screen_frames::save_first_frame(&profile, window, cx);
+            cx.observe_window_bounds(window, move |_, window, cx| {
+                screen_frames::save_first_frame(&profile, window, cx);
             })
             .detach();
         })
@@ -542,7 +648,16 @@ fn open(
         (windows.engine.clone(), windows.storage.clone(), windows.activate)
     };
     // An incognito window keeps nothing; the profile's windows share its storage.
-    let storage = if incognito { None } else { storage.or(profile_storage) };
+    let profile = session.window_profile().to_owned();
+    let space_profiles = space_profiles(&session);
+    let storage = if incognito {
+        None
+    } else if profile == DEFAULT_PROFILE_ID {
+        storage.or(profile_storage)
+    } else {
+        anyhow::ensure!(storage.is_some(), "missing secondary profile storage");
+        storage
+    };
     let (sender, receiver) = async_channel::unbounded();
     // On the display of the app's window in front, as AppKit opens one on the key window's screen, unless it says.
     let display_id = opening.display.or_else(|| crate::ui::front_display(cx).map(|display| display.id()));
@@ -556,7 +671,17 @@ fn open(
     let windows = cx.global_mut::<Windows>();
     windows.forward += 1;
     let forward = windows.forward;
-    windows.entries.push(Entry { handle, view, events: sender, incognito, private_downloads, forward, key: 0 });
+    windows.entries.push(Entry {
+        handle,
+        view,
+        events: sender,
+        incognito,
+        profile,
+        space_profiles,
+        private_downloads,
+        forward,
+        key: 0,
+    });
     handle.update(cx, |_, window, cx| {
         let view = cx.entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -605,29 +730,29 @@ pub(crate) fn new_window_at(url: &str, cx: &mut App) {
 
 fn open_new_window(url: Option<&str>, cx: &mut App) {
     let Some(source) = source(cx, true) else {
-        let storage = cx.try_global::<Windows>().and_then(|windows| windows.storage.clone());
-        let snapshot = storage.and_then(|storage| {
-            storage.load().map_err(|error| log::error!("cannot read the session: {error:#}")).ok().flatten()
-        });
-        if let Err(error) = open_profile_first(Session::new(snapshot), cx) {
+        if let Err(error) = open_profile(DEFAULT_PROFILE_ID, cx) {
             log::error!("cannot open a window: {error:#}");
         }
         return;
     };
-    let Ok((snapshot, today, space, sidebar_width, bounds, visible)) = source.update(cx, |view, window, cx| {
-        (
-            view.session.snapshot(),
-            view.session.today_groups().to_vec(),
-            view.session.selected_space().id.clone(),
-            view.sidebar_width,
-            window.window_bounds(),
-            window.display(cx).map(|display| display.visible_bounds()),
-        )
-    }) else {
+    let Ok((profile, storage, snapshot, today, space, sidebar_width, bounds, visible)) =
+        source.update(cx, |view, window, cx| {
+            (
+                view.session.window_profile().to_owned(),
+                view.storage.clone(),
+                view.session.snapshot(),
+                view.session.today_groups().to_vec(),
+                view.session.selected_space().id.clone(),
+                view.sidebar_width,
+                window.window_bounds(),
+                window.display(cx).map(|display| display.visible_bounds()),
+            )
+        })
+    else {
         return;
     };
     let bounds = beside(Some((bounds, visible)), cx);
-    let mut session = Session::new(Some(snapshot));
+    let mut session = Session::for_profile(&profile, Some(snapshot));
     session.set_today_groups(today);
     if url.is_some() {
         session.select_space(&space);
@@ -642,7 +767,7 @@ fn open_new_window(url: Option<&str>, cx: &mut App) {
         blank: false,
         display: None,
     };
-    if let Err(error) = open(session, None, bounds, opening, cx) {
+    if let Err(error) = open(session, storage, bounds, opening, cx) {
         log::error!("cannot open a window: {error:#}");
     }
 }
@@ -792,6 +917,17 @@ fn source(cx: &App, profile: bool) -> Option<WindowHandle<BrowserWindow>> {
     let active = cx
         .active_window()
         .map(|active| entries.iter().position(|entry| entry.handle.window_id() == active.window_id()));
+    // Background keyboard and menu commands still have a front browser window. The app may
+    // have no key window while another app is active, or while its Settings window has the keys.
+    let active = active
+        .flatten()
+        .or_else(|| {
+            cx.window_stack()?
+                .iter()
+                .find_map(|window| entries.iter().position(|entry| entry.handle.window_id() == window.window_id()))
+        })
+        .map(Some)
+        .or(active);
     source_index(&candidates, active, profile).map(|index| entries[index].handle)
 }
 
@@ -808,13 +944,13 @@ fn front_entry(cx: &App) -> Option<&Entry> {
 /// nothing with them.
 pub(super) fn peers(this: EntityId, cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     let Some(windows) = cx.try_global::<Windows>() else { return Vec::new() };
-    if windows.entries.iter().any(|entry| entry.view.entity_id() == this && entry.incognito) {
+    let Some(owner) = windows.entries.iter().find(|entry| entry.view.entity_id() == this && !entry.incognito) else {
         return Vec::new();
-    }
+    };
     windows
         .entries
         .iter()
-        .filter(|entry| entry.view.entity_id() != this && !entry.incognito)
+        .filter(|entry| entry.view.entity_id() != this && !entry.incognito && owner.profile == entry.profile)
         .map(|entry| entry.handle)
         .collect()
 }
@@ -1279,7 +1415,8 @@ pub(crate) fn move_pages_to_active_engine(only_site: Option<&str>, cx: &mut App)
 /// The profile's windows agents reach, the front one first; incognito and Blank Windows stay out of their reach.
 pub(crate) fn agent_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     let Some(windows) = cx.try_global::<Windows>() else { return Vec::new() };
-    let mut entries: Vec<&Entry> = windows.entries.iter().filter(|entry| !entry.incognito).collect();
+    let mut entries: Vec<&Entry> =
+        windows.entries.iter().filter(|entry| !entry.incognito && entry.profile == DEFAULT_PROFILE_ID).collect();
     entries.sort_by_key(|entry| std::cmp::Reverse(entry.forward));
     entries.into_iter().map(|entry| entry.handle).collect()
 }
@@ -1364,6 +1501,7 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let Some(from) = windows.entries.iter().find(|entry| entry.view.entity_id() == source) else { return };
     let from_handle = from.handle;
+    let owner = from.profile.clone();
     // Each tab carried (tabs picked together go as one), with its address and whether it is a tab of Today.
     let Ok((incognito, own_session, carried, size)) = from_handle.update(cx, |view, window, _| {
         // In the order the sidebar lists them, as AppKit's snapshot gives them: the first of them shows where they go.
@@ -1414,6 +1552,12 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
         }
     }
     let target = under.into_iter().max_by_key(|(forward, ..)| *forward);
+    // Tab identifiers, even identical ones, are local to the profile's session.
+    if let Some((_, handle, ..)) = target
+        && !cx.global::<Windows>().entries.iter().any(|entry| entry.handle == handle && entry.profile == owner)
+    {
+        return;
+    }
     // Tabs of Today leave the window they came from.
     let leaving: Vec<TabId> =
         carried.iter().filter(|(_, _, temporary)| *temporary).map(|(tab, ..)| tab.clone()).collect();
@@ -1433,9 +1577,17 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
             .ok();
     };
     // The window takes one page as it is, the held tab's; the others load there again.
-    let hand_off = |cx: &mut App| {
-        if let Some((tab, url, _)) = carried.iter().find(|(_, _, temporary)| *temporary) {
-            hand_off_page(from_handle, tab, url, cx);
+    let transfer = |session: &mut Session, cx: &mut App| {
+        let mut given = false;
+        for (tab, url, temporary) in &carried {
+            let id = session.open_tab(url);
+            if !given
+                && *temporary
+                && let Some(target) = HandoffTarget::new(session, &id)
+            {
+                hand_off_page(from_handle, tab, target, cx);
+                given = true;
+            }
         }
     };
     match target {
@@ -1458,20 +1610,18 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
                 .ok();
         }
         Some((_, handle, false, _)) => {
-            hand_off(cx);
-            let urls: Vec<String> = carried.iter().map(|(_, url, _)| url.clone()).collect();
-            handle
+            if handle
                 .update(cx, |view, window, cx| {
-                    for url in &urls {
-                        view.session.open_tab(url);
-                    }
+                    transfer(&mut view.session, cx);
                     view.show_current_tab(window, cx);
                     view.schedule_save(cx);
                     window.activate_window();
                     cx.notify();
                 })
-                .ok();
-            leaves(cx);
+                .is_ok()
+            {
+                leaves(cx);
+            }
         }
         None => {
             // On the display under the point, counted from its corner as a window's bounds are.
@@ -1479,12 +1629,9 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
                 Some((display, at, visible)) => (Some(display), dropped_frame(at, size, visible)),
                 None => (None, Bounds::new(point, size)),
             };
-            hand_off(cx);
             // One new window for all of them, the first shown.
-            let mut session = Session::new(None);
-            for (_, url, _) in &carried {
-                session.open_tab(url);
-            }
+            let mut session = Session::for_profile(&owner, None);
+            transfer(&mut session, cx);
             if let Some(first) = session.selected_rows().temporary.last().cloned() {
                 session.select_tab(&first);
             }
@@ -1575,7 +1722,7 @@ fn open_from_panel(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
                 } else if !panel.accepts_link(
                     crate::userscripts::is_private_page(page),
                     view.is_incognito(),
-                    view.session.selected_space().profile_directory.as_deref(),
+                    Some(&view.session.shown_page_profile()),
                 ) {
                     return false;
                 }
@@ -1613,11 +1760,7 @@ pub(crate) fn open_protocol_target(page: PageId, url: String, cx: &mut App) {
             let Some(source) = view.peek_opener(card) else { return };
             source
         } else {
-            if !panel.accepts_link(
-                private,
-                view.is_incognito(),
-                view.session.selected_space().profile_directory.as_deref(),
-            ) {
+            if !panel.accepts_link(private, view.is_incognito(), Some(&view.session.shown_page_profile())) {
                 return;
             }
             page
@@ -1669,11 +1812,11 @@ impl BrowserWindow {
             return false;
         }
         let Some(windows) = cx.try_global::<Windows>() else { return false };
-        let profile = self.session.selected_space().profile_directory.as_deref();
+        let profile = self.session.shown_page_profile();
         if let Some(panel) = windows.panel_owners.get(&page) {
             return panel.browser == Some(cx.entity_id())
                 && panel.card.is_some_and(|card| self.peek_opener(card).is_some())
-                && panel.accepts_link(false, false, profile)
+                && panel.accepts_link(false, false, Some(&profile))
                 && self
                     .shown_peek_panel()
                     .is_some_and(|handle| handle.read(cx).is_ok_and(|peek| peek.owns_page(page)));
@@ -1683,7 +1826,7 @@ impl BrowserWindow {
         self.shown_peek_panel().is_none()
             && self.pages.get(tab).is_some_and(|live| live.page == page)
             && self.session.shown_split_panes(shown.id()).contains(tab)
-            && self.page_profile(page) == profile.unwrap_or(crate::profiles::WINDOW_PROFILE)
+            && self.page_profile(page) == profile
     }
 }
 
@@ -1758,14 +1901,16 @@ pub(crate) fn profile_in_use(directory: &str, cx: &App) -> bool {
         || crate::ui::small_window::uses_profile(directory, cx)
         || windows.into_iter().any(|handle| {
             handle.read(cx).map_or(true, |view| {
-                view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
+                view.session.window_profile() == directory
+                    || view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
             })
         })
 }
 
 /// Only a normal profile window can receive imported sites or a Space theme.
 pub(crate) fn onboarding_window(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
-    agent_windows(cx).into_iter().find(|handle| handle.read(cx).is_ok_and(|view| !view.is_spaceless()))
+    let handle = source(cx, true)?;
+    handle.read(cx).is_ok_and(|view| !view.is_spaceless()).then_some(handle)
 }
 
 /// Gives the Space the front window shows `theme`, saved at once, as the theme editor's commit does.
@@ -1847,9 +1992,23 @@ pub(crate) fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
         .unwrap_or_default()
 }
 
+// The process-wide sync client is attached to the primary store.
+fn syncing_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+    cx.try_global::<Windows>()
+        .map(|windows| {
+            windows
+                .entries
+                .iter()
+                .filter(|entry| !entry.incognito && entry.profile == DEFAULT_PROFILE_ID)
+                .map(|entry| entry.handle)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Saves at once the session a window was about to save, so what sync stores next cannot overwrite its changes.
 pub(crate) fn save_pending(cx: &mut App) {
-    for handle in profile_windows(cx) {
+    for handle in syncing_windows(cx) {
         handle
             .update(cx, |view, _, _| {
                 if view.save_task.is_some() {
@@ -1864,7 +2023,7 @@ pub(crate) fn save_pending(cx: &mut App) {
 /// whose page is open here keeps the address and title the page reports; what each window shows stays, unless it is
 /// gone. A tab another device made gets its page in the background, in the first window.
 pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::CoreSessionSnapshot, cx: &mut App) {
-    let handles = profile_windows(cx);
+    let handles = syncing_windows(cx);
     let mut live: std::collections::HashMap<TabId, (String, Option<String>)> = std::collections::HashMap::new();
     let mut known: std::collections::HashSet<TabId> = std::collections::HashSet::new();
     for handle in &handles {
@@ -2293,7 +2452,7 @@ fn record_additional(cx: &mut App) {
                 .update(cx, |view, window, cx| {
                     let frame = screen_frames::rect_string(window, cx)?;
                     view.windows.additional.then(|| WindowRecord {
-                        profile_id: DEFAULT_PROFILE_ID.to_owned(),
+                        profile_id: view.session.window_profile().to_owned(),
                         frame,
                         space_id: Some(view.session.selected_space().id.clone()),
                         selected_tab_sync_id: view.session.shown_tab().map(|tab| tab.id().to_owned()),
@@ -2341,10 +2500,18 @@ fn restore_additional(cx: &mut App) {
     if records.is_empty() || !openarc_native::defaults_bool(RESTORE_WINDOWS_KEY, true) {
         return;
     }
-    for record in records.into_iter().filter(|record| record.profile_id == DEFAULT_PROFILE_ID) {
-        let Some(source) = front(cx) else { return };
-        let Ok((snapshot, today, sidebar_width)) = source.update(cx, |view, _, _| {
-            (view.session.snapshot(), view.session.today_groups().to_vec(), view.sidebar_width)
+    for record in records {
+        let Some(source) = cx
+            .global::<Windows>()
+            .entries
+            .iter()
+            .find(|entry| !entry.incognito && entry.profile == record.profile_id)
+            .map(|entry| entry.handle)
+        else {
+            continue;
+        };
+        let Ok((snapshot, today, sidebar_width, storage)) = source.update(cx, |view, _, _| {
+            (view.session.snapshot(), view.session.today_groups().to_vec(), view.sidebar_width, view.storage.clone())
         }) else {
             return;
         };
@@ -2352,7 +2519,7 @@ fn restore_additional(cx: &mut App) {
             Some((display, bounds)) => (Some(display), bounds),
             None => (None, system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), None, cx)),
         };
-        let mut session = Session::new(Some(snapshot));
+        let mut session = Session::for_profile(&record.profile_id, Some(snapshot));
         session.set_today_groups(today);
         let opening = Opening {
             additional: true,
@@ -2363,7 +2530,7 @@ fn restore_additional(cx: &mut App) {
             blank: false,
             display,
         };
-        if let Err(error) = open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
+        if let Err(error) = open(session, storage, WindowBounds::Windowed(bounds), opening, cx) {
             log::error!("cannot restore a window: {error:#}");
         }
     }
@@ -2395,7 +2562,11 @@ impl BrowserWindow {
         let profile = cx
             .try_global::<Windows>()
             .and_then(|windows| {
-                windows.entries.iter().filter(|entry| !entry.incognito).max_by_key(|entry| entry.forward)
+                windows
+                    .entries
+                    .iter()
+                    .filter(|entry| !entry.incognito && entry.profile == self.session.window_profile())
+                    .max_by_key(|entry| entry.forward)
             })
             .and_then(|entry| entry.view.upgrade());
         let Some(profile) = profile else { return bar.with_recent_visits(suggestions, current) };
@@ -2584,7 +2755,14 @@ impl BrowserWindow {
 
     /// Hands what changed in the session to the other windows, which show it at once.
     pub(super) fn share_session(&mut self, cx: &mut Context<Self>) {
-        let peers = peers(cx.entity_id(), cx);
+        let id = cx.entity_id();
+        if cx.has_global::<Windows>()
+            && let Some(entry) =
+                cx.global_mut::<Windows>().entries.iter_mut().find(|entry| entry.view.entity_id() == id)
+        {
+            entry.space_profiles = space_profiles(&self.session);
+        }
+        let peers = peers(id, cx);
         if peers.is_empty() {
             return;
         }
@@ -2648,11 +2826,9 @@ impl BrowserWindow {
     /// or closes there to load here anew where the engine cannot move a page. Returns whether it moved.
     pub(super) fn adopt_page(&mut self, tab: &str, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         // A Today tab's page handed to this window as the tab came over from a window of another session.
-        let url = self.session.tab(tab).map(|tab| tab.url().to_owned());
-        let handed = cx
-            .try_global::<PageHandoff>()
-            .is_some_and(|handoff| handoff.0.as_ref().is_some_and(|(handed, ..)| Some(handed) == url.as_ref()));
-        if handed
+        if !self.windows.incognito
+            && let Some((target, ..)) = cx.try_global::<PageHandoff>().and_then(|handoff| handoff.0.as_ref())
+            && HandoffTarget::new(&self.session, tab).as_ref() == Some(target)
             && let Some((_, live, reported)) = cx.global_mut::<PageHandoff>().0.take()
             && self.take_page(tab, live, reported, hidden, window, cx)
         {
@@ -3244,6 +3420,25 @@ mod tests {
         let private = SmallWindowSource::Incognito(30.into());
         assert_eq!(PanelOwner::small_window(&private, "Default", other).browser, Some(30.into()));
         assert!(PanelOwner::small_window(&SmallWindowSource::SignIn, "Default", || None).browser.is_none());
+    }
+
+    #[test]
+    fn handoff_needs_the_destination_tab_and_both_profile_identities() {
+        let mut work = Session::for_profile("Profile 1", None);
+        let id = work.open_tab("https://example.test/");
+        let target = HandoffTarget::new(&work, &id).unwrap();
+        assert_eq!(target.profile.as_deref(), Some("Profile 1"));
+        let peer = Session::for_profile("Profile 1", Some(work.snapshot()));
+        assert_eq!(HandoffTarget::new(&peer, &id).as_ref(), Some(&target));
+        let another = work.open_tab("https://example.test/");
+        assert_ne!(HandoffTarget::new(&work, &another).as_ref(), Some(&target));
+        let space = work.selected_space().id.clone();
+        assert!(work.set_space_profile(&space, DEFAULT_PROFILE_ID));
+        let changed = HandoffTarget::new(&work, &id).unwrap();
+        assert_eq!(changed.profile, None);
+        assert_ne!(changed, target);
+        let primary = Session::new(Some(work.snapshot()));
+        assert_ne!(HandoffTarget::new(&primary, &id).as_ref(), Some(&changed));
     }
 
     #[test]

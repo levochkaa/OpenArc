@@ -798,7 +798,9 @@ impl BrowserWindow {
             Self::handle_page_event,
         );
         let mut session = session;
-        if let Some(storage) = &storage {
+        if !opening.additional
+            && let Some(storage) = &storage
+        {
             session.set_today_groups(storage.load_today_groups());
         }
         let notes = crate::notes::NotesStore::new(storage.clone());
@@ -1645,6 +1647,9 @@ impl BrowserWindow {
                 // window's, as the Mac app's `createEngineTab` opens them.
                 let profile = self.session.tab_profile(&tab);
                 let profile_path = crate::profiles::path(profile.as_deref());
+                if !self.windows.incognito && profile.is_some() && profile_path.is_none() {
+                    return;
+                }
                 let size = (f32::from(size.width) as i32, f32::from(size.height) as i32);
                 // SAFETY: the surface's handle is live while the surface is.
                 let page = unsafe {
@@ -2423,7 +2428,9 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let current = self.session.space_profile(space_id);
-        if current.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE) == directory {
+        if current.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE) == directory
+            || !windows::can_open_profile(directory, cx)
+        {
             return;
         }
         let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
@@ -2475,7 +2482,7 @@ impl BrowserWindow {
     /// The Space takes another profile; its open pages close and load again there when shown, since a page cannot
     /// change where it keeps its data.
     fn set_space_profile(&mut self, space_id: &str, directory: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.session.set_space_profile(space_id, directory) {
+        if !windows::can_open_profile(directory, cx) || !self.session.set_space_profile(space_id, directory) {
             return;
         }
         for tab in self.session.space_tabs(space_id) {
@@ -2826,10 +2833,7 @@ impl BrowserWindow {
         if !window.is_window_active() || self.is_spaceless() {
             return;
         }
-        let profile = self
-            .session
-            .space_profile(&self.session.selected_space().id)
-            .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
+        let profile = self.session.shown_page_profile();
         crate::ui::settings::prefs::set_active_profile(&profile);
     }
 
@@ -3116,10 +3120,7 @@ impl BrowserWindow {
             bar.selection = Some(selection);
             bar.search_menu = true;
             if !incognito {
-                let profile = self
-                    .session
-                    .space_profile(&self.session.selected_space().id)
-                    .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
+                let profile = self.session.shown_page_profile();
                 bar.history = favicons::CommandHistory::open(profile);
             }
         });

@@ -211,7 +211,7 @@ impl BrowserWindow {
             }
             CoreNamedActionKind::ExtensionCommand => {
                 if let (Some(command), Some(profile)) =
-                    (action.argument.as_deref(), crate::profiles::directory(crate::profiles::WINDOW_PROFILE))
+                    (action.argument.as_deref(), crate::profiles::directory(&self.session.shown_page_profile()))
                 {
                     self.engine.run_extension_command(&profile, &action.target, command);
                 }

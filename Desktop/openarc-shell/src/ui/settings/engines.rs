@@ -100,6 +100,18 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
             if preferred_engine(&engines) == *value {
                 return;
             }
+            if let Some(kind) = crate::engine::EngineKind::from_key(value)
+                && !crate::ui::window::windows::can_switch_engine(kind, cx)
+            {
+                let _ = window.prompt(
+                    gpui::PromptLevel::Info,
+                    &t("browser.settings.engine.other_profiles"),
+                    None,
+                    &[gpui::PromptButton::ok("OK")],
+                    cx,
+                );
+                return;
+            }
             set_preferred_engine(value);
             refresh(cx);
             if !crate::engine::apply_preferred_engine(cx) {

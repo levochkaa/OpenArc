@@ -76,8 +76,8 @@ impl BrowserWindow {
         // The archive belongs to the session, not the page data directory assigned to a Space.
         let name = profiles::profiles()
             .iter()
-            .find(|p| p.directory_name == profiles::WINDOW_PROFILE)
-            .map_or_else(|| profiles::WINDOW_PROFILE.to_owned(), profiles::name);
+            .find(|p| p.directory_name == self.session.window_profile())
+            .map_or_else(|| self.session.window_profile().to_owned(), profiles::name);
         let options = WindowOptions {
             display_id: display.map(|d| d.id()),
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(frame.origin, content))),

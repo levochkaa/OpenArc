@@ -16,7 +16,7 @@ const POPUP_OFFSET: (f32, f32) = (40., 10.);
 impl BrowserWindow {
     /// The window profile's extensions, and which are pinned.
     pub(super) fn refresh_extensions(&mut self, cx: &mut Context<Self>) {
-        let Some(profile) = crate::profiles::directory(crate::profiles::WINDOW_PROFILE) else { return };
+        let Some(profile) = crate::profiles::directory(&self.session.shown_page_profile()) else { return };
         let installed =
             self.engine.installed_extensions(&profile).map(|json| extensions::parse(&json)).unwrap_or_default();
         let pinned = extensions::pinned(&installed);
@@ -43,9 +43,17 @@ impl BrowserWindow {
         }
         let active = self.session.shown_tab().map(|tab| (tab.url().to_owned(), tab.display_title()));
         let browser = cx.entity().downgrade();
-        match open_popup(self.engine.clone(), id, active, window, cx, move |cx| {
-            browser.update(cx, |browser, cx| browser.close_extension_popup(cx)).ok();
-        }) {
+        match open_popup_in_profile(
+            self.engine.clone(),
+            &self.session.shown_page_profile(),
+            id,
+            active,
+            window,
+            cx,
+            move |cx| {
+                browser.update(cx, |browser, cx| browser.close_extension_popup(cx)).ok();
+            },
+        ) {
             Ok(popup) => self.extension_popup = Some(popup),
             // The side panel the action asked for; one that ran by itself or failed opens the extension's side
             // panel too, if it has one (`BrowserChromeModel.openExtension`).
@@ -69,14 +77,20 @@ impl BrowserWindow {
         let pinned = self.pinned_extensions.iter().any(|pinned| pinned.id == id);
         let items = menu_items(&extension, pinned, self.session.shown_tab().map(|tab| tab.url()));
         let id = id.to_owned();
+        let directory = self.session.shown_page_profile();
         cx.spawn_in(window, async move |this, cx| {
             let Some(choice) = show_menu(&anchor, cx, position, &items).await else { return };
             this.update_in(cx, |this, window, cx| {
+                if this.session.shown_page_profile() != directory {
+                    return;
+                }
                 match choice {
                     MenuChoice::Store => this.open_url_in_new_tab(&store_url(&id), window, cx),
                     MenuChoice::Details => this.open_url_in_new_tab(&details_url(&id), window, cx),
                     MenuChoice::Remove => {
-                        remove(this.engine.as_ref(), &id);
+                        if let Some(profile) = crate::profiles::directory(&this.session.shown_page_profile()) {
+                            this.engine.remove_extension(&profile, &id);
+                        }
                         this.refresh_extensions(cx);
                     }
                     MenuChoice::TogglePinned => {

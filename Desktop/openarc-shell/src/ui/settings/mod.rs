@@ -205,18 +205,26 @@ fn front_browser_window(cx: &App) -> Option<gpui::AnyWindowHandle> {
 
 /// Opens Settings on `pane` (the last one shown, or the first), or brings the open window forward.
 pub fn open(pane: Option<Pane>, cx: &mut App) {
+    let window_profile = super::window::windows::front_profile(cx);
     if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
-        let shown = handle
+        if handle
             .update(cx, |view, window, cx| {
+                if view.window_profile != window_profile {
+                    // Pending requests and password unlocks belong to the previous Settings entity.
+                    window.remove_window();
+                    return false;
+                }
                 if let Some(pane) = pane {
                     view.show(pane, window, cx);
                 }
                 window.activate_window();
+                true
             })
-            .is_ok();
-        if shown {
+            .unwrap_or(false)
+        {
             return;
         }
+        cx.set_global(OpenWindow(None));
     }
     let width = controls::WINDOW_WIDTH;
     let height = controls::TOOLBAR_HEIGHT + controls::CONTENT_HEIGHT;
@@ -233,6 +241,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         None => point(px(200.), px(120.)),
     };
     let pane = pane.unwrap_or_else(|| Pane::available()[0]);
+    let pane = pane_for_profile(pane, &window_profile);
     let options = WindowOptions {
         // Over the browser window, on its display: its bounds count from that display.
         display_id,
@@ -247,7 +256,8 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
-    let opened = cx.open_window(options, |window, cx| cx.new(|cx| SettingsWindow::new(pane, window, cx)));
+    let opened =
+        cx.open_window(options, |window, cx| cx.new(|cx| SettingsWindow::new(pane, window_profile, window, cx)));
     let handle = match opened {
         Ok(handle) => handle,
         Err(error) => {
@@ -273,6 +283,7 @@ pub struct SettingsWindow {
     /// The command whose shortcut is being recorded, and what the last recording said.
     pub(crate) recording: Option<String>,
     pub(crate) shortcut_message: Option<String>,
+    window_profile: String,
     pub(crate) profile_message: Option<String>,
     /// Read once per visit for presentation only. Deletion always reads the sessions again.
     saved_space_profiles: Option<Vec<String>>,
@@ -290,8 +301,13 @@ pub struct SettingsWindow {
     _subscriptions: Vec<Subscription>,
 }
 
+fn pane_for_profile(pane: Pane, directory: &str) -> Pane {
+    // The current sync client signs in the primary profile only.
+    if pane == Pane::Accounts && directory != crate::profiles::WINDOW_PROFILE { Pane::General } else { pane }
+}
+
 impl SettingsWindow {
-    fn new(pane: Pane, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(pane: Pane, window_profile: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.set_window_title(&pane.title());
         let subscriptions = vec![
             cx.observe_window_activation(window, |view, window, cx| {
@@ -306,8 +322,11 @@ impl SettingsWindow {
             }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
         ];
-        window.on_window_should_close(cx, |_, cx| {
-            cx.set_global(OpenWindow(None));
+        let id = window.window_handle().window_id();
+        window.on_window_should_close(cx, move |_, cx| {
+            if cx.try_global::<OpenWindow>().and_then(|open| open.0).is_some_and(|current| current.window_id() == id) {
+                cx.set_global(OpenWindow(None));
+            }
             true
         });
         let mut view = Self {
@@ -317,6 +336,7 @@ impl SettingsWindow {
             pictures: HashMap::new(),
             recording: None,
             shortcut_message: None,
+            window_profile,
             profile_message: None,
             saved_space_profiles: None,
             passwords_profile: None,
@@ -333,6 +353,7 @@ impl SettingsWindow {
     }
 
     fn show(&mut self, pane: Pane, window: &mut Window, cx: &mut Context<Self>) {
+        let pane = pane_for_profile(pane, &self.window_profile);
         if pane == Pane::Profiles {
             self.saved_space_profiles = None;
             cx.notify();
@@ -414,7 +435,10 @@ impl SettingsWindow {
     }
 
     fn toolbar(&self, colors: &Colors, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let panes = Pane::available();
+        let panes: Vec<_> = Pane::available()
+            .into_iter()
+            .filter(|pane| pane_for_profile(*pane, &self.window_profile) == *pane)
+            .collect();
         let mut items = div().flex().flex_row().justify_center().gap(px(1.));
         for pane in panes {
             let title = pane.title();

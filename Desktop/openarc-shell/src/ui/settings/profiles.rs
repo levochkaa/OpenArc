@@ -42,8 +42,13 @@ pub(super) fn render(
         true,
         colors,
         |_, cx| {
-            crate::profiles::create(&next_profile_name());
-            refresh(cx);
+            if let Some(directory) = crate::profiles::create(&next_profile_name())
+                && crate::ui::window::windows::can_open_profile(&directory, cx)
+            {
+                open_profile(directory, cx);
+            } else {
+                refresh(cx);
+            }
         },
     );
     let saved = view.saved_space_profiles.get_or_insert_with(crate::profiles::saved_space_profiles);
@@ -53,7 +58,7 @@ pub(super) fn render(
             .into_any_element(),
         controls::section(
             t("browser.settings.profiles"),
-            profile_rows(colors, &unused, backing_up(cx).is_none(), window, cx),
+            profile_rows(&view.window_profile, colors, &unused, backing_up(cx).is_none(), window, cx),
             colors,
         )
         .into_any_element(),
@@ -88,8 +93,10 @@ pub(super) fn render(
             .into_any_element(),
         controls::section(t("browser.settings.temporary_tabs.title"), temporary_tab_rows(colors, window, cx), colors)
             .into_any_element(),
-        controls::section(t("browser.settings.addresses"), address_rows(colors), colors).into_any_element(),
-        controls::section(t("browser.settings.cards"), card_rows(colors), colors).into_any_element(),
+        controls::section(t("browser.settings.addresses"), address_rows(&view.window_profile, colors), colors)
+            .into_any_element(),
+        controls::section(t("browser.settings.cards"), card_rows(&view.window_profile, colors), colors)
+            .into_any_element(),
         controls::section(
             t("browser.settings.your_data"),
             vec![
@@ -128,7 +135,7 @@ fn settings_profile(view: &SettingsWindow) -> String {
         .clone()
         .filter(exists)
         .or_else(|| Some(prefs::active_profile()).filter(exists))
-        .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+        .unwrap_or_else(|| view.window_profile.clone())
 }
 
 /// With more than one profile, picks whose settings the sections below show (`settingsProfileSection`).
@@ -377,7 +384,28 @@ fn ad_blocker_picker(directory: &str, colors: &Colors, window: &Window, cx: &App
     (Some(popup.into_any_element()), several)
 }
 
+fn open_profile(directory: String, cx: &mut App) {
+    let Some(handle) = cx.try_global::<super::OpenWindow>().and_then(|open| open.0) else { return };
+    cx.defer(move |cx| {
+        if cx.try_global::<super::OpenWindow>().and_then(|open| open.0) != Some(handle) {
+            return;
+        }
+        let message = crate::ui::window::windows::open_profile(&directory, cx).err().map(|error| {
+            log::error!("cannot open profile: {error:#}");
+            t("browser.settings.profiles.open_failed")
+        });
+        handle
+            .update(cx, |view, _, cx| {
+                view.profile_message = message;
+                view.saved_space_profiles = None;
+                cx.notify();
+            })
+            .ok();
+    });
+}
+
 fn profile_rows(
+    owner: &str,
     colors: &Colors,
     unused: &[openarc_core::profiles::CoreProfile],
     can_back_up: bool,
@@ -390,7 +418,7 @@ fn profile_rows(
         .map(|profile| {
             let directory = profile.directory_name.clone();
             let name = crate::profiles::name(&profile);
-            let current = directory == crate::profiles::WINDOW_PROFILE;
+            let current = directory == owner;
             let (ad_blocker, several) = ad_blocker_picker(&directory, colors, window, cx);
             let label = div()
                 .flex()
@@ -414,14 +442,13 @@ fn profile_rows(
                     colors.secondary,
                 ))
             } else {
-                // A profile opens in a window of its own in the AppKit interface; the shell's profiles belong to
-                // Spaces.
+                let directory = directory.clone();
                 actions.child(controls::button(
                     format!("browser.settings.profile.open.{directory}"),
                     t("browser.settings.profiles.open_profile"),
-                    false,
+                    crate::ui::window::windows::can_open_profile(&directory, cx),
                     colors,
-                    |_, _| {},
+                    move |_, cx| open_profile(directory.clone(), cx),
                 ))
             };
             let renamed = (directory.clone(), profile.name.clone(), name.clone());
@@ -1002,8 +1029,8 @@ fn download_location_row(profile: &str, colors: &Colors) -> AnyElement {
 
 /// The keychain service of the window profile's saved items, as the Mac app names it (`BrowserKeychain*Store`), with
 /// a copy's runtime suffix (`BrowserRuntimeIdentity.keychainService`).
-pub(super) fn keychain_service(kind: &str) -> String {
-    let service = format!("com.levochkaa.OpenArc.{kind}.{}", crate::profiles::WINDOW_PROFILE);
+fn keychain_service(kind: &str, owner: &str) -> String {
+    let service = format!("com.levochkaa.OpenArc.{kind}.{owner}");
     match crate::session::runtime_suffix(crate::launch::args()) {
         Some(suffix) => format!("{service}.runtime-{suffix}"),
         None => service,
@@ -1015,14 +1042,16 @@ fn empty_note(key: &str, colors: &Colors) -> AnyElement {
 }
 
 /// A profile's addresses or cards: one keychain item of JSON, `[{"fields": {...}}]`.
-fn saved_fields(kind: &str) -> Vec<HashMap<String, String>> {
-    let Some(data) = openarc_native::settings::keychain_data(&keychain_service(kind), kind) else { return Vec::new() };
+fn saved_fields(kind: &str, owner: &str) -> Vec<HashMap<String, String>> {
+    let Some(data) = openarc_native::settings::keychain_data(&keychain_service(kind, owner), kind) else {
+        return Vec::new();
+    };
     let items: Vec<serde_json::Value> = serde_json::from_slice(&data).unwrap_or_default();
     items.into_iter().filter_map(|item| serde_json::from_value(item.get("fields")?.clone()).ok()).collect()
 }
 
-fn save_fields(kind: &str, items: &[HashMap<String, String>]) {
-    let service = keychain_service(kind);
+fn save_fields(kind: &str, owner: &str, items: &[HashMap<String, String>]) {
+    let service = keychain_service(kind, owner);
     if items.is_empty() {
         openarc_native::settings::set_keychain_data(&service, kind, "", None);
         return;
@@ -1033,12 +1062,13 @@ fn save_fields(kind: &str, items: &[HashMap<String, String>]) {
 }
 
 fn field_rows(
+    owner: &str,
     kind: &'static str,
     empty: &str,
     summary: fn(HashMap<String, String>) -> String,
     colors: &Colors,
 ) -> Vec<AnyElement> {
-    let items = saved_fields(kind);
+    let items = saved_fields(kind, owner);
     if items.is_empty() {
         return vec![empty_note(empty, colors)];
     }
@@ -1046,17 +1076,18 @@ fn field_rows(
         .iter()
         .enumerate()
         .map(|(index, fields)| {
+            let owner = owner.to_owned();
             let delete = controls::button(
                 format!("browser.settings.{kind}.delete"),
                 t("browser.password.delete"),
                 true,
                 colors,
                 move |_, cx| {
-                    let mut items = saved_fields(kind);
+                    let mut items = saved_fields(kind, &owner);
                     if index < items.len() {
                         items.remove(index);
                     }
-                    save_fields(kind, &items);
+                    save_fields(kind, &owner, &items);
                     refresh(cx);
                 },
             );
@@ -1068,12 +1099,12 @@ fn field_rows(
         .collect()
 }
 
-fn address_rows(colors: &Colors) -> Vec<AnyElement> {
-    field_rows("addresses", "browser.address.none_saved", openarc_core::autofill::address_summary, colors)
+fn address_rows(owner: &str, colors: &Colors) -> Vec<AnyElement> {
+    field_rows(owner, "addresses", "browser.address.none_saved", openarc_core::autofill::address_summary, colors)
 }
 
-fn card_rows(colors: &Colors) -> Vec<AnyElement> {
-    field_rows("cards", "browser.card.none_saved", openarc_core::autofill::card_summary, colors)
+fn card_rows(owner: &str, colors: &Colors) -> Vec<AnyElement> {
+    field_rows(owner, "cards", "browser.card.none_saved", openarc_core::autofill::card_summary, colors)
 }
 
 #[cfg(test)]
