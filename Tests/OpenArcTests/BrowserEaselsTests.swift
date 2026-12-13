@@ -877,7 +877,8 @@ import WebKit
             to: SetWindowLocation.self,
         )
         func pinch(_ phase: Int64, _ magnification: Double) throws {
-            let event = try #require(CGEvent(source: nil), "No event")
+            struct GestureCreationFailed: Error {}
+            guard let event = CGEvent(source: nil) else { throw GestureCreationFailed() }
             event.type = try #require(CGEventType(rawValue: 29))
             try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)
             try event.setDoubleValueField(#require(CGEventField(rawValue: 113)), value: magnification)
