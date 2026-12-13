@@ -371,7 +371,7 @@ index 1c5d70eb..23c42373 100644
      #[cfg(feature = "test-support")]
 --- /dev/null
 +++ b/gpui_windows/src/native_views.rs
-@@ -0,0 +1,734 @@
+@@ -0,0 +1,736 @@
 +//! Native views on Windows: a page's own window (HWND) hosted as a child of the GPUI window, placed
 +//! where its element is laid out. GPUI draws its content beneath child windows, so anything that must
 +//! show over a native view needs a window of its own.
@@ -823,11 +823,6 @@ index 1c5d70eb..23c42373 100644
 +        let mut released = !is_still_hosted(&attached);
 +        if !released {
 +            ShowWindow(attached.view, SW_HIDE).ok().ok();
-+            set_window_long(
-+                attached.view,
-+                GWL_STYLE,
-+                attached.original_style & !(WS_VISIBLE.0 as isize),
-+            );
 +            let parent = attached
 +                .original_parent
 +                .filter(|parent| IsWindow(Some(*parent)).as_bool());
@@ -837,6 +832,13 @@ index 1c5d70eb..23c42373 100644
 +            }
 +            released = GetAncestor(attached.view, GA_PARENT) != attached.container;
 +            if released {
++                // Keep WS_CHILD through SetParent. Restoring WS_POPUP first can activate a
++                // hidden view on the desktop, taking the keyboard from the owner's popup.
++                set_window_long(
++                    attached.view,
++                    GWL_STYLE,
++                    attached.original_style & !(WS_VISIBLE.0 as isize),
++                );
 +                SetWindowPos(
 +                    attached.view,
 +                    None,

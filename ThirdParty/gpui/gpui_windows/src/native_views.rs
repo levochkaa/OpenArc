@@ -449,11 +449,6 @@ fn release_view(window: HWND, attached: AttachedView) {
         let mut released = !is_still_hosted(&attached);
         if !released {
             ShowWindow(attached.view, SW_HIDE).ok().ok();
-            set_window_long(
-                attached.view,
-                GWL_STYLE,
-                attached.original_style & !(WS_VISIBLE.0 as isize),
-            );
             let parent = attached
                 .original_parent
                 .filter(|parent| IsWindow(Some(*parent)).as_bool());
@@ -463,6 +458,13 @@ fn release_view(window: HWND, attached: AttachedView) {
             }
             released = GetAncestor(attached.view, GA_PARENT) != attached.container;
             if released {
+                // Keep WS_CHILD through SetParent. Restoring WS_POPUP first can activate a
+                // hidden view on the desktop, taking the keyboard from the owner's popup.
+                set_window_long(
+                    attached.view,
+                    GWL_STYLE,
+                    attached.original_style & !(WS_VISIBLE.0 as isize),
+                );
                 SetWindowPos(
                     attached.view,
                     None,
