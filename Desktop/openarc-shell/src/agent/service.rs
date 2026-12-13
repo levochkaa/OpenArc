@@ -505,6 +505,8 @@ async fn serve(incoming: Incoming, cx: AsyncApp) {
 
 fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<Caller>) -> Pending<'a> {
     Box::pin(async move {
+        // Check even requests naming a tab directly: they need not go through front().
+        require_default_profile(&params)?;
         touch(cx, &params);
         let caller = caller.as_ref();
         match method.as_str() {
@@ -642,18 +644,19 @@ fn flag(params: &Params, name: &str) -> bool {
     params.get(name).and_then(Value::as_bool).unwrap_or(false)
 }
 
-/// The windows of the profile `params` names, front first; the shell opens the default profile's alone.
-fn windows_of(params: &Params, cx: &App) -> Result<Vec<WindowHandle<BrowserWindow>>, String> {
-    if let Some(wanted) = text(params, "profile")
-        && !wanted.eq_ignore_ascii_case("default")
-    {
+/// The agent service only exposes Default. An unknown profile must never retarget a command to Default.
+fn require_default_profile(params: &Params) -> Result<(), String> {
+    let Some(profile) = params.get("profile") else { return Ok(()) };
+    let wanted = profile.as_str().ok_or("Invalid profile.")?;
+    if !wanted.eq_ignore_ascii_case(crate::profiles::WINDOW_PROFILE) {
         return Err(format!("No open window has the profile {}. See `openarc profiles`.", wanted.to_lowercase()));
     }
-    Ok(windows::agent_windows(cx))
+    Ok(())
 }
 
 fn front(params: &Params, cx: &App) -> Result<WindowHandle<BrowserWindow>, String> {
-    windows_of(params, cx)?.into_iter().next().ok_or_else(|| "OpenArc has no window open.".to_owned())
+    require_default_profile(params)?;
+    windows::agent_windows(cx).into_iter().next().ok_or_else(|| "OpenArc has no window open.".to_owned())
 }
 
 fn all_tabs(cx: &App) -> Vec<Target> {
@@ -743,7 +746,6 @@ fn status(cx: &AsyncApp) -> Value {
 fn tab_list(cx: &AsyncApp, params: &Params) -> Answer {
     let session = session_of(params);
     cx.update(|cx| {
-        windows_of(params, cx)?;
         let agent = session.as_ref().and_then(|session| cx.global::<Agents>().service.sessions.get(session).cloned());
         Ok(all_tabs(cx)
             .into_iter()
@@ -2244,6 +2246,21 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_for_another_profile_cannot_reach_default_by_tab_id() {
+        let mut params = Params::new();
+        params.insert("tab".into(), json!("same-id"));
+        assert!(require_default_profile(&params).is_ok());
+        for value in [json!("Default"), json!("default")] {
+            params.insert("profile".into(), value);
+            assert!(require_default_profile(&params).is_ok());
+        }
+        for value in [json!("Profile 1"), json!(""), json!(null), json!(false)] {
+            params.insert("profile".into(), value);
+            assert!(require_default_profile(&params).is_err());
+        }
+    }
 
     #[test]
     fn agent_access_requires_an_explicit_choice() {

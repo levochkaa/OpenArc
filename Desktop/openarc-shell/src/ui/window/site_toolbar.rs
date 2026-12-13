@@ -955,7 +955,7 @@ impl BrowserWindow {
         if url.is_empty() {
             return;
         }
-        let Some(store) = crate::bookmarks::store() else { return };
+        let Some(store) = crate::bookmarks::store(self.session.window_profile()) else { return };
         if store.contains_bookmark(url.clone()) {
             store.remove_bookmark(url);
         } else {
@@ -970,7 +970,7 @@ impl BrowserWindow {
         let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) else {
             return false;
         };
-        self.bars.bookmarks_bar.bookmarked(&url)
+        self.bars.bookmarks_bar.bookmarked(self.session.window_profile(), &url)
     }
 
     /// Where a toolbar item shows in the window, while the toolbar shows it.

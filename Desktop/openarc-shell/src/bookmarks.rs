@@ -6,19 +6,36 @@ use openarc_core::bookmarks::{CoreBookmarkItem, CoreBookmarkStore};
 use crate::ui::settings::strings::t;
 
 /// The bookmarks bar's bookmarks and folders, read now; none before the profile's folder is known.
-pub fn bar_items() -> Vec<CoreBookmarkItem> {
-    store().map(|store| store.bookmark_bar_items()).unwrap_or_default()
+pub fn bar_items(profile: &str) -> Vec<CoreBookmarkItem> {
+    store(profile).map(|store| store.bookmark_bar_items()).unwrap_or_default()
+}
+
+/// Only the owner's Bookmarks file. Never try another candidate when this profile has disappeared.
+fn directory(root: &std::path::Path, profile: &str) -> Option<String> {
+    use crate::session::profile::{checked_entry, secondary_directory};
+
+    let primary = profile == crate::profiles::WINDOW_PROFILE;
+    if !primary && !secondary_directory(profile) {
+        return None;
+    }
+    let folder = root.join(profile);
+    let metadata = root.metadata().ok()?;
+    if !checked_entry(&folder, &metadata, true).ok()? && !primary {
+        return None;
+    }
+    checked_entry(&folder.join("Bookmarks"), &metadata, false).ok()?;
+    folder.to_str().map(str::to_owned)
 }
 
 /// The window profile's bookmarks, read and written in its `Bookmarks` file as the Mac app's store does.
-pub fn store() -> Option<std::sync::Arc<CoreBookmarkStore>> {
-    let directory = crate::profiles::directory(crate::profiles::WINDOW_PROFILE)?;
+pub fn store(profile: &str) -> Option<std::sync::Arc<CoreBookmarkStore>> {
+    let directory = directory(&crate::profiles::root()?, profile)?;
     Some(CoreBookmarkStore::new(vec![directory], t("browser.bookmarks.untitled_folder")))
 }
 
 /// When the profile's bookmarks last changed on disk, to read them again only then.
-pub fn modified() -> Option<std::time::SystemTime> {
-    let directory = crate::profiles::directory(crate::profiles::WINDOW_PROFILE)?;
+pub fn modified(profile: &str) -> Option<std::time::SystemTime> {
+    let directory = directory(&crate::profiles::root()?, profile)?;
     std::fs::metadata(std::path::Path::new(&directory).join("Bookmarks")).and_then(|meta| meta.modified()).ok()
 }
 
@@ -79,12 +96,46 @@ pub fn display_title(item: &CoreBookmarkItem) -> String {
 
 /// The bookmarks whose title or address holds typed text, as title and address, at most `maximum`, for the command
 /// bar's list.
-pub fn matching(query: &str, maximum: u32) -> Vec<(String, String)> {
+pub fn matching(profile: &str, query: &str, maximum: u32) -> Vec<(String, String)> {
     if maximum == 0 {
         return Vec::new();
     }
-    openarc_core::bookmarks::bookmarks_matching(bar_items(), query.to_owned(), maximum)
+    openarc_core::bookmarks::bookmarks_matching(bar_items(profile), query.to_owned(), maximum)
         .into_iter()
         .map(|item| (display_title(&item), item.url_string.clone().unwrap_or_default()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_same_bookmark_id_is_local_to_its_window_owner() {
+        let root = std::env::temp_dir().join(format!("openarc-bookmark-owners-{}", crate::session::new_id()));
+        std::fs::create_dir(&root).unwrap();
+        let store = |name| CoreBookmarkStore::new(vec![directory(&root, name).unwrap()], "Untitled".into());
+        assert!(directory(&root, "Profile 1").is_none());
+        assert!(directory(&root, "Profile 1/../Default").is_none());
+        std::fs::create_dir(root.join("Profile 1")).unwrap();
+        let a = store("Default");
+        let b = store("Profile 1");
+        assert!(a.add_bookmark("A".into(), "https://a.example/".into()));
+        assert!(b.add_bookmark("B".into(), "https://b.example/".into()));
+        let first = a.bookmark_bar_items().remove(0);
+        let second = b.bookmark_bar_items().remove(0);
+        assert_eq!(first.id, second.id);
+        assert_ne!(first.url_string, second.url_string);
+        assert!(b.delete_bookmark(second.id));
+        assert!(b.bookmark_bar_items().is_empty());
+        assert_eq!(a.bookmark_bar_items(), [first]);
+        #[cfg(unix)]
+        {
+            let bookmarks = root.join("Profile 1/Bookmarks");
+            std::fs::remove_file(&bookmarks).unwrap();
+            std::os::unix::fs::symlink(root.join("Default/Bookmarks"), &bookmarks).unwrap();
+            assert!(directory(&root, "Profile 1").is_none());
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

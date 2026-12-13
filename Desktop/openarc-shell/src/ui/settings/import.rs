@@ -7,14 +7,11 @@
 use std::{collections::HashMap, path::Path};
 
 use gpui::{App, AsyncApp};
-use openarc_core::{
-    bookmarks::CoreBookmarkStore,
-    import::{
-        CoreBookmarkImportItem, CoreImportEngine, CoreImportItem, CoreImportLocations, CoreImportProfile,
-        CoreImportSource, CoreImportedCookie, CoreImportedLogin, CoreSearchDocument,
-        sidebar::{CoreImportSymbols, CoreSidebarImportError},
-        sources::CoreDetectedImport,
-    },
+use openarc_core::import::{
+    CoreBookmarkImportItem, CoreImportEngine, CoreImportItem, CoreImportLocations, CoreImportProfile, CoreImportSource,
+    CoreImportedCookie, CoreImportedLogin, CoreSearchDocument,
+    sidebar::{CoreImportSymbols, CoreSidebarImportError},
+    sources::CoreDetectedImport,
 };
 
 use super::{
@@ -37,6 +34,7 @@ pub fn start(source: Option<CoreImportSource>, cx: &mut App) {
 /// window profile's bookmarks (`BrowserChromiumBookmarks.importBookmarksHTML`), and how many came, in a sheet over
 /// Settings as `bookmarksHTMLImportRow` shows it.
 pub fn import_bookmarks_html(window: &mut gpui::Window, cx: &mut App) {
+    let owner = windows::front_profile(cx);
     let title = t("browser.settings.import_bookmarks_html");
     let Some(path) = openarc_native::settings::choose_file(&["html", "htm"], &title, &t("browser.settings.import"))
     else {
@@ -48,10 +46,8 @@ pub fn import_bookmarks_html(window: &mut gpui::Window, cx: &mut App) {
     let count = if items.is_empty() {
         0
     } else {
-        crate::profiles::directory(crate::profiles::WINDOW_PROFILE).map_or(0, |directory| {
-            CoreBookmarkStore::new(vec![directory], t("browser.bookmarks.untitled_folder"))
-                .import_items(items, t("browser.bookmarks.imported_html_folder"))
-        })
+        crate::bookmarks::store(&owner)
+            .map_or(0, |store| store.import_items(items, t("browser.bookmarks.imported_html_folder")))
     };
     let message = match count {
         0 => t("browser.settings.import_bookmarks_html_empty"),
@@ -202,7 +198,7 @@ async fn run_in(
         return ImportResult { line: t("browser.onboarding.import_nothing_done"), ..Default::default() };
     };
     // A file read or a prompt can outlast the front window. Never redirect its data to a different one.
-    let front = cx.update(|cx| windows::onboarding_window(cx));
+    let (front, owner) = cx.update(|cx| (windows::onboarding_window(cx), windows::front_profile(cx)));
     let source = request.found.source;
     let folder = |profile: &CoreImportProfile| folder_name(&profile.directory);
     let main = chosen.iter().find(|profile| folder(profile) == "Default").cloned().unwrap_or(first);
@@ -212,7 +208,7 @@ async fn run_in(
     let spaces = request.wants(CoreImportItem::Spaces);
     if spaces {
         for profile in chosen.iter().filter(|profile| profile.directory != main.directory) {
-            if let Some(target) = target_profile(&profile.name, &targets) {
+            if let Some(target) = target_profile(&owner, &profile.name, &targets) {
                 targets.insert(folder(profile), target);
             }
         }
@@ -277,9 +273,8 @@ async fn run_in(
         } else {
             read.bookmarks.into_iter().next().map(|(_, items)| items).unwrap_or_default()
         };
-        let count = crate::profiles::directory(crate::profiles::WINDOW_PROFILE).map_or(0, |directory| {
-            CoreBookmarkStore::new(vec![directory], t("browser.bookmarks.untitled_folder"))
-                .import_items(items, tf("browser.bookmarks.imported_from", &[source.browser_name()]))
+        let count = crate::bookmarks::store(&owner).map_or(0, |store| {
+            store.import_items(items, tf("browser.bookmarks.imported_from", &[source.browser_name()]))
         });
         if count > 0 {
             parts.push(count_part(count as usize, "browser.onboarding.item_bookmarks"));
@@ -297,22 +292,23 @@ async fn run_in(
         let count = read.history.len();
         let target = front.and_then(|window| cx.update(|cx| windows::suggestion_target(window, cx)));
         let documents = read.history;
+        let destination = owner.clone();
         if let Some((kept, available)) = target {
             result.target = front;
             result.sites = cx
                 .background_executor()
                 .spawn(async move {
-                    crate::ui::favicons::import_history(documents.clone());
+                    crate::ui::favicons::import_history(destination, documents.clone());
                     openarc_core::top_sites::imported_top_sites(documents, kept, available)
                 })
                 .await;
         } else {
-            crate::ui::favicons::import_history(documents);
+            crate::ui::favicons::import_history(destination, documents);
         }
         parts.push(count_part(count, "browser.onboarding.item_history"));
     }
     if passwords && can_save && !read.logins.is_empty() {
-        let saved = keep_logins(std::mem::take(&mut read.logins), cx).await;
+        let saved = keep_logins(&owner, std::mem::take(&mut read.logins), cx).await;
         if saved > 0 {
             parts.push(count_part(saved, "browser.onboarding.item_passwords"));
         }
@@ -331,7 +327,7 @@ async fn run_in(
                             if spaces || !view.supports_profile_cookie_import() {
                                 return None;
                             }
-                            target_profile(&source.name, &choice.targets)
+                            target_profile(&owner, &source.name, &choice.targets)
                         })?;
                         let task = view.import_cookies(target.directory(), cookies, window, cx);
                         Some((target, task))
@@ -381,27 +377,18 @@ async fn run_in(
 /// Keeps imported sign-ins where Settings ▸ Passwords and the password prompt read them: the window profile's
 /// keychain service on macOS, as the AppKit interface's import does; the system's credential store elsewhere.
 /// Answers how many were kept.
-async fn keep_logins(logins: Vec<CoreImportedLogin>, cx: &mut AsyncApp) -> usize {
+async fn keep_logins(profile: &str, logins: Vec<CoreImportedLogin>, cx: &mut AsyncApp) -> usize {
     #[cfg(target_os = "macos")]
     {
         let _ = cx;
-        let service = super::profiles::keychain_service("passwords");
         logins
             .iter()
-            .filter(|login| {
-                let host = login.origin.split_once("://").map_or(login.origin.as_str(), |(_, rest)| rest);
-                openarc_native::settings::set_keychain_data(
-                    &service,
-                    &format!("{}\n{}", login.origin, login.username),
-                    &format!("OpenArc: {host}"),
-                    Some(login.password.as_bytes()),
-                )
-            })
+            .filter(|login| crate::saved_logins::keep(&login.origin, &login.username, &login.password, profile))
             .count()
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let task = cx.update(|cx| crate::saved_logins::import(logins, cx));
+        let task = cx.update(|cx| crate::saved_logins::import(profile, logins, cx));
         task.await
     }
 }
@@ -727,12 +714,13 @@ fn cookie_target(
 
 /// The OpenArc profile an imported one goes to: one of that name other than the window's, else a new one
 /// (`importTargetProfile`).
-fn target_profile(name: &str, used: &HashMap<String, String>) -> Option<String> {
+fn target_profile(owner: &str, name: &str, used: &HashMap<String, String>) -> Option<String> {
     crate::profiles::refresh();
     crate::profiles::profiles()
         .into_iter()
         .find(|profile| {
-            profile.directory_name != crate::profiles::WINDOW_PROFILE
+            profile.directory_name != owner
+                && profile.directory_name != crate::profiles::WINDOW_PROFILE
                 && !used.values().any(|id| *id == profile.directory_name)
                 && crate::profiles::name(profile) == name
         })

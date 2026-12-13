@@ -16,7 +16,13 @@ use crate::ui::{
 /// The bookmarks, in folders' order, each with its folder's path; `query` keeps those whose title or address holds
 /// it.
 pub(super) fn bookmarks(cx: &gpui::AsyncApp, params: &Params) -> Answer {
-    cx.update(|cx| front(params, cx))?;
+    let items = cx.update(|cx| {
+        let window = front(params, cx)?;
+        window
+            .read(cx)
+            .map(|view| crate::bookmarks::bar_items(view.bookmark_profile()))
+            .map_err(|_| "OpenArc has no window open.".to_owned())
+    })?;
     let query = text(params, "query").map(str::to_lowercase);
     fn flatten(
         items: Vec<openarc_core::bookmarks::CoreBookmarkItem>,
@@ -38,7 +44,7 @@ pub(super) fn bookmarks(cx: &gpui::AsyncApp, params: &Params) -> Answer {
         }
     }
     let mut found = Vec::new();
-    flatten(crate::bookmarks::bar_items(), "", query.as_deref(), &mut found);
+    flatten(items, "", query.as_deref(), &mut found);
     Ok(found.into())
 }
 

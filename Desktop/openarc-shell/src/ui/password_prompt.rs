@@ -34,57 +34,73 @@ pub enum PasswordChoice {
 }
 
 /// The credential store's key for a site's sign-in.
-pub fn credential_key(origin: &str) -> String {
-    format!("{}{origin}", credential_prefix())
+pub fn credential_key(profile: &str, origin: &str) -> String {
+    format!("{}{origin}", credential_prefix(profile))
 }
 
 /// The key of a site's further sign-in, past the first.
-pub fn account_key(origin: &str, username: &str) -> String {
-    format!("{}#{username}", credential_key(origin))
+pub fn account_key(profile: &str, origin: &str, username: &str) -> String {
+    format!("{}#{username}", credential_key(profile, origin))
 }
 
-fn accounts_preference(origin: &str) -> String {
-    format!("browser.passwords.furtherAccounts.{origin}")
+fn accounts_preference(profile: &str, origin: &str) -> String {
+    format!("browser.passwords.furtherAccounts{}.{origin}", profile_namespace(profile))
 }
 
 /// The usernames of a site's further sign-ins, in the order they were kept.
-pub fn further_accounts(origin: &str) -> Vec<String> {
-    openarc_native::defaults_strings(&accounts_preference(origin))
+pub fn further_accounts(profile: &str, origin: &str) -> Vec<String> {
+    openarc_native::defaults_strings(&accounts_preference(profile, origin))
 }
 
 /// Lists one more of a site's sign-ins by its username.
-pub fn add_further_account(origin: &str, username: &str) {
-    let mut accounts = further_accounts(origin);
+pub fn add_further_account(profile: &str, origin: &str, username: &str) {
+    let mut accounts = further_accounts(profile, origin);
     if !accounts.iter().any(|account| account == username) {
         accounts.push(username.to_owned());
-        openarc_native::set_defaults_strings(&accounts_preference(origin), &accounts);
+        openarc_native::set_defaults_strings(&accounts_preference(profile, origin), &accounts);
     }
 }
 
 /// Takes a site's further sign-in off its list, as Settings ▸ Passwords deletes it.
-pub fn remove_further_account(origin: &str, username: &str) {
-    let accounts: Vec<String> = further_accounts(origin).into_iter().filter(|account| account != username).collect();
-    openarc_native::set_defaults_strings(&accounts_preference(origin), &accounts);
+pub fn remove_further_account(profile: &str, origin: &str, username: &str) {
+    let accounts: Vec<String> =
+        further_accounts(profile, origin).into_iter().filter(|account| account != username).collect();
+    openarc_native::set_defaults_strings(&accounts_preference(profile, origin), &accounts);
 }
 
 /// Renames a site's further sign-in on its list, in its place, as Settings ▸ Passwords edits it.
-pub fn replace_further_account(origin: &str, old: &str, new: &str) {
-    let mut accounts = further_accounts(origin);
+pub fn replace_further_account(profile: &str, origin: &str, old: &str, new: &str) {
+    let mut accounts = further_accounts(profile, origin);
     match accounts.iter().position(|account| account == old) {
         Some(index) => accounts[index] = new.to_owned(),
         None => accounts.push(new.to_owned()),
     }
     accounts.dedup();
-    openarc_native::set_defaults_strings(&accounts_preference(origin), &accounts);
+    openarc_native::set_defaults_strings(&accounts_preference(profile, origin), &accounts);
 }
 
-/// What every sign-in's key starts with: a copy started with a runtime suffix keeps its own, so an automated check
-/// never reads or writes the person's.
-pub fn credential_prefix() -> String {
-    match crate::session::runtime_suffix(crate::launch::args()) {
-        Some(suffix) => format!("openarc-password.runtime-{suffix}:"),
-        None => "openarc-password:".to_owned(),
+/// Keep Default's keys byte-for-byte compatible. The profile goes before the runtime suffix so a
+/// suffix containing punctuation cannot turn one profile into another. Windows compares names
+/// case-insensitively, so encode the directory's bytes without relying on their letter case.
+fn profile_namespace(profile: &str) -> String {
+    if profile == crate::profiles::WINDOW_PROFILE {
+        return String::new();
     }
+    let id: String = profile.bytes().map(|byte| format!("{byte:02x}")).collect();
+    format!(".profile-{id}")
+}
+
+fn prefix_for(profile: &str, suffix: Option<&str>) -> String {
+    let namespace = profile_namespace(profile);
+    match suffix {
+        Some(suffix) => format!("openarc-password{namespace}.runtime-{suffix}:"),
+        None => format!("openarc-password{namespace}:"),
+    }
+}
+
+/// A copy started with a runtime suffix keeps sign-ins separate from the person's.
+pub fn credential_prefix(profile: &str) -> String {
+    prefix_for(profile, crate::session::runtime_suffix(crate::launch::args()).as_deref())
 }
 
 /// A page address's origin: its scheme, host and port.
@@ -270,6 +286,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn each_profile_has_disjoint_site_account_and_username_keys() {
+        let origin = "https://example.com";
+        assert_eq!(prefix_for("Default", None), "openarc-password:");
+        assert_eq!(prefix_for("Default", Some("test")), "openarc-password.runtime-test:");
+        assert_eq!(accounts_preference("Default", origin), "browser.passwords.furtherAccounts.https://example.com");
+        let owners = ["Default", "Profile 1", "Profile 2", "Profile 10"];
+        for a in owners {
+            for b in owners {
+                if a == b {
+                    continue;
+                }
+                assert_ne!(accounts_preference(a, origin), accounts_preference(b, origin));
+                for suffix in [None, Some("test"), Some("test.profile-31")] {
+                    assert!(!prefix_for(a, suffix).starts_with(&prefix_for(b, suffix)));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn keeps_sign_ins_by_site() {
         assert_eq!(
             origin_of("https://Accounts.Example.com:8443/login?next=/").as_deref(),
@@ -280,7 +316,7 @@ mod tests {
             Some("http://localhost:47740")
         );
         assert_eq!(origin_of("about:blank"), None);
-        assert_eq!(credential_key("https://example.com"), "openarc-password:https://example.com");
+        assert_eq!(credential_key("Default", "https://example.com"), "openarc-password:https://example.com");
         assert_eq!(host_of("https://example.com"), "example.com");
         assert_eq!(host_of("http://openarc-parity.localhost:47731"), "openarc-parity.localhost");
         assert_eq!(host_of("http://[::1]:8080"), "::1");

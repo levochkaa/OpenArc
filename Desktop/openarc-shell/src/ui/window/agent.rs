@@ -278,11 +278,18 @@ impl BrowserWindow {
             .collect()
     }
 
+    /// An agent can only use Default's saved passwords on a live page of that profile.
+    pub(crate) fn agent_can_sign_in(&self, page: PageId) -> bool {
+        !self.is_incognito()
+            && self.session.window_profile() == crate::profiles::WINDOW_PROFILE
+            && self.owned_page_profile(page).as_deref() == Some(crate::profiles::WINDOW_PROFILE)
+    }
+
     /// Fills a kept sign-in into the page's main frame while its address is still on `origin`. False where the
     /// engine fills none.
     pub(crate) fn agent_fill_password(&self, page: PageId, origin: &str, username: &str, password: &str) -> bool {
         // Chrome's and Ladybird's pages take kept sign-ins.
-        if !matches!(self.engine.page_engine_name(page), "chrome" | "ladybird") {
+        if !self.agent_can_sign_in(page) || !matches!(self.engine.page_engine_name(page), "chrome" | "ladybird") {
             return false;
         }
         // The main frame is the one without an id.

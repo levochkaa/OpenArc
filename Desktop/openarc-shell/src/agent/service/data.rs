@@ -212,7 +212,7 @@ pub(super) async fn download(cx: &gpui::AsyncApp, params: &Params) -> Answer {
 
 /// The saved sign-ins: each one's site and username, never a password.
 fn saved_logins() -> Vec<(String, String)> {
-    let prefix = password_prompt::credential_prefix();
+    let prefix = password_prompt::credential_prefix(crate::profiles::WINDOW_PROFILE);
     let mut logins: Vec<(String, String)> = openarc_native::agent::keychain_accounts(&prefix)
         .into_iter()
         .filter_map(|(server, account)| Some((server.strip_prefix(&prefix)?.to_owned(), account)))
@@ -258,6 +258,9 @@ async fn approve(cx: &gpui::AsyncApp, username: &str, host: &str) -> bool {
 /// the main frame, and scripts stay off on the page until it navigates.
 pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     let (target, page) = loaded_target(cx, params).await?;
+    if !cx.update(|cx| target.window.read(cx).is_ok_and(|view| view.agent_can_sign_in(page))) {
+        return Err("Passwords are not available on this page.".into());
+    }
     let origin = password_prompt::origin_of(&target.tab.url)
         .filter(|origin| origin.starts_with("http"))
         .ok_or("Passwords are not available on this page.")?;
@@ -276,7 +279,8 @@ pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     if !approve(cx, &username, &password_prompt::host_of(&origin)).await {
         return Err("The person declined this sign-in.".into());
     }
-    let read = cx.update(|cx| cx.read_credentials(&password_prompt::credential_key(&origin)));
+    let read =
+        cx.update(|cx| cx.read_credentials(&password_prompt::credential_key(crate::profiles::WINDOW_PROFILE, &origin)));
     let password = match read.await {
         Ok(Some((account, secret))) if account == username => String::from_utf8_lossy(&secret).into_owned(),
         _ => return Err("The password could not be read.".into()),

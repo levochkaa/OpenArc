@@ -1349,12 +1349,13 @@ impl BrowserWindow {
     fn show_password_prompt(
         &mut self,
         page: PageId,
+        profile: String,
         ask: password_prompt::PasswordAsk,
         on_choice: impl Fn(&mut Self, password_prompt::PasswordChoice, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.shown_page != Some(page) {
+        if self.shown_page != Some(page) || self.owned_page_profile(page).as_ref() != Some(&profile) {
             log::debug!("no password prompt for page {page}, which does not show");
             return;
         }
@@ -1363,7 +1364,9 @@ impl BrowserWindow {
         let theme = Theme::for_window(window);
         let view = cx.new(|_| password_prompt::PasswordPrompt::new(ask, theme));
         let subscription = cx.subscribe(&view, move |this, _, choice: &password_prompt::PasswordChoice, cx| {
-            on_choice(this, *choice, cx);
+            if this.shown_page == Some(page) && this.owned_page_profile(page).as_ref() == Some(&profile) {
+                on_choice(this, *choice, cx);
+            }
             this.close_password_prompt(cx);
         });
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
@@ -1416,10 +1419,11 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(origin) = password_prompt::origin_of(&url) else { return };
-        if password.is_empty() || self.never_save_passwords.contains(&origin) {
+        let Some(profile) = self.owned_page_profile(page) else { return };
+        let site = password_prompt::credential_key(&profile, &origin);
+        if password.is_empty() || self.never_save_passwords.contains(&site) {
             return;
         }
-        let profile = self.page_profile(page);
         let kept = Self::kept_sign_ins(&origin, &profile, cx);
         cx.spawn_in(window, async move |this, cx| {
             let kept = kept.await;
@@ -1429,9 +1433,9 @@ impl BrowserWindow {
             let update = kept.iter().any(|(user, _)| *user == username);
             // The site's first sign-in, or the one it replaces, keeps the site's key; another goes beside it.
             let key = if kept.first().is_none_or(|(user, _)| *user == username) {
-                password_prompt::credential_key(&origin)
+                site.clone()
             } else {
-                password_prompt::account_key(&origin, &username)
+                password_prompt::account_key(&profile, &origin, &username)
             };
             this.update_in(cx, |this, window, cx| {
                 let ask = password_prompt::PasswordAsk::Save {
@@ -1442,6 +1446,7 @@ impl BrowserWindow {
                 let origin = origin.clone();
                 this.show_password_prompt(
                     page,
+                    profile.clone(),
                     ask,
                     move |this, choice, cx| match choice {
                         // On macOS where Settings ▸ Passwords and the AppKit interface keep theirs, by profile.
@@ -1454,11 +1459,7 @@ impl BrowserWindow {
                         }
                         #[cfg(not(target_os = "macos"))]
                         password_prompt::PasswordChoice::Save => {
-                            let _ = &profile;
-                            if key != password_prompt::credential_key(&origin) {
-                                password_prompt::add_further_account(&origin, &username);
-                            }
-                            let write = cx.write_credentials(&key, &username, password.as_bytes());
+                            let write = crate::saved_logins::write(&profile, &origin, &username, &password, &key, cx);
                             cx.background_executor()
                                 .spawn(async move {
                                     if let Err(error) = write.await {
@@ -1468,7 +1469,7 @@ impl BrowserWindow {
                                 .detach();
                         }
                         password_prompt::PasswordChoice::Never => {
-                            this.never_save_passwords.insert(origin.clone());
+                            this.never_save_passwords.insert(site.clone());
                         }
                         _ => {}
                     },
@@ -1483,13 +1484,14 @@ impl BrowserWindow {
 
     /// The profile whose data the page keeps: its Space's, or the window's for a Favorite.
     fn page_profile(&self, page: PageId) -> String {
-        self.pages
-            .iter()
-            .find(|(_, live)| live.page == page)
-            .and_then(|(tab_id, _)| self.session.tab(tab_id))
-            .filter(|tab| !tab.is_favorite())
-            .and_then(|tab| self.session.space_profile(tab.space_id()))
-            .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+        self.owned_page_profile(page).unwrap_or_else(|| self.session.window_profile().to_owned())
+    }
+
+    /// Never look up passwords on behalf of a closed page or one this window doesn't own.
+    fn owned_page_profile(&self, page: PageId) -> Option<String> {
+        let (id, _) = self.pages.iter().find(|(_, live)| live.page == page)?;
+        let tab = self.session.tab(id)?;
+        Some(self.session.tab_profile(tab).unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()))
     }
 
     /// The site's kept sign-ins, its first one first: username and password. On macOS the profile's, where Settings
@@ -1498,13 +1500,18 @@ impl BrowserWindow {
     fn kept_sign_ins(origin: &str, profile: &str, cx: &mut Context<Self>) -> Task<Vec<(String, Vec<u8>)>> {
         #[cfg(target_os = "macos")]
         let saved = crate::saved_logins::site_sign_ins(origin, profile);
+        // The old internet-password keys were shared. Only Default may inherit them.
+        #[cfg(target_os = "macos")]
+        if profile != crate::profiles::WINDOW_PROFILE {
+            return Task::ready(saved);
+        }
         #[cfg(not(target_os = "macos"))]
-        let (saved, _) = (Vec::<(String, Vec<u8>)>::new(), profile);
-        let mut reads = vec![cx.read_credentials(&password_prompt::credential_key(origin))];
+        let saved = Vec::<(String, Vec<u8>)>::new();
+        let mut reads = vec![cx.read_credentials(&password_prompt::credential_key(profile, origin))];
         reads.extend(
-            password_prompt::further_accounts(origin)
+            password_prompt::further_accounts(profile, origin)
                 .iter()
-                .map(|username| cx.read_credentials(&password_prompt::account_key(origin, username))),
+                .map(|username| cx.read_credentials(&password_prompt::account_key(profile, origin, username))),
         );
         cx.background_executor().spawn(async move {
             let mut kept = saved;
@@ -1530,7 +1537,8 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(origin) = password_prompt::origin_of(&url) else { return };
-        let kept = Self::kept_sign_ins(&origin, &self.page_profile(page), cx);
+        let Some(profile) = self.owned_page_profile(page) else { return };
+        let kept = Self::kept_sign_ins(&origin, &profile, cx);
         cx.spawn_in(window, async move |this, cx| {
             let kept = kept.await;
             if kept.is_empty() {
@@ -1544,6 +1552,7 @@ impl BrowserWindow {
                 };
                 this.show_password_prompt(
                     page,
+                    profile,
                     ask,
                     move |this, choice, _| {
                         if let password_prompt::PasswordChoice::Fill(index) = choice
@@ -3464,7 +3473,7 @@ impl BrowserWindow {
         let room = |local: &Vec<CoreCommandSuggestion>| {
             openarc_core::command_bar::MAXIMUM_PAGES.saturating_sub(local.len()) as u32
         };
-        for (title, url) in crate::bookmarks::matching(query, room(&local)) {
+        for (title, url) in crate::bookmarks::matching(self.session.window_profile(), query, room(&local)) {
             if let Some(address) = openarc_core::search::text::address_text(&url) {
                 details.entry(url.clone()).or_insert(address);
             }

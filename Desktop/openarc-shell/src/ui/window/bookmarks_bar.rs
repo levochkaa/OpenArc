@@ -65,6 +65,7 @@ pub(super) struct FolderPanel {
 /// The bar's bookmarks as last read, and what the bar and its panels are doing.
 #[derive(Default)]
 pub(super) struct BookmarksBarState {
+    profile: String,
     items: Vec<CoreBookmarkItem>,
     read: Option<Option<SystemTime>>,
     checked: Option<Instant>,
@@ -92,21 +93,24 @@ impl BookmarksBarState {
     }
 
     /// Reads the bookmarks file again when it changed, at most every half second.
-    fn refresh(&mut self) {
+    fn refresh(&mut self, profile: &str) {
+        if self.profile != profile {
+            *self = Self { profile: profile.to_owned(), ..Self::default() };
+        }
         if self.checked.is_some_and(|checked| checked.elapsed() < CHECK_INTERVAL) {
             return;
         }
         self.checked = Some(Instant::now());
-        let modified = bookmarks::modified();
+        let modified = bookmarks::modified(profile);
         if self.read != Some(modified) {
             self.read = Some(modified);
-            self.items = bookmarks::bar_items();
+            self.items = bookmarks::bar_items(profile);
         }
     }
 
     /// Whether `url` is bookmarked anywhere, asked of the file once for each address and change.
-    pub(super) fn bookmarked(&mut self, url: &str) -> bool {
-        self.refresh();
+    pub(super) fn bookmarked(&mut self, profile: &str, url: &str) -> bool {
+        self.refresh(profile);
         let modified = self.read.flatten();
         if let Some((known, at, answer)) = &self.bookmarked
             && known == url
@@ -114,7 +118,7 @@ impl BookmarksBarState {
         {
             return *answer;
         }
-        let answer = bookmarks::store().is_some_and(|store| store.contains_bookmark(url.to_owned()));
+        let answer = bookmarks::store(profile).is_some_and(|store| store.contains_bookmark(url.to_owned()));
         self.bookmarked = Some((url.to_owned(), modified, answer));
         answer
     }
@@ -128,10 +132,23 @@ impl BookmarksBarState {
     }
 }
 
+/// Numeric ids and the private clipboard tree only make sense within their original profile.
+#[derive(Clone)]
+struct BookmarkSource {
+    profile: String,
+    incognito: bool,
+}
+
+impl BookmarkSource {
+    fn matches(&self, profile: &str, incognito: bool) -> bool {
+        self.profile == profile && self.incognito == incognito
+    }
+}
+
 /// A bookmark or folder being dragged.
 #[derive(Clone)]
 pub(super) struct DraggedBookmark {
-    incognito: bool,
+    source: BookmarkSource,
     id: String,
     title: String,
     url: Option<String>,
@@ -141,7 +158,7 @@ pub(super) struct DraggedBookmark {
 impl Render for DraggedBookmark {
     /// The item as it showed, as AppKit's drag image of the button.
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let _icons = crate::ui::favicons::private_scope(self.incognito);
+        let _icons = crate::ui::favicons::private_scope(self.source.incognito);
         let theme = Theme::for_window(window);
         item_content(self.url.as_deref(), &self.title, false, &theme)
             .w(self.width)
@@ -268,14 +285,19 @@ impl CopiedBookmark {
 
 thread_local! {
     /// The bookmark copied last, with the text it put on the clipboard, so a paste of that text brings its tree.
-    static COPIED: std::cell::RefCell<Option<(CopiedBookmark, String)>> = const { std::cell::RefCell::new(None) };
+    static COPIED: std::cell::RefCell<Option<(BookmarkSource, CopiedBookmark, String)>> = const { std::cell::RefCell::new(None) };
 }
 
 /// What a paste would bring: the copied tree while the clipboard still holds its text, else a web address there.
-fn clipboard_bookmark(cx: &gpui::App) -> Option<CopiedBookmark> {
+fn clipboard_bookmark(cx: &gpui::App, profile: &str, incognito: bool) -> Option<CopiedBookmark> {
     let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
-    if let Some(copied) = COPIED.with(|copied| copied.borrow().clone()).filter(|(_, written)| *written == text) {
-        return Some(copied.0);
+    let cached = COPIED.with(|copied| {
+        let value = copied.borrow();
+        let (source, tree, written) = value.as_ref()?;
+        (source.matches(profile, incognito) && written == &text).then(|| tree.clone())
+    });
+    if cached.is_some() {
+        return cached;
     }
     let text = text.trim();
     let scheme = text.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase()).unwrap_or_default();
@@ -319,6 +341,14 @@ enum MenuChoice {
 }
 
 impl BrowserWindow {
+    pub(crate) fn bookmark_profile(&self) -> &str {
+        self.session.window_profile()
+    }
+
+    fn bookmark_source(&self) -> BookmarkSource {
+        BookmarkSource { profile: self.session.window_profile().to_owned(), incognito: self.is_incognito() }
+    }
+
     /// The bar along `left`..`left + width` under the toolbar, or nothing once it has faded out.
     pub(super) fn render_bookmarks_bar(
         &mut self,
@@ -334,7 +364,7 @@ impl BrowserWindow {
             self.bars.bookmarks_bar.panels.clear();
             return None;
         }
-        self.bars.bookmarks_bar.refresh();
+        self.bars.bookmarks_bar.refresh(self.session.window_profile());
         let top = self.bookmarks_bar_top();
         let control = f32::from(theme::CHROME_BUTTON_SIZE);
         let star_x = (f32::from(width) - PADDING - control).max(0.);
@@ -375,7 +405,8 @@ impl BrowserWindow {
         let style =
             ButtonStyle { corner_radius: px(ITEM_RADIUS), symbol_size: ICON_SIZE, ..ButtonStyle::chrome(theme) };
         let page = self.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty());
-        let bookmarked = page.as_deref().is_some_and(|url| self.bars.bookmarks_bar.bookmarked(url));
+        let bookmarked =
+            page.as_deref().is_some_and(|url| self.bars.bookmarks_bar.bookmarked(self.session.window_profile(), url));
         let star_title =
             t(if bookmarked { "browser.bookmarks.remove_current_page" } else { "browser.bookmarks.add_current_page" });
         let star_tip =
@@ -484,7 +515,11 @@ impl BrowserWindow {
                         }
                         return;
                     }
-                    let dragged = event.drag(cx).id.clone();
+                    let drag = event.drag(cx);
+                    if !this.accepts_bookmark_drag(drag) {
+                        return;
+                    }
+                    let dragged = drag.id.clone();
                     let drop = bookmark_drop(f32::from(position.x) as f64, spans.clone(), None, 0);
                     this.update_bookmark_drop(&dragged, drop, None, cx);
                 }))
@@ -520,7 +555,7 @@ impl BrowserWindow {
         let url = item.url_string.clone();
         let folder = item.is_folder;
         let dragged = DraggedBookmark {
-            incognito: self.is_incognito(),
+            source: self.bookmark_source(),
             id: id.clone(),
             title: title.clone(),
             url: url.clone(),
@@ -903,7 +938,11 @@ impl BrowserWindow {
                         if !bounds.contains(&position) {
                             return;
                         }
-                        let dragged = event.drag(cx).id.clone();
+                        let drag = event.drag(cx);
+                        if !this.accepts_bookmark_drag(drag) {
+                            return;
+                        }
+                        let dragged = drag.id.clone();
                         let drop = bookmark_drop(
                             f32::from(position.y) as f64,
                             spans.clone(),
@@ -1030,10 +1069,20 @@ impl BrowserWindow {
         }
     }
 
+    // Numeric bookmark ids are local to a profile. A drop in another window must not move an unrelated row.
+    fn accepts_bookmark_drag(&self, dragged: &DraggedBookmark) -> bool {
+        dragged.source.matches(self.session.window_profile(), self.is_incognito())
+    }
+
     /// A dragged bookmark let go: it moves to where the line showed, or into the folder.
     fn perform_bookmark_drop(&mut self, dragged: &DraggedBookmark, _: &mut Window, cx: &mut Context<Self>) {
+        let allowed = self.accepts_bookmark_drag(dragged);
         let state = &mut self.bars.bookmarks_bar;
         state.spring = None;
+        if !allowed {
+            state.drop = None;
+            return;
+        }
         let Some((drop, _)) = state.drop.take() else { return };
         let (folder, index) = match drop {
             CoreBookmarkDrop::Between { folder_id, index } => (folder_id, index),
@@ -1042,7 +1091,7 @@ impl BrowserWindow {
                 (Some(folder_id), count as i64)
             }
         };
-        if let Some(store) = bookmarks::store() {
+        if let Some(store) = bookmarks::store(self.session.window_profile()) {
             store.move_bookmark_to(dragged.id.clone(), folder, index);
         }
         state.invalidate();
@@ -1062,7 +1111,7 @@ impl BrowserWindow {
         use openarc_native::{MenuItem, modifiers};
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let tree = self.bars.bookmarks_bar.items.clone();
-        let can_paste = clipboard_bookmark(cx).is_some();
+        let can_paste = clipboard_bookmark(cx, self.session.window_profile(), self.is_incognito()).is_some();
         let mut items: Vec<(MenuItem, MenuChoice)> = Vec::new();
         // Where a paste and an added page go: inside a folder, or right after a bookmark.
         let (place_folder, place_index) = match &item {
@@ -1182,7 +1231,7 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(store) = bookmarks::store() else { return };
+        let Some(store) = bookmarks::store(self.session.window_profile()) else { return };
         let url = item.and_then(|item| item.url_string.clone());
         match choice {
             MenuChoice::OpenAll => {
@@ -1241,13 +1290,13 @@ impl BrowserWindow {
                 let copied = CopiedBookmark::of(item);
                 let text = item.url_string.clone().unwrap_or_else(|| display_title(item));
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
-                COPIED.with(|slot| *slot.borrow_mut() = Some((copied, text)));
+                COPIED.with(|slot| *slot.borrow_mut() = Some((self.bookmark_source(), copied, text)));
                 if matches!(choice, MenuChoice::Cut) {
                     store.delete_bookmark(item.id.clone());
                 }
             }
             MenuChoice::Paste => {
-                if let Some(copied) = clipboard_bookmark(cx) {
+                if let Some(copied) = clipboard_bookmark(cx, self.session.window_profile(), self.is_incognito()) {
                     insert_copy(&store, &copied, place_folder, place_index);
                 }
             }
@@ -1343,6 +1392,15 @@ fn edit_bookmark(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drag_ids_and_copied_trees_stay_in_the_original_window_profile() {
+        let source = BookmarkSource { profile: "Profile 1".into(), incognito: false };
+        assert!(source.matches("Profile 1", false));
+        assert!(!source.matches("Profile 1", true));
+        assert!(!source.matches("Default", false));
+        assert!(!source.matches("Profile 2", false));
+    }
 
     #[test]
     fn a_typed_address_gets_a_scheme_and_a_word_does_not() {

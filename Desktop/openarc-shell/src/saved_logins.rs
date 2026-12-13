@@ -4,7 +4,7 @@
 //! username in a service per profile, so both interfaces show the same sign-ins.
 //!
 //! Windows and Linux: the sign-ins the shell's password prompt keeps in the system's credential store
-//! (`ui/password_prompt.rs`), shared by every profile: a site's first under its key, each further one under the key
+//! (`ui/password_prompt.rs`), separate for each profile: a site's first under its key, each further one under the key
 //! and its username. Windows lists them through CredEnumerateW by their names' prefix (GPUI names a credential
 //! `zed:url=<key>`). The Secret Service only matches attributes whole, and the items carry their key and username
 //! alone, so Linux lists the default collection's items and keeps those whose `url` starts with the prefix. Listing
@@ -17,11 +17,23 @@ use gpui::{App, Task};
 pub struct SavedLogin {
     pub origin: String,
     pub username: String,
-    /// Windows and Linux: the credential store's key it is kept under.
+    /// The original keychain service on macOS, or the credential store key on Windows and Linux.
     key: String,
 }
 
 impl SavedLogin {
+    /// A stale Settings row cannot address a different profile, even for the same site and username.
+    pub(crate) fn belongs_to(&self, profile: &str) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.key == keychain_service(profile)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            self.key.starts_with(&crate::ui::password_prompt::credential_prefix(profile))
+        }
+    }
+
     /// The site as the rows name it: the origin's host (`BrowserSavedLogin.host`).
     pub fn host(&self) -> String {
         host(&self.origin)
@@ -85,14 +97,9 @@ pub fn site_sign_ins(origin: &str, profile: &str) -> Vec<(String, Vec<u8>)> {
 /// macOS: keeps a sign-in in the profile as the AppKit interface does (`BrowserKeychainPasswordStore.save`).
 #[cfg(target_os = "macos")]
 pub fn keep(origin: &str, username: &str, password: &str, profile: &str) -> bool {
-    let login = SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: String::new() };
+    let login = SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: keychain_service(profile) };
     let label = format!("OpenArc: {}", login.host());
-    openarc_native::settings::set_keychain_data(
-        &keychain_service(profile),
-        &account(&login),
-        &label,
-        Some(password.as_bytes()),
-    )
+    openarc_native::settings::set_keychain_data(&login.key, &account(&login), &label, Some(password.as_bytes()))
 }
 
 /// The sign-ins kept under `prefix` from the credential store's names and usernames: a site's first is
@@ -122,24 +129,24 @@ fn logins_from_keys(prefix: &str, items: Vec<(String, String)>) -> Vec<SavedLogi
 #[cfg(windows)]
 const WINDOWS_TARGET_PREFIX: &str = "zed:url=";
 
-/// The profile's saved sign-ins, without their passwords (every profile's outside macOS).
+/// The profile's saved sign-ins, without their passwords.
 pub fn list(profile: &str, cx: &App) -> Task<Vec<SavedLogin>> {
     #[cfg(target_os = "macos")]
     {
         let _ = cx;
-        let logins = openarc_native::settings::keychain_accounts(&keychain_service(profile))
+        let service = keychain_service(profile);
+        let logins = openarc_native::settings::keychain_accounts(&service)
             .into_iter()
             .filter_map(|account| {
                 let (origin, username) = account.split_once('\n')?;
-                Some(SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: String::new() })
+                Some(SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: service.clone() })
             })
             .collect();
         Task::ready(sorted(logins))
     }
     #[cfg(windows)]
     {
-        let _ = profile;
-        let prefix = crate::ui::password_prompt::credential_prefix();
+        let prefix = crate::ui::password_prompt::credential_prefix(profile);
         cx.background_executor().spawn(async move {
             let items = openarc_native::settings::credential_accounts(&format!("{WINDOWS_TARGET_PREFIX}{prefix}"))
                 .into_iter()
@@ -152,8 +159,7 @@ pub fn list(profile: &str, cx: &App) -> Task<Vec<SavedLogin>> {
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = profile;
-        let prefix = crate::ui::password_prompt::credential_prefix();
+        let prefix = crate::ui::password_prompt::credential_prefix(profile);
         cx.background_executor().spawn(async move {
             match secret_service_items(&prefix).await {
                 Ok(items) => logins_from_keys(&prefix, items),
@@ -184,6 +190,9 @@ async fn secret_service_items(prefix: &str) -> anyhow::Result<Vec<(String, Strin
 
 /// The sign-in's password; `None` when it is gone or the store refused.
 pub fn password(login: &SavedLogin, profile: &str, cx: &App) -> Task<Option<String>> {
+    if !login.belongs_to(profile) {
+        return Task::ready(None);
+    }
     #[cfg(target_os = "macos")]
     {
         let _ = cx;
@@ -194,12 +203,14 @@ pub fn password(login: &SavedLogin, profile: &str, cx: &App) -> Task<Option<Stri
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = profile;
+        let username = login.username.clone();
         let read = cx.read_credentials(&login.key);
         cx.background_executor().spawn(async move {
             match read.await {
-                Ok(Some((_, secret))) => Some(String::from_utf8_lossy(&secret).into_owned()),
-                Ok(None) => None,
+                Ok(Some((account, secret))) if account == username => {
+                    Some(String::from_utf8_lossy(&secret).into_owned())
+                }
+                Ok(_) => None,
                 Err(error) => {
                     log::warn!("cannot read a saved sign-in: {error:#}");
                     None
@@ -211,6 +222,9 @@ pub fn password(login: &SavedLogin, profile: &str, cx: &App) -> Task<Option<Stri
 
 /// Deletes the sign-in.
 pub fn delete(login: &SavedLogin, profile: &str, cx: &App) -> Task<()> {
+    if !login.belongs_to(profile) {
+        return Task::ready(());
+    }
     #[cfg(target_os = "macos")]
     {
         let _ = cx;
@@ -219,17 +233,43 @@ pub fn delete(login: &SavedLogin, profile: &str, cx: &App) -> Task<()> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = profile;
-        if login.key != crate::ui::password_prompt::credential_key(&login.origin) {
-            crate::ui::password_prompt::remove_further_account(&login.origin, &login.username);
-        }
-        let deleted = remove(login, cx);
-        cx.background_executor().spawn(async move {
+        let further = login.key != crate::ui::password_prompt::credential_key(profile, &login.origin);
+        let (profile, login) = (profile.to_owned(), login.clone());
+        let deleted = remove(&login, cx);
+        cx.spawn(async move |_| {
             if let Err(error) = deleted.await {
                 log::warn!("cannot delete a saved sign-in: {error:#}");
+            } else if further {
+                crate::ui::password_prompt::remove_further_account(&profile, &login.origin, &login.username);
             }
         })
     }
+}
+
+/// Publish a further username only after the credential store accepted its password.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn write(
+    profile: &str,
+    origin: &str,
+    username: &str,
+    password: &str,
+    key: &str,
+    cx: &App,
+) -> Task<anyhow::Result<()>> {
+    use crate::ui::password_prompt;
+    let further = key != password_prompt::credential_key(profile, origin);
+    if further && key != password_prompt::account_key(profile, origin, username) {
+        return Task::ready(Err(anyhow::anyhow!("mismatched sign-in profile")));
+    }
+    let write = cx.write_credentials(key, username, password.as_bytes());
+    let (profile, origin, username) = (profile.to_owned(), origin.to_owned(), username.to_owned());
+    cx.spawn(async move |_| {
+        write.await?;
+        if further {
+            password_prompt::add_further_account(&profile, &origin, &username);
+        }
+        Ok(())
+    })
 }
 
 /// Windows and Linux: takes the sign-in's item out of the credential store. On Linux by its key and username both:
@@ -254,9 +294,10 @@ fn remove(login: &SavedLogin, cx: &App) -> Task<anyhow::Result<()>> {
 /// its key, another username beside it under its own, and a username the site already has replaced in place.
 /// Answers how many were kept.
 #[cfg(not(target_os = "macos"))]
-pub fn import(logins: Vec<openarc_core::import::CoreImportedLogin>, cx: &App) -> Task<usize> {
+pub fn import(profile: &str, logins: Vec<openarc_core::import::CoreImportedLogin>, cx: &App) -> Task<usize> {
     use crate::ui::password_prompt;
-    let existing = list("", cx);
+    let existing = list(profile, cx);
+    let profile = profile.to_owned();
     // A username two profiles saved for one site is kept once, the later profile's.
     let mut unique: Vec<openarc_core::import::CoreImportedLogin> = Vec::new();
     for login in logins {
@@ -274,10 +315,9 @@ pub fn import(logins: Vec<openarc_core::import::CoreImportedLogin>, cx: &App) ->
             {
                 same.key.clone()
             } else if !known.iter().any(|kept| kept.origin == login.origin) {
-                password_prompt::credential_key(&login.origin)
+                password_prompt::credential_key(&profile, &login.origin)
             } else {
-                password_prompt::add_further_account(&login.origin, &login.username);
-                password_prompt::account_key(&login.origin, &login.username)
+                password_prompt::account_key(&profile, &login.origin, &login.username)
             };
             if !known.iter().any(|kept| kept.key == key && kept.username == login.username) {
                 known.push(SavedLogin {
@@ -286,7 +326,7 @@ pub fn import(logins: Vec<openarc_core::import::CoreImportedLogin>, cx: &App) ->
                     key: key.clone(),
                 });
             }
-            writes.push(cx.update(|cx| cx.write_credentials(&key, &login.username, login.password.as_bytes())));
+            writes.push(cx.update(|cx| write(&profile, &login.origin, &login.username, &login.password, &key, cx)));
         }
         let mut kept = 0;
         for write in writes {
@@ -310,7 +350,7 @@ pub fn update(
     profile: &str,
     cx: &App,
 ) -> Task<Option<SavedLogin>> {
-    if password.is_empty() {
+    if password.is_empty() || !login.belongs_to(profile) {
         return Task::ready(None);
     }
     let renamed = username != login.username;
@@ -321,7 +361,7 @@ pub fn update(
     {
         let _ = cx;
         let service = keychain_service(profile);
-        let edited = SavedLogin { origin: login.origin.clone(), username: username.to_owned(), key: String::new() };
+        let edited = SavedLogin { origin: login.origin.clone(), username: username.to_owned(), key: service.clone() };
         let label = format!("OpenArc: {}", edited.host());
         if !openarc_native::settings::set_keychain_data(&service, &account(&edited), &label, Some(password.as_bytes()))
         {
@@ -334,15 +374,14 @@ pub fn update(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = profile;
         use crate::ui::password_prompt;
         // The site's first sign-in keeps the site's key with the username in the item; a further one moves to the
         // key of its new username, and the list of the site's further usernames follows.
-        let site_key = password_prompt::credential_key(&login.origin);
+        let site_key = password_prompt::credential_key(profile, &login.origin);
         let key = if login.key == site_key || !renamed {
             login.key.clone()
         } else {
-            password_prompt::account_key(&login.origin, username)
+            password_prompt::account_key(profile, &login.origin, username)
         };
         let edited = SavedLogin { origin: login.origin.clone(), username: username.to_owned(), key: key.clone() };
         let write = cx.write_credentials(&key, username, password.as_bytes());
@@ -350,6 +389,7 @@ pub fn update(
         // per key and username, so a renamed one leaves its old item behind.
         let replaced = key == login.key && (cfg!(windows) || !renamed);
         let old = (!replaced).then(|| login.clone());
+        let profile = profile.to_owned();
         cx.spawn(async move |cx| {
             if let Err(error) = write.await {
                 log::warn!("cannot save an edited sign-in: {error:#}");
@@ -357,7 +397,7 @@ pub fn update(
             }
             if let Some(old) = old {
                 if old.key != edited.key {
-                    password_prompt::replace_further_account(&old.origin, &old.username, &edited.username);
+                    password_prompt::replace_further_account(&profile, &old.origin, &old.username, &edited.username);
                 }
                 if let Err(error) = cx.update(|cx| remove(&old, cx)).await {
                     log::warn!("cannot remove a renamed sign-in's old item: {error:#}");
@@ -374,6 +414,40 @@ mod tests {
 
     fn login(origin: &str, username: &str, key: &str) -> SavedLogin {
         SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: key.to_owned() }
+    }
+
+    #[test]
+    fn an_identical_site_and_username_cannot_retarget_a_stale_row() {
+        let origin = "https://same.example";
+        #[cfg(target_os = "macos")]
+        let service = keychain_service("Profile 1");
+        #[cfg(not(target_os = "macos"))]
+        let service = crate::ui::password_prompt::credential_key("Profile 1", origin);
+        let row = login(origin, "same", &service);
+        assert!(row.belongs_to("Profile 1"));
+        assert!(!row.belongs_to("Default"));
+        assert!(!row.belongs_to("Profile 10"));
+    }
+
+    #[test]
+    fn enumeration_never_combines_profiles_even_with_the_same_login_names() {
+        use crate::ui::password_prompt::{account_key, credential_key, credential_prefix};
+        let origin = "https://same.example";
+        let owners = ["Default", "Profile 1", "Profile 10"];
+        let mut records = Vec::new();
+        for owner in owners {
+            records.push((credential_key(owner, origin), "first".into()));
+            records.push((account_key(owner, origin, "second"), "second".into()));
+        }
+        for owner in owners {
+            assert_eq!(
+                logins_from_keys(&credential_prefix(owner), records.clone()),
+                [
+                    login(origin, "first", &credential_key(owner, origin)),
+                    login(origin, "second", &account_key(owner, origin, "second")),
+                ]
+            );
+        }
     }
 
     #[test]

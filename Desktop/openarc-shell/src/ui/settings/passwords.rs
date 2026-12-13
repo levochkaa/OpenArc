@@ -1,5 +1,5 @@
 //! Settings ▸ Passwords, as the AppKit interface's tab (`configurePasswords`): the intro, the profile whose sign-ins
-//! show (a picker, with more than one profile, on macOS; the window's at first), and its sign-ins by site and
+//! show (a picker, with more than one profile; the window's at first), and its sign-ins by site and
 //! username (`saved_logins`), each with Copy and Edit. Edit opens the sign-in in the AppKit interface's sheet to
 //! change its username or password, or to delete it.
 //!
@@ -22,18 +22,30 @@ fn shown_profile(view: &SettingsWindow) -> String {
     view.passwords_profile
         .clone()
         .filter(|selected| profiles.iter().any(|profile| profile.directory_name == *selected))
-        .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+        .unwrap_or_else(|| view.window_profile.clone())
+}
+
+fn still_shown(view: &SettingsWindow, profile: &str) -> bool {
+    view.pane == super::Pane::Passwords && shown_profile(view) == profile
+}
+
+fn has_login(view: &SettingsWindow, profile: &str, login: &SavedLogin) -> bool {
+    still_shown(view, profile) && view.passwords.as_ref().is_some_and(|logins| logins.contains(login))
 }
 
 /// Reads the shown profile's sign-ins again; the tab draws them once they come.
 pub(super) fn refresh(view: &mut SettingsWindow, cx: &mut Context<SettingsWindow>) {
     let profile = shown_profile(view);
+    if view.passwords.as_ref().and_then(|logins| logins.first()).is_some_and(|row| !row.belongs_to(&profile)) {
+        view.passwords = None;
+        view.passwords_unlocked = false;
+    }
     let listed = saved_logins::list(&profile, cx);
     cx.spawn(async move |this, cx| {
         let logins = listed.await;
         this.update(cx, |view, cx| {
             // Only the profile still shown: a pick while the list was read takes its own.
-            if shown_profile(view) == profile {
+            if still_shown(view, &profile) {
                 view.passwords = Some(logins);
                 cx.notify();
             }
@@ -56,17 +68,23 @@ fn unlock(view: &SettingsWindow, reason: String, window: &Window, cx: &mut Conte
     if view.passwords_unlocked || check_answers_authentication() || cfg!(target_os = "linux") {
         return Task::ready(true);
     }
+    let profile = shown_profile(view);
     let native = crate::platform::native_window(window);
     let (sender, receiver) = async_channel::bounded::<bool>(1);
     openarc_native::settings::authenticate(&reason, native, move |ok| {
         sender.try_send(ok).ok();
     });
     cx.spawn(async move |this, cx| {
-        let unlocked = receiver.recv().await.unwrap_or(false);
-        if unlocked {
-            this.update(cx, |view, _| view.passwords_unlocked = true).ok();
-        }
-        unlocked
+        receiver.recv().await == Ok(true)
+            && this
+                .update(cx, |view, _| {
+                    if !still_shown(view, &profile) {
+                        return false;
+                    }
+                    view.passwords_unlocked = true;
+                    true
+                })
+                .unwrap_or(false)
     })
 }
 
@@ -113,14 +131,26 @@ pub fn clipboard_text(cx: &App) -> Option<String> {
 /// Copies the sign-in's password once the person proved it is them.
 fn copy_password(view: &SettingsWindow, login: SavedLogin, window: &Window, cx: &mut Context<SettingsWindow>) {
     let profile = shown_profile(view);
+    if !login.belongs_to(&profile) || !has_login(view, &profile, &login) {
+        return;
+    }
     let unlocked = unlock(view, tf("browser.password.copy_reason", &[&login.host()]), window, cx);
-    cx.spawn(async move |_, cx| {
+    cx.spawn(async move |this, cx| {
         if !unlocked.await {
             return;
         }
-        let password = cx.update(|cx| saved_logins::password(&login, &profile, cx)).await;
-        if let Some(password) = password {
-            cx.update(|cx| copy_to_clipboard(&password, cx));
+        let Ok(Some(read)) = this.update(cx, |view, cx| {
+            has_login(view, &profile, &login).then(|| saved_logins::password(&login, &profile, cx))
+        }) else {
+            return;
+        };
+        if let Some(password) = read.await {
+            this.update(cx, |view, cx| {
+                if has_login(view, &profile, &login) {
+                    copy_to_clipboard(&password, cx);
+                }
+            })
+            .ok();
         }
     })
     .detach();
@@ -131,13 +161,23 @@ fn copy_password(view: &SettingsWindow, login: SavedLogin, window: &Window, cx: 
 /// password, saves nothing and says so.
 fn edit_password(view: &SettingsWindow, login: SavedLogin, window: &mut Window, cx: &mut Context<SettingsWindow>) {
     let profile = shown_profile(view);
+    if !login.belongs_to(&profile) || !has_login(view, &profile, &login) {
+        return;
+    }
     let unlocked = unlock(view, tf("browser.password.edit_reason", &[&login.host()]), window, cx);
     cx.spawn_in(window, async move |this, cx| {
         if !unlocked.await {
             return;
         }
-        let Some(password) = cx.update(|_, cx| saved_logins::password(&login, &profile, cx)).ok() else { return };
-        let Some(password) = password.await else { return };
+        let Ok(Some(read)) = this.update(cx, |view, cx| {
+            has_login(view, &profile, &login).then(|| saved_logins::password(&login, &profile, cx))
+        }) else {
+            return;
+        };
+        let Some(password) = read.await else { return };
+        if !this.update(cx, |view, _| has_login(view, &profile, &login)).unwrap_or(false) {
+            return;
+        }
         let (title, username_label, password_label, show, save, cancel, delete) = (
             tf("browser.password.edit_title", &[&login.host()]),
             t("browser.password.username"),
@@ -158,7 +198,11 @@ fn edit_password(view: &SettingsWindow, login: SavedLogin, window: &mut Window, 
             cancel: &cancel,
             delete: &delete,
         };
-        match crate::ui::dialogs::edit_login(cx, &editor).await {
+        let choice = crate::ui::dialogs::edit_login(cx, &editor).await;
+        if !this.update(cx, |view, _| has_login(view, &profile, &login)).unwrap_or(false) {
+            return;
+        }
+        match choice {
             crate::ui::dialogs::LoginEdit::Save { username, password } => {
                 let username = username.trim().to_owned();
                 let logins = this.update(cx, |view, _| view.passwords.clone().unwrap_or_default()).unwrap_or_default();
@@ -276,8 +320,7 @@ pub(super) fn render(
 ) -> Vec<AnyElement> {
     let profile = shown_profile(view);
     let mut sections = vec![controls::text(intro(), 13., FontWeight::NORMAL, colors.secondary).into_any_element()];
-    // Outside macOS every profile shares the sign-ins the credential store keeps, so there is nothing to pick.
-    let profiles = if cfg!(target_os = "macos") { crate::profiles::profiles() } else { Vec::new() };
+    let profiles = crate::profiles::profiles();
     if profiles.len() > 1 {
         let titles: Vec<String> = profiles
             .iter()
@@ -297,6 +340,7 @@ pub(super) fn render(
             move |index, _, cx| {
                 let Some(directory) = directories.get(index).cloned() else { return };
                 this.update(cx, |view, cx| {
+                    view.passwords_unlocked = false;
                     view.passwords_profile = Some(directory);
                     view.passwords = None;
                     refresh(view, cx);
@@ -321,6 +365,9 @@ pub(super) fn render(
     }
     // Nothing until the store answered, so the empty line never flashes before the sign-ins.
     let Some(logins) = view.passwords.clone() else { return sections };
+    if logins.first().is_some_and(|row| !row.belongs_to(&profile)) {
+        return sections;
+    }
     let rows = if logins.is_empty() {
         vec![
             controls::text(t("browser.password.none_saved"), 13., FontWeight::NORMAL, colors.secondary)

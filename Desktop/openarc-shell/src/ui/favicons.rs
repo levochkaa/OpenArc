@@ -78,9 +78,9 @@ pub fn history_pages(query: &str, maximum: u32) -> Vec<openarc_core::import::Cor
 }
 
 /// Keeps another browser's pages searchable beside the profile's own history, as an import brings them.
-pub fn import_history(documents: Vec<openarc_core::import::CoreSearchDocument>) {
-    if let Some(store) = STORE.get() {
-        store.import_documents(documents);
+pub fn import_history(profile: String, documents: Vec<openarc_core::import::CoreSearchDocument>) {
+    if let Some(history) = CommandHistory::open(profile) {
+        history.store.import_documents(documents);
     }
 }
 
