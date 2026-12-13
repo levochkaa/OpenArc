@@ -56,6 +56,22 @@ class EngineBuild(unittest.TestCase):
                 self.invoke("gen", target)
                 self.assertEqual(args.stat().st_mtime_ns, modified)
 
+    def test_layer_hash_ignores_directory_markers_but_tracks_sources(self):
+        self.invoke("gen")
+        repo = self.root / "openarc/repo"
+        layer = self.src / "out/OpenArc_x64/.openarc-layer"
+
+        def build_hash():
+            self.invoke("build")
+            return layer.read_text().strip()
+
+        original = build_hash()
+        self.assertRegex(original, r"^[0-9a-f]{16}$")
+        (repo / "Chromium/.gitkeep").touch()
+        self.assertEqual(build_hash(), original)
+        (repo / "Sources/page.h").write_text("void page();\n")
+        self.assertNotEqual(build_hash(), original)
+
     def test_incremental_build_preserves_settings(self):
         self.invoke("gen")
         args = self.src / "out/OpenArc_x64/args.gn"

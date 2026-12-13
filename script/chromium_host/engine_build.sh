@@ -227,7 +227,7 @@ apply_layer() {
 # What the layer was built from: Chromium/, the headers apply.sh copies and the cross-build fixes. pull on the Mac
 # merges an arm64 and an x86_64 framework only when both were built from the same.
 layer_hash() {
-  (cd "$REPO" && find Chromium Sources -type f ! -name .DS_Store -print0 | sort -z | xargs -0 sha256sum
+  (cd "$REPO" && find Chromium Sources -type f ! -name .DS_Store ! -name .gitkeep -print0 | sort -z | xargs -0 sha256sum
     sha256sum "$TOOLS_DIR/crossfix.py" | cut -d' ' -f1) | sha256sum | cut -c1-16
 }
 
