@@ -1767,8 +1767,10 @@ private:
         return LexicalPath { unused_path(directory, Web::sanitize_suggested_download_filename(file).to_byte_string()) };
     }
 
-    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const override
+    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& suggestion) const override
     {
+        // Ladybird suggests a free path in the downloads directory, or only a file name; the name is what counts here.
+        auto file = LexicalPath::basename(suggestion);
         ByteString directory;
         if (s_screenshot_captures > 0 && file.starts_with("screenshot-"sv) && file.ends_with(".png"sv))
             directory = Core::StandardPaths::tempfile_directory();
