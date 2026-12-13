@@ -455,6 +455,16 @@ forwarded_build_env() {
   done
 }
 
+# A first build has no windows_check.ps1 yet. Check the actual destination, including a custom mount.
+windows_layout_idle() {
+  local folder
+  folder="$(ssh "$DESKTOP_HOST" "wslpath -w '$WINDOWS_DIR'")"
+  [[ -n "$folder" && "$folder" != *"'"* ]] || { echo 'Invalid Windows layout' >&2; exit 1; }
+  ssh win "\$folder = '$folder'; if (Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    \$_.Path -and \$_.Path.StartsWith(\$folder + '\\', [StringComparison]::OrdinalIgnoreCase)
+  }) { throw 'Windows layout is in use. Close that copy before windows-build.' }"
+}
+
 # windows_build [PACKAGE_DIR]: the development layout on the Windows disk, or (windows-package) a fresh layout in
 # PACKAGE_DIR on the build host for script/release_windows.sh, which leaves running copies alone.
 windows_build() {
@@ -466,8 +476,7 @@ windows_build() {
     local WINDOWS_DIR="$package"
     ssh "$DESKTOP_HOST" "rm -rf '$package'"
   elif [[ -z "$compile_only" ]]; then
-    # A running copy keeps its executable locked, and the new one would not replace it.
-    windows_check stop >/dev/null 2>&1 || true
+    windows_layout_idle
   fi
   sync_sources
   ssh "$DESKTOP_HOST" "set -e; $(forwarded_build_env)export PATH=\$HOME/.cargo/bin:$WINDOWS_LLVM:\$PATH
@@ -477,8 +486,11 @@ windows_build() {
     [ -z '$package' ] || touch openarc-desktop/build.rs
     rustup target list --installed | grep -qx $WINDOWS_TARGET || rustup target add $WINDOWS_TARGET
     # The program and the shell's library, which the Chrome engine loads.
-    nice cargo xwin build -p openarc-desktop --target $WINDOWS_TARGET ${cargo_profile[*]:-}
-    [ -z '$compile_only' ] || exit 0
+    nice cargo xwin build -p openarc-desktop --target $WINDOWS_TARGET ${cargo_profile[*]:-}"
+  [[ -z "$compile_only" ]] || return 0
+  [[ -n "$package" ]] || windows_layout_idle
+  ssh "$DESKTOP_HOST" "set -e
+    cd \$HOME/$REMOTE_ROOT/src/Desktop
     mkdir -p '$WINDOWS_DIR'
     # What builds that also carried CEF laid out beside the program.
     (cd '$WINDOWS_DIR' && rm -rf libcef.dll chrome_elf.dll d3dcompiler_47.dll dxcompiler.dll dxil.dll libEGL.dll \
@@ -503,7 +515,7 @@ windows_build() {
       mkdir -p '$WINDOWS_DIR/ladybird'
       rsync -rt --delete '$WINDOWS_LADYBIRD/' '$WINDOWS_DIR/ladybird/'
     fi"
-  [[ -n "$package" || -n "$compile_only" ]] ||
+  [[ -n "$package" ]] ||
     scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
 }
 
@@ -635,7 +647,8 @@ $(linux_guard smoke shot "$display")
     windows_build "$app"
     ;;
   windows-run)
-    windows_check stop >/dev/null 2>&1 || true
+    # An older launcher would use the installed browser's profile.
+    windows_check idle | tr -d '\r' | grep -qx idle || { echo 'Busy layout or old launcher. Run windows-build.' >&2; exit 1; }
     windows_check start "$WINDOWS_DIR_NATIVE\\openarc.exe" ${app_arguments[@]+"arg:${app_arguments[0]}"}
     ;;
   windows-shot)

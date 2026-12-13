@@ -72,17 +72,61 @@
 #   powershell -File windows_check.ps1 forget-credentials <prefix>
 #                                                          takes the shell's sign-ins whose key starts with this
 #                                                          out of the credential store (a check's own)
+#   powershell -File windows_check.ps1 idle                refuse a second session in this layout
 #   powershell -File windows_check.ps1 stop                end the shell
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3, [string]$A4)
 $ErrorActionPreference = "Stop"
 # The shell's processes: openarc.exe, on the Chrome engine chrome.exe from this folder's chrome-engine (never
 # another Chrome on the machine), and on Ladybird its process and helpers from this folder's ladybird.
+$folder = Split-Path $PSCommandPath
+$receipt = Join-Path $folder "check-owner.txt"
 function Shell-Processes {
-  $folder = Split-Path $PSCommandPath
   Get-Process -Name openarc, chrome -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) }
+    Where-Object { $_.Path -in @("$folder\openarc.exe", "$folder\chrome-engine\chrome.exe") }
   Get-Process -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith("$folder\ladybird\", [StringComparison]::OrdinalIgnoreCase) }
+}
+
+function Shell-Data {
+  if (-not $env:OPENARC_DATA_DIR) { return Join-Path $folder "run-data" }
+  $data = [IO.Path]::GetFullPath($env:OPENARC_DATA_DIR)
+  if ((Split-Path $data) -ne $folder) { throw "expected a test data folder beside the shell" }
+  return $data
+}
+
+function Assert-Idle {
+  if (@(Shell-Processes).Count) { throw "Windows shell layout is in use. Close that copy first." }
+}
+
+function Assert-Owner($processes, $record, $parents) {
+  # openarc.exe waits for Chrome and its children. Neither a matching name nor a recycled PID proves ownership.
+  if ($record.Count -ne 3 -or $record[2] -ne (Shell-Data)) { throw "not this check's data folder" }
+  $known = @{}
+  $times = @{}
+  foreach ($process in $processes) {
+    $times[$process.Id] = $process.StartTime.ToFileTimeUtc()
+    if ($process.Path -eq "$folder\openarc.exe" -and $process.Id -eq [int]$record[0] -and
+        $times[$process.Id] -eq [long]$record[1]) { $known[$process.Id] = $true }
+  }
+  do {
+    $count = $known.Count
+    foreach ($row in $parents) {
+      $child = [int]$row.ProcessId
+      $parent = [int]$row.ParentProcessId
+      if ($known[$parent] -and $times[$child] -ge $times[$parent]) { $known[$child] = $true }
+    }
+  } while ($known.Count -gt $count)
+  if ($known.Count -ne $processes.Count) { throw "unverified process in this Windows layout" }
+}
+
+function Owned-Processes {
+  $remaining = @(Shell-Processes)
+  if ($remaining.Count) {
+    $filter = ($remaining | ForEach-Object { "ProcessId=$($_.Id)" }) -join " OR "
+    $parents = Get-CimInstance Win32_Process -Filter $filter -Property ProcessId, ParentProcessId
+    Assert-Owner $remaining @(Get-Content -LiteralPath $receipt) $parents
+    $remaining
+  }
 }
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -967,6 +1011,7 @@ function Invoke-InDesktopSession {
 
 if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
+  if ($Action -eq "close") { [void](Owned-Processes) }
   Invoke-InDesktopSession
   exit
 }
@@ -1001,20 +1046,24 @@ function Shell-Window {
 }
 
 switch ($Action) {
+  "idle" { Assert-Idle; "idle" }
   "start" {
+    Assert-Idle
+    if ($A1 -ne "$folder\openarc.exe") { throw "expected the executable beside this script" }
     # The task runs only in a signed-in desktop session; with nobody signed in (after a restart, at the sign-in
     # screen) it never starts, and the shell would seem to exit at once.
     if (-not (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -ne 0 })) {
       "error: nobody is signed in to the desktop; sign in on the machine first"
       exit 1
     }
-    $data = [Environment]::GetEnvironmentVariable("OPENARC_DATA_DIR")
-    if (-not $data) { $data = Join-Path $env:LOCALAPPDATA "OpenArc" }
+    $data = Shell-Data
+    $env:OPENARC_DATA_DIR = $data
     Seed-PasswordCheck $data
     # Started in the background, logging beside the executable; one more argument may follow.
     $log = Join-Path (Split-Path $A1) "openarc-shell.log"
     # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.
     $extra = $A2 -replace '^arg:', ''
+    if ($extra -notmatch '(^|\s)--runtime-suffix=\S+') { $extra = "--runtime-suffix=gpui-shell $extra" }
     $arguments = "--no-activate --openarc-shell-log=debug --openarc-shell-log-file=$log $extra"
     # A task that runs only in the signed-in user's session shows its windows on that desktop. It starts the shell
     # from a script beside it, which also hands it this session's OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL.
@@ -1034,7 +1083,8 @@ switch ($Action) {
     # same switch on the shell's command line. The system's volume stays as it is.
     $lines += "`$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-audio-output'"
     $errors = Join-Path (Split-Path $A1) "openarc-stderr.log"
-    $lines += "Start-Process -FilePath '$A1' -ArgumentList '$arguments' -RedirectStandardError '$errors'"
+    $lines += "`$shell = Start-Process -FilePath '$A1' -ArgumentList '$arguments' -RedirectStandardError '$errors' -PassThru"
+    $lines += "@(`$shell.Id, `$shell.StartTime.ToFileTimeUtc(), `$env:OPENARC_DATA_DIR) | Set-Content -Encoding UTF8 -LiteralPath '$receipt'"
     Set-Content -Path $launcher -Value $lines -Encoding UTF8
     $command = 'conhost.exe --headless powershell -NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '"'
     schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
@@ -1113,9 +1163,12 @@ switch ($Action) {
       ForEach-Object { "{0}`t{1}`t{2}" -f $_.ProcessId, $_.Name, $_.CommandLine }
   }
   "stop" {
-    $remaining = @(Shell-Processes)
+    $remaining = @(Owned-Processes)
     $remaining | Stop-Process -Force
-    schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
+    if ((Test-Path -LiteralPath $receipt) -and @(Get-Content -LiteralPath $receipt)[2] -eq (Shell-Data)) {
+      schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
+      Remove-Item -LiteralPath $receipt
+    }
     if ($remaining.Count) { "forced=$($remaining.Count)" } else { "stopped" }
   }
   default { throw "unknown action $Action" }

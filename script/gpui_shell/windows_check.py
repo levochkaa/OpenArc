@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -109,9 +110,31 @@ class Windows(Driver):
                                  check=False).strip() == "yes"
         return self._ladybird
 
+    server_run: str | None = None
+    launched = False
+
+    def servers(self, action: str, token: str, *args) -> None:
+        # Both runners serve the same ports on WSL. Reserve them before changing their fixtures.
+        source = (HERE / "linux_processes.py").read_text()
+        command = shlex.join(["python3", "-", action, token, *map(str, args)])
+        ssh(WSL, f"{command} <<'PYTHON'\n{source}\nPYTHON")
+
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
-        windows("stop")
+        if not re.fullmatch(r"check-data(?:-[a-zA-Z0-9_-]+)?", DATA):
+            raise RuntimeError("expected a check-data subfolder")
+        if windows("idle").strip() != "idle":
+            raise RuntimeError("Windows layout is busy or the check helper is out of date")
+        token = "windows-" + secrets.token_hex(16)
+        self.servers("begin", token, ":0", PORT, AUTH_PORT, CHAT_STUB_PORT)
+        self.server_run = token
+        try:
+            self.start_fixture()
+        except BaseException:
+            self.stop()
+            raise
+
+    def start_fixture(self) -> None:
         self.keep_crashes(previous=True)
         self.forget_sign_ins()
         ssh(WSL, f"rm -rf {MOUNT}/{DATA} {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
@@ -134,19 +157,20 @@ class Windows(Driver):
         # The chat starts signed out on the stand-in model, which answers on the shared loopback.
         chat = f"{MOUNT}/{CHAT}/Chat"
         subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{WSL}:openarc-desktop/chat_stub.py"], check=True)
-        ssh(WSL, f"rm -rf {chat}; mkdir -p {chat}/Agent; "
+        ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "
+                 f"rm -rf {chat}; mkdir -p {chat}/Agent; "
                  f"printf '%s' {shlex.quote(json.dumps(CHAT_MODELS))} > {chat}/Agent/models.json; "
                  f"printf '%s' {shlex.quote(json.dumps(CHAT_SETTINGS))} > {chat}/Agent/settings.json; "
-                 f"pkill -f '^python3 /home/[^/]*/openarc-desktop/chat_stub.py'; "
                  f"setsid -f python3 $HOME/openarc-desktop/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
         downloads = self.downloads_folder.replace("\\", "\\\\")
-        ssh(WSL, f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' '{downloads}' "
+        ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "
+                 f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' '{downloads}' "
                  f"> {MOUNT}/{DATA}/Preferences; "
                  # A fresh page server each run on the shared loopback, answering before the shell asks it.
-                 f"pkill -f '^python3 -m http.server {PORT}'; (cd openarc-desktop/windows-pages && "
+                 f"(cd openarc-desktop/windows-pages && "
                  f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
                  # The HTTP sign-in endpoint, beside it.
-                 f"pkill -f '^python3 auth_server.py {AUTH_PORT}'; (cd openarc-desktop/windows-pages && "
+                 f"(cd openarc-desktop/windows-pages && "
                  f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
                  f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
                  f"sleep 0.2; done")
@@ -156,13 +180,24 @@ class Windows(Driver):
                      f"--load-extension={FOLDER}\\check-extension --disable-audio-output")
         started = windows("start", f"{FOLDER}\\openarc.exe", arguments).strip()
         self.log(started)
-        if started.startswith("error"):
-            raise RuntimeError(started)
+        if started != "started":
+            raise RuntimeError(started or "Windows shell did not start")
+        self.launched = True
         if not wait(lambda: self.state().get("shown") is not None, 90):
             raise RuntimeError("the shell did not answer its control file")
         time.sleep(3)
 
     def stop(self) -> list[str]:
+        if self.server_run is None:
+            return []
+        try:
+            return self.stop_fixture() if self.launched else []
+        finally:
+            self.launched = False
+            self.servers("stop", self.server_run)
+            self.server_run = None
+
+    def stop_fixture(self) -> list[str]:
         # The keyboard as it was, if an input method's step left it switched, and the window in front before the
         # first key pressed with the system's keyboard.
         windows("ime-restore")
@@ -176,8 +211,6 @@ class Windows(Driver):
         if stopped != "stopped":
             problems.append(f"the shell did not exit cleanly ({stopped or 'no reply'})")
         self.forget_sign_ins()
-        ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
-                 f"pkill -f '^python3 /home/[^/]*/openarc-desktop/chat_stub.py'", check=False)
         return problems
 
     def keep_crashes(self, previous: bool = False) -> list[str]:

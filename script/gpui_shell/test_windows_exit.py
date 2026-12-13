@@ -16,6 +16,8 @@ class WindowsExitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             driver.report = Path(directory)
             driver.start = lambda: None
+            driver.server_run = "windows-synthetic"
+            driver.launched = True
             driver.log = lambda message: None
 
             def action(name, *args):
@@ -31,6 +33,15 @@ class WindowsExitTests(unittest.TestCase):
                     patch.object(checks, "scenario", return_value=[]), self.assertRaises(SystemExit) as exited:
                 checks.run(driver, set())
             return exited.exception.code, json.loads((driver.report / "results.json").read_text())
+
+    def test_start_failure_releases_only_the_reserved_servers(self):
+        driver = win.Windows()
+        driver.server_run = "windows-synthetic"
+        with patch.object(driver, "servers") as servers, patch.object(driver, "stop_fixture") as stop:
+            self.assertEqual(driver.stop(), [])
+            self.assertEqual(driver.stop(), [])
+            servers.assert_called_once_with("stop", "windows-synthetic")
+            stop.assert_not_called()
 
     def test_normal_exit(self):
         self.assertEqual(self.run_check(), (0, []))
