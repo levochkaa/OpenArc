@@ -1771,6 +1771,25 @@ pub(crate) fn front_suggestions(
         SmallWindowSource::SignIn => None,
     };
     let Some(front) = owner else { return Vec::new() };
+    if query.is_empty() {
+        use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
+        let rows = front
+            .read(cx)
+            .map(|view| {
+                view.session
+                    .recent_launcher_tabs(MAXIMUM_VISIBLE_SUGGESTIONS)
+                    .into_iter()
+                    .map(|tab| Suggestion::Open {
+                        url: tab.url().to_owned(),
+                        title: tab.display_title(),
+                        kind: OpenKind::History,
+                        detail: openarc_core::search::text::address_text(tab.url()),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        return bar.with_recent_visits(rows, None);
+    }
     // The launcher ranks its existing rows by the trimmed query. Only the new row needs the original edit.
     let origin = SuggestionOrigin::Launcher {
         show_known_addresses: bar.field(cx) == query
@@ -2145,8 +2164,17 @@ impl BrowserWindow {
     ) -> Vec<crate::ui::command_bar::Suggestion> {
         use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
         let mut suggestions = self.suggestions(bar, query, SuggestionOrigin::Window);
-        if !self.windows.blank || !query.is_empty() {
+        let current = self.session.shown_tab().map(|tab| tab.url());
+        if !query.is_empty() {
+            if let crate::ui::command_bar::CommandBarMode::Location(tab) = &bar.mode
+                && self.session.tab(tab).is_some_and(|page| page.url() == query)
+            {
+                return bar.with_recent_visits(suggestions, current);
+            }
             return suggestions;
+        }
+        if !self.windows.blank {
+            return bar.with_recent_visits(suggestions, current);
         }
         let profile = cx
             .try_global::<Windows>()
@@ -2154,7 +2182,7 @@ impl BrowserWindow {
                 windows.entries.iter().filter(|entry| !entry.incognito).max_by_key(|entry| entry.forward)
             })
             .and_then(|entry| entry.view.upgrade());
-        let Some(profile) = profile else { return suggestions };
+        let Some(profile) = profile else { return bar.with_recent_visits(suggestions, current) };
         let url_of = |suggestion: &Suggestion| match suggestion {
             Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
             Suggestion::Note { .. }
@@ -2178,7 +2206,7 @@ impl BrowserWindow {
                 detail: openarc_core::search::text::address_text(tab.url()),
             });
         }
-        suggestions
+        bar.with_recent_visits(suggestions, current)
     }
 
     /// Watches where a held sidebar tab is let go: outside the window it moves to the window under it, or to a new

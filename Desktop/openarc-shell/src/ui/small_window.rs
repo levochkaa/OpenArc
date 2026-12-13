@@ -255,6 +255,16 @@ pub fn launch(cx: &mut App) {
             }
         })
         .detach();
+        // Read the source window after its key action has returned and size the launcher to the initial rows.
+        let initial = bar.downgrade();
+        cx.defer(move |cx| {
+            if let Some(bar) = initial.upgrade()
+                && bar.read(cx).field(cx).is_empty()
+                && !bar.read(cx).searching_site()
+            {
+                bar.update(cx, |_, cx| cx.emit(CommandBarEvent::QueryChanged(String::new())));
+            }
+        });
         // A click elsewhere closes it, once it has been the active window.
         bar.update(cx, |_, cx| {
             let was_active = std::cell::Cell::new(false);

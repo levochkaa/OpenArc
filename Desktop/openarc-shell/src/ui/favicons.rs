@@ -99,6 +99,11 @@ impl CommandHistory {
         self.store.remove_page(url.to_owned());
     }
 
+    pub(super) fn recent_visits(&self, maximum: u32) -> Vec<openarc_core::search::history::CoreHistorySuggestion> {
+        self.store.prepare_search_index();
+        self.store.recent_suggestions(maximum)
+    }
+
     pub(super) fn recent_searches(&self, maximum: u32) -> Vec<String> {
         self.store.prepare_search_index();
         self.store.recent_searches(crate::ui::settings::prefs::profile_search_engine(&self.profile), maximum)

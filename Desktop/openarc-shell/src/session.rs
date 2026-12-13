@@ -1097,19 +1097,28 @@ impl Session {
     /// The command bar's list before anything is typed: the latest tabs, this Space's first, not the one shown nor
     /// Favorites.
     pub fn recent_tabs(&self, maximum: usize) -> Vec<&Tab> {
-        let shown = self.shown_tab().map(|tab| tab.id().to_owned());
-        let mut candidates: Vec<&Tab> = self
-            .tabs
-            .iter()
-            .filter(|tab| Some(tab.id()) != shown.as_deref() && !tab.url().is_empty() && !tab.is_favorite())
-            .collect();
+        let shown = self.shown_tab().map(|tab| tab.id());
+        let (here, elsewhere): (Vec<&Tab>, Vec<&Tab>) = self
+            .recent_pages_by_activity()
+            .into_iter()
+            .filter(|tab| Some(tab.id()) != shown)
+            .partition(|tab| tab.space_id() == self.selected_space);
+        here.into_iter().chain(elsewhere).take(maximum).collect()
+    }
+
+    /// The launcher opens a new copy of a page, including the one on screen, in order of last use across Spaces.
+    pub fn recent_launcher_tabs(&self, maximum: usize) -> Vec<&Tab> {
+        self.recent_pages_by_activity().into_iter().take(maximum).collect()
+    }
+
+    fn recent_pages_by_activity(&self) -> Vec<&Tab> {
+        let mut candidates: Vec<&Tab> =
+            self.tabs.iter().filter(|tab| !tab.url().is_empty() && !tab.is_favorite()).collect();
         candidates.sort_by(|a, b| {
             let activity = |tab: &Tab| tab.record.last_activity_timestamp.unwrap_or_default();
             activity(b).total_cmp(&activity(a))
         });
-        let (here, elsewhere): (Vec<&Tab>, Vec<&Tab>) =
-            candidates.into_iter().partition(|tab| tab.space_id() == self.selected_space);
-        here.into_iter().chain(elsewhere).take(maximum).collect()
+        candidates
     }
 
     /// The tab switcher's cards, at most `limit`, as the core orders them: the tab shown, then the tabs picked

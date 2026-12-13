@@ -494,6 +494,11 @@ impl CommandBar {
         })
     }
 
+    pub(super) fn with_recent_visits(&self, rows: Vec<Suggestion>, current: Option<&str>) -> Vec<Suggestion> {
+        let Some(history) = &self.history else { return rows };
+        fill_recent_pages(rows, current, |maximum| history.recent_visits(maximum))
+    }
+
     pub(super) fn searching_site(&self) -> bool {
         self.site.active().is_some()
     }
@@ -1708,6 +1713,70 @@ impl Render for CommandBar {
             })
             .when(rows_empty, |panel| panel.pb(OUTER_PADDING * if self.answer.is_some() { 2. } else { 1. }))
     }
+}
+
+/// The newest visits fill only the rows left after the current address and the recent tabs.
+/// Their URLs, including the one on screen, must not appear a second time.
+fn fill_recent_pages(
+    mut rows: Vec<Suggestion>,
+    current: Option<&str>,
+    visits: impl FnOnce(u32) -> Vec<openarc_core::search::history::CoreHistorySuggestion>,
+) -> Vec<Suggestion> {
+    if rows.len() >= MAXIMUM_VISIBLE_SUGGESTIONS {
+        return rows;
+    }
+    let mut seen = std::collections::HashSet::new();
+    if let Some(current) = current {
+        seen.insert(current.to_owned());
+    }
+    for row in &rows {
+        if let Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } = row {
+            seen.insert(url.clone());
+        }
+    }
+    for page in visits((MAXIMUM_VISIBLE_SUGGESTIONS + usize::from(current.is_some())) as u32) {
+        if page.url_string.is_empty() || !seen.insert(page.url_string.clone()) {
+            continue;
+        }
+        rows.push(Suggestion::Open {
+            url: page.url_string,
+            title: page.title,
+            detail: page.detail,
+            kind: OpenKind::History,
+        });
+        if rows.len() == MAXIMUM_VISIBLE_SUGGESTIONS {
+            break;
+        }
+    }
+    rows
+}
+
+#[test]
+fn visits_fill_the_empty_rows_after_recent_tabs_without_repeating_the_current_page() {
+    let visit = |url: &str| openarc_core::search::history::CoreHistorySuggestion {
+        title: url.into(),
+        url_string: url.into(),
+        detail: None,
+        icon: None,
+    };
+    let first = Suggestion::SwitchToTab { tab: "tab".into(), url: "opened".into(), title: "Tab".into(), space: None };
+    let rows = fill_recent_pages(vec![first.clone()], Some("shown"), |count| {
+        assert_eq!(count, 6);
+        ["opened", "shown", "first", "first", "second"].map(visit).into()
+    });
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0], first);
+    assert!(matches!(&rows[1], Suggestion::Open { kind: OpenKind::History, url, .. } if url == "first"));
+    assert!(matches!(&rows[2], Suggestion::Open { kind: OpenKind::History, url, .. } if url == "second"));
+    assert_eq!(fill_recent_pages(vec![first; 5], None, |_| panic!("no room for history")).len(), 5);
+    assert_eq!(
+        fill_recent_pages(Vec::new(), None, |count| {
+            assert_eq!(count, 5);
+            ["a", "b", "c", "d", "e", "f"].map(visit).into()
+        })
+        .len(),
+        5
+    );
 }
 
 #[cfg(test)]
