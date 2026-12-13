@@ -167,6 +167,38 @@ struct BrowserChatAgentFiles {
         try? FileManager.default.removeItem(at: accountFile)
     }
 
+    /// Keep the agent's directory lock, including its 10-second stale threshold.
+    func withAuthLock(_ body: () throws -> Void) throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        func wait() throws {
+            guard ContinuousClock.now < deadline else { throw CocoaError(.fileLocking) }
+            usleep(50000)
+        }
+
+        // Match ChatFiles in the core. Serialize stale checks and writes on a file that stays in place
+        // even as auth.json and its lock directory are replaced.
+        let gate = open(authFile.path + ".guard", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard gate >= 0 else { throw CocoaError(.fileLocking) }
+        defer { close(gate) }
+        while flock(gate, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK else { throw CocoaError(.fileLocking) }
+            try wait()
+        }
+
+        let lock = authFile.path + ".lock"
+        while mkdir(lock, 0o700) != 0 {
+            guard errno == EEXIST else { throw CocoaError(.fileLocking) }
+            let modified = (try? FileManager.default.attributesOfItem(atPath: lock)[.modificationDate]) as? Date
+            if let modified, Date().timeIntervalSince(modified) > 10 {
+                if rmdir(lock) == 0 { continue }
+                guard errno == ENOENT else { throw CocoaError(.fileLocking) }
+            }
+            try wait()
+        }
+        defer { rmdir(lock) }
+        try body()
+    }
+
     // MARK: Private
 
     private func readJSON(_ url: URL) -> [String: Any] {
@@ -178,23 +210,5 @@ struct BrowserChatAgentFiles {
         let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-    }
-
-    /// The agent locks `auth.json` by making the folder `auth.json.lock` while it writes; this waits for it the
-    /// same way, and takes over a lock older than 10 seconds, which the agent treats as stale too.
-    private func withAuthLock(_ body: () throws -> Void) throws {
-        let lock = authFile.path + ".lock"
-        let deadline = Date().addingTimeInterval(5)
-        while mkdir(lock, 0o700) != 0 {
-            let modified = (try? FileManager.default.attributesOfItem(atPath: lock)[.modificationDate]) as? Date
-            if let modified, Date().timeIntervalSince(modified) > 10 {
-                rmdir(lock)
-                continue
-            }
-            guard Date() < deadline else { throw CocoaError(.fileLocking) }
-            usleep(50000)
-        }
-        defer { rmdir(lock) }
-        try body()
     }
 }

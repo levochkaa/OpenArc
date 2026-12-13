@@ -338,11 +338,37 @@ impl ChatFiles {
     /// The agent locks `auth.json` by making the folder `auth.json.lock` while it writes; this waits for it the
     /// same way, and takes over a lock older than 10 seconds, which the agent treats as stale too.
     fn with_auth_lock(&self, body: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<()> {
-        let mut lock = self.auth_file().into_os_string();
-        lock.push(".lock");
-        let lock = PathBuf::from(lock);
         let deadline = Instant::now() + Duration::from_secs(5);
-        while std::fs::create_dir(&lock).is_err() {
+        let wait = || {
+            if Instant::now() >= deadline {
+                return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock, "auth.json is locked"));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            Ok(())
+        };
+
+        // Both UIs hold this guard from before the stale check until release, so a second writer cannot
+        // remove a newly acquired lock based on its old timestamp. Never unlink the file under waiters.
+        let directory = self.agent_directory();
+        let guard = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(directory.join("auth.json.guard"))?;
+        loop {
+            match guard.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) => wait()?,
+                Err(std::fs::TryLockError::Error(error)) => return Err(error),
+            }
+        }
+
+        let lock = directory.join("auth.json.lock");
+        while let Err(error) = std::fs::create_dir(&lock) {
+            if error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(error);
+            }
             let modified = std::fs::metadata(&lock).and_then(|metadata| metadata.modified()).ok();
             if let Some(modified) = modified
                 && SystemTime::now().duration_since(modified).unwrap_or_default() > Duration::from_secs(10)
@@ -353,10 +379,7 @@ impl ChatFiles {
                     Err(error) => return Err(error),
                 }
             }
-            if Instant::now() >= deadline {
-                return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock, "auth.json is locked"));
-            }
-            std::thread::sleep(Duration::from_millis(50));
+            wait()?;
         }
         let result = body();
         let _ = std::fs::remove_dir(&lock);
@@ -526,6 +549,26 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::DirectoryNotEmpty);
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), "keep");
         assert!(!files.auth_file().exists());
+        let _ = std::fs::remove_dir_all(&files.root);
+    }
+
+    #[test]
+    fn a_writer_holds_the_guard_even_when_its_directory_looks_stale() {
+        let files = scratch("guard");
+        files.make_directories();
+        let directory = files.agent_directory();
+        let lock = directory.join("auth.json.lock");
+        let other = std::fs::File::create(directory.join("auth.json.guard")).unwrap();
+        let result = files.with_auth_lock(|| {
+            let old = SystemTime::now() - Duration::from_secs(30);
+            std::fs::set_times(&lock, std::fs::FileTimes::new().set_modified(old))?;
+            assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+            Err(std::io::Error::other("write failed"))
+        });
+        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::Other);
+        assert!(!lock.exists());
+        other.try_lock().unwrap();
+        drop(other);
         let _ = std::fs::remove_dir_all(&files.root);
     }
 

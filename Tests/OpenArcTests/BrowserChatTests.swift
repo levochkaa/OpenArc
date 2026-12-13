@@ -2,6 +2,7 @@
 
 import AppKit
 import CryptoKit
+import Darwin
 import Foundation
 import Testing
 
@@ -147,6 +148,54 @@ struct BrowserChatAgentFilesTests {
         #expect(files.account == nil)
         let after = try JSONSerialization.jsonObject(with: Data(contentsOf: files.authFile)) as? [String: Any]
         #expect(after?["openrouter"] != nil)
+    }
+
+    @Test func aStaleLockWithContentsIsLeftIntact() throws {
+        let files = Self.files()
+        defer { try? FileManager.default.removeItem(at: files.root) }
+        files.makeDirectories()
+        let lock = files.authFile.appendingPathExtension("lock")
+        try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: false)
+        let marker = lock.appendingPathComponent("marker")
+        try Data("keep".utf8).write(to: marker)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -30)],
+            ofItemAtPath: lock.path,
+        )
+        #expect(throws: CocoaError(.fileLocking)) { try files.signOut() }
+        #expect(try Data(contentsOf: marker) == Data("keep".utf8))
+        try FileManager.default.removeItem(at: marker)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -30)],
+            ofItemAtPath: lock.path,
+        )
+        try files.signOut()
+        #expect(!FileManager.default.fileExists(atPath: lock.path))
+    }
+
+    @Test func aWriterHoldsTheGuardEvenWhenItsDirectoryLooksStale() throws {
+        let files = Self.files()
+        defer { try? FileManager.default.removeItem(at: files.root) }
+        files.makeDirectories()
+        let lock = files.authFile.path + ".lock"
+        let other = open(files.authFile.path + ".guard", O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        try #require(other >= 0)
+        defer { close(other) }
+        #expect(throws: CocoaError(.fileWriteUnknown)) {
+            try files.withAuthLock {
+                try FileManager.default.setAttributes(
+                    [.modificationDate: Date(timeIntervalSinceNow: -30)],
+                    ofItemAtPath: lock,
+                )
+                let result = flock(other, LOCK_EX | LOCK_NB)
+                let error = errno
+                #expect(result == -1)
+                #expect(error == EWOULDBLOCK)
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+        #expect(!FileManager.default.fileExists(atPath: lock))
+        #expect(flock(other, LOCK_EX | LOCK_NB) == 0)
     }
 
     @Test func aNewAgentStartsOnTheDefaultModelAndKeepsAChosenOne() throws {
