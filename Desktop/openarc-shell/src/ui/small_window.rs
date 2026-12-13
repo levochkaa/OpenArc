@@ -184,7 +184,6 @@ pub fn launch(cx: &mut App) {
             bar.width = LAUNCHER_WIDTH;
             bar.in_popup = true;
             bar.shows_close_button = true;
-            bar.selection = theme.command_bar_neutral_selection;
             bar
         });
         popup.focus(&bar.focus_handle(cx), cx);
@@ -881,7 +880,6 @@ impl SmallWindow {
             let mut bar = CommandBar::new(CommandBarMode::NewTab, text, theme, cx);
             bar.width = width;
             bar.shows_close_button = true;
-            bar.selection = theme.command_bar_neutral_selection;
             bar.history = history;
             bar.show_page_icons = false;
             let rows = bar.with_recent_visits(rows, Some(&self.url));

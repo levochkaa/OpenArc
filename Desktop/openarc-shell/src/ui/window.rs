@@ -3079,7 +3079,7 @@ impl BrowserWindow {
         bar.update(cx, |bar, _| {
             bar.width = width;
             bar.compact = anchor.is_some();
-            bar.selection = selection;
+            bar.selection = Some(selection);
             bar.search_menu = true;
             if !incognito {
                 let profile = self

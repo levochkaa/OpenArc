@@ -131,6 +131,15 @@ impl OpenKind {
         }
     }
 
+    fn symbol(self) -> &'static str {
+        match self {
+            Self::History => "clock",
+            Self::Bookmark => "star",
+            Self::Search | Self::SearchSuggestion => "magnifyingglass",
+            Self::Url | Self::ActionUrl | Self::KnownAddress => "globe",
+        }
+    }
+
     pub fn is_search(self) -> bool {
         matches!(self, Self::Search | Self::SearchSuggestion)
     }
@@ -194,8 +203,8 @@ pub struct CommandBar {
     /// Opened from an address, in its place: a smaller field and text (AppKit's compact style).
     pub compact: bool,
     theme: Theme,
-    /// The selected row's fill: the selected Space's color, or blue without one.
-    pub selection: gpui::Rgba,
+    /// Only a browser window supplies a Space tint. A small window uses the plain selection.
+    pub selection: Option<gpui::Rgba>,
     /// The answer to the typed text above the list, its picture once fetched, and whether a click just copied it.
     answer: Option<InstantAnswer>,
     answer_picture: Option<std::sync::Arc<gpui::RenderImage>>,
@@ -365,7 +374,7 @@ impl CommandBar {
             shows_close_button: false,
             show_page_icons: true,
             compact: false,
-            selection: theme.command_bar_neutral_selection,
+            selection: None,
             theme,
             answer: None,
             answer_picture: None,
@@ -853,6 +862,9 @@ impl CommandBar {
     fn render_row(&self, index: usize, suggestion: &Suggestion, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
         let selected = index == self.selected && !self.answer_selected();
+        let tint = if self.searching_site() { Some(self.site_color()) } else { self.selection };
+        let tinted = selected && tint.is_some();
+        let (fill, selected_ink) = row_selection(theme, tint);
         let white: gpui::Rgba = gpui::white().into();
         let page_icon = if self.show_page_icons {
             page_icon_url(suggestion, self.history.as_ref().map(|store| store.profile.as_str()))
@@ -887,7 +899,7 @@ impl CommandBar {
             ),
             // "Title — address" for a bookmark or a visited page; the typed text's own page shows only its address.
             Suggestion::Open { title, kind, detail, .. } => (
-                if kind.is_search() { "magnifyingglass" } else { "globe" },
+                kind.symbol(),
                 title.clone(),
                 detail.as_ref().map(|detail| format!("— {detail}")).unwrap_or_default(),
                 false,
@@ -936,7 +948,7 @@ impl CommandBar {
             .h(ROW_HEIGHT)
             .flex_none()
             .rounded(px(6.))
-            .when(selected, |row| row.bg(if self.searching_site() { self.site_color() } else { self.selection }))
+            .when(selected, |row| row.bg(fill))
             .when(!selected, |row| row.hover(|style| style.bg(theme.command_bar_suggestion_selected)))
             .group(group.clone())
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -949,7 +961,7 @@ impl CommandBar {
             // A visited page's ×, at the row's end on the selected row and under the pointer.
             .when(removable, |row| {
                 let identity = row_id(suggestion);
-                let ink = if selected { white } else { theme.command_bar_row_icon };
+                let ink = if selected { selected_ink } else { theme.command_bar_row_icon };
                 row.child(
                     div()
                         .id(("suggestion-remove", index))
@@ -1004,8 +1016,8 @@ impl CommandBar {
                         None => {
                             column.child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(
                                 match (selected, tiled) {
-                                    (true, true) => self.selection,
-                                    (true, false) => white,
+                                    (true, true) => tint.unwrap_or_else(|| gpui::black().into()),
+                                    (true, false) => selected_ink,
                                     (false, _) => theme.command_bar_row_icon,
                                 },
                             ))
@@ -1039,11 +1051,11 @@ impl CommandBar {
                             .overflow_hidden()
                             .text_size(px(13.))
                             .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(if selected { white } else { theme.command_bar_row_text })
+                            .text_color(if selected { selected_ink } else { theme.command_bar_row_text })
                             .child(title),
                     )
                     .when_some(chip, |line, (name, icon)| {
-                        let color = if selected { white } else { theme.command_bar_row_text };
+                        let color = if tinted { selected_ink } else { theme.command_bar_row_text };
                         line.child(
                             div()
                                 .ml(px(6.))
@@ -1055,7 +1067,7 @@ impl CommandBar {
                                 .items_center()
                                 .gap(px(4.))
                                 .rounded(px(5.))
-                                .bg(if selected {
+                                .bg(if tinted {
                                     gpui::Rgba { a: 0.2, ..white }
                                 } else {
                                     theme.command_bar_panel_border
@@ -1076,7 +1088,7 @@ impl CommandBar {
                                         .text_ellipsis()
                                         .text_size(px(12.))
                                         .font_weight(gpui::FontWeight::MEDIUM)
-                                        .text_color(if selected {
+                                        .text_color(if tinted {
                                             gpui::Rgba { a: 0.9, ..white }
                                         } else {
                                             theme.command_bar_row_detail
@@ -1095,7 +1107,7 @@ impl CommandBar {
                                 .overflow_hidden()
                                 .text_size(px(12.))
                                 .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(if selected {
+                                .text_color(if tinted {
                                     gpui::Rgba { a: 0.75, ..white }
                                 } else {
                                     theme.command_bar_row_detail
@@ -1114,7 +1126,7 @@ impl CommandBar {
                         .h(px(18.))
                         .text_size(px(13.))
                         .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(if selected { white } else { theme.secondary_text })
+                        .text_color(if tinted { white } else { theme.secondary_text })
                         .child(switch_label),
                 )
                 .child(
@@ -1124,17 +1136,15 @@ impl CommandBar {
                         .top((ROW_HEIGHT - px(24.)) / 2.)
                         .size(px(24.))
                         .rounded(px(6.))
-                        .bg(if selected { white } else { theme.command_bar_panel_border })
+                        .bg(if tinted { white } else { theme.command_bar_panel_border })
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(
-                            svg().path(arrow.path).w(arrow.size.width).h(arrow.size.height).text_color(if selected {
-                                self.selection
-                            } else {
-                                theme.primary_text
-                            }),
-                        ),
+                        .child(svg().path(arrow.path).w(arrow.size.width).h(arrow.size.height).text_color(if tinted {
+                            fill
+                        } else {
+                            theme.primary_text
+                        })),
                 )
             })
             .when_some(badge, |row, text| {
@@ -1147,15 +1157,23 @@ impl CommandBar {
                         .px(px(7.))
                         .rounded(px(5.))
                         // White on the selected row, in its color.
-                        .bg(if selected { white } else { theme.command_bar_panel_border })
+                        .bg(if tinted { white } else { theme.command_bar_panel_border })
                         .flex()
                         .items_center()
                         .text_size(px(11.))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(if selected { self.selection } else { theme.secondary_text })
+                        .text_color(if tinted { fill } else { theme.secondary_text })
                         .child(text),
                 )
             })
+    }
+}
+
+/// AppKit uses label colors on the untinted row, white text on a Space or site tint.
+fn row_selection(theme: &Theme, tint: Option<gpui::Rgba>) -> (gpui::Rgba, gpui::Rgba) {
+    match tint {
+        Some(fill) => (fill, gpui::white().into()),
+        None => (theme.command_bar_suggestion_selected, theme.command_bar_row_selected_text),
     }
 }
 
@@ -1482,7 +1500,7 @@ impl Render for CommandBar {
         // The field shows the selected row's symbol once something is typed.
         let field_symbol = match self.suggestions.get(self.selected) {
             _ if self.query(cx).is_empty() || self.answer_selected() => "magnifyingglass",
-            Some(Suggestion::Open { kind, .. }) if kind.is_search() => "magnifyingglass",
+            Some(Suggestion::Open { kind, .. }) => kind.symbol(),
             None => "magnifyingglass",
             Some(Suggestion::Note { .. }) => "note.text",
             Some(Suggestion::Ask { .. }) => "sparkles",
@@ -1801,6 +1819,22 @@ fn fill_recent_pages(
         }
     }
     rows
+}
+
+#[test]
+fn small_window_rows_use_plain_selection_and_the_history_symbol() {
+    for theme in [Theme::light(), Theme::dark()] {
+        let tint = theme.command_bar_neutral_selection;
+        assert_eq!(
+            row_selection(&theme, None),
+            (theme.command_bar_suggestion_selected, theme.command_bar_row_selected_text)
+        );
+        assert_eq!(row_selection(&theme, Some(tint)), (tint, gpui::white().into()));
+    }
+    assert_eq!(OpenKind::History.symbol(), "clock");
+    assert_eq!(OpenKind::Bookmark.symbol(), "star");
+    assert_eq!(OpenKind::Url.symbol(), "globe");
+    assert_eq!(OpenKind::Search.symbol(), "magnifyingglass");
 }
 
 #[test]
