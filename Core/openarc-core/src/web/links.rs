@@ -93,9 +93,24 @@ fn percent_encoded(text: &str, allowed: &str) -> String {
 /// `CharacterSet.urlQueryAllowed` and `.urlFragmentAllowed` besides letters and digits.
 const QUERY_ALLOWED: &str = "!$&'()*+,-./:;=?@_~";
 
-/// Google's icon service for a page whose icon is not recorded.
+/// Restrict external icon lookups to the registrable domain. Even a subdomain
+/// can identify an account. Never forward an internal address or a page URL.
 #[uniffi::export(name = "core_favicon_service_url")]
-pub fn favicon_service_url(page_url_string: String) -> Option<String> {
+pub fn site_favicon_service_url(page_url_string: String) -> Option<String> {
+    let page = UrlComponents::parse(&page_url_string)?;
+    if !is_web(page.scheme()) {
+        return None;
+    }
+    let host = super::idna::encode(&page.host()?)?;
+    if !host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')) {
+        return None;
+    }
+    let domain = super::domain::parse_host(host)?.registrable_domain?;
+    favicon_service_url(format!("https://{domain}/"))
+}
+
+/// Encode the service's domain_url parameter after restricting the destination above.
+fn favicon_service_url(page_url_string: String) -> Option<String> {
     let encoded = percent_encoded(&page_url_string, QUERY_ALLOWED);
     crate::import::foundation::url_string(&format!("https://www.google.com/s2/favicons?sz=64&domain_url={encoded}"))
 }
@@ -243,6 +258,30 @@ mod fixture_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn favicon_requests_never_send_browsing_details() {
+        let lookup = |address: &str| site_favicon_service_url(address.to_owned());
+        let icon = lookup("https://docs.example.com/").unwrap();
+        assert_eq!(icon, "https://www.google.com/s2/favicons?sz=64&domain_url=https://example.com/");
+        assert_eq!(lookup("http://tenant.example.com/"), Some(icon.clone()));
+        assert_eq!(lookup("https://user:secret@docs.example.com:9443/private?q=secret#token"), Some(icon.clone()));
+        assert_eq!(lookup("https://docs.example.com/other?q=42&x=y"), Some(icon));
+        for page in [
+            "https://intranet/a",
+            "https://nas.local/",
+            "http://127.0.0.1/",
+            "http://[::1]/",
+            "file:///Users/test/a",
+            "data:text/plain,test",
+            "https://%2Fhidden.example.com/",
+            "https://foo.test/page",
+            "chrome://settings/",
+            "https://intranet.internal/",
+        ] {
+            assert_eq!(lookup(page), None, "{page}");
+        }
+    }
 
     #[test]
     fn markdown_link_list_lists_each_page_on_its_own_line() {

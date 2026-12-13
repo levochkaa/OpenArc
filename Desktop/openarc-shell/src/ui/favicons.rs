@@ -266,7 +266,7 @@ pub fn start_service(cx: &mut gpui::App) {
     .detach();
     cx.spawn(async move |cx| {
         while let Ok(page_url) = receiver.recv().await {
-            let Some(service) = openarc_core::web::links::favicon_service_url(page_url.clone()) else { continue };
+            let Some(service) = openarc_core::web::links::site_favicon_service_url(page_url.clone()) else { continue };
             let fetched = cx.background_executor().spawn(async move {
                 openarc_native::request("GET", &service, &[], None)
                     .filter(|(status, _)| (200..300).contains(status))
