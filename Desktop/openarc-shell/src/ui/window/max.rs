@@ -1565,9 +1565,7 @@ impl BrowserWindow {
                         this.clear_link_preview(cx);
                     }
                 }))
-                .on_scroll_wheel(
-                    cx.listener(|this, _, window, cx| this.max_input(InputEvent::Scroll, true, window, cx)),
-                )
+                .on_scroll(cx.listener(|this, _, window, cx| this.max_input(InputEvent::Scroll, true, window, cx)))
             })
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.hold_link_preview(*hovered, cx)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
