@@ -433,6 +433,11 @@ page closes the Library. The Exit command dismisses the command bar first, then 
 from Archive bring back the panes of a split inside a deleted folder or Space. Offline, the command bar can
 suggest domains from a small built-in list, and it never opens a suggestion unless you select it.
 
+The command bar fills unused rows after open tabs with recent visits from the selected profile. Removing a
+history suggestion hides it until the next visit and leaves the engine's history intact. On macOS with the
+Chrome engine, both interfaces require local approval before running a synced Boost script and ask again
+after its code changes. The same URL in a private window runs no Boost.
+
 On Windows x64 and on Linux x64 under Xvfb, the system web view alongside Chromium displayed the
 test article and highlighted both search matches with `--openarc-engine=webkit`. The Windows ARM64 shell and
 Chromium were cross-compiled and have not been tested on ARM64 hardware.
