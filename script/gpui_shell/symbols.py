@@ -112,6 +112,7 @@ circle.grid.3x3.fill grid-dots
 circle.lefthalf.filled contrast!
 clear square-x
 clipboard clipboard
+clock clock
 clock.arrow.circlepath history
 cloud cloud
 cloud.bolt.rain.fill cloud-storm
