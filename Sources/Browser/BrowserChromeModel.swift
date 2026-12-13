@@ -5859,6 +5859,11 @@ enum BrowserWindowMode: Equatable {
             },
         )
         if !forLittleWindow {
+            model.onActionSelected = { [weak self] in
+                guard let self else { return }
+                _ = takePendingSplitAnchor()
+                closeLibrary()
+            }
             model.namedActionHandler = { [weak self] action in self?.performNamedAction(action) }
             let preferences = userPreferencesStore
             model.searchEngineChoice = (

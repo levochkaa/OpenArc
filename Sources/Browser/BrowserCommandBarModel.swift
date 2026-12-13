@@ -303,6 +303,9 @@ struct BrowserCommandBarAnswer: Equatable {
     /// Takes a visited page out of the history's suggestions, for Shift-Delete or a row's ×; nil offers neither.
     var removeSuggestionHandler: ((BrowserCommandSuggestion) -> Void)?
 
+    /// Ends the window's pending Split placement when a command takes the place of a page.
+    var onActionSelected: (() -> Void)?
+
     /// Performs a row that acts on a thing by name.
     var namedActionHandler: ((CoreNamedAction) -> Void)?
 
@@ -701,7 +704,7 @@ struct BrowserCommandBarAnswer: Equatable {
             submitSelection()
             return
         }
-        dismiss()
+        dismissForAction()
     }
 
     func submitSelection() {
@@ -713,15 +716,15 @@ struct BrowserCommandBarAnswer: Equatable {
             return
         }
         if suggestion.kind == .command, let commandID = suggestion.commandID {
-            dismiss()
+            dismissForAction()
             commandHandler(commandID)
         } else if suggestion.kind == .command, let namedAction = suggestion.namedAction {
-            dismiss()
+            dismissForAction()
             namedActionHandler?(namedAction)
         } else if suggestion.kind == .command,
                   suggestion.resolvedURLString.hasPrefix(BrowserPlugins.commandURLPrefix)
         {
-            dismiss()
+            dismissForAction()
             let key = suggestion.resolvedURLString.dropFirst(BrowserPlugins.commandURLPrefix.count)
             let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
             if parts.count == 2 {
@@ -745,6 +748,11 @@ struct BrowserCommandBarAnswer: Equatable {
 
     func waitForPendingSuggestionLoad() async {
         await suggestionLoadTask?.value
+    }
+
+    private func dismissForAction() {
+        dismiss()
+        onActionSelected?()
     }
 
     /// The selection leaves the answer's card for the first row.

@@ -3371,6 +3371,7 @@ impl BrowserWindow {
         }
         self.pending_split_anchor = None;
         self.pending_split_place = None;
+        self.close_library(cx);
         self.open_instant_links(&suggestion, window, cx);
         self.focus_page(window, cx);
     }

@@ -835,6 +835,28 @@ import Testing
         #expect(!f.model.toggleSelectedSplitOrientation())
     }
 
+    @Test func choosingAnActionInsteadOfASplitPaneClosesTheLibraryAndClearsPlacement() throws {
+        let f = SidebarDragFixture(folders: [
+            .init(id: "reading", spaceID: "s", title: "Reading", isExpanded: false),
+        ])
+        f.model.selectTab(id: f.id("x"))
+        f.model.openLibrary(section: .downloads)
+        f.model.presentSplitViewCommandBar(insertion: .before, orientation: .vertical)
+        #expect(f.model.pendingSplitAnchorTabID == f.id("x"))
+        #expect(f.model.librarySection == .downloads)
+        let bar = f.model.commandBarModel
+        bar.query = "open reading"
+        let open = try #require(bar.suggestions.first { $0.namedAction?.kind == .openFolder })
+        bar.submitSuggestion(id: open.id)
+        #expect(!bar.isPresented)
+        #expect(f.model.pinnedTabFolders.first?.isExpanded == true)
+        #expect(f.model.librarySection == nil)
+        #expect(f.model.pendingSplitAnchorTabID == nil)
+        #expect(f.model.pendingSplitInsertion == .end)
+        #expect(f.model.pendingSplitOrientation == .horizontal)
+        #expect(f.model.splitGroups.isEmpty)
+    }
+
     @Test func namedMovePinsBothPanesAndOpensTheDestinationFolder() throws {
         let f = SidebarDragFixture(temporary: ["x", "y"], folders: [
             .init(id: "root", spaceID: "t", title: "Root", isExpanded: false),
