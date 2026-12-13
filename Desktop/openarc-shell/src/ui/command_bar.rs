@@ -95,8 +95,10 @@ pub enum CommandBarMode {
 /// What a row that opens a page is, as the Mac app's `BrowserCommandSuggestion.Kind` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenKind {
-    /// An address: the typed one, an internal page (Open Settings) or a new document.
+    /// A typed or suggested address.
     Url,
+    /// A command that opens an internal page or a new document.
+    ActionUrl,
     /// A visited page, or a tab open on the account's phones.
     History,
     Bookmark,
@@ -110,7 +112,7 @@ impl OpenKind {
     /// The kind's name as the Mac app gives it, in a row's accessibility identifier and to agents.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Url => "url",
+            Self::Url | Self::ActionUrl => "url",
             Self::History => "history",
             Self::Bookmark => "bookmark",
             Self::Search => "search",
@@ -251,7 +253,8 @@ fn field_text(suggestion: &Suggestion) -> Option<String> {
     match suggestion {
         Suggestion::Open { url, title, kind: OpenKind::History | OpenKind::Bookmark, .. } => Some(address(url, title)),
         Suggestion::Open { title, kind: OpenKind::Search | OpenKind::SearchSuggestion, .. } => Some(title.clone()),
-        Suggestion::Open { title, kind: OpenKind::Url, detail, .. } => detail.is_none().then(|| title.clone()),
+        Suggestion::Open { title, kind: OpenKind::Url, .. } => Some(title.clone()),
+        Suggestion::Open { kind: OpenKind::ActionUrl, .. } => None,
         Suggestion::SwitchToTab { url, title, .. } => Some(address(url, title)),
         Suggestion::Note { title, .. } => Some(title.clone()),
         Suggestion::Command { .. } | Suggestion::Named { .. } | Suggestion::Ask { .. } => None,
@@ -1049,22 +1052,16 @@ fn system_tool_tip(given: &std::rc::Rc<std::cell::RefCell<Option<(usize, [f64; 4
     .size_full()
 }
 
-/// Each row's group, as the Mac app's `listGroup` has it: pages 0, searches and Ask 1, commands 2, and so are the
-/// new documents and internal pages listed after the searches as actions.
+/// Results can interleave pages, searches and commands. Keep the group of each row independent of its position.
 fn list_groups(suggestions: &[Suggestion]) -> Vec<u32> {
-    let mut after_pages = false;
     suggestions
         .iter()
-        .map(|suggestion| {
-            let group = match suggestion {
-                Suggestion::Open { kind, .. } if kind.is_search() => 1,
-                Suggestion::Ask { .. } => 1,
-                Suggestion::Command { .. } | Suggestion::Named { .. } => 2,
-                Suggestion::Open { .. } if after_pages => 2,
-                _ => 0,
-            };
-            after_pages |= group > 0;
-            group
+        .map(|suggestion| match suggestion {
+            Suggestion::Open { kind: OpenKind::Search | OpenKind::SearchSuggestion, .. } | Suggestion::Ask { .. } => 1,
+            Suggestion::Command { .. }
+            | Suggestion::Named { .. }
+            | Suggestion::Open { kind: OpenKind::ActionUrl, .. } => 2,
+            _ => 0,
         })
         .collect()
 }
@@ -1549,19 +1546,26 @@ impl Render for CommandBar {
 
 #[cfg(test)]
 mod group_tests {
-    use super::{OpenKind, Suggestion, list_groups};
+    use super::{OpenKind, Suggestion, field_text, list_groups};
 
     #[test]
-    fn actions_after_the_searches_are_commands() {
+    fn group_navigation_preserves_pages_between_commands_and_leaves_the_query_for_actions() {
         let open = |kind| Suggestion::Open { url: String::new(), title: String::new(), kind, detail: None };
         let rows = [
-            open(OpenKind::Url),
-            open(OpenKind::History),
             open(OpenKind::Search),
             Suggestion::Ask { prompt: String::new() },
+            open(OpenKind::ActionUrl),
+            open(OpenKind::History),
+            open(OpenKind::Bookmark),
             open(OpenKind::Url),
+            open(OpenKind::ActionUrl),
         ];
-        assert_eq!(list_groups(&rows), [0, 0, 1, 1, 2]);
+        let groups = list_groups(&rows);
+        assert_eq!(groups, [1, 1, 2, 0, 0, 0, 2]);
+        assert_eq!(openarc_core::command_bar::command_bar_group_target(groups.clone(), 2, true), 3);
+        assert_eq!(openarc_core::command_bar::command_bar_group_target(groups, 6, false), 3);
+        assert_eq!(field_text(&rows[2]), None);
+        assert!(field_text(&rows[5]).is_some());
     }
 }
 
@@ -1606,7 +1610,7 @@ mod row_id_tests {
         let page = Suggestion::Open {
             url: "openarc://password-manager/passwords".to_owned(),
             title: "Open Passwords".to_owned(),
-            kind: OpenKind::Url,
+            kind: OpenKind::ActionUrl,
             detail: Some("openarc://password-manager/passwords".to_owned()),
         };
         assert_eq!(row_id(&page), "url||Open Passwords|openarc://password-manager/passwords|");

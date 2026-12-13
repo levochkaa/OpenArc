@@ -3451,6 +3451,7 @@ impl BrowserWindow {
                         url: chosen.resolved_url.clone(),
                         title: chosen.display_text.clone(),
                         kind: match kind {
+                            CoreCommandSuggestionKind::Url if chosen.is_action => OpenKind::ActionUrl,
                             CoreCommandSuggestionKind::Url => OpenKind::Url,
                             CoreCommandSuggestionKind::History => OpenKind::History,
                             CoreCommandSuggestionKind::Bookmark => OpenKind::Bookmark,
