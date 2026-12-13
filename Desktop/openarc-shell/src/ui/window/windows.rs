@@ -998,6 +998,26 @@ fn deliver_request(
     }
 }
 
+/// A private page may open a tab only in its own browser, even if another window came forward.
+/// Close an unattached engine page if that browser has already gone away.
+fn deliver_private_open<'a>(
+    event: PageEvent,
+    owner: Option<EntityId>,
+    mut private_windows: impl Iterator<Item = (EntityId, &'a async_channel::Sender<PageEvent>)>,
+    close: impl FnOnce(PageId),
+) {
+    let child = match &event {
+        PageEvent::Opened { page, .. } => Some(*page),
+        _ => None,
+    };
+    let target = private_windows.find(|(id, _)| Some(*id) == owner);
+    if !target.is_some_and(|(_, sender)| sender.try_send(event).is_ok())
+        && let Some(page) = child
+    {
+        close(page);
+    }
+}
+
 /// The page an event is about, or that asked for it.
 fn event_page(event: &PageEvent) -> Option<PageId> {
     match event {
@@ -1083,6 +1103,20 @@ fn route(event: PageEvent, cx: &mut App) {
         return;
     }
     let Some(windows) = cx.try_global::<Windows>() else { return };
+    if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
+        && crate::userscripts::is_private_page(*opener)
+    {
+        let owner = match windows.panel_owners.get(opener) {
+            Some(panel) => panel.browser,
+            None => owner_of(*opener, windows, cx).map(|entry| entry.view.entity_id()),
+        };
+        let private_windows = windows
+            .entries
+            .iter()
+            .filter(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).is_incognito()))
+            .map(|entry| (entry.view.entity_id(), &entry.events));
+        return deliver_private_open(event, owner, private_windows, |page| windows.engine.close(page));
+    }
     // Commit private updates in router order. A per-window queue could disappear with the
     // source window or deliver old progress after another window already saw completion.
     if let PageEvent::DownloadUpdated(download) = &event
@@ -2920,6 +2954,43 @@ mod tests {
         assert!(claim_archive_prompt(&mut pending).is_none());
         drop(prompt);
         assert!(claim_archive_prompt(&mut pending).is_some());
+    }
+
+    #[test]
+    fn private_opens_stay_with_the_owner_even_when_another_window_is_in_front() {
+        let source = SmallWindowSource::Incognito(10.into());
+        let owner = PanelOwner::small_window(&source, "Default", || Some(20.into())).browser;
+        let (sender, receiver) = async_channel::unbounded();
+        let (other, unrelated) = async_channel::unbounded();
+        let targets = [(20.into(), &other), (10.into(), &sender)];
+        let url = "https://test.invalid/";
+        for event in [
+            PageEvent::OpenRequested { opener: 3, url: url.into(), foreground: false },
+            PageEvent::Opened { opener: 3, page: 7, url: url.into(), foreground: true },
+        ] {
+            deliver_private_open(event.clone(), owner, targets.into_iter(), |_| panic!("live owner"));
+            assert_eq!(receiver.try_recv().unwrap(), event);
+            assert!(unrelated.is_empty());
+        }
+    }
+
+    #[test]
+    fn lost_private_open_closes_the_child_and_never_redirects_the_address() {
+        let (sender, receiver) = async_channel::unbounded();
+        let (other, unrelated) = async_channel::unbounded();
+        drop(receiver);
+        for owner in [None, Some(10.into()), Some(30.into())] {
+            let targets = [(20.into(), &other), (10.into(), &sender)];
+            let mut closed = Vec::new();
+            for event in [
+                PageEvent::OpenRequested { opener: 3, url: String::new(), foreground: false },
+                PageEvent::Opened { opener: 3, page: 7, url: String::new(), foreground: true },
+            ] {
+                deliver_private_open(event, owner, targets.into_iter(), |page| closed.push(page));
+            }
+            assert_eq!(closed, [7]);
+            assert!(unrelated.is_empty());
+        }
     }
 
     #[test]
