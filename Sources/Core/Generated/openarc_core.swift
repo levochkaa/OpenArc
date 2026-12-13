@@ -500,6 +500,22 @@ private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
+    typealias FfiType = UInt8
+    typealias SwiftType = UInt8
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt8 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: UInt8, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
     typealias FfiType = UInt16
     typealias SwiftType = UInt16
@@ -1664,6 +1680,11 @@ public protocol CoreContentBlockerProtocol: AnyObject, Sendable {
     
     func install(kind: CoreFilterListKind, engine: CoreFilterEngine?) 
     
+    /**
+     * Hosts where the Ads list is off. Other filter lists keep their own settings.
+     */
+    func setExemptHosts(hosts: [String]) 
+    
     func settings()  -> CoreContentBlockingSettings
     
     /**
@@ -1803,6 +1824,18 @@ open func install(kind: CoreFilterListKind, engine: CoreFilterEngine?)  {try! ru
             self.uniffiCloneHandle(),
         FfiConverterTypeCoreFilterListKind_lower(kind),
         FfiConverterOptionTypeCoreFilterEngine.lower(engine),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Hosts where the Ads list is off. Other filter lists keep their own settings.
+     */
+open func setExemptHosts(hosts: [String])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_set_exempt_hosts(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(hosts),uniffiCallStatus
     )
 }
 }
@@ -7469,6 +7502,68 @@ public func FfiConverterTypeCoreTabList_lift(_ handle: UInt64) throws -> CoreTab
 
 
 /**
+ * What choosing a profile's blocker changes there: whether the built-in blocker runs on its pages, and the
+ * ad-blocking extensions to turn on and off.
+ */
+public struct CoreAdBlockerChange: Equatable, Hashable {
+    public var builtinOn: Bool
+    public var enable: [String]
+    public var disable: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(builtinOn: Bool, enable: [String], disable: [String]) {
+        self.builtinOn = builtinOn
+        self.enable = enable
+        self.disable = disable
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAdBlockerChange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAdBlockerChange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAdBlockerChange {
+        return
+            try CoreAdBlockerChange(
+                builtinOn: FfiConverterBool.read(from: &buf), 
+                enable: FfiConverterSequenceString.read(from: &buf), 
+                disable: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAdBlockerChange, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.builtinOn, into: &buf)
+        FfiConverterSequenceString.write(value.enable, into: &buf)
+        FfiConverterSequenceString.write(value.disable, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAdBlockerChange_lift(_ buf: RustBuffer) throws -> CoreAdBlockerChange {
+    return try FfiConverterTypeCoreAdBlockerChange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAdBlockerChange_lower(_ value: CoreAdBlockerChange) -> RustBuffer {
+    return FfiConverterTypeCoreAdBlockerChange.lower(value)
+}
+
+
+/**
  * What the person reads: the agent, the app it runs in, or both.
  */
 public struct CoreAgentCaller: Equatable, Hashable {
@@ -9148,6 +9243,184 @@ public func FfiConverterTypeCoreBoostZapScripts_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreBoostZapScripts_lower(_ value: CoreBoostZapScripts) -> RustBuffer {
     return FfiConverterTypeCoreBoostZapScripts.lower(value)
+}
+
+
+/**
+ * One meeting, as one occurrence of an event.
+ */
+public struct CoreCalendarEvent: Equatable, Hashable {
+    /**
+     * The event's id and this occurrence's start: what a reminder is kept by.
+     */
+    public var key: String
+    public var title: String
+    /**
+     * Seconds since 1970.
+     */
+    public var start: Int64
+    public var end: Int64
+    public var allDay: Bool
+    public var location: String
+    /**
+     * The call to join: Google Meet, Zoom, Teams, Webex and the like.
+     */
+    public var joinUrl: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The event's id and this occurrence's start: what a reminder is kept by.
+         */key: String, title: String, 
+        /**
+         * Seconds since 1970.
+         */start: Int64, end: Int64, allDay: Bool, location: String, 
+        /**
+         * The call to join: Google Meet, Zoom, Teams, Webex and the like.
+         */joinUrl: String?) {
+        self.key = key
+        self.title = title
+        self.start = start
+        self.end = end
+        self.allDay = allDay
+        self.location = location
+        self.joinUrl = joinUrl
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCalendarEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCalendarEvent {
+        return
+            try CoreCalendarEvent(
+                key: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                start: FfiConverterInt64.read(from: &buf), 
+                end: FfiConverterInt64.read(from: &buf), 
+                allDay: FfiConverterBool.read(from: &buf), 
+                location: FfiConverterString.read(from: &buf), 
+                joinUrl: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCalendarEvent, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterInt64.write(value.start, into: &buf)
+        FfiConverterInt64.write(value.end, into: &buf)
+        FfiConverterBool.write(value.allDay, into: &buf)
+        FfiConverterString.write(value.location, into: &buf)
+        FfiConverterOptionString.write(value.joinUrl, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCalendarEvent_lift(_ buf: RustBuffer) throws -> CoreCalendarEvent {
+    return try FfiConverterTypeCoreCalendarEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCalendarEvent_lower(_ value: CoreCalendarEvent) -> RustBuffer {
+    return FfiConverterTypeCoreCalendarEvent.lower(value)
+}
+
+
+/**
+ * What a calendar row shows now.
+ */
+public struct CoreCalendarNext: Equatable, Hashable {
+    public var event: CoreCalendarEvent
+    /**
+     * It has started.
+     */
+    public var ongoing: Bool
+    /**
+     * Whole minutes until it starts, rounded up; 0 once it has.
+     */
+    public var minutesUntil: Int64
+    /**
+     * Its call can be joined: it has a link, and starts within 5 minutes or is on.
+     */
+    public var joinable: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(event: CoreCalendarEvent, 
+        /**
+         * It has started.
+         */ongoing: Bool, 
+        /**
+         * Whole minutes until it starts, rounded up; 0 once it has.
+         */minutesUntil: Int64, 
+        /**
+         * Its call can be joined: it has a link, and starts within 5 minutes or is on.
+         */joinable: Bool) {
+        self.event = event
+        self.ongoing = ongoing
+        self.minutesUntil = minutesUntil
+        self.joinable = joinable
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCalendarNext: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCalendarNext: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCalendarNext {
+        return
+            try CoreCalendarNext(
+                event: FfiConverterTypeCoreCalendarEvent.read(from: &buf), 
+                ongoing: FfiConverterBool.read(from: &buf), 
+                minutesUntil: FfiConverterInt64.read(from: &buf), 
+                joinable: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCalendarNext, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreCalendarEvent.write(value.event, into: &buf)
+        FfiConverterBool.write(value.ongoing, into: &buf)
+        FfiConverterInt64.write(value.minutesUntil, into: &buf)
+        FfiConverterBool.write(value.joinable, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCalendarNext_lift(_ buf: RustBuffer) throws -> CoreCalendarNext {
+    return try FfiConverterTypeCoreCalendarNext.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCalendarNext_lower(_ value: CoreCalendarNext) -> RustBuffer {
+    return FfiConverterTypeCoreCalendarNext.lower(value)
 }
 
 
@@ -14412,6 +14685,63 @@ public func FfiConverterTypeCoreInternalPage_lift(_ buf: RustBuffer) throws -> C
 
 
 /**
+ * What [`LANGUAGE_SAMPLE_SCRIPT`] answered.
+ */
+public struct CoreLanguageSample: Equatable, Hashable {
+    public var declared: String
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(declared: String, text: String) {
+        self.declared = declared
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreLanguageSample: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLanguageSample: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLanguageSample {
+        return
+            try CoreLanguageSample(
+                declared: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreLanguageSample, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.declared, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLanguageSample_lift(_ buf: RustBuffer) throws -> CoreLanguageSample {
+    return try FfiConverterTypeCoreLanguageSample.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreLanguageSample_lower(_ value: CoreLanguageSample) -> RustBuffer {
+    return FfiConverterTypeCoreLanguageSample.lower(value)
+}
+
+
+/**
  * A rule that sends links from other apps to a Space or to the small window.
  */
 public struct CoreLinkRoute: Equatable, Hashable {
@@ -14552,6 +14882,91 @@ public func FfiConverterTypeCoreLinkRouteRule_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeCoreLinkRouteRule_lower(_ value: CoreLinkRouteRule) -> RustBuffer {
     return FfiConverterTypeCoreLinkRouteRule.lower(value)
+}
+
+
+/**
+ * Where the pill sits, in the window's points with y growing down.
+ */
+public struct CoreLinkStatusPlace: Equatable, Hashable {
+    /**
+     * The page area's leading and trailing edges and its bottom.
+     */
+    public var pageLeft: Double
+    public var pageRight: Double
+    public var pageBottom: Double
+    public var width: Double
+    public var height: Double
+    /**
+     * From the page's corner.
+     */
+    public var inset: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The page area's leading and trailing edges and its bottom.
+         */pageLeft: Double, pageRight: Double, pageBottom: Double, width: Double, height: Double, 
+        /**
+         * From the page's corner.
+         */inset: Double) {
+        self.pageLeft = pageLeft
+        self.pageRight = pageRight
+        self.pageBottom = pageBottom
+        self.width = width
+        self.height = height
+        self.inset = inset
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreLinkStatusPlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLinkStatusPlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLinkStatusPlace {
+        return
+            try CoreLinkStatusPlace(
+                pageLeft: FfiConverterDouble.read(from: &buf), 
+                pageRight: FfiConverterDouble.read(from: &buf), 
+                pageBottom: FfiConverterDouble.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf), 
+                inset: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreLinkStatusPlace, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.pageLeft, into: &buf)
+        FfiConverterDouble.write(value.pageRight, into: &buf)
+        FfiConverterDouble.write(value.pageBottom, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+        FfiConverterDouble.write(value.inset, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLinkStatusPlace_lift(_ buf: RustBuffer) throws -> CoreLinkStatusPlace {
+    return try FfiConverterTypeCoreLinkStatusPlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreLinkStatusPlace_lower(_ value: CoreLinkStatusPlace) -> RustBuffer {
+    return FfiConverterTypeCoreLinkStatusPlace.lower(value)
 }
 
 
@@ -15243,6 +15658,675 @@ public func FfiConverterTypeCoreMovedTab_lift(_ buf: RustBuffer) throws -> CoreM
 #endif
 @Sendable public func FfiConverterTypeCoreMovedTab_lower(_ value: CoreMovedTab) -> RustBuffer {
     return FfiConverterTypeCoreMovedTab.lower(value)
+}
+
+
+/**
+ * A row the typed text finds.
+ */
+public struct CoreNamedAction: Equatable, Hashable {
+    public var kind: CoreNamedActionKind
+    /**
+     * The Space's, folder's, extension's or pane's id; empty for Undo and Redo.
+     */
+    public var target: String
+    /**
+     * An extension command's name.
+     */
+    public var argument: String?
+    public var title: String
+    /**
+     * A Space's actions show its name in a chip with its icon after `label`, the title's words before the name
+     * ("Focus on", "Move to Today in"); others show `title` alone.
+     */
+    public var label: String
+    public var chipIcon: String?
+    /**
+     * The thing's name.
+     */
+    public var name: String
+    /**
+     * Shown after the title: the Space of a folder elsewhere, the extension of a command.
+     */
+    public var detail: String?
+    /**
+     * The text names the thing itself, not only the action's verb: such rows come before the app's commands.
+     */
+    public var namesTarget: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreNamedActionKind, 
+        /**
+         * The Space's, folder's, extension's or pane's id; empty for Undo and Redo.
+         */target: String, 
+        /**
+         * An extension command's name.
+         */argument: String?, title: String, 
+        /**
+         * A Space's actions show its name in a chip with its icon after `label`, the title's words before the name
+         * ("Focus on", "Move to Today in"); others show `title` alone.
+         */label: String, chipIcon: String?, 
+        /**
+         * The thing's name.
+         */name: String, 
+        /**
+         * Shown after the title: the Space of a folder elsewhere, the extension of a command.
+         */detail: String?, 
+        /**
+         * The text names the thing itself, not only the action's verb: such rows come before the app's commands.
+         */namesTarget: Bool) {
+        self.kind = kind
+        self.target = target
+        self.argument = argument
+        self.title = title
+        self.label = label
+        self.chipIcon = chipIcon
+        self.name = name
+        self.detail = detail
+        self.namesTarget = namesTarget
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedAction: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedAction {
+        return
+            try CoreNamedAction(
+                kind: FfiConverterTypeCoreNamedActionKind.read(from: &buf), 
+                target: FfiConverterString.read(from: &buf), 
+                argument: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                chipIcon: FfiConverterOptionString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterOptionString.read(from: &buf), 
+                namesTarget: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedAction, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreNamedActionKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.target, into: &buf)
+        FfiConverterOptionString.write(value.argument, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterOptionString.write(value.chipIcon, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.detail, into: &buf)
+        FfiConverterBool.write(value.namesTarget, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedAction_lift(_ buf: RustBuffer) throws -> CoreNamedAction {
+    return try FfiConverterTypeCoreNamedAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedAction_lower(_ value: CoreNamedAction) -> RustBuffer {
+    return FfiConverterTypeCoreNamedAction.lower(value)
+}
+
+
+/**
+ * What the window has and can do now.
+ */
+public struct CoreNamedActionContext: Equatable, Hashable {
+    /**
+     * The window's Spaces, in the sidebar's order; none where the window has no Spaces.
+     */
+    public var spaces: [CoreNamedSpace]
+    public var selectedSpaceId: String?
+    /**
+     * The shown tab, when it can move (not a Favorite, not in an incognito window).
+     */
+    public var tab: CoreNamedTab?
+    public var folders: [CoreNamedFolder]
+    public var extensions: [CoreNamedExtension]
+    /**
+     * The steps Undo and Redo would take, by name.
+     */
+    public var undoName: String?
+    public var redoName: String?
+    public var panes: [CoreNamedPane]
+    public var titles: CoreNamedActionTitles
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The window's Spaces, in the sidebar's order; none where the window has no Spaces.
+         */spaces: [CoreNamedSpace], selectedSpaceId: String?, 
+        /**
+         * The shown tab, when it can move (not a Favorite, not in an incognito window).
+         */tab: CoreNamedTab?, folders: [CoreNamedFolder], extensions: [CoreNamedExtension], 
+        /**
+         * The steps Undo and Redo would take, by name.
+         */undoName: String?, redoName: String?, panes: [CoreNamedPane], titles: CoreNamedActionTitles) {
+        self.spaces = spaces
+        self.selectedSpaceId = selectedSpaceId
+        self.tab = tab
+        self.folders = folders
+        self.extensions = extensions
+        self.undoName = undoName
+        self.redoName = redoName
+        self.panes = panes
+        self.titles = titles
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedActionContext: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedActionContext: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedActionContext {
+        return
+            try CoreNamedActionContext(
+                spaces: FfiConverterSequenceTypeCoreNamedSpace.read(from: &buf), 
+                selectedSpaceId: FfiConverterOptionString.read(from: &buf), 
+                tab: FfiConverterOptionTypeCoreNamedTab.read(from: &buf), 
+                folders: FfiConverterSequenceTypeCoreNamedFolder.read(from: &buf), 
+                extensions: FfiConverterSequenceTypeCoreNamedExtension.read(from: &buf), 
+                undoName: FfiConverterOptionString.read(from: &buf), 
+                redoName: FfiConverterOptionString.read(from: &buf), 
+                panes: FfiConverterSequenceTypeCoreNamedPane.read(from: &buf), 
+                titles: FfiConverterTypeCoreNamedActionTitles.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedActionContext, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreNamedSpace.write(value.spaces, into: &buf)
+        FfiConverterOptionString.write(value.selectedSpaceId, into: &buf)
+        FfiConverterOptionTypeCoreNamedTab.write(value.tab, into: &buf)
+        FfiConverterSequenceTypeCoreNamedFolder.write(value.folders, into: &buf)
+        FfiConverterSequenceTypeCoreNamedExtension.write(value.extensions, into: &buf)
+        FfiConverterOptionString.write(value.undoName, into: &buf)
+        FfiConverterOptionString.write(value.redoName, into: &buf)
+        FfiConverterSequenceTypeCoreNamedPane.write(value.panes, into: &buf)
+        FfiConverterTypeCoreNamedActionTitles.write(value.titles, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedActionContext_lift(_ buf: RustBuffer) throws -> CoreNamedActionContext {
+    return try FfiConverterTypeCoreNamedActionContext.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedActionContext_lower(_ value: CoreNamedActionContext) -> RustBuffer {
+    return FfiConverterTypeCoreNamedActionContext.lower(value)
+}
+
+
+/**
+ * The rows' words in the interface's language; `{}` stands for the thing's name.
+ */
+public struct CoreNamedActionTitles: Equatable, Hashable {
+    public var goToSpace: String
+    public var moveToToday: String
+    public var moveToPinned: String
+    public var pinToFolder: String
+    public var openFolder: String
+    public var runExtension: String
+    public var undo: String
+    public var redo: String
+    public var openSettingsPane: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(goToSpace: String, moveToToday: String, moveToPinned: String, pinToFolder: String, openFolder: String, runExtension: String, undo: String, redo: String, openSettingsPane: String) {
+        self.goToSpace = goToSpace
+        self.moveToToday = moveToToday
+        self.moveToPinned = moveToPinned
+        self.pinToFolder = pinToFolder
+        self.openFolder = openFolder
+        self.runExtension = runExtension
+        self.undo = undo
+        self.redo = redo
+        self.openSettingsPane = openSettingsPane
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedActionTitles: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedActionTitles: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedActionTitles {
+        return
+            try CoreNamedActionTitles(
+                goToSpace: FfiConverterString.read(from: &buf), 
+                moveToToday: FfiConverterString.read(from: &buf), 
+                moveToPinned: FfiConverterString.read(from: &buf), 
+                pinToFolder: FfiConverterString.read(from: &buf), 
+                openFolder: FfiConverterString.read(from: &buf), 
+                runExtension: FfiConverterString.read(from: &buf), 
+                undo: FfiConverterString.read(from: &buf), 
+                redo: FfiConverterString.read(from: &buf), 
+                openSettingsPane: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedActionTitles, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.goToSpace, into: &buf)
+        FfiConverterString.write(value.moveToToday, into: &buf)
+        FfiConverterString.write(value.moveToPinned, into: &buf)
+        FfiConverterString.write(value.pinToFolder, into: &buf)
+        FfiConverterString.write(value.openFolder, into: &buf)
+        FfiConverterString.write(value.runExtension, into: &buf)
+        FfiConverterString.write(value.undo, into: &buf)
+        FfiConverterString.write(value.redo, into: &buf)
+        FfiConverterString.write(value.openSettingsPane, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedActionTitles_lift(_ buf: RustBuffer) throws -> CoreNamedActionTitles {
+    return try FfiConverterTypeCoreNamedActionTitles.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedActionTitles_lower(_ value: CoreNamedActionTitles) -> RustBuffer {
+    return FfiConverterTypeCoreNamedActionTitles.lower(value)
+}
+
+
+/**
+ * An installed, enabled extension, with its commands that can run from the bar.
+ */
+public struct CoreNamedExtension: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var commands: [CoreNamedExtensionCommand]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, commands: [CoreNamedExtensionCommand]) {
+        self.id = id
+        self.name = name
+        self.commands = commands
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedExtension: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedExtension: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedExtension {
+        return
+            try CoreNamedExtension(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                commands: FfiConverterSequenceTypeCoreNamedExtensionCommand.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedExtension, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceTypeCoreNamedExtensionCommand.write(value.commands, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedExtension_lift(_ buf: RustBuffer) throws -> CoreNamedExtension {
+    return try FfiConverterTypeCoreNamedExtension.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedExtension_lower(_ value: CoreNamedExtension) -> RustBuffer {
+    return FfiConverterTypeCoreNamedExtension.lower(value)
+}
+
+
+public struct CoreNamedExtensionCommand: Equatable, Hashable {
+    public var name: String
+    /**
+     * Its description in the manifest, which the row shows.
+     */
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, 
+        /**
+         * Its description in the manifest, which the row shows.
+         */title: String) {
+        self.name = name
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedExtensionCommand: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedExtensionCommand: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedExtensionCommand {
+        return
+            try CoreNamedExtensionCommand(
+                name: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedExtensionCommand, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedExtensionCommand_lift(_ buf: RustBuffer) throws -> CoreNamedExtensionCommand {
+    return try FfiConverterTypeCoreNamedExtensionCommand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedExtensionCommand_lower(_ value: CoreNamedExtensionCommand) -> RustBuffer {
+    return FfiConverterTypeCoreNamedExtensionCommand.lower(value)
+}
+
+
+public struct CoreNamedFolder: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var spaceId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, spaceId: String) {
+        self.id = id
+        self.name = name
+        self.spaceId = spaceId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedFolder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedFolder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedFolder {
+        return
+            try CoreNamedFolder(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                spaceId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedFolder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.spaceId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedFolder_lift(_ buf: RustBuffer) throws -> CoreNamedFolder {
+    return try FfiConverterTypeCoreNamedFolder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedFolder_lower(_ value: CoreNamedFolder) -> RustBuffer {
+    return FfiConverterTypeCoreNamedFolder.lower(value)
+}
+
+
+public struct CoreNamedPane: Equatable, Hashable {
+    public var id: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedPane: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedPane: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedPane {
+        return
+            try CoreNamedPane(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedPane, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedPane_lift(_ buf: RustBuffer) throws -> CoreNamedPane {
+    return try FfiConverterTypeCoreNamedPane.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedPane_lower(_ value: CoreNamedPane) -> RustBuffer {
+    return FfiConverterTypeCoreNamedPane.lower(value)
+}
+
+
+public struct CoreNamedSpace: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    /**
+     * Its symbol or emoji (`emoji:…`), which its row's chip shows before its name.
+     */
+    public var icon: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, 
+        /**
+         * Its symbol or emoji (`emoji:…`), which its row's chip shows before its name.
+         */icon: String) {
+        self.id = id
+        self.name = name
+        self.icon = icon
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedSpace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedSpace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedSpace {
+        return
+            try CoreNamedSpace(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                icon: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedSpace, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.icon, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedSpace_lift(_ buf: RustBuffer) throws -> CoreNamedSpace {
+    return try FfiConverterTypeCoreNamedSpace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedSpace_lower(_ value: CoreNamedSpace) -> RustBuffer {
+    return FfiConverterTypeCoreNamedSpace.lower(value)
+}
+
+
+/**
+ * The tab the move and pin actions work on: the one shown.
+ */
+public struct CoreNamedTab: Equatable, Hashable {
+    public var spaceId: String
+    public var pinned: Bool
+    public var folderId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(spaceId: String, pinned: Bool, folderId: String?) {
+        self.spaceId = spaceId
+        self.pinned = pinned
+        self.folderId = folderId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNamedTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedTab {
+        return
+            try CoreNamedTab(
+                spaceId: FfiConverterString.read(from: &buf), 
+                pinned: FfiConverterBool.read(from: &buf), 
+                folderId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNamedTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterBool.write(value.pinned, into: &buf)
+        FfiConverterOptionString.write(value.folderId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedTab_lift(_ buf: RustBuffer) throws -> CoreNamedTab {
+    return try FfiConverterTypeCoreNamedTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedTab_lower(_ value: CoreNamedTab) -> RustBuffer {
+    return FfiConverterTypeCoreNamedTab.lower(value)
 }
 
 
@@ -17010,6 +18094,177 @@ public func FfiConverterTypeCoreProfile_lift(_ buf: RustBuffer) throws -> CorePr
 #endif
 @Sendable public func FfiConverterTypeCoreProfile_lower(_ value: CoreProfile) -> RustBuffer {
     return FfiConverterTypeCoreProfile.lower(value)
+}
+
+
+/**
+ * The ad blocker a profile keeps: the built-in one (`None`) or an extension, by id; `none` keeps no blocker.
+ */
+public struct CoreProfileAdBlocker: Equatable, Hashable {
+    public var extensionId: String?
+    public var none: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(extensionId: String?, none: Bool) {
+        self.extensionId = extensionId
+        self.none = none
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProfileAdBlocker: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProfileAdBlocker: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProfileAdBlocker {
+        return
+            try CoreProfileAdBlocker(
+                extensionId: FfiConverterOptionString.read(from: &buf), 
+                none: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProfileAdBlocker, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.extensionId, into: &buf)
+        FfiConverterBool.write(value.none, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProfileAdBlocker_lift(_ buf: RustBuffer) throws -> CoreProfileAdBlocker {
+    return try FfiConverterTypeCoreProfileAdBlocker.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProfileAdBlocker_lower(_ value: CoreProfileAdBlocker) -> RustBuffer {
+    return FfiConverterTypeCoreProfileAdBlocker.lower(value)
+}
+
+
+/**
+ * An extension installed in a profile: its id and whether it is on.
+ */
+public struct CoreProfileExtension: Equatable, Hashable {
+    public var id: String
+    public var enabled: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, enabled: Bool) {
+        self.id = id
+        self.enabled = enabled
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProfileExtension: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProfileExtension: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProfileExtension {
+        return
+            try CoreProfileExtension(
+                id: FfiConverterString.read(from: &buf), 
+                enabled: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProfileExtension, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.enabled, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProfileExtension_lift(_ buf: RustBuffer) throws -> CoreProfileExtension {
+    return try FfiConverterTypeCoreProfileExtension.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProfileExtension_lower(_ value: CoreProfileExtension) -> RustBuffer {
+    return FfiConverterTypeCoreProfileExtension.lower(value)
+}
+
+
+/**
+ * A page open in a profile: the profile's folder and the page's address.
+ */
+public struct CoreProfilePage: Equatable, Hashable {
+    public var profile: String
+    public var url: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(profile: String, url: String) {
+        self.profile = profile
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProfilePage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProfilePage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProfilePage {
+        return
+            try CoreProfilePage(
+                profile: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProfilePage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.profile, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProfilePage_lift(_ buf: RustBuffer) throws -> CoreProfilePage {
+    return try FfiConverterTypeCoreProfilePage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProfilePage_lower(_ value: CoreProfilePage) -> RustBuffer {
+    return FfiConverterTypeCoreProfilePage.lower(value)
 }
 
 
@@ -19604,6 +20859,266 @@ public func FfiConverterTypeCoreSiteSearch_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreSiteSearch_lower(_ value: CoreSiteSearch) -> RustBuffer {
     return FfiConverterTypeCoreSiteSearch.lower(value)
+}
+
+
+/**
+ * What the platform does now.
+ */
+public struct CoreSleepPlan: Equatable, Hashable {
+    /**
+     * Tabs whose page goes, least recently used first.
+     */
+    public var unload: [String]
+    public var freeze: [String]
+    /**
+     * Frozen tabs that run again: shown, busy, excepted, or freezing turned off.
+     */
+    public var thaw: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Tabs whose page goes, least recently used first.
+         */unload: [String], freeze: [String], 
+        /**
+         * Frozen tabs that run again: shown, busy, excepted, or freezing turned off.
+         */thaw: [String]) {
+        self.unload = unload
+        self.freeze = freeze
+        self.thaw = thaw
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSleepPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSleepPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSleepPlan {
+        return
+            try CoreSleepPlan(
+                unload: FfiConverterSequenceString.read(from: &buf), 
+                freeze: FfiConverterSequenceString.read(from: &buf), 
+                thaw: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSleepPlan, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.unload, into: &buf)
+        FfiConverterSequenceString.write(value.freeze, into: &buf)
+        FfiConverterSequenceString.write(value.thaw, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSleepPlan_lift(_ buf: RustBuffer) throws -> CoreSleepPlan {
+    return try FfiConverterTypeCoreSleepPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSleepPlan_lower(_ value: CoreSleepPlan) -> RustBuffer {
+    return FfiConverterTypeCoreSleepPlan.lower(value)
+}
+
+
+public struct CoreSleepSettings: Equatable, Hashable {
+    /**
+     * Unload background tabs under memory pressure.
+     */
+    public var unload: Bool
+    /**
+     * Freeze background tabs that burn the CPU.
+     */
+    public var freeze: Bool
+    /**
+     * Sites that never sleep, as hosts: a host takes its subdomains along.
+     */
+    public var exceptions: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Unload background tabs under memory pressure.
+         */unload: Bool, 
+        /**
+         * Freeze background tabs that burn the CPU.
+         */freeze: Bool, 
+        /**
+         * Sites that never sleep, as hosts: a host takes its subdomains along.
+         */exceptions: [String]) {
+        self.unload = unload
+        self.freeze = freeze
+        self.exceptions = exceptions
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSleepSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSleepSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSleepSettings {
+        return
+            try CoreSleepSettings(
+                unload: FfiConverterBool.read(from: &buf), 
+                freeze: FfiConverterBool.read(from: &buf), 
+                exceptions: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSleepSettings, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.unload, into: &buf)
+        FfiConverterBool.write(value.freeze, into: &buf)
+        FfiConverterSequenceString.write(value.exceptions, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSleepSettings_lift(_ buf: RustBuffer) throws -> CoreSleepSettings {
+    return try FfiConverterTypeCoreSleepSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSleepSettings_lower(_ value: CoreSleepSettings) -> RustBuffer {
+    return FfiConverterTypeCoreSleepSettings.lower(value)
+}
+
+
+/**
+ * A tab as the plan reads it.
+ */
+public struct CoreSleepTab: Equatable, Hashable {
+    public var id: String
+    public var url: String
+    /**
+     * Seconds since it was last on screen.
+     */
+    public var idleSeconds: Double
+    /**
+     * On screen now: shown, or a pane of the Split View shown.
+     */
+    public var shown: Bool
+    /**
+     * Plays media, captures the camera, microphone or screen, or is in a call.
+     */
+    public var busy: Bool
+    /**
+     * It has a page to unload or freeze: loaded, not a Favorite, not one of the app's own pages.
+     */
+    public var hasPage: Bool
+    /**
+     * The CPU its page burned in the latest samples, in percent of one core, the oldest first.
+     */
+    public var cpu: [Double]
+    public var frozen: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, url: String, 
+        /**
+         * Seconds since it was last on screen.
+         */idleSeconds: Double, 
+        /**
+         * On screen now: shown, or a pane of the Split View shown.
+         */shown: Bool, 
+        /**
+         * Plays media, captures the camera, microphone or screen, or is in a call.
+         */busy: Bool, 
+        /**
+         * It has a page to unload or freeze: loaded, not a Favorite, not one of the app's own pages.
+         */hasPage: Bool, 
+        /**
+         * The CPU its page burned in the latest samples, in percent of one core, the oldest first.
+         */cpu: [Double], frozen: Bool) {
+        self.id = id
+        self.url = url
+        self.idleSeconds = idleSeconds
+        self.shown = shown
+        self.busy = busy
+        self.hasPage = hasPage
+        self.cpu = cpu
+        self.frozen = frozen
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSleepTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSleepTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSleepTab {
+        return
+            try CoreSleepTab(
+                id: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                idleSeconds: FfiConverterDouble.read(from: &buf), 
+                shown: FfiConverterBool.read(from: &buf), 
+                busy: FfiConverterBool.read(from: &buf), 
+                hasPage: FfiConverterBool.read(from: &buf), 
+                cpu: FfiConverterSequenceDouble.read(from: &buf), 
+                frozen: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSleepTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterDouble.write(value.idleSeconds, into: &buf)
+        FfiConverterBool.write(value.shown, into: &buf)
+        FfiConverterBool.write(value.busy, into: &buf)
+        FfiConverterBool.write(value.hasPage, into: &buf)
+        FfiConverterSequenceDouble.write(value.cpu, into: &buf)
+        FfiConverterBool.write(value.frozen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSleepTab_lift(_ buf: RustBuffer) throws -> CoreSleepTab {
+    return try FfiConverterTypeCoreSleepTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSleepTab_lower(_ value: CoreSleepTab) -> RustBuffer {
+    return FfiConverterTypeCoreSleepTab.lower(value)
 }
 
 
@@ -23388,21 +24903,45 @@ public func FfiConverterTypeCoreTabArchiveCursor_lift(_ buf: RustBuffer) throws 
 
 
 /**
- * A profile-local recovery record of a closed tab.
+ * A profile-local recovery record of a closed tab, or of a deleted Space or folder with what it held.
  */
 public struct CoreTabArchiveEntry: Equatable, Hashable {
     public var id: String
+    /**
+     * The closed tab; for a deleted Space or folder, its first tab as a Today tab, which the Archive's search and
+     * icon read.
+     */
     public var tab: CoreTabSnapshot
     public var archivedAt: Double
     public var title: String?
+    /**
+     * How it came to the Archive; `None` in entries kept before this was recorded, which read as closed by hand.
+     */
+    public var closedBy: CoreTabArchiveCloseKind?
+    /**
+     * A deleted Space's or folder's contents, which come back together.
+     */
+    public var group: CoreTabArchiveGroup?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, tab: CoreTabSnapshot, archivedAt: Double, title: String?) {
+    public init(id: String, 
+        /**
+         * The closed tab; for a deleted Space or folder, its first tab as a Today tab, which the Archive's search and
+         * icon read.
+         */tab: CoreTabSnapshot, archivedAt: Double, title: String?, 
+        /**
+         * How it came to the Archive; `None` in entries kept before this was recorded, which read as closed by hand.
+         */closedBy: CoreTabArchiveCloseKind? = nil, 
+        /**
+         * A deleted Space's or folder's contents, which come back together.
+         */group: CoreTabArchiveGroup? = nil) {
         self.id = id
         self.tab = tab
         self.archivedAt = archivedAt
         self.title = title
+        self.closedBy = closedBy
+        self.group = group
     }
 
     
@@ -23424,7 +24963,9 @@ public struct FfiConverterTypeCoreTabArchiveEntry: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 tab: FfiConverterTypeCoreTabSnapshot.read(from: &buf), 
                 archivedAt: FfiConverterDouble.read(from: &buf), 
-                title: FfiConverterOptionString.read(from: &buf)
+                title: FfiConverterOptionString.read(from: &buf), 
+                closedBy: FfiConverterOptionTypeCoreTabArchiveCloseKind.read(from: &buf), 
+                group: FfiConverterOptionTypeCoreTabArchiveGroup.read(from: &buf)
         )
     }
 
@@ -23433,6 +24974,8 @@ public struct FfiConverterTypeCoreTabArchiveEntry: FfiConverterRustBuffer {
         FfiConverterTypeCoreTabSnapshot.write(value.tab, into: &buf)
         FfiConverterDouble.write(value.archivedAt, into: &buf)
         FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionTypeCoreTabArchiveCloseKind.write(value.closedBy, into: &buf)
+        FfiConverterOptionTypeCoreTabArchiveGroup.write(value.group, into: &buf)
     }
 }
 
@@ -23449,6 +24992,163 @@ public func FfiConverterTypeCoreTabArchiveEntry_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreTabArchiveEntry_lower(_ value: CoreTabArchiveEntry) -> RustBuffer {
     return FfiConverterTypeCoreTabArchiveEntry.lower(value)
+}
+
+
+/**
+ * A deleted Space or folder as the session had it. Its folders and tabs keep their ids and ranks; a restore gives
+ * them new ones (`core_tab_archive_group_restore`).
+ */
+public struct CoreTabArchiveGroup: Equatable, Hashable {
+    public var kind: CoreTabArchiveGroupKind
+    public var title: String
+    public var systemImageName: String?
+    /**
+     * The deleted Space and its place among the Spaces.
+     */
+    public var space: CoreSpaceSnapshot?
+    public var spaceIndex: UInt32?
+    /**
+     * The deleted folder first, then the folders inside it; a Space's folders.
+     */
+    public var folders: [CoreFolderSnapshot]
+    /**
+     * Its tabs in session order: pinned ones with their folders and ranks, and a Space's Today tabs.
+     */
+    public var tabs: [CoreTabSnapshot]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreTabArchiveGroupKind, title: String, systemImageName: String?, 
+        /**
+         * The deleted Space and its place among the Spaces.
+         */space: CoreSpaceSnapshot?, spaceIndex: UInt32?, 
+        /**
+         * The deleted folder first, then the folders inside it; a Space's folders.
+         */folders: [CoreFolderSnapshot], 
+        /**
+         * Its tabs in session order: pinned ones with their folders and ranks, and a Space's Today tabs.
+         */tabs: [CoreTabSnapshot]) {
+        self.kind = kind
+        self.title = title
+        self.systemImageName = systemImageName
+        self.space = space
+        self.spaceIndex = spaceIndex
+        self.folders = folders
+        self.tabs = tabs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabArchiveGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchiveGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchiveGroup {
+        return
+            try CoreTabArchiveGroup(
+                kind: FfiConverterTypeCoreTabArchiveGroupKind.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                systemImageName: FfiConverterOptionString.read(from: &buf), 
+                space: FfiConverterOptionTypeCoreSpaceSnapshot.read(from: &buf), 
+                spaceIndex: FfiConverterOptionUInt32.read(from: &buf), 
+                folders: FfiConverterSequenceTypeCoreFolderSnapshot.read(from: &buf), 
+                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabArchiveGroup, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreTabArchiveGroupKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.systemImageName, into: &buf)
+        FfiConverterOptionTypeCoreSpaceSnapshot.write(value.space, into: &buf)
+        FfiConverterOptionUInt32.write(value.spaceIndex, into: &buf)
+        FfiConverterSequenceTypeCoreFolderSnapshot.write(value.folders, into: &buf)
+        FfiConverterSequenceTypeCoreTabSnapshot.write(value.tabs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchiveGroup_lift(_ buf: RustBuffer) throws -> CoreTabArchiveGroup {
+    return try FfiConverterTypeCoreTabArchiveGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchiveGroup_lower(_ value: CoreTabArchiveGroup) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchiveGroup.lower(value)
+}
+
+
+/**
+ * A deleted Space or folder brought back, with new ids for the Space, its folders and its tabs.
+ */
+public struct CoreTabArchiveGroupRestore: Equatable, Hashable {
+    public var space: CoreSpaceSnapshot?
+    public var folders: [CoreFolderSnapshot]
+    public var tabs: [CoreTabSnapshot]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(space: CoreSpaceSnapshot?, folders: [CoreFolderSnapshot], tabs: [CoreTabSnapshot]) {
+        self.space = space
+        self.folders = folders
+        self.tabs = tabs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabArchiveGroupRestore: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchiveGroupRestore: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchiveGroupRestore {
+        return
+            try CoreTabArchiveGroupRestore(
+                space: FfiConverterOptionTypeCoreSpaceSnapshot.read(from: &buf), 
+                folders: FfiConverterSequenceTypeCoreFolderSnapshot.read(from: &buf), 
+                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabArchiveGroupRestore, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeCoreSpaceSnapshot.write(value.space, into: &buf)
+        FfiConverterSequenceTypeCoreFolderSnapshot.write(value.folders, into: &buf)
+        FfiConverterSequenceTypeCoreTabSnapshot.write(value.tabs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchiveGroupRestore_lift(_ buf: RustBuffer) throws -> CoreTabArchiveGroupRestore {
+    return try FfiConverterTypeCoreTabArchiveGroupRestore.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchiveGroupRestore_lower(_ value: CoreTabArchiveGroupRestore) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchiveGroupRestore.lower(value)
 }
 
 
@@ -24457,6 +26157,63 @@ public func FfiConverterTypeCoreTidyGroup_lift(_ buf: RustBuffer) throws -> Core
 }
 
 
+/**
+ * A page for [`markdown_link_list`]: its title and address.
+ */
+public struct CoreTitledLink: Equatable, Hashable {
+    public var title: String
+    public var urlString: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, urlString: String) {
+        self.title = title
+        self.urlString = urlString
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTitledLink: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTitledLink: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTitledLink {
+        return
+            try CoreTitledLink(
+                title: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTitledLink, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTitledLink_lift(_ buf: RustBuffer) throws -> CoreTitledLink {
+    return try FfiConverterTypeCoreTitledLink.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTitledLink_lower(_ value: CoreTitledLink) -> RustBuffer {
+    return FfiConverterTypeCoreTitledLink.lower(value)
+}
+
+
 public struct CoreTodayFolderPlan: Equatable, Hashable {
     public var edit: CoreTodayGroupEdit
     public var memberSyncIds: [String]
@@ -24956,6 +26713,67 @@ public func FfiConverterTypeCoreTopSiteSuggestions_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeCoreTopSiteSuggestions_lower(_ value: CoreTopSiteSuggestions) -> RustBuffer {
     return FfiConverterTypeCoreTopSiteSuggestions.lower(value)
+}
+
+
+/**
+ * The menu's choices for one page.
+ */
+public struct CoreTranslationChoices: Equatable, Hashable {
+    public var neverSite: Bool
+    public var neverLanguage: Bool
+    public var alwaysLanguage: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(neverSite: Bool, neverLanguage: Bool, alwaysLanguage: Bool) {
+        self.neverSite = neverSite
+        self.neverLanguage = neverLanguage
+        self.alwaysLanguage = alwaysLanguage
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTranslationChoices: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTranslationChoices: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTranslationChoices {
+        return
+            try CoreTranslationChoices(
+                neverSite: FfiConverterBool.read(from: &buf), 
+                neverLanguage: FfiConverterBool.read(from: &buf), 
+                alwaysLanguage: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTranslationChoices, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.neverSite, into: &buf)
+        FfiConverterBool.write(value.neverLanguage, into: &buf)
+        FfiConverterBool.write(value.alwaysLanguage, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTranslationChoices_lift(_ buf: RustBuffer) throws -> CoreTranslationChoices {
+    return try FfiConverterTypeCoreTranslationChoices.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTranslationChoices_lower(_ value: CoreTranslationChoices) -> RustBuffer {
+    return FfiConverterTypeCoreTranslationChoices.lower(value)
 }
 
 
@@ -26140,6 +27958,82 @@ public func FfiConverterTypeCoreBoostTextCase_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeCoreBoostTextCase_lower(_ value: CoreBoostTextCase) -> RustBuffer {
     return FfiConverterTypeCoreBoostTextCase.lower(value)
+}
+
+
+
+/**
+ * The calendar sites a pinned tab can show meetings for.
+ */
+
+public enum CoreCalendarSite: Equatable, Hashable {
+    
+    case google
+    case outlook
+    case notionCalendar
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreCalendarSite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCalendarSite: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCalendarSite
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCalendarSite {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .google
+        
+        case 2: return .outlook
+        
+        case 3: return .notionCalendar
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreCalendarSite, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .google:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .outlook:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notionCalendar:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCalendarSite_lift(_ buf: RustBuffer) throws -> CoreCalendarSite {
+    return try FfiConverterTypeCoreCalendarSite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCalendarSite_lower(_ value: CoreCalendarSite) -> RustBuffer {
+    return FfiConverterTypeCoreCalendarSite.lower(value)
 }
 
 
@@ -28012,6 +29906,91 @@ public func FfiConverterTypeCoreEaselTextStyle_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreEaselTextStyle_lower(_ value: CoreEaselTextStyle) -> RustBuffer {
     return FfiConverterTypeCoreEaselTextStyle.lower(value)
+}
+
+
+
+/**
+ * Where a plain Escape goes when it is Exit's shortcut.
+ */
+
+public enum CoreEscapeTarget: Equatable, Hashable {
+    
+    /**
+     * A page has the keyboard: the website comes first.
+     */
+    case page
+    /**
+     * A text field of the browser's own, which Escape leaves or clears.
+     */
+    case textField
+    /**
+     * Anything else of the browser's.
+     */
+    case browser
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEscapeTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEscapeTarget: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEscapeTarget
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEscapeTarget {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .page
+        
+        case 2: return .textField
+        
+        case 3: return .browser
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEscapeTarget, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .page:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .textField:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .browser:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEscapeTarget_lift(_ buf: RustBuffer) throws -> CoreEscapeTarget {
+    return try FfiConverterTypeCoreEscapeTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEscapeTarget_lower(_ value: CoreEscapeTarget) -> RustBuffer {
+    return FfiConverterTypeCoreEscapeTarget.lower(value)
 }
 
 
@@ -30278,6 +32257,79 @@ public func FfiConverterTypeCoreMeetLinkTarget_lift(_ buf: RustBuffer) throws ->
 
 
 
+
+public enum CoreMemoryPressure: Equatable, Hashable {
+    
+    case normal
+    case warning
+    case critical
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreMemoryPressure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMemoryPressure: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMemoryPressure
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMemoryPressure {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .normal
+        
+        case 2: return .warning
+        
+        case 3: return .critical
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreMemoryPressure, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .normal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .warning:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .critical:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMemoryPressure_lift(_ buf: RustBuffer) throws -> CoreMemoryPressure {
+    return try FfiConverterTypeCoreMemoryPressure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMemoryPressure_lower(_ value: CoreMemoryPressure) -> RustBuffer {
+    return FfiConverterTypeCoreMemoryPressure.lower(value)
+}
+
+
+
 public 
 enum CoreMobileDownloadManifestError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -30432,6 +32484,146 @@ public func FfiConverterTypeCoreMobileDownloadStatus_lift(_ buf: RustBuffer) thr
 #endif
 @Sendable public func FfiConverterTypeCoreMobileDownloadStatus_lower(_ value: CoreMobileDownloadStatus) -> RustBuffer {
     return FfiConverterTypeCoreMobileDownloadStatus.lower(value)
+}
+
+
+
+/**
+ * What a named action does.
+ */
+
+public enum CoreNamedActionKind: Equatable, Hashable {
+    
+    /**
+     * The Space shows ("Focus on").
+     */
+    case goToSpace
+    /**
+     * The tab goes to the Space's Today (its temporary tabs).
+     */
+    case moveToToday
+    /**
+     * The tab goes to the Space's pinned tabs.
+     */
+    case moveToPinned
+    case pinToFolder
+    case openFolder
+    /**
+     * The extension's toolbar action, as a click on its button.
+     */
+    case runExtension
+    /**
+     * One of the extension's named commands (`commands` in its manifest).
+     */
+    case extensionCommand
+    case undo
+    case redo
+    case openSettingsPane
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreNamedActionKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNamedActionKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreNamedActionKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNamedActionKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .goToSpace
+        
+        case 2: return .moveToToday
+        
+        case 3: return .moveToPinned
+        
+        case 4: return .pinToFolder
+        
+        case 5: return .openFolder
+        
+        case 6: return .runExtension
+        
+        case 7: return .extensionCommand
+        
+        case 8: return .undo
+        
+        case 9: return .redo
+        
+        case 10: return .openSettingsPane
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreNamedActionKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .goToSpace:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .moveToToday:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .moveToPinned:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .pinToFolder:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .openFolder:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .runExtension:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .extensionCommand:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .undo:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .redo:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .openSettingsPane:
+            writeInt(&buf, Int32(10))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNamedActionKind_lift(_ buf: RustBuffer) throws -> CoreNamedActionKind {
+    return try FfiConverterTypeCoreNamedActionKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNamedActionKind_lower(_ value: CoreNamedActionKind) -> RustBuffer {
+    return FfiConverterTypeCoreNamedActionKind.lower(value)
 }
 
 
@@ -34922,6 +37114,148 @@ public func FfiConverterTypeCoreTabArchiveAction_lift(_ buf: RustBuffer) throws 
 
 
 
+/**
+ * How an Archive entry's tabs closed: the Archive filters by it.
+ */
+
+public enum CoreTabArchiveCloseKind: Equatable, Hashable {
+    
+    case manual
+    case automatic
+    case deletedContainer
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreTabArchiveCloseKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchiveCloseKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveCloseKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchiveCloseKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .manual
+        
+        case 2: return .automatic
+        
+        case 3: return .deletedContainer
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreTabArchiveCloseKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .manual:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .automatic:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .deletedContainer:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchiveCloseKind_lift(_ buf: RustBuffer) throws -> CoreTabArchiveCloseKind {
+    return try FfiConverterTypeCoreTabArchiveCloseKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchiveCloseKind_lower(_ value: CoreTabArchiveCloseKind) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchiveCloseKind.lower(value)
+}
+
+
+
+
+public enum CoreTabArchiveGroupKind: Equatable, Hashable {
+    
+    case space
+    case folder
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreTabArchiveGroupKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchiveGroupKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveGroupKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchiveGroupKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .space
+        
+        case 2: return .folder
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreTabArchiveGroupKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .space:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .folder:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchiveGroupKind_lift(_ buf: RustBuffer) throws -> CoreTabArchiveGroupKind {
+    return try FfiConverterTypeCoreTabArchiveGroupKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchiveGroupKind_lower(_ value: CoreTabArchiveGroupKind) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchiveGroupKind.lower(value)
+}
+
+
+
 
 public enum CoreTabPlacement: Equatable, Hashable {
     
@@ -35478,6 +37812,173 @@ public func FfiConverterTypeCoreThemeWheel_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreThemeWheel_lower(_ value: CoreThemeWheel) -> RustBuffer {
     return FfiConverterTypeCoreThemeWheel.lower(value)
+}
+
+
+
+/**
+ * Which of the menu's choices to change.
+ */
+
+public enum CoreTranslationChoice: Equatable, Hashable {
+    
+    case neverSite
+    case neverLanguage
+    case alwaysLanguage
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreTranslationChoice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTranslationChoice: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTranslationChoice
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTranslationChoice {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .neverSite
+        
+        case 2: return .neverLanguage
+        
+        case 3: return .alwaysLanguage
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreTranslationChoice, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .neverSite:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .neverLanguage:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .alwaysLanguage:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTranslationChoice_lift(_ buf: RustBuffer) throws -> CoreTranslationChoice {
+    return try FfiConverterTypeCoreTranslationChoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTranslationChoice_lower(_ value: CoreTranslationChoice) -> RustBuffer {
+    return FfiConverterTypeCoreTranslationChoice.lower(value)
+}
+
+
+
+/**
+ * What to do with a page once its language is known.
+ */
+
+public enum CoreTranslationOffer: Equatable, Hashable {
+    
+    /**
+     * The person reads it, or chose never to have it translated.
+     */
+    case none
+    /**
+     * Show the offer.
+     */
+    case offer(language: String
+    )
+    /**
+     * They chose Always Translate for its language.
+     */
+    case translate(language: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreTranslationOffer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTranslationOffer: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTranslationOffer
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTranslationOffer {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .offer(language: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .translate(language: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreTranslationOffer, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .offer(language):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(language, into: &buf)
+            
+        
+        case let .translate(language):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(language, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTranslationOffer_lift(_ buf: RustBuffer) throws -> CoreTranslationOffer {
+    return try FfiConverterTypeCoreTranslationOffer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTranslationOffer_lower(_ value: CoreTranslationOffer) -> RustBuffer {
+    return FfiConverterTypeCoreTranslationOffer.lower(value)
 }
 
 
@@ -36291,6 +38792,54 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTintFilter: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreCalendarEvent: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCalendarEvent?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreCalendarEvent.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreCalendarEvent.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreCalendarNext: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCalendarNext?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreCalendarNext.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreCalendarNext.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreCapture: FfiConverterRustBuffer {
     typealias SwiftType = CoreCapture?
 
@@ -36699,6 +39248,30 @@ fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreLanguageSample: FfiConverterRustBuffer {
+    typealias SwiftType = CoreLanguageSample?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreLanguageSample.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreLanguageSample.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreMaxSettings: FfiConverterRustBuffer {
     typealias SwiftType = CoreMaxSettings?
 
@@ -36739,6 +39312,30 @@ fileprivate struct FfiConverterOptionTypeCoreMobileTabActivity: FfiConverterRust
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreMobileTabActivity.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreNamedTab: FfiConverterRustBuffer {
+    typealias SwiftType = CoreNamedTab?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreNamedTab.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreNamedTab.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -36835,6 +39432,30 @@ fileprivate struct FfiConverterOptionTypeCoreProfile: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreProfile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreProfileAdBlocker: FfiConverterRustBuffer {
+    typealias SwiftType = CoreProfileAdBlocker?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreProfileAdBlocker.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreProfileAdBlocker.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -37027,6 +39648,30 @@ fileprivate struct FfiConverterOptionTypeCoreSiteSearch: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSiteSearch.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSpaceSnapshot: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSpaceSnapshot?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSpaceSnapshot.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSpaceSnapshot.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -37491,6 +40136,54 @@ fileprivate struct FfiConverterOptionTypeCoreTabArchiveEntry: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreTabArchiveGroup: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveGroup?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabArchiveGroup.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabArchiveGroup.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreTabArchiveGroupRestore: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveGroupRestore?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabArchiveGroupRestore.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabArchiveGroupRestore.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTabMove: FfiConverterRustBuffer {
     typealias SwiftType = CoreTabMove?
 
@@ -37707,6 +40400,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreCalendarSite: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCalendarSite?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreCalendarSite.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreCalendarSite.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreDefaultBrowserAsk: FfiConverterRustBuffer {
     typealias SwiftType = CoreDefaultBrowserAsk?
 
@@ -37819,6 +40536,30 @@ fileprivate struct FfiConverterOptionTypeCoreInstantAnswerQuery: FfiConverterRus
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreInstantAnswerQuery.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreMailPreview: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMailPreview?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreMailPreview.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreMailPreview.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -37995,6 +40736,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabArchiveAction: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreTabArchiveCloseKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveCloseKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabArchiveCloseKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabArchiveCloseKind.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTabPlacement: FfiConverterRustBuffer {
     typealias SwiftType = CoreTabPlacement?
 
@@ -38131,6 +40896,30 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreBookmarkImportItem: FfiConv
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceTypeCoreBookmarkImportItem.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreCalendarEvent: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCalendarEvent]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreCalendarEvent.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreCalendarEvent.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -38867,6 +41656,31 @@ fileprivate struct FfiConverterSequenceTypeCoreBoostFont: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreBoostFont.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreCalendarEvent: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCalendarEvent]
+
+    public static func write(_ value: [CoreCalendarEvent], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreCalendarEvent.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreCalendarEvent] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreCalendarEvent]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreCalendarEvent.read(from: &buf))
         }
         return seq
     }
@@ -39975,6 +42789,156 @@ fileprivate struct FfiConverterSequenceTypeCoreMovedTab: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreNamedAction: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNamedAction]
+
+    public static func write(_ value: [CoreNamedAction], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNamedAction.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNamedAction] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNamedAction]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNamedAction.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNamedExtension: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNamedExtension]
+
+    public static func write(_ value: [CoreNamedExtension], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNamedExtension.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNamedExtension] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNamedExtension]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNamedExtension.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNamedExtensionCommand: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNamedExtensionCommand]
+
+    public static func write(_ value: [CoreNamedExtensionCommand], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNamedExtensionCommand.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNamedExtensionCommand] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNamedExtensionCommand]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNamedExtensionCommand.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNamedFolder: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNamedFolder]
+
+    public static func write(_ value: [CoreNamedFolder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNamedFolder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNamedFolder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNamedFolder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNamedFolder.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNamedPane: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNamedPane]
+
+    public static func write(_ value: [CoreNamedPane], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNamedPane.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNamedPane] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNamedPane]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNamedPane.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNamedSpace: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNamedSpace]
+
+    public static func write(_ value: [CoreNamedSpace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNamedSpace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNamedSpace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNamedSpace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNamedSpace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreNetworkFilter: FfiConverterRustBuffer {
     typealias SwiftType = [CoreNetworkFilter]
 
@@ -40267,6 +43231,56 @@ fileprivate struct FfiConverterSequenceTypeCoreProfile: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreProfile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProfileExtension: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProfileExtension]
+
+    public static func write(_ value: [CoreProfileExtension], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProfileExtension.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProfileExtension] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProfileExtension]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProfileExtension.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProfilePage: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProfilePage]
+
+    public static func write(_ value: [CoreProfilePage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProfilePage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProfilePage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProfilePage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProfilePage.read(from: &buf))
         }
         return seq
     }
@@ -40925,6 +43939,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSiteSearch: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSleepTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSleepTab]
+
+    public static func write(_ value: [CoreSleepTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSleepTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSleepTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSleepTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSleepTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSpaceShownTab: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSpaceShownTab]
 
@@ -41492,6 +44531,31 @@ fileprivate struct FfiConverterSequenceTypeCoreTidyGroup: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreTidyGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTitledLink: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTitledLink]
+
+    public static func write(_ value: [CoreTitledLink], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTitledLink.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTitledLink] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTitledLink]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTitledLink.read(from: &buf))
         }
         return seq
     }
@@ -43471,6 +46535,122 @@ public func coreBoostsPutting(boosts: [CoreBoost], boost: CoreBoost, host: Strin
 })
 }
 /**
+ * The meetings of a feed that touch `from`...`to` (seconds since 1970), first first: repeating events followed,
+ * moved and cancelled occurrences applied, declined and cancelled events left out. `local_zone` (an IANA name) reads
+ * times without a zone; the system's when `None`. `None` when the text is not a calendar.
+ */
+public func coreCalendarEvents(text: String, from: Int64, to: Int64, localZone: String?) -> [CoreCalendarEvent]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreCalendarEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_events(
+        FfiConverterString.lower(text),
+        FfiConverterInt64.lower(from),
+        FfiConverterInt64.lower(to),
+        FfiConverterOptionString.lower(localZone),uniffiCallStatus
+    )
+})
+}
+/**
+ * The address kept for the tab `key` in the feeds' JSON (`{"<tab>": "<address>"}`).
+ */
+public func coreCalendarFeed(feeds: String?, key: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_feed(
+        FfiConverterOptionString.lower(feeds),
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * A pasted calendar address as it is fetched: `webcal:` reads as `https:`, and only web addresses with a host are
+ * taken. `None` for anything else.
+ */
+public func coreCalendarFeedUrl(text: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_feed_url(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * A call opens in the selected Space. Only its own pins and Favorites that share its profile can offer calls.
+ */
+public func coreCalendarInSelectedSpace(placement: CoreTabPlacement, sameSpace: Bool, usesWindowProfile: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_in_selected_space(
+        FfiConverterTypeCoreTabPlacement_lower(placement),
+        FfiConverterBool.lower(sameSpace),
+        FfiConverterBool.lower(usesWindowProfile),uniffiCallStatus
+    )
+})
+}
+/**
+ * ⌃⌘J uses the row's order among calls in progress or starting within ten minutes.
+ */
+public func coreCalendarJoinTarget(events: [CoreCalendarEvent], now: Int64) -> CoreCalendarEvent?  {
+    return try!  FfiConverterOptionTypeCoreCalendarEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_join_target(
+        FfiConverterSequenceTypeCoreCalendarEvent.lower(events),
+        FfiConverterInt64.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The row prefers a meeting starting within five minutes, then one in progress, then the next within 12 hours.
+ */
+public func coreCalendarNext(events: [CoreCalendarEvent], now: Int64) -> CoreCalendarNext?  {
+    return try!  FfiConverterOptionTypeCoreCalendarNext.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_next(
+        FfiConverterSequenceTypeCoreCalendarEvent.lower(events),
+        FfiConverterInt64.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The meetings to remind of at `now`, `lead_seconds` before each starts, leaving out those whose key is in
+ * `reminded`.
+ */
+public func coreCalendarReminders(events: [CoreCalendarEvent], now: Int64, leadSeconds: Int64, reminded: [String]) -> [CoreCalendarEvent]  {
+    return try!  FfiConverterSequenceTypeCoreCalendarEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_reminders(
+        FfiConverterSequenceTypeCoreCalendarEvent.lower(events),
+        FfiConverterInt64.lower(now),
+        FfiConverterInt64.lower(leadSeconds),
+        FfiConverterSequenceString.lower(reminded),uniffiCallStatus
+    )
+})
+}
+/**
+ * Which calendar site a tab's address is, if any.
+ */
+public func coreCalendarSite(urlString: String) -> CoreCalendarSite?  {
+    return try!  FfiConverterOptionTypeCoreCalendarSite.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_calendar_site(
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * The feeds' JSON with the tab's address set, or taken away with `None`; `None` when no feed is left.
+ */
+public func coreSetCalendarFeed(feeds: String?, key: String, url: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_set_calendar_feed(
+        FfiConverterOptionString.lower(feeds),
+        FfiConverterString.lower(key),
+        FfiConverterOptionString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
  * Capture Full Page's `Page.captureScreenshot` parameters from the page's `Page.getLayoutMetrics` answer: the
  * whole content, in device-independent pixels (CSS pixels times the page's zoom), captured beyond the viewport.
  * `None` when the answer has no content size or it is empty.
@@ -43528,6 +46708,49 @@ public func coreConfigWithTheme(configJson: String, name: String?)throws  -> Str
     uniffi_openarc_core_fn_func_core_config_with_theme(
         FfiConverterString.lower(configJson),
         FfiConverterOptionString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * Selection survives a refresh by target, not by the temporary slot in the current list.
+ */
+public func coreCommandBarNamedActionIdentity(action: CoreNamedAction) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_named_action_identity(
+        FfiConverterTypeCoreNamedAction_lower(action),uniffiCallStatus
+    )
+})
+}
+/**
+ * The place in the platform's list a row address names, if it is a named action's.
+ */
+public func coreCommandBarNamedActionIndex(url: String) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_named_action_index(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The row address of the platform's `index`-th named action.
+ */
+public func coreCommandBarNamedActionRow(index: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_named_action_row(
+        FfiConverterUInt32.lower(index),uniffiCallStatus
+    )
+})
+}
+public func coreCommandBarNamedActions(query: String, context: CoreNamedActionContext, maximum: UInt32) -> [CoreNamedAction]  {
+    return try!  FfiConverterSequenceTypeCoreNamedAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_named_actions(
+        FfiConverterString.lower(query),
+        FfiConverterTypeCoreNamedActionContext_lower(context),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
     )
 })
 }
@@ -43823,6 +47046,68 @@ public func coreHidingStyleSheet(selectors: [String]) -> String  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_hiding_style_sheet(
         FfiConverterSequenceString.lower(selectors),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the extension with this id blocks ads.
+ */
+public func coreIsAdBlockingExtension(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_is_ad_blocking_extension(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * The change choosing `choice` makes in a profile with these extensions.
+ */
+public func coreProfileAdBlockerChoose(choice: CoreProfileAdBlocker, extensions: [CoreProfileExtension]) -> CoreAdBlockerChange  {
+    return try!  FfiConverterTypeCoreAdBlockerChange_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_ad_blocker_choose(
+        FfiConverterTypeCoreProfileAdBlocker_lower(choice),
+        FfiConverterSequenceTypeCoreProfileExtension.lower(extensions),uniffiCallStatus
+    )
+})
+}
+/**
+ * How many ad blockers run in a profile: the built-in one where it is on, and its enabled ad-blocking extensions.
+ */
+public func coreProfileAdBlockerCount(builtinOn: Bool, extensions: [CoreProfileExtension]) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_ad_blocker_count(
+        FfiConverterBool.lower(builtinOn),
+        FfiConverterSequenceTypeCoreProfileExtension.lower(extensions),uniffiCallStatus
+    )
+})
+}
+/**
+ * The blocker a profile runs now, for its choice's check mark: the built-in one while it is on there and no
+ * ad-blocking extension is, the one enabled ad-blocking extension while the built-in one is off, else none of them
+ * alone (`None`, several or none run).
+ */
+public func coreProfileAdBlockerCurrent(builtinOn: Bool, extensions: [CoreProfileExtension]) -> CoreProfileAdBlocker?  {
+    return try!  FfiConverterOptionTypeCoreProfileAdBlocker.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_ad_blocker_current(
+        FfiConverterBool.lower(builtinOn),
+        FfiConverterSequenceTypeCoreProfileExtension.lower(extensions),uniffiCallStatus
+    )
+})
+}
+/**
+ * The sites where the built-in Ads list stays off: those of pages open in profiles where it is off (`off_profiles`)
+ * that no page of another profile shows, so a site open in a profile that keeps the blocker stays blocked there.
+ */
+public func coreProfileAdBlockerExemptHosts(pages: [CoreProfilePage], offProfiles: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_ad_blocker_exempt_hosts(
+        FfiConverterSequenceTypeCoreProfilePage.lower(pages),
+        FfiConverterSequenceString.lower(offProfiles),uniffiCallStatus
     )
 })
 }
@@ -45035,6 +48320,29 @@ public func coreIconEmojiSearchName(emoji: String) -> String  {
 })
 }
 /**
+ * The emoji in `tone` (0 none, 1 to 5 light to dark) where it takes a skin tone: the modifier goes after its first
+ * character, in place of a presentation selector there; others stay as they are.
+ */
+public func coreIconEmojiWithSkinTone(emoji: String, tone: UInt8) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_emoji_with_skin_tone(
+        FfiConverterString.lower(emoji),
+        FfiConverterUInt8.lower(tone),uniffiCallStatus
+    )
+})
+}
+/**
+ * The picker's skin tone choices, in order: a raised hand in each tone.
+ */
+public func coreIconSkinToneChoices() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_skin_tone_choices(uniffiCallStatus
+    )
+})
+}
+/**
  * The symbols of the picker's Icon tab, in order.
  */
 public func coreIconSystemImageNames() -> [String]  {
@@ -45568,6 +48876,19 @@ public func coreImportSources() -> [CoreImportSource]  {
     )
 })
 }
+/**
+ * While fetching another answer of the same kind, keep the card only as the user types more
+ * of its query. Compare with the query that produced the card, not the last keystroke.
+ */
+public func coreInstantAnswerContinuesQuery(answered: String, current: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_instant_answer_continues_query(
+        FfiConverterString.lower(answered),
+        FfiConverterString.lower(current),uniffiCallStatus
+    )
+})
+}
 public func coreInstantAnswerQuery(text: String) -> CoreInstantAnswerQuery?  {
     return try!  FfiConverterOptionTypeCoreInstantAnswerQuery.lift(try! rustCall() {
         uniffiCallStatus in
@@ -45615,6 +48936,20 @@ public func coreLinkRouteMatches(url: String, rule: CoreLinkRouteRule) -> Bool  
 })
 }
 /**
+ * Whether the pill sits at the trailing corner, for the pointer at (`x`, `y`): near its leading place and not near
+ * the trailing one. A page too narrow for the two to be apart keeps it leading.
+ */
+public func coreLinkStatusOnTrailingSide(place: CoreLinkStatusPlace, x: Double, y: Double) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_link_status_on_trailing_side(
+        FfiConverterTypeCoreLinkStatusPlace_lower(place),
+        FfiConverterDouble.lower(x),
+        FfiConverterDouble.lower(y),uniffiCallStatus
+    )
+})
+}
+/**
  * The feed of the account the tab shows: the number after `/u/` in its path, else the first account.
  */
 public func coreMailFeedUrl(tabUrlString: String) -> String?  {
@@ -45634,6 +48969,40 @@ public func coreMailPreview(feedText: String?) -> CoreMailPreview  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_mail_preview(
         FfiConverterOptionString.lower(feedText),uniffiCallStatus
+    )
+})
+}
+/**
+ * The expression an Outlook page is read with.
+ */
+public func coreOutlookMailExpression() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_outlook_mail_expression(uniffiCallStatus
+    )
+})
+}
+/**
+ * What [`OUTLOOK_MAIL_EXPRESSION`] answered: `None` to ask again, as the page is not ready. Only the page's own
+ * host opens from a preview.
+ */
+public func coreOutlookMailPreview(answer: String?) -> CoreMailPreview?  {
+    return try!  FfiConverterOptionTypeCoreMailPreview.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_outlook_mail_preview(
+        FfiConverterOptionString.lower(answer),uniffiCallStatus
+    )
+})
+}
+/**
+ * The inbox an Outlook tab shows, to read hidden: its host and account (`/mail/0/` on outlook.live.com), else
+ * `None` for a tab that is not Outlook's mail.
+ */
+public func coreOutlookMailUrl(tabUrlString: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_outlook_mail_url(
+        FfiConverterString.lower(tabUrlString),uniffiCallStatus
     )
 })
 }
@@ -47138,6 +50507,47 @@ public func coreShareSharedIcon(systemImageName: String) -> String?  {
 })
 }
 /**
+ * Whether a plain Escape bound to Exit runs Exit: over a page the website takes the first press and a second one
+ * within half a second runs Exit; a text field keeps its Escape; elsewhere Exit runs at once. `since_previous` is
+ * the time since the last plain Escape, if any.
+ */
+public func coreEscapeRunsExit(target: CoreEscapeTarget, sincePrevious: Double?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_escape_runs_exit(
+        FfiConverterTypeCoreEscapeTarget_lower(target),
+        FfiConverterOptionDouble.lower(sincePrevious),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a press of ⌘E goes on cycling: Command was not let go since the press before, which came soon enough.
+ */
+public func coreExtensionCycleContinues(sincePrevious: Double?, commandReleasedSince: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_cycle_continues(
+        FfiConverterOptionDouble.lower(sincePrevious),
+        FfiConverterBool.lower(commandReleasedSince),uniffiCallStatus
+    )
+})
+}
+/**
+ * What a press of Open Extensions (⌘E) opens: the control center (`None`), or, with Command held since the press
+ * before (`cycling`), the pinned extension after `current`, from the first, wrapping around. With no pinned
+ * extension it stays on the control center.
+ */
+public func coreExtensionCycleNext(pinned: [String], current: String?, cycling: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_cycle_next(
+        FfiConverterSequenceString.lower(pinned),
+        FfiConverterOptionString.lower(current),
+        FfiConverterBool.lower(cycling),uniffiCallStatus
+    )
+})
+}
+/**
  * The override to store for a command set to `shortcut`: none when it is the default.
  */
 public func coreShortcutOverride(shortcut: CoreShortcut, defaultShortcut: CoreShortcut) -> CoreShortcut?  {
@@ -47169,6 +50579,40 @@ public func coreShortcutOverridesWrite(overrides: [CoreCommandShortcut]) -> Data
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_shortcut_overrides_write(
         FfiConverterSequenceTypeCoreCommandShortcut.lower(overrides),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Space a command of [`space_shortcut_command`] goes to.
+ */
+public func coreSpaceOfShortcutCommand(command: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_of_shortcut_command(
+        FfiConverterString.lower(command),uniffiCallStatus
+    )
+})
+}
+/**
+ * The command Settings ▸ Shortcuts lists for going to a Space, stored by the Space's id.
+ */
+public func coreSpaceShortcutCommand(spaceId: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_shortcut_command(
+        FfiConverterString.lower(spaceId),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Spaces' commands with their default shortcuts, in the sidebar's order: Control-1 to Control-4 for the first
+ * four, none after.
+ */
+public func coreSpaceShortcutDefaults(spaceIds: [String]) -> [CoreCommandShortcut]  {
+    return try!  FfiConverterSequenceTypeCoreCommandShortcut.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_shortcut_defaults(
+        FfiConverterSequenceString.lower(spaceIds),uniffiCallStatus
     )
 })
 }
@@ -48246,11 +51690,59 @@ public func coreSmallWindowArchiveEntry(entryId: String, tabId: String, url: Str
     )
 })
 }
+/**
+ * How an entry came to the Archive, for its filter: an entry from before this was kept reads as closed by hand.
+ */
+public func coreTabArchiveEntryCloseKind(entry: CoreTabArchiveEntry) -> CoreTabArchiveCloseKind  {
+    return try!  FfiConverterTypeCoreTabArchiveCloseKind_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_archive_entry_close_kind(
+        FfiConverterTypeCoreTabArchiveEntry_lower(entry),uniffiCallStatus
+    )
+})
+}
 public func coreTabArchiveEntryIsValid(entry: CoreTabArchiveEntry) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_tab_archive_entry_is_valid(
         FfiConverterTypeCoreTabArchiveEntry_lower(entry),uniffiCallStatus
+    )
+})
+}
+/**
+ * Delete Space or Delete Folder: the entry that keeps what goes, made from the session before it goes. The
+ * group's tabs are a Space's tabs but its Favorites, or a folder's pinned tabs and those of the folders inside it.
+ * `None` when the session has no such Space or folder; an entry whose group has no tab is not valid to archive,
+ * though it still serves Undo.
+ */
+public func coreTabArchiveGroupEntry(snapshot: CoreSessionSnapshot, kind: CoreTabArchiveGroupKind, containerId: String, entryId: String, archivedAt: Double) -> CoreTabArchiveEntry?  {
+    return try!  FfiConverterOptionTypeCoreTabArchiveEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_archive_group_entry(
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterTypeCoreTabArchiveGroupKind_lower(kind),
+        FfiConverterString.lower(containerId),
+        FfiConverterString.lower(entryId),
+        FfiConverterDouble.lower(archivedAt),uniffiCallStatus
+    )
+})
+}
+/**
+ * Restore or Undo of a deleted Space or folder. `fresh_ids` gives new ids in order: the Space's (a Space only),
+ * then one per folder, then one per tab. A Space comes back as itself; a folder comes back in `space_id`, inside
+ * `parent_folder_id` when that is given, else at the Space's top level. Folders and tabs keep their order, ranks
+ * and titles; Today tabs come back as just used, so they are not archived again at once. `None` without enough
+ * ids, or for a folder without a Space to go to.
+ */
+public func coreTabArchiveGroupRestore(group: CoreTabArchiveGroup, freshIds: [String], spaceId: String?, parentFolderId: String?, now: Double) -> CoreTabArchiveGroupRestore?  {
+    return try!  FfiConverterOptionTypeCoreTabArchiveGroupRestore.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_archive_group_restore(
+        FfiConverterTypeCoreTabArchiveGroup_lower(group),
+        FfiConverterSequenceString.lower(freshIds),
+        FfiConverterOptionString.lower(spaceId),
+        FfiConverterOptionString.lower(parentFolderId),
+        FfiConverterDouble.lower(now),uniffiCallStatus
     )
 })
 }
@@ -48698,6 +52190,71 @@ public func coreWrappedIndex(index: UInt32?, offset: Int64, count: UInt32) -> UI
     )
 })
 }
+public func coreTabSleepCaptureScript() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_sleep_capture_script(uniffiCallStatus
+    )
+})
+}
+/**
+ * Engines return either the string value of the capture or its JSON encoding.
+ * A failed capture cannot safely replace the live page.
+ */
+public func coreTabSleepCapturedState(result: String, url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_sleep_captured_state(
+        FfiConverterString.lower(result),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreTabSleepIsException(url: String, exceptions: [String]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_sleep_is_exception(
+        FfiConverterString.lower(url),
+        FfiConverterSequenceString.lower(exceptions),uniffiCallStatus
+    )
+})
+}
+public func coreTabSleepParseExceptions(text: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_sleep_parse_exceptions(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreTabSleepPlan(tabs: [CoreSleepTab], settings: CoreSleepSettings, pressure: CoreMemoryPressure) -> CoreSleepPlan  {
+    return try!  FfiConverterTypeCoreSleepPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_sleep_plan(
+        FfiConverterSequenceTypeCoreSleepTab.lower(tabs),
+        FfiConverterTypeCoreSleepSettings_lower(settings),
+        FfiConverterTypeCoreMemoryPressure_lower(pressure),uniffiCallStatus
+    )
+})
+}
+public func coreTabSleepRestoreScript(state: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_sleep_restore_script(
+        FfiConverterString.lower(state),uniffiCallStatus
+    )
+})
+}
+/**
+ * The interval between CPU samples and the samples a freeze needs, for the platform's timer.
+ */
+public func coreTabSleepSampleInterval() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_sleep_sample_interval(uniffiCallStatus
+    )
+})
+}
 /**
  * A folder of the chosen tabs where the first of them was: they leave the groups they were in and move
  * together. `today` is the Space's Today tabs. The platform reorders the tabs, then adds the folder with the
@@ -48964,6 +52521,109 @@ public func coreImportedTopSites(documents: [CoreSearchDocument], excludedUrls: 
         FfiConverterSequenceTypeCoreSearchDocument.lower(documents),
         FfiConverterSequenceString.lower(excludedUrls),
         FfiConverterUInt32.lower(availableFavorites),uniffiCallStatus
+    )
+})
+}
+/**
+ * A language's English name, for the offer's menu ("Never Translate German"); the code for one the table lacks.
+ */
+public func coreLanguageDisplayName(code: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_language_display_name(
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+/**
+ * Reads the script's answer; `None` for anything else.
+ */
+public func coreLanguageSample(answer: String?) -> CoreLanguageSample?  {
+    return try!  FfiConverterOptionTypeCoreLanguageSample.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_language_sample(
+        FfiConverterOptionString.lower(answer),uniffiCallStatus
+    )
+})
+}
+/**
+ * The script that reads a page's language sample.
+ */
+public func coreLanguageSampleScript() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_language_sample_script(uniffiCallStatus
+    )
+})
+}
+/**
+ * The page's language: what its text reads as, by the system's guess (`recognized`) or the core's own, checked
+ * against what the page declares. A declared language wins unless the text clearly reads otherwise, as sites keep
+ * `lang="en"` in templates whatever they hold.
+ */
+public func corePageLanguage(declared: String, text: String, recognized: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_language(
+        FfiConverterString.lower(declared),
+        FfiConverterString.lower(text),
+        FfiConverterOptionString.lower(recognized),uniffiCallStatus
+    )
+})
+}
+/**
+ * The choices with one turned on or off; Never and Always for one language exclude each other. `None` when nothing
+ * is left, so the platform removes the key.
+ */
+public func coreSetTranslationChoice(choices: String?, choice: CoreTranslationChoice, urlString: String, language: String, on: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_set_translation_choice(
+        FfiConverterOptionString.lower(choices),
+        FfiConverterTypeCoreTranslationChoice_lower(choice),
+        FfiConverterString.lower(urlString),
+        FfiConverterString.lower(language),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+})
+}
+/**
+ * A language code as the translator takes it: the lowercase primary subtag ("de" for "de-AT"), old codes renamed,
+ * Chinese with its script's region (`zh-CN`, `zh-TW`). `None` for an empty or undetermined code.
+ */
+public func coreTranslationBaseLanguage(code: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_translation_base_language(
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+/**
+ * The choices kept for `url_string` and `language`.
+ */
+public func coreTranslationChoices(choices: String?, urlString: String, language: String) -> CoreTranslationChoices  {
+    return try!  FfiConverterTypeCoreTranslationChoices_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_translation_choices(
+        FfiConverterOptionString.lower(choices),
+        FfiConverterString.lower(urlString),
+        FfiConverterString.lower(language),uniffiCallStatus
+    )
+})
+}
+/**
+ * What to do with a page in `language` at `url_string` for a person who reads `preferred` (the system's
+ * languages, first first).
+ */
+public func coreTranslationOffer(language: String?, preferred: [String], urlString: String, choices: String?) -> CoreTranslationOffer  {
+    return try!  FfiConverterTypeCoreTranslationOffer_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_translation_offer(
+        FfiConverterOptionString.lower(language),
+        FfiConverterSequenceString.lower(preferred),
+        FfiConverterString.lower(urlString),
+        FfiConverterOptionString.lower(choices),uniffiCallStatus
     )
 })
 }
@@ -49310,6 +52970,18 @@ public func coreMarkdownLink(title: String, urlString: String) -> String  {
     uniffi_openarc_core_fn_func_core_markdown_link(
         FfiConverterString.lower(title),
         FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * Copy All Links as Markdown: a Markdown list of the pages' links, one per line, in their order; pages without an
+ * address are left out.
+ */
+public func coreMarkdownLinkList(links: [CoreTitledLink]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_markdown_link_list(
+        FfiConverterSequenceTypeCoreTitledLink.lower(links),uniffiCallStatus
     )
 })
 }
@@ -49853,6 +53525,33 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 30194) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_calendar_events() != 32399) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_calendar_feed() != 57926) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_calendar_feed_url() != 4129) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_calendar_in_selected_space() != 46313) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_calendar_join_target() != 49226) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_calendar_next() != 18975) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_calendar_reminders() != 58917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_calendar_site() != 63192) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_set_calendar_feed() != 15342) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_capture_full_page_screenshot_params() != 41806) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -49866,6 +53565,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_config_with_theme() != 17816) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_named_action_identity() != 57505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_named_action_index() != 45578) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_named_action_row() != 31260) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_named_actions() != 12874) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_command_bar_assemble() != 48862) {
@@ -49956,6 +53667,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_hiding_style_sheet() != 26148) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_is_ad_blocking_extension() != 50903) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_ad_blocker_choose() != 10120) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_ad_blocker_count() != 36186) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_ad_blocker_current() != 20006) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_ad_blocker_exempt_hosts() != 58828) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_after_welcome() != 28876) {
@@ -50270,6 +53996,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_icon_emoji_search_name() != 19915) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_icon_emoji_with_skin_tone() != 1858) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_icon_skin_tone_choices() != 24707) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_icon_system_image_names() != 16797) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -50435,6 +54167,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_sources() != 7639) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_instant_answer_continues_query() != 60968) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_instant_answer_query() != 47456) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -50447,10 +54182,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_link_route_matches() != 57877) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_link_status_on_trailing_side() != 11852) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_mail_feed_url() != 18056) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mail_preview() != 34454) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_outlook_mail_expression() != 214) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_outlook_mail_preview() != 14307) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_outlook_mail_url() != 13354) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_max_cleaned_summary() != 14847) {
@@ -50870,6 +54617,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_share_shared_icon() != 15856) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_escape_runs_exit() != 555) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_cycle_continues() != 59341) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_cycle_next() != 16341) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_shortcut_override() != 61463) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -50877,6 +54633,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_shortcut_overrides_write() != 59699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_of_shortcut_command() != 60529) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_shortcut_command() != 7896) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_shortcut_defaults() != 60612) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sidebar_move_plan() != 7989) {
@@ -51155,7 +54920,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_small_window_archive_entry() != 57508) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_tab_archive_entry_close_kind() != 46037) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_tab_archive_entry_is_valid() != 46608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_archive_group_entry() != 52228) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_archive_group_restore() != 15314) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_tab_split_valid_fractions() != 24574) {
@@ -51293,6 +55067,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_wrapped_index() != 8343) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_tab_sleep_capture_script() != 23663) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_sleep_captured_state() != 37023) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_sleep_is_exception() != 58393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_sleep_parse_exceptions() != 38504) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_sleep_plan() != 41513) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_sleep_restore_script() != 35909) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_sleep_sample_interval() != 49918) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_today_folder_created() != 62129) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -51354,6 +55149,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_imported_top_sites() != 45374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_language_display_name() != 46104) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_language_sample() != 24207) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_language_sample_script() != 47532) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_language() != 11088) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_set_translation_choice() != 50938) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_translation_base_language() != 46923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_translation_choices() != 39840) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_translation_offer() != 42074) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_userscript_file_for() != 31075) {
@@ -51444,6 +55263,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_markdown_link() != 16022) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_markdown_link_list() != 16691) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_quote_link_url() != 16846) {
@@ -51618,6 +55440,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corecontentblocker_install() != 4169) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_set_exempt_hosts() != 49170) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corecontentblocker_settings() != 4505) {
