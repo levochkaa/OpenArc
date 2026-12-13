@@ -88,6 +88,17 @@ impl CardState {
         !self.hidden && !self.closing && self.directory == session.space_profile(&session.selected_space().id)
     }
 
+    fn close_by_user(&mut self, session: &mut Session, tab: &str, url: &str) {
+        if !self.closing {
+            self.close(peek::ClosePhase::Requested);
+            session.record_peek_closed(tab, url);
+        }
+    }
+
+    fn active_url(&self) -> Option<&str> {
+        (!self.closing).then_some(self.url.as_str())
+    }
+
     fn close(&mut self, phase: peek::ClosePhase) {
         self.closing = true;
         if let peek::ClosePhase::Animating(start) = phase
@@ -352,11 +363,10 @@ impl BrowserWindow {
                     }
                 }
             }
+            PeekEvent::CloseByUser(url) => card.state.close_by_user(&mut self.session, tab, &url),
             PeekEvent::Closing(phase) => card.state.close(phase),
-            PeekEvent::Closed => {
-                self.session.record_peek_closed(tab, &card.state.url);
-                self.remove_peek(tab, cx);
-            }
+            // A renderer crash or the page closing itself is not a user action.
+            PeekEvent::Closed => self.remove_peek(tab, cx),
             PeekEvent::RestoreLastClosedTab => {
                 if shown {
                     window.dispatch_action(Box::new(super::menu_commands::RestoreLastClosedTab), cx);
@@ -458,7 +468,7 @@ impl BrowserWindow {
 
     /// Every tab with a card keeps its own badge, including while the card is put away.
     pub(super) fn peek_page(&self, tab: &str) -> Option<&str> {
-        self.peek.get(tab).filter(|card| !card.state.closing).map(|card| card.state.url.as_str())
+        self.peek.get(tab)?.state.active_url()
     }
 
     /// The page behind the card while it steps back, in its frame of `width` x `height`: how far its view shows from
@@ -552,6 +562,33 @@ mod tests {
         second.closing = true;
         assert!(!second.set_hidden(false));
         assert_eq!(first.back.value(), 1.);
+    }
+
+    #[test]
+    fn only_user_dismissal_registers_the_address_and_allows_reopening_before_the_animation_ends() {
+        let mut session = Session::new(None);
+        let tab = session.open_page_tab("https://example.org/source", true);
+        let previous = session.undo_name(false);
+        let mut crashed = CardState::new(1, None, "https://example.org/crash".into());
+        crashed.close(peek::ClosePhase::Requested);
+        crashed.close(peek::ClosePhase::Animating(None));
+        assert_eq!(session.undo_name(false), previous);
+
+        let shown = "https://example.org/shown";
+        let mut card = CardState::new(1, None, shown.into());
+        assert_eq!(card.active_url(), Some(shown));
+        card.close_by_user(&mut session, &tab, shown);
+        assert_eq!(card.active_url(), None);
+        card.url = "https://example.org/late".into();
+        card.close_by_user(&mut session, &tab, "https://example.org/duplicate");
+        card.close(peek::ClosePhase::Animating(None));
+        let entry = session.take_undo(false).unwrap();
+        let crate::session::UndoStep::ReopenPeek { tab: owner, directory, url } = &entry.step else { panic!() };
+        assert_eq!(owner, &tab);
+        assert!(directory.is_none());
+        assert_eq!(url, shown);
+        session.finish_undo(false, &entry, None);
+        assert_eq!(session.undo_name(false), previous);
     }
 
     #[test]

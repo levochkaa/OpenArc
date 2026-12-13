@@ -54,6 +54,10 @@ impl PageShortcuts {
     pub(super) fn action(&self, id: u32) -> Option<Box<dyn Action>> {
         self.actions.get(&id).map(|action| action.boxed_clone())
     }
+
+    pub(super) fn is_bound_to<T: Action>(&self, id: u32) -> bool {
+        self.actions.get(&id).is_some_and(|action| action.as_any().is::<T>())
+    }
 }
 
 #[cfg(test)]
@@ -111,6 +115,20 @@ mod tests {
                 assert_eq!(session.shown_tab().unwrap().id(), tabs[1]);
             }
         }
+    }
+
+    #[test]
+    fn a_closing_page_recognizes_only_the_current_restore_shortcut() {
+        use crate::ui::window::menu_commands::RestoreLastClosedTab;
+
+        let mut page = PageShortcuts::default();
+        page.replace(vec![(KeyBinding::new("ctrl-shift-t", RestoreLastClosedTab, None), Keep::Reserved)]);
+        let id = page.reserved[0].1;
+        assert!(page.is_bound_to::<RestoreLastClosedTab>(id));
+        page.replace(vec![(KeyBinding::new("ctrl-shift-t", ViewDownloads, None), Keep::Reserved)]);
+        assert!(!page.is_bound_to::<RestoreLastClosedTab>(id));
+        page.replace(Vec::new());
+        assert!(!page.is_bound_to::<RestoreLastClosedTab>(id));
     }
 
     #[test]

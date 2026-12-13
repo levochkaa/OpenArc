@@ -79,6 +79,8 @@ pub enum ClosePhase {
 pub enum PeekEvent {
     /// The card started springing out: the page behind steps back.
     Opening(Option<std::time::Instant>),
+    /// Capture the address when the user closes the card, before a late redirect or the closing animation.
+    CloseByUser(String),
     Closing(ClosePhase),
     /// The card is gone.
     Closed,
@@ -409,8 +411,14 @@ impl PeekPanel {
                     }));
                 }
             }
-            PageEvent::ReservedKey(page, id) if self.owns_page(page) && !self.hidden && !self.closing => {
-                dispatch_reserved_key(id, window, cx);
+            PageEvent::ReservedKey(page, id) if self.owns_page(page) && !self.hidden => {
+                if !self.closing {
+                    dispatch_reserved_key(id, window, cx);
+                } else if let Some(keys) = cx.try_global::<super::page_shortcuts::PageShortcuts>()
+                    && keys.is_bound_to::<RestoreLastClosedTab>(id)
+                {
+                    cx.emit(PeekEvent::RestoreLastClosedTab);
+                }
             }
             PageEvent::Created(page) => {
                 if let Some((own, surface)) = &self.page
@@ -554,7 +562,7 @@ impl PeekPanel {
         }
         self.closing = true;
         self.permissions.clear(cx);
-        cx.emit(PeekEvent::Closing(ClosePhase::Requested));
+        cx.emit(PeekEvent::CloseByUser(self.url.clone()));
         if self.hidden || crate::ui::motion::reduce_motion() {
             self.finish(cx);
             return;
@@ -905,7 +913,8 @@ impl Render for PeekPanel {
             .text_color(theme.primary_text)
             .on_action(cx.listener(|this, _: &ClosePeek, _, cx| this.close(cx)))
             .on_action(cx.listener(|this, _: &RestoreLastClosedTab, _, cx| {
-                if !this.closing && !this.hidden {
+                // The card can still have the keyboard while it shrinks.
+                if !this.hidden {
                     cx.emit(PeekEvent::RestoreLastClosedTab);
                 }
             }))

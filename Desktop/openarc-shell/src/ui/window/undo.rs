@@ -150,7 +150,7 @@ impl BrowserWindow {
             UndoStep::ReopenPeek { tab, directory, url } => {
                 // Never steal the tab back from another window or replace a newer card on it.
                 let source = self.pages.get(&tab)?.page;
-                if self.session.tab_profile(self.session.tab(&tab)?) == directory && !self.peek.contains_key(&tab) {
+                if self.session.tab_profile(self.session.tab(&tab)?) == directory && self.peek_page(&tab).is_none() {
                     self.restore_peek(&tab, source, url, window, cx);
                 }
                 None
