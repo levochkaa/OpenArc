@@ -15,6 +15,7 @@ pub enum ShareKind {
     Quote,
     Easel,
     Boost,
+    Split,
 }
 
 impl ShareKind {
@@ -25,6 +26,7 @@ impl ShareKind {
             Self::Quote => "quote",
             Self::Easel => "easel",
             Self::Boost => "boost",
+            Self::Split => "split",
         }
     }
 
@@ -35,6 +37,7 @@ impl ShareKind {
             "quote" => Some(Self::Quote),
             "easel" => Some(Self::Easel),
             "boost" => Some(Self::Boost),
+            "split" => Some(Self::Split),
             _ => None,
         }
     }
@@ -80,6 +83,7 @@ pub struct SharedContent {
     pub page_url: Option<String>,
     /// A Boost as the sync protocol writes it.
     pub boost: Option<Value>,
+    pub split: Option<openarc_core::share::CoreSharedSplit>,
 }
 
 impl SharedContent {
@@ -97,6 +101,8 @@ impl SharedContent {
 pub enum ShareError {
     SignedOut,
     NotFound,
+    SplitUnavailable,
+    InvalidSplit,
     TooManyRequests(Option<String>),
     Rejected(Option<String>),
     Server(Option<String>),
@@ -138,15 +144,26 @@ impl ShareServer {
     }
 
     fn call(&self, method: &str, path: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, ShareError> {
+        let split = body.as_ref().is_some_and(|body| body["kind"] == "split");
         let (status, answer) = self.server.send(method, path, body, token).ok_or(ShareError::Unreachable)?;
+        if split && status == 503 {
+            return Err(ShareError::SplitUnavailable);
+        }
         if (200..300).contains(&status) { Ok(answer) } else { Err(ShareError::from_answer(status, &answer)) }
     }
 
     /// Publishes a request the core wrote (an Easel's or a Boost's), or updates the link it has.
     pub fn publish_json(&self, body: Value, session: &AuthSession) -> Result<SharedLink, ShareError> {
         let token = self.checked(session)?;
+        let split_source = (body["kind"] == "split").then(|| body["sourceID"].clone());
         let answer = self.call("POST", "/v1/shares", Some(body), Some(token))?;
-        SharedLink::from_json(&answer).ok_or(ShareError::Unreachable)
+        let link = SharedLink::from_json(&answer).ok_or(ShareError::Unreachable)?;
+        if let Some(source) = split_source
+            && (link.kind != "split" || source != link.source_id || !openarc_core::share::is_share_id(&link.id))
+        {
+            return Err(ShareError::InvalidSplit);
+        }
+        Ok(link)
     }
 
     /// Publishes a quote (`SharePublishRequest` of kind quote): its text, the page's title and its address with the
@@ -168,11 +185,12 @@ impl ShareServer {
     pub fn list(&self, session: &AuthSession) -> Result<Vec<SharedLink>, ShareError> {
         let token = self.checked(session)?;
         let answer = self.call("GET", SharedLink::LIST_PATH, None, Some(token))?;
-        Ok(answer
+        // A partial list cannot tell whether an existing public link will be replaced.
+        answer
             .get("shares")
             .and_then(Value::as_array)
-            .map(|shares| shares.iter().filter_map(SharedLink::from_json).collect())
-            .unwrap_or_default())
+            .and_then(|links| links.iter().map(SharedLink::from_json).collect::<Option<Vec<_>>>())
+            .ok_or(ShareError::Unreachable)
     }
 
     /// Stops sharing: the link stops working for everyone. A link already gone counts as removed.
@@ -187,7 +205,11 @@ impl ShareServer {
     /// A shared Space or folder, readable signed in or not.
     pub fn read(&self, id: &str) -> Result<SharedContent, ShareError> {
         let answer = self.call("GET", &format!("/v1/shares/{id}"), None, None)?;
-        shared_content(&answer).ok_or(ShareError::Unreachable)
+        let content = shared_content(&answer).filter(|content| content.id == id).ok_or(ShareError::Unreachable)?;
+        if content.kind == ShareKind::Split && content.split.is_none() {
+            return Err(ShareError::InvalidSplit);
+        }
+        Ok(content)
     }
 }
 
@@ -257,6 +279,7 @@ fn shared_content(body: &Value) -> Option<SharedContent> {
         items,
         page_url: text(body, "shareURL"),
         boost: body.get("boost").filter(|boost| boost.is_object()).cloned(),
+        split: if body["kind"] == "split" { openarc_core::share::read_split(body.to_string()) } else { None },
     })
 }
 
@@ -315,6 +338,22 @@ mod tests {
         assert_eq!((content.tab_count(), content.folder_count()), (1, 1));
         assert_eq!(content.items[1].parent, Some(0));
         assert_eq!(content.colors, vec!["#FF0000".to_owned()]);
+    }
+
+    #[test]
+    fn split_links_use_the_compatible_list_and_read_only_the_public_panes() {
+        assert_eq!(SharedLink::LIST_PATH, "/v1/shares?shareVersion=2&includeSplits=true");
+        let mut body = json!({
+            "id":"MixedKey90","kind":"split","title":"Pair","orientation":"vertical","focusedIndex":1,
+            "panes":[{"url":"https://first.example/"},{"url":"https://second.example/","title":"Second"}]
+        });
+        let content = shared_content(&body).unwrap();
+        assert_eq!(content.kind, ShareKind::Split);
+        let split = content.split.unwrap();
+        assert_eq!(split.focused_index, 1);
+        assert_eq!(split.panes[1].title.as_deref(), Some("Second"));
+        body["panes"][0]["url"] = json!("file:///internal");
+        assert!(shared_content(&body).unwrap().split.is_none());
     }
 
     #[test]

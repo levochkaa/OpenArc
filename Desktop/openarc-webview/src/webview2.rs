@@ -737,7 +737,16 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &NavigationStartingEventHandler::create(live_event!(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
-                if crate::take_app_link(id, &url) {
+                // NavigationStarting is the top-level event, not FrameNavigationStarting.
+                if crate::take_navigation(id, &url, || {
+                    let mut user = BOOL(0);
+                    let mut redirected = BOOL(1);
+                    args.IsUserInitiated(&mut user).is_ok()
+                        && args.IsRedirected(&mut redirected).is_ok()
+                        && user.as_bool()
+                        && !redirected.as_bool()
+                        && with_state(|state| state.pages.get(&id).is_some_and(|page| !page.private))
+                }) {
                     args.SetCancel(true)?;
                     return Ok(());
                 }

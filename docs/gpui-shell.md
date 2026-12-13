@@ -433,6 +433,8 @@ With the Chrome engine on macOS, clicking the address opens the editor at the le
 top toolbar field. New Tab, ⌘T and Add Split View open the command bar in the center of the window. Each pane
 in Split View uses its own Developer Mode and connection indicator.
 
+Selecting **Share Split View…** in the sidebar opens a confirmation showing each title and full address. The shared Rust core validates two to four HTTP or HTTPS pages without credentials. Opening the shared link prompts again before creating new tabs in the selected Space, restoring the order, proportions, orientation, and focused pane from the snapshot. Publishing requires migration `014` and `OPENARC_SHARE_PUBLISH_VERSION=3`. The server defaults to version 2, and earlier clients keep their original list of links.
+
 When the sidebar is narrow, the Space buttons scroll between Library and New Space to keep the selected Space
 visible. A long address in a split pane scrolls inside the field with the caret. Tab accepts the site search
 offered for a matching shortcut. Backspace in an empty site search restores the typed shortcut. Escape clears

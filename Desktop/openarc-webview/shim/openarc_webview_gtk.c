@@ -101,6 +101,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(jsc_value_is_null)                                 \
   X(jsc_value_is_undefined)                            \
   X(jsc_value_to_json)                                 \
+  X(jsc_value_to_string)                               \
   X(soup_cookie_free)                                  \
   X(soup_cookie_get_domain)                            \
   X(soup_cookie_get_expires)                           \
@@ -150,6 +151,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(webkit_navigation_action_get_mouse_button)         \
   X(webkit_navigation_action_get_navigation_type)      \
   X(webkit_navigation_action_get_request)              \
+  X(webkit_navigation_action_is_user_gesture)          \
   X(webkit_navigation_policy_decision_get_navigation_action) \
   X(webkit_permission_request_allow)                   \
   X(webkit_permission_request_deny)                    \
@@ -199,6 +201,7 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(webkit_user_media_permission_is_for_video_device)  \
   X(webkit_user_media_permission_request_get_type)     \
   X(webkit_user_script_new)                            \
+  X(webkit_user_script_new_for_world)                  \
   X(webkit_user_script_unref)                          \
   X(webkit_web_context_get_cookie_manager)             \
   X(webkit_web_context_get_security_manager)           \
@@ -1110,6 +1113,51 @@ static bool IsWebScheme(const char* uri) {
 
 static void ShowSource(Page* page, const char* address);
 
+// GTK 4.1 does not identify the source frame of a navigation action. In an isolated
+// world, remember only a real link click in the top document. Read it once from
+// the exact WebView that requested the navigation, even if it shares its manager.
+static const char kShareWorld[] = "OpenArcShareLinks";
+static const char kShareClick[] =
+    "(() => { let click;"
+    "addEventListener('click', e => {"
+    "  if (!e.isTrusted) return;"
+    "  const a = e.composedPath().find(n => n instanceof HTMLAnchorElement);"
+    "  const target = a?.getAttribute('target') ?? document.querySelector('base[target]')?.target ?? '';"
+    "  click = a && a.href.toLowerCase().startsWith('openarc://share/')"
+    "    && ['', '_self', '_top', '_parent'].includes(target.toLowerCase()) ? {e, href:a.href} : null;"
+    "}, true);"
+    "globalThis.takeShare = () => { const c = click; click = null;"
+    "  return c && !c.e.defaultPrevented && navigator.userActivation.isActive ? c.href : ''; };"
+    "})();";
+
+typedef struct {
+  oa_page_id page;
+  WebKitPolicyDecision* decision;
+} ShareClick;
+
+static void OnShareClick(GObject* source, GAsyncResult* result, gpointer data) {
+  ShareClick* click = data;
+  WebKitWebView* view = (WebKitWebView*)source;
+  JSCValue* value = F(webkit_web_view_evaluate_javascript_finish)(view, result, NULL);
+  char* href = value ? F(jsc_value_to_string)(value) : NULL;
+  Page* page = FindPage(click->page);
+  WebKitNavigationAction* action =
+      F(webkit_navigation_policy_decision_get_navigation_action)((WebKitNavigationPolicyDecision*)click->decision);
+  const char* uri = F(webkit_uri_request_get_uri)(F(webkit_navigation_action_get_request)(action));
+  if (page && page->view == view && !page->ephemeral && !page->closed && href && uri && !strcmp(href, uri) &&
+      g_callbacks.app_link && g_callbacks.app_link(page->id, uri)) {
+    F(webkit_policy_decision_ignore)(click->decision);
+  } else {
+    F(webkit_policy_decision_use)(click->decision);
+  }
+  if (value) {
+    F(g_object_unref)(value);
+  }
+  F(g_free)(href);
+  F(g_object_unref)(click->decision);
+  free(click);
+}
+
 static gboolean OnDecidePolicy(WebKitWebView* view, WebKitPolicyDecision* decision, WebKitPolicyDecisionType type,
                                gpointer data) {
   Page* page = FindPage((oa_page_id)(uintptr_t)data);
@@ -1130,6 +1178,22 @@ static gboolean OnDecidePolicy(WebKitWebView* view, WebKitPolicyDecision* decisi
   const char* uri = F(webkit_uri_request_get_uri)(F(webkit_navigation_action_get_request)(action));
   if (!uri) {
     return FALSE;
+  }
+  if (!strncasecmp(uri, "openarc://share/", 16)) {
+    if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION || page->ephemeral ||
+        F(webkit_navigation_action_get_navigation_type)(action) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||
+        !F(webkit_navigation_action_is_user_gesture)(action)) {
+      return FALSE;
+    }
+    ShareClick* click = malloc(sizeof(*click));
+    if (!click) {
+      return FALSE;
+    }
+    click->page = page->id;
+    click->decision = F(g_object_ref)(decision);
+    F(webkit_web_view_evaluate_javascript)(view, "globalThis.takeShare?.()", -1, kShareWorld, NULL, NULL,
+                                          OnShareClick, click);
+    return TRUE;
   }
   if (!strncasecmp(uri, "view-source:", 12)) {
     if (page->showing_source) {
@@ -1799,6 +1863,11 @@ static bool Listed(const char* const* sources, size_t count, const char* source)
 // pages ask for would otherwise run twice in each document.
 static void InstallScripts(WebKitUserContentManager* manager) {
   F(webkit_user_content_manager_remove_all_scripts)(manager);
+  WebKitUserScript* share = F(webkit_user_script_new_for_world)(
+      kShareClick, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, kShareWorld,
+      NULL, NULL);
+  F(webkit_user_content_manager_add_script)(manager, share);
+  F(webkit_user_script_unref)(share);
   const bool shared = PagesSharing(manager) > 1;
   const char** added = NULL;
   size_t added_count = 0;

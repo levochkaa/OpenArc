@@ -863,6 +863,8 @@ mod imp {
     const TITLE_LINE: f32 = 21.;
     const TEXT_SIZE: f32 = 14.;
     const TEXT_LINE: f32 = 17.;
+    // Full addresses in a sharing question may span many lines. Keep its buttons visible, as in OAAlert.
+    const MESSAGE_LIMIT: f32 = 16. * TEXT_LINE;
     const FIELD_HEIGHT: f32 = 36.;
     const FIELD_RADIUS: f32 = 5.;
     const FIELD_INSET: f32 = 8.;
@@ -918,7 +920,7 @@ mod imp {
         let mut height = INSET + if request.icon.is_some() { ICON + ICON_TITLE } else { ICON_TITLE };
         height += title * TITLE_LINE;
         if message > 0. {
-            height += TITLE_MESSAGE + message * TEXT_LINE;
+            height += TITLE_MESSAGE + (message * TEXT_LINE).min(MESSAGE_LIMIT);
         }
         let mut gap = MESSAGE_BUTTONS;
         if request.field.is_some() {
@@ -1255,12 +1257,15 @@ mod imp {
                 .when(!request.message.is_empty(), |text| {
                     text.child(
                         div()
+                            .id("dialog-message")
                             .w_full()
+                            .max_h(px(MESSAGE_LIMIT))
+                            .overflow_y_scroll()
                             .mt(px(TITLE_MESSAGE))
                             .text_size(px(TEXT_SIZE))
                             .line_height(px(TEXT_LINE))
                             .text_color(look.message)
-                            .child(request.message.clone()),
+                            .child(div().w_full().flex_shrink_0().child(request.message.clone())),
                     )
                 })
                 .children(field.map(|field| div().w_full().child(field)))

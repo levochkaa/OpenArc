@@ -716,8 +716,12 @@ impl Session {
         self.opening_url(url).map_or_else(new_id, |url| self.open_page_tab(&url, true))
     }
 
+    fn opening_decision(&self, url: &str) -> Option<TabOpening> {
+        self.ask_opening_hook(|| TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url))))
+    }
+
     fn opening_url<'a>(&self, url: &'a str) -> Option<std::borrow::Cow<'a, str>> {
-        match self.ask_opening_hook(|| TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url)))) {
+        match self.opening_decision(url) {
             Some(TabOpening::Cancel) => None,
             Some(TabOpening::Redirect(url)) => Some(url.into()),
             Some(TabOpening::Open) | None => Some(url.into()),
@@ -727,8 +731,11 @@ impl Session {
     /// Opens a tab for a page the engine made (a link opening a new tab), at the end of the selected Space's other
     /// tabs, shown or in the background; no hook is asked, as the page is there already.
     pub fn open_page_tab(&mut self, url: &str, foreground: bool) -> TabId {
+        self.open_page_tab_with_id(new_id(), url, foreground)
+    }
+
+    fn open_page_tab_with_id(&mut self, id: TabId, url: &str, foreground: bool) -> TabId {
         let shown = (!foreground).then(|| self.shown.get(&self.selected_space).cloned()).flatten();
-        let id = new_id();
         if url.starts_with("https://") || url.starts_with("http://") {
             self.first_navigations.insert(id.clone());
         }

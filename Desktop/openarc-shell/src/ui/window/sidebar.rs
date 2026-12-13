@@ -5238,6 +5238,7 @@ mod pager_tests {
 /// What a Split View row's menu item does.
 #[derive(Clone, Debug)]
 enum SplitMenuAction {
+    Share,
     SeparateAll,
     AddSplitView,
     ToggleOrientation,
@@ -5268,7 +5269,12 @@ impl BrowserWindow {
         let Some(group) = self.session.split_group_of(&first) else { return };
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let vertical = group.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical;
-        let mut items: Vec<(MenuItem, SplitMenuAction)> = vec![
+        let mut items: Vec<(MenuItem, SplitMenuAction)> = Vec::new();
+        if !self.is_spaceless() {
+            items.push((MenuItem::new(t("browser.share.split.menu"), true), SplitMenuAction::Share));
+            items.push((MenuItem::separator(), SplitMenuAction::None));
+        }
+        items.extend([
             (MenuItem::new("Separate All Tabs", true), SplitMenuAction::SeparateAll),
             (
                 MenuItem::new(t("browser.split.add_tab"), members.len() < openarc_core::split_view::MAXIMUM_PANES),
@@ -5281,7 +5287,7 @@ impl BrowserWindow {
                 ),
                 SplitMenuAction::ToggleOrientation,
             ),
-        ];
+        ]);
         items.push((MenuItem::separator(), SplitMenuAction::None));
         items.push((MenuItem::new(t("browser.split.tab_options"), false), SplitMenuAction::None));
         for member in members {
@@ -5383,6 +5389,10 @@ impl BrowserWindow {
             return;
         }
         let changed = match action {
+            SplitMenuAction::Share => {
+                self.share(crate::share::ShareKind::Split, group_id, window, cx);
+                return;
+            }
             SplitMenuAction::SeparateAll => self.session.separate_group(group_id),
             SplitMenuAction::AddSplitView => {
                 // The split comes forward on its focused pane first, then the command bar asks for the page.

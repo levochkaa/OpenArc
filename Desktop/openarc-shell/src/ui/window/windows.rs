@@ -1655,13 +1655,36 @@ fn open_peek(page: PageId, url: String, cx: &mut App) {
     }
 }
 
-/// A shared page's Add to OpenArc link: the front profile window asks to add its Space or folder (`openShareLink`).
-/// The Chrome engine hands the link over.
-pub(crate) fn open_share_link(id: String, cx: &mut App) {
-    let Some(windows) = cx.try_global::<Windows>() else { return };
-    let front = windows.entries.iter().filter(|entry| !entry.incognito).max_by_key(|entry| entry.forward);
-    let Some(handle) = front.map(|entry| entry.handle) else { return };
-    handle.update(cx, |view, window, cx| view.add_shared(id, window, cx)).ok();
+/// Route a click only to its own visible page. Never fall back to another window.
+pub(crate) fn open_share_link(id: String, page: PageId, cx: &mut App) {
+    let Some(handle) = front(cx) else { return };
+    handle.update(cx, |view, window, cx| view.add_shared(id, Some(page), window, cx)).ok();
+}
+
+impl BrowserWindow {
+    /// Also checked after the read and the confirmation. The panel registry can outlive its
+    /// page for downloads, so a match there alone is not proof that the card is still open.
+    pub(super) fn accepts_share_from(&self, page: PageId, cx: &Context<Self>) -> bool {
+        if self.is_spaceless() || self.closing.contains_key(&page) || crate::userscripts::is_private_page(page) {
+            return false;
+        }
+        let Some(windows) = cx.try_global::<Windows>() else { return false };
+        let profile = self.session.selected_space().profile_directory.as_deref();
+        if let Some(panel) = windows.panel_owners.get(&page) {
+            return panel.browser == Some(cx.entity_id())
+                && panel.card.is_some_and(|card| self.peek_opener(card).is_some())
+                && panel.accepts_link(false, false, profile)
+                && self
+                    .shown_peek_panel()
+                    .is_some_and(|handle| handle.read(cx).is_ok_and(|peek| peek.owns_page(page)));
+        }
+        let Some(tab) = self.tabs_by_page.get(&page) else { return false };
+        let Some(shown) = self.session.shown_tab() else { return false };
+        self.shown_peek_panel().is_none()
+            && self.pages.get(tab).is_some_and(|live| live.page == page)
+            && self.session.shown_split_panes(shown.id()).contains(tab)
+            && self.page_profile(page) == profile.unwrap_or(crate::profiles::WINDOW_PROFILE)
+    }
 }
 
 /// A browser that opened the panel remains its only destination. A panel opened independently

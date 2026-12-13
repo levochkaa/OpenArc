@@ -185,6 +185,32 @@ fn take_app_link(page: PageId, url: &str) -> bool {
     APP_LINK_HANDLER.get().is_some_and(|handler| handler(page, url))
 }
 
+/// WebView2 asks for every top-level navigation. Internal pages are never external
+/// app links. Only an explicitly clicked share link can go to the shell.
+#[cfg(any(windows, test))]
+fn take_navigation(page: PageId, url: &str, regular_user_action: impl FnOnce() -> bool) -> bool {
+    if url.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("openarc")) {
+        const SHARE: &str = "openarc://share/";
+        if !url.get(..SHARE.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(SHARE)) || !regular_user_action() {
+            return false;
+        }
+    }
+    take_app_link(page, url)
+}
+
+#[test]
+fn webview2_requires_the_original_user_navigation_for_share_links() {
+    let saved = APP_LINK_HANDLER.replace(Some(|page, _| page == 42));
+    let share = "openarc://share/AbCdEf1234";
+    assert!(take_navigation(42, share, || true));
+    assert!(!take_navigation(41, share, || true));
+    assert!(!take_navigation(42, share, || false));
+    assert!(!take_navigation(42, "openarc://x@share/AbCdEf1234", || true));
+    assert!(!take_navigation(42, "openarc://settings", || true));
+    assert!(take_navigation(42, "mailto:a@example.org", || panic!("external scheme")));
+    APP_LINK_HANDLER.set(saved);
+}
+
 #[test]
 fn only_a_link_taken_by_the_shell_skips_the_system_app() {
     let saved = APP_LINK_HANDLER.replace(None);

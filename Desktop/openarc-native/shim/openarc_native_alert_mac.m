@@ -418,7 +418,7 @@ static NSTextField* Label(NSString* text, NSFont* font, NSColor* color, CGFloat 
           }];
   field.selectable = NO;
   field.preferredMaxLayoutWidth = width;
-  CGFloat height = ceil([field.cell cellSizeForBounds:NSMakeRect(0, 0, width, 10000)].height);
+  CGFloat height = ceil([field.cell cellSizeForBounds:NSMakeRect(0, 0, width, CGFLOAT_MAX)].height);
   field.frame = NSMakeRect(0, 0, width, height);
   return field;
 }
@@ -474,9 +474,26 @@ static NSTextField* Label(NSString* text, NSFont* font, NSColor* color, CGFloat 
   CGFloat gap = kMessageButtonsSpacing;
   if (message.length) {
     NSTextField* messageField = Label(message, [NSFont systemFontOfSize:kMessageFontSize], AlertMessage(), kMessageLineHeight, width);
-    [messageField setFrameOrigin:NSMakePoint(kInset, y + kTitleMessageSpacing)];
-    [self addSubview:messageField];
-    y = NSMaxY(messageField.frame);
+    // Several full addresses can be taller than the screen. Keep the question and buttons in view.
+    CGFloat limit = 16 * kMessageLineHeight;
+    NSView* body = messageField;
+    if (NSHeight(messageField.frame) > limit) {
+      NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, width, limit)];
+      scroll.drawsBackground = NO;
+      scroll.hasVerticalScroller = YES;
+      scroll.hasHorizontalScroller = NO;
+      CGFloat available = scroll.contentSize.width;
+      if (available < width) {
+        messageField = Label(message, [NSFont systemFontOfSize:kMessageFontSize], AlertMessage(), kMessageLineHeight,
+                             available);
+      }
+      scroll.documentView = messageField;
+      [messageField scrollPoint:NSMakePoint(0, messageField.isFlipped ? 0 : NSHeight(messageField.frame) - limit)];
+      body = scroll;
+    }
+    [body setFrameOrigin:NSMakePoint(kInset, y + kTitleMessageSpacing)];
+    [self addSubview:body];
+    y = NSMaxY(body.frame);
   }
   if (accessory) {
     BOOL isField = [accessory isKindOfClass:NSTextField.class];

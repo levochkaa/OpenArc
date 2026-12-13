@@ -720,6 +720,11 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
         "internal_url" => load_url(page, &text("url")),
         "hand_over" => {
             let url = text("url");
+            if openarc_core::share::link_id(&url).is_some()
+                && !host.pages.borrow().get(&page).is_some_and(|state| !state.private)
+            {
+                return;
+            }
             if let Some(callback) = SIGN_IN.with_borrow(Clone::clone) {
                 callback(page, &url);
             }
@@ -1068,6 +1073,10 @@ fn load_url(page: PageId, url: &str) {
 /// The command that loads `url` in `page`; `None` when the address goes elsewhere (the passwords page's link opens
 /// Settings).
 fn load_command(page: PageId, url: &str) -> Option<Value> {
+    // Only the host's explicit hand_over carries a user gesture and its source page.
+    if openarc_core::share::link_id(url).is_some() {
+        return None;
+    }
     let lower = url.to_ascii_lowercase();
     if lower.starts_with("openarc://") || lower.starts_with("chrome://") {
         let host_name = lower.split("://").nth(1).unwrap_or_default().split(['/', '?', '#']).next().unwrap_or_default();
@@ -1437,6 +1446,7 @@ mod tests {
         let settings = load_command(page, "openarc://settings").unwrap();
         assert_eq!(settings["c"], "about");
         assert_eq!(settings["url"], "about:settings");
+        assert!(load_command(page, "openarc://share/AbCdEf1234").is_none());
         let easel = load_command(page, "openarc://easel/E1").unwrap();
         assert_eq!(easel["c"], "html");
         assert!(easel["html"].as_str().unwrap().contains("<title>Easel</title>"));

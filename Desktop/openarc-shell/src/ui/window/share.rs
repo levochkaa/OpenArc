@@ -1,6 +1,8 @@
 //! Share Space…, Share Folder… and adding a shared Space or folder from its link, as the Mac app's
 //! `BrowserShareFlowController` asks in the window: the questions, the server calls and the link copied.
 
+mod split;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{App, Context, Window};
@@ -51,6 +53,8 @@ fn message(error: &ShareError) -> String {
     match error {
         ShareError::SignedOut => t("browser.share.signed_out"),
         ShareError::NotFound => t("browser.share.not_found"),
+        ShareError::SplitUnavailable => t("browser.share.split.unavailable"),
+        ShareError::InvalidSplit => t("browser.share.split.invalid"),
         ShareError::TooManyRequests(message) | ShareError::Rejected(message) | ShareError::Server(message) => {
             message.clone().unwrap_or_else(|| t("browser.share.failed.detail"))
         }
@@ -61,6 +65,9 @@ fn message(error: &ShareError) -> String {
 /// A server from before Easel and Boost links refuses their kind: the title that says sharing them is not there
 /// yet (`isUnsupportedKind`).
 fn unsupported_kind(kind: Option<ShareKind>, error: &ShareError) -> Option<String> {
+    if kind == Some(ShareKind::Split) && matches!(error, ShareError::SplitUnavailable) {
+        return Some(t("browser.share.split.unavailable"));
+    }
     let ShareError::Rejected(Some(message)) = error else { return None };
     if !message.starts_with("kind") {
         return None;
@@ -68,6 +75,7 @@ fn unsupported_kind(kind: Option<ShareKind>, error: &ShareError) -> Option<Strin
     match kind? {
         ShareKind::Easel => Some(t("browser.share.unavailable.easel")),
         ShareKind::Boost => Some(t("browser.share.unavailable.boost")),
+        ShareKind::Split => Some(t("browser.share.split.unavailable")),
         _ => None,
     }
 }
@@ -348,6 +356,10 @@ impl BrowserWindow {
             .detach();
             return;
         };
+        if kind == ShareKind::Split {
+            self.share_split(source_id, server, session, window, cx);
+            return;
+        }
         if matches!(kind, ShareKind::Easel | ShareKind::Boost) {
             self.share_document(kind, source_id, server, session, window, cx);
             return;
@@ -503,6 +515,7 @@ impl BrowserWindow {
         }
         BUSY.store(true, Ordering::Relaxed);
         let kind = body.get("kind").and_then(serde_json::Value::as_str).and_then(ShareKind::parse);
+        let destination = (kind == Some(ShareKind::Split)).then(|| split::Destination::capture(self));
         let published = {
             let session = session.clone();
             cx.background_executor().spawn(async move { server.publish_json(body, &session) })
@@ -527,10 +540,13 @@ impl BrowserWindow {
             if !openarc_core::share::is_web_address(&link.share_url) {
                 return;
             }
-            let Ok(answer) = this.update_in(cx, |_, window, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(link.share_url.clone()));
+            let Ok(Some(answer)) = this.update_in(cx, |view, window, cx| {
+                if destination.as_ref().is_some_and(|target| !target.current(view, cx)) {
+                    return None;
+                }
+                crate::ui::page_link::copy_plain(link.share_url.clone(), cx);
                 crate::ui::settings::accounts::shares_changed(cx);
-                window.prompt(
+                Some(window.prompt(
                     gpui::PromptLevel::Info,
                     &tf("browser.share.copied.title", &[&link.title]),
                     Some(&format!("{}\n\n{}", link.share_url, t("browser.share.confirm.stop"))),
@@ -539,13 +555,16 @@ impl BrowserWindow {
                         gpui::PromptButton::new(t("browser.share.open_link")),
                     ],
                     cx,
-                )
+                ))
             }) else {
                 return;
             };
             // Only an explicit choice opens the shared page. Done takes both Return and Escape.
             if answer.await == Ok(1) {
                 this.update_in(cx, |this, window, cx| {
+                    if destination.as_ref().is_some_and(|target| !target.current(this, cx)) {
+                        return;
+                    }
                     this.session.open_tab(&link.share_url);
                     this.show_current_tab(window, cx);
                     this.schedule_save(cx);
@@ -559,14 +578,26 @@ impl BrowserWindow {
 
     /// `openarc://share/<id>`: reads the shared link and adds it after asking (`addShared(id:…)`): a Space, a folder
     /// or a Boost. An Easel's link opens its page.
-    pub(crate) fn add_shared(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_spaceless() || BUSY.load(Ordering::Relaxed) {
+    pub(crate) fn add_shared(
+        &mut self,
+        id: String,
+        source: Option<crate::engine::PageId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_spaceless() || !self.is_front_window(cx) || BUSY.load(Ordering::Relaxed) {
+            return;
+        }
+        if source.is_some_and(|page| !self.accepts_share_from(page, cx)) {
             return;
         }
         BUSY.store(true, Ordering::Relaxed);
-        let read = cx.background_executor().spawn(async move {
-            ShareServer::current().ok_or(ShareError::NotFound).and_then(|server| server.read(&id))
-        });
+        let mut destination = split::Destination::capture(self);
+        destination.source = source;
+        let server = ShareServer::current();
+        let read = cx
+            .background_executor()
+            .spawn(async move { server.ok_or(ShareError::NotFound).and_then(|server| server.read(&id)) });
         cx.spawn_in(window, async move |this, cx| {
             let content = read.await;
             BUSY.store(false, Ordering::Relaxed);
@@ -578,6 +609,13 @@ impl BrowserWindow {
                         (t("browser.share.add.failed"), message(&error))
                     };
                     tell(&title, &detail, window, cx);
+                }
+                Ok(content) if content.kind == ShareKind::Split => {
+                    if let Some(split) = content.split {
+                        this.confirm_adding_split(split, destination, window, cx);
+                    } else {
+                        tell(&t("browser.share.add.failed"), &t("browser.share.split.invalid"), window, cx);
+                    }
                 }
                 Ok(content) if content.kind == ShareKind::Boost => this.confirm_adding_boost(content, window, cx),
                 Ok(content) if content.kind == ShareKind::Easel => {
@@ -697,7 +735,7 @@ impl BrowserWindow {
                     return;
                 }
             }
-            ShareKind::Easel | ShareKind::Boost => return,
+            ShareKind::Easel | ShareKind::Boost | ShareKind::Split => return,
             ShareKind::Space | ShareKind::Quote => {
                 let space =
                     imported_space(content.title.as_deref(), content.icon.as_deref(), &content.colors, &content.items);
@@ -749,6 +787,9 @@ mod tests {
             Some("Sharing Easels isn’t available yet")
         );
         assert_eq!(unsupported_kind(Some(ShareKind::Space), &old_server), None);
+        for error in [old_server, ShareError::SplitUnavailable] {
+            assert_eq!(unsupported_kind(Some(ShareKind::Split), &error), Some(t("browser.share.split.unavailable")));
+        }
         assert_eq!(
             unsupported_kind(Some(ShareKind::Boost), &ShareError::Rejected(Some("title: Required".into()))),
             None

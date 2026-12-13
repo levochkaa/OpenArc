@@ -804,7 +804,9 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
     use crate::ui::settings::prefs::{self, key};
     use openarc_core::preferences::CoreLinkRouteDestination;
     if let Some(id) = openarc_core::share::link_id(&url) {
-        super::windows::open_share_link(id, cx);
+        if let Some(target) = target {
+            target.update(cx, |view, window, cx| view.add_shared(id, None, window, cx)).ok();
+        }
         return;
     }
     // Only an opted-in mail link may use the website from outside the browser. Never load a raw mailto

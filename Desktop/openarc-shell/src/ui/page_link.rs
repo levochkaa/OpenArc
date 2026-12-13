@@ -24,12 +24,18 @@ fn text(url: &str, markdown_title: Option<&str>) -> Option<String> {
 
 pub(super) fn copy(url: &str, markdown_title: Option<&str>, cx: &mut App) -> bool {
     let Some(link) = text(url, markdown_title) else { return false };
+    copy_plain(link, cx);
+    true
+}
+
+/// A link returned by the sharing service must be copied verbatim. On macOS BrowserMain
+/// redirects the isolated test process to its own named pasteboard.
+pub(super) fn copy_plain(link: String, cx: &mut App) {
     #[cfg(not(target_os = "macos"))]
     if crate::ui::settings::passwords::set_check_clipboard(&link) {
-        return true;
+        return;
     }
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
-    true
 }
 
 #[cfg(test)]

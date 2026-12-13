@@ -24,8 +24,14 @@ use openarc_webkit::InternalPage;
 use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
 
 thread_local! {
+    static SHARE_LINKS: RefCell<Option<async_channel::Sender<(PageId, String)>>> = const { RefCell::new(None) };
     /// Whether the layer runs, so the blocker's settings reach it.
     static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Keep the clicked page with its link. A handler runs synchronously during the engine's navigation decision.
+pub(crate) fn set_share_sender(sender: async_channel::Sender<(PageId, String)>) {
+    SHARE_LINKS.with_borrow_mut(|links| *links = Some(sender));
 }
 
 /// How often a new page reads the profile's extensions again at most, so one Chromium installed or switched since
@@ -298,8 +304,16 @@ pub fn install_internal_pages(open_passwords: impl Fn() + 'static) {
         })
         .unwrap_or_default();
     openarc_webkit::set_app_link_handler(|page, url| {
-        crate::app_links::app_scheme(url).is_some()
-            && crate::protocol_handlers::open_with_handler(super::switching::webkit_page_id(page), url)
+        let page = super::switching::webkit_page_id(page);
+        if openarc_core::share::link_id(url).is_some() {
+            SHARE_LINKS.with_borrow(|links| {
+                if let Some(sender) = links {
+                    sender.try_send((page, url.to_owned())).ok();
+                }
+            });
+            return true;
+        }
+        crate::app_links::app_scheme(url).is_some() && crate::protocol_handlers::open_with_handler(page, url)
     });
     openarc_webkit::set_internal_pages(move |url| {
         if crate::protocol_handlers::take_handoff(url) {

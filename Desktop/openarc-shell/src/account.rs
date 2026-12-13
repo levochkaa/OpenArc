@@ -220,7 +220,7 @@ pub struct SharedLink {
 }
 
 impl SharedLink {
-    pub(crate) const LIST_PATH: &'static str = "/v1/shares?shareVersion=2";
+    pub(crate) const LIST_PATH: &'static str = "/v1/shares?shareVersion=2&includeSplits=true";
 
     /// A link as the server lists it (`ShareSummary`).
     pub(crate) fn from_json(share: &Value) -> Option<Self> {

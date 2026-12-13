@@ -793,6 +793,14 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   }
   NSString* scheme = url.scheme.lowercaseString ?: @"";
   const BOOL mainFrame = action.targetFrame == nil || action.targetFrame.isMainFrame;
+  if (mainFrame && action.sourceFrame.isMainFrame && [scheme isEqualToString:@"openarc"] &&
+      [url.host.lowercaseString isEqualToString:@"share"]) {
+    if (!self.isEphemeral && action.navigationType == WKNavigationTypeLinkActivated && g_callbacks.app_link) {
+      g_callbacks.app_link(self.pageID, Text(url.absoluteString));
+    }
+    decisionHandler(WKNavigationActionPolicyCancel);
+    return;
+  }
   // View Source: WebKit has no source page of its own, so the layer shows the page's source text itself.
   if ([scheme isEqualToString:@"view-source"]) {
     if ([url.absoluteString isEqualToString:self.sourceAddress]) {

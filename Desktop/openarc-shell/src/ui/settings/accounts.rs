@@ -128,6 +128,7 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
         return;
     }
     let (sender, receiver) = async_channel::unbounded::<(openarc_chrome::PageId, String)>();
+    crate::engine::webkit::set_share_sender(sender.clone());
     // Ladybird's process on Linux and Windows hands it over too.
     #[cfg(any(target_os = "linux", windows))]
     {
@@ -151,7 +152,7 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
                 }
                 crate::ui::window::windows::link_handed_over(page, &url, cx);
                 match openarc_core::share::link_id(&url) {
-                    Some(id) => crate::ui::window::windows::open_share_link(id, cx),
+                    Some(id) => crate::ui::window::windows::open_share_link(id, page, cx),
                     None if url
                         .split_once(':')
                         .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("openarc-auth")) =>
@@ -858,7 +859,7 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                     colors,
                     move |_, cx| {
                         if model(cx).generation == generation {
-                            openarc_native::settings::copy_text(&url);
+                            crate::ui::page_link::copy_plain(url.clone(), cx);
                         }
                     },
                 );
@@ -879,6 +880,7 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                     "folder" => "folder",
                     "easel" => "scribble.variable",
                     "boost" => "paintbrush.pointed",
+                    "split" => "rectangle.split.2x1",
                     _ => "quote.opening",
                 };
                 let glyph = crate::ui::symbols::symbol(symbol, 13., crate::ui::symbols::Weight::Regular);
@@ -910,6 +912,7 @@ fn shared_link_detail(link: &SharedLink) -> String {
         "folder" => t("browser.share.kind.folder"),
         "easel" => t("browser.share.kind.easel"),
         "boost" => t("browser.share.kind.boost"),
+        "split" => t("browser.share.split.fallback"),
         _ => t("browser.share.kind.quote"),
     };
     let mut parts = vec![kind];
@@ -927,18 +930,27 @@ fn shared_link_detail(link: &SharedLink) -> String {
     parts.join(" · ")
 }
 
+/// The first button handles Return. Escape and dismissal also keep the link live.
+fn stop_sharing_buttons() -> ([String; 2], openarc_native::settings::AlertActions) {
+    (
+        [t("browser.share.cancel"), t("browser.settings.shared_links.stop")],
+        openarc_native::settings::AlertActions::CANCEL_THEN_DELETE,
+    )
+}
+
 /// Stop Sharing asks first; the link then stops working for everyone (`confirmStopSharing`).
 fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
     let generation = model(cx).generation;
     let link = link.clone();
+    let ([cancel, stop], actions) = stop_sharing_buttons();
     crate::ui::dialogs::alert_then_with_actions(
         cx,
         &crate::ui::settings::strings::tf("browser.settings.shared_links.stop.title", &[&link.title]),
         &t("browser.settings.shared_links.stop.detail"),
-        &[&t("browser.settings.shared_links.stop"), &t("browser.share.cancel")],
-        openarc_native::settings::AlertActions { cancel: 1, destructive: Some(0) },
+        &[&cancel, &stop],
+        actions,
         move |answer, cx| {
-            if answer == 0 && model(cx).generation == generation {
+            if actions.destructive == Some(answer) && model(cx).generation == generation {
                 stop_sharing(&link, cx);
             }
         },
@@ -1292,6 +1304,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stop_sharing_requires_the_explicit_destructive_button() {
+        let (buttons, actions) = stop_sharing_buttons();
+        assert_eq!(buttons, ["Cancel", "Stop Sharing"]);
+        for answer in [None, Some(0), Some(actions.cancel), Some(buttons.len())] {
+            let selected = actions.resolve(answer, buttons.len());
+            assert_eq!(selected, 0);
+            assert_ne!(actions.destructive, Some(selected));
+        }
+        assert_eq!(actions.destructive, Some(1));
+    }
+
+    #[test]
     fn document_links_name_their_kind_without_tab_counts() {
         let mut link = SharedLink {
             id: "AbCdEfGh12".into(),
@@ -1307,6 +1331,9 @@ mod tests {
         link.kind = "boost".into();
         link.excerpt = Some("example.com".into());
         assert_eq!(shared_link_detail(&link), "Boost · example.com");
+        link.kind = "split".into();
+        link.item_count = 3;
+        assert_eq!(shared_link_detail(&link), "Split View · 3 tabs");
     }
 
     #[test]
