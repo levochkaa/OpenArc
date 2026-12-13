@@ -20,6 +20,8 @@ pub const DOWNLOAD_TAG: u32 = 0x4000_0000;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Download {
     pub page: PageId,
+    /// The regular profile that started this transfer. Private pages never supply a history path.
+    pub profile_path: Option<String>,
     pub id: u32,
     pub file_name: String,
     pub url: String,
@@ -100,8 +102,19 @@ pub enum PageEvent {
 
 type Sink = Box<dyn Fn(PageEvent)>;
 type AddText = extern "C" fn(*mut c_void, *const c_char);
-type DownloadUpdated =
-    extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
+type DownloadUpdated = extern "C" fn(
+    *mut c_void,
+    PageId,
+    u32,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    i64,
+    i64,
+    i64,
+    c_int,
+    *const c_char,
+);
 
 #[repr(C)]
 struct Callbacks {
@@ -359,9 +372,11 @@ extern "C" fn download_updated(
     total_bytes: i64,
     bytes_per_second: i64,
     state: c_int,
+    profile_path: *const c_char,
 ) {
     sink(context)(PageEvent::DownloadUpdated(Download {
         page,
+        profile_path: (!profile_path.is_null()).then(|| text(profile_path)),
         id,
         file_name: text(file_name),
         url: text(url),

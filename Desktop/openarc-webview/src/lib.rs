@@ -47,6 +47,8 @@ pub const DOWNLOAD_TAG: u32 = 0x4000_0000;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Download {
     pub page: PageId,
+    /// The regular profile that started this transfer. Private pages never supply a history path.
+    pub profile_path: Option<String>,
     pub id: u32,
     pub file_name: String,
     pub url: String,
@@ -482,7 +484,7 @@ pub unsafe fn create_page(
 ) -> Option<PageId> {
     // SAFETY: the caller vouches for `parent`.
     let page = unsafe { platform::create_page(parent, url, hidden, profile_key, false) }?;
-    downloads::register(page, profile_key);
+    downloads::register(page, profile_key, false);
     FIRST_LOADS.with(|loads| loads.borrow_mut().insert(page, url.to_owned()));
     Some(page)
 }
@@ -501,7 +503,7 @@ pub unsafe fn create_ephemeral_page(
     // SAFETY: the caller vouches for `parent`. Private pages keep no data; WebView2 makes them in the InPrivate side
     // of the profile whose extensions they run.
     let page = unsafe { platform::create_page(parent, url, hidden, extensions_key, true) }?;
-    downloads::register(page, extensions_key);
+    downloads::register(page, extensions_key, true);
     FIRST_LOADS.with(|loads| loads.borrow_mut().insert(page, url.to_owned()));
     Some(page)
 }

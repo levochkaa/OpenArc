@@ -240,7 +240,7 @@ impl WebKitEngine {
             }
             WebKit::PermissionWithdrawn { page, prompt } => PageEvent::PermissionWithdrawn { page, prompt },
             WebKit::DownloadUpdated(download) => PageEvent::DownloadUpdated(Download {
-                profile_path: None,
+                profile_path: download.profile_path,
                 page: download.page,
                 id: download.id,
                 file_name: download.file_name,
@@ -717,6 +717,7 @@ mod tests {
     fn downloads_keep_the_layers_state() {
         let events = WebKitEngine::events(openarc_webkit::PageEvent::DownloadUpdated(openarc_webkit::Download {
             page: 2,
+            profile_path: Some("cache/Profile 1".into()),
             id: openarc_webkit::DOWNLOAD_TAG | 1,
             file_name: "a.zip".into(),
             url: String::new(),
@@ -728,6 +729,7 @@ mod tests {
         }));
         let [PageEvent::DownloadUpdated(download)] = events.as_slice() else { panic!("{events:?}") };
         assert_eq!(download.state, DownloadState::Complete);
+        assert_eq!(download.profile_path.as_deref(), Some("cache/Profile 1"));
     }
 
     #[test]

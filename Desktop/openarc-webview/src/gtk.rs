@@ -31,15 +31,26 @@ struct Callbacks {
     permission_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char, *const c_char),
     permission_withdrawn: extern "C" fn(*mut c_void, PageId, u64),
     #[allow(clippy::type_complexity)]
-    download_updated:
-        extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int),
+    download_updated: extern "C" fn(
+        *mut c_void,
+        PageId,
+        u32,
+        *const c_char,
+        *const c_char,
+        *const c_char,
+        i64,
+        i64,
+        i64,
+        c_int,
+        *const c_char,
+    ),
     navigation_started: extern "C" fn(*mut c_void, PageId, *const c_char),
     script_message: extern "C" fn(*mut c_void, PageId, *const c_char),
     internal_page: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void) -> c_int,
     app_link: extern "C" fn(PageId, *const c_char) -> bool,
     load_finished: extern "C" fn(*mut c_void, PageId),
     reserved_key: extern "C" fn(*mut c_void, PageId, c_int, u32) -> c_int,
-    download_folder: extern "C" fn(*mut c_void, PageId, AddText, *mut c_void),
+    download_folder: extern "C" fn(*mut c_void, PageId, AddText, *mut c_void, *mut c_void),
     download_path: extern "C" fn(*mut c_void, *const c_char, *const c_char, AddText, *mut c_void),
     frame_navigation: extern "C" fn(*mut c_void, PageId, *const c_char),
     picture_in_picture_changed: extern "C" fn(*mut c_void, PageId, bool),
@@ -238,9 +249,11 @@ extern "C" fn download_updated(
     total_bytes: i64,
     bytes_per_second: i64,
     state: c_int,
+    profile_path: *const c_char,
 ) {
     emit(PageEvent::DownloadUpdated(crate::Download {
         page,
+        profile_path: (!profile_path.is_null()).then(|| text(profile_path)),
         id,
         file_name: text(file_name),
         url: text(url),
@@ -350,11 +363,14 @@ extern "C" fn reserved_key(_: *mut c_void, page: PageId, code: c_int, modifiers:
     }
 }
 
-extern "C" fn download_folder(_: *mut c_void, page: PageId, add_text: AddText, list: *mut c_void) {
-    if let Some(folder) = crate::downloads::directory(page)
+extern "C" fn download_folder(_: *mut c_void, page: PageId, add_text: AddText, list: *mut c_void, owner: *mut c_void) {
+    if let Some((folder, profile)) = crate::downloads::source(page)
         && let Some(path) = folder.to_str()
     {
         add(add_text, list, path);
+        if let Some(profile) = profile {
+            add(add_text, owner, &profile);
+        }
     }
 }
 

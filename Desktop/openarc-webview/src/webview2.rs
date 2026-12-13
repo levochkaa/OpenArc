@@ -1635,7 +1635,7 @@ fn withdraw_prompts(id: PageId) {
 fn download_starting(id: PageId, args: ICoreWebView2DownloadStartingEventArgs) {
     // SAFETY: COM calls on the live download.
     unsafe {
-        let Some(folder) = crate::downloads::directory(id) else {
+        let Some((folder, profile_path)) = crate::downloads::source(id) else {
             let _ = args.SetCancel(true);
             return;
         };
@@ -1688,6 +1688,7 @@ fn download_starting(id: PageId, args: ICoreWebView2DownloadStartingEventArgs) {
             }
             emit(PageEvent::DownloadUpdated(Download {
                 page: id,
+                profile_path: profile_path.clone(),
                 id: download,
                 file_name: std::path::Path::new(&path_text)
                     .file_name()

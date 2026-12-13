@@ -331,7 +331,7 @@ typedef struct {
   void (*permission_requested)(void*, oa_page_id, uint64_t, const char*, const char*);
   void (*permission_withdrawn)(void*, oa_page_id, uint64_t);
   void (*download_updated)(void*, oa_page_id, uint32_t, const char*, const char*, const char*, int64_t, int64_t,
-                           int64_t, int);
+                           int64_t, int, const char*);
   // The page's main frame starts loading `url`: the layer asks for the scripts and the blocker's lists to install.
   void (*navigation_started)(void*, oa_page_id, const char*);
   // A message from the page's scripts: `{kind, value}` as JSON.
@@ -344,7 +344,7 @@ typedef struct {
   // A key kept for the window: its id, or -1 to let the page have it.
   int (*reserved_key)(void*, oa_page_id, int key_code, unsigned modifiers);
   // The page's download folder and a unique file name in it for `suggested`, through `add`.
-  void (*download_folder)(void*, oa_page_id, oa_add_text, void*);
+  void (*download_folder)(void*, oa_page_id, oa_add_text, void*, void*);
   void (*download_path)(void*, const char* folder, const char* suggested, oa_add_text, void*);
   // A navigation of the page, in its main frame or a child frame, to `url`: the layer adds the scripts for frames
   // at that address (guarded to child frames), as the Mac's WebKit pages add them per frame.
@@ -427,6 +427,7 @@ typedef struct Download {
   oa_page_id page;
   WebKitDownload* download;
   char* folder;
+  char* profile;
   char* path;
   char* url;
   int64_t total;
@@ -2871,7 +2872,8 @@ static void ReportDownload(Download* entry, int state) {
   const char* path = entry->path ? entry->path : "";
   const char* name = strrchr(path, '/');
   g_callbacks.download_updated(g_callbacks.context, entry->page, entry->id, name ? name + 1 : path,
-                               entry->url ? entry->url : "", path, received, entry->total, entry->speed, state);
+                               entry->url ? entry->url : "", path, received, entry->total, entry->speed, state,
+                               entry->profile);
 }
 
 static Download* FindDownload(WebKitDownload* download) {
@@ -2889,6 +2891,7 @@ static void ForgetDownload(Download* done) {
       *link = done->next;
       F(g_object_unref)(done->download);
       free(done->folder);
+      free(done->profile);
       free(done->path);
       free(done->url);
       free(done);
@@ -2975,7 +2978,7 @@ static void OnDownloadStarted(WebKitWebContext* context, WebKitDownload* downloa
   entry->page = page ? page->id : 0;
   // The source page can close before WebKit offers a file name.
   if (page && g_callbacks.download_folder) {
-    g_callbacks.download_folder(g_callbacks.context, page->id, AddToString, &entry->folder);
+    g_callbacks.download_folder(g_callbacks.context, page->id, AddToString, &entry->folder, &entry->profile);
   }
   WebKitURIRequest* request = F(webkit_download_get_request)(download);
   entry->url = Copy(request ? F(webkit_uri_request_get_uri)(request) : "");

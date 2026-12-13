@@ -34,7 +34,7 @@ typedef struct oa_webkit_callbacks {
   void (*permission_withdrawn)(void* context, oa_page_id page, uint64_t prompt);
   void (*download_updated)(void* context, oa_page_id page, uint32_t download, const char* file_name, const char* url,
                            const char* path, int64_t received_bytes, int64_t total_bytes, int64_t bytes_per_second,
-                           int state);
+                           int state, const char* profile_path);
   // The scripts a frame's new document runs as it starts, handed to `add` one by one with `list`.
   void (*document_scripts)(void* context, oa_page_id page, const char* frame_url, const char* document_url,
                            bool main_frame, void (*add)(void* list, const char* script), void* list);
@@ -395,7 +395,7 @@ static NSString* PrintScript(void) {
 /// Chrome layer reports its own (`BrowserWebKitDownloads`).
 @interface OpenArcShellWebKitDownloads : NSObject <WKDownloadDelegate>
 + (instancetype)shared;
-- (void)start:(WKDownload*)download page:(oa_page_id)page profile:(NSString*)profile;
+- (void)start:(WKDownload*)download page:(OpenArcShellWebKitPage*)page;
 - (void)cancel:(uint32_t)identifier;
 @end
 
@@ -403,6 +403,7 @@ static NSString* PrintScript(void) {
 @interface OpenArcShellWebKitPage : NSObject <WKUIDelegate, WKNavigationDelegate>
 @property(nonatomic) oa_page_id pageID;
 @property(nonatomic, copy) NSString* downloadProfile;
+@property(nonatomic) BOOL privateDownloads;
 @property(nonatomic, strong) OpenArcShellWebKitWebView* webView;
 @property(nonatomic, copy) NSString* mediaToken;
 @property(nonatomic) BOOL closed;
@@ -871,13 +872,13 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
 }
 
 - (void)webView:(WKWebView*)webView navigationAction:(WKNavigationAction*)action didBecomeDownload:(WKDownload*)download {
-  [OpenArcShellWebKitDownloads.shared start:download page:self.pageID profile:self.downloadProfile];
+  [OpenArcShellWebKitDownloads.shared start:download page:self];
 }
 
 - (void)webView:(WKWebView*)webView
     navigationResponse:(WKNavigationResponse*)response
      didBecomeDownload:(WKDownload*)download {
-  [OpenArcShellWebKitDownloads.shared start:download page:self.pageID profile:self.downloadProfile];
+  [OpenArcShellWebKitDownloads.shared start:download page:self];
 }
 
 - (void)webView:(WKWebView*)webView didCommitNavigation:(WKNavigation*)navigation {
@@ -906,6 +907,7 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   const oa_page_id opened = g_next_page++;
   OpenArcShellWebKitPage* page = [[OpenArcShellWebKitPage alloc] initWithConfiguration:configuration pageID:opened];
   page.downloadProfile = self.downloadProfile;
+  page.privateDownloads = self.privateDownloads;
   g_pages[@(opened)] = page;
   page.webView.hidden = YES;
   // WebKit's copy of the opener's configuration carries its extension controller: the new page is the host's tab too.
@@ -1091,6 +1093,7 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
 
 @interface OpenArcShellWebKitTrackedDownload : NSObject
 @property(nonatomic, copy) NSString* profile;
+@property(nonatomic) BOOL privateDownloads;
 @property(nonatomic) uint32_t identifier;
 @property(nonatomic) oa_page_id page;
 @property(nonatomic, copy) NSString* urlString;
@@ -1127,11 +1130,12 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   return self;
 }
 
-- (void)start:(WKDownload*)download page:(oa_page_id)page profile:(NSString*)profile {
+- (void)start:(WKDownload*)download page:(OpenArcShellWebKitPage*)page {
   OpenArcShellWebKitTrackedDownload* tracked = [[OpenArcShellWebKitTrackedDownload alloc] init];
   tracked.identifier = kDownloadTag | ++_nextID;
-  tracked.page = page;
-  tracked.profile = profile;
+  tracked.page = page.pageID;
+  tracked.profile = page.downloadProfile;
+  tracked.privateDownloads = page.privateDownloads;
   tracked.urlString = download.originalRequest.URL.absoluteString ?: @"";
   tracked.fileName = @"";
   tracked.path = @"";
@@ -1218,7 +1222,8 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   }
   g_callbacks.download_updated(g_callbacks.context, tracked.page, tracked.identifier, Text(tracked.fileName),
                                Text(tracked.urlString), Text(tracked.path), received, MAX(total, 0),
-                               state == 0 ? tracked.speed : 0, state);
+                               state == 0 ? tracked.speed : 0, state,
+                               tracked.privateDownloads ? NULL : tracked.profile.UTF8String);
 }
 
 - (void)forget:(WKDownload*)download {
@@ -1949,6 +1954,8 @@ static OpenArcShellWebKitPage* MakePage(NSView* container, const char* url, bool
   }
   OpenArcShellWebKitPage* page = [[OpenArcShellWebKitPage alloc] initWithConfiguration:configuration pageID:pageID];
   page.downloadProfile = extensionsKey;
+  // On macOS 13 even regular secondary profiles can use nonpersistent WebKit stores.
+  page.privateDownloads = store == g_ephemeral_store;
   if (@available(macOS 15.4, *)) {
     page.extensionHost = host;
     [(OpenArcShellExtensionHost*)host registerPage:page];
