@@ -7,6 +7,24 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct BrowserPeekPanelTests {
+    @Test func longSpaceNamesTruncateWithoutShorteningTheAccessibleTitle() throws {
+        let button = BrowserPeekOpenInButton(frame: NSRect(x: 0, y: 0, width: 140, height: 30))
+        let name = "Documentation, technical notes and reference material"
+        button.spaceTitle = name
+        let complete = BrowserStrings.peekOpenInPrefix + name
+        let title = try #require(button.subviews
+            .flatMap(\.subviews)
+            .compactMap { $0 as? NSTextField }
+            .first { $0.stringValue == complete })
+        #expect(button.accessibilityLabel() == complete)
+        #expect(button.preferredWidth > button.bounds.width)
+        let text = title.attributedStringValue
+        for index in [0, text.length - 1] {
+            let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle
+            #expect(style?.lineBreakMode == .byTruncatingTail)
+        }
+    }
+
     @Test func theCardCoversMostOfTheWindowAndClosesOrOpensAsATab() {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),

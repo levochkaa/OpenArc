@@ -1530,13 +1530,16 @@ final class BrowserPeekOpenInButton: NSView {
     }
 
     private func updateTitle() {
-        let text = NSMutableAttributedString(
-            string: BrowserStrings.peekOpenInPrefix,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .medium),
-                .foregroundColor: BrowserChromeColors.secondaryText,
-            ],
-        )
+        let text = NSMutableAttributedString()
+        if spaceTitle != nil {
+            text.append(NSAttributedString(
+                string: BrowserStrings.peekOpenInPrefix,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                    .foregroundColor: BrowserChromeColors.secondaryText,
+                ],
+            ))
+        }
         text.append(NSAttributedString(
             string: spaceTitle ?? BrowserStrings.peekOpenInTabAction,
             attributes: [
@@ -1544,15 +1547,10 @@ final class BrowserPeekOpenInButton: NSView {
                 .foregroundColor: BrowserChromeColors.primaryText,
             ],
         ))
-        title.attributedStringValue = spaceTitle == nil
-            ? NSAttributedString(
-                string: BrowserStrings.peekOpenInTabAction,
-                attributes: [
-                    .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-                    .foregroundColor: BrowserChromeColors.primaryText,
-                ],
-            )
-            : text
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
+        title.attributedStringValue = text
         setAccessibilityLabel(title.stringValue)
         needsLayout = true
         superview?.needsLayout = true
