@@ -1343,6 +1343,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("password-other-filled", lambda: driver.command("password fill 1"),
          dict(shown=f"Sign in filled {OTHER_USERNAME}")),
         *password_settings_steps(driver),
+        *standard_key_steps(driver, open_location),
         ("download", open_location(f"{site}/download-document.html"), download_done),
         *download_open_steps(driver, open_location),
         *shell_ui_steps(driver, open_location),
@@ -1417,6 +1418,54 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("devtools-again", open_tools_watched, tools_never_alone),
         ("devtools-close-button", click_tools_close, dict(devtools_docked=0)),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
+    ]
+
+
+def standard_key_steps(driver: Driver, open_location) -> list[Step]:
+    """Windows' and Linux's browser keys (`ui::standard_keys`), pressed in a page: the shell's own act once the page
+    leaves them alone, a key the page takes stays its own, and the keys kept from pages go to the shell."""
+    site = driver.site
+    in_page = lambda name: lambda: (driver.page_shortcut(0.6, 0.5, name), time.sleep(1.0))  # noqa: E731
+
+    def tab_titles(state: dict) -> list[str]:
+        return [row for row in titles(state) if row]
+
+    seen: dict[str, object] = {}
+
+    def remember(state: dict) -> list[str]:
+        seen["shown"] = state.get("shown")
+        seen["rows"] = len(tab_titles(state))
+        return []
+
+    def closed_history(state: dict) -> list[str]:
+        if not (state.get("url") or "").endswith("/engine-keys.html"):
+            return ["Ctrl+W did not return to the keys page"]
+        return remember(state)
+
+    return [
+        ("keys-red", open_location(f"{site}/red.html"), dict(shown="Red")),
+        ("keys-page", open_location(f"{site}/engine-keys.html"), dict(shown="Keys")),
+        # The page's own Ctrl+S: no Save As.
+        ("keys-page-keeps-ctrl-s", in_page("ctrl+s"), dict(shown="Keys kept ctrl+s")),
+        # Alt+Left and Alt+Right go back and forward from the page.
+        ("keys-alt-left", in_page("alt+Left"), dict(url=lambda url: (url or "").endswith("/red.html"))),
+        ("keys-alt-right", in_page("alt+Right"), dict(url=lambda url: (url or "").endswith("/engine-keys.html"))),
+        # F12 opens the page's Developer Tools beside it, Ctrl+H the History, Ctrl+J the Downloads.
+        ("keys-f12", in_page("F12"), dict(devtools_docked=lambda count: (count or 0) >= 1)),
+        ("keys-f12-closed", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=0)),
+        ("keys-ctrl-h", in_page("ctrl+h"), dict(url=lambda url: (url or "").startswith("openarc://history"))),
+        ("keys-ctrl-w", in_page("ctrl+w"), closed_history),
+        # Ctrl+Shift+T brings back the tab Ctrl+W closed.
+        ("keys-ctrl-shift-t", in_page("ctrl+shift+t"),
+         lambda state: [] if len(tab_titles(state)) == (seen.get("rows") or 0) + 1
+         else [f"rows {len(tab_titles(state))}, {seen.get('rows')} before"]),
+        # Ctrl+PageDown and Ctrl+PageUp switch tabs from the page.
+        ("keys-ctrl-page-down", lambda: (remember(driver.state()), in_page("ctrl+Next")()),
+         lambda state: [] if state.get("shown") != seen.get("shown") else ["the same tab shows"]),
+        ("keys-ctrl-page-up", in_page("ctrl+Prior"),
+         lambda state: [] if state.get("shown") == seen.get("shown") else [f"{state.get('shown')!r} shows"]),
+        ("keys-ctrl-j", in_page("ctrl+j"), dict(library="Downloads")),
+        ("keys-ctrl-j-closed", lambda: (driver.key("Escape"), driver.release_front()), dict(library=None)),
     ]
 
 

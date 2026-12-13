@@ -44,7 +44,16 @@ PORT = 47731
 SUFFIX = "parity-check"
 # Windows' virtual keys.
 KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86", "space": "32", "Down": "40", "Up": "38",
-        "BackSpace": "8"}
+        "BackSpace": "8", "Left": "37", "Right": "39", "Home": "36", "Prior": "33", "Next": "34", "equal": "187",
+        "minus": "189", **{f"F{number}": str(0x6F + number) for number in range(1, 13)}}
+
+
+def key_press(name: str) -> tuple[str, str]:
+    """A key as xdotool names it (`ctrl+shift+t`, `F5`, `alt+Left`): its virtual key and its modifiers for
+    windows_check.ps1 (`ctrl+shift`)."""
+    *modifiers, key = name.split("+")
+    code = str(ord(key.upper())) if len(key) == 1 and key.isalnum() else KEYS[key]
+    return code, "+".join(modifiers)
 
 
 def ssh(host: str, command: str, check: bool = True, timeout: int = 120) -> str:
@@ -293,10 +302,7 @@ class Windows(Driver):
         # The system's pointer and keyboard: a page's web view (WebView2) takes input in its own process, which
         # posted messages miss. The shell's window stays in front until `release_front` (or the run's end): the
         # command bar's pop-up closes as the window leaves the front.
-        if name.startswith("ctrl+") and len(name) == 6 and name[5].isalpha():
-            key = (str(ord(name[5].upper())), "ctrl")
-        else:
-            key = (KEYS[name], "")
+        key = key_press(name)
         width, height = self.window()
         # It waits for the person at the laptop to leave it alone for two minutes.
         for _ in range(30):
@@ -375,9 +381,9 @@ class Windows(Driver):
                 windows("text", word)
 
     def key(self, name: str) -> None:
-        if name.startswith("ctrl+") and len(name) == 6 and name[5].isalpha():
-            # Control and a letter: the letter's virtual key is its capital's code.
-            windows("key", str(ord(name[5].upper())), "ctrl")
+        if "+" in name or name.startswith("F") and name[1:].isdigit():
+            # Modifiers and a key: a letter's virtual key is its capital's code.
+            windows("key", *key_press(name))
         elif len(name) == 1:
             # A letter is its character: a posted key press makes none, where a real one is translated into it.
             windows("text", name)

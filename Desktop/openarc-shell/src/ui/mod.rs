@@ -40,6 +40,7 @@ pub mod settings;
 pub(crate) mod shortcut_overrides;
 pub(crate) mod shortcut_text;
 pub(crate) mod site_notifications;
+pub(crate) mod standard_keys;
 pub mod small_window;
 mod small_window_source;
 pub mod space_theme;
@@ -183,7 +184,13 @@ pub fn install(cx: &mut App) {
 /// The shell's keys, then the shortcuts the person recorded over them (Settings ▸ Shortcuts).
 pub(crate) fn bind_keys(cx: &mut App) {
     let primary = primary_modifier();
-    cx.bind_keys(window::key_bindings(primary));
+    // Windows and Linux: the browser keys people know from other browsers, which take the keys they share with the
+    // shell's other bindings.
+    let standard = standard_keys::bindings(&settings::shortcuts::overridden_commands(), cx);
+    let leave = |bindings: Vec<gpui::KeyBinding>| -> Vec<gpui::KeyBinding> {
+        bindings.into_iter().filter(|binding| !standard_keys::replaces(binding, &standard)).collect()
+    };
+    cx.bind_keys(leave(window::key_bindings(primary)));
     cx.bind_keys(window::folder_preview_key_bindings());
     cx.bind_keys(text_input::key_bindings(primary));
     cx.bind_keys(code_editor::key_bindings(primary));
@@ -199,7 +206,14 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(peek::key_bindings(primary));
     cx.bind_keys(file_viewer::key_bindings(primary));
     cx.bind_keys(web_app::key_bindings(primary));
-    cx.bind_keys(app_menu::key_bindings(primary));
+    cx.bind_keys(leave(app_menu::key_bindings(primary)));
+    cx.bind_keys(
+        standard
+            .iter()
+            .filter(|key| key.keep != standard_keys::Keep::PageOnly)
+            .map(|key| key.binding.clone())
+            .collect::<Vec<_>>(),
+    );
     // After the menus' keys: a binding of no context ranks with the deepest context's, the later one first, so ⌘B,
     // which shows the chat elsewhere, sets bold in a note and an Easel's text as Format ▸ Bold does in the Mac app's.
     cx.bind_keys(note_editor::key_bindings(primary));

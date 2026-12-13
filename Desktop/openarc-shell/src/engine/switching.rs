@@ -734,6 +734,11 @@ impl PageEngine for PageEngines {
         self.launch.reserve_key(keystroke, id)
     }
 
+    /// Only the launch engine can leave keys to its pages first (the Chrome engine).
+    fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        self.launch.reserve_unhandled_key(keystroke, id)
+    }
+
     fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
         let (engine, page) = self.route(page);
         engine.find(page, text, forward, find_next);

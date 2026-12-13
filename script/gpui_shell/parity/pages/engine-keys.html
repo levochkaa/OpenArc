@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Keys</title>
+<style>html,body{margin:0;height:100%;background:#2f6f5e;color:#fff;font:600 32px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>Keys</body>
+<script>
+// A web app's own Ctrl+S: the page takes it, so the browser saves nothing. Every other key stays the browser's.
+addEventListener("keydown", (event) => {
+  if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    document.title = "Keys kept ctrl+s";
+  }
+});
+</script>

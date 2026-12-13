@@ -515,6 +515,12 @@ pub trait PageEngine {
         let _ = (keystroke, id);
         false
     }
+    /// Reports `keystroke` as [`PageEvent::ReservedKey`] with `id` when a page leaves it alone: the page sees it
+    /// first, and its own use of it (a web app's Ctrl+S) wins. Returns false when the engine cannot.
+    fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        let _ = (keystroke, id);
+        false
+    }
     /// Finds `text` in the page, forward or back; `find_next` moves on from the current match of the same text.
     /// [`PageEvent::FindResult`] reports the matches.
     fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
@@ -767,6 +773,10 @@ fn windows_key_code(key: &str) -> Option<i32> {
         "/" => 0xbf,
         "-" => 0xbd,
         "=" => 0xbb,
+        "pageup" => 0x21,
+        "pagedown" => 0x22,
+        "end" => 0x23,
+        "home" => 0x24,
         _ => {
             let mut chars = key.chars();
             match (chars.next(), chars.next()) {
@@ -1361,6 +1371,15 @@ impl PageEngine for EmbeddedChromeEngine {
         true
     }
 
+    fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        let Some((code, flags)) = reserved_key(keystroke) else {
+            return false;
+        };
+        // An engine older than the flag keeps the key under modifiers no press has: it never reports it.
+        openarc_chrome::embed::reserve_key(code, flags | openarc_chrome::embed::KEY_UNHANDLED, id);
+        true
+    }
+
     fn reload_ignoring_cache(&self, page: PageId) {
         openarc_chrome::embed::command(page, 4);
     }
@@ -1546,6 +1565,10 @@ mod tests {
         assert_eq!(windows_key_code("right"), Some(0x27));
         assert_eq!(windows_key_code("f5"), Some(0x74));
         assert_eq!(windows_key_code("f25"), None);
-        assert_eq!(windows_key_code("home"), None);
+        assert_eq!(windows_key_code("home"), Some(0x24));
+        assert_eq!(windows_key_code("end"), Some(0x23));
+        assert_eq!(windows_key_code("pageup"), Some(0x21));
+        assert_eq!(windows_key_code("pagedown"), Some(0x22));
+        assert_eq!(windows_key_code("unknown"), None);
     }
 }

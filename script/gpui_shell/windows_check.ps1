@@ -25,7 +25,7 @@
 #   powershell -File windows_check.ps1 tree                the shell window's child windows: class, shown, frame, region
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
-#   powershell -File windows_check.ps1 real-input <x> <y> <vk> [ctrl]
+#   powershell -File windows_check.ps1 real-input <x> <y> <vk> [ctrl+shift+alt]
 #                                                          click at window pixels with the system's pointer, then
 #                                                          press the key on the system's keyboard, with Ctrl when
 #                                                          asked, the shell's window in front for them (a page's
@@ -337,24 +337,40 @@ public static class ShellWindow {
 
   // Posted keys leave the keyboard state the shell reads (GetKeyState) alone, so Ctrl is held down in the
   // shell's thread's state, shared through AttachThreadInput, until the keys were handled.
-  public static void Key(IntPtr hwnd, int vk, bool ctrl) {
+  // The modifiers' virtual keys (generic, left) for "ctrl+shift+alt" in any order.
+  static int[][] ModifierKeys(string modifiers) {
+    var keys = new System.Collections.Generic.List<int[]>();
+    foreach (string name in (modifiers ?? "").Split('+')) {
+      if (name == "ctrl") keys.Add(new[] { 0x11, 0xA2 });
+      else if (name == "shift") keys.Add(new[] { 0x10, 0xA0 });
+      else if (name == "alt") keys.Add(new[] { 0x12, 0xA4 });
+    }
+    return keys.ToArray();
+  }
+
+  public static void Key(IntPtr hwnd, int vk, string modifiers) {
     IntPtr target = Focused(hwnd);
     uint pid; uint thread = GetWindowThreadProcessId(hwnd, out pid);
     uint mine = GetCurrentThreadId();
     byte[] state = new byte[256];
-    if (ctrl) {
+    int[][] held = ModifierKeys(modifiers);
+    bool alt = Array.Exists(held, key => key[0] == 0x12);
+    // With Alt the system's keys: WM_SYSKEYDOWN and the context bit.
+    uint down = alt ? 0x0104u : 0x0100u, up = alt ? 0x0105u : 0x0101u;
+    long context = alt ? 0x20000000L : 0;
+    if (held.Length > 0) {
       AttachThreadInput(mine, thread, true);
       GetKeyboardState(state);
-      state[0x11] = 0x80; state[0xA2] = 0x80;
+      foreach (int[] key in held) { state[key[0]] = 0x80; state[key[1]] = 0x80; }
       SetKeyboardState(state);
-      PostMessage(target, 0x0100, (IntPtr)0x11, (IntPtr)1);
+      foreach (int[] key in held) PostMessage(target, down, (IntPtr)key[0], (IntPtr)(1 | context));
     }
-    PostMessage(target, 0x0100, (IntPtr)vk, (IntPtr)1);
-    PostMessage(target, 0x0101, (IntPtr)vk, unchecked((IntPtr)0xC0000001));
-    if (ctrl) {
-      PostMessage(target, 0x0101, (IntPtr)0x11, unchecked((IntPtr)0xC0000001));
+    PostMessage(target, down, (IntPtr)vk, (IntPtr)(1 | context));
+    PostMessage(target, up, (IntPtr)vk, unchecked((IntPtr)(0xC0000001L | context)));
+    if (held.Length > 0) {
+      foreach (int[] key in held) PostMessage(target, up, (IntPtr)key[0], unchecked((IntPtr)(0xC0000001L | context)));
       System.Threading.Thread.Sleep(500);
-      state[0x11] = 0; state[0xA2] = 0;
+      foreach (int[] key in held) { state[key[0]] = 0; state[key[1]] = 0; }
       SetKeyboardState(state);
       AttachThreadInput(mine, thread, false);
     }
@@ -369,7 +385,8 @@ public static class ShellWindow {
 
   // A click of the system's pointer and a key of its keyboard, as a person's: they go to the window under the pointer
   // and then to the window with the keyboard, a page's web view in its own process too, which posted input misses.
-  public static string RealInput(IntPtr hwnd, int x, int y, int vk, bool ctrl, string state) {
+  public static string RealInput(IntPtr hwnd, int x, int y, int vk, string modifiers, string state) {
+    int[][] held = ModifierKeys(modifiers);
     var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
     uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
     if (idle < 120) return "the user is at the computer (" + idle + " s since input); not pressing";
@@ -401,12 +418,15 @@ public static class ShellWindow {
       SetCursorPos(cursor.X, cursor.Y);
       return "the shell's window did not come to the front (" + Describe(GetForegroundWindow()) + " is)";
     }
-    // Held as a person holds them: Ctrl down before the key and up a moment after it.
-    if (ctrl) { keybd_event(0x11, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(100); }
-    keybd_event((byte)vk, 0, 0, UIntPtr.Zero);
+    // Held as a person holds them: the modifiers down before the key and up a moment after it.
+    foreach (int[] key in held) { keybd_event((byte)key[1], 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); }
+    // Arrows, Home, PageUp and PageDown are extended keys.
+    uint extended = (vk >= 0x21 && vk <= 0x28) ? 1u : 0u;  // KEYEVENTF_EXTENDEDKEY
+    keybd_event((byte)vk, 0, extended, UIntPtr.Zero);
     System.Threading.Thread.Sleep(80);
-    keybd_event((byte)vk, 0, 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
-    if (ctrl) { System.Threading.Thread.Sleep(300); keybd_event(0x11, 0, 2, UIntPtr.Zero); }
+    keybd_event((byte)vk, 0, extended | 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
+    if (held.Length > 0) System.Threading.Thread.Sleep(300);
+    foreach (int[] key in held) keybd_event((byte)key[1], 0, 2, UIntPtr.Zero);
     System.Threading.Thread.Sleep(500);
     SetCursorPos(cursor.X, cursor.Y);
     return "pressed";
@@ -1024,8 +1044,8 @@ switch ($Action) {
   "tree" { [ShellWindow]::Tree((Shell-Window)) }
   "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
-  "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
-  "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, $A4 -eq "ctrl", (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
+  "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, [string]$A2); "pressed" }
+  "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, [string]$A4, (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
   "front-restore" { [ShellWindow]::FrontRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   # The delta comes as =<delta>: a bare negative number would read as a parameter's name.

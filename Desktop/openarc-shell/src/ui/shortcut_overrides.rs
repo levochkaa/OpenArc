@@ -145,11 +145,15 @@ pub(crate) fn keystroke(shortcut: &CoreShortcut) -> Option<String> {
         "\u{f702}" => "left".to_owned(),
         "\u{f703}" => "right".to_owned(),
         " " => "space".to_owned(),
-        "\u{1b}" => "escape".to_owned(),
         "\r" => "enter".to_owned(),
         "\t" => "tab".to_owned(),
+        "\u{1b}" => "escape".to_owned(),
+        "\u{f729}" => "home".to_owned(),
+        "\u{f72b}" => "end".to_owned(),
+        "\u{f72c}" => "pageup".to_owned(),
+        "\u{f72d}" => "pagedown".to_owned(),
         key if key.chars().count() == 1 && key.is_ascii() => key.to_lowercase(),
-        _ => return None,
+        key => format!("f{}", super::shortcut_text::function_key(key)?),
     };
     let mut parts = Vec::new();
     for (bit, name) in [(CONTROL, "ctrl"), (OPTION, "alt"), (SHIFT, "shift"), (COMMAND, super::primary_modifier())] {
@@ -188,6 +192,9 @@ pub(crate) fn apply(cx: &mut App) {
     cx.defer(|cx| {
         cx.clear_key_bindings();
         super::bind_keys(cx);
+        if let Some((engine, _)) = window::windows::engine(cx) {
+            window::reserve_engine_shortcuts(engine.as_ref(), cx);
+        }
         super::app_menu::refresh(cx);
     });
 }
@@ -208,6 +215,9 @@ mod tests {
         assert_eq!(keystroke(&shortcut("\u{f703}", COMMAND | OPTION)), Some(format!("alt-{primary}-right")));
         assert_eq!(keystroke(&shortcut(" ", CONTROL)), Some("ctrl-space".to_owned()));
         assert_eq!(keystroke(&shortcut("\u{1b}", COMMAND | SHIFT)), Some(format!("shift-{primary}-escape")));
+        assert_eq!(keystroke(&shortcut("\u{f708}", 0)), Some("f5".to_owned()));
+        assert_eq!(keystroke(&shortcut("\u{f72d}", COMMAND)), Some(format!("{primary}-pagedown")));
+        assert_eq!(keystroke(&shortcut("\u{1b}", 0)), Some("escape".to_owned()));
         assert_eq!(keystroke(&shortcut("", 0)), None);
         assert_eq!(keystroke(&shortcut("é", COMMAND)), None);
     }

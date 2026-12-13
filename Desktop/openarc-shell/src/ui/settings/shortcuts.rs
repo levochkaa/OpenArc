@@ -13,7 +13,10 @@ use openarc_core::shortcuts::{CoreCommandShortcut, CoreShortcut, CoreShortcutCon
 use super::{
     SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, shortcut_catalog::COMMANDS, t, tf,
 };
-use crate::ui::symbols::{self, Weight};
+use crate::ui::{
+    standard_keys,
+    symbols::{self, Weight},
+};
 
 const COMMAND: u64 = 1 << 20;
 const SHIFT: u64 = 1 << 17;
@@ -29,7 +32,7 @@ const EXTENSION_SHORTCUTS_URL: &str = "openarc://extensions/shortcuts";
 /// (`BrowserShortcutStore.reservedShortcuts`): a command given one would leave it to that item.
 fn reserved() -> Vec<(CoreShortcut, String)> {
     let shortcut = |key: &str, modifiers: u64| CoreShortcut { key_equivalent: key.to_owned(), modifiers };
-    vec![
+    let mut reserved = vec![
         (shortcut("z", COMMAND), t("browser.menu.undo")),
         (shortcut("z", COMMAND | SHIFT), t("browser.menu.redo")),
         (shortcut("x", COMMAND), t("browser.menu.cut")),
@@ -47,8 +50,18 @@ fn reserved() -> Vec<(CoreShortcut, String)> {
         (shortcut("u", COMMAND), t("browser.menu.underline")),
         (shortcut(":", COMMAND), t("browser.menu.show_spelling")),
         (shortcut(";", COMMAND), t("browser.menu.check_document")),
-        (shortcut("f", COMMAND | CONTROL), t("browser.menu.enter_full_screen")),
-    ]
+        (
+            standard_keys::full_screen_shortcut().unwrap_or_else(|| shortcut("f", COMMAND | CONTROL)),
+            t("browser.menu.enter_full_screen"),
+        ),
+    ];
+    // Windows and Linux: each command's further keys stay its own.
+    for (index, (command, ..)) in COMMANDS.iter().enumerate() {
+        for extra in standard_keys::extra_shortcuts(command) {
+            reserved.push((extra, title(index)));
+        }
+    }
+    reserved
 }
 
 thread_local! {
@@ -80,12 +93,27 @@ pub(crate) fn spaces() -> Vec<(String, String)> {
 fn defaults() -> Vec<CoreCommandShortcut> {
     COMMANDS
         .iter()
-        .map(|(command, _, _, key, modifiers)| CoreCommandShortcut {
+        .map(|(command, ..)| CoreCommandShortcut {
             command: (*command).to_owned(),
-            shortcut: CoreShortcut { key_equivalent: (*key).to_owned(), modifiers: *modifiers },
+            shortcut: default_shortcut(index_of(command)),
         })
         .chain(openarc_core::shortcuts::space_shortcut_defaults(spaces().into_iter().map(|(id, _)| id).collect()))
         .collect()
+}
+
+fn index_of(command: &str) -> usize {
+    COMMANDS.iter().position(|(name, ..)| *name == command).unwrap_or_default()
+}
+
+/// The default shortcut of the command at `index` here.
+fn default_shortcut(index: usize) -> CoreShortcut {
+    let (command, _, _, key, modifiers) = COMMANDS[index];
+    standard_keys::default_shortcut(command, key, modifiers)
+}
+
+/// The commands the person gave another shortcut (or none).
+pub(crate) fn overridden_commands() -> Vec<String> {
+    overrides().into_iter().map(|item| item.command).collect()
 }
 
 /// The overrides stored, the commands' and every Space's, also of Spaces not listed now.
@@ -119,12 +147,8 @@ pub(crate) fn overridden() -> Vec<(String, CoreShortcut, CoreShortcut)> {
     overrides()
         .into_iter()
         .filter_map(|item| {
-            let (_, _, _, key, modifiers) = COMMANDS.iter().find(|(command, ..)| *command == item.command)?;
-            Some((
-                item.command,
-                CoreShortcut { key_equivalent: (*key).to_owned(), modifiers: *modifiers },
-                item.shortcut,
-            ))
+            let index = COMMANDS.iter().position(|(command, ..)| *command == item.command)?;
+            Some((item.command, default_shortcut(index), item.shortcut))
         })
         .collect()
 }
@@ -170,7 +194,12 @@ fn title(index: usize) -> String {
 
 /// A shortcut as the platform writes it: the Mac's glyphs there ([`mac_display`]), "Ctrl+Alt+Down" elsewhere.
 pub(super) fn display(shortcut: &CoreShortcut) -> String {
-    crate::ui::shortcut_text::from_mac(&mac_display(shortcut))
+    crate::ui::shortcut_text::resolved(&mac_display(shortcut))
+}
+
+/// The further keys `command` answers to here, as the platform writes them ("Ctrl+F5, Shift+F5"); empty on the Mac.
+fn extra_display(command: &str) -> String {
+    standard_keys::extra_shortcuts(command).iter().map(display).collect::<Vec<_>>().join(", ")
 }
 
 /// `BrowserKeyboardShortcut.displayText`: ⌃⌥⇧⌘ then the key, arrows as arrows.
@@ -198,7 +227,7 @@ fn captured(event: &KeyDownEvent) -> Option<CoreShortcut> {
     let modifiers = &keystroke.modifiers;
     // Escape takes Shift too: with no modifier it ends the recording.
     let escape = keystroke.key == "escape";
-    if !(modifiers.platform || modifiers.control || modifiers.alt || escape && modifiers.shift) {
+    if !(modifiers.platform || modifiers.control || modifiers.alt || escape && modifiers.shift) || (standard_keys::applies() && modifiers.platform) {
         return None;
     }
     let key = match keystroke.key.as_str() {
@@ -213,7 +242,7 @@ fn captured(event: &KeyDownEvent) -> Option<CoreShortcut> {
     };
     let mut bits = 0;
     for (on, bit) in
-        [(modifiers.platform, COMMAND), (modifiers.shift, SHIFT), (modifiers.alt, OPTION), (modifiers.control, CONTROL)]
+        [(modifiers.platform, COMMAND), (modifiers.shift, SHIFT), (modifiers.alt, OPTION), (modifiers.control, if standard_keys::applies() { COMMAND } else { CONTROL })]
     {
         if on {
             bits |= bit;
@@ -300,6 +329,7 @@ pub(super) fn render(
         if !query.is_empty()
             && !menu_title.to_lowercase().contains(&query)
             && !(shown && display(shortcut).to_lowercase().contains(&query))
+            && (table.is_customized(index as u32) || !extra_display(&command).to_lowercase().contains(&query))
         {
             continue;
         }
@@ -374,11 +404,18 @@ fn row(
         } else {
             display(shortcut)
         };
+        // Windows and Linux: the further keys the command answers to (F5 beside Ctrl+R), under its own, while the
+        // person has not given it another.
+        let extra = if customized { String::new() } else { extra_display(&command) };
         div()
             .w(px(VALUE_WIDTH))
             .flex()
-            .justify_end()
+            .flex_col()
+            .items_end()
             .child(controls::text(text, 12., FontWeight::SEMIBOLD, colors.label))
+            .when(!extra.is_empty(), |value| {
+                value.child(controls::text(extra, 11., FontWeight::NORMAL, colors.secondary))
+            })
             .into_any_element()
     };
     let recorded = command.clone();
@@ -521,6 +558,15 @@ mod tests {
         assert_eq!(mac_display(&shortcut("\u{f701}", COMMAND | OPTION)), "⌥⌘↓");
     }
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn settings_displays_the_resolved_key_once() {
+        for (command, expected) in [("savePage", "Ctrl+S"), ("toggleSidebar", "Ctrl+Shift+S"),
+            ("viewDownloads", "Ctrl+J"), ("javaScriptConsole", "Ctrl+Shift+J"), ("toggleReader", "F9")] {
+            assert_eq!(display(&default_shortcut(index_of(command))), expected);
+        }
+    }
+
     #[test]
     fn a_menu_item_outside_the_shortcut_list_keeps_its_key() {
         let shortcut = |key: &str, modifiers| CoreShortcut { key_equivalent: key.to_owned(), modifiers };
@@ -531,7 +577,8 @@ mod tests {
         };
         // ⌘B is Show Chat's, a command of the list, which takes it before Bold.
         assert_eq!(conflict(shortcut("i", COMMAND)).as_deref(), Some("Italic"));
-        assert_eq!(conflict(shortcut("f", COMMAND | CONTROL)).as_deref(), Some("Enter Full Screen"));
+        let full_screen = standard_keys::full_screen_shortcut().unwrap_or_else(|| shortcut("f", COMMAND | CONTROL));
+        assert_eq!(conflict(full_screen).as_deref(), Some("Enter Full Screen"));
         assert_eq!(conflict(shortcut("1", CONTROL)), None);
         assert_eq!(conflict(shortcut("u", COMMAND | SHIFT)), None);
     }
