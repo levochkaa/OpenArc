@@ -4480,19 +4480,19 @@ impl BrowserWindow {
         let row_id: SharedString = format!("browser.sidebar.split.{}", members[0]).into();
         let hovered = self.row_hovered(&row_id, window);
         let hover_id = row_id.clone();
+        let label = name.clone().unwrap_or_else(|| {
+            members
+                .iter()
+                .filter_map(|id| self.session.tab(id))
+                .map(|tab| tab.display_title())
+                .collect::<Vec<_>>()
+                .join(", ")
+        });
         let mut row = div()
             .id(row_id.clone())
             .role(Role::Group)
             .accessibility_id(row_id)
-            .aria_label(format!(
-                "Split View: {}",
-                members
-                    .iter()
-                    .filter_map(|id| self.session.tab(id))
-                    .map(|tab| tab.display_title())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ))
+            .aria_label(format!("Split View: {label}"))
             .relative()
             .w(width)
             .h(theme::row_height())
