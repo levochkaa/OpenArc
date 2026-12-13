@@ -796,6 +796,28 @@ fn windows_key_code(key: &str) -> Option<i32> {
     Some(code)
 }
 
+/// All Chrome windows share one callback. Keep the blocker's styles on private pages,
+/// but never consult the regular profile's Boosts or userscripts, including for subframes.
+fn chrome_document_scripts(
+    page: PageId,
+    frame_url: &str,
+    document_url: &str,
+    main_frame: bool,
+    boosts: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<String> {
+    let mut scripts: Vec<String> =
+        crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
+    if crate::userscripts::is_private_page(page) {
+        return scripts;
+    }
+    if main_frame {
+        scripts.push(crate::protocol_handlers::page_script());
+    }
+    scripts.extend(boosts(frame_url));
+    scripts.extend(crate::userscripts::page_scripts(page, main_frame));
+    scripts
+}
+
 /// OpenArc's Chrome engine: Chrome's own framework with OpenArc's layer (docs/chrome-engine.md).
 #[cfg(target_os = "macos")]
 pub struct ChromeEngine;
@@ -958,17 +980,8 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::capture_region(page, fraction, done);
     }
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
-        // As the Mac app's tabs give them: the filter lists' hiding styles, the site's Boost, then the userscripts.
         openarc_chrome::set_document_scripts(move |page, frame_url, document_url, main_frame| {
-            let mut scripts: Vec<String> =
-                crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
-            // A page's registerProtocolHandler call goes to the shell (`protocol_handlers`).
-            if main_frame && !crate::userscripts::is_private_page(page) {
-                scripts.push(crate::protocol_handlers::page_script());
-            }
-            scripts.extend(provider(frame_url));
-            scripts.extend(crate::userscripts::page_scripts(page, main_frame));
-            scripts
+            chrome_document_scripts(page, frame_url, document_url, main_frame, &*provider)
         });
     }
     fn installed_extensions(&self, profile_path: &str) -> Option<String> {
@@ -1401,17 +1414,8 @@ impl PageEngine for EmbeddedChromeEngine {
     }
 
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
-        // As the Mac's engine gives them: the filter lists' hiding styles, the site's Boost, then the userscripts.
         openarc_chrome::embed::set_document_scripts(move |page, frame_url, document_url, main_frame| {
-            let mut scripts: Vec<String> =
-                crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
-            // A page's registerProtocolHandler call goes to the shell (`protocol_handlers`).
-            if main_frame && !crate::userscripts::is_private_page(page) {
-                scripts.push(crate::protocol_handlers::page_script());
-            }
-            scripts.extend(provider(frame_url));
-            scripts.extend(crate::userscripts::page_scripts(page, main_frame));
-            scripts
+            chrome_document_scripts(page, frame_url, document_url, main_frame, &*provider)
         });
     }
 
@@ -1542,6 +1546,19 @@ impl PageEngine for NoEngine {
 #[cfg(test)]
 mod tests {
     use super::{PageEvent, screenshot_clip, windows_key_code};
+
+    #[test]
+    fn private_chrome_documents_only_get_blocker_styles() {
+        let page = u64::MAX - 421;
+        let document = "https://private.example.test/";
+        crate::userscripts::note_private_page(page);
+        for (url, main) in [(document, true), ("https://frame.example.test/", false)] {
+            let expected: Vec<_> = crate::content_blocking::hiding_script(url, document, main).into_iter().collect();
+            let scripts =
+                super::chrome_document_scripts(page, url, document, main, &|_| panic!("private Boost lookup"));
+            assert_eq!(scripts, expected);
+        }
+    }
 
     #[test]
     fn sharing_maps_both_pages_but_keeps_the_picker_request_id() {
