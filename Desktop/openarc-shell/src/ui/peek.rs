@@ -67,18 +67,18 @@ pub fn card_frame(area: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-/// Dismissal blocks new actions immediately. The springs wait for the page's picture.
+/// Dismissal blocks actions immediately. The springs start together once the card can move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClosePhase {
     Requested,
-    Animating,
+    Animating(Option<std::time::Instant>),
 }
 
 /// What the card asks of its window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeekEvent {
     /// The card started springing out: the page behind steps back.
-    Opening,
+    Opening(Option<std::time::Instant>),
     Closing(ClosePhase),
     /// The card is gone.
     Closed,
@@ -129,6 +129,8 @@ pub struct PeekPanel {
     /// The card waits, unseen, for its page's document to arrive, so it springs out with the page drawn in it rather
     /// than the engine's blank page; it goes after [`OPENS_WITHOUT_DOCUMENT`] without one.
     waiting: bool,
+    /// On macOS the controls and page can move together on their common layer.
+    common_layer: bool,
     /// The window's Spaces, for Open In.
     spaces: Vec<PeekSpace>,
     /// Find in the card's page, over its top trailing corner as in a tab.
@@ -181,6 +183,7 @@ impl PeekPanel {
             picture: None,
             // Elsewhere the card's window cannot be unseen: it springs out at once.
             waiting: cfg!(target_os = "macos"),
+            common_layer: false,
             spaces,
             find_bar: None,
             zoom_note: None,
@@ -204,6 +207,27 @@ impl PeekPanel {
         this
     }
 
+    /// Start once the owner is listening. A shared live layer can reveal a loading page just as it is.
+    #[cfg(target_os = "macos")]
+    pub(super) fn present_live(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = crate::platform::native_view(window) {
+            // SAFETY: this is the new card's own GPUI view, on the main thread.
+            self.common_layer = unsafe { openarc_native::pip::prepare_peek(view) };
+            if self.common_layer {
+                self.start_opening(window, cx);
+            }
+        }
+    }
+
+    /// Use the same clock for the two windows, even if the renderer visits the parent one frame later.
+    fn motion_start(&self) -> Option<std::time::Instant> {
+        self.common_layer.then(|| {
+            let start = std::time::Instant::now();
+            self.progress.value_at(start);
+            start
+        })
+    }
+
     /// The card springs out of its strip, and the page behind steps back with it.
     fn start_opening(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.waiting || self.closing {
@@ -211,7 +235,7 @@ impl PeekPanel {
         }
         self.waiting = false;
         self.progress.set(1., CARD_OPENS);
-        cx.emit(PeekEvent::Opening);
+        cx.emit(PeekEvent::Opening(self.motion_start()));
         // The window shows once its first frame of the motion has drawn the card in its strip.
         #[cfg(target_os = "macos")]
         window.on_next_frame(|window, _| {
@@ -311,7 +335,12 @@ impl PeekPanel {
             #[cfg(target_os = "macos")]
             if let Some(view) = crate::platform::native_view(window) {
                 // SAFETY: the card's own live window, on the main thread.
-                unsafe { openarc_native::pip::set_window_alpha(view, 1.) };
+                unsafe {
+                    if self.common_layer {
+                        openarc_native::pip::present_peek(view, None);
+                    }
+                    openarc_native::pip::set_window_alpha(view, 1.);
+                }
             }
             crate::platform::bring_back_child_window(parent, window);
             if let Some((bar, _)) = &self.find_bar {
@@ -499,6 +528,10 @@ impl PeekPanel {
             self.finish(cx);
             return;
         }
+        if self.common_layer {
+            self.start_closing(cx);
+            return;
+        }
         let Some((page, _)) = &self.page else {
             self.start_closing(cx);
             return;
@@ -525,7 +558,7 @@ impl PeekPanel {
 
     fn start_closing(&mut self, cx: &mut Context<Self>) {
         self.progress.set(0., CARD_CLOSES);
-        cx.emit(PeekEvent::Closing(ClosePhase::Animating));
+        cx.emit(PeekEvent::Closing(ClosePhase::Animating(self.motion_start())));
         cx.notify();
         let duration = std::time::Duration::from_secs_f64(CARD_CLOSES.duration());
         self._closed = Some(cx.spawn(async move |this, cx| {
@@ -646,6 +679,30 @@ fn motion(card: Bounds<Pixels>, placement: Placement, progress: f32) -> Motion {
     }
 }
 
+/// A common layer carries the moving clip and the fade. Its children keep their settled geometry.
+/// An opening that has finished releases the clip. A closing that has finished must stay invisible.
+#[cfg(any(target_os = "macos", test))]
+fn layer_frame(card: Bounds<Pixels>, motion: Motion, progress: f32, closing: bool, settled: bool) -> Option<[f64; 9]> {
+    if settled {
+        return None;
+    }
+    let reveal = progress.clamp(0., 1.);
+    Some(
+        [
+            f32::from(card.left()),
+            f32::from(card.top()),
+            f32::from(card.size.width),
+            f32::from(card.size.height),
+            motion.scale,
+            motion.dy,
+            motion.mask,
+            CORNER_RADIUS * reveal,
+            if closing { reveal } else { 1. },
+        ]
+        .map(f64::from),
+    )
+}
+
 impl Focusable for PeekPanel {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
@@ -664,13 +721,22 @@ impl Render for PeekPanel {
         let settled = !moving && !self.closing;
         let card = self.card;
         let (width, height) = (f32::from(card.size.width), f32::from(card.size.height));
-        let Motion { scale, dy, mask } =
-            if settled { Motion { scale: 1., dy: 0., mask: height } } else { motion(card, self.placement, progress) };
+        let resting = Motion { scale: 1., dy: 0., mask: height };
+        let movement = if settled { resting } else { motion(card, self.placement, progress) };
+        #[cfg(target_os = "macos")]
+        if self.common_layer
+            && let Some(view) = crate::platform::native_view(window)
+        {
+            let frame = layer_frame(card, movement, progress, self.closing, settled);
+            // SAFETY: present_live prepared the live card's root layer on this thread.
+            unsafe { openarc_native::pip::present_peek(view, frame) };
+        }
+        let Motion { scale, dy, mask } = if self.common_layer { resting } else { movement };
         let shown = Bounds::new(
             point(card.origin.x + px(width / 2. * (1. - scale)), card.origin.y + px(height / 2. * (1. - scale) + dy)),
             size(px(width * scale), px(mask * scale)),
         );
-        let reveal = if settled { 1. } else { progress.clamp(0., 1.) };
+        let reveal = if settled || self.common_layer { 1. } else { progress.clamp(0., 1.) };
         // The window's own background, as the small window's bar shows it.
         let background = if theme.dark { gpui::rgba(0x1b1b1bff) } else { gpui::rgba(0xececebff) };
         let host = page_link::panel_address(&self.url);
@@ -795,7 +861,7 @@ impl Render for PeekPanel {
                     .rounded(shown_radius)
                     .overflow_hidden()
                     .bg(background)
-                    .when(self.closing, |card| card.opacity(progress.clamp(0., 1.)))
+                    .when(self.closing && !self.common_layer, |card| card.opacity(progress.clamp(0., 1.)))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(close)
                     .child(
@@ -864,6 +930,36 @@ mod tests {
 
     fn area() -> Bounds<Pixels> {
         Bounds::new(point(px(300.), px(8.)), size(px(1000.), px(800.)))
+    }
+
+    #[test]
+    fn both_layers_keep_the_same_card_bounds_throughout_the_reveal() {
+        let area = area();
+        let card = card_frame(area);
+        let placement = Placement { area, pointer_y: px(400.) };
+        for step in 0..=60 {
+            let progress = step as f32 / 60.;
+            let moving = motion(card, placement, progress);
+            let frame = layer_frame(card, moving, progress, false, false).unwrap();
+            assert_eq!(&frame[..4], &[398., 10., 804., 796.]);
+            assert_eq!(frame[4], f64::from(moving.scale));
+            assert_eq!(frame[5], f64::from(moving.dy));
+            assert_eq!(frame[6], f64::from(moving.mask));
+            assert_eq!(frame[8], 1.);
+        }
+    }
+
+    #[test]
+    fn an_open_card_releases_the_clip_and_a_closed_card_stays_hidden() {
+        let area = area();
+        let card = card_frame(area);
+        let placement = Placement { area, pointer_y: px(400.) };
+        assert!(layer_frame(card, motion(card, placement, 1.), 1., false, true).is_none());
+        let closing = layer_frame(card, motion(card, placement, 0.5), 0.5, true, false).unwrap();
+        assert_eq!(closing[8], 0.5);
+        let end = layer_frame(card, motion(card, placement, 0.), 0., true, false).unwrap();
+        assert_eq!(end[6], f64::from(STRIP_HEIGHT));
+        assert_eq!(end[8], 0.);
     }
 
     #[test]

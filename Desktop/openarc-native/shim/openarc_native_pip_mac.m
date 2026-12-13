@@ -214,6 +214,55 @@ void oa_native_set_window_alpha(void* view, double alpha) {
   ((__bridge NSView*)view).window.alphaValue = alpha;
 }
 
+/// The page container and the Metal view are siblings. A mask and a transform on their common layer keep
+/// their edges together even if the engine, Metal and the window server deliver new frames at different times.
+bool oa_native_prepare_peek(void* view) {
+  NSView* overlay = (__bridge NSView*)view;
+  NSView* host = overlay.superview;
+  if (!host || host != overlay.window.contentView) {
+    return false;
+  }
+  host.wantsLayer = YES;
+  CALayer* layer = host.layer;
+  return layer && !layer.mask && CATransform3DIsIdentity(layer.transform) && layer.opacity == 1;
+}
+
+/// The frame is in points down from the top of the window. A null frame restores the steady layout.
+void oa_native_present_peek(void* view, const double* frame) {
+  NSView* host = ((__bridge NSView*)view).superview;
+  CALayer* layer = host.layer;
+  if (!layer) {
+    return;
+  }
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  if (frame) {
+    const double x = frame[0], top = frame[1], width = frame[2], height = frame[3];
+    const double scale = frame[4], dy = frame[5], visible = frame[6], radius = frame[7];
+    const CGRect bounds = layer.bounds;
+    const double cx = CGRectGetMinX(bounds) + x + width / 2;
+    const double cy = host.isFlipped ? CGRectGetMinY(bounds) + top + height / 2
+                                     : CGRectGetMaxY(bounds) - top - height / 2;
+    const double ax = CGRectGetMinX(bounds) + layer.anchorPoint.x * CGRectGetWidth(bounds);
+    const double ay = CGRectGetMinY(bounds) + layer.anchorPoint.y * CGRectGetHeight(bounds);
+    layer.affineTransform = CGAffineTransformMake(scale, 0, 0, scale, (1 - scale) * (cx - ax),
+                                                 (1 - scale) * (cy - ay) + (host.isFlipped ? dy : -dy));
+    layer.opacity = (float)frame[8];
+    CALayer* mask = layer.mask ?: [CALayer layer];
+    mask.backgroundColor = NSColor.blackColor.CGColor;
+    mask.cornerRadius = radius;
+    mask.frame = CGRectMake(CGRectGetMinX(bounds) + x,
+                            host.isFlipped ? CGRectGetMinY(bounds) + top : CGRectGetMaxY(bounds) - top - visible,
+                            width, visible);
+    layer.mask = mask;
+  } else {
+    layer.mask = nil;
+    layer.affineTransform = CGAffineTransformIdentity;
+    layer.opacity = 1;
+  }
+  [CATransaction commit];
+}
+
 /// Makes the window holding `view` the key window; a panel that does not activate leaves the app where it is.
 void oa_native_make_key_window(void* view) {
   [((__bridge NSView*)view).window makeKeyWindow];

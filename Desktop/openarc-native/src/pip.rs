@@ -85,6 +85,8 @@ unsafe extern "C" {
     fn oa_native_pip_detach(window: usize, overlay: *mut c_void, forget: bool);
     fn oa_native_clear_window(view: *mut c_void);
     fn oa_native_set_window_alpha(view: *mut c_void, alpha: f64);
+    fn oa_native_prepare_peek(view: *mut c_void) -> bool;
+    fn oa_native_present_peek(view: *mut c_void, frame: *const f64);
     fn oa_native_make_key_window(view: *mut c_void);
 }
 
@@ -210,6 +212,25 @@ pub unsafe fn clear_window(view: *mut c_void) {
 pub unsafe fn set_window_alpha(view: *mut c_void, alpha: f64) {
     // SAFETY: as the caller promises.
     unsafe { oa_native_set_window_alpha(view, alpha) };
+}
+
+/// Checks for a common, untransformed layer for the card's controls and the native page.
+///
+/// # Safety
+/// `view` is the GPUI view of a live Peek window, on the main thread.
+pub unsafe fn prepare_peek(view: *mut c_void) -> bool {
+    // SAFETY: as the caller promises.
+    unsafe { oa_native_prepare_peek(view) }
+}
+
+/// The card's unscaled frame, scale, vertical shift, visible height, corner radius and opacity.
+/// None restores the full window after the motion.
+///
+/// # Safety
+/// `view` is the GPUI view of a live Peek window that passed [`prepare_peek`], on the main thread.
+pub unsafe fn present_peek(view: *mut c_void, frame: Option<[f64; 9]>) {
+    // SAFETY: the shim reads the values only during this call.
+    unsafe { oa_native_present_peek(view, frame.as_ref().map_or(std::ptr::null(), |values| values.as_ptr())) };
 }
 
 /// Makes the window of `view` the key window; a panel that does not activate leaves the app where it is.

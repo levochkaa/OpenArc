@@ -90,8 +90,13 @@ impl CardState {
 
     fn close(&mut self, phase: peek::ClosePhase) {
         self.closing = true;
-        if phase == peek::ClosePhase::Animating && !self.hidden {
+        if let peek::ClosePhase::Animating(start) = phase
+            && !self.hidden
+        {
             self.back.set(0., peek::CARD_OPENS);
+            if let Some(start) = start {
+                self.back.value_at(start);
+            }
         }
     }
 
@@ -230,7 +235,7 @@ impl BrowserWindow {
             if let Some(view) = crate::platform::native_view(popup) {
                 // SAFETY: the card's own live window, on the main thread.
                 unsafe { openarc_native::pip::clear_window(view) };
-                // Unseen until its page's document has arrived (`PeekPanel::start_opening`).
+                // Unseen until the card has drawn its first frame.
                 // SAFETY: as above.
                 unsafe { openarc_native::pip::set_window_alpha(view, 0.) };
                 // The card takes the keyboard, without bringing the app forward.
@@ -285,6 +290,8 @@ impl BrowserWindow {
             state.back.set(1., peek::CARD_CLOSES);
         }
         self.peek.insert(tab, Card { panel: handle, id, state, _events: events, _address: address, _release: release });
+        #[cfg(target_os = "macos")]
+        handle.update(cx, |panel, popup, cx| panel.present_live(popup, cx)).ok();
         cx.notify();
     }
 
@@ -303,9 +310,12 @@ impl BrowserWindow {
         }
         let shown = !card.state.hidden && self.session.shown_tab().is_some_and(|shown| shown.id() == tab);
         match event {
-            PeekEvent::Opening => {
+            PeekEvent::Opening(start) => {
                 if shown {
                     card.state.back.set(1., peek::CARD_CLOSES);
+                    if let Some(start) = start {
+                        card.state.back.value_at(start);
+                    }
                 }
             }
             PeekEvent::Closing(phase) => card.state.close(phase),
@@ -429,7 +439,7 @@ mod tests {
         assert_eq!(card.back.target(), 1.);
         assert!(!card.back.is_running());
 
-        card.close(peek::ClosePhase::Animating);
+        card.close(peek::ClosePhase::Animating(None));
         assert_eq!(card.back.target(), 0.);
     }
 
@@ -439,10 +449,20 @@ mod tests {
         card.back.jump(1.);
         card.close(peek::ClosePhase::Requested);
         assert!(card.set_hidden(true));
-        card.close(peek::ClosePhase::Animating);
+        card.close(peek::ClosePhase::Animating(None));
         assert!(!card.set_hidden(false));
         assert!(!card.back.is_running());
         assert_eq!(card.back.value(), 0.);
+    }
+
+    #[test]
+    fn a_late_parent_frame_uses_the_card_clock() {
+        let mut card = CardState::new(1, None, "https://example.org/card".into());
+        card.back.jump(1.);
+        let start = std::time::Instant::now();
+        card.close(peek::ClosePhase::Animating(Some(start)));
+        let later = start + std::time::Duration::from_secs_f64(peek::CARD_OPENS.duration());
+        assert_eq!(card.back.value_at(later), 0.);
     }
 
     #[test]
