@@ -920,10 +920,6 @@ enum BrowserWindowMode: Equatable {
         return selectedTabWebAppInstallMetadata.sourcePageURL == pageURL
     }
 
-    var canLoadRemoteSearchSuggestions: Bool {
-        userPreferencesStore.searchEngineSuggestionsEnabled && userPreferencesStore.searchEngine == .google
-    }
-
     var selectedTabUsesWindowedBrowser: Bool {
         guard let selectedTab else {
             return false
@@ -1604,6 +1600,14 @@ enum BrowserWindowMode: Equatable {
             group.cancelAll()
             return first
         }
+    }
+
+    func canLoadRemoteSearchSuggestions(for profile: BrowserProfileSettings?) -> Bool {
+        guard !isIncognito else { return false }
+        if let profile {
+            return profile.searchEngineSuggestionsEnabled && profile.searchEngine == .google
+        }
+        return userPreferencesStore.searchEngineSuggestionsEnabled && userPreferencesStore.searchEngine == .google
     }
 
     /// Keeps the pages agents drive drawn, so their input goes through the engine as a person's does.
@@ -6200,10 +6204,7 @@ enum BrowserWindowMode: Equatable {
                 return forLittleWindow ? suggestions.map(Self.pageSuggestion(forTabSuggestion:)) : suggestions
             },
             remoteSuggestionsEnabledProvider: { [weak self] in
-                if let profile {
-                    return profile.searchEngineSuggestionsEnabled && profile.searchEngine == .google
-                }
-                return self?.canLoadRemoteSearchSuggestions ?? false
+                self?.canLoadRemoteSearchSuggestions(for: profile) ?? false
             },
             knownAddressesEnabledProvider: { [weak self] in
                 guard let self, !isIncognito else { return false }

@@ -65,6 +65,48 @@ private final class CountingAnswers: BrowserInstantAnswerProviding, @unchecked S
     )
 }
 
+@MainActor @Test func privateSearchDoesNotSendQueriesEvenWithProfileSuggestionsEnabled() async {
+    for mode in [BrowserWindowMode.normal, .incognito] {
+        let fixture = SidebarDragFixture(windowMode: mode)
+        let owner = fixture.model
+        let preferences = owner.userPreferencesStore
+        preferences.searchEngine = .google
+        preferences.searchEngineSuggestionsEnabled = true
+        let profile = preferences.profileSettings(for: owner.activeProfileID)
+        #expect(owner.canLoadRemoteSearchSuggestions(for: nil) == !owner.isIncognito)
+        #expect(owner.canLoadRemoteSearchSuggestions(for: profile) == !owner.isIncognito)
+        let model = makeModel(remote: owner.canLoadRemoteSearchSuggestions(for: profile))
+        model.present()
+        model.query = "12*(3+4)"
+        #expect(model.instantAnswer?.title == "84")
+        model.query = "weather in Paris"
+        await model.waitForPendingInstantAnswer()
+        #expect((model.instantAnswer != nil) == !owner.isIncognito)
+        model.dismiss()
+    }
+}
+
+@MainActor @Test func disablingRemoteSuggestionsDuringThePauseCancelsTheAnswerRequest() async {
+    let fixture = SidebarDragFixture()
+    let preferences = fixture.model.userPreferencesStore
+    preferences.searchEngineSuggestionsEnabled = true
+    let answers = CountingAnswers()
+    let model = BrowserCommandBarModel(
+        suggestionProvider: EmptySuggestions(),
+        remoteSuggestionsEnabledProvider: { preferences.searchEngineSuggestionsEnabled },
+        instantAnswerProvider: answers,
+        instantAnswerDebounceNanoseconds: 0,
+        submitHandler: { _ in },
+    )
+    model.present(initialQuery: "weather in Paris")
+    let before = answers.questions
+    #expect(before > 0)
+    preferences.searchEngineSuggestionsEnabled = false
+    await model.waitForPendingInstantAnswer()
+    #expect(answers.questions == before)
+    #expect(model.instantAnswer == nil)
+}
+
 @MainActor @Test func aSumIsAnsweredAsItIsTyped() {
     let model = makeModel()
     model.present()

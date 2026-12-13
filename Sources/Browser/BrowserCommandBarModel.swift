@@ -983,7 +983,8 @@ struct BrowserCommandBarAnswer: Equatable {
                 do { try await Task.sleep(nanoseconds: debounce) } catch { return }
             }
             // The switch may have gone off while typing paused.
-            guard let enabled = self?.instantAnswersEnabledProvider(), enabled else { return }
+            guard self?.instantAnswersEnabledProvider() == true,
+                  self?.remoteSuggestionsEnabledProvider() == true else { return }
             let answer = await provider.answer(for: text)
             guard !Task.isCancelled, let self, isPresented,
                   query.trimmingCharacters(in: .whitespacesAndNewlines) == text
