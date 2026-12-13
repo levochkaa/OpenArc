@@ -100,19 +100,25 @@ import Testing
             BrowserProfile(directoryName: "Profile 2", name: "Notes"),
         ]
         let alert = BrowserSettingsViewController.deleteUnusedProfilesAlert(profiles)
-        alert.layout()
-        #expect(alert.window.contentView?.frame.width == BrowserChromeLayout.alertWidth)
         #expect(alert.messageText == BrowserStrings.settingsDeleteUnusedProfilesTitle)
         let names = ListFormatter.localizedString(byJoining: ["Reading", "Notes"])
         #expect(alert.informativeText == BrowserStrings.settingsDeleteUnusedProfilesMessage(names))
-        // The unhosted test runner keeps the strings in the test bundle.
-        let format = Bundle(for: BrowserSettingsViewController.self).localizedString(
-            forKey: "browser.settings.profiles.delete_unused_prompt.message", value: nil, table: nil,
-        )
-        let message = String(format: format, names)
-        #expect(message.contains("Reading"))
-        #expect(message.contains("Notes"))
         try #require(alert.buttons.map(\.title) == [BrowserStrings.cancelAction, BrowserStrings.settingsDeleteProfile])
+
+        // Resolve the unhosted runner's keys in the bundle that ships the strings before measuring the card.
+        let bundle = Bundle(for: BrowserSettingsViewController.self)
+        func localized(_ key: String) -> String {
+            bundle.localizedString(forKey: key, value: nil, table: nil)
+        }
+        alert.messageText = localized(alert.messageText)
+        alert.informativeText = String(format: localized(alert.informativeText), names)
+        for button in alert.buttons {
+            button.title = localized(button.title)
+        }
+        alert.layout()
+        #expect(alert.window.contentView?.frame.width == BrowserChromeLayout.alertWidth)
+        #expect(alert.informativeText.contains("Reading"))
+        #expect(alert.informativeText.contains("Notes"))
         #expect((alert.buttons[0] as? BrowserAlertButton)?.style == .primary)
         #expect((alert.buttons[1] as? BrowserAlertButton)?.style == .destructive)
         #expect(alert.buttons[0].keyEquivalent == "\r")
