@@ -556,13 +556,17 @@ BOOL HandOverChromeEngineURL(NSString *urlString, BOOL mainFrame, NSWindow *wind
     });
     return YES;
   }
-  if (mainFrame && [scheme isEqualToString:@"openarc"] &&
-      [components.host.lowercaseString isEqualToString:@"share"]) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [NSNotificationCenter.defaultCenter postNotificationName:BrowserShareLinkEvents.open
-                                                        object:nil
-                                                      userInfo:@{BrowserShareLinkEvents.urlKey : urlString}];
-    });
+  if ([scheme isEqualToString:@"openarc"] && [components.host.lowercaseString isEqualToString:@"share"]) {
+    // Do not route a private or detached page through whichever window is active later.
+    if (mainFrame && window && !privatePage) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (isLive()) {
+          [NSNotificationCenter.defaultCenter postNotificationName:BrowserShareLinkEvents.open
+                                                            object:window
+                                                          userInfo:@{BrowserShareLinkEvents.urlKey : urlString}];
+        }
+      });
+    }
     return YES;
   }
   void (^launch)(void) = [BrowserExternalAppLauncher.shared prepareOpen:urlString inWindow:window privatePage:privatePage];

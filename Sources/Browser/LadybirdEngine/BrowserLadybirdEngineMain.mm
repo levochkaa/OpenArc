@@ -24,16 +24,10 @@ bool gLadybirdLoaded = false;
 /// Ladybird's entry into a process another engine runs (OpenArcLadybirdEngineStart in the framework).
 typedef int (*LadybirdEngineStartFunction)(int argc, const char* _Nonnull* _Nonnull argv, const char* _Nonnull data_path);
 
-/// Ladybird's openarc:// pages (setSchemePageProvider:): a shared page's Add to OpenArc button goes to the app and
-/// stops the navigation; other addresses get the pages WebKit gets when the app runs on it alone.
+/// Share links are handled by the originating page. This provider has no window or profile.
 NSString* SchemePage(NSString* urlString, NSInteger* statusCode) {
   NSString* host = [NSURLComponents componentsWithString:urlString].host.lowercaseString ?: @"";
   if ([host isEqualToString:@"share"]) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [NSNotificationCenter.defaultCenter postNotificationName:BrowserShareLinkEvents.open
-                                                        object:nil
-                                                      userInfo:@{BrowserShareLinkEvents.urlKey : urlString}];
-    });
     return nil;
   }
   if ([BrowserWebKitInternalPages takeAppAddress:urlString]) {

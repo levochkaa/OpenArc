@@ -1030,7 +1030,9 @@ static void set_up_callbacks(Page& page)
     // look for the scheme's app, also with no click in the page.
     view.on_hand_over_url = [id](URL::URL const& url) -> bool {
         auto* page = page_with_id(id);
-        if (!page || url.scheme() != "openarc-auth"sv)
+        // Share links need the originating page, even when a different window is in front.
+        bool const shared_link = url.scheme() == "openarc"sv && url.serialized_host().equals_ignoring_ascii_case("share"sv);
+        if (!page || (!shared_link && url.scheme() != "openarc-auth"sv))
             return false;
         JsonObject object = page_object(*page);
         object.set("url"sv, url.serialize());

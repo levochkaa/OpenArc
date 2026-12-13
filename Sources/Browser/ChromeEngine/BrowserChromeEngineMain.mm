@@ -40,19 +40,13 @@ void SendPageBridgeSettings(Class<BrowserChromeEngine> engine) {
 // Chrome's framework, loaded for the whole process.
 void* gChromeEngineHandle = nullptr;
 
-/// The Chrome engine's openarc:// pages (setSchemePageProvider:): a shared page's Add to OpenArc button goes to
-/// the app and stops the navigation; other addresses get the app's own page for the host.
+/// Share links are handled by the originating page. This provider has no window or profile.
 NSString* SchemePage(NSString* urlString, NSInteger* statusCode) {
   NSString* host = [NSURLComponents componentsWithString:urlString].host.lowercaseString ?: @"";
   if ([BrowserProtocolHandlers takeHandoff:urlString]) {
     return nil;
   }
   if ([host isEqualToString:@"share"]) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [NSNotificationCenter.defaultCenter postNotificationName:BrowserShareLinkEvents.open
-                                                        object:nil
-                                                      userInfo:@{BrowserShareLinkEvents.urlKey : urlString}];
-    });
     return nil;
   }
   int status_code = 200;

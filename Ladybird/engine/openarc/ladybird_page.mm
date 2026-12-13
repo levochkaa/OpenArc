@@ -674,7 +674,9 @@ struct PendingEvaluation {
     // click in the page, as when the provider sends the person straight back.
     view.on_hand_over_url = [weak_self](URL::URL const& url) -> bool {
         OpenArcLadybirdPage* self = weak_self;
-        if (self == nil || url.scheme() != "openarc-auth"sv)
+        // Share links need the originating page, even when a different window is in front.
+        bool const shared_link = url.scheme() == "openarc"sv && url.serialized_host().equals_ignoring_ascii_case("share"sv);
+        if (self == nil || (!shared_link && url.scheme() != "openarc-auth"sv))
             return false;
         id<BrowserChromePageDelegate> delegate = self.delegate;
         if (![delegate respondsToSelector:@selector(chromePage:handsOverURLString:mainFrame:)])
@@ -1317,6 +1319,12 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     NSString* scheme = components.scheme.lowercaseString;
     if ([scheme isEqualToString:@"openarc"] || [scheme isEqualToString:@"chrome"]) {
         NSString* host = components.host.lowercaseString ?: @"";
+        if ([scheme isEqualToString:@"openarc"] && [host isEqualToString:@"share"]) {
+            id<BrowserChromePageDelegate> delegate = self.delegate;
+            if ([delegate respondsToSelector:@selector(chromePage:handsOverURLString:mainFrame:)])
+                [delegate chromePage:self handsOverURLString:urlString mainFrame:YES];
+            return;
+        }
         for (auto internal_host : s_internal_hosts) {
             if ([host isEqualToString:Ladybird::string_to_ns_string(internal_host)]) {
                 _schemeURLString = nil;

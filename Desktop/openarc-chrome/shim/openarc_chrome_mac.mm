@@ -222,6 +222,9 @@ static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
   NSURLComponents* components = [NSURLComponents componentsWithString:urlString];
   NSString* scheme = components.scheme.lowercaseString;
   NSString* host = components.host.lowercaseString;
+  if (!mainFrame && [scheme isEqualToString:@"openarc"] && [host isEqualToString:@"share"]) {
+    return YES;
+  }
   const BOOL shareLink = [scheme isEqualToString:@"openarc"] &&
                          ([host isEqualToString:@"share"] || [host isEqualToString:@"protocol-handler"]);
   const BOOL siteHandles = scheme.length > 0 && OpenArcSiteHandlesScheme(scheme);
@@ -794,18 +797,11 @@ static void AnswerSchemePage(void* slot, int status, const char* html) {
   page->html = html ? [NSString stringWithUTF8String:html] : @"";
 }
 
-/// Ladybird's `openarc://` pages, as the Mac app's (`BrowserLadybirdEngineMain.mm`): a shared page's Add to OpenArc
-/// link goes to the shell, as Chrome's pages hand it over; the shell's provider gives the rest, the pages WebKit gets
-/// when the app runs on it alone, or takes the address (the passwords page's Open Settings) and the navigation stops.
+/// Ladybird's internal pages, including the passwords page's Open Settings link.
 static NSString* LadybirdSchemePage(NSString* urlString, NSInteger* statusCode) {
   NSURLComponents* components = [NSURLComponents componentsWithString:urlString];
   if ([components.host.lowercaseString isEqualToString:@"share"]) {
-    if (g_sign_in_callback) {
-      NSString* link = [urlString copy];
-      dispatch_async(dispatch_get_main_queue(), ^{
-        g_sign_in_callback(g_sign_in_callback_context, 0, Text(link));
-      });
-    }
+    // Only a page delegate can identify the source of this link.
     return nil;
   }
   if (g_scheme_pages) {
@@ -836,8 +832,7 @@ void oa_chrome_set_scheme_pages(void (*provider)(void* context,
   g_chrome_scheme_pages_context = context;
 }
 
-/// Hands the shell's pages to the engine before it starts; an engine built before shows none. A shared page's Add to
-/// OpenArc link goes to the shell and the navigation stops, as on Ladybird.
+/// Hands the shell's internal pages to the engine before it starts.
 static void InstallSchemePages(void) {
   Class<BrowserChromeEngine> engine = Engine();
   if (!g_chrome_scheme_pages || ![(Class)engine respondsToSelector:@selector(setSchemePageProvider:)]) {
@@ -846,12 +841,7 @@ static void InstallSchemePages(void) {
   [engine setSchemePageProvider:^NSString*(NSString* urlString, NSInteger* statusCode) {
     NSString* host = [NSURLComponents componentsWithString:urlString].host.lowercaseString ?: @"";
     if ([host isEqualToString:@"share"]) {
-      if (g_sign_in_callback) {
-        NSString* link = [urlString copy];
-        dispatch_async(dispatch_get_main_queue(), ^{
-          g_sign_in_callback(g_sign_in_callback_context, 0, Text(link));
-        });
-      }
+      // Only a page delegate can identify the source of this link.
       return nil;
     }
     SchemePageSlot slot;

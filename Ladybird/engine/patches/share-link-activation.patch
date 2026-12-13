@@ -1,0 +1,8 @@
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -1592,2 +1592,5 @@
++    // Adding a shared item requires an explicit action in the source page.
++    if (!has_transient_activation && url.scheme() == "openarc"sv && url.serialized_host().equals_ignoring_ascii_case("share"sv))
++        return;
+     if (on_hand_over_url && on_hand_over_url(url))
+         return;

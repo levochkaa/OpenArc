@@ -1041,6 +1041,21 @@ extension BrowserWebKitPage: WKNavigationDelegate {
             }
             return .cancel
         }
+        // Consume even malformed and private share links here. A system handoff would lose their source window.
+        if scheme == BrowserShareLink.scheme, url.host?.lowercased() == BrowserShareLink.host {
+            if BrowserShareLink.canOpenFromPage(
+                isPrivate: isEphemeral, clicked: navigationAction.navigationType == .linkActivated,
+                mainFrame: navigationAction.sourceFrame.isMainFrame,
+                targetMainFrame: navigationAction.targetFrame?.isMainFrame,
+            ), !isClosed, let window = webView.window, BrowserShareLink.id(from: url) != nil {
+                NotificationCenter.default.post(
+                    name: BrowserShareLinkEvents.open,
+                    object: window,
+                    userInfo: [BrowserShareLinkEvents.urlKey: url.absoluteString],
+                )
+            }
+            return .cancel
+        }
         let servesInternalPages = BrowserUsesWebKitEngine() != 0 && BrowserWebKitInternalPages.schemes.contains(scheme)
         // A page's registerProtocolHandler call, handed over by its page script.
         if scheme == "openarc", url.host?.lowercased() == "protocol-handler" {
