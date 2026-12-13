@@ -536,6 +536,14 @@ pub trait PageEngine {
     fn stop_finding(&self, page: PageId) {
         let _ = page;
     }
+    /// A direct import into a regular profile. Only engines without that API use a page instead.
+    fn import_profile_cookies(
+        &self,
+        _profile_path: Option<&str>,
+        _cookies: &[openarc_core::import::CoreImportedCookie],
+    ) -> Option<usize> {
+        None
+    }
     /// Silences the page's sound, or lets it play.
     /// The profile's extensions as JSON, as the engine lists them for the Mac app; `None` where it lists none.
     fn installed_extensions(&self, profile_path: &str) -> Option<String> {
@@ -828,6 +836,51 @@ fn chrome_document_scripts(
     scripts
 }
 
+/// BrowserChromeEngine.importCookies takes Chromium's original clock, SameSite value and domain attribute.
+#[cfg(any(target_os = "macos", test))]
+fn chrome_cookie(cookie: &openarc_core::import::CoreImportedCookie) -> serde_json::Value {
+    let scheme = if cookie.is_secure { "https" } else { "http" };
+    let host = cookie.host.strip_prefix('.').unwrap_or(&cookie.host);
+    serde_json::json!({
+        "url": format!("{scheme}://{host}{}", cookie.path),
+        "domain": if cookie.host.starts_with('.') { cookie.host.as_str() } else { "" },
+        "name": cookie.name,
+        "value": cookie.value,
+        "path": cookie.path,
+        "expires": cookie.expires,
+        "secure": cookie.is_secure,
+        "httpOnly": cookie.is_http_only,
+        "sameSite": cookie.same_site,
+    })
+}
+
+#[test]
+fn chrome_profile_import_keeps_host_only_cookies_separate_and_preserves_expiry() {
+    let mut cookie = openarc_core::import::CoreImportedCookie {
+        host: "example.test".into(),
+        name: "__Host-id".into(),
+        value: "fixture".into(),
+        path: "/".into(),
+        expires: 13_554_321_123_456_789,
+        is_secure: true,
+        is_http_only: true,
+        same_site: 1,
+    };
+    let host = chrome_cookie(&cookie);
+    assert_eq!(host["url"], "https://example.test/");
+    assert_eq!(host["domain"], "");
+    assert_eq!(host["expires"].as_i64(), Some(cookie.expires));
+    assert_eq!(host["sameSite"], 1);
+    assert_eq!(host["httpOnly"], true);
+    cookie.host = ".example.test".into();
+    cookie.name = "id".into();
+    cookie.path = "/app".into();
+    cookie.is_secure = false;
+    let domain = chrome_cookie(&cookie);
+    assert_eq!(domain["url"], "http://example.test/app");
+    assert_eq!(domain["domain"], ".example.test");
+}
+
 /// OpenArc's Chrome engine: Chrome's own framework with OpenArc's layer (docs/chrome-engine.md).
 #[cfg(target_os = "macos")]
 pub struct ChromeEngine;
@@ -997,6 +1050,14 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::set_document_scripts(move |page, frame_url, document_url, main_frame| {
             chrome_document_scripts(page, frame_url, document_url, main_frame, &*provider)
         });
+    }
+    fn import_profile_cookies(
+        &self,
+        profile_path: Option<&str>,
+        cookies: &[openarc_core::import::CoreImportedCookie],
+    ) -> Option<usize> {
+        let batch = serde_json::Value::Array(cookies.iter().map(chrome_cookie).collect());
+        Some(openarc_chrome::import_cookies(profile_path, &batch.to_string()))
     }
     fn installed_extensions(&self, profile_path: &str) -> Option<String> {
         openarc_chrome::installed_extensions(profile_path)

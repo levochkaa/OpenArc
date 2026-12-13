@@ -164,6 +164,7 @@ unsafe extern "C" {
     fn oa_chrome_display_media_answer(request: u64, media_id: *const c_char, tab: PageId);
     fn oa_chrome_page_share_tab_instead(page: PageId, tab: PageId) -> bool;
     fn oa_chrome_page_exit_fullscreen(page: PageId);
+    fn oa_chrome_import_cookies(profile_path: *const c_char, cookies: *const c_char) -> usize;
     fn oa_chrome_installed_extensions(profile_path: *const c_char) -> *mut c_char;
     fn oa_chrome_run_extension_action(profile_path: *const c_char, extension_id: *const c_char) -> *mut c_char;
     fn oa_chrome_run_extension_command(
@@ -809,6 +810,23 @@ fn framework_text(value: *mut c_char) -> Option<String> {
     // SAFETY: the framework made it and frees it.
     unsafe { oa_chrome_free_string(value) };
     Some(text)
+}
+
+/// Imports a batch into the named regular profile, or the window profile for `None`.
+pub fn import_cookies(profile_path: Option<&str>, cookies: &str) -> usize {
+    let path = match profile_path {
+        None => None,
+        Some(path) => {
+            if !std::path::Path::new(path).is_absolute() {
+                return 0;
+            }
+            let Ok(path) = CString::new(path) else { return 0 };
+            Some(path)
+        }
+    };
+    let Ok(batch) = CString::new(cookies) else { return 0 };
+    // SAFETY: both strings live through the synchronous call. Only an explicit None passes a null profile.
+    unsafe { oa_chrome_import_cookies(path.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()), batch.as_ptr()) }
 }
 
 /// The profile's extensions, as the framework lists them for the Mac app: a JSON array.

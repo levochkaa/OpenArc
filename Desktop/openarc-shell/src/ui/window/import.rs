@@ -40,7 +40,7 @@ impl BrowserWindow {
         }
     }
 
-    /// A new profile need not have a live tab. Use a hidden blank page in that profile until the engine
+    /// For engines without direct import, keep a hidden page in a profile without tabs until the engine
     /// acknowledges the batch. Never send a secondary profile's cookies to a shared store.
     pub(crate) fn import_cookies(
         &mut self,
@@ -58,6 +58,11 @@ impl BrowserWindow {
         #[cfg(not(target_os = "macos"))]
         if profile.is_some() && kind == "chrome" && !openarc_chrome::embed::has_profiles() {
             return Task::ready(0);
+        }
+        // A page created for a new Chrome profile can return before the profile loads. Import directly
+        // where supported. Zero is a final failure, never a reason to try the window profile.
+        if let Some(count) = self.engine.import_profile_cookies(path.as_deref(), cookies) {
+            return Task::ready(count);
         }
         let live = self.pages.iter().find_map(|(tab, live)| {
             let tab = self.session.tab(tab)?;

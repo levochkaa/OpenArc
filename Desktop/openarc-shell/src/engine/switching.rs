@@ -741,6 +741,14 @@ impl PageEngine for PageEngines {
         engine.stop_finding(page);
     }
 
+    fn import_profile_cookies(
+        &self,
+        profile_path: Option<&str>,
+        cookies: &[openarc_core::import::CoreImportedCookie],
+    ) -> Option<usize> {
+        self.engine(self.active())?.import_profile_cookies(profile_path, cookies)
+    }
+
     /// Extensions are Chromium's: the launch engine's.
     fn installed_extensions(&self, profile_path: &str) -> Option<String> {
         self.launch.installed_extensions(profile_path)

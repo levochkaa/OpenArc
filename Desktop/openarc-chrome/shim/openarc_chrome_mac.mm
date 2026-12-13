@@ -958,6 +958,25 @@ int oa_chrome_main(int argc,
   });
 }
 
+/// Import directly into the profile even if its first page has no WebContents yet.
+size_t oa_chrome_import_cookies(const char* profile_path, const char* cookies) {
+  Class<BrowserChromeEngine> engine = Engine();
+  if (!cookies || ![(Class)engine respondsToSelector:@selector(importCookies:profilePath:ephemeral:)]) {
+    return 0;
+  }
+  NSString* path = profile_path ? [NSString stringWithUTF8String:profile_path] : nil;
+  if (profile_path && !path.isAbsolutePath) {
+    return 0;
+  }
+  NSData* data = [[NSString stringWithUTF8String:cookies] dataUsingEncoding:NSUTF8StringEncoding];
+  NSArray* batch = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  if (![batch isKindOfClass:NSArray.class] || !batch.count) {
+    return 0;
+  }
+  NSInteger count = [engine importCookies:batch profilePath:path ephemeral:NO];
+  return count > 0 ? static_cast<size_t>(count) : 0;
+}
+
 /// The profile's extensions as the framework lists them for the Mac app (`OpenArcCopyInstalledExtensionsJSON`): a JSON
 /// array, or NULL. The caller frees it with oa_chrome_free_string.
 char* oa_chrome_installed_extensions(const char* profile_path) {
