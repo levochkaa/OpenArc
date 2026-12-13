@@ -443,6 +443,15 @@ history suggestion hides it until the next visit and leaves the engine's history
 Chrome engine, both interfaces require local approval before running a synced Boost script and ask again
 after its code changes. The same URL in a private window runs no Boost.
 
+On macOS, ⌘L and ⌘T in a small window keep focus there. Escape and the close button return focus to that page.
+A private small window offers Open as Tab in its original private window, even if an ordinary window has since
+come to the front.
+
+In both interfaces, private command bars skip ordinary history, remote suggestions, online instant answers, and
+shared favicon lookups, while local calculations still work. Private tabs bypass the `tab.opening` plugin hook.
+For ordinary pages, the fallback favicon service receives only the registrable domain, without a subdomain,
+path, or query. IP addresses and names with unknown suffixes stay local.
+
 On Windows x64 and on Linux x64 under Xvfb, the system web view alongside Chromium displayed the
 test article and highlighted both search matches with `--openarc-engine=webkit`. The Windows ARM64 shell and
 Chromium were cross-compiled and have not been tested on ARM64 hardware.
