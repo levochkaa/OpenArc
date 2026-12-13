@@ -650,6 +650,10 @@ pub trait PageEngine {
     fn set_picture_in_picture(&self, page: PageId, active: bool) {
         let _ = (page, active);
     }
+    /// The explicit View command can open a paused video. Automatic tab switches must not.
+    fn toggle_picture_in_picture(&self, page: PageId, currently_open: bool) {
+        self.set_picture_in_picture(page, !currently_open);
+    }
 
     /// Answers `page`'s [`PageEvent::DisplayMediaRequested`]: what the picker chose, or `None` when it was cancelled.
     fn answer_display_media(&self, page: PageId, request: u64, source: Option<DisplaySource>) {
@@ -1099,6 +1103,10 @@ impl PageEngine for ChromeEngine {
     }
     fn set_picture_in_picture(&self, page: PageId, active: bool) {
         openarc_chrome::set_picture_in_picture(page, active);
+    }
+
+    fn toggle_picture_in_picture(&self, page: PageId, _currently_open: bool) {
+        openarc_chrome::toggle_picture_in_picture(page);
     }
 
     fn answer_display_media(&self, _page: PageId, request: u64, source: Option<DisplaySource>) {

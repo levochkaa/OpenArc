@@ -156,6 +156,7 @@ unsafe extern "C" {
     fn oa_chrome_page_control_media(page: PageId, action: *const c_char);
     fn oa_chrome_page_set_media_volume(page: PageId, volume: f64);
     fn oa_chrome_page_set_picture_in_picture(page: PageId, active: bool);
+    fn oa_chrome_page_toggle_picture_in_picture(page: PageId);
     fn oa_chrome_set_display_share(
         requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char),
         changed: extern "C" fn(*mut c_void, PageId, PageId),
@@ -999,6 +1000,12 @@ pub fn set_media_volume(page: PageId, volume: f64) {
 pub fn set_picture_in_picture(page: PageId, active: bool) {
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_set_picture_in_picture(page, active) }
+}
+
+/// The user's Picture in Picture command, including for a paused video.
+pub fn toggle_picture_in_picture(page: PageId) {
+    // SAFETY: an id the layer made, or one it ignores.
+    unsafe { oa_chrome_page_toggle_picture_in_picture(page) }
 }
 
 /// Whether pages' getDisplayMedia() comes to the shell's picker ([`PageEvent::DisplayMediaRequested`]); on the Mac

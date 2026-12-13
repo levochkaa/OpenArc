@@ -581,8 +581,7 @@ impl BrowserWindow {
     fn toggle_picture_in_picture(&mut self, _: &TogglePictureInPicture, _: &mut Window, _: &mut Context<Self>) {
         let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
         let Some(page) = self.shown_page_id() else { return };
-        let active = !self.tab_media.in_picture_in_picture(&tab);
-        self.engine.set_picture_in_picture(page, active);
+        self.engine.toggle_picture_in_picture(page, self.tab_media.in_picture_in_picture(&tab));
     }
 
     fn cast_page(&mut self, _: &CastPage, _: &mut Window, _: &mut Context<Self>) {

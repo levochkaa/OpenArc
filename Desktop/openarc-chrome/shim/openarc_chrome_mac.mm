@@ -1284,6 +1284,11 @@ void oa_chrome_page_set_picture_in_picture(oa_page_id page, bool active) {
   }
 }
 
+/// The explicit menu command also accepts a paused video, as in the native browser window.
+void oa_chrome_page_toggle_picture_in_picture(oa_page_id page) {
+  [Page(page) togglePictureInPicture];
+}
+
 void oa_chrome_page_exit_fullscreen(oa_page_id page) {
   id<BrowserChromePage> chrome_page = Page(page);
   if (chrome_page.isFullscreen) {

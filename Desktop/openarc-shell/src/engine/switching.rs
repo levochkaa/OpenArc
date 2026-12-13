@@ -954,6 +954,11 @@ impl PageEngine for PageEngines {
         engine.set_picture_in_picture(page, active);
     }
 
+    fn toggle_picture_in_picture(&self, page: PageId, currently_open: bool) {
+        let (engine, page) = self.route(page);
+        engine.toggle_picture_in_picture(page, currently_open);
+    }
+
     fn answer_display_media(&self, page: PageId, request: u64, source: Option<crate::engine::DisplaySource>) {
         let kind = self.kind_of(page);
         let (engine, inner) = self.route(page);
