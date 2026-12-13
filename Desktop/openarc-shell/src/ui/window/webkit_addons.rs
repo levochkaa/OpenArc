@@ -316,11 +316,14 @@ fn ask_to_add(
         gpui::PromptLevel::Info,
         &tf("browser.webkit_addon.prompt.title", &[&staged.name]),
         Some(&lines.join("\n")),
-        &[t("browser.webkit_addon.add").as_str(), t("browser.action.cancel").as_str()],
+        &[
+            gpui::PromptButton::cancel(t("browser.action.cancel")),
+            gpui::PromptButton::ok(t("browser.webkit_addon.add")),
+        ],
         icon.as_deref(),
         cx,
     );
-    async move { answer.await == Ok(0) }
+    async move { answer.await == Ok(1) }
 }
 
 /// The add-on's icon for a 64 pt prompt icon, as `WKWebExtension.icon(for:)` picks it: from the manifest's `icons`,

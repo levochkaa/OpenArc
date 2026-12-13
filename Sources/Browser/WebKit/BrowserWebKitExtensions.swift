@@ -208,9 +208,9 @@ BrowserWebKitPageExtensions {
             }
             alert.informativeText = lines.joined(separator: "\n")
             alert.icon = pending.webExtension.icon(for: CGSize(width: 64, height: 64))
+            alert.addButton(withTitle: BrowserStrings.cancelAction, role: .cancel)
             alert.addButton(withTitle: BrowserStrings.webKitAddonAdd)
-            alert.addButton(withTitle: BrowserStrings.cancelAction)
-            if await Self.run(alert, window: window) == .alertFirstButtonReturn {
+            if await Self.run(alert, window: window) == .alertSecondButtonReturn {
                 try await library.commit(pending)
             } else {
                 library.discard(pending)
