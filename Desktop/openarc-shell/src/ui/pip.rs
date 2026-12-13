@@ -399,9 +399,15 @@ pub fn move_newest(dx: f64, dy: f64, cx: &mut App) -> bool {
     true
 }
 
+/// Chromium can keep a hidden video window for reuse. Its separate GPUI window would keep the
+/// application running after the browser closes. A visible video's own prompt only borrows the controls' place.
+fn needs_overlay(state: &State, existing: bool) -> bool {
+    state.visible && !state.closed && (existing || !state.prompt_shown)
+}
+
 fn changed(video: usize, state: State, cx: &mut App) {
     let existing = cx.global::<Overlays>().0.get(&video).copied();
-    if state.closed {
+    if !needs_overlay(&state, existing.is_some()) {
         cx.global_mut::<Overlays>().0.remove(&video);
         if let Some(handle) = existing {
             handle
@@ -450,7 +456,11 @@ fn changed(video: usize, state: State, cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(Duration::from_millis(16)).await;
-            if !cx.update(|cx| cx.global::<Overlays>().0.contains_key(&video)) || !native::follow(video) {
+            // The engine may have reused the same video id for a new overlay between frames.
+            let current = cx.update(|cx| {
+                cx.global::<Overlays>().0.get(&video).is_some_and(|live| live.window_id() == handle.window_id())
+            });
+            if !current || !native::follow(video) {
                 break;
             }
         }
@@ -1796,6 +1806,23 @@ mod tests {
     use super::*;
 
     const SCREEN: Rect = Rect { x: 0., y: 25., width: 1728., height: 1059. };
+
+    #[test]
+    fn hidden_video_releases_the_overlay_and_reopening_waits_for_the_prompt() {
+        let mut state = State { visible: true, ..State::default() };
+        assert!(needs_overlay(&state, false));
+        state.visible = false;
+        assert!(!needs_overlay(&state, true));
+        assert!(!needs_overlay(&state, false));
+        state.visible = true;
+        state.prompt_shown = true;
+        assert!(!needs_overlay(&state, false));
+        assert!(needs_overlay(&state, true));
+        state.prompt_shown = false;
+        assert!(needs_overlay(&state, false));
+        state.closed = true;
+        assert!(!needs_overlay(&state, true));
+    }
 
     #[test]
     fn a_drag_past_the_edge_gives_way() {

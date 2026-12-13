@@ -1667,6 +1667,8 @@ def manual_pip_steps(driver: Driver, open_location) -> list[Step]:
                     problems.append(f"no visible video frame: {frame!r}")
             elif rows != []:
                 problems.append(f"unexpected controls: {rows!r}")
+            elif stage == "left" and driver.command("pip-frame") != "none":
+                problems.append("hidden controls remain after Back to Tab")
             return problems
 
         def enter():
