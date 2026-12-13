@@ -1,7 +1,10 @@
 //! The icons a Space, folder or tab can take in the icon picker: symbols, or any emoji, in the picker's order. Emoji
 //! come from Unicode ranges, so new ones need no list.
 
-use icu_properties::{CodePointSetData, props::EmojiPresentation};
+use icu_properties::{
+    CodePointSetData,
+    props::{EmojiModifierBase, EmojiPresentation},
+};
 
 /// An icon name for an emoji: stored with a prefix, so versions before emoji keep treating it as a plain string.
 pub const EMOJI_PREFIX: &str = "emoji:";
@@ -120,6 +123,30 @@ pub fn emoji_name(emoji: String) -> String {
     format!("{EMOJI_PREFIX}{emoji}")
 }
 
+/// The skin tones the picker offers: none (the emoji's own yellow), then the five Fitzpatrick modifiers.
+pub const SKIN_TONE_COUNT: u8 = 6;
+
+/// The emoji in `tone` (0 none, 1 to 5 light to dark) where it takes a skin tone: the modifier goes after its first
+/// character, in place of a presentation selector there; others stay as they are.
+#[uniffi::export(name = "core_icon_emoji_with_skin_tone")]
+pub fn emoji_with_skin_tone(emoji: String, tone: u8) -> String {
+    let mut characters = emoji.chars();
+    let Some(base) = characters.next() else { return emoji };
+    if !(1..SKIN_TONE_COUNT).contains(&tone) || !CodePointSetData::new::<EmojiModifierBase>().contains(base) {
+        return emoji;
+    }
+    let rest = characters.as_str();
+    let rest = rest.strip_prefix('\u{FE0F}').unwrap_or(rest);
+    let modifier = char::from_u32(0x1F3FB + u32::from(tone - 1)).unwrap_or_default();
+    format!("{base}{modifier}{rest}")
+}
+
+/// The picker's skin tone choices, in order: a raised hand in each tone.
+#[uniffi::export(name = "core_icon_skin_tone_choices")]
+pub fn skin_tone_choices() -> Vec<String> {
+    (0..SKIN_TONE_COUNT).map(|tone| emoji_with_skin_tone("✋".to_owned(), tone)).collect()
+}
+
 fn emoji_in(ranges: &[std::ops::RangeInclusive<u32>]) -> Vec<String> {
     let presentation = CodePointSetData::new::<EmojiPresentation>();
     ranges
@@ -149,6 +176,22 @@ mod tests {
         assert!(categories[7].emoji.contains(&"🇺🇸".to_owned()));
         // Text-style symbols in the ranges, such as U+1F321 THERMOMETER, stay out.
         assert!(!categories[1].emoji.contains(&"\u{1F321}".to_owned()));
+    }
+
+    #[test]
+    fn skin_tones_go_on_emoji_that_take_them() {
+        assert_eq!(emoji_with_skin_tone("👍".into(), 3), "👍\u{1F3FD}");
+        assert_eq!(emoji_with_skin_tone("👍".into(), 0), "👍");
+        // A presentation selector gives way to the modifier; the rest of a sequence stays.
+        assert_eq!(emoji_with_skin_tone("☝\u{FE0F}".into(), 1), "☝\u{1F3FB}");
+        assert_eq!(emoji_with_skin_tone("🏃\u{200D}♀\u{FE0F}".into(), 5), "🏃\u{1F3FF}\u{200D}♀\u{FE0F}");
+        assert_eq!(emoji_with_skin_tone("🐕".into(), 2), "🐕");
+        assert_eq!(emoji_with_skin_tone("👍".into(), 9), "👍");
+        assert_eq!(emoji_with_skin_tone(String::new(), 2), "");
+        let choices = skin_tone_choices();
+        assert_eq!(choices.len(), 6);
+        assert_eq!(choices[0], "✋");
+        assert_eq!(choices[5], "✋\u{1F3FF}");
     }
 
     #[test]

@@ -42,6 +42,16 @@ const CELL: Pixels = px(30.);
 const SEARCH_TOP: Pixels = px(76.);
 const CATEGORY_BAR: Pixels = px(36.);
 const TABS_TOP: Pixels = px(44.);
+/// The skin tone the Emoji tab shows its people and hands in, as the Mac app's picker keeps it.
+const SKIN_TONE_KEY: &str = "browser.settings.emojiSkinTone";
+/// The Skin Tone button beside the search field, and the field's width beside it.
+const TONE_BUTTON: Pixels = px(26.);
+const SEARCH_WIDTH: Pixels = px(272. - 16. - 30.);
+
+fn stored_skin_tone() -> u8 {
+    let stored = openarc_native::settings::defaults_double(SKIN_TONE_KEY, 0.);
+    (stored.max(0.) as u8).min(icon_catalog::SKIN_TONE_COUNT - 1)
+}
 
 /// An icon name for a tab, folder or Space: a symbol, or an emoji with `icon_catalog::EMOJI_PREFIX`.
 pub fn icon(name: &str, point_size: f32, weight: Weight, color: Rgba) -> AnyElement {
@@ -95,6 +105,10 @@ pub struct IconPicker {
     categories: Vec<String>,
     hovered: Option<usize>,
     scroll: UniformListScrollHandle,
+    /// The skin tone (0 none, 1 to 5 light to dark) and its choices; `choosing_tone` shows them over the search field.
+    skin_tone: u8,
+    tone_choices: Vec<String>,
+    choosing_tone: bool,
     _subscription: Subscription,
 }
 
@@ -123,6 +137,9 @@ impl IconPicker {
             categories,
             hovered: None,
             scroll: UniformListScrollHandle::new(),
+            skin_tone: stored_skin_tone(),
+            tone_choices: icon_catalog::skin_tone_choices(),
+            choosing_tone: false,
             _subscription: subscription,
         };
         picker.reload(cx);
@@ -139,7 +156,9 @@ impl IconPicker {
                 let mut items = Vec::new();
                 for category in icon_catalog::emoji_matching(query) {
                     self.category_starts.push(items.len());
-                    items.extend(category.emoji.into_iter().map(icon_catalog::emoji_name));
+                    items.extend(category.emoji.into_iter().map(|emoji| {
+                        icon_catalog::emoji_name(icon_catalog::emoji_with_skin_tone(emoji, self.skin_tone))
+                    }));
                 }
                 items
             }
@@ -153,10 +172,83 @@ impl IconPicker {
             return;
         }
         self.tab = tab;
+        self.choosing_tone = false;
         self.reload(cx);
         if tab == Tab::Emoji {
             window.focus(&self.search.focus_handle(cx), cx);
         }
+    }
+
+    fn choose_tone(&mut self, tone: u8, window: &mut Window, cx: &mut Context<Self>) {
+        self.skin_tone = tone;
+        self.choosing_tone = false;
+        openarc_native::settings::set_defaults_double(SKIN_TONE_KEY, f64::from(tone));
+        self.reload(cx);
+        window.focus(&self.search.focus_handle(cx), cx);
+    }
+
+    /// Skin Tone: the hand in the chosen tone beside the search field, or the six tones over the field while choosing.
+    fn render_tone(&self, cx: &mut Context<Self>) -> AnyElement {
+        let emoji_text = |emoji: String| div().text_size(px(16.)).line_height(px(20.)).child(emoji);
+        if !self.choosing_tone {
+            let hand = self.tone_choices.get(usize::from(self.skin_tone)).cloned().unwrap_or_default();
+            return div()
+                .id("browser.icon-picker.skin-tone")
+                .absolute()
+                .left(SIZE - px(34.))
+                .top(px(46.))
+                .size(TONE_BUTTON)
+                .rounded(px(6.))
+                .hover(|button| button.bg(Hsla::from(gpui::hsla(0., 0., 1., 0.11))))
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.choosing_tone = true;
+                    cx.notify();
+                }))
+                .child(emoji_text(hand))
+                .into_any_element();
+        }
+        let width = (SIZE - px(16.)) / self.tone_choices.len().max(1) as f32;
+        let mut strip = div()
+            .id("browser.icon-picker.skin-tones")
+            .absolute()
+            .left(px(8.))
+            .top(px(46.))
+            .w(SIZE - px(16.))
+            .h(px(26.))
+            .rounded(px(13.))
+            .bg(gpui::rgb(0x1b1b1b));
+        for (index, emoji) in self.tone_choices.iter().enumerate() {
+            let tone = index as u8;
+            strip = strip.child(
+                div()
+                    .id(("icon-picker-tone", index))
+                    .absolute()
+                    .left(width * index as f32)
+                    .top(px(0.))
+                    .w(width)
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_click(cx.listener(move |this, _, window, cx| this.choose_tone(tone, window, cx)))
+                    .child(
+                        div()
+                            .size_full()
+                            .mx(px(3.))
+                            .my(px(2.))
+                            .rounded(px(6.))
+                            .when(tone == self.skin_tone, |cell| cell.bg(Hsla::from(gpui::hsla(0., 0., 1., 0.11))))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(emoji_text(emoji.clone())),
+                    ),
+            );
+        }
+        strip.into_any_element()
     }
 
     fn row(&self, row: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -279,13 +371,14 @@ impl Render for IconPicker {
         if emoji {
             // `NSSearchField`'s magnifier, a point wider than a 12 pt symbol.
             let magnifier = symbol("magnifyingglass", 13., Weight::Regular);
+            // The search field stays laid out while the tones cover it, so it keeps its text and focus.
             root = root.child(
                 div()
                     .id("browser.icon-picker.search")
                     .absolute()
                     .left(px(8.))
                     .top(px(46.))
-                    .w(SIZE - px(16.))
+                    .w(SEARCH_WIDTH)
                     .h(px(26.))
                     // The dark search field's capsule, filled solid.
                     .rounded(px(13.))
@@ -320,8 +413,10 @@ impl Render for IconPicker {
                             .h(magnifier.size.height)
                             .text_color(gpui::hsla(0., 0., 1., 0.55)),
                     )
-                    .child(div().flex_1().child(self.search.clone())),
+                    .child(div().flex_1().child(self.search.clone()))
+                    .when(self.choosing_tone, |field| field.invisible()),
             );
+            root = root.child(self.render_tone(cx));
             let mut bar = div().absolute().left(px(8.)).top(SIZE - CATEGORY_BAR).w(SIZE - px(16.)).h(CATEGORY_BAR);
             let width = (SIZE - px(16.)) / COLUMNS as f32;
             for (index, name) in self.categories.clone().into_iter().enumerate() {

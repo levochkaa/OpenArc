@@ -10,6 +10,8 @@ final class BrowserIconPickerViewController: NSViewController, NSSearchFieldDele
     // MARK: Private
 
     private static let size = NSSize(width: 272, height: 272)
+    /// The skin tone the Emoji tab shows its people and hands in, kept for the next picker.
+    private static let skinToneKey = "browser.settings.emojiSkinTone"
 
     // MARK: Internal
 
@@ -20,7 +22,14 @@ final class BrowserIconPickerViewController: NSViewController, NSSearchFieldDele
     private let scroll = NSScrollView()
     private let grid = BrowserIconPickerGrid()
     private let categoryBar = BrowserIconPickerRootView()
+    private let toneButton = BrowserIconPickerToneButton()
+    private let toneStrip = BrowserIconPickerToneStrip(choices: coreIconSkinToneChoices())
     private var sectionOffsets = [CGFloat]()
+
+    private var skinTone: Int {
+        get { min(max(UserDefaults.standard.integer(forKey: Self.skinToneKey), 0), toneStrip.choices.count - 1) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.skinToneKey) }
+    }
 
     override func loadView() {
         let root = BrowserIconPickerRootView(frame: NSRect(origin: .zero, size: Self.size))
@@ -29,12 +38,25 @@ final class BrowserIconPickerViewController: NSViewController, NSSearchFieldDele
         tabs.frame = NSRect(x: 83, y: 14, width: 106, height: 24)
         tabs.onChange = { [weak self] _ in self?.showSelectedTab() }
         root.addSubview(tabs)
-        search.frame = NSRect(x: 8, y: 46, width: Self.size.width - 16, height: 26)
+        search.frame = NSRect(x: 8, y: 46, width: Self.size.width - 16 - 30, height: 26)
         search.placeholderString = BrowserStrings.iconPickerSearch
         search.delegate = self
         search.focusRingType = .default
         search.setAccessibilityIdentifier("browser.icon-picker.search")
         root.addSubview(search)
+        // Skin Tone: the hand in the chosen tone beside the search field; it shows the six tones over the field.
+        toneButton.frame = NSRect(x: Self.size.width - 34, y: 46, width: 26, height: 26)
+        toneButton.setAccessibilityIdentifier("browser.icon-picker.skin-tone")
+        toneButton.onAction = { [weak self] in self?.setToneStripShown(true) }
+        root.addSubview(toneButton)
+        toneStrip.frame = NSRect(x: 8, y: 46, width: Self.size.width - 16, height: 26)
+        toneStrip.isHidden = true
+        toneStrip.onPick = { [weak self] tone in
+            self?.skinTone = tone
+            self?.setToneStripShown(false)
+            self?.reloadEmoji()
+        }
+        root.addSubview(toneStrip)
         scroll.frame = NSRect(x: 0, y: 76, width: Self.size.width, height: Self.size.height - 76 - 36)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -64,6 +86,8 @@ final class BrowserIconPickerViewController: NSViewController, NSSearchFieldDele
     private func showSelectedTab() {
         let isEmoji = tabs.selectedIndex == 0
         search.isHidden = !isEmoji
+        toneButton.isHidden = !isEmoji
+        toneStrip.isHidden = true
         categoryBar.isHidden = !isEmoji
         scroll.frame = isEmoji
             ? NSRect(x: 0, y: 76, width: Self.size.width, height: Self.size.height - 76 - 36)
@@ -80,16 +104,26 @@ final class BrowserIconPickerViewController: NSViewController, NSSearchFieldDele
     private func reloadEmoji() {
         let query = search.stringValue.trimmingCharacters(in: .whitespaces).lowercased()
         let categories = BrowserSpaceIconCatalog.emojiCategories
+        let tone = UInt8(skinTone)
+        toneButton.emoji = toneStrip.choices[Int(tone)]
+        toneStrip.selected = Int(tone)
         var names = [String]()
         var offsets = [CGFloat]()
         for category in categories {
             offsets.append(BrowserIconPickerGrid.rowOrigin(forItem: names.count))
             names += category.emoji
                 .filter { query.isEmpty || BrowserSpaceIconCatalog.searchName(ofEmoji: $0).contains(query) }
-                .map(BrowserIconImage.name(emoji:))
+                .map { BrowserIconImage.name(emoji: coreIconEmojiWithSkinTone(emoji: $0, tone: tone)) }
         }
         sectionOffsets = offsets
         grid.setItems(names, width: scroll.contentSize.width)
+    }
+
+    private func setToneStripShown(_ shown: Bool) {
+        toneStrip.isHidden = !shown
+        search.isHidden = shown
+        toneButton.isHidden = shown
+        if !shown { view.window?.makeFirstResponder(search) }
     }
 
     private func scrollToCategory(_ index: Int) {
@@ -317,6 +351,102 @@ private final class BrowserIconPickerCategoryButton: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
     override func mouseUp(with _: NSEvent) { onAction() }
+}
+
+// MARK: - BrowserIconPickerToneButton
+
+/// The hand in the chosen skin tone beside the search field.
+private final class BrowserIconPickerToneButton: NSView {
+    override var isFlipped: Bool { true }
+
+    var onAction: () -> Void = {}
+    var emoji = "" {
+        didSet { needsDisplay = true }
+    }
+
+    private var tracking: NSTrackingArea?
+    private var isHovered = false {
+        didSet { needsDisplay = true }
+    }
+
+    override func draw(_: NSRect) {
+        if isHovered {
+            NSColor.white.withAlphaComponent(0.11).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+        }
+        BrowserIconPickerToneStrip.drawEmoji(emoji, in: bounds, pointSize: 16)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with _: NSEvent) { isHovered = true }
+    override func mouseExited(with _: NSEvent) { isHovered = false }
+    override func mouseUp(with _: NSEvent) { onAction() }
+}
+
+// MARK: - BrowserIconPickerToneStrip
+
+/// The six skin tones over the search field: none, then light to dark; the chosen one lit.
+private final class BrowserIconPickerToneStrip: NSView {
+    override var isFlipped: Bool { true }
+
+    let choices: [String]
+    var onPick: (Int) -> Void = { _ in }
+    var selected = 0 {
+        didSet { needsDisplay = true }
+    }
+
+    init(choices: [String]) {
+        self.choices = choices
+        super.init(frame: .zero)
+        setAccessibilityIdentifier("browser.icon-picker.skin-tones")
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+    override func draw(_: NSRect) {
+        NSColor(white: 0.106, alpha: 1).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        for (index, emoji) in choices.enumerated() {
+            let cell = cell(index)
+            if index == selected {
+                NSColor.white.withAlphaComponent(0.11).setFill()
+                NSBezierPath(roundedRect: cell.insetBy(dx: 3, dy: 2), xRadius: 6, yRadius: 6).fill()
+            }
+            Self.drawEmoji(emoji, in: cell, pointSize: 16)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let x = convert(event.locationInWindow, from: nil).x
+        let index = Int(x / (bounds.width / CGFloat(max(choices.count, 1))))
+        guard choices.indices.contains(index) else { return }
+        onPick(index)
+    }
+
+    static func drawEmoji(_ emoji: String, in rect: NSRect, pointSize: CGFloat) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: pointSize)]
+        let size = (emoji as NSString).size(withAttributes: attributes)
+        (emoji as NSString).draw(
+            at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
+            withAttributes: attributes,
+        )
+    }
+
+    private func cell(_ index: Int) -> NSRect {
+        let width = bounds.width / CGFloat(max(choices.count, 1))
+        return NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+    }
 }
 
 // MARK: - BrowserIconPickerPresenter
