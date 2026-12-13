@@ -1893,6 +1893,8 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
     chromeCookieProfile = record.profileCachePath ?: _profileCachePath;
   }
   [self retirePageForTabID:tabID record:record];
+  // A replacement page may keep the address, but the connection belonged to the retired page.
+  [self.delegate browserTabController:self didUpdateSecurityLevelForTabWithID:tabID urlString:leaving level:-1];
   it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end()) {
     return;

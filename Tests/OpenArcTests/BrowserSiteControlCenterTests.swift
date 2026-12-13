@@ -178,6 +178,34 @@ import Testing
     #expect(siteControlView("browser.site-control.setting.camera", in: view)?.isHidden ?? true)
 }
 
+@MainActor @Test(arguments: [3, 5]) func replacingThePageAtTheSameAddressNeedsANewVerdict(previous: Int) throws {
+    let fixture = try SiteControlFixture()
+    defer { fixture.cleanup() }
+    let id = try #require(fixture.model.selectedTabID)
+    let url = "https://same.example/"
+    let controller = BrowserSiteControlCenterViewController(model: fixture.model)
+    let chip = try #require(siteControlView("browser.site-control.security", in: controller.view))
+    try fixture.show(url)
+    fixture.driver.onSecurityLevelChanged?(id, url, previous)
+    controller.refresh()
+    #expect(!chip.isHidden)
+    // A repeated address alone does not replace a page. The controller withdraws the verdict before changing engines.
+    try fixture.show(url)
+    #expect(fixture.model.currentTab?.securityLevel == previous)
+    fixture.driver.onSecurityLevelChanged?(id, url, -1)
+    fixture.driver.emitTabCreationState(id: id, state: .creating)
+    fixture.driver.emitTabCreationState(id: id, state: .ready)
+    try fixture.show(url)
+    controller.refresh()
+    #expect(chip.isHidden)
+    #expect(fixture.model.currentTab?.securityLevel == nil)
+    fixture.driver.onSecurityLevelChanged?(id, url, previous == 3 ? 5 : 3)
+    controller.refresh()
+    #expect(!chip.isHidden)
+    let expected: CorePageSecurity = previous == 3 ? .dangerous : .secure
+    #expect(fixture.model.currentTab?.security == expected)
+}
+
 @MainActor @Test func aSecureVerdictBelongsOnlyToTheAddressThatReceivedIt() throws {
     let fixture = try SiteControlFixture()
     defer { fixture.cleanup() }
