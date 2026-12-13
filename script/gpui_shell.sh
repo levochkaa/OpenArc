@@ -443,7 +443,7 @@ sync_sources() {
 forwarded_build_env() {
   local name
   for name in OPENARC_MARKETING_VERSION OPENARC_BUILD_NUMBER OPENARC_UPDATE_PUBLIC_KEY OPENARC_APP_ID \
-    CARGO_PROFILE_RELEASE_DEBUG GPUI_SHADERS_BYTES; do
+    CARGO_BUILD_JOBS CARGO_PROFILE_RELEASE_DEBUG GPUI_SHADERS_BYTES; do
     if [[ -n "${!name:-}" ]]; then
       printf 'export %s=%q; ' "$name" "${!name}"
     fi
