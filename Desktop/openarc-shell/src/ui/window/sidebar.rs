@@ -480,13 +480,14 @@ impl BrowserWindow {
         .inset_0();
         div()
             .id("browser.sidebar")
+            // Handle the same release as the window's history buttons, before it bubbles to the window.
             .when(cfg!(any(target_os = "windows", target_os = "linux")), |sidebar| {
                 sidebar
-                    .on_mouse_down(
+                    .on_mouse_up(
                         MouseButton::Navigate(gpui::NavigationDirection::Back),
                         cx.listener(|this, _, window, cx| this.mouse_space(-1, window, cx)),
                     )
-                    .on_mouse_down(
+                    .on_mouse_up(
                         MouseButton::Navigate(gpui::NavigationDirection::Forward),
                         cx.listener(|this, _, window, cx| this.mouse_space(1, window, cx)),
                     )
@@ -941,11 +942,6 @@ impl BrowserWindow {
                         if phase != gpui::DispatchPhase::Capture {
                             return;
                         }
-                        #[cfg(any(target_os = "windows", target_os = "linux"))]
-                        if matches!(event.delta, gpui::ScrollDelta::Lines(_)) && bounds.contains(&event.position) {
-                            browser.update(cx, |this, cx| this.wheel_space(event, false, window, cx)).ok();
-                            return;
-                        }
                         let swiping = browser
                             .update(cx, |this, cx| this.pager_scroll(event, bounds, stride_points, window, cx))
                             .unwrap_or(false);
@@ -959,35 +955,6 @@ impl BrowserWindow {
             .size_full(),
         );
         pager.into_any_element()
-    }
-
-    fn mouse_space(&mut self, offset: i64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_spaceless()
-            || self.session.spaces.len() < 2
-            || self.space_draft.is_some()
-            || self.library.section.is_some()
-            || self.resizing_sidebar
-            || cx.has_active_drag()
-        {
-            return;
-        }
-        let previous = self.session.selected_space().id.clone();
-        self.session.select_space_offset(offset);
-        self.space_selected(previous, window, cx);
-        cx.stop_propagation();
-    }
-
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    fn wheel_space(&mut self, event: &gpui::ScrollEvent, dock: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let gpui::ScrollDelta::Lines(delta) = event.delta else { return };
-        let keys = event.modifiers;
-        if !keys.control
-            && !keys.alt
-            && !keys.platform
-            && let Some(offset) = super::space_wheel::offset(delta.x, delta.y, keys.shift, dock)
-        {
-            self.mouse_space(offset, window, cx);
-        }
     }
 
     /// A trackpad's scroll over the pages: whether the pager takes it. A gesture gets its axis from its first point

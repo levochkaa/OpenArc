@@ -45,29 +45,29 @@ pub(super) struct SidebarWheel {
 }
 
 impl SidebarWheel {
-    /// The Spaces a mouse's sideways scroll moves through: +1 toward the next, -1 toward the previous, 0 while it
-    /// builds up, and none for scrolling up and down or a trackpad's, which the sidebar's swipe takes. Scrolling
-    /// right (the content moving left, as a swipe to the left) goes to the next Space.
-    pub(super) fn turn(&mut self, delta: ScrollDelta, now: Instant) -> i32 {
-        let ScrollDelta::Lines(lines) = delta else { return 0 };
-        if lines.x.abs() <= lines.y.abs() {
-            return 0;
+    /// None leaves the event for the list or trackpad. Some(0) consumes a partial notch or a flick's tail.
+    fn turn(&mut self, event: &ScrollEvent, dock: bool, now: Instant) -> Option<i64> {
+        let ScrollDelta::Lines(lines) = event.delta else { return None };
+        let keys = event.modifiers;
+        if keys.control || keys.alt || keys.platform {
+            return None;
         }
+        let distance = super::space_wheel::axis(lines.x, lines.y, keys.shift, dock)?;
         if self.last_event.is_none_or(|last| now.duration_since(last) > WHEEL_RESET) {
             self.turned = 0.;
         }
         self.last_event = Some(now);
         if self.last_switch.is_some_and(|last| now.duration_since(last) < WHEEL_REST) {
-            return 0;
+            return Some(0);
         }
-        self.turned += lines.x;
+        self.turned += distance;
         if self.turned.abs() < WHEEL_STEP_LINES {
-            return 0;
+            return Some(0);
         }
         let direction = if self.turned < 0. { 1 } else { -1 };
         self.turned = 0.;
         self.last_switch = Some(now);
-        direction
+        Some(direction)
     }
 }
 
@@ -113,28 +113,41 @@ impl BrowserWindow {
         }
     }
 
-    /// A mouse's sideways scrolling over the sidebar goes through the Spaces; true when it moved one, and then the
-    /// sidebar's lists leave the event alone.
+    fn can_switch_space_with_mouse(&self, cx: &Context<Self>) -> bool {
+        !self.is_spaceless()
+            && self.session.spaces.len() > 1
+            && self.space_draft.is_none()
+            && !self.resizing_sidebar
+            && self.library.section.is_none()
+            && !self.space_drag.as_ref().is_some_and(|drag| drag.dragging)
+            && !cx.has_active_drag()
+    }
+
+    pub(super) fn mouse_space(&mut self, offset: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.can_switch_space_with_mouse(cx) {
+            let previous = self.session.selected_space().id.clone();
+            self.session.select_space_offset(offset);
+            self.space_selected(previous, window, cx);
+            cx.stop_propagation();
+        }
+    }
+
+    /// One capture listener owns the whole sidebar, including the dock.
     pub(super) fn sidebar_scrolled(
         &mut self,
         event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.is_spaceless()
-            || self.resizing_sidebar
-            || self.library.section.is_some()
-            || self.space_drag.as_ref().is_some_and(|drag| drag.dragging)
-        {
+        if !self.can_switch_space_with_mouse(cx) {
             return false;
         }
-        let offset = self.sidebar_wheel.turn(event.delta, Instant::now());
-        if offset == 0 {
-            return matches!(event.delta, ScrollDelta::Lines(lines) if lines.x.abs() > lines.y.abs());
+        let dock = cfg!(any(target_os = "windows", target_os = "linux"))
+            && self.dock_bounds.get().is_some_and(|bounds| bounds.contains(&event.position));
+        let Some(offset) = self.sidebar_wheel.turn(event, dock, Instant::now()) else { return false };
+        if offset != 0 {
+            self.mouse_space(offset, window, cx);
         }
-        let previous = self.session.selected_space().id.clone();
-        self.session.select_space_offset(offset.into());
-        self.space_selected(previous, window, cx);
         true
     }
 
@@ -219,14 +232,25 @@ mod tests {
     fn a_sideways_wheel_notch_moves_one_space() {
         let start = Instant::now();
         let mut wheel = SidebarWheel::default();
-        // Shift and a Windows notch toward the person: three lines sideways.
-        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(-3., 0.)), start), 1);
-        // The next notch at once rests; a moment later it moves on.
-        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(-3., 0.)), start + Duration::from_millis(50)), 0);
-        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(3., 0.)), start + Duration::from_millis(300)), -1);
-        // Scrolling up and down, and a trackpad, move no Space.
-        let later = start + Duration::from_secs(2);
-        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(0., -3.)), later), 0);
-        assert_eq!(wheel.turn(ScrollDelta::Pixels(gpui::point(px(-80.), px(0.))), later), 0);
+        let mut event = ScrollEvent { delta: ScrollDelta::Lines(gpui::point(-3., 0.)), ..Default::default() };
+        assert_eq!(wheel.turn(&event, false, start), Some(1));
+        assert_eq!(wheel.turn(&event, true, start + Duration::from_millis(50)), Some(0));
+        event.delta = ScrollDelta::Lines(gpui::point(3., 0.));
+        assert_eq!(wheel.turn(&event, false, start + Duration::from_millis(300)), Some(-1));
+    }
+
+    #[test]
+    fn the_sidebar_leaves_modified_wheels_and_trackpad_swipes_alone() {
+        let now = Instant::now();
+        let mut wheel = SidebarWheel::default();
+        let mut event = ScrollEvent { delta: ScrollDelta::Lines(gpui::point(0., -3.)), ..Default::default() };
+        assert_eq!(wheel.turn(&event, false, now), None);
+        event.modifiers.control = true;
+        assert_eq!(wheel.turn(&event, true, now), None);
+        event.modifiers.control = false;
+        event.modifiers.shift = true;
+        assert_eq!(wheel.turn(&event, false, now), Some(1));
+        event.delta = ScrollDelta::Pixels(gpui::point(px(-80.), px(0.)));
+        assert_eq!(wheel.turn(&event, true, now), None);
     }
 }

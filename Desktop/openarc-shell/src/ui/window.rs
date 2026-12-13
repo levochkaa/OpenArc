@@ -375,7 +375,6 @@ mod sidebar_drop;
 mod sidebar_pick;
 pub(crate) mod site_controls;
 mod site_toolbar;
-#[cfg(any(target_os = "windows", target_os = "linux", test))]
 mod space_wheel;
 pub(crate) use site_toolbar::TOOLBAR_KEY as SITE_TOOLBAR_KEY;
 pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, ToggleSiteToolbar};
