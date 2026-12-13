@@ -1779,7 +1779,6 @@ impl BrowserWindow {
     }
 
     fn handle_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        log::debug!("page event {event:?}");
         #[cfg(target_os = "macos")]
         if matches!(
             &event,
@@ -4800,7 +4799,6 @@ impl Render for BrowserWindow {
                 crate::ui::tooltip::dismiss(this, cx);
             }))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
-            .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
             .when(sidebar_shown && library_shown > 0., |root| {
                 // The sidebar keeps its place while it fades under the Library.
                 root.child(

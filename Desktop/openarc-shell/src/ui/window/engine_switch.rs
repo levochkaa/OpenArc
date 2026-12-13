@@ -198,7 +198,7 @@ impl BrowserWindow {
         if !self.pages.get(tab).is_some_and(|live| live.page == page) {
             return false;
         }
-        log::info!("{url} opens on {}: the tab moves there", wanted.key());
+        log::info!("moving tab to {}", wanted.key());
         if self.carries_cookies_to_webkit(tab) {
             self.move_tab_after_cookies(tab.to_owned(), window, cx);
             return true;

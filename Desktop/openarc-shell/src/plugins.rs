@@ -837,7 +837,7 @@ pub fn decide(event: &str, url: &str) -> Option<CorePluginDecision> {
         };
         let decision = plugins::decision(answer.to_string());
         if decision.kind != "none" {
-            log::info!("plugin {name} decided {} for {event} {url}", decision.kind);
+            log::info!("plugin {name} decided {} for {event}", decision.kind);
             return Some(decision);
         }
     }

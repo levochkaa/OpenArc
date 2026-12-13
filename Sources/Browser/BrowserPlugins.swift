@@ -313,7 +313,7 @@ struct BrowserPlugin: Equatable {
             else { continue }
             let decision = corePluginDecision(answer: String(decoding: data, as: UTF8.self))
             if decision.kind != "none" {
-                log(plugin.name, "decided \(decision.kind) for \(event) \(url)")
+                log(plugin.name, "decided \(decision.kind) for \(event)")
                 return decision
             }
         }
