@@ -6187,10 +6187,16 @@ enum BrowserWindowMode: Equatable {
             },
         )
         if !forLittleWindow {
-            model.onActionSelected = { [weak self] in
+            model.onActionSelected = { [weak self] command in
                 guard let self else { return }
                 _ = takePendingSplitAnchor()
-                closeLibrary()
+                // A split command opens a second prompt. Only its page selection leaves Library.
+                switch command {
+                case .addBottomSplit, .addLeftSplit, .addRightSplit, .addSplitView, .addTopSplit:
+                    break
+                default:
+                    closeLibrary()
+                }
             }
             model.namedActionHandler = { [weak self] action in self?.performNamedAction(action) }
             let preferences = userPreferencesStore

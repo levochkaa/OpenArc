@@ -3567,7 +3567,12 @@ impl BrowserWindow {
             return;
         };
         let mode = open.bar.read(cx).mode.clone();
-        self.close_library(cx);
+        let choosing_pane = matches!(&suggestion, Suggestion::Command { plugin, command, .. }
+            if plugin.is_empty() && matches!(command.as_str(),
+                "addSplitView" | "addTopSplit" | "addBottomSplit" | "addLeftSplit" | "addRightSplit"));
+        if !choosing_pane {
+            self.close_library(cx);
+        }
         if !matches!(suggestion, Suggestion::Open { .. } | Suggestion::SwitchToTab { .. }) {
             self.pending_split_place = None;
         }

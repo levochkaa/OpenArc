@@ -428,6 +428,20 @@ import Testing
         #expect(bars.paneTabIDs.isEmpty)
     }
 
+    @Test func choosingSplitCommandsKeepsLibraryOpenForThePagePrompt() throws {
+        let f = SidebarDragFixture()
+        f.model.selectTab(id: f.id("x"))
+        f.model.openLibrary(section: .downloads)
+        let bar = f.model.commandBarModel
+        for command in [BrowserCommandID.addSplitView, .addTopSplit, .addLeftSplit, .addRightSplit, .addBottomSplit] {
+            f.model.presentCommandBar()
+            bar.query = "split"
+            let row = try #require(bar.suggestions.first { $0.commandID == command })
+            bar.submitSuggestion(id: row.id)
+            #expect(f.model.librarySection == .downloads)
+        }
+    }
+
     @Test func addSplitViewOpensTheCommandBarResultAsTheNextPane() throws {
         let f = SidebarDragFixture(temporary: ["x", "y"])
         f.model.selectTab(id: f.id("x"))

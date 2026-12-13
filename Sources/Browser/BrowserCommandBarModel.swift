@@ -304,7 +304,7 @@ struct BrowserCommandBarAnswer: Equatable {
     var removeSuggestionHandler: ((BrowserCommandSuggestion) -> Void)?
 
     /// Ends the window's pending Split placement when a command takes the place of a page.
-    var onActionSelected: (() -> Void)?
+    var onActionSelected: ((BrowserCommandID?) -> Void)?
 
     /// Performs a row that acts on a thing by name.
     var namedActionHandler: ((CoreNamedAction) -> Void)?
@@ -716,7 +716,7 @@ struct BrowserCommandBarAnswer: Equatable {
             return
         }
         if suggestion.kind == .command, let commandID = suggestion.commandID {
-            dismissForAction()
+            dismissForAction(commandID)
             commandHandler(commandID)
         } else if suggestion.kind == .command, let namedAction = suggestion.namedAction {
             dismissForAction()
@@ -750,9 +750,9 @@ struct BrowserCommandBarAnswer: Equatable {
         await suggestionLoadTask?.value
     }
 
-    private func dismissForAction() {
+    private func dismissForAction(_ command: BrowserCommandID? = nil) {
         dismiss()
-        onActionSelected?()
+        onActionSelected?(command)
     }
 
     /// The selection leaves the answer's card for the first row.
