@@ -12,7 +12,7 @@ use crate::ui::{
     shortcut_overrides,
 };
 
-use super::super::BrowserWindow;
+use super::super::{BrowserWindow, FocusSplitPane};
 
 /// The command bar lists at most this many commands (`maximumActions`).
 const MAXIMUM: usize = 6;
@@ -44,7 +44,10 @@ impl BrowserWindow {
             let (id, _, _, key, modifiers) = COMMANDS[index];
             match overridden.iter().find(|(command, ..)| command == id) {
                 Some((_, _, shortcut)) => (shortcut.key_equivalent.clone(), shortcut.modifiers),
-                None => (key.to_owned(), modifiers),
+                None => {
+                    let shortcut = settings::shortcuts::command_default(id, key, modifiers);
+                    (shortcut.key_equivalent, shortcut.modifiers)
+                }
             }
         };
         let words: Vec<Vec<String>> = candidates
@@ -53,10 +56,12 @@ impl BrowserWindow {
                 let (_, title_key, title_argument, ..) = COMMANDS[*index];
                 let (_, help_key, help_argument, aliases, _) = COMMAND_BAR[*index];
                 let (key, modifiers) = shortcut(*index);
+                let label = shortcut_label(&key, modifiers);
                 [title(title_key, title_argument), title(help_key, help_argument), id.clone()]
                     .into_iter()
                     .chain(aliases.iter().map(|alias| (*alias).to_owned()))
                     .chain(openarc_core::command_bar::shortcut_search_aliases(&key, modifiers))
+                    .chain(label)
                     .collect()
             })
             .collect();
@@ -70,12 +75,16 @@ impl BrowserWindow {
                     id: id.clone(),
                     title: display_title(id, &state).unwrap_or_else(|| title(title_key, title_argument)),
                     symbol: COMMAND_BAR[*index].4.to_owned(),
-                    shortcut: (!key.is_empty())
-                        .then(|| openarc_core::command_bar::shortcut_display_text(&key, modifiers)),
+                    shortcut: shortcut_label(&key, modifiers),
                 }
             })
             .collect()
     }
+}
+
+fn shortcut_label(key: &str, modifiers: u64) -> Option<String> {
+    (!key.is_empty())
+        .then(|| crate::ui::shortcut_text::resolved(&openarc_core::command_bar::shortcut_display_text(key, modifiers)))
 }
 
 impl BrowserWindow {
@@ -86,6 +95,12 @@ impl BrowserWindow {
         let shown = self.session.shown_tab();
         let zoom = self.shown_page().map(|page| crate::ui::zoom::percent(self.engine.zoom_level(page)));
         let space = &self.session.selected_space().id;
+        if let Some(action) = FocusSplitPane::for_command(id) {
+            return self.shown_split().is_some_and(|group| match action {
+                FocusSplitPane::Index(i) => i < group.tab_ids.len(),
+                _ => true,
+            });
+        }
         let facts = Facts {
             has_tab: shown.is_some(),
             zoom,
@@ -316,6 +331,13 @@ mod tests {
         for (command, entry) in COMMANDS.iter().zip(COMMAND_BAR) {
             assert_eq!(command.0, entry.0);
         }
+    }
+
+    #[test]
+    fn a_pane_badge_uses_the_platform_shortcut() {
+        let key = settings::shortcuts::command_default("focusSplitPane2", "2", (1 << 18) | (1 << 17));
+        let expected = if cfg!(target_os = "macos") { "⌃⇧2" } else { "Alt+Shift+2" };
+        assert_eq!(shortcut_label(&key.key_equivalent, key.modifiers).as_deref(), Some(expected));
     }
 
     #[test]

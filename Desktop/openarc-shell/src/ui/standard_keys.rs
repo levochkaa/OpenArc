@@ -112,6 +112,10 @@ pub(crate) fn applies() -> bool {
 
 /// A command's default shortcut on this platform, from its Mac default (`key`, `modifiers`).
 pub(crate) fn default_shortcut(command: &str, key: &str, modifiers: u64) -> CoreShortcut {
+    // Ctrl+Shift+2 captures an area and Ctrl+Shift+[ / ] switch tabs. Keep the six pane keys together.
+    if applies() && super::window::FocusSplitPane::for_command(command).is_some() {
+        return shortcut(key, OPTION | SHIFT);
+    }
     if applies()
         && let Some((_, key, modifiers, _)) = DEFAULTS.iter().find(|(name, ..)| *name == command)
     {

@@ -16,6 +16,9 @@ const CONTROL: u64 = 1 << 18;
 /// The shell's action for a command of `BrowserCommandID`, where it does that command.
 pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
     use window::*;
+    if let Some(action) = FocusSplitPane::for_command(command) {
+        return Some(Box::new(action));
+    }
     Some(match command {
         "openSettings" => Box::new(settings::OpenSettings),
         "newTab" => Box::new(NewTab),

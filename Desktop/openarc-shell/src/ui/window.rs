@@ -155,6 +155,7 @@ pub fn folder_preview_key_bindings() -> Vec<KeyBinding> {
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     let alt = "alt";
     let mut bindings = sidebar::key_bindings();
+    bindings.extend(FocusSplitPane::bindings());
     bindings.extend([
         KeyBinding::new(crate::ui::keys(format!("{primary}-t")), NewTab, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-l")), OpenLocation, None),
@@ -199,6 +200,7 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<ClearToday>();
     view.reserve_action::<SelectSpace>();
     view.reserve_action::<GoToSidebarItem>();
+    view.reserve_action::<FocusSplitPane>();
     view.reserve_action::<crate::ui::tab_switcher::ShowNextTab>();
     view.reserve_action::<crate::ui::tab_switcher::ShowPreviousTab>();
     view.reserve_action::<crate::ui::tab_switcher::CancelTabSwitcher>();
@@ -389,6 +391,8 @@ pub(crate) use webkit_addons::{check_addon_updates, start_addon_updates};
 mod plugins;
 mod portrait;
 mod split;
+mod split_focus;
+pub(crate) use split_focus::FocusSplitPane;
 pub use portrait::CaptureInPortraitMode;
 mod scroll_gestures;
 mod switcher;
@@ -4280,6 +4284,13 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::stop_loading))
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::go_to_sidebar_item))
+            .on_action(cx.listener(|this, action: &FocusSplitPane, window, cx| {
+                if let Some(tab) = action.target(&this.session) {
+                    this.focus_split_pane(&tab, window, cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(Self::previous_tab))
             .on_action(cx.listener(Self::show_next_tab_in_switcher))
             .on_action(cx.listener(Self::show_previous_tab_in_switcher))

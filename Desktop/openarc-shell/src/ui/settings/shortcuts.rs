@@ -664,6 +664,16 @@ mod tests {
     }
 
     #[test]
+    fn every_assigned_default_has_one_owner() {
+        let mut seen = std::collections::HashMap::new();
+        for row in defaults().into_iter().filter(|row| !row.shortcut.key_equivalent.is_empty()) {
+            if let Some(other) = seen.insert(row.shortcut.clone(), row.command.clone()) {
+                panic!("{other} and {} both use {:?}", row.command, row.shortcut);
+            }
+        }
+    }
+
+    #[test]
     fn lists_every_command_with_its_title() {
         assert!(COMMANDS.len() > 100);
         assert_eq!(title(0), "Settings…");
