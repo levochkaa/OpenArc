@@ -1,19 +1,17 @@
 # GPUI parity
 
-The GPUI shell ([gpui-shell.md](gpui-shell.md)) is to replace the AppKit interface everywhere, if it can match it.
-The order:
+AppKit is the default on macOS, and both interfaces ship in the Mac app. Compare the [GPUI shell](gpui-shell.md)
+with AppKit for layout, input, visual states, and animation timing. See [appkit-animations.md](appkit-animations.md)
+and [appkit-ui.md](appkit-ui.md). Windows and Linux use GPUI with platform-specific shortcuts, input, and menus.
 
-1. **macOS first.** The GPUI window works and looks the same as the AppKit window: layout, colors, every state,
-   every hover and press, every transition with its timing. The AppKit interface is the reference, and
-   [appkit-animations.md](appkit-animations.md) and [appkit-ui.md](appkit-ui.md) are its spec.
-2. **Then Windows and Linux.** The same window there, with platform conventions where the Mac's do not apply.
-3. **Then the switch.** GPUI becomes the Mac app's interface, if steps 1 and 2 hold.
-
-**The engine is the Chrome engine** ([chrome-engine.md](chrome-engine.md)) on every system, and the only Chromium
-engine: CEF is gone from the shell and its builds (2026-12-11). WebKit (the system's web view on Windows and Linux)
-and Ladybird under the shell stay as they are: they keep building, nothing new is done for them.
+The [Chrome engine](chrome-engine.md) is the default on every desktop platform. Check the same scenarios with
+Ladybird and the platform web view where available, using WebKit on macOS, WebView2 on Windows, and WebKitGTK on
+Linux. Record unsupported cases and missing hardware separately from passing checks.
 
 ## The loop
+
+Each run writes `binaries.json` after refreshing the GPUI library. Compare the Mach-O UUIDs by architecture before
+comparing runs, because the GPUI copy can use a different library than the one originally packaged with the app.
 
 `script/gpui_shell/parity.py` runs both interfaces side by side and compares them:
 

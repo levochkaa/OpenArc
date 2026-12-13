@@ -1995,6 +1995,21 @@ def give_front_back(pid: int | None) -> None:
                         f"{pid})?.activate(options: [])"], capture_output=True, timeout=60, check=False)
 
 
+def bundle_uuids(app: Path) -> dict[str, dict[str, str]]:
+    """Identify the binaries in the run's copy after staging and signing, without recording the local paths."""
+    binaries = {}
+    for name in ("MacOS/OpenArc", f"Frameworks/{LIBRARY}", "Frameworks/OpenArc Framework.framework/OpenArc Framework",
+                 "Frameworks/OpenArc Ladybird.framework/OpenArc Ladybird",
+                 "Frameworks/OpenArc Ladybird.framework/Versions/Current/Helpers/ladybird-render"):
+        path = app / "Contents" / name
+        if path.is_file():
+            output = run(["/usr/bin/dwarfdump", "--uuid", str(path)]).stdout
+            binaries[name] = {arch: uid for uid, arch in re.findall(r"^UUID: ([0-9A-Fa-f-]+) \(([^)]+)\)", output, re.M)}
+            if not binaries[name]:
+                raise RuntimeError(f"no Mach-O UUID for {name}")
+    return binaries
+
+
 def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) -> list[dict]:
     POINTER_RUN[0] = pointer
     appkit, gpui = Copy("appkit"), Copy("gpui")
@@ -2067,6 +2082,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         if any(step.get("bookmarks_fixture") for step in steps):
             add_bookmarks_fixture(SUPPORT / f"CEF-{copy.suffix}" / "Default")
     gpui.refresh_library()
+    (out / "binaries.json").write_text(json.dumps({copy.kind: bundle_uuids(copy.app) for copy in copies}, indent=2))
     idle = input_idle()
     try:
         prepared_at = float(OWN_PREPARE_INPUT.read_text())
