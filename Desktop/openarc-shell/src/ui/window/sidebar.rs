@@ -472,7 +472,31 @@ fn developer_caption(url: &str) -> Option<String> {
 }
 
 impl BrowserWindow {
+    // The Space's palette can change while the field keeps its focus and composition.
+    pub(super) fn sync_sidebar_input(
+        &self,
+        input: &Entity<TextInput>,
+        theme: &Theme,
+        defaults: (gpui::Rgba, gpui::Rgba),
+        cx: &mut Context<Self>,
+    ) {
+        let (text, prompt) = if self.shown_space_theme().is_some() { theme.space_input_colors() } else { defaults };
+        let (text, prompt) = (gpui::Hsla::from(text), gpui::Hsla::from(prompt));
+        let field = input.read(cx);
+        if field.text_color != text || field.cursor_color != text || field.placeholder_color != prompt {
+            input.update(cx, |field, cx| {
+                field.text_color = text;
+                field.cursor_color = text;
+                field.placeholder_color = prompt;
+                cx.notify();
+            });
+        }
+    }
+
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(rename) = &self.renaming {
+            self.sync_sidebar_input(&rename.input, theme, (theme.primary_text, theme.current_url_text), cx);
+        }
         // Tabs picked together stay picked only while the selected Space lists them.
         self.keep_pick();
         let header = self.render_header(theme, window, cx);
@@ -3701,11 +3725,8 @@ impl BrowserWindow {
         }
         self.finish_rename(true, window, cx);
         let tab_id = id;
-        let theme = Theme::for_browser_window(window, self.is_incognito());
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
-            input.text_color = if theme.dark { gpui::hsla(0., 0., 1., 0.92) } else { gpui::hsla(0., 0., 0., 0.85) };
-            input.cursor_color = input.text_color;
             input.set_text(initial.clone(), true, cx);
             input
         });

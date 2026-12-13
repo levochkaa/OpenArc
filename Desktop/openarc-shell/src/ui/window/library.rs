@@ -433,7 +433,7 @@ impl BrowserWindow {
         px(WIDTH) + (reserved - px(WIDTH)) * self.library.spaces.value()
     }
 
-    pub(super) fn open_library(&mut self, section: LibrarySection, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_library(&mut self, section: LibrarySection, _window: &mut Window, cx: &mut Context<Self>) {
         if !LibrarySection::available(self.is_spaceless()).contains(&section) {
             return;
         }
@@ -460,7 +460,7 @@ impl BrowserWindow {
         self.library.last = section;
         self.library.shown.set(1., Curve::LIBRARY);
         self.close_downloads(cx);
-        self.ensure_library_search(window, cx);
+        self.ensure_library_search(cx);
         cx.notify();
     }
 
@@ -595,18 +595,12 @@ impl BrowserWindow {
         }
     }
 
-    fn ensure_library_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn ensure_library_search(&mut self, cx: &mut Context<Self>) {
         if self.library.search.is_some() {
             return;
         }
         let section = self.library.section.unwrap_or(self.library.last);
-        let theme = Theme::for_window(window);
-        let input = cx.new(|cx| {
-            let mut input = TextInput::new(format!("Search {}…", section.title()), cx);
-            input.text_color = theme.primary_text.into();
-            input.placeholder_color = theme.library_search_prompt.into();
-            input
-        });
+        let input = cx.new(|cx| TextInput::new(format!("Search {}…", section.title()), cx));
         cx.subscribe(&input, |_, _, event: &TextInputEvent, cx| {
             if *event == TextInputEvent::Changed {
                 cx.notify();
@@ -828,6 +822,7 @@ impl BrowserWindow {
                         ),
                 )
                 .children(self.library.search.clone().map(|search| {
+                    self.sync_sidebar_input(&search, theme, (theme.primary_text, theme.library_search_prompt), cx);
                     div()
                         .id("browser.library.search")
                         .accessibility_id("browser.library.search")

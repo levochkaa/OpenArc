@@ -180,6 +180,11 @@ impl Theme {
         if self.standard_sidebar && selected { self.sidebar_chrome_foreground } else { self.sidebar_dim_text }
     }
 
+    /// On a tinted row the system appearance may have the opposite contrast to the Space.
+    pub fn space_input_colors(&self) -> (Rgba, Rgba) {
+        (self.sidebar_row_text, Rgba { a: self.primary_text.a, ..self.sidebar_row_text })
+    }
+
     pub fn address_prompt(&self) -> Rgba {
         if self.standard_sidebar { self.sidebar_chrome_foreground } else { self.command_bar_placeholder }
     }
@@ -681,6 +686,22 @@ mod tests {
         let ink = luminance(background.blend(text));
         let surface = luminance(background);
         (ink.max(surface) + 0.05) / (ink.min(surface) + 0.05)
+    }
+
+    #[test]
+    fn editing_a_space_follows_the_sidebar_ink_in_both_directions() {
+        let mut theme = Theme::light();
+        for (ink, surface) in
+            [(rgba8(51, 4, 31, 1.), rgba8(175, 138, 140, 1.)), (rgba8(231, 226, 243, 1.), rgba8(39, 39, 42, 1.))]
+        {
+            theme.sidebar_row_text = ink;
+            let (text, prompt) = theme.space_input_colors();
+            assert_eq!(text, ink);
+            assert!(contrast(surface, text) >= 4.5);
+            assert!(contrast(surface, prompt) >= 4.5);
+            assert!(prompt.a < text.a);
+            theme = Theme::dark();
+        }
     }
 
     #[test]

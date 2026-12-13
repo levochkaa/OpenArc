@@ -438,13 +438,7 @@ impl BrowserWindow {
         if self.is_spaceless() || self.space_draft.is_some() {
             return;
         }
-        let theme = Theme::for_window(window);
-        let name = cx.new(|cx| {
-            let mut input = TextInput::new("Space name…", cx);
-            input.text_color = theme.sidebar_row_text.into();
-            input.placeholder_color = theme.current_url_text.into();
-            input
-        });
+        let name = cx.new(|cx| TextInput::new("Space name…", cx));
         cx.subscribe(&name, |this, _, event: &TextInputEvent, cx| match event {
             TextInputEvent::Confirmed => this.pending_space_commit = true,
             _ => cx.notify(),
@@ -563,6 +557,7 @@ impl BrowserWindow {
         let title_empty = draft.name.read(cx).text().trim().is_empty();
         let icon = draft.icon.clone();
         let name = draft.name.clone();
+        self.sync_sidebar_input(&name, theme, (theme.sidebar_row_text, theme.current_url_text), cx);
         // The profile choice, hidden where there are no profiles to choose from, as AppKit's pop-up.
         let profiles = crate::profiles::profiles();
         let profile_title: SharedString = if draft.creates_profile {
