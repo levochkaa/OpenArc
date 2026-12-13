@@ -133,6 +133,8 @@ pub struct PeekPanel {
     common_layer: bool,
     /// A live card starts its spring when its host is ready, before creating the page.
     panel_ready: std::time::Instant,
+    /// The panel's current display cadence, including changes after moving to another screen.
+    refresh_interval: Option<std::time::Duration>,
     /// The window's Spaces, for Open In.
     spaces: Vec<PeekSpace>,
     /// Find in the card's page, over its top trailing corner as in a tab.
@@ -187,6 +189,7 @@ impl PeekPanel {
             waiting: cfg!(target_os = "macos"),
             common_layer: false,
             panel_ready: std::time::Instant::now(),
+            refresh_interval: None,
             spaces,
             find_bar: None,
             zoom_note: None,
@@ -553,13 +556,14 @@ impl PeekPanel {
 
     fn start_closing(&mut self, cx: &mut Context<Self>) {
         self.progress.set(0., CARD_CLOSES);
-        let start = self.common_layer.then(std::time::Instant::now);
+        let start = self.common_layer.then(|| live_close_start(std::time::Instant::now(), self.refresh_interval));
         if let Some(start) = start {
             self.progress.value_at(start);
         }
         cx.emit(PeekEvent::Closing(ClosePhase::Animating(start)));
         cx.notify();
         let duration = std::time::Duration::from_secs_f64(CARD_CLOSES.duration());
+        let duration = start.map_or(duration, |start| duration.saturating_sub(start.elapsed()));
         self._closed = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(duration).await;
             this.update(cx, |this, cx| this.finish(cx)).ok();
@@ -742,8 +746,18 @@ impl Focusable for PeekPanel {
     }
 }
 
+/// The owner submits the live card and the dimmed page together for the next display refresh.
+/// Advance both springs from one origin, with at most one 60 Hz frame of lead on slow screens.
+fn live_close_start(now: std::time::Instant, interval: Option<std::time::Duration>) -> std::time::Instant {
+    let lead = interval.unwrap_or_default().min(std::time::Duration::from_secs_f64(1. / 60.));
+    now.checked_sub(lead).unwrap_or(now)
+}
+
 impl Render for PeekPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.common_layer && !self.closing {
+            self.refresh_interval = window.refresh_interval(cx);
+        }
         let theme = Theme::for_window(window);
         let progress = self.progress.value();
         let moving = self.progress.is_running();
@@ -959,6 +973,17 @@ mod tests {
 
     fn area() -> Bounds<Pixels> {
         Bounds::new(point(px(300.), px(8.)), size(px(1000.), px(800.)))
+    }
+
+    #[test]
+    fn live_close_uses_the_refresh_interval_and_bounds_the_first_step() {
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let frame = Duration::from_secs_f64(1. / 60.);
+        assert_eq!(live_close_start(now, None), now);
+        for interval in [frame / 2, frame, frame * 2] {
+            assert_eq!(now - live_close_start(now, Some(interval)), interval.min(frame));
+        }
     }
 
     #[test]
