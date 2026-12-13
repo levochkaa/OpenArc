@@ -3,6 +3,8 @@
 "browser.sidebar.new_tab" = "New Tab";
 "browser.space.default_title" = "Space %d";
 "browser.space.rename_action" = "Rename Space…";
+"browser.space.show_header_action" = "Show Space Header";
+"browser.space.hide_header_action" = "Hide Space Header";
 "browser.space.change_icon_action" = "Change Space Icon";
 "browser.space.new_action" = "New Space";
 "browser.space.delete_action" = "Delete Space";

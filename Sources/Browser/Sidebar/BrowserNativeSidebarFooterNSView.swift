@@ -249,7 +249,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         for id in Set(buttons.keys).subtracting(ids) {
             buttons.removeValue(forKey: id)?.removeFromSuperview()
         }
-        for (index, space) in spaces.enumerated() {
+        for space in spaces {
             let state = state
             let model = state.model
             let button = buttons[space.id] ?? BrowserNativeChromeButton(
@@ -269,7 +269,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
                     : space.systemImageName,
                 title: space.title,
             )
-            button.tooltipShortcut = BrowserSpaceShortcuts.shortcut(forSpaceIndex: index)
+            button.tooltipShortcut = model.shortcutStore.shortcut(forSpaceID: space.id)
             button.tooltipPlacement = .aboveCapsule
             button.isSelected = snapshot.selectedSpaceID == space.id
             button.setAccessibilityIdentifier("browser.sidebar.select-space.\(space.id)")
@@ -287,6 +287,8 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
                 },
                 onChangeIcon: { model.setIcon($0, forSpaceID: space.id) },
                 onEditTheme: { model.onEditSpaceTheme?(space.id) },
+                showsHeader: model.userPreferencesStore.showsSpaceHeader,
+                onToggleHeader: { model.setShowsSpaceHeader(!model.userPreferencesStore.showsSpaceHeader) },
                 profiles: model.profileDirectories?.profiles() ?? [],
                 selectedProfile: model.profileDirectory(forSpaceID: space.id),
                 onSetProfile: { model.requestProfile($0, forSpaceID: space.id) },

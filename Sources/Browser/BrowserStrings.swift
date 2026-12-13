@@ -360,6 +360,16 @@ enum BrowserStrings {
         comment: "Context menu title for renaming a space.",
     )
 
+    static let spaceShowHeaderAction = NSLocalizedString(
+        "browser.space.show_header_action",
+        comment: "Space menu title that shows the Space's title row above its pinned tabs.",
+    )
+
+    static let spaceHideHeaderAction = NSLocalizedString(
+        "browser.space.hide_header_action",
+        comment: "Space menu title that hides the Space's title row above its pinned tabs.",
+    )
+
     static let spaceChangeIconAction = NSLocalizedString(
         "browser.space.change_icon_action",
         comment: "Context menu title for changing a space icon.",

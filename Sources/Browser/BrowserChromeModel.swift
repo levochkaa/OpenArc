@@ -2638,6 +2638,18 @@ enum BrowserWindowMode: Equatable {
         persistCurrentSessionIfAllowed()
     }
 
+    /// Shows or hides every Space's title row. Hidden, the row can no longer fold the pinned tabs away, so folded
+    /// sections open.
+    func setShowsSpaceHeader(_ shows: Bool) {
+        if !shows, spaces.contains(where: \.isPinnedSectionCollapsed) {
+            for index in spaces.indices {
+                spaces[index].isPinnedSectionCollapsed = false
+            }
+            persistCurrentSessionIfAllowed()
+        }
+        userPreferencesStore.showsSpaceHeader = shows
+    }
+
     func setTitle(_ title: String?, forSpaceID spaceID: String) {
         withArrangementUndo(BrowserStrings.undoRenameAction) {
             guard supportsSpaces, let index = spaces.firstIndex(where: { $0.id == spaceID }) else {

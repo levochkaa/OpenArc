@@ -1241,7 +1241,9 @@ final class BrowserNativeSidebarNSView: NSView {
             page.appearance = pageAppearance
         }
         page.document.menuProvider = { [weak self] in self?.spaceMenu(space) ?? NSMenu() }
+        // Hidden by Hide Space Header, the row still comes back while the Space is renamed.
         page.header.isHidden = !model.supportsSpaces
+            || !model.userPreferencesStore.showsSpaceHeader && state.renamingSpaceID != space.id
         page.header.update(
             space: space,
             renaming: state.renamingSpaceID == space.id,
@@ -2128,6 +2130,8 @@ final class BrowserNativeSidebarNSView: NSView {
             },
             onChangeIcon: { model.setIcon($0, forSpaceID: space.id) },
             onEditTheme: { model.onEditSpaceTheme?(space.id) },
+            showsHeader: model.userPreferencesStore.showsSpaceHeader,
+            onToggleHeader: { model.setShowsSpaceHeader(!model.userPreferencesStore.showsSpaceHeader) },
             profiles: model.profileDirectories?.profiles() ?? [],
             selectedProfile: model.profileDirectory(forSpaceID: space.id),
             onSetProfile: { model.requestProfile($0, forSpaceID: space.id) },

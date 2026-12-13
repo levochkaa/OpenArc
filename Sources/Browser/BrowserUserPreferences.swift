@@ -161,6 +161,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let instantAnswersEnabled = "browser.settings.instantAnswersEnabled"
         static let hapticFeedbackEnabled = "browser.settings.hapticFeedbackEnabled"
         static let confirmsProfileMoves = "browser.settings.confirmsProfileMoves"
+        static let showsSpaceHeader = "browser.settings.showsSpaceHeader"
         static let restoreWindowsOnLaunch = "browser.settings.restoreWindowsOnLaunch"
         static let pictureInPictureEnabled = "browser.settings.pictureInPictureEnabled"
         static let windowDraggingFromPageTopEnabled = "browser.settings.windowDraggingFromPageTopEnabled"
@@ -274,6 +275,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
     /// Asks before tabs or a Space move to another profile, whose pages load anew there.
     @Published var confirmsProfileMoves: Bool {
         didSet { userDefaults.set(confirmsProfileMoves, forKey: Key.confirmsProfileMoves) }
+    }
+
+    /// The Space's title row above its pinned tabs (the Space menu's Show/Hide Space Header).
+    @Published var showsSpaceHeader: Bool {
+        didSet { userDefaults.set(showsSpaceHeader, forKey: Key.showsSpaceHeader) }
     }
 
     @Published var restoreWindowsOnLaunch: Bool {
@@ -597,6 +603,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         self.hapticFeedbackEnabled = Self.loadBool(userDefaults, key: Key.hapticFeedbackEnabled, defaultValue: true)
         self.restoreWindowsOnLaunch = Self.loadBool(userDefaults, key: Key.restoreWindowsOnLaunch, defaultValue: true)
         self.confirmsProfileMoves = Self.loadBool(userDefaults, key: Key.confirmsProfileMoves, defaultValue: true)
+        self.showsSpaceHeader = Self.loadBool(userDefaults, key: Key.showsSpaceHeader, defaultValue: true)
         self.pictureInPictureEnabled = Self.loadBool(userDefaults, key: Key.pictureInPictureEnabled, defaultValue: true)
         self.windowDraggingFromPageTopEnabled = Self.loadBool(
             userDefaults,

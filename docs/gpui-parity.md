@@ -1315,7 +1315,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   window from the list's empty places now spans the rows, at least the list's height; it followed the scroll offset
   before, which let the list grow by a screen at every scroll.
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
-  Folder, Rename Space…, Edit Theme Color…, Export into Folder, Manage Spaces… (the Library on Spaces,
+  Folder, Rename Space…, Edit Theme Color…, Hide Space Header (or Show; every Space's title row goes, the pinned
+  rows moving up and folded ones opening, the row coming back while a Space is renamed; a right click on a Space's
+  empty list opens its menu in both, `browser.settings.showsSpaceHeader`, `space-header-hidden`, by name), Export
+  into Folder, Manage Spaces… (the Library on Spaces,
   `manage-spaces` 0.8 %), Reset all tabs in this Space (its pinned tabs back to their pages, the shown one loading
   it and the others unloading, `space-reset` 0.1 %) and Delete Space work. Set Profile (and Spaces ▸ Change Profile)
   lists the engine's profiles (`profiles.rs`, the core's `CoreProfileStore` over the user data folder), the Space's

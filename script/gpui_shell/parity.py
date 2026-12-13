@@ -3475,6 +3475,17 @@ CHAT_STEPS: list[dict] = [
 ]
 SCENARIO.extend(CHAT_STEPS)
 
+# Hide Space Header (the Space menu): every Space's title row goes, its pinned tabs moving up; shown again after. Control-`
+# steps the tab switcher back as Control-Shift-Tab does. A JSON document of a site in Developer Mode (127.0.0.1 is one
+# by default) shows in the JSON viewer. They run only when named, as the first two start both copies again.
+GAP_POLISH_STEPS: list[dict] = [
+    {"name": "space-header-hidden", "relaunch_defaults": {"browser.settings.showsSpaceHeader": False}, "settle": 3.0,
+     "by_name": True},
+    {"name": "space-header-shown", "relaunch_defaults": {"browser.settings.showsSpaceHeader": None}, "settle": 3.0,
+     "by_name": True},
+]
+SCENARIO.extend(GAP_POLISH_STEPS)
+
 # The Chat button (Settings › Advanced › Chat › Show Chat Button) with the site toolbar on: at the toolbar's far end,
 # past every item, then pressed (its symbol in the primary text's color) while the panel shows. Both copies start
 # again with the setting and the toolbar, and again without them after.
@@ -4371,6 +4382,8 @@ WINDOW_MOVE_STEPS: list[dict] = [
     {"name": "window-move-page", "window_move": [700, 400], "by": [50, 40], "moves": False, "pointer": True},
     {"name": "window-zoom-header", "window_move": [115, 22], "double_click": True, "pointer": True},
     {"name": "window-zoom-margin", "window_move": [1275, 400], "double_click": True, "pointer": True},
+    # A double click on the sidebar's empty space opens a new tab (the command bar) and leaves the window in place;
+    # Escape closes the bar.
     {"name": "window-zoom-sidebar", "window_move": [120, 650], "double_click": True, "moves": False,
      "pointer": True},
     {"name": "window-zoom-sidebar-closed", "keys": ["escape"], "settle": 1.0, "pointer": True},

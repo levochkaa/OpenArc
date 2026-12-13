@@ -1631,8 +1631,14 @@ impl BrowserWindow {
             .child(self.sidebar_list_gestures(&space.id, &scroll, cx))
             .child(list);
         // An incognito window shows no Space's title above its tabs.
+        // Hide Space Header leaves it out too, but for the Space being renamed.
+        let renaming_space = self
+            .renaming
+            .as_ref()
+            .is_some_and(|renaming| renaming.kind == RenameKind::Space && renaming.tab == space.id);
+        let shows_title = !self.is_spaceless() && (super::shows_space_header() || renaming_space);
         let title_row =
-            (!self.is_spaceless()).then_some(title_row.children(header_landing.map(|to| {
+            shows_title.then_some(title_row.children(header_landing.map(|to| {
                 gpui::canvas(move |bounds, _, _| to.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
             })));
         div().size_full().flex().flex_col().children(title_row).child(list).into_any_element()
@@ -4407,6 +4413,7 @@ enum SpaceMenuAction {
     ChangeIcon,
     Rename,
     EditTheme,
+    ToggleHeader,
     NewFolder,
     ExportInto(String),
     SetProfile(String),
@@ -4420,6 +4427,19 @@ enum SpaceMenuAction {
 }
 
 impl BrowserWindow {
+    /// Show or Hide Space Header for every window, as the Mac app's `setShowsSpaceHeader`: hidden, the title row can
+    /// no longer fold a Space's pinned tabs away, so folded sections open.
+    fn set_shows_space_header(&mut self, shows: bool, cx: &mut Context<Self>) {
+        if !shows && self.session.spaces.iter().any(|space| space.is_pinned_section_collapsed) {
+            for space in &mut self.session.spaces {
+                space.is_pinned_section_collapsed = false;
+            }
+            self.schedule_save(cx);
+        }
+        openarc_native::set_defaults_bool(super::SHOWS_SPACE_HEADER, shows);
+        super::windows::redraw_all(cx);
+    }
+
     /// The Space's menu, item for item as the AppKit interface's (`BrowserNativeMenus.space`), at the pointer.
     pub(super) fn show_space_menu(
         &mut self,
@@ -4451,6 +4471,11 @@ impl BrowserWindow {
             (MenuItem::new("Rename Space…", true), SpaceMenuAction::Rename),
             (MenuItem::new("Edit Theme Color…", true), SpaceMenuAction::EditTheme),
         ];
+        // Show or Hide Space Header, beside the sidebar only, as the Mac app's Library card leaves it out.
+        if !card {
+            let title = if super::shows_space_header() { "Hide Space Header" } else { "Show Space Header" };
+            items.push((MenuItem::new(title, true), SpaceMenuAction::ToggleHeader));
+        }
         // Set Profile lists the profiles, the Space's own checked, as the Mac app's `updateSpaceProfileMenu`.
         crate::profiles::refresh();
         let profiles = crate::profiles::profiles();
@@ -4508,6 +4533,7 @@ impl BrowserWindow {
                 }
                 SpaceMenuAction::Rename => this.begin_rename_space(&space_id, window, cx),
                 SpaceMenuAction::EditTheme => this.open_theme_editor(&space_id, window, cx),
+                SpaceMenuAction::ToggleHeader => this.set_shows_space_header(!super::shows_space_header(), cx),
                 SpaceMenuAction::NewFolder => this.new_empty_folder(&space_id, window, cx),
                 SpaceMenuAction::ExportInto(target) => {
                     let previous = this.session.selected_space().id.clone();

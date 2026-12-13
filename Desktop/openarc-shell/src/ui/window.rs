@@ -123,6 +123,14 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 const EDITOR_EXIT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The Mac app's setting that asks before a Space or tabs change profile (`confirmsProfileMoves`).
 const CONFIRMS_PROFILE_MOVES: &str = "browser.settings.confirmsProfileMoves";
+
+/// The Mac app's setting that shows each Space's title row above its pinned tabs (`showsSpaceHeader`).
+const SHOWS_SPACE_HEADER: &str = "browser.settings.showsSpaceHeader";
+
+/// Whether the Spaces show their title rows (the Space menu's Show/Hide Space Header), read as each window lays out.
+fn shows_space_header() -> bool {
+    openarc_native::defaults_bool(SHOWS_SPACE_HEADER, true)
+}
 const MAX_TAB_SUGGESTIONS: usize = 6;
 /// The pinned sidebar starts sliding in this long after it is asked to show.
 const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis(75);
