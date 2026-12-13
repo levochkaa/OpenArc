@@ -7,6 +7,7 @@ use std::{
 };
 
 use crate::engine::{Download, DownloadState, PageId};
+use gpui::EntityId;
 use openarc_core::{
     downloads::{self, CoreDownloadItem, CoreDownloadState, CoreDownloadUpdate},
     sync::mobile_tabs::REFERENCE_DATE_SINCE_1970,
@@ -122,16 +123,61 @@ pub enum Origin<'a> {
     Ambiguous,
 }
 
+#[derive(Debug, PartialEq)]
+pub enum PrivateRoute {
+    Session(Option<EntityId>),
+    Other,
+    Discard,
+}
+
 #[derive(Default)]
 pub struct Histories {
     root: Option<PathBuf>,
     profiles: HashMap<String, Profile>,
+    // A transfer can first report after its tab or Peek closed. Keep IDs only, never the source window.
+    private_pages: HashMap<PageId, EntityId>,
     next: u32,
 }
 
 impl Histories {
     pub fn new(root: Option<PathBuf>) -> Self {
         Self { root, ..Self::default() }
+    }
+
+    pub fn note_private_page(&mut self, page: PageId, owner: EntityId) {
+        self.private_pages.insert(page, owner);
+    }
+
+    pub fn private_owner(&self, page: PageId) -> Option<EntityId> {
+        self.private_pages.get(&page).copied()
+    }
+
+    pub fn private_route(&self, download: &Download, public: Option<&Histories>) -> PrivateRoute {
+        if let Some(owner) = self.private_owner(download.page) {
+            return if download.profile_path.is_none() {
+                PrivateRoute::Session(Some(owner))
+            } else {
+                PrivateRoute::Discard
+            };
+        }
+        if download.page != 0 || download.profile_path.is_some() || !self.knows(download) {
+            return PrivateRoute::Other;
+        }
+        // Older engines can lose the page. Never decide a tie by window order.
+        if public.is_some_and(|store| store.knows(download)) {
+            return PrivateRoute::Discard;
+        }
+        PrivateRoute::Session(None)
+    }
+
+    /// Read the store itself, even if the window has not received its change notification yet.
+    pub fn running(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.profiles.values().flat_map(|profile| {
+            profile.items.iter().filter_map(|item| {
+                let source = profile.sources[&item.id];
+                (item.state == CoreDownloadState::InProgress).then_some((source.row, source.engine?))
+            })
+        })
     }
 
     fn profile(&mut self, name: &str) -> &mut Profile {
@@ -189,6 +235,10 @@ impl Histories {
             }
         }
         if matches!(running, Origin::New) { finished } else { running }
+    }
+
+    pub fn knows(&self, download: &Download) -> bool {
+        !matches!(self.source(download), Origin::New)
     }
 
     pub fn apply(&mut self, name: &str, download: &Download, now: SystemTime) -> Row {
@@ -477,6 +527,54 @@ mod tests {
         assert!(Histories::default().identify("Default", &mut detached).is_none());
         detached.profile_path = Some("/outside/Profile 1".into());
         assert!(store.identify("Default", &mut detached).is_none());
+    }
+
+    #[test]
+    fn a_private_transfer_outlives_its_page_but_not_its_session() {
+        let mut private = Histories::default();
+        let mut event = update(DownloadState::InProgress);
+        private.note_private_page(event.page, 23.into());
+        let now = SystemTime::now();
+        let row = send(&mut private, "Default", event.clone(), now);
+        assert_eq!(private.running().collect::<Vec<_>>(), [(row.id, event.id)]);
+        assert_eq!(private.private_owner(event.page), Some(23.into()));
+        let mut next = Histories::default();
+        assert_eq!(next.private_owner(event.page), None);
+        assert!(next.rows("Default").is_empty());
+        event.state = DownloadState::Complete;
+        assert_eq!(send(&mut private, "Default", event.clone(), now).id, row.id);
+        assert_eq!(send(&mut private, "Default", event, now).id, row.id);
+        assert_eq!(private.rows("Default").len(), 1);
+        assert_eq!(private.running().count(), 0);
+    }
+
+    #[test]
+    fn unscoped_completion_never_chooses_between_matching_public_and_private_rows() {
+        let mut private = Histories::default();
+        let root = Root::new();
+        let mut public = root.launch();
+        let mut event = update(DownloadState::InProgress);
+        let now = SystemTime::now();
+        private.note_private_page(event.page, 23.into());
+        assert_eq!(private.private_route(&event, Some(&public)), PrivateRoute::Session(Some(23.into())));
+        let running = send(&mut private, "Default", event.clone(), now);
+        event.page = 0;
+        event.state = DownloadState::Canceled;
+        assert_eq!(private.private_route(&event, Some(&public)), PrivateRoute::Session(None));
+        let mut regular = update(DownloadState::InProgress);
+        regular.page += 1;
+        send(&mut public, "Default", regular, now);
+        assert_eq!(private.private_route(&event, Some(&public)), PrivateRoute::Discard);
+        event.profile_path = Some(root.0.join("Default").to_string_lossy().into_owned());
+        assert_eq!(private.private_route(&event, Some(&public)), PrivateRoute::Other);
+        event.page = running.page;
+        assert_eq!(private.private_route(&event, Some(&public)), PrivateRoute::Discard);
+        event.profile_path = None;
+        assert_eq!(private.private_route(&event, Some(&public)), PrivateRoute::Session(Some(23.into())));
+        assert_eq!(send(&mut private, "Default", event, now).id, running.id);
+        assert_eq!(private.running().count(), 0);
+        assert_eq!(public.running().count(), 1);
+        assert!(!root.0.exists());
     }
 
     #[test]

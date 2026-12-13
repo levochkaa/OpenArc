@@ -1602,7 +1602,7 @@ impl BrowserWindow {
                             this.remove_downloads(Some(id), cx);
                         }
                     }
-                    Choice::Cancel => this.cancel_download(id),
+                    Choice::Cancel => this.cancel_download(id, cx),
                     Choice::None => {}
                 }
                 cx.notify();

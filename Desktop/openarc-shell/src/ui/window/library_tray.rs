@@ -590,7 +590,7 @@ impl BrowserWindow {
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.cancel_download(download);
+                            this.cancel_download(download, cx);
                         })),
                 )
             })
@@ -805,7 +805,7 @@ impl BrowserWindow {
                 }
                 5 => {
                     if let Some(download) = entry.cancel {
-                        this.cancel_download(download);
+                        this.cancel_download(download, cx);
                     }
                 }
                 6 => this.remove_from_tray(&path, cx),

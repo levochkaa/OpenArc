@@ -240,6 +240,7 @@ impl BrowserWindow {
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
             return;
         };
+        self.note_private_download_page(page, cx);
         windows::note_peek_owner(page, cx.entity_id(), panel.entity_id(), state.directory.as_deref(), cx);
         let weak = panel.downgrade();
         windows::add_page_owner(

@@ -5,7 +5,7 @@ mod store;
 use super::BrowserWindow;
 use crate::engine::{Download, DownloadState};
 use gpui::{App, Context, Entity, EventEmitter, Global, prelude::*};
-pub(super) use store::{Histories, Row};
+pub(super) use store::{Histories, PrivateRoute, Row};
 
 struct Shared(Entity<Histories>);
 impl Global for Shared {}
@@ -20,6 +20,19 @@ fn record(store: &mut Histories, profile: String, download: &Download, cx: &mut 
     let row = store.apply(&profile, download, std::time::SystemTime::now());
     let progress = (row.state == DownloadState::InProgress).then_some(row);
     cx.emit(Change { profile, progress });
+}
+
+/// Detached private transfers update the session directly, with no tab or window side effects.
+pub(super) fn private_update(history: Entity<Histories>, mut download: Download, cx: &mut App) {
+    history.update(cx, |store, cx| {
+        if let Some(profile) = store.identify(crate::profiles::WINDOW_PROFILE, &mut download) {
+            record(store, profile, &download, cx);
+        }
+    });
+}
+
+pub(super) fn public_history(cx: &App) -> Option<&Histories> {
+    cx.try_global::<Shared>().map(|shared| shared.0.read(cx))
 }
 
 /// A regular Chrome download whose tab is gone needs no destination window.
@@ -42,7 +55,7 @@ pub(super) fn detached(mut download: Download, cx: &mut App) {
 impl BrowserWindow {
     pub(super) fn download_history(private: bool, cx: &mut Context<Self>) -> Entity<Histories> {
         let history = if private {
-            cx.new(|_| Histories::default())
+            super::windows::private_downloads(cx).unwrap_or_else(|| cx.new(|_| Histories::default()))
         } else if let Some(shared) = cx.try_global::<Shared>() {
             shared.0.clone()
         } else {
@@ -57,6 +70,13 @@ impl BrowserWindow {
         })
         .detach();
         history
+    }
+
+    pub(super) fn note_private_download_page(&self, page: crate::engine::PageId, cx: &mut Context<Self>) {
+        if self.is_incognito() {
+            let owner = cx.entity_id();
+            self.download_history.update(cx, |store, _| store.note_private_page(page, owner));
+        }
     }
 
     pub(super) fn select_download_profile(&mut self, cx: &mut Context<Self>) {
@@ -93,7 +113,7 @@ impl BrowserWindow {
     }
 
     pub(super) fn has_download(&self, download: &Download, cx: &App) -> bool {
-        !matches!(self.download_history.read(cx).source(download), store::Origin::New)
+        self.download_history.read(cx).knows(download)
     }
 
     pub(super) fn download_updated(&mut self, download: Download, cx: &mut Context<Self>) {
@@ -131,10 +151,8 @@ impl BrowserWindow {
         });
     }
 
-    pub(super) fn cancel_download(&self, id: u32) {
-        if let Some(row) = self.downloads.iter().find(|row| row.id == id && row.state == DownloadState::InProgress)
-            && let Some(engine) = row.engine
-        {
+    pub(super) fn cancel_download(&self, id: u32, cx: &App) {
+        if let Some((_, engine)) = self.download_history.read(cx).running().find(|(row, _)| *row == id) {
             self.engine.cancel_download(engine);
         }
     }

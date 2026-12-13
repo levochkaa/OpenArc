@@ -1550,6 +1550,7 @@ impl BrowserWindow {
                 };
                 if let Some(page) = page {
                     surface.set_page(page, self.engine.clone());
+                    self.note_private_download_page(page, cx);
                     self.tabs_by_page.insert(page, tab_id.to_owned());
                     page_menu::note_tab_page(page);
                     self.pages.insert(tab_id.to_owned(), LivePage::new(page, surface, window, cx));

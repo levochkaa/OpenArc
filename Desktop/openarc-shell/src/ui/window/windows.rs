@@ -154,6 +154,7 @@ struct Entry {
     view: WeakEntity<BrowserWindow>,
     events: async_channel::Sender<PageEvent>,
     incognito: bool,
+    private_downloads: Option<WeakEntity<super::download_history::Histories>>,
     /// When the window last came forward: the largest is the front window.
     forward: u64,
     /// When the window last got the keys, 0 before it has: new windows come from it.
@@ -547,11 +548,13 @@ fn open(
     let handle = cx.open_window(options, |window, cx| {
         cx.new(|cx| BrowserWindow::new(session, storage, engine, receiver, opening, window, cx))
     })?;
-    let view = handle.update(cx, |_, _, cx| cx.entity().downgrade())?;
+    let (view, private_downloads) = handle.update(cx, |view, _, cx| {
+        (cx.entity().downgrade(), view.is_incognito().then(|| view.download_history.downgrade()))
+    })?;
     let windows = cx.global_mut::<Windows>();
     windows.forward += 1;
     let forward = windows.forward;
-    windows.entries.push(Entry { handle, view, events: sender, incognito, forward, key: 0 });
+    windows.entries.push(Entry { handle, view, events: sender, incognito, private_downloads, forward, key: 0 });
     handle.update(cx, |_, window, cx| {
         let view = cx.entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -1019,6 +1022,11 @@ pub(super) fn browser_handle(id: EntityId, cx: &App) -> Option<WindowHandle<Brow
     Some(cx.try_global::<Windows>()?.entries.iter().find(|entry| entry.view.entity_id() == id)?.handle)
 }
 
+/// Only entries for live incognito windows carry this history. Blank windows use their regular profile.
+pub(super) fn private_downloads(cx: &App) -> Option<gpui::Entity<super::download_history::Histories>> {
+    cx.try_global::<Windows>()?.entries.iter().find_map(|entry| entry.private_downloads.as_ref()?.upgrade())
+}
+
 /// Cancellation can arrive after the window and even the source page are gone. A known transfer
 /// still reaches its owner. Never create a history row for it in an unrelated window.
 fn download_can_use_front(page: PageId, state: crate::engine::DownloadState) -> bool {
@@ -1038,6 +1046,12 @@ fn route(event: PageEvent, cx: &mut App) {
         PageEvent::NotificationClosed(id) => return crate::ui::site_notifications::closed(id, cx),
         event => event,
     };
+    if let PageEvent::Opened { opener, page, .. } = &event
+        && let Some(history) = private_downloads(cx)
+        && let Some(owner) = history.read(cx).private_owner(*opener)
+    {
+        history.update(cx, |store, _| store.note_private_page(*page, owner));
+    }
     run_loaded_userscripts(&event, cx);
     if let PageEvent::Closed(page) = &event
         && cx.has_global::<Windows>()
@@ -1050,6 +1064,29 @@ fn route(event: PageEvent, cx: &mut App) {
         return;
     }
     let Some(windows) = cx.try_global::<Windows>() else { return };
+    // Commit private updates in router order. A per-window queue could disappear with the
+    // source window or deliver old progress after another window already saw completion.
+    if let PageEvent::DownloadUpdated(download) = &event
+        && let Some(history) = private_downloads(cx)
+    {
+        use super::download_history::{self, PrivateRoute};
+        match history.read(cx).private_route(download, download_history::public_history(cx)) {
+            PrivateRoute::Other => {}
+            PrivateRoute::Discard => return,
+            PrivateRoute::Session(owner) => {
+                if let Some(browser) = owner.and_then(|id| browser_handle(id, cx))
+                    && browser
+                        .update(cx, |view, _, cx| {
+                            view.download_updated_from(download.clone(), crate::profiles::WINDOW_PROFILE, cx)
+                        })
+                        .is_ok()
+                {
+                    return;
+                }
+                return download_history::private_update(history, download.clone(), cx);
+            }
+        }
+    }
     // A download may first arrive after switching Spaces or opening a public window over a
     // private one. The card has no Library. Only its own browser may record this download.
     if let PageEvent::DownloadUpdated(download) = &event
@@ -2333,14 +2370,14 @@ impl BrowserWindow {
         use gpui::PromptButton;
         use private_close::Decision;
 
-        // Entry.incognito also includes blank windows. Only a real incognito window keeps the private session.
         let last = self.is_incognito()
             && !cx.global::<Windows>().entries.iter().any(|entry| {
                 entry.view.entity_id() != cx.entity_id()
-                    && entry.view.upgrade().is_some_and(|view| view.read(cx).is_incognito())
+                    && entry.private_downloads.is_some()
+                    && entry.view.upgrade().is_some()
             });
-        let running = self.downloads.iter().filter(|row| row.state == crate::engine::DownloadState::InProgress);
-        match self.windows.download_close.request(last, running.map(|row| row.id), approved) {
+        let running = self.download_history.read(cx).running().map(|(row, _)| row);
+        match self.windows.download_close.request(last, running, approved) {
             Decision::Wait => false,
             Decision::Ask => {
                 if window.has_active_prompt() {
@@ -2374,7 +2411,7 @@ impl BrowserWindow {
             }
             Decision::Close(ids) => {
                 for id in ids {
-                    self.cancel_download(id);
+                    self.cancel_download(id, cx);
                 }
                 self.window_closing(cx);
                 true
