@@ -41,6 +41,44 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: otherURL.path), "Another host is the user's")
 }
 
+@Test(arguments: [false, true]) func aLinkedHostDirectoryNeverLosesTheSourceManifest(linkRoot: Bool) throws {
+    let rootURL = try makeTemporaryNativeMessagingRootURL()
+    defer { try? FileManager.default.removeItem(at: rootURL) }
+    let source = try appleManifest(in: rootURL)
+    let original = try Data(contentsOf: source)
+    let cache = rootURL.appendingPathComponent("Cache", isDirectory: true)
+    let link = linkRoot ? cache : installedManifestURL(in: cache).deletingLastPathComponent()
+    let hosts = source.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+        at: link,
+        withDestinationURL: linkRoot
+            ? hosts.deletingLastPathComponent()
+            : hosts,
+    )
+
+    try BrowserNativeMessagingHostInstaller(manifestCandidates: [source])
+        .removeApplePasswordManagerHost(in: cache)
+
+    #expect(try Data(contentsOf: source) == original)
+    #expect(try Data(contentsOf: installedManifestURL(in: cache)) == original)
+}
+
+@Test func anAliasOfTheSourceTreeIsNotALegacyCopy() throws {
+    let rootURL = try makeTemporaryNativeMessagingRootURL()
+    defer { try? FileManager.default.removeItem(at: rootURL) }
+    let source = try appleManifest(in: rootURL)
+    let original = try Data(contentsOf: source)
+    let alias = rootURL.appendingPathComponent("Alias", isDirectory: true)
+    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: rootURL)
+    let cache = alias.appendingPathComponent("Chrome", isDirectory: true)
+
+    try BrowserNativeMessagingHostInstaller(manifestCandidates: [source])
+        .removeApplePasswordManagerHost(in: cache)
+
+    #expect(try Data(contentsOf: source) == original)
+}
+
 @Test func aManifestTheUserChangedIsLeftAlone() throws {
     let rootURL = try makeTemporaryNativeMessagingRootURL()
     defer { try? FileManager.default.removeItem(at: rootURL) }

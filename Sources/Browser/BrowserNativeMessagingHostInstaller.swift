@@ -52,9 +52,18 @@ struct BrowserNativeMessagingHostInstaller {
     /// Removes the manifest earlier builds put there: a link to one of Apple's
     /// manifests, or a copy of one.
     func removeApplePasswordManagerHost(in rootCacheURL: URL) throws {
-        let manifestURL = rootCacheURL
-            .appendingPathComponent(Self.nativeMessagingHostsDirectoryName, isDirectory: true)
-            .appendingPathComponent(Self.applePasswordManagerManifestFileName, isDirectory: false)
+        let hosts = rootCacheURL.appendingPathComponent(Self.nativeMessagingHostsDirectoryName, isDirectory: true)
+        // Only the manifest itself may be a legacy link. A linked directory can belong to another browser.
+        for directory in [rootCacheURL, hosts] {
+            let attributes = try? fileManager.attributesOfItem(atPath: directory.path)
+            guard attributes?[.type] as? FileAttributeType == .typeDirectory else { return }
+        }
+        // A link higher in the path can make this the source directory itself.
+        let resolvedHosts = hosts.resolvingSymlinksInPath()
+        guard !manifestCandidates.contains(where: {
+            $0.deletingLastPathComponent().resolvingSymlinksInPath().path == resolvedHosts.path
+        }) else { return }
+        let manifestURL = hosts.appendingPathComponent(Self.applePasswordManagerManifestFileName, isDirectory: false)
         if let destination = try? fileManager.destinationOfSymbolicLink(atPath: manifestURL.path) {
             let resolved = URL(fileURLWithPath: destination, relativeTo: manifestURL.deletingLastPathComponent())
                 .standardizedFileURL
