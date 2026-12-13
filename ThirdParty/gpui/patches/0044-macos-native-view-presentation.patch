@@ -1,0 +1,117 @@
+diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
+--- a/gpui_macos/src/window.rs
++++ b/gpui_macos/src/window.rs
+@@ -722,4 +722,9 @@
+
+ impl MacWindowState {
++    fn set_synchronous_frame(&mut self, active: bool) {
++        let in_step = self.native_views.presentation.synchronous_frame(active);
++        self.renderer.set_presents_with_transaction(in_step);
++    }
++
+     fn move_traffic_light(&mut self) {
+         if !self.native_titlebar_visible {
+@@ -2289,9 +2294,7 @@
+         native_views::update_background(&mut this, scene);
+         native_views::scene_drawn(&mut this, scene);
+-        // While a view moves by its offset, scenes are presented in the compositor's transaction, the one that
+-        // moves the view, until a scene moves none: a layer reads the setting when the transaction commits.
+-        if native_view_layout.moves_by_offset != this.native_views.presents_in_step {
+-            this.native_views.presents_in_step = native_view_layout.moves_by_offset;
+-            this.renderer.set_presents_with_transaction(native_view_layout.moves_by_offset);
++        let in_step = this.native_views.presentation.scene(native_view_layout.moves_by_offset);
++        if this.renderer.presents_with_transaction() != in_step {
++            this.renderer.set_presents_with_transaction(in_step);
+         }
+         this.renderer.draw(scene);
+@@ -3595,5 +3598,5 @@
+         if lock.activated_least_once {
+             if let Some(mut callback) = lock.request_frame_callback.take() {
+-                lock.renderer.set_presents_with_transaction(true);
++                lock.set_synchronous_frame(true);
+                 lock.stop_display_link();
+                 drop(lock);
+@@ -3606,5 +3609,5 @@
+                 let mut lock = window_state.lock();
+                 lock.request_frame_callback = Some(callback);
+-                lock.renderer.set_presents_with_transaction(false);
++                lock.set_synchronous_frame(false);
+                 lock.start_display_link();
+             }
+@@ -3725,5 +3728,5 @@
+     let mut lock = window_state.lock();
+     if let Some(mut callback) = lock.request_frame_callback.take() {
+-        lock.renderer.set_presents_with_transaction(true);
++        lock.set_synchronous_frame(true);
+         lock.stop_display_link();
+         drop(lock);
+@@ -3736,5 +3739,5 @@
+         let mut lock = window_state.lock();
+         lock.request_frame_callback = Some(callback);
+-        lock.renderer.set_presents_with_transaction(false);
++        lock.set_synchronous_frame(false);
+         lock.start_display_link();
+         drop(lock);
+diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
+--- a/gpui_macos/src/window/native_views.rs
++++ b/gpui_macos/src/window/native_views.rs
+@@ -38,9 +38,28 @@
+ type HitTestCallback = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
+
++/// AppKit's synchronous redraws may start or interrupt a moving native view.
++/// Metal and the view share a transaction while either requires it.
++#[derive(Default)]
++pub(super) struct Presentation {
++    moving: bool,
++    synchronous: bool,
++}
++
++impl Presentation {
++    pub(super) fn scene(&mut self, moving: bool) -> bool {
++        self.moving = moving;
++        self.moving || self.synchronous
++    }
++
++    pub(super) fn synchronous_frame(&mut self, active: bool) -> bool {
++        self.synchronous = active;
++        self.moving || self.synchronous
++    }
++}
++
+ #[derive(Default)]
+ pub(super) struct NativeViews {
+     views: Vec<AttachedView>,
+-    /// Scenes are presented in the compositor's transaction while a view moves by its offset.
+-    pub(super) presents_in_step: bool,
++    pub(super) presentation: Presentation,
+     /// The view GPUI has focused, which is the one that should be first responder.
+     focused: Option<NativeViewId>,
+@@ -1655,4 +1674,28 @@
+
+     #[test]
++    fn a_synchronous_redraw_keeps_the_native_view_in_step() {
++        let mut presentation = Presentation::default();
++        assert!(!presentation.scene(false));
++        assert!(presentation.synchronous_frame(true));
++        assert!(presentation.scene(true));
++        assert!(presentation.synchronous_frame(false));
++        assert!(presentation.scene(true));
++        // A callback that draws nothing must preserve the last scene too.
++        assert!(presentation.synchronous_frame(true));
++        assert!(presentation.synchronous_frame(false));
++        assert!(!presentation.scene(false));
++    }
++
++    #[test]
++    fn a_native_view_can_stop_moving_inside_a_synchronous_redraw() {
++        let mut presentation = Presentation::default();
++        assert!(presentation.scene(true));
++        assert!(presentation.synchronous_frame(true));
++        assert!(presentation.scene(false));
++        assert!(!presentation.synchronous_frame(false));
++        assert!(!presentation.scene(false));
++    }
++
++    #[test]
+     fn placement_clips_a_view_to_its_content_mask() {
+         let scaled = |x: f32, y: f32, width: f32, height: f32| Bounds {

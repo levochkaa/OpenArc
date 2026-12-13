@@ -37,11 +37,30 @@ use std::{
 
 type HitTestCallback = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
 
+/// AppKit's synchronous redraws may start or interrupt a moving native view.
+/// Metal and the view share a transaction while either requires it.
+#[derive(Default)]
+pub(super) struct Presentation {
+    moving: bool,
+    synchronous: bool,
+}
+
+impl Presentation {
+    pub(super) fn scene(&mut self, moving: bool) -> bool {
+        self.moving = moving;
+        self.moving || self.synchronous
+    }
+
+    pub(super) fn synchronous_frame(&mut self, active: bool) -> bool {
+        self.synchronous = active;
+        self.moving || self.synchronous
+    }
+}
+
 #[derive(Default)]
 pub(super) struct NativeViews {
     views: Vec<AttachedView>,
-    /// Scenes are presented in the compositor's transaction while a view moves by its offset.
-    pub(super) presents_in_step: bool,
+    pub(super) presentation: Presentation,
     /// The view GPUI has focused, which is the one that should be first responder.
     focused: Option<NativeViewId>,
     /// The view a mouse-down event is being delivered to, which may take
@@ -1652,6 +1671,30 @@ extern "C" fn resign_first_responder(this: &AnyObject, _: Sel) -> Bool {
 mod tests {
     use super::*;
     use gpui::{point, size};
+
+    #[test]
+    fn a_synchronous_redraw_keeps_the_native_view_in_step() {
+        let mut presentation = Presentation::default();
+        assert!(!presentation.scene(false));
+        assert!(presentation.synchronous_frame(true));
+        assert!(presentation.scene(true));
+        assert!(presentation.synchronous_frame(false));
+        assert!(presentation.scene(true));
+        // A callback that draws nothing must preserve the last scene too.
+        assert!(presentation.synchronous_frame(true));
+        assert!(presentation.synchronous_frame(false));
+        assert!(!presentation.scene(false));
+    }
+
+    #[test]
+    fn a_native_view_can_stop_moving_inside_a_synchronous_redraw() {
+        let mut presentation = Presentation::default();
+        assert!(presentation.scene(true));
+        assert!(presentation.synchronous_frame(true));
+        assert!(presentation.scene(false));
+        assert!(!presentation.synchronous_frame(false));
+        assert!(!presentation.scene(false));
+    }
 
     #[test]
     fn placement_clips_a_view_to_its_content_mask() {

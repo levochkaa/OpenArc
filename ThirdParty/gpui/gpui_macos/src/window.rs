@@ -721,6 +721,11 @@ struct MacWindowState {
 }
 
 impl MacWindowState {
+    fn set_synchronous_frame(&mut self, active: bool) {
+        let in_step = self.native_views.presentation.synchronous_frame(active);
+        self.renderer.set_presents_with_transaction(in_step);
+    }
+
     fn move_traffic_light(&mut self) {
         if !self.native_titlebar_visible {
             self.update_native_titlebar_visibility();
@@ -2288,11 +2293,9 @@ impl PlatformWindow for MacWindow {
         let native_view_layout = native_views::plan_layout(&this, scene);
         native_views::update_background(&mut this, scene);
         native_views::scene_drawn(&mut this, scene);
-        // While a view moves by its offset, scenes are presented in the compositor's transaction, the one that
-        // moves the view, until a scene moves none: a layer reads the setting when the transaction commits.
-        if native_view_layout.moves_by_offset != this.native_views.presents_in_step {
-            this.native_views.presents_in_step = native_view_layout.moves_by_offset;
-            this.renderer.set_presents_with_transaction(native_view_layout.moves_by_offset);
+        let in_step = this.native_views.presentation.scene(native_view_layout.moves_by_offset);
+        if this.renderer.presents_with_transaction() != in_step {
+            this.renderer.set_presents_with_transaction(in_step);
         }
         this.renderer.draw(scene);
         drop(this);
@@ -3594,7 +3597,7 @@ extern "C" fn window_did_change_key_status(this: &AnyObject, selector: Sel, _: *
 
         if lock.activated_least_once {
             if let Some(mut callback) = lock.request_frame_callback.take() {
-                lock.renderer.set_presents_with_transaction(true);
+                lock.set_synchronous_frame(true);
                 lock.stop_display_link();
                 drop(lock);
                 callback(RequestFrameOptions {
@@ -3605,7 +3608,7 @@ extern "C" fn window_did_change_key_status(this: &AnyObject, selector: Sel, _: *
 
                 let mut lock = window_state.lock();
                 lock.request_frame_callback = Some(callback);
-                lock.renderer.set_presents_with_transaction(false);
+                lock.set_synchronous_frame(false);
                 lock.start_display_link();
             }
         } else {
@@ -3724,7 +3727,7 @@ extern "C" fn display_layer(this: &AnyObject, _: Sel, _: *mut AnyObject) {
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.lock();
     if let Some(mut callback) = lock.request_frame_callback.take() {
-        lock.renderer.set_presents_with_transaction(true);
+        lock.set_synchronous_frame(true);
         lock.stop_display_link();
         drop(lock);
         callback(RequestFrameOptions {
@@ -3735,7 +3738,7 @@ extern "C" fn display_layer(this: &AnyObject, _: Sel, _: *mut AnyObject) {
 
         let mut lock = window_state.lock();
         lock.request_frame_callback = Some(callback);
-        lock.renderer.set_presents_with_transaction(false);
+        lock.set_synchronous_frame(false);
         lock.start_display_link();
         drop(lock);
         native_views::check_pointer_after_frame(&window_state);
