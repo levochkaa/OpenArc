@@ -40,6 +40,7 @@ NSInteger ImportCookies(NSArray<NSDictionary<NSString*, id>*>* cookies, NSString
 void CopyCookies(NSString* profilePath, BOOL ephemeral, void (^completion)(NSArray<NSDictionary<NSString*, id>*>*));
 // The folder downloads go to in every profile; empty leaves Chrome's own.
 void SetDownloadDirectory(NSString* path);
+void SetDownloadDirectoryResolver(NSString* (^resolver)(NSString*));
 // The side the app docks Developer Tools at now (0 right, 1 bottom, 2 left, 3 a window of their own): the open
 // tools of OpenArc's pages show their close button while docked.
 void SetDevToolsDockSide(NSInteger side);

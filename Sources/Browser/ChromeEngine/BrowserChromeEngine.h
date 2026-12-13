@@ -330,6 +330,9 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 + (void)setBatterySaverActive:(BOOL)active;
 /// The folder downloads and saved pages go to, in every profile (Settings ▸ Downloads).
 + (void)setDownloadDirectory:(NSString *)path;
+/// Resolve Downloads and Save Page on the main thread for each profile directory name
+/// (for example, "Default"). Reinstall after a settings change to refresh open profiles.
++ (void)setDownloadDirectoryResolver:(NSString * (^)(NSString *profileDirectory))resolver;
 /// The side the app docks Developer Tools at now (0 right, 1 bottom, 2 left, 3 a window of their own): the open
 /// tools of its pages show their close button while docked.
 + (void)setDevToolsDockSide:(NSInteger)side;

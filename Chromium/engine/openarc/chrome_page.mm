@@ -989,16 +989,18 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
     managers_.emplace(manager, profile->GetWeakPtr());
     manager->AddObserver(this);
-    ApplyDirectory(manager);
+    ApplyDirectory(manager, profile);
   }
 
-  // The app's download folder (Settings ▸ Downloads), which CEF's tabs save into: Chrome's own download and
-  // Save Page folders follow it in every profile.
+  // Older hosts supply a single folder.
   void SetDirectory(const base::FilePath& directory) {
     directory_ = directory;
-    for (const auto& [manager, profile] : managers_) {
-      ApplyDirectory(manager);
-    }
+    RefreshDirectories();
+  }
+
+  void SetDirectoryResolver(NSString* (^resolver)(NSString*)) {
+    directory_resolver_ = [resolver copy];
+    RefreshDirectories();
   }
 
   void Cancel(uint32_t identifier) {
@@ -1102,16 +1104,35 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
   }
 
-  void ApplyDirectory(content::DownloadManager* manager) {
-    DownloadPrefs* prefs = directory_.empty() ? nullptr : DownloadPrefs::FromDownloadManager(manager);
+  void RefreshDirectories() {
+    for (const auto& [manager, profile] : managers_) {
+      if (profile) {
+        ApplyDirectory(manager, profile.get());
+      }
+    }
+  }
+
+  void ApplyDirectory(content::DownloadManager* manager, Profile* profile) {
+    base::FilePath directory = directory_;
+    if (directory_resolver_) {
+      const auto& path = profile->GetOriginalProfile()->GetPath();
+      if (path.empty()) {
+        return;
+      }
+      directory = base::FilePath(base::SysNSStringToUTF8(directory_resolver_(NS(path.BaseName().value()))));
+      if (!directory.IsAbsolute()) {
+        return;
+      }
+    }
+    DownloadPrefs* prefs = directory.empty() ? nullptr : DownloadPrefs::FromDownloadManager(manager);
     if (!prefs) {
       return;
     }
-    if (prefs->DownloadPath() != directory_) {
-      prefs->SetDownloadPath(directory_);
+    if (prefs->DownloadPath() != directory) {
+      prefs->SetDownloadPath(directory);
     }
-    if (prefs->SaveFilePath() != directory_) {
-      prefs->SetSaveFilePath(directory_);
+    if (prefs->SaveFilePath() != directory) {
+      prefs->SetSaveFilePath(directory);
     }
   }
 
@@ -1122,6 +1143,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   };
   std::map<raw_ptr<download::DownloadItem>, Owner> owners_;
   base::FilePath directory_;
+  NSString* (^directory_resolver_)(NSString*) = nil;
 };
 
 // Camera and microphone use of OpenArc's pages, for the tab's capture indicator, as CEF reports it.
@@ -1509,6 +1531,10 @@ void PageBridgeMessage(content::RenderFrameHost* frame, const std::string& chann
 
 void SetDownloadDirectory(NSString* path) {
   Downloads().SetDirectory(path.length ? base::FilePath(base::SysNSStringToUTF8(path)) : base::FilePath());
+}
+
+void SetDownloadDirectoryResolver(NSString* (^resolver)(NSString*)) {
+  Downloads().SetDirectoryResolver(resolver);
 }
 
 void CancelDownload(NSString* downloadID) {

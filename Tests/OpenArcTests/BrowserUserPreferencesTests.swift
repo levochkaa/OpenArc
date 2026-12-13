@@ -224,6 +224,54 @@ import Testing
     #expect(BrowserQuitWarningPolicy(warnsBeforeQuitting: true, openTabCount: 2).warning == .openTabs)
 }
 
+@Test func downloadManagersKeepTheirOwnFoldersAsOtherProfilesComeForward() throws {
+    let suite = BrowserTestDefaults.suiteName("DownloadFolders")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let work = root.appendingPathComponent("Work", isDirectory: true)
+    try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    defaults.set(root.path, forKey: BrowserUserPreferencesStore.downloadDirectoryKey)
+    let store = BrowserUserPreferencesStore(userDefaults: defaults)
+    var changes = BrowserDownloadLocation.FolderChanges()
+    func changed() -> Bool { changes.update(defaults) }
+    func folder(_ profile: String) -> String {
+        BrowserDownloadLocation.directoryPath(for: profile, userDefaults: defaults)
+    }
+
+    #expect(NSClassFromString("BrowserDownloadLocation") === BrowserDownloadLocation.self)
+    #expect(changed())
+    #expect(folder("Profile 1") == root.path)
+    store.updateProfileSettings(for: "Profile 1") { $0.downloadDirectoryPath = work.path }
+    #expect(changed())
+    store.activeProfileID = "Profile 1"
+    #expect(folder("Default") == root.path)
+    store.activeProfileID = "Default"
+    #expect(folder("Profile 1") == work.path)
+    #expect(!changed())
+    store.updateProfileSettings(for: "Profile 1") { $0.searchEngine = .brave }
+    store.updateProfileSettings(for: "Default") { $0.searchEngineSuggestionsEnabled.toggle() }
+    #expect(!changed())
+
+    let system = BrowserDownloadLocation.defaultDirectory().path
+    store.updateProfileSettings(for: "Profile 1") { $0.downloadDirectoryPath = nil }
+    #expect(changed())
+    #expect(folder("Profile 1") == system)
+    #expect(folder("Default") == root.path)
+    defaults.set(work.path, forKey: BrowserUserPreferencesStore.downloadDirectoryKey)
+    #expect(changed())
+    #expect(folder("Profile 2") == work.path)
+    #expect(folder("Default") == root.path)
+    #expect(folder("Profile 1") == system)
+    try FileManager.default.removeItem(at: work)
+    #expect(folder("Profile 2") == system)
+    defaults.removeObject(forKey: BrowserUserPreferencesStore.profileSettingsKey)
+    #expect(changed())
+    #expect(folder("Default") == system)
+    #expect(!changed())
+}
+
 @Test func eachProfileKeepsItsOwnSearchNewDocumentsAndDownloadsStartingFromTheAppWideOnes() throws {
     let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
     let userDefaults = try #require(UserDefaults(suiteName: suiteName))

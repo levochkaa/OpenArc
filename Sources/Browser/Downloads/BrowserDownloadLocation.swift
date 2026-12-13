@@ -1,21 +1,68 @@
 // BrowserDownloadLocation.swift
 
+import Combine
 import Foundation
 
 // MARK: - BrowserDownloadLocation
 
-/// Where the engine saves downloads: the folder the active profile chose in
-/// Settings while it exists, otherwise the user's Downloads folder. The
-/// engine keeps one folder at a time, so it follows the profile in front.
-@objc final class BrowserDownloadLocation: NSObject {
-    /// Called by the engine on its own thread; `UserDefaults` is thread-safe.
+/// The GPUI library finds this class by its Objective-C name without linking the application.
+@objc(BrowserDownloadLocation) final class BrowserDownloadLocation: NSObject {
+    /// Most defaults notifications are unrelated, even a change of active profile. Only inspect
+    /// the shared settings JSON when it changed. Do no filesystem work until a manager asks.
+    struct FolderChanges {
+        private var stored: String?
+        private var fallback: String?
+        private var overrides = [String: String]()
+
+        mutating func update(_ defaults: UserDefaults) -> Bool {
+            let raw = defaults.string(forKey: BrowserUserPreferencesStore.profileSettingsKey)
+            let legacy = defaults.string(forKey: BrowserUserPreferencesStore.downloadDirectoryKey) ?? ""
+            guard raw != stored || legacy != fallback else { return false }
+            let settings = raw.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            let folders = (settings ?? [:]).compactMapValues { value -> String? in
+                guard let path = (value as? [String: Any])?["downloadDirectory"] as? String else { return nil }
+                return path == legacy ? nil : path
+            }
+            let changed = fallback != legacy || overrides != folders
+            stored = raw
+            fallback = legacy
+            overrides = folders
+            return changed
+        }
+    }
+
+    @MainActor private static var subscription: AnyCancellable?
+
+    /// Engines with a single folder follow the profile in front.
     @objc static func directoryPath() -> String {
         let defaults = UserDefaults.standard
-        let profile = BrowserUserPreferencesStore.activeProfileID(defaults)
-        return directory(
-            customPath: BrowserUserPreferencesStore.profileSettings(for: profile, userDefaults: defaults)
+        return directoryPath(for: BrowserUserPreferencesStore.activeProfileID(defaults), userDefaults: defaults)
+    }
+
+    /// Called by the engine on its own thread. UserDefaults is thread-safe.
+    static func directoryPath(for profile: String, userDefaults: UserDefaults) -> String {
+        directory(
+            customPath: BrowserUserPreferencesStore.profileSettings(for: profile, userDefaults: userDefaults)
                 .downloadDirectoryPath,
         ).path
+    }
+
+    /// Reinstalling the resolver updates existing download managers. Future ones supply their own
+    /// profile when they start, including the original profile of a private window.
+    @MainActor @objc static func followDownloadFolders(_ install: @escaping (@escaping @Sendable (String) -> String)
+        -> Void)
+    {
+        var changes = FolderChanges()
+        let refresh = {
+            if changes.update(.standard) {
+                install { directoryPath(for: $0, userDefaults: .standard) }
+            }
+        }
+        subscription = NotificationCenter.default
+            .publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { _ in refresh() }
+        refresh()
     }
 
     static func directory(customPath: String?, fileManager: FileManager = .default) -> URL {

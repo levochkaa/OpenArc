@@ -123,8 +123,12 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
       return @(shared::SafariUserAgent().c_str());
     }];
   }
-  // Downloads go to the folder chosen in Settings, also after it changes.
-  if ([(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
+  // Give each download manager its own folder. Older engines have just the one.
+  if ([(Class)engine respondsToSelector:@selector(setDownloadDirectoryResolver:)]) {
+    [BrowserDownloadLocation followDownloadFolders:^(NSString* (^resolve)(NSString*)) {
+      [engine setDownloadDirectoryResolver:resolve];
+    }];
+  } else if ([(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
     __block NSString* directory = [BrowserDownloadLocation directoryPath];
     [engine setDownloadDirectory:directory];
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification

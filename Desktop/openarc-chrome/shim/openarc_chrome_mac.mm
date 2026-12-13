@@ -11,6 +11,11 @@
 #import "Browser/ChromeEngine/BrowserChromeEngine.h"
 #import "Browser/LadybirdEngine/BrowserLadybirdEngine.h"
 
+// The application provides this bridge. The standalone library also runs without it.
+@protocol OpenArcDownloadLocationBridge
++ (void)followDownloadFolders:(void (^)(NSString* (^resolve)(NSString*)))install;
+@end
+
 typedef uint64_t oa_page_id;
 
 /// The shell's page callbacks, plus pages Chrome opened with their contents.
@@ -939,7 +944,17 @@ int oa_chrome_main(int argc,
                                                    ReportDownload(0, note.userInfo);
                                                  }
                                                }];
-    FollowDownloadDirectory(Engine());
+    Class<BrowserChromeEngine> engine = Engine();
+    Class<OpenArcDownloadLocationBridge> location =
+        (Class<OpenArcDownloadLocationBridge>)NSClassFromString(@"BrowserDownloadLocation");
+    if ([(Class)engine respondsToSelector:@selector(setDownloadDirectoryResolver:)] &&
+        [(Class)location respondsToSelector:@selector(followDownloadFolders:)]) {
+      [location followDownloadFolders:^(NSString* (^resolve)(NSString*)) {
+        [engine setDownloadDirectoryResolver:resolve];
+      }];
+    } else {
+      FollowDownloadDirectory(engine);
+    }
     ready(ready_context);
   });
 }

@@ -160,6 +160,10 @@ __attribute__((visibility("default")))
   openarc::SetDownloadDirectory(path);
 }
 
++ (void)setDownloadDirectoryResolver:(NSString* (^)(NSString*))resolver {
+  openarc::SetDownloadDirectoryResolver(resolver);
+}
+
 + (void)setDevToolsDockSide:(NSInteger)side {
   openarc::SetDevToolsDockSide(side);
 }
