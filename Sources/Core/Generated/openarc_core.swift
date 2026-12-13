@@ -12958,6 +12958,99 @@ public func FfiConverterTypeCoreHistorySuggestion_lift(_ buf: RustBuffer) throws
 
 
 /**
+ * What an interface knows when it asks.
+ */
+public struct CoreIdleInstallState: Equatable, Hashable {
+    /**
+     * An update is downloaded, checked and waits to install.
+     */
+    public var updateReady: Bool
+    /**
+     * Seconds since the computer became idle (screen saver, locked screen, display asleep), or none while it is in
+     * use.
+     */
+    public var idleSeconds: Double?
+    /**
+     * A tab plays media (sound or video), records the camera, microphone or screen, or has a video in Picture in
+     * Picture: the install waits until it stops.
+     */
+    public var mediaActive: Bool
+    /**
+     * A download is under way, which the relaunch would cut off: the install waits until it ends.
+     */
+    public var downloadsActive: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * An update is downloaded, checked and waits to install.
+         */updateReady: Bool, 
+        /**
+         * Seconds since the computer became idle (screen saver, locked screen, display asleep), or none while it is in
+         * use.
+         */idleSeconds: Double?, 
+        /**
+         * A tab plays media (sound or video), records the camera, microphone or screen, or has a video in Picture in
+         * Picture: the install waits until it stops.
+         */mediaActive: Bool, 
+        /**
+         * A download is under way, which the relaunch would cut off: the install waits until it ends.
+         */downloadsActive: Bool) {
+        self.updateReady = updateReady
+        self.idleSeconds = idleSeconds
+        self.mediaActive = mediaActive
+        self.downloadsActive = downloadsActive
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreIdleInstallState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreIdleInstallState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreIdleInstallState {
+        return
+            try CoreIdleInstallState(
+                updateReady: FfiConverterBool.read(from: &buf), 
+                idleSeconds: FfiConverterOptionDouble.read(from: &buf), 
+                mediaActive: FfiConverterBool.read(from: &buf), 
+                downloadsActive: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreIdleInstallState, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.updateReady, into: &buf)
+        FfiConverterOptionDouble.write(value.idleSeconds, into: &buf)
+        FfiConverterBool.write(value.mediaActive, into: &buf)
+        FfiConverterBool.write(value.downloadsActive, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreIdleInstallState_lift(_ buf: RustBuffer) throws -> CoreIdleInstallState {
+    return try FfiConverterTypeCoreIdleInstallState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreIdleInstallState_lower(_ value: CoreIdleInstallState) -> RustBuffer {
+    return FfiConverterTypeCoreIdleInstallState.lower(value)
+}
+
+
+/**
  * Where other browsers keep their data: the user's home and the system's folder for applications' data
  * (macOS: `~/Library/Application Support`; Windows: `%LOCALAPPDATA%`; Linux: `$XDG_CONFIG_HOME`, else `~/.config`).
  */
@@ -14127,6 +14220,69 @@ public func FfiConverterTypeCoreMaxTabGroup_lift(_ buf: RustBuffer) throws -> Co
 #endif
 @Sendable public func FfiConverterTypeCoreMaxTabGroup_lower(_ value: CoreMaxTabGroup) -> RustBuffer {
     return FfiConverterTypeCoreMaxTabGroup.lower(value)
+}
+
+
+/**
+ * A tab of the current Space, as the router reads it.
+ */
+public struct CoreMeetTab: Equatable, Hashable {
+    public var url: String
+    /**
+     * The page records the camera or microphone, or shares a screen: it is in a call.
+     */
+    public var inCall: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(url: String, 
+        /**
+         * The page records the camera or microphone, or shares a screen: it is in a call.
+         */inCall: Bool) {
+        self.url = url
+        self.inCall = inCall
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMeetTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMeetTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMeetTab {
+        return
+            try CoreMeetTab(
+                url: FfiConverterString.read(from: &buf), 
+                inCall: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMeetTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterBool.write(value.inCall, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMeetTab_lift(_ buf: RustBuffer) throws -> CoreMeetTab {
+    return try FfiConverterTypeCoreMeetTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMeetTab_lower(_ value: CoreMeetTab) -> RustBuffer {
+    return FfiConverterTypeCoreMeetTab.lower(value)
 }
 
 
@@ -28551,6 +28707,97 @@ public func FfiConverterTypeCoreMailPreview_lift(_ buf: RustBuffer) throws -> Co
 
 
 
+/**
+ * Where a Meet link goes in the current Space.
+ */
+
+public enum CoreMeetLinkTarget: Equatable, Hashable {
+    
+    /**
+     * The tab at this index (of the tabs given) is the same meeting: it is selected as it is.
+     */
+    case select(index: UInt32
+    )
+    /**
+     * The tab at this index is a Meet page in no call: the link loads there and the tab is selected.
+     */
+    case load(index: UInt32
+    )
+    /**
+     * A new tab of the current Space.
+     */
+    case newTab
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreMeetLinkTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMeetLinkTarget: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMeetLinkTarget
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMeetLinkTarget {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .select(index: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 2: return .load(index: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .newTab
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreMeetLinkTarget, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .select(index):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt32.write(index, into: &buf)
+            
+        
+        case let .load(index):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(index, into: &buf)
+            
+        
+        case .newTab:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMeetLinkTarget_lift(_ buf: RustBuffer) throws -> CoreMeetLinkTarget {
+    return try FfiConverterTypeCoreMeetLinkTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMeetLinkTarget_lower(_ value: CoreMeetLinkTarget) -> RustBuffer {
+    return FfiConverterTypeCoreMeetLinkTarget.lower(value)
+}
+
+
+
 public 
 enum CoreMobileDownloadManifestError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -29119,6 +29366,102 @@ public func FfiConverterTypeCorePageEngine_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCorePageEngine_lower(_ value: CorePageEngine) -> RustBuffer {
     return FfiConverterTypeCorePageEngine.lower(value)
+}
+
+
+
+/**
+ * What the lock beside an address says about the page's connection.
+ */
+
+public enum CorePageSecurity: Equatable, Hashable {
+    
+    /**
+     * No confirmed connection (including internal pages, files and pending HTTPS loads): no lock.
+     */
+    case none
+    /**
+     * https with a valid certificate and only secure content.
+     */
+    case secure
+    /**
+     * Plain http, or https that loaded insecure passive content: a neutral "Not Secure".
+     */
+    case notSecure
+    /**
+     * A certificate error (the warning page, or the page after the person went on anyway), insecure active
+     * content, or a page the engine flags as dangerous: a red "Not Secure" with a crossed lock.
+     */
+    case dangerous
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CorePageSecurity: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePageSecurity: FfiConverterRustBuffer {
+    typealias SwiftType = CorePageSecurity
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePageSecurity {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .secure
+        
+        case 3: return .notSecure
+        
+        case 4: return .dangerous
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CorePageSecurity, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .secure:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notSecure:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .dangerous:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePageSecurity_lift(_ buf: RustBuffer) throws -> CorePageSecurity {
+    return try FfiConverterTypeCorePageSecurity.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePageSecurity_lower(_ value: CorePageSecurity) -> RustBuffer {
+    return FfiConverterTypeCorePageSecurity.lower(value)
 }
 
 
@@ -33879,6 +34222,30 @@ fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
+    typealias SwiftType = Int32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
     typealias SwiftType = UInt64?
 
@@ -35695,6 +36062,30 @@ fileprivate struct FfiConverterOptionTypeCoreInstantAnswerQuery: FfiConverterRus
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreInstantAnswerQuery.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreMeetLinkTarget: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMeetLinkTarget?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreMeetLinkTarget.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreMeetLinkTarget.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -37595,6 +37986,31 @@ fileprivate struct FfiConverterSequenceTypeCoreMaxTabGroup: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreMaxTabGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreMeetTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreMeetTab]
+
+    public static func write(_ value: [CoreMeetTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreMeetTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreMeetTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreMeetTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreMeetTab.read(from: &buf))
         }
         return seq
     }
@@ -42606,6 +43022,37 @@ public func coreIconSystemImageNames() -> [String]  {
 })
 }
 /**
+ * [`IDLE_INSTALL_CHECK_SECONDS`] for Swift.
+ */
+public func coreIdleInstallCheckSeconds() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_idle_install_check_seconds(uniffiCallStatus
+    )
+})
+}
+/**
+ * [`IDLE_INSTALL_DELAY_SECONDS`] for Swift.
+ */
+public func coreIdleInstallDelaySeconds() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_idle_install_delay_seconds(uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the waiting update installs now.
+ */
+public func coreIdleInstallDue(state: CoreIdleInstallState) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_idle_install_due(
+        FfiConverterTypeCoreIdleInstallState_lower(state),uniffiCallStatus
+    )
+})
+}
+/**
  * The bar, Other and Mobile bookmarks of a Chromium `Bookmarks` file.
  */
 public func coreImportChromiumBookmarks(file: String) -> [CoreBookmarkImportItem]  {
@@ -43176,6 +43623,56 @@ public func coreMaxTrimmed(text: String, maximumCharacters: UInt32) -> String  {
     uniffi_openarc_core_fn_func_core_max_trimmed(
         FfiConverterString.lower(text),
         FfiConverterUInt32.lower(maximumCharacters),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the address is a Meet page: its home page, a meeting, `meet.google.com/new`.
+ */
+public func coreIsMeetLink(url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_is_meet_link(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * A meeting's code from its link (`https://meet.google.com/abc-defg-hij?authuser=1` gives `abc-defg-hij`), or
+ * none for Meet's other pages and other sites.
+ */
+public func coreMeetCode(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_meet_code(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where a Meet link from another app opens among the current Space's tabs, or none when it is no Meet link and opens
+ * as usual.
+ */
+public func coreMeetLinkTarget(url: String, tabs: [CoreMeetTab]) -> CoreMeetLinkTarget?  {
+    return try!  FfiConverterOptionTypeCoreMeetLinkTarget.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_meet_link_target(
+        FfiConverterString.lower(url),
+        FfiConverterSequenceTypeCoreMeetTab.lower(tabs),uniffiCallStatus
+    )
+})
+}
+/**
+ * While a tab is shared, whether another tab's row offers Share This Tab Instead: every tab but the shared one and
+ * the one sharing it, and only pages a tab capture can take (web pages and files, not the browser's own).
+ */
+public func coreOffersShareTabInstead(candidateUrl: String, candidateIsShared: Bool, candidateIsCapturer: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_offers_share_tab_instead(
+        FfiConverterString.lower(candidateUrl),
+        FfiConverterBool.lower(candidateIsShared),
+        FfiConverterBool.lower(candidateIsCapturer),uniffiCallStatus
     )
 })
 }
@@ -44716,6 +45213,18 @@ public func coreSpaceThemeCssVariables(key: CoreThemeColor) -> [CoreCssVariable]
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_space_theme_css_variables(
         FfiConverterTypeCoreThemeColor_lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * The theme of the `index`th new Space nobody chose one for (counting from 0, rotating through eight pastel
+ * gradients), instead of the plain gray of no theme.
+ */
+public func coreSpaceThemeFallback(index: Int64) -> CoreSpaceTheme  {
+    return try!  FfiConverterTypeCoreSpaceTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_fallback(
+        FfiConverterInt64.lower(index),uniffiCallStatus
     )
 })
 }
@@ -46476,6 +46985,19 @@ public func coreSearchedText(engine: CoreSearchEngine, url: String) -> String?  
 })
 }
 /**
+ * Only an engine's positive verdict can establish that an HTTPS connection is secure. An unavailable or
+ * unrecognized level leaves the lock hidden. A plain HTTP address is always at least insecure.
+ */
+public func corePageSecurity(url: String, engineLevel: Int32?) -> CorePageSecurity  {
+    return try!  FfiConverterTypeCorePageSecurity_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_security(
+        FfiConverterString.lower(url),
+        FfiConverterOptionInt32.lower(engineLevel),uniffiCallStatus
+    )
+})
+}
+/**
  * The address without tracking parameters; any other address as it was.
  */
 public func coreRemoveTrackingParameters(url: String) -> String  {
@@ -47282,6 +47804,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_icon_system_image_names() != 16797) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_idle_install_check_seconds() != 26133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_idle_install_delay_seconds() != 31339) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_idle_install_due() != 27110) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_bookmarks() != 47984) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -47451,6 +47982,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_max_trimmed() != 34230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_is_meet_link() != 44726) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_meet_code() != 57809) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_meet_link_target() != 41649) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_offers_share_tab_instead() != 41651) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_search_panel() != 2943) {
@@ -47883,6 +48426,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_css_variables() != 32710) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_fallback() != 60618) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_from_stored() != 58270) {
@@ -48354,6 +48900,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_searched_text() != 10715) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_security() != 13016) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_remove_tracking_parameters() != 24395) {

@@ -2875,6 +2875,23 @@ RustBuffer uniffi_openarc_core_fn_func_core_icon_system_image_names(RustCallStat
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IDLE_INSTALL_CHECK_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IDLE_INSTALL_CHECK_SECONDS
+double uniffi_openarc_core_fn_func_core_idle_install_check_seconds(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IDLE_INSTALL_DELAY_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IDLE_INSTALL_DELAY_SECONDS
+double uniffi_openarc_core_fn_func_core_idle_install_delay_seconds(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IDLE_INSTALL_DUE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IDLE_INSTALL_DUE
+int8_t uniffi_openarc_core_fn_func_core_idle_install_due(RustBuffer state, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IMPORT_CHROMIUM_BOOKMARKS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IMPORT_CHROMIUM_BOOKMARKS
 RustBuffer uniffi_openarc_core_fn_func_core_import_chromium_bookmarks(RustBuffer file, RustCallStatus *_Nonnull out_status
@@ -3160,6 +3177,26 @@ RustBuffer uniffi_openarc_core_fn_func_core_max_tidy_groups(RustBuffer groups, i
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MAX_TRIMMED
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MAX_TRIMMED
 RustBuffer uniffi_openarc_core_fn_func_core_max_trimmed(RustBuffer text, uint32_t maximum_characters, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IS_MEET_LINK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IS_MEET_LINK
+int8_t uniffi_openarc_core_fn_func_core_is_meet_link(RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MEET_CODE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MEET_CODE
+RustBuffer uniffi_openarc_core_fn_func_core_meet_code(RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MEET_LINK_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MEET_LINK_TARGET
+RustBuffer uniffi_openarc_core_fn_func_core_meet_link_target(RustBuffer url, RustBuffer tabs, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_OFFERS_SHARE_TAB_INSTEAD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_OFFERS_SHARE_TAB_INSTEAD
+int8_t uniffi_openarc_core_fn_func_core_offers_share_tab_instead(RustBuffer candidate_url, int8_t candidate_is_shared, int8_t candidate_is_capturer, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MOBILE_SEARCH_PANEL
@@ -3883,6 +3920,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_space_theme_colors(RustBuffer key, i
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_CSS_VARIABLES
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_CSS_VARIABLES
 RustBuffer uniffi_openarc_core_fn_func_core_space_theme_css_variables(RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_FALLBACK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_FALLBACK
+RustBuffer uniffi_openarc_core_fn_func_core_space_theme_fallback(int64_t index, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_FROM_STORED
@@ -4679,6 +4721,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_search_url(RustBuffer engine, RustBu
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCHED_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCHED_TEXT
 RustBuffer uniffi_openarc_core_fn_func_core_searched_text(RustBuffer engine, RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_SECURITY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_SECURITY
+RustBuffer uniffi_openarc_core_fn_func_core_page_security(RustBuffer url, RustBuffer engine_level, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_REMOVE_TRACKING_PARAMETERS
@@ -6299,6 +6346,24 @@ uint16_t uniffi_openarc_core_checksum_func_core_icon_system_image_names(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IDLE_INSTALL_CHECK_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IDLE_INSTALL_CHECK_SECONDS
+uint16_t uniffi_openarc_core_checksum_func_core_idle_install_check_seconds(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IDLE_INSTALL_DELAY_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IDLE_INSTALL_DELAY_SECONDS
+uint16_t uniffi_openarc_core_checksum_func_core_idle_install_delay_seconds(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IDLE_INSTALL_DUE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IDLE_INSTALL_DUE
+uint16_t uniffi_openarc_core_checksum_func_core_idle_install_due(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IMPORT_CHROMIUM_BOOKMARKS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IMPORT_CHROMIUM_BOOKMARKS
 uint16_t uniffi_openarc_core_checksum_func_core_import_chromium_bookmarks(void
@@ -6638,6 +6703,30 @@ uint16_t uniffi_openarc_core_checksum_func_core_max_tidy_groups(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MAX_TRIMMED
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MAX_TRIMMED
 uint16_t uniffi_openarc_core_checksum_func_core_max_trimmed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IS_MEET_LINK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IS_MEET_LINK
+uint16_t uniffi_openarc_core_checksum_func_core_is_meet_link(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MEET_CODE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MEET_CODE
+uint16_t uniffi_openarc_core_checksum_func_core_meet_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MEET_LINK_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MEET_LINK_TARGET
+uint16_t uniffi_openarc_core_checksum_func_core_meet_link_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_OFFERS_SHARE_TAB_INSTEAD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_OFFERS_SHARE_TAB_INSTEAD
+uint16_t uniffi_openarc_core_checksum_func_core_offers_share_tab_instead(void
     
 );
 #endif
@@ -7502,6 +7591,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_space_theme_colors(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_CSS_VARIABLES
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_CSS_VARIABLES
 uint16_t uniffi_openarc_core_checksum_func_core_space_theme_css_variables(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_FALLBACK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_FALLBACK
+uint16_t uniffi_openarc_core_checksum_func_core_space_theme_fallback(void
     
 );
 #endif
@@ -8444,6 +8539,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_search_url(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCHED_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCHED_TEXT
 uint16_t uniffi_openarc_core_checksum_func_core_searched_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_SECURITY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_SECURITY
+uint16_t uniffi_openarc_core_checksum_func_core_page_security(void
     
 );
 #endif
