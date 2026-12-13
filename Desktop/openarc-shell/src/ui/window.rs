@@ -3030,21 +3030,26 @@ impl BrowserWindow {
             bar.compact = anchor.is_some();
             bar.selection = selection;
             bar.search_menu = true;
-            bar.recent_searches = !incognito;
+            if !incognito {
+                let profile = self
+                    .session
+                    .space_profile(&self.session.selected_space().id)
+                    .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
+                bar.history = favicons::CommandHistory::open(profile);
+            }
         });
         let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
-                let mode = bar.read(cx).mode.clone();
                 this.command_bar_field = bar.read(cx).field(cx);
                 this.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
-                if let Some(rows) = bar.read(cx).site_rows(query, !this.is_incognito()) {
+                if let Some(rows) = bar.read(cx).site_rows(query) {
                     // Scoped text stays local until Return. Cancel any work for the original keyword.
                     this.remote_task = None;
                     this.remote_suggestions = None;
                     this.update_instant_answer(bar, "", cx);
                     bar.update(cx, |bar, cx| bar.set_suggestions(rows, cx));
                 } else {
-                    let suggestions = this.suggestions_here(&mode, query, cx);
+                    let suggestions = this.suggestions_here(bar.read(cx), query, cx);
                     bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
                     this.update_instant_answer(bar, query, cx);
                     this.load_remote_suggestions(query.clone(), cx);
@@ -3054,10 +3059,10 @@ impl BrowserWindow {
             }
             CommandBarEvent::OpenAnswer(url) => this.open_instant_answer(url.clone(), window, cx),
             CommandBarEvent::RemovedSuggestion(suggestion) => {
-                if !this.is_incognito()
+                if let Some(history) = &bar.read(cx).history
                     && let crate::ui::command_bar::Suggestion::Open { url, .. } = suggestion
                 {
-                    favicons::remove_history_page(url);
+                    history.remove(url);
                 }
                 this.fit_command_bar_popup(cx);
             }
@@ -3078,7 +3083,7 @@ impl BrowserWindow {
         let mode = bar.read(cx).mode.clone();
         self.command_bar_field = bar.read(cx).field(cx);
         self.command_bar_completion_removed = false;
-        let suggestions = self.suggestions_here(&mode, &query, cx);
+        let suggestions = self.suggestions_here(bar.read(cx), &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.command_bar =
             Some(OpenCommandBar { bar, mode, anchor, focus_before, popup, _subscriptions: vec![events] });
@@ -3215,7 +3220,8 @@ impl BrowserWindow {
     }
 
     /// What typed text would open: its address or a search, then open tabs that match it.
-    fn suggestions(&self, mode: &CommandBarMode, query: &str, origin: SuggestionOrigin) -> Vec<Suggestion> {
+    fn suggestions(&self, bar: &CommandBar, query: &str, origin: SuggestionOrigin) -> Vec<Suggestion> {
+        let mode = &bar.mode;
         // The address the bar opened with, unedited: that page, then the latest ones.
         if let CommandBarMode::Location(tab) = mode
             && let Some(page) = self.session.tab(tab)
@@ -3255,12 +3261,13 @@ impl BrowserWindow {
                 })
                 .collect();
         }
-        self.typed_suggestions(mode, query, origin)
+        self.typed_suggestions(bar, query, origin)
     }
 
     /// The list for typed text, as the AppKit interface makes it: the text's own page or search, open tabs that
     /// match it, and the search engine's suggestions, put in order by the Rust core (`core_command_bar_assemble`).
-    fn typed_suggestions(&self, mode: &CommandBarMode, query: &str, origin: SuggestionOrigin) -> Vec<Suggestion> {
+    fn typed_suggestions(&self, bar: &CommandBar, query: &str, origin: SuggestionOrigin) -> Vec<Suggestion> {
+        let mode = &bar.mode;
         use openarc_core::{
             command_bar::{
                 CoreCommandBarInput, CoreCommandSuggestion, CoreCommandSuggestionKind, CoreCommandSuggestionSource,
@@ -3375,8 +3382,8 @@ impl BrowserWindow {
             }
             local.push(suggestion(CoreCommandSuggestionKind::Bookmark, title, url, Vec::new()));
         }
-        if !self.is_incognito() {
-            for page in crate::ui::favicons::history_suggestions(query, room(&local)) {
+        if let Some(history) = &bar.history {
+            for page in history.suggestions(query, room(&local)) {
                 details.entry(page.url_string.clone()).or_insert_with(|| page.detail.unwrap_or_default());
                 local.push(suggestion(CoreCommandSuggestionKind::History, page.title, page.url_string, Vec::new()));
             }
@@ -3607,11 +3614,10 @@ impl BrowserWindow {
         if bar.read(cx).searching_site() {
             return;
         }
-        let mode = bar.read(cx).mode.clone();
         let query = bar.read(cx).query(cx);
         self.command_bar_field = bar.read(cx).field(cx);
         self.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
-        let suggestions = self.suggestions_here(&mode, &query, cx);
+        let suggestions = self.suggestions_here(bar.read(cx), &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.fit_command_bar_popup(cx);
     }

@@ -1765,7 +1765,12 @@ pub(crate) fn front_suggestions(
     cx: &App,
 ) -> Vec<crate::ui::command_bar::Suggestion> {
     use crate::ui::settings::prefs;
-    let Some(front) = front(cx) else { return Vec::new() };
+    let owner = match source {
+        SmallWindowSource::Browser { owner, .. } | SmallWindowSource::Incognito(owner) => browser_handle(*owner, cx),
+        SmallWindowSource::Detached => front_entry(cx).filter(|entry| !entry.incognito).map(|entry| entry.handle),
+        SmallWindowSource::SignIn => None,
+    };
+    let Some(front) = owner else { return Vec::new() };
     // The launcher ranks its existing rows by the trimmed query. Only the new row needs the original edit.
     let origin = SuggestionOrigin::Launcher {
         show_known_addresses: bar.field(cx) == query
@@ -1776,10 +1781,7 @@ pub(crate) fn front_suggestions(
                 SmallWindowSource::Incognito(_) | SmallWindowSource::SignIn => false,
             },
     };
-    front
-        .read(cx)
-        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query, origin))
-        .unwrap_or_default()
+    front.read(cx).map(|view| view.suggestions(bar, query, origin)).unwrap_or_default()
 }
 
 /// Split with the browser that opened the panel, never an unrelated window that came forward.
@@ -2137,12 +2139,12 @@ impl BrowserWindow {
     /// pages of the profile's windows, as pages to open here, after its own.
     pub(super) fn suggestions_here(
         &self,
-        mode: &crate::ui::command_bar::CommandBarMode,
+        bar: &crate::ui::command_bar::CommandBar,
         query: &str,
         cx: &App,
     ) -> Vec<crate::ui::command_bar::Suggestion> {
         use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
-        let mut suggestions = self.suggestions(mode, query, SuggestionOrigin::Window);
+        let mut suggestions = self.suggestions(bar, query, SuggestionOrigin::Window);
         if !self.windows.blank || !query.is_empty() {
             return suggestions;
         }

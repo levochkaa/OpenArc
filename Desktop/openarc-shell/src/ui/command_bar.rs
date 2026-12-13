@@ -199,7 +199,7 @@ pub struct CommandBar {
     /// The magnifier opens the search engines and the latest searches (the browser window's bar, not the small
     /// window's), and whether those searches are listed (not in an incognito window).
     pub search_menu: bool,
-    pub recent_searches: bool,
+    pub(super) history: Option<favicons::CommandHistory>,
     /// Where the magnifier was drawn, in the window, for its menu.
     magnifier_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
     /// The pointer's press showed the menu, so the click it ends in shows none.
@@ -352,7 +352,7 @@ impl CommandBar {
             answer_press: crate::ui::motion::Animated::new(0.),
             answer_selected: false,
             search_menu: false,
-            recent_searches: false,
+            history: None,
             magnifier_bounds: Default::default(),
             menu_pressed: false,
             tooltips: Default::default(),
@@ -488,9 +488,10 @@ impl CommandBar {
         }
     }
 
-    /// Types `text` into the field in place of what it holds, as an agent's `commandbar` does.
-    pub(super) fn site_rows(&self, query: &str, allow_history: bool) -> Option<Vec<Suggestion>> {
-        self.site.rows(query, allow_history, favicons::recent_site_results)
+    pub(super) fn site_rows(&self, query: &str) -> Option<Vec<Suggestion>> {
+        self.site.rows(query, self.history.is_some(), |prefix, maximum| {
+            self.history.as_ref().map(|store| store.recent_site_results(prefix, maximum)).unwrap_or_default()
+        })
     }
 
     pub(super) fn searching_site(&self) -> bool {
@@ -618,6 +619,7 @@ impl CommandBar {
         (None, px(0.), px(0.))
     }
 
+    /// Types `text` into the field in place of what it holds, as an agent's `commandbar` does.
     pub fn set_query(&mut self, text: &str, cx: &mut Context<Self>) {
         self.typed = None;
         self.chosen = false;
@@ -768,7 +770,8 @@ impl CommandBar {
             return;
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let profile = prefs::active_profile();
+        let profile =
+            self.history.as_ref().map(|history| history.profile.clone()).unwrap_or_else(prefs::active_profile);
         let current = prefs::profile_settings(&profile).search_engine;
         let mut items = vec![MenuItem::header(t("browser.command_bar.search_engine_section"))];
         items.extend(
@@ -776,7 +779,7 @@ impl CommandBar {
                 .iter()
                 .map(|(value, title)| MenuItem { checked: *value == current, ..MenuItem::new(t(title), true) }),
         );
-        let recent = if self.recent_searches { crate::ui::favicons::recent_searches(8) } else { Vec::new() };
+        let recent = self.history.as_ref().map(|history| history.recent_searches(8)).unwrap_or_default();
         if !recent.is_empty() {
             items.push(MenuItem::separator());
             items.push(MenuItem::header(t("browser.command_bar.recent_searches_section")));

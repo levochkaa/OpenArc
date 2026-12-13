@@ -57,41 +57,78 @@ pub fn import_history(documents: Vec<openarc_core::import::CoreSearchDocument>) 
     }
 }
 
-/// The visited pages best matching typed text, for the command bar's list, the search engine's results pages left
-/// out (`BrowserChromeModel.localCommandSuggestions`).
-pub fn history_suggestions(query: &str, maximum: u32) -> Vec<openarc_core::search::history::CoreHistorySuggestion> {
-    let Some(store) = STORE.get() else { return Vec::new() };
-    if maximum == 0 {
-        return Vec::new();
+/// The command bar keeps the history of its source Space, including while a small window has the focus.
+/// Incognito and sign-in windows never attach a history.
+pub(super) struct CommandHistory {
+    pub(super) profile: String,
+    store: Arc<CoreHistoryStore>,
+}
+
+impl CommandHistory {
+    pub(super) fn open(profile: String) -> Option<Self> {
+        let store = if profile == crate::profiles::WINDOW_PROFILE {
+            STORE.get()?.clone()
+        } else {
+            // Unknown or retired profiles must not fall back to the window's history.
+            if !crate::profiles::profiles().iter().any(|entry| entry.directory_name == profile) {
+                return None;
+            }
+            CoreHistoryStore::new(vec![crate::profiles::directory(&profile)?])
+        };
+        Some(Self { profile, store })
     }
-    store.prepare_search_index();
-    let engine = crate::ui::settings::prefs::search_engine();
-    store.suggestions(query.to_owned(), maximum, Some(openarc_core::web::search_engine::search_results_prefix(engine)))
-}
 
-/// Takes a visited page out of the command bar's suggestions until it is visited again (Shift-Delete, a row's ×).
-pub fn remove_history_page(url: &str) {
-    if let Some(store) = STORE.get() {
-        store.remove_page(url.to_owned());
+    pub(super) fn suggestions(
+        &self,
+        query: &str,
+        maximum: u32,
+    ) -> Vec<openarc_core::search::history::CoreHistorySuggestion> {
+        if maximum == 0 {
+            return Vec::new();
+        }
+        self.store.prepare_search_index();
+        let engine = crate::ui::settings::prefs::profile_search_engine(&self.profile);
+        self.store.suggestions(
+            query.to_owned(),
+            maximum,
+            Some(openarc_core::web::search_engine::search_results_prefix(engine)),
+        )
+    }
+
+    pub(super) fn remove(&self, url: &str) {
+        self.store.remove_page(url.to_owned());
+    }
+
+    pub(super) fn recent_searches(&self, maximum: u32) -> Vec<String> {
+        self.store.prepare_search_index();
+        self.store.recent_searches(crate::ui::settings::prefs::profile_search_engine(&self.profile), maximum)
+    }
+
+    pub(super) fn recent_site_results(&self, prefix: String, maximum: u32) -> Vec<(String, String)> {
+        self.store.prepare_search_index();
+        self.store
+            .recent_suggestions_with_prefix(prefix, maximum)
+            .into_iter()
+            .map(|page| (page.title, page.url_string))
+            .collect()
     }
 }
 
-/// The latest searches with the search engine, newest first, for the menu on the command bar's magnifier.
-pub fn recent_searches(maximum: u32) -> Vec<String> {
-    let Some(store) = STORE.get() else { return Vec::new() };
-    store.prepare_search_index();
-    store.recent_searches(crate::ui::settings::prefs::search_engine(), maximum)
-}
-
-/// Searches in the command bar's current site, recent first. Private windows never ask for these.
-pub(super) fn recent_site_results(prefix: String, maximum: u32) -> Vec<(String, String)> {
-    let Some(store) = STORE.get() else { return Vec::new() };
-    store.prepare_search_index();
-    store
-        .recent_suggestions_with_prefix(prefix, maximum)
-        .into_iter()
-        .map(|page| (page.title, page.url_string))
-        .collect()
+#[test]
+fn a_site_row_and_its_removal_stay_in_the_source_profile() {
+    let page = "https://example.test/search?q=one";
+    let history = |profile: &str| {
+        let store = CoreHistoryStore::new(Vec::new());
+        store.note_visit(profile.into(), page.into());
+        CommandHistory { profile: profile.to_owned(), store }
+    };
+    let home = history("Default");
+    let other = history("Profile 1");
+    let prefix = "https://example.test/search?q=";
+    assert_eq!(other.recent_site_results(prefix.into(), 5)[0].0, "Profile 1");
+    other.remove(page);
+    assert!(other.recent_site_results(prefix.into(), 5).is_empty());
+    assert_eq!(home.recent_site_results(prefix.into(), 5)[0].0, "Default");
 }
 
 /// The latest pages visited on `host`, as title and address, for a pinned tab's recent pages

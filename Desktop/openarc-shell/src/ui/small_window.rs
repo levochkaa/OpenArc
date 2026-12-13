@@ -177,6 +177,12 @@ pub fn launch(cx: &mut App) {
         let theme = Theme::for_window(popup);
         let bar = cx.new(|cx| {
             let mut bar = CommandBar::new(CommandBarMode::NewTab, String::new(), theme, cx);
+            bar.history = match &source {
+                SmallWindowSource::Browser { profile, .. } => Some(profile.clone()),
+                SmallWindowSource::Detached => Some(prefs::active_profile()),
+                SmallWindowSource::Incognito(_) | SmallWindowSource::SignIn => None,
+            }
+            .and_then(crate::ui::favicons::CommandHistory::open);
             bar.width = LAUNCHER_WIDTH;
             bar.in_popup = true;
             bar.selection = theme.command_bar_neutral_selection;
@@ -196,10 +202,9 @@ pub fn launch(cx: &mut App) {
             };
             match event {
                 CommandBarEvent::QueryChanged(query) => {
-                    let suggestions =
-                        bar.read(cx).site_rows(query, source.allows_profile_selection()).unwrap_or_else(|| {
-                            crate::ui::window::windows::front_suggestions(query, bar.read(cx), &source, cx)
-                        });
+                    let suggestions = bar.read(cx).site_rows(query).unwrap_or_else(|| {
+                        crate::ui::window::windows::front_suggestions(query, bar.read(cx), &source, cx)
+                    });
                     let height = bar.update(cx, |bar, cx| {
                         bar.set_suggestions(suggestions, cx);
                         bar.height()
@@ -238,10 +243,10 @@ pub fn launch(cx: &mut App) {
                     }
                 }
                 CommandBarEvent::RemovedSuggestion(suggestion) => {
-                    if source.allows_profile_selection()
+                    if let Some(history) = &bar.read(cx).history
                         && let Suggestion::Open { url, .. } = suggestion
                     {
-                        crate::ui::favicons::remove_history_page(url);
+                        history.remove(url);
                     }
                     let height = bar.read(cx).height();
                     handle.update(cx, |_, popup, _| popup.resize(size(LAUNCHER_WIDTH, height))).ok();
