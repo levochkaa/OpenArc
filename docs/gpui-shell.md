@@ -447,8 +447,9 @@ Moving a Split View to a new or existing Space in either Mac interface keeps the
 selected, even if it is not first in the layout. Undo and Redo remember that pane unless the user
 has since selected another tab in the destination Space.
 
-In GPUI on macOS, the parent window drives the native Peek card and the page
-behind it while closing. Otherwise they have independent display links.
+In GPUI on macOS, Core Animation moves the live Peek card and its clip together using samples of
+the opening spring. On dismissal, the parent window drives the card and the page behind it from a
+single clock. Both account for the next display refresh.
 
 The command bar fills unused rows after open tabs with recent visits from the selected profile. Removing a
 history suggestion hides it until the next visit and leaves the engine's history intact. On macOS with the

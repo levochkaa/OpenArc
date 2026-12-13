@@ -131,7 +131,9 @@ pub struct PeekPanel {
     waiting: bool,
     /// On macOS the controls and page can move together on their common layer.
     common_layer: bool,
-    /// A live card starts its spring when its host is ready, before creating the page.
+    #[cfg(target_os = "macos")]
+    compositor_opening: bool,
+    /// The owner's page starts stepping back when the host is ready, before creating the card's page.
     panel_ready: std::time::Instant,
     /// The panel's current display cadence, including changes after moving to another screen.
     refresh_interval: Option<std::time::Duration>,
@@ -188,6 +190,8 @@ impl PeekPanel {
             // Elsewhere the card's window cannot be unseen: it springs out at once.
             waiting: cfg!(target_os = "macos"),
             common_layer: false,
+            #[cfg(target_os = "macos")]
+            compositor_opening: false,
             panel_ready: std::time::Instant::now(),
             refresh_interval: None,
             spaces,
@@ -233,7 +237,24 @@ impl PeekPanel {
         self.waiting = false;
         // The engine and GPUI's first layout run synchronously. The owner only subscribes afterwards.
         let start = self.common_layer.then_some(self.panel_ready);
-        let settle = open_card(&mut self.progress, start);
+        #[cfg(target_os = "macos")]
+        let card_start = if self.common_layer
+            && !crate::ui::motion::reduce_motion()
+            && let Some(view) = crate::platform::native_view(window)
+        {
+            // The page behind us is drawn on the owner's next frame. Core Animation starts
+            // immediately, so backdating it through page creation would skip the opening strip.
+            let frames = opening_frames(self.card, self.placement);
+            let now = std::time::Instant::now();
+            // SAFETY: present_live prepared this panel on the main thread.
+            self.compositor_opening = unsafe { openarc_native::pip::open_peek(view, &frames, CARD_OPENS.duration()) };
+            if self.compositor_opening { Some(now) } else { start }
+        } else {
+            start
+        };
+        #[cfg(not(target_os = "macos"))]
+        let card_start = start;
+        let settle = open_card(&mut self.progress, card_start);
         cx.emit(PeekEvent::Opening(start));
         // The window shows once its first frame of the motion has drawn the card in its strip.
         #[cfg(target_os = "macos")]
@@ -671,8 +692,8 @@ fn picture(png: &[u8]) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
 }
 
-/// A live panel and the page behind it share the original start time. A panel waiting for its document
-/// still starts with the first frame after that wait. Focus follows the end of the same spring.
+/// A live panel counts time since its animation started. A panel waiting for its document starts with
+/// the first frame after that wait. Focus follows the end of the same spring.
 fn open_card(progress: &mut Animated, start: Option<std::time::Instant>) -> std::time::Duration {
     let duration = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
     progress.set(1., CARD_OPENS);
@@ -714,6 +735,19 @@ fn motion(card: Bounds<Pixels>, placement: Placement, progress: f32) -> Motion {
         dy: start_dy * (1. - progress),
         mask: STRIP_HEIGHT + (height - STRIP_HEIGHT) * progress,
     }
+}
+
+/// Sample the card's spring at 240 Hz so the compositor can interpolate between display frames.
+#[cfg(any(target_os = "macos", test))]
+fn opening_frames(card: Bounds<Pixels>, placement: Placement) -> Vec<[f64; 9]> {
+    let duration = CARD_OPENS.duration();
+    let steps = (duration * 240.).ceil() as u32;
+    (0..=steps)
+        .map(|step| {
+            let progress = CARD_OPENS.value(f64::from(step) / f64::from(steps) * duration) as f32;
+            layer_frame(card, motion(card, placement, progress), progress, false, false).unwrap()
+        })
+        .collect()
 }
 
 /// A common layer carries the moving clip and the fade. Its children keep their settled geometry.
@@ -770,7 +804,7 @@ impl Render for PeekPanel {
         let (width, height) = (f32::from(card.size.width), f32::from(card.size.height));
         let resting = Motion { scale: 1., dy: 0., mask: height };
         #[cfg(target_os = "macos")]
-        if self.common_layer && !self.closing {
+        if self.common_layer && !self.closing && (!self.compositor_opening || settled) {
             self.present_layer(window, progress, settled);
         }
         let Motion { scale, dy, mask } =
@@ -997,6 +1031,22 @@ mod tests {
         let mut waiting = Animated::new(0.);
         assert_eq!(open_card(&mut waiting, None), duration);
         assert_eq!(waiting.value(), if crate::ui::motion::reduce_motion() { 1. } else { 0. });
+    }
+
+    #[test]
+    fn compositor_opening_keeps_the_strip_and_full_card_on_the_same_spring() {
+        let area = area();
+        let card = card_frame(area);
+        let placement = Placement { area, pointer_y: px(400.) };
+        let frames = opening_frames(card, placement);
+        assert_eq!(frames[0][6], f64::from(STRIP_HEIGHT));
+        assert_eq!(&frames.last().unwrap()[4..], &[1., 0., 796., f64::from(CORNER_RADIUS), 1.]);
+        for (i, frame) in frames.iter().enumerate() {
+            let time = CARD_OPENS.duration() * i as f64 / (frames.len() - 1) as f64;
+            let progress = CARD_OPENS.value(time);
+            let height = f64::from(STRIP_HEIGHT) + (796. - f64::from(STRIP_HEIGHT)) * progress;
+            assert!((frame[6] - height).abs() < 0.001);
+        }
     }
 
     #[test]

@@ -87,6 +87,7 @@ unsafe extern "C" {
     fn oa_native_set_window_alpha(view: *mut c_void, alpha: f64);
     fn oa_native_prepare_peek(view: *mut c_void) -> bool;
     fn oa_native_present_peek(view: *mut c_void, frame: *const f64);
+    fn oa_native_open_peek(view: *mut c_void, frames: *const [f64; 9], count: usize, duration: f64) -> bool;
     fn oa_native_make_key_window(view: *mut c_void);
 }
 
@@ -231,6 +232,15 @@ pub unsafe fn prepare_peek(view: *mut c_void) -> bool {
 pub unsafe fn present_peek(view: *mut c_void, frame: Option<[f64; 9]>) {
     // SAFETY: the shim reads the values only during this call.
     unsafe { oa_native_present_peek(view, frame.as_ref().map_or(std::ptr::null(), |values| values.as_ptr())) };
+}
+
+/// Plays the sampled spring on the compositor until the next call to [`present_peek`].
+///
+/// # Safety
+/// `view` must be a prepared live Peek view on the main thread.
+pub unsafe fn open_peek(view: *mut c_void, frames: &[[f64; 9]], duration: f64) -> bool {
+    // SAFETY: Core Animation copies all samples before this call returns.
+    unsafe { oa_native_open_peek(view, frames.as_ptr(), frames.len(), duration) }
 }
 
 /// Makes the window of `view` the key window; a panel that does not activate leaves the app where it is.

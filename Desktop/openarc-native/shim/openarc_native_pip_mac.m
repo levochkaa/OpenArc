@@ -227,6 +227,19 @@ bool oa_native_prepare_peek(void* view) {
   return layer && !layer.mask && CATransform3DIsIdentity(layer.transform) && layer.opacity == 1;
 }
 
+static CGAffineTransform PeekTransform(NSView* host, const double* frame) {
+  CALayer* layer = host.layer;
+  const CGRect bounds = layer.bounds;
+  const double scale = frame[4], dy = frame[5];
+  const double cx = CGRectGetMinX(bounds) + frame[0] + frame[2] / 2;
+  const double cy = host.isFlipped ? CGRectGetMinY(bounds) + frame[1] + frame[3] / 2
+                                   : CGRectGetMaxY(bounds) - frame[1] - frame[3] / 2;
+  const double ax = CGRectGetMinX(bounds) + layer.anchorPoint.x * CGRectGetWidth(bounds);
+  const double ay = CGRectGetMinY(bounds) + layer.anchorPoint.y * CGRectGetHeight(bounds);
+  return CGAffineTransformMake(scale, 0, 0, scale, (1 - scale) * (cx - ax),
+                               (1 - scale) * (cy - ay) + (host.isFlipped ? dy : -dy));
+}
+
 /// The frame is in points down from the top of the window. A null frame restores the steady layout.
 void oa_native_present_peek(void* view, const double* frame) {
   NSView* host = ((__bridge NSView*)view).superview;
@@ -236,19 +249,16 @@ void oa_native_present_peek(void* view, const double* frame) {
   }
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
+  [layer removeAnimationForKey:@"peek.open"];
+  [layer.mask removeAnimationForKey:@"peek.height"];
+  [layer.mask removeAnimationForKey:@"peek.radius"];
   if (frame) {
-    const double x = frame[0], top = frame[1], width = frame[2], height = frame[3];
-    const double scale = frame[4], dy = frame[5], visible = frame[6], radius = frame[7];
+    const double x = frame[0], top = frame[1], width = frame[2], visible = frame[6], radius = frame[7];
     const CGRect bounds = layer.bounds;
-    const double cx = CGRectGetMinX(bounds) + x + width / 2;
-    const double cy = host.isFlipped ? CGRectGetMinY(bounds) + top + height / 2
-                                     : CGRectGetMaxY(bounds) - top - height / 2;
-    const double ax = CGRectGetMinX(bounds) + layer.anchorPoint.x * CGRectGetWidth(bounds);
-    const double ay = CGRectGetMinY(bounds) + layer.anchorPoint.y * CGRectGetHeight(bounds);
-    layer.affineTransform = CGAffineTransformMake(scale, 0, 0, scale, (1 - scale) * (cx - ax),
-                                                 (1 - scale) * (cy - ay) + (host.isFlipped ? dy : -dy));
+    layer.affineTransform = PeekTransform(host, frame);
     layer.opacity = (float)frame[8];
     CALayer* mask = layer.mask ?: [CALayer layer];
+    mask.anchorPoint = CGPointMake(0.5, host.isFlipped ? 0 : 1);
     mask.backgroundColor = NSColor.blackColor.CGColor;
     mask.cornerRadius = radius;
     mask.frame = CGRectMake(CGRectGetMinX(bounds) + x,
@@ -261,6 +271,40 @@ void oa_native_present_peek(void* view, const double* frame) {
     layer.opacity = 1;
   }
   [CATransaction commit];
+}
+
+static void AnimatePeek(CALayer* layer, NSString* key, NSString* path, NSArray* values,
+                        double duration, double start) {
+  CAKeyframeAnimation* animation = [CAKeyframeAnimation animationWithKeyPath:path];
+  animation.values = values;
+  animation.duration = duration;
+  animation.beginTime = [layer convertTime:start fromLayer:nil];
+  [layer addAnimation:animation forKey:key];
+}
+
+/// Keep the card and its clip moving between GPUI draws while the new page paints.
+bool oa_native_open_peek(void* view, const double (*frames)[9], size_t count, double duration) {
+  NSView* host = ((__bridge NSView*)view).superview;
+  CALayer* layer = host.layer;
+  if (!layer || count < 2 || duration <= 0) {
+    return false;
+  }
+  const double start = CACurrentMediaTime();
+  NSMutableArray* transforms = [NSMutableArray arrayWithCapacity:count];
+  NSMutableArray* heights = [NSMutableArray arrayWithCapacity:count];
+  NSMutableArray* radii = [NSMutableArray arrayWithCapacity:count];
+  for (size_t i = 0; i < count; i++) {
+    [transforms addObject:[NSValue valueWithCATransform3D:CATransform3DMakeAffineTransform(PeekTransform(host, frames[i]))]];
+    [heights addObject:@(frames[i][6])];
+    [radii addObject:@(frames[i][7])];
+  }
+  [CATransaction begin];
+  oa_native_present_peek(view, frames[count - 1]);
+  AnimatePeek(layer, @"peek.open", @"transform", transforms, duration, start);
+  AnimatePeek(layer.mask, @"peek.height", @"bounds.size.height", heights, duration, start);
+  AnimatePeek(layer.mask, @"peek.radius", @"cornerRadius", radii, duration, start);
+  [CATransaction commit];
+  return true;
 }
 
 /// Makes the window holding `view` the key window; a panel that does not activate leaves the app where it is.
