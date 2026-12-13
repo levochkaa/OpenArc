@@ -10,7 +10,7 @@ use crate::engine::PageEngine;
 
 #[derive(Default)]
 pub(super) struct PageShortcuts {
-    // Engines before version 13 keep the first id for a key. A queued key must never run a different key's action.
+    // Engines before version 14 keep the first id for a key. A queued key must never run a different key's action.
     ids: HashMap<Keystroke, u32>,
     actions: HashMap<u32, Box<dyn Action>>,
     reserved: Vec<(Keystroke, u32)>,
@@ -63,9 +63,8 @@ mod tests {
     use super::*;
     use crate::ui::window::{GoToSidebarItem, SelectSpace, ViewDownloads};
 
-    #[cfg(not(target_os = "macos"))]
     #[test]
-    fn ctrl_two_selects_the_second_tab_in_either_space_with_either_focus() {
+    fn primary_two_selects_the_second_tab_in_either_space_with_either_focus() {
         use crate::ui::{settings::shortcuts, window};
 
         let mut session = crate::session::Session::new(None);
@@ -79,7 +78,8 @@ mod tests {
         }
         let spaces: Vec<_> = session.spaces().iter().map(|s| (s.id.clone(), s.title.clone())).collect();
         shortcuts::set_spaces(spaces.clone());
-        let mut bindings = window::key_bindings("ctrl");
+        let primary = crate::ui::primary_modifier();
+        let mut bindings = window::key_bindings(primary);
         for (space, shortcut) in shortcuts::resolve_space_shortcuts(Vec::new()) {
             if let Some(keys) = crate::ui::shortcut_overrides::keystroke(&shortcut) {
                 bindings.push(KeyBinding::new(crate::ui::keys(keys), SelectSpace(space), None));
@@ -89,7 +89,13 @@ mod tests {
         let shell = Keymap::new(bindings.clone());
         let mut page = PageShortcuts::default();
         page.replace(bindings.into_iter().map(|binding| (binding, Keep::Reserved)).collect());
-        let key = Keystroke::parse("ctrl-2").unwrap();
+        #[cfg(target_os = "macos")]
+        {
+            let control = Keystroke::parse("ctrl-2").unwrap();
+            let (matches, _) = shell.bindings_for_input(&[control], &[]);
+            assert!(matches[0].action().partial_eq(&SelectSpace(spaces[1].0.clone())));
+        }
+        let key = Keystroke::parse(crate::ui::keys(format!("{primary}-2"))).unwrap();
         let (_, id) = page.reserved.iter().find(|(stroke, _)| stroke == &key).unwrap();
         let page_action = page.action(*id).unwrap();
         let shell_action = shell.bindings_for_input(&[key], &[]).0[0].action().boxed_clone();

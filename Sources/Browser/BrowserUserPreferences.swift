@@ -1595,7 +1595,7 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
 
     /// The Rust core (`shortcuts`) resolves the shortcuts, the commands' then the listed Spaces'.
     private var resolved: Resolved {
-        let key = TableKey(overrides: overrides, spaceOverrides: spaceOverrides, spaceIDs: spaces.map { $0.id })
+        let key = TableKey(overrides: overrides, spaceOverrides: spaceOverrides, spaceIDs: spaces.map(\.id))
         if let shared = Self.sharedTable.withLock({ $0 }), shared.key == key {
             return shared.resolved
         }
