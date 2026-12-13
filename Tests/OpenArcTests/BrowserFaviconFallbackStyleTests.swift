@@ -78,10 +78,17 @@ import Testing
     #expect(cache.image(for: known) != nil)
     #expect(requested.isEmpty, "A recorded icon needs no request")
 
-    let unknown = try #require(makeFaviconTab(urlString: "https://unknown.example/").faviconURL)
+    let local = try #require(makeFaviconTab(urlString: "https://unknown.example/").faviconURL)
+    await cache.loadImageIfNeeded(from: local)
+    #expect(cache.image(for: local) == nil)
+    #expect(requested.isEmpty, "An unknown suffix stays local")
+
+    let unknown = try #require(makeFaviconTab(urlString: "https://unknown.example.com/article?query=private")
+        .faviconURL)
     await cache.loadImageIfNeeded(from: unknown)
     #expect(cache.image(for: unknown) != nil)
-    #expect(requested.map(\.host) == ["www.google.com"], "A page without a record asks the service")
+    #expect(requested
+        .map(\.absoluteString) == ["https://www.google.com/s2/favicons?sz=64&domain_url=https://example.com/"])
 }
 
 /// A page shown with its own icon in one window shows it in another where it is not loaded (a new window's Favorites),
