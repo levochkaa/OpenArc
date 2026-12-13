@@ -10,6 +10,36 @@ import Testing
 @MainActor struct BrowserNativeSidebarTests {
     // MARK: Internal
 
+    @Test func incognitoSidebarKeepsLightTextInsideALightWindow() throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 228, height: 600),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false,
+        )
+        window.appearance = NSAppearance(named: .aqua)
+        for mode in [BrowserWindowMode.incognito, .blank, .normal] {
+            let fixture = SidebarDragFixture(windowMode: mode)
+            let chrome = BrowserSidebarChromeView(
+                model: fixture.model,
+                updateController: BrowserUpdateController(preferencesStore: fixture.model.userPreferencesStore),
+            )
+            window.contentView = chrome
+            chrome.refresh()
+            let expected: NSAppearance.Name = mode.isIncognito ? .darkAqua : .aqua
+            #expect(chrome.header.effectiveAppearance.name == expected)
+            #expect(chrome.footer.effectiveAppearance.name == expected)
+            if mode.isIncognito {
+                func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+                let heading = try #require(descendants(chrome).compactMap { $0 as? NSTextField }.first {
+                    $0.stringValue == BrowserStrings.incognitoTabsTitle
+                })
+                #expect(heading.effectiveAppearance.name == .darkAqua)
+            }
+            #expect(window.effectiveAppearance.name == .aqua)
+        }
+    }
+
     /// Many model changes before the next run loop pass refresh the window once,
     /// and a later change refreshes it again.
     @Test func modelChangesInOnePassRefreshTheWindowOnce() {

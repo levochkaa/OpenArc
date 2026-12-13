@@ -1325,9 +1325,10 @@ final class BrowserRootView: NSView {
         )
         layoutLinkStatus(pointer: window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) })
         libraryScrollObserver.isEnabled = libraryPresented
-        let contentAppearance = model.selectedSpaceTheme?.palette.map {
-            NSAppearance(named: $0.isLightContent ? .aqua : .darkAqua)
-        } ?? nil
+        let contentAppearance = BrowserChromeColors.chromeAppearance(
+            incognito: model.isIncognito,
+            palette: model.selectedSpaceTheme?.palette,
+        )
         if toolbar.appearance?.name != contentAppearance?.name {
             toolbar.appearance = contentAppearance
             bookmarks.appearance = contentAppearance

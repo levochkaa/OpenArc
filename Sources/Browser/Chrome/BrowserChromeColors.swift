@@ -404,6 +404,12 @@ enum BrowserChromeColors {
     static let alertFieldFill = fixed(light: rgb(255, 255, 255), dark: rgba(255, 255, 255, 0.15))
     static let alertFieldBorder = fixed(light: rgb(219, 219, 219), dark: rgba(255, 255, 255, 0.3))
 
+    /// Incognito keeps a dark slate behind the sidebar and toolbar, even in a light window.
+    @MainActor static func chromeAppearance(incognito: Bool, palette: BrowserSpaceTheme.Palette?) -> NSAppearance? {
+        if incognito { return NSAppearance(named: .darkAqua) }
+        return palette.flatMap { NSAppearance(named: $0.isLightContent ? .aqua : .darkAqua) }
+    }
+
     // MARK: Private
 
     /// A colour role: the active theme's colour for the appearance when it sets one, else OpenArc's own.

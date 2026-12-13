@@ -1333,7 +1333,7 @@ final class BrowserNativeSidebarNSView: NSView {
         // A page keeps its own Space's colors while it slides in.
         let palette = model.spaceThemesByID[space.id]?.palette
         page.spaceThemePalette = palette
-        let pageAppearance = palette.flatMap { NSAppearance(named: $0.isLightContent ? .aqua : .darkAqua) }
+        let pageAppearance = BrowserChromeColors.chromeAppearance(incognito: model.isIncognito, palette: palette)
             ?? window?.effectiveAppearance
         if page.appearance?.name != pageAppearance?.name {
             page.appearance = pageAppearance
