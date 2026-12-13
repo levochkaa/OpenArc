@@ -182,6 +182,15 @@ fn path_last_component(path: &str) -> String {
     crate::extensions::manifest::last_path_component(path)
 }
 
+/// Windows also separates a saved file's path with backslashes. Keep URL paths and Unix file names literal.
+fn saved_file_name(path: &str) -> String {
+    if cfg!(windows) && path.contains('\\') {
+        path_last_component(&path.replace('\\', "/"))
+    } else {
+        path_last_component(path)
+    }
+}
+
 /// `URL(string:)?.lastPathComponent`.
 fn url_last_component(text: &str) -> Option<String> {
     if text.is_empty() {
@@ -211,7 +220,7 @@ pub fn download_applied(
     now: f64,
     default_file_name: String,
 ) -> CoreDownloadItem {
-    let saved = update.full_path.as_deref().map(path_last_component).unwrap_or_default();
+    let saved = update.full_path.as_deref().map(saved_file_name).unwrap_or_default();
     let file_name =
         if saved.is_empty() { file_name(&update.file_name, &update.url_string, &default_file_name) } else { saved };
     let finished = update.state.is_finished();

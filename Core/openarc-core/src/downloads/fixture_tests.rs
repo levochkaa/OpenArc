@@ -102,3 +102,27 @@ fn downloads_match_the_swift_ones() {
     }
     assert!(failures.is_empty(), "{} mismatches:\n{}", failures.len(), failures[..failures.len().min(8)].join("\n"));
 }
+
+#[test]
+fn saved_download_uses_the_local_file_name_and_keeps_the_full_path() {
+    let paths = if cfg!(windows) {
+        [(r"C:\Downloads\paper.pdf", "paper.pdf"), (r"\\server\share/more\résumé (1).pdf", "résumé (1).pdf")]
+    } else {
+        [("/Downloads/paper.pdf", "paper.pdf"), (r"/Downloads/more\résumé (1).pdf", r"more\résumé (1).pdf")]
+    };
+    for (path, expected) in paths {
+        let update = CoreDownloadUpdate {
+            id: "1".into(),
+            file_name: "suggested.pdf".into(),
+            url_string: String::new(),
+            full_path: Some(path.into()),
+            received_bytes: 1,
+            total_bytes: 1,
+            current_speed_bytes_per_second: 0,
+            state: CoreDownloadState::Completed,
+        };
+        let item = download_applied(None, update, 0.0, "DEFAULT".into());
+        assert_eq!(item.file_name, expected);
+        assert_eq!(item.full_path.as_deref(), Some(path));
+    }
+}
