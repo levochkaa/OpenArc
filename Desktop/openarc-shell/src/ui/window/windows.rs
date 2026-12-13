@@ -161,7 +161,8 @@ struct Entry {
     key: u64,
 }
 
-/// Retain the page's download destination until the engine confirms closure, even after a profile change.
+/// Retain the page's link and download destination until the engine confirms closure.
+#[derive(Clone)]
 struct PanelOwner {
     browser: Option<EntityId>,
     card: Option<EntityId>,
@@ -1103,7 +1104,7 @@ fn route(event: PageEvent, cx: &mut App) {
         cx.global_mut::<Windows>().panel_owners.remove(page);
     }
     if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
-        && open_from_peek(*opener, &event, cx)
+        && open_from_panel(*opener, &event, cx)
     {
         return;
     }
@@ -1111,10 +1112,7 @@ fn route(event: PageEvent, cx: &mut App) {
     if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
         && crate::userscripts::is_private_page(*opener)
     {
-        let owner = match windows.panel_owners.get(opener) {
-            Some(panel) => panel.browser,
-            None => owner_of(*opener, windows, cx).map(|entry| entry.view.entity_id()),
-        };
+        let owner = owner_of(*opener, windows, cx).map(|entry| entry.view.entity_id());
         let private_windows = windows
             .entries
             .iter()
@@ -1178,8 +1176,7 @@ fn route(event: PageEvent, cx: &mut App) {
         windows.engine.answer_display_media(*page, *request, None);
         return;
     }
-    // A small window's own page reports to it; what it opens becomes a tab of the front window, or shows in the
-    // window that opened it where no browser window is (an installed site's app).
+    // A standalone installed site with no browser handles its own links.
     if let Some(page) = page
         && (windows.entries.is_empty() || !matches!(event, PageEvent::OpenRequested { .. } | PageEvent::Opened { .. }))
         && let Some(small) = windows.small.iter().find(|entry| (entry.owns)(page, cx))
@@ -1525,24 +1522,37 @@ impl PanelOwner {
         // A missing browser still claims this page, so a download cannot fall through to an unrelated window.
         Self { browser: source.owner().or_else(regular), card: None, profile: profile.to_owned() }
     }
+
+    fn accepts_link(&self, private: bool, incognito: bool, space_profile: Option<&str>) -> bool {
+        private == incognito && (private || self.profile == space_profile.unwrap_or(crate::profiles::WINDOW_PROFILE))
+    }
 }
 
-/// A link opened by a card belongs to its browser window, even if another window is in front.
-/// Recheck the card and profile in that window before loading the URL or attaching an engine page.
-fn open_from_peek(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
+/// Validate the destination in the same window update that attaches the child. The user
+/// can bring another window forward or switch profiles while the engine is opening it.
+fn open_from_panel(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
     let Some(windows) = cx.try_global::<Windows>() else { return false };
-    let Some(&PanelOwner { browser: Some(browser), card: Some(card), .. }) = windows.panel_owners.get(&page) else {
+    let Some(panel) = windows.panel_owners.get(&page).cloned() else { return false };
+    if panel.browser.is_none() && windows.entries.is_empty() {
         return false;
-    };
+    }
     let engine = windows.engine.clone();
-    let opened = browser_handle(browser, cx).is_some_and(|handle| {
+    let opened = panel.browser.and_then(|id| browser_handle(id, cx)).is_some_and(|handle| {
         handle
             .update(cx, |view, window, cx| {
-                let Some(source) = view.peek_opener(card) else { return false };
                 let mut event = event.clone();
-                match &mut event {
-                    PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } => *opener = source,
-                    _ => return false,
+                if let Some(card) = panel.card {
+                    let Some(source) = view.peek_opener(card) else { return false };
+                    match &mut event {
+                        PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } => *opener = source,
+                        _ => return false,
+                    }
+                } else if !panel.accepts_link(
+                    crate::userscripts::is_private_page(page),
+                    view.is_incognito(),
+                    view.session.selected_space().profile_directory.as_deref(),
+                ) {
+                    return false;
                 }
                 view.handle_page_event(event, window, cx);
                 true
@@ -1557,7 +1567,7 @@ fn open_from_peek(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
 
 /// A Shift-clicked link: Peek over the window whose page it is (the Chrome engine reports them).
 fn open_peek(page: PageId, url: String, cx: &mut App) {
-    if open_from_peek(page, &PageEvent::OpenRequested { opener: page, url: url.clone(), foreground: true }, cx) {
+    if open_from_panel(page, &PageEvent::OpenRequested { opener: page, url: url.clone(), foreground: true }, cx) {
         return;
     }
     let Some(windows) = cx.try_global::<Windows>() else { return };
@@ -3036,6 +3046,28 @@ mod tests {
             assert_eq!(closed, [7]);
             assert!(unrelated.is_empty());
         }
+    }
+
+    #[test]
+    fn small_window_links_cannot_attach_a_child_to_another_profile_or_privacy_mode() {
+        let source = SmallWindowSource::Browser {
+            owner: 10.into(),
+            storage: None,
+            space_id: "work".into(),
+            profile: "Profile 1".into(),
+        };
+        let owner = PanelOwner::small_window(&source, "Profile 1", || Some(20.into()));
+        assert_eq!(owner.browser, Some(10.into()));
+        assert!(owner.accepts_link(false, false, Some("Profile 1")));
+        assert!(!owner.accepts_link(false, false, None));
+        assert!(!owner.accepts_link(false, false, Some("Profile 2")));
+        assert!(!owner.accepts_link(false, true, Some("Profile 1")));
+        let default = PanelOwner::small_window(&source, crate::profiles::WINDOW_PROFILE, || None);
+        assert!(default.accepts_link(false, false, None));
+        assert!(!default.accepts_link(false, true, None));
+        let private = PanelOwner::small_window(&SmallWindowSource::Incognito(10.into()), "Default", || None);
+        assert!(private.accepts_link(true, true, None));
+        assert!(!private.accepts_link(true, false, None));
     }
 
     #[test]
