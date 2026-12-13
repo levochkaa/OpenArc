@@ -1683,6 +1683,16 @@ impl BrowserWindow {
         }
     }
 
+    /// A separate popup has its own GPUI focus. The page can still be the focused view of its owner while the
+    /// command bar is opening or the popup has the keyboard. A late load must not move it back to Chrome.
+    fn loading_page_has_keyboard(&self, live: &LivePage, window: &Window, cx: &App) -> bool {
+        #[cfg(windows)]
+        if self.command_bar.as_ref().is_some_and(|bar| bar.popup.is_some()) || live.surface.window_has_active_popup() {
+            return false;
+        }
+        live.surface.focus_handle(cx).is_focused(window)
+    }
+
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
             return;
@@ -1877,7 +1887,7 @@ impl BrowserWindow {
                     if loading
                         && self.shown_page == Some(page)
                         && let Some(live) = self.pages.get(&tab)
-                        && live.surface.focus_handle(cx).is_focused(window)
+                        && self.loading_page_has_keyboard(live, window, cx)
                     {
                         live.surface.refocus();
                         self.engine.set_focus(page, true);
