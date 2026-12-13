@@ -26,6 +26,20 @@ fn moves_on_navigation(current: EngineKind, wanted: EngineKind, app_load: bool) 
 }
 
 impl BrowserWindow {
+    /// Keep a working page when a changed site rule would send the tab to an engine without its store.
+    fn can_move_to_engine(&self, tab: &str, target: EngineKind) -> bool {
+        let Some(tab) = self.session.tab(tab) else { return false };
+        if self.windows.incognito {
+            return true;
+        }
+        let Some(profile) = self.session.tab_profile(tab) else { return true };
+        #[cfg(not(target_os = "macos"))]
+        if target == EngineKind::Chrome && !openarc_chrome::embed::has_profiles() {
+            return false;
+        }
+        target.supports_window_profile(&profile) && crate::profiles::path(Some(&profile)).is_some()
+    }
+
     /// The address bar already knows the destination. Avoid loading it in the wrong profile first or copying
     /// cookies from the site being left. Links and redirects still arrive through AddressChanged.
     #[cfg(not(target_os = "macos"))]
@@ -42,6 +56,7 @@ impl BrowserWindow {
         }
         let wanted = engines.kind_for_url(url, self.windows.incognito);
         if !moves_on_navigation(engines.kind_of(live.page), wanted, true)
+            || !self.can_move_to_engine(tab, wanted)
             || (wanted == EngineKind::WebKit && !engines.prepare_site_webview())
         {
             return false;
@@ -70,9 +85,11 @@ impl BrowserWindow {
             .iter()
             .filter(|(tab, live)| {
                 let url = self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default();
+                let target = engines.kind_for_url(&url, incognito);
                 // A link may deliberately have stayed on the system view. Leave unrelated tabs there.
                 only_site.is_none_or(|wanted| site(url.clone()).as_deref() == Some(wanted))
-                    && engines.kind_of(live.page) != engines.kind_for_url(&url, incognito)
+                    && engines.kind_of(live.page) != target
+                    && self.can_move_to_engine(tab, target)
             })
             .map(|(tab, _)| tab.clone())
             .collect();
@@ -192,7 +209,7 @@ impl BrowserWindow {
         let Some(engines) = crate::engine::engines() else { return false };
         let app_load = engines.take_app_load(page, url);
         let wanted = engines.kind_for_url(url, self.windows.incognito);
-        if !moves_on_navigation(engines.kind_of(page), wanted, app_load) {
+        if !moves_on_navigation(engines.kind_of(page), wanted, app_load) || !self.can_move_to_engine(tab, wanted) {
             return false;
         }
         if !self.pages.get(tab).is_some_and(|live| live.page == page) {
@@ -217,7 +234,10 @@ impl BrowserWindow {
         let tab = self.session.shown_tab()?;
         let page = self.pages.get(tab.id())?.page;
         site(tab.url().to_owned())?;
-        engines.supports_site_rules(self.windows.incognito).then(|| engines.kind_of(page) == EngineKind::WebKit)
+        let on_webkit = engines.kind_of(page) == EngineKind::WebKit;
+        let target = if on_webkit { engines.kind_for_new_page(self.windows.incognito) } else { EngineKind::WebKit };
+        (engines.supports_site_rules(self.windows.incognito) && self.can_move_to_engine(tab.id(), target))
+            .then_some(on_webkit)
     }
 
     /// Opens the shown page on the other engine and keeps that engine for its site, as the Mac app's

@@ -59,6 +59,9 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<usize> {
+        // The import picker uses None for this window, the engine for the physical Default store.
+        let directory = self.session.page_profile(profile);
+        let profile = directory.as_deref();
         let path = crate::profiles::path(profile);
         let kind = self.engine.name();
         if cookies.is_empty()
@@ -74,7 +77,7 @@ impl BrowserWindow {
         }
         let live = self.pages.iter().find_map(|(tab, live)| {
             let tab = self.session.tab(tab)?;
-            let target = if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) };
+            let target = self.session.tab_profile(tab);
             (target.as_deref() == profile && self.engine.page_engine_name(live.page) == kind).then_some(live.page)
         });
         let (page, temporary) = if let Some(page) = live {
@@ -148,6 +151,14 @@ fn cookie_param(cookie: &CoreImportedCookie) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imports_keep_the_window_profile_distinct_from_an_explicit_default() {
+        let window = crate::session::Session::for_profile("Profile 1", None);
+        assert_eq!(window.page_profile(None).as_deref(), Some("Profile 1"));
+        assert_eq!(window.page_profile(Some("Default")), None);
+        assert_eq!(window.page_profile(Some("Profile 2")).as_deref(), Some("Profile 2"));
+    }
 
     fn cookie(host: &str, expires: i64, same_site: i64) -> CoreImportedCookie {
         CoreImportedCookie {

@@ -55,6 +55,11 @@ impl EngineKind {
         })
     }
 
+    /// Ladybird's one persistent store belongs to Default, even when a different profile owns the window.
+    pub(crate) fn supports_window_profile(&self, directory: &str) -> bool {
+        *self != Self::Ladybird || directory == crate::profiles::WINDOW_PROFILE
+    }
+
     pub fn is_chromium(self) -> bool {
         self == Self::Chrome
     }
@@ -138,9 +143,29 @@ fn system_site_rules(
     launch == EngineKind::Chrome && active == EngineKind::Chrome && available.webkit && !private && !failed
 }
 
-#[cfg(any(not(target_os = "macos"), test))]
-fn can_copy_cookies(source: Option<Option<&str>>, destination: Option<&str>, private: bool) -> bool {
-    !private && source == Some(destination)
+/// Recorded when Chrome actually creates a tab. A delayed switch must not infer its origin from
+/// the tab's current Space, which may have moved in the meantime.
+enum ChromeStore {
+    Profile(Option<String>),
+    Private,
+}
+
+fn can_copy_cookies(
+    from: EngineKind,
+    to: EngineKind,
+    source: Option<&ChromeStore>,
+    destination: Option<&str>,
+    private: bool,
+) -> bool {
+    if from != EngineKind::Chrome || to != EngineKind::WebKit {
+        return false;
+    }
+    match source {
+        Some(ChromeStore::Profile(path)) => !private && path.as_deref() == destination,
+        // Preserve private-to-private transfers on the Mac. Other platforms never copy private cookies.
+        Some(ChromeStore::Private) => cfg!(target_os = "macos") && private,
+        None => false,
+    }
 }
 
 /// The last engine argument takes precedence over the stored choice for this launch only.
@@ -267,9 +292,8 @@ pub struct PageEngines {
     setup: EngineSetup,
     /// Avoid retrying a failed system view on every address event from the fallback page.
     site_webview_failed: Cell<bool>,
-    /// Only these regular Chrome pages have a known cookie source. Popups can inherit a different profile.
-    #[cfg(not(target_os = "macos"))]
-    chrome_profiles: RefCell<std::collections::HashMap<PageId, Option<String>>>,
+    /// Only Chrome tabs created here have a known cookie source. Popups may inherit a different profile.
+    chrome_profiles: RefCell<std::collections::HashMap<PageId, ChromeStore>>,
     /// What each frame's new document runs (a site's Boost), for every engine that runs such scripts.
     document_scripts: RefCell<Option<Rc<dyn Fn(&str) -> Vec<String>>>>,
     /// Pages the app loaded an address into (typed, a bookmark, the agent), until their address changes: such a
@@ -307,7 +331,6 @@ impl PageEngines {
             active: Cell::new(launch_kind),
             setup,
             site_webview_failed: Cell::new(false),
-            #[cfg(not(target_os = "macos"))]
             chrome_profiles: RefCell::default(),
             document_scripts: RefCell::new(None),
             app_loads: RefCell::default(),
@@ -422,12 +445,10 @@ impl PageEngines {
                     engine.create_page_in_profile(parent, size, url, hidden, profile_path)
                 }
             }?;
-            #[cfg(not(target_os = "macos"))]
-            if kind == EngineKind::Chrome
-                && !private
-                && (profile_path.is_none() || openarc_chrome::embed::has_profiles())
-            {
-                self.chrome_profiles.borrow_mut().insert(page, profile_path.map(str::to_owned));
+            if kind == EngineKind::Chrome {
+                let store =
+                    if private { ChromeStore::Private } else { ChromeStore::Profile(profile_path.map(str::to_owned)) };
+                self.chrome_profiles.borrow_mut().insert(page, store);
             }
             Some(self.outer(kind, page))
         };
@@ -467,17 +488,34 @@ impl PageEngines {
     /// store of the profile at `profile_path` (or of private pages), keeping those it has. `done` runs once they are
     /// in, or at once where `from`'s engine can't give them.
     pub fn copy_cookies_to_webkit(
-        &self,
+        self: &Rc<Self>,
         from: PageId,
         target_url: &str,
         profile_path: Option<&str>,
         private: bool,
         done: Box<dyn FnOnce()>,
     ) {
+        // The page can close, or the engine or site rule change, before DevTools replies.
+        let owner = Rc::downgrade(self);
+        let url = target_url.to_owned();
+        let path = profile_path.map(str::to_owned);
+        let still_allowed = move || {
+            owner.upgrade().is_some_and(|engines| {
+                can_copy_cookies(
+                    engines.kind_of(from),
+                    engines.kind_for_url(&url, private),
+                    engines.chrome_profiles.borrow().get(&from),
+                    path.as_deref(),
+                    private,
+                )
+            })
+        };
+        if !still_allowed() {
+            done();
+            return;
+        }
         #[cfg(not(target_os = "macos"))]
-        if !can_copy_cookies(self.chrome_profiles.borrow().get(&from).map(Option::as_deref), profile_path, private)
-            || !self.prepare_site_webview()
-        {
+        if !self.prepare_site_webview() {
             done();
             return;
         }
@@ -500,13 +538,14 @@ impl PageEngines {
                         return;
                     }
                     let domains = openarc_core::engine_cookies::transfer_domains(page_url, urls.clone());
-                    if domains.is_empty() {
+                    if domains.is_empty() || !still_allowed() {
                         done();
                         return;
                     }
+                    let may_retry = still_allowed.clone();
                     let carry = move |answer: Option<String>, done: Box<dyn FnOnce()>| {
                         let cookies = site_cookies(answer.as_deref(), &domains);
-                        if cookies.is_empty() {
+                        if cookies.is_empty() || !still_allowed() {
                             done();
                             return;
                         }
@@ -522,6 +561,10 @@ impl PageEngines {
                         Box::new(move |answer| {
                             if answer.is_some() {
                                 carry(answer, done);
+                                return;
+                            }
+                            if !may_retry() {
+                                done();
                                 return;
                             }
                             // An engine without the profile's whole jar gives those its history's addresses get.
@@ -559,7 +602,6 @@ impl PageEngines {
     }
 
     pub(crate) fn forget_page(&self, page: PageId) {
-        #[cfg(not(target_os = "macos"))]
         self.chrome_profiles.borrow_mut().remove(&page);
         self.app_loads.borrow_mut().remove(&page);
     }
@@ -1241,12 +1283,32 @@ mod tests {
 
     #[test]
     fn cookies_stay_with_the_known_regular_source_profile() {
-        assert!(can_copy_cookies(Some(None), None, false));
-        assert!(can_copy_cookies(Some(Some("Work")), Some("Work"), false));
-        assert!(!can_copy_cookies(Some(Some("Work")), None, false));
-        assert!(!can_copy_cookies(Some(None), Some("Work"), false));
-        assert!(!can_copy_cookies(Some(None), None, true));
-        assert!(!can_copy_cookies(None, None, false));
+        use EngineKind::{Chrome, Ladybird, WebKit};
+        let default = ChromeStore::Profile(None);
+        let work = ChromeStore::Profile(Some("Work".into()));
+        let copy = |source, to, private| can_copy_cookies(Chrome, WebKit, source, to, private);
+        assert!(copy(Some(&default), None, false));
+        assert!(copy(Some(&work), Some("Work"), false));
+        assert!(!copy(Some(&work), None, false));
+        assert!(!copy(Some(&default), Some("Work"), false));
+        assert!(!copy(Some(&work), Some("Other"), false));
+        assert!(!copy(Some(&default), None, true));
+        assert!(!copy(Some(&ChromeStore::Private), None, false));
+        assert_eq!(copy(Some(&ChromeStore::Private), None, true), cfg!(target_os = "macos"));
+        assert!(!copy(None, None, false));
+        assert!(!copy(None, None, true));
+        for (from, to) in [(Chrome, Ladybird), (Ladybird, WebKit), (WebKit, Ladybird), (Ladybird, Chrome)] {
+            assert!(!can_copy_cookies(from, to, Some(&default), None, false));
+            assert!(!can_copy_cookies(from, to, Some(&ChromeStore::Private), None, true));
+        }
+    }
+
+    #[test]
+    fn only_default_can_use_the_process_wide_ladybird_store() {
+        for engine in [EngineKind::Chrome, EngineKind::WebKit, EngineKind::Ladybird] {
+            assert!(engine.supports_window_profile("Default"));
+            assert_eq!(engine.supports_window_profile("Profile 1"), engine != EngineKind::Ladybird);
+        }
     }
 
     #[test]

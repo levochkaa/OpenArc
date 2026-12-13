@@ -232,19 +232,22 @@ impl BrowserWindow {
         if self.shown_page() != Some(source) || self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
             return;
         }
+        let Some(owner) = self.session.tab(&tab) else { return };
+        let state = CardState::new(source, self.session.tab_profile(owner), url);
         if !crate::engine::switching::opens_small_windows() {
-            self.open_in_new_tab(&url, window, cx);
+            // The fallback tab is created in the selected Space, which need not own this Favorite.
+            if state.can_open_tab(&self.session) {
+                self.open_in_new_tab(&state.url, window, cx);
+            }
             return;
         }
         self.sync_peeks(window, cx);
         if let Some(card) = self.peek.get(&tab) {
-            if !card.state.closing && card.panel.update(cx, |panel, _, cx| panel.load(url.clone(), cx)).is_ok() {
+            if !card.state.closing && card.panel.update(cx, |panel, _, cx| panel.load(state.url.clone(), cx)).is_ok() {
                 return;
             }
             self.remove_peek(&tab, cx);
         }
-        let Some(owner) = self.session.tab(&tab) else { return };
-        let state = CardState::new(source, self.session.tab_profile(owner), url);
         self.present_peek(state, tab, window, cx);
     }
 
@@ -666,6 +669,20 @@ mod tests {
         assert!(session.set_space_profile(&space, crate::profiles::WINDOW_PROFILE));
         assert!(session.close_tab(&tab));
         assert!(!card.belongs_to(&session, &tab, Some(1)));
+    }
+
+    #[test]
+    fn a_secondary_windows_card_does_not_follow_a_space_into_default() {
+        let mut session = Session::for_profile("Profile 1", None);
+        let tab = session.open_page_tab("https://example.org", true);
+        let space = session.selected_space().id.clone();
+        let card = CardState::new(1, Some("Profile 1".into()), "https://example.org/peek".into());
+        assert!(card.belongs_to(&session, &tab, Some(1)));
+        assert!(card.can_open_tab(&session));
+        assert!(session.set_space_profile(&space, "Default"));
+        assert!(!card.belongs_to(&session, &tab, Some(1)));
+        assert!(!card.can_open_tab(&session));
+        assert!(CardState::new(2, None, "https://example.org/peek".into()).can_open_tab(&session));
     }
 
     #[test]

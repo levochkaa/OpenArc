@@ -1143,18 +1143,6 @@ impl PageEngine for LadybirdHostEngine {
         self.create(parent, size, url, hidden, false)
     }
 
-    /// Ladybird keeps one profile for the process: the shell's profiles share it on this engine.
-    unsafe fn create_page_in_profile(
-        &self,
-        parent: *mut c_void,
-        size: (i32, i32),
-        url: &str,
-        hidden: bool,
-        _profile_path: Option<&str>,
-    ) -> Option<PageId> {
-        self.create(parent, size, url, hidden, false)
-    }
-
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
         let page = self.create(parent, (800, 600), url, hidden, true)?;
         crate::userscripts::note_private_page(page);

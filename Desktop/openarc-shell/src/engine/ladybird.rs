@@ -247,21 +247,10 @@ impl PageEngine for LadybirdEngine {
         "ladybird"
     }
 
-    unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+    // Ladybird has one persistent store per process. Use the trait's refusal for a named profile.
+    unsafe fn create_page(&self, parent: *mut c_void, _size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
         // SAFETY: the caller vouches for `parent`.
-        unsafe { self.create_page_in_profile(parent, size, url, hidden, None) }
-    }
-
-    unsafe fn create_page_in_profile(
-        &self,
-        parent: *mut c_void,
-        _size: (i32, i32),
-        url: &str,
-        hidden: bool,
-        profile_path: Option<&str>,
-    ) -> Option<PageId> {
-        // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, profile_path, false) }
+        unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, None, false) }
     }
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {

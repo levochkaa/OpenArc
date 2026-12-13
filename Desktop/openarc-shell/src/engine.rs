@@ -477,8 +477,8 @@ pub trait PageEngine {
     ///
     /// `parent` must be a live handle of the kind the engine embeds into on this platform.
     unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId>;
-    /// As [`Self::create_page`], with the data of the profile kept in `profile_path`; `None` is the window's own.
-    /// Engines without profiles of their own open it in the window's.
+    /// As [`Self::create_page`], with data kept in `profile_path`. Only the physical Default store uses `None`.
+    /// Engines without per-page profiles must decline a named store before opening the URL.
     ///
     /// # Safety
     ///
@@ -491,7 +491,9 @@ pub trait PageEngine {
         hidden: bool,
         profile_path: Option<&str>,
     ) -> Option<PageId> {
-        let _ = profile_path;
+        if profile_path.is_some() {
+            return None;
+        }
         // SAFETY: the caller vouches for `parent`.
         unsafe { self.create_page(parent, size, url, hidden) }
     }
@@ -1386,7 +1388,8 @@ impl PageEngine for EmbeddedChromeEngine {
     ) -> Option<PageId> {
         let parent = parent as usize as u64;
         let url = chrome_load_url(url);
-        if profile_path.is_some() && openarc_chrome::embed::has_profiles() {
+        // An older engine table returns None here. Never retry the URL in Default.
+        if profile_path.is_some() {
             return openarc_chrome::embed::create_page_in_profile(parent, size, &url, hidden, profile_path, false);
         }
         openarc_chrome::embed::create_page(parent, size, &url, hidden)

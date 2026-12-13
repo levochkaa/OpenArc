@@ -24,10 +24,6 @@ pub(crate) struct PickerTab {
 }
 
 impl BrowserWindow {
-    fn share_profile(&self, tab: &crate::session::Tab) -> Option<String> {
-        if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) }
-    }
-
     /// A page asks to capture: the picker over the window, its answer to the engine.
     pub(super) fn display_media_requested(
         &mut self,
@@ -41,12 +37,12 @@ impl BrowserWindow {
             self.engine.answer_display_media(page, request, None);
             return;
         };
-        let profile = self.share_profile(capturer);
+        let profile = self.session.tab_profile(capturer);
         let tabs: Vec<PickerTab> = self
             .session
             .tabs()
             .iter()
-            .filter(|tab| tab.id() != capturer.id() && self.share_profile(tab) == profile)
+            .filter(|tab| tab.id() != capturer.id() && self.session.tab_profile(tab) == profile)
             .filter_map(|tab| {
                 let live = self.pages.get(tab.id())?;
                 if self.engine.page_engine_name(live.page) != self.engine.page_engine_name(page) {
@@ -116,7 +112,7 @@ impl BrowserWindow {
         let page = self.pages.get(capturer)?.page;
         let candidate = self.session.tab(tab)?;
         if candidate.is_favorite()
-            || self.share_profile(candidate) != self.share_profile(self.session.tab(capturer)?)
+            || self.session.tab_profile(candidate) != self.session.tab_profile(self.session.tab(capturer)?)
             || !openarc_core::meet::offers_share_tab_instead(candidate.url().to_owned(), false, false)
         {
             return None;
