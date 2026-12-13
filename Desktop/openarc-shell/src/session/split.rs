@@ -285,15 +285,24 @@ impl Session {
 
     /// Move to on a split row: every pane goes to the Space, in pane order, and the split stays together.
     pub(crate) fn move_split_to_space_now(&mut self, tab_id: &str, space_id: &str) -> bool {
-        let panes = self.split_panes(tab_id);
-        if panes.len() < 2 {
+        let Some(group) = self.split_group_of(tab_id) else { return false };
+        if group.tab_ids.len() < 2 {
             return false;
         }
         let mut moved = false;
-        for pane in panes.iter().rev() {
+        for pane in group.tab_ids.iter().rev() {
             moved |= self.move_tab_to_space(pane, space_id);
         }
         self.prune_split_groups();
+        // Each move prepends a pane and selects it. The first pane in layout order need not be the one in use.
+        if moved
+            && let Some(focus) = group.focused_tab_id
+            && group.tab_ids.contains(&focus)
+            && !self.unloaded.contains(&focus)
+            && self.tab(&focus).is_some_and(|tab| tab.space_id() == space_id)
+        {
+            self.shown.insert(space_id.to_owned(), focus);
+        }
         moved
     }
 
@@ -470,6 +479,78 @@ mod tests {
         assert!(session.changed_profiles(&before).is_empty());
         assert_eq!(session.changed_profiles(&after).len(), 2);
         assert_eq!(session.split_panes("c"), group.tab_ids);
+    }
+
+    #[test]
+    fn moving_a_split_uses_the_focused_pane_not_the_first_and_undo_returns_to_it() {
+        use crate::session::UndoStep;
+
+        for active in [true, false] {
+            for new_space in [true, false] {
+                let mut session = sample();
+                session.open_in_split("c", "b").unwrap();
+                session.move_split_pane("c", 0);
+                session.select_tab("b");
+                if !active {
+                    session.select_tab("a");
+                }
+                let group = session.split_group_of("b").unwrap();
+                assert_eq!(group.tab_ids, ["c", "b"]);
+                assert_eq!(group.focused_tab_id.as_deref(), Some("b"));
+                let destination = if new_space {
+                    let space = session.create_space("Reading", None, None).unwrap();
+                    session.record_space_created(&space, "work");
+                    space
+                } else {
+                    "home".to_owned()
+                };
+
+                // The row menu passes its first pane even when another pane has the keyboard.
+                assert!(session.move_split_to_space("c", &destination));
+                assert_eq!(session.selected_space().id, if new_space { &destination } else { "work" });
+                session.select_space(&destination);
+                assert_eq!(session.shown_tab().unwrap().id(), "b");
+                assert_eq!(session.split_panes("c"), group.tab_ids);
+                let mut restored = crate::session::Session::new(Some(session.snapshot()));
+                restored.select_space(&destination);
+                assert_eq!(restored.shown_tab().unwrap().id(), "b");
+
+                let entry = session.take_undo(false).unwrap();
+                let UndoStep::Arrange { target, changed } = &entry.step else { panic!("expected move") };
+                session.apply_arrangement(target, changed);
+                session.finish_undo(false, &entry, None);
+                if new_space {
+                    let entry = session.take_undo(false).unwrap();
+                    let UndoStep::RemoveEmptySpace { space, previous } = &entry.step else {
+                        panic!("expected new Space")
+                    };
+                    assert!(session.undo_space_creation(space, previous));
+                } else {
+                    session.select_space("work");
+                }
+                assert_eq!(session.shown_tab().unwrap().id(), "b");
+                assert_eq!(session.split_panes("b"), group.tab_ids);
+                assert_eq!(session.split_group_of("b").unwrap().focused_tab_id, group.focused_tab_id);
+            }
+        }
+    }
+
+    #[test]
+    fn undoing_a_split_move_preserves_a_newer_selection_in_the_source() {
+        use crate::session::UndoStep;
+
+        let mut session = sample();
+        let other = session.open_page_tab("https://other.test/", true);
+        session.open_in_split("c", "b").unwrap();
+        session.select_tab("b");
+        assert!(session.move_split_to_space("b", "home"));
+        let later = if session.shown_tab().unwrap().id() == other { "a" } else { &other };
+        session.select_tab(later);
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::Arrange { target, changed } = entry.step else { panic!("expected move") };
+        session.apply_arrangement(&target, &changed);
+        assert_eq!(session.shown_tab().unwrap().id(), later);
+        assert_eq!(session.tab("b").unwrap().space_id(), "work");
     }
 
     #[test]

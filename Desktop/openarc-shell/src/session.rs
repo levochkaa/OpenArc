@@ -666,7 +666,11 @@ impl Session {
 
     /// The tab the window shows: the selected Space's shown tab, or a Favorite shown last.
     pub fn shown_tab(&self) -> Option<&Tab> {
-        self.shown.get(&self.selected_space).and_then(|id| self.tab(id))
+        self.shown_tab_in(&self.selected_space)
+    }
+
+    pub fn shown_tab_in(&self, space: &str) -> Option<&Tab> {
+        self.shown.get(space).and_then(|id| self.tab(id))
     }
 
     /// The window became active or stopped being: becoming active counts the tab shown as viewed, as the Mac app

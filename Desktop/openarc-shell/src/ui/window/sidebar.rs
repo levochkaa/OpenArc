@@ -3443,7 +3443,9 @@ impl BrowserWindow {
             this.show_current_tab(window, cx);
             this.schedule_save(cx);
             if this.session.selected_space().id != target {
-                this.note_moved_to_space(first, &target, cx);
+                // Go to Space must not override the destination's selected pane with the first pane in the row.
+                let shown = this.session.shown_tab_in(&target).map(|tab| tab.id()).unwrap_or(first).to_owned();
+                this.note_moved_to_space(&shown, &target, cx);
             }
             cx.notify();
         };

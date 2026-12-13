@@ -45,6 +45,8 @@ pub const DELETE_FOLDER: &str = "browser.delete_folder.undo";
 #[derive(Clone, Debug)]
 pub struct Arrangement {
     containers: Vec<CoreArrangedContainer>,
+    // Only for recognizing a later selection during Undo. Selecting a tab is not itself an arrangement edit.
+    shown: HashMap<String, TabId>,
     tab_titles: BTreeMap<TabId, Option<String>>,
     folder_titles: BTreeMap<String, String>,
     space_titles: BTreeMap<String, String>,
@@ -388,6 +390,7 @@ impl Session {
         containers.sort_by(|left, right| container_key(&left.container).cmp(&container_key(&right.container)));
         Arrangement {
             containers,
+            shown: self.shown.clone(),
             tab_titles: self
                 .tabs
                 .iter()
@@ -430,7 +433,7 @@ impl Session {
                     }
                 }
             }
-            self.reconcile_shown_tabs();
+            self.reconcile_shown_tabs(changed);
         }
         for (id, title) in &target.tab_titles {
             if changed.tab_titles.get(id) != Some(title)
@@ -465,7 +468,7 @@ impl Session {
     }
 
     /// Undo and Redo move rows directly. A Space must not keep showing a page that moved to another profile.
-    fn reconcile_shown_tabs(&mut self) {
+    fn reconcile_shown_tabs(&mut self, changed: &Arrangement) {
         let moved: Vec<_> = self
             .shown
             .iter()
@@ -487,7 +490,14 @@ impl Session {
             }
         }
         for (_, destination, id) in moved {
-            if !self.unloaded.contains(&id) {
+            if self.unloaded.contains(&id) {
+                continue;
+            }
+            // Undo Move returns a Split View to its focused pane unless the person has since selected
+            // another tab there. Updating the Space's saved choice does not switch windows or Spaces.
+            if self.shown.get(&destination) == changed.shown.get(&destination) && self.split_group_of(&id).is_some() {
+                self.shown.insert(destination, id);
+            } else {
                 self.shown.entry(destination).or_insert(id);
             }
         }
