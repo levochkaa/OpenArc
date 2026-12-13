@@ -89,7 +89,7 @@ extension BrowserChromeModel: BrowserScriptModel {
             guard selectedSpaceID == spaceID else { return nil }
         }
         if let url { return openURLInNewTab(url) }
-        return createNewTab()
+        return createNewTab(atTop: false)
     }
 
     func scriptNavigate(id: String, url: String) {

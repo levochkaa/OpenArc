@@ -91,6 +91,18 @@ import Testing
         }
     }
 
+    @Test func aBlankTabAtTheEndFollowsTheExistingTabs() throws {
+        let (model, driver, window) = makeWindow()
+        model.createNewTab()
+        driver.flushPendingCreateEvents()
+        let space = try #require(window.activeSpace)
+        let before = space.appleScriptTabs.map(\.id)
+        let tab = BrowserScriptTab()
+        space.insertValue(tab, at: before.count, inPropertyWithKey: "appleScriptTabs")
+        driver.flushPendingCreateEvents()
+        #expect(space.appleScriptTabs.map(\.id) == before + [tab.id])
+    }
+
     @Test func locationPinsAndUnpins() throws {
         let (model, driver, window) = makeWindow()
         model.createNewTab()

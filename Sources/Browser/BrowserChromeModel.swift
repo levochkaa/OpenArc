@@ -1803,8 +1803,8 @@ enum BrowserWindowMode: Equatable {
         tabDriver.prepareForEngineShutdown()
     }
 
-    @discardableResult func createNewTab() -> String? {
-        createTab(withURLString: newTabURLString ?? Self.defaultNewTabURLString, placesAtTop: true)
+    @discardableResult func createNewTab(atTop: Bool = true) -> String? {
+        createTab(withURLString: newTabURLString ?? Self.defaultNewTabURLString, placesAtTop: atTop)
     }
 
     /// A new Today tab; `atTop` puts it at the top of Today, with the other
