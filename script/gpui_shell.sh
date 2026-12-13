@@ -413,6 +413,15 @@ REMOTE_ROOT="openarc-desktop"
 WINDOWS_LLVM='$HOME/chrome-engine-linux/chromium/src/third_party/llvm-build/Release+Asserts/bin'
 WINDOWS_DIR="${OPENARC_WINDOWS_DIR:-/mnt/c/Users/lev/OpenArcGPUI}"
 WINDOWS_DIR_NATIVE='C:\Users\lev\OpenArcGPUI'
+# Build, controller and capture must target the same development copy. Package and compile-only runs use no controller.
+if [[ -n "${OPENARC_WINDOWS_DIR:-}" && "$action" == windows-* && "$action" != windows-package &&
+      ( "$action" != windows-build || "${OPENARC_WINDOWS_ARCH:-x64}" == x64 ) ]]; then
+  [[ "$WINDOWS_DIR" != *"'"* ]] || { echo 'Invalid Windows layout' >&2; exit 1; }
+  WINDOWS_DIR_NATIVE="$(ssh "$DESKTOP_HOST" "wslpath -w '$WINDOWS_DIR'")"
+  [[ "$WINDOWS_DIR_NATIVE" =~ ^[A-Za-z]:\\.+ && "$WINDOWS_DIR_NATIVE" != *"'"* ]] ||
+    { echo 'Expected the Windows layout on a mounted Windows drive' >&2; exit 1; }
+fi
+WINDOWS_SCP_DIR="${WINDOWS_DIR_NATIVE//\\//}"
 # The Windows processor: x64, or arm64 (Windows on ARM), each with its own Chrome engine
 # (OPENARC_CHROME_ENGINE_TARGET=win or win-arm64). Ladybird (script/ladybird_windows.sh) is built for x64 only; on
 # arm64 the layout has none and Settings offers no Ladybird.
@@ -457,10 +466,7 @@ forwarded_build_env() {
 
 # A first build has no windows_check.ps1 yet. Check the actual destination, including a custom mount.
 windows_layout_idle() {
-  local folder
-  folder="$(ssh "$DESKTOP_HOST" "wslpath -w '$WINDOWS_DIR'")"
-  [[ -n "$folder" && "$folder" != *"'"* ]] || { echo 'Invalid Windows layout' >&2; exit 1; }
-  ssh win "\$folder = '$folder'; if (Get-Process -ErrorAction SilentlyContinue | Where-Object {
+  ssh win "\$folder = '$WINDOWS_DIR_NATIVE'; if (Get-Process -ErrorAction SilentlyContinue | Where-Object {
     \$_.Path -and \$_.Path.StartsWith(\$folder + '\\', [StringComparison]::OrdinalIgnoreCase)
   }) { throw 'Windows layout is in use. Close that copy before windows-build.' }"
 }
@@ -516,7 +522,7 @@ windows_build() {
       rsync -rt --delete '$WINDOWS_LADYBIRD/' '$WINDOWS_DIR/ladybird/'
     fi"
   [[ -n "$package" ]] ||
-    scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
+    scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:$WINDOWS_SCP_DIR/windows_check.ps1"
 }
 
 LINUX_DIR="\$HOME/$REMOTE_ROOT/linux"
@@ -609,7 +615,11 @@ $(linux_guard smoke run "$display")
 }
 
 windows_check() {
-  ssh win "powershell -NoProfile -ExecutionPolicy Bypass -File $WINDOWS_DIR_NATIVE\\windows_check.ps1 $*"
+  local argument parameters=""
+  for argument in "$@"; do
+    parameters+=" '${argument//\'/\'\'}'"
+  done
+  ssh win "powershell -NoProfile -ExecutionPolicy Bypass -File '$WINDOWS_DIR_NATIVE\\windows_check.ps1'$parameters"
 }
 
 case "$action" in
@@ -653,7 +663,7 @@ $(linux_guard smoke shot "$display")
     ;;
   windows-shot)
     windows_check shot "$WINDOWS_DIR_NATIVE\\shot.png"
-    scp -q "win:C:/Users/lev/OpenArcGPUI/shot.png" "${app:-/tmp/openarc-windows-shot.png}"
+    scp -q "win:$WINDOWS_SCP_DIR/shot.png" "${app:-/tmp/openarc-windows-shot.png}"
     ;;
   windows-close) windows_check close ;;
   windows-stop) windows_check stop ;;
