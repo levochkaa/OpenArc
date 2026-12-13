@@ -54,7 +54,7 @@ impl Session {
             return false;
         }
         let urls: Option<Vec<_>> =
-            copy.tab_ids.iter().map(|id| Self::opening_url(self.tab(id)?.url()).map(|url| url.into_owned())).collect();
+            copy.tab_ids.iter().map(|id| self.opening_url(self.tab(id)?.url()).map(|url| url.into_owned())).collect();
         let Some(urls) = urls else { return false };
         let today = self.selected_rows().temporary;
         let index = today.iter().rposition(|id| copy.tab_ids.contains(id)).map_or(0, |last| last + 1);

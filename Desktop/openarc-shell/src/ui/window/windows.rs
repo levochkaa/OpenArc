@@ -667,7 +667,7 @@ fn open_incognito_window(url: Option<&str>, cx: &mut App) {
         return;
     }
     let bounds = beside(source_frame(source(cx, false), cx), cx);
-    let mut session = Session::new(None);
+    let mut session = Session::new_incognito();
     let tab = url.map(|url| session.open_tab(url));
     let opening = Opening { incognito: true, tab, ..Opening::default() };
     if let Err(error) = open(session, None, bounds, opening, cx) {

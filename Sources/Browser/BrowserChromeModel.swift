@@ -7451,7 +7451,7 @@ enum BrowserWindowMode: Equatable {
         var resolvedURLString = resolvedBrowserURLString(urlString)
         // A plugin's tab.opening hook may stop the tab or send it elsewhere.
         lastTabOpeningStopped = false
-        if let decision = Self.decideTabOpening?(resolvedURLString) {
+        if !isIncognito, let decision = Self.decideTabOpening?(resolvedURLString) {
             if decision.kind == "cancel" {
                 lastTabOpeningStopped = true
                 return nil

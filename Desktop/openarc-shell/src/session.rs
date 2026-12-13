@@ -463,6 +463,8 @@ impl SessionStorage for ProfileStorage {
 /// A window's session: Spaces, folders, tabs and which ones are shown.
 #[derive(Clone)]
 pub struct Session {
+    /// Set before even the initial bookmark opens. Private sessions never expose URLs to plugins.
+    allow_opening_hooks: bool,
     pub spaces: Vec<CoreSpaceSnapshot>,
     pub folders: Vec<CoreFolderSnapshot>,
     tabs: Vec<Tab>,
@@ -494,6 +496,14 @@ pub struct Session {
 }
 
 impl Session {
+    pub(crate) fn new_incognito() -> Self {
+        Self { allow_opening_hooks: false, ..Self::new(None) }
+    }
+
+    pub(crate) fn ask_opening_hook<T>(&self, ask: impl FnOnce() -> Option<T>) -> Option<T> {
+        if self.allow_opening_hooks { ask() } else { None }
+    }
+
     pub fn new(snapshot: Option<CoreSessionSnapshot>) -> Self {
         let snapshot = snapshot.unwrap_or_default();
         let mut spaces = snapshot.spaces.unwrap_or_default();
@@ -520,6 +530,7 @@ impl Session {
             .collect();
         let selected_space = spaces[0].id.clone();
         let mut session = Self {
+            allow_opening_hooks: true,
             spaces,
             folders: snapshot.pinned_tab_folders.unwrap_or_default(),
             tabs,
@@ -698,11 +709,11 @@ impl Session {
     /// Opens a new tab at the end of the selected Space's other tabs and shows it. A `tab.opening` hook may send it
     /// elsewhere, or stop it: then no tab opens and the id names none.
     pub(crate) fn open_tab_now(&mut self, url: &str) -> TabId {
-        Self::opening_url(url).map_or_else(new_id, |url| self.open_page_tab(&url, true))
+        self.opening_url(url).map_or_else(new_id, |url| self.open_page_tab(&url, true))
     }
 
-    fn opening_url(url: &str) -> Option<std::borrow::Cow<'_, str>> {
-        match TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url))) {
+    fn opening_url<'a>(&self, url: &'a str) -> Option<std::borrow::Cow<'a, str>> {
+        match self.ask_opening_hook(|| TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url)))) {
             Some(TabOpening::Cancel) => None,
             Some(TabOpening::Redirect(url)) => Some(url.into()),
             Some(TabOpening::Open) | None => Some(url.into()),
@@ -3126,6 +3137,33 @@ mod tests {
         assert_eq!(session.tab(&id).map(Tab::space_id), Some("home"));
         assert_eq!(session.rows("home").temporary.last(), Some(&id));
         assert_eq!(session.shown_tab().map(Tab::id), Some(id.as_str()));
+    }
+
+    #[test]
+    fn private_bookmarks_tabs_and_split_copies_skip_plugin_decisions() {
+        let mut private = Session::new_incognito();
+        let mut regular = Session::new(None);
+        let address = "https://fixture.example.com/private?marker=local";
+        let ordinary = "https://fixture.example.com/ordinary";
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let log = seen.clone();
+        set_tab_opening_hook(Some(Box::new(move |url| {
+            log.borrow_mut().push(url.to_owned());
+            TabOpening::Cancel
+        })));
+        let first = private.open_tab(address);
+        let second = private.open_tab("https://fixture.example.com/second");
+        let stopped = regular.open_tab(ordinary);
+        let grouped = private.open_in_split(&second, &first);
+        let duplicated = private.duplicate_split(&first);
+        set_tab_opening_hook(None);
+        assert_eq!(*seen.borrow(), [ordinary]);
+        assert!(regular.tab(&stopped).is_none());
+        assert_eq!(private.tab(&first).map(Tab::url), Some(address));
+        assert!(grouped.is_some() && duplicated);
+        assert_eq!(private.tabs().len(), 4);
+        assert_eq!(private.ask_opening_hook(|| Some("link.opening")), None);
+        assert_eq!(regular.ask_opening_hook(|| Some("link.opening")), Some("link.opening"));
     }
 
     #[test]

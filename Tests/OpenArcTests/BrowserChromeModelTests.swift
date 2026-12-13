@@ -231,6 +231,42 @@ import Testing
 }
 
 @Test
+@MainActor func privateTabsSkipPluginDecisionsWhileOrdinaryTabsCanBeCanceled() throws {
+    let previous = BrowserChromeModel.decideTabOpening
+    defer { BrowserChromeModel.decideTabOpening = previous }
+    let url = try #require(URL(string: "https://fixture.example.com/tab?marker=local"))
+    for mode in [BrowserWindowMode.normal, .incognito, .blank] {
+        let driver = FakeBrowserTabDriver()
+        let model = makeModel(
+            driver: driver,
+            snapshotStore: InMemorySessionSnapshotStore(),
+            preferencesStore: InMemorySessionPreferencesStore(),
+            windowMode: mode,
+        )
+        model.handleContextReady()
+        driver.flushPendingCreateEvents()
+        var requests = [String]()
+        BrowserChromeModel.decideTabOpening = { address in
+            requests.append(address)
+            return CorePluginDecision(kind: "cancel", url: nil)
+        }
+        let tabID = model.openURLInNewTab(url)
+        BrowserChromeModel.decideTabOpening = previous
+        driver.flushPendingCreateEvents()
+        if mode == .incognito {
+            #expect(requests.isEmpty)
+            let opened = try #require(tabID)
+            #expect(model.tabs.first { $0.id == opened }?.urlString == url.absoluteString)
+            #expect(!model.lastTabOpeningStopped)
+        } else {
+            #expect(requests == [url.absoluteString])
+            #expect(tabID == nil)
+            #expect(model.lastTabOpeningStopped)
+        }
+    }
+}
+
+@Test
 @MainActor func incognitoWindowSkipsRestoreAndPersistence() {
     let driver = FakeBrowserTabDriver()
     let snapshotStore = InMemorySessionSnapshotStore(

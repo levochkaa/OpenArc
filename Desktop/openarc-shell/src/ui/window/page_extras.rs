@@ -818,8 +818,10 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
         let lower = url.to_ascii_lowercase();
         lower.starts_with("http:") || lower.starts_with("https:")
     };
+    let Some(front) = target else { return };
+    let Ok(view) = front.read(cx) else { return };
     if web(&url)
-        && let Some(decision) = crate::plugins::decide("link.opening", &url)
+        && let Some(decision) = view.session.ask_opening_hook(|| crate::plugins::decide("link.opening", &url))
     {
         match (decision.kind.as_str(), decision.url) {
             ("cancel", _) => return,
@@ -827,14 +829,8 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
             _ => {}
         }
     }
-    let Some(front) = target else { return };
-    let (spaces, small_window) = front
-        .read(cx)
-        .map(|view| {
-            let spaces: Vec<String> = view.session.spaces().iter().map(|space| space.id.clone()).collect();
-            (spaces, !view.is_incognito())
-        })
-        .unwrap_or_default();
+    let spaces: Vec<String> = view.session.spaces().iter().map(|space| space.id.clone()).collect();
+    let small_window = !view.is_incognito();
     let activate = super::windows::engine(cx).is_some_and(|(_, activate)| activate);
     let routes = crate::ui::settings::links::stored_routes();
     let rules = routes
