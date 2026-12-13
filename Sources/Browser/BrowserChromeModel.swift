@@ -350,8 +350,10 @@ enum BrowserWindowMode: Equatable {
     private(set) var isCurrentPageCommandBarCentered = false
 
     lazy var currentPageCommandBarModel = makeCommandBarModel { [weak self] resolvedURLString in
-        self?.closeLibrary()
-        self?.navigateSelectedTab(toURLString: resolvedURLString)
+        guard let self, let tabID = selectedTabID else { return }
+        closeLibrary()
+        guard navigateSelectedTab(toURLString: resolvedURLString) else { return }
+        restorePageFocusAfterAddressSubmission(tabID: tabID)
     }
 
     /// The bar New Small Window shows first: what it opens goes to a small window.
@@ -7574,6 +7576,20 @@ enum BrowserWindowMode: Equatable {
         }
 
         navigateSelectedTab(toURLString: urlString)
+    }
+
+    /// The address field gives up the keyboard when it closes. Loading a URL in the same pane
+    /// does not select the tab again, so WebKit and Ladybird need the same handoff as Escape.
+    private func restorePageFocusAfterAddressSubmission(tabID: String) {
+        let editor = hostView.window?.firstResponder
+        DispatchQueue.main.async { [weak self, weak editor] in
+            guard let self, !isShuttingDown, selectedTabID == tabID,
+                  !currentPageCommandBarModel.isPresented, !commandBarModel.isPresented, !isFindBarPresented
+            else { return }
+            if let window = hostView.window, let responder = window.firstResponder,
+               responder !== window, responder !== editor { return }
+            focusSelectedPage()
+        }
     }
 
     @discardableResult private func navigateSelectedTab(toURLString urlString: String) -> Bool {

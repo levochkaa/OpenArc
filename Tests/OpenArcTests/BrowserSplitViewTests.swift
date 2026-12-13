@@ -51,6 +51,39 @@ import Testing
         #expect(f.store.savedSnapshots.last?.splitGroups?.first?.focusedTabID == f.syncID("x"))
     }
 
+    @Test(arguments: [false, true])
+    func submittingAnAddressRestoresFocusOnlyInTheSameSplitPane(changePane: Bool) async throws {
+        let f = SidebarDragFixture()
+        let first = f.id("x")
+        let second = f.id("y")
+        f.model.selectTab(id: first)
+        try #require(f.model.openInSplitView(tabID: second))
+        let split = try #require(f.model.selectedSplitGroup)
+        try #require(f.model.setSplitOrientation(.vertical, groupID: split.id))
+        f.model.presentCurrentPageCommandBar()
+        let bar = f.model.currentPageCommandBarModel
+        let url = "http://127.0.0.1:9090/changed.html"
+        bar.query = url
+        let initialCount = f.driver.pageFocusCount
+        bar.submitSelection()
+        #expect(!bar.isPresented)
+        #expect(f.driver.targetedNavigationRequests.last?.id == second)
+        #expect(f.driver.targetedNavigationRequests.last?.urlString == url)
+        #expect(f.model.selectedTabID == second)
+        #expect(f.driver.pageFocusCount == initialCount)
+
+        if changePane { f.model.selectTab(id: first) }
+        let selected = try #require(f.model.selectedSplitGroup)
+        let count = f.driver.pageFocusCount
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(f.driver.pageFocusCount == count + (changePane ? 0 : 1))
+        #expect(f.model.selectedTabID == (changePane ? first : second))
+        #expect(f.model.selectedSplitGroup == selected)
+        #expect(f.model.splitPaneTabIDs(of: selected) == [first, second])
+    }
+
     @Test func addingToAnExistingSplitAppendsAPaneUpToTheLimit() throws {
         let f = SidebarDragFixture(pinned: [], temporary: ["a", "b", "c", "d", "e"])
         f.model.selectTab(id: f.id("a"))
