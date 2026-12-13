@@ -281,7 +281,7 @@ public:
 
     void initialize(Optional<WebView::CanonicalTraversable&> traversable = {})
     {
-        initialize_tab(Web::HTML::VisibilityState::Hidden, traversable);
+        MUST(initialize_tab(Web::HTML::VisibilityState::Hidden, traversable));
         set_presents_from_cpu_memory(true);
     }
 
@@ -843,7 +843,7 @@ static void set_up_callbacks(Page& page)
             report_title(*page);
     };
 
-    view.on_favicon_change = [id](Optional<Gfx::Bitmap const&> bitmap) {
+    view.on_favicon_change = [id](Optional<Gfx::Bitmap const&> bitmap, Optional<URL::URL const&>) {
         auto* page = page_with_id(id);
         if (!page)
             return;

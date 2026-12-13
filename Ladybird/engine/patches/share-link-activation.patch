@@ -1,27 +1,26 @@
---- a/Libraries/LibWebView/ViewImplementation.cpp
-+++ b/Libraries/LibWebView/ViewImplementation.cpp
-@@ -1592,2 +1592,5 @@
-+    // Adding a shared item requires an explicit action in the source page.
-+    if (!has_transient_activation && url.scheme() == "openarc"sv && url.serialized_host().equals_ignoring_ascii_case("share"sv))
-+        return;
-     if (on_hand_over_url && on_hand_over_url(url))
-         return;
+diff --git a/Libraries/LibWeb/HTML/Navigable.cpp b/Libraries/LibWeb/HTML/Navigable.cpp
+index 02ef7f25718..01be7500d40 100644
 --- a/Libraries/LibWeb/HTML/Navigable.cpp
 +++ b/Libraries/LibWeb/HTML/Navigable.cpp
-@@ -234,4 +234,9 @@
-         auto source_navigable = source_document->navigable();
+@@ -235,6 +235,11 @@ WebIDL::ExceptionOr<void> Navigable::navigate(NavigateParams params)
          if (!source_navigable)
-+            return {};
-+
+             return {};
+ 
 +        // An external request carries the page ID, not the frame that initiated the navigation.
 +        if (params.url.scheme() == "openarc"sv && params.url.serialized_host().equals_ignoring_ascii_case("share"sv)
 +            && (!source_navigable->is_top_level_traversable() || !is_top_level_traversable()))
-             return {};
-
++            return {};
++
+         // 2. If sourceDocument's node navigable is not allowed by sandboxing to navigate navigable given
+         //    sourceSnapshotParams:
+         if (!source_navigable->allowed_by_sandboxing_to_navigate(*this, snapshots.source_snapshot_params)) {
+diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
+index d0145ca62cf..9541ed95fb7 100644
 --- a/Libraries/LibWeb/Page/EventHandler.cpp
 +++ b/Libraries/LibWeb/Page/EventHandler.cpp
-@@ -4118,4 +4118,8 @@
-
+@@ -4339,6 +4339,10 @@ void EventHandler::run_activation_behavior(DOM::Node const& node, unsigned butto
+         auto href = link->hyperlink_href();
+ 
          if (auto url = document->encoding_parse_url(href); url.has_value()) {
 +            // Modified and middle clicks go straight to the UI process instead of Navigable::navigate.
 +            if (url->scheme() == "openarc"sv && url->serialized_host().equals_ignoring_ascii_case("share"sv) && !m_navigable->is_top_level_traversable())
@@ -29,21 +28,32 @@
 +
              // The UI process opens the link in a new tab, but navigates to it from this document — as following it
              // would, so the request carries the page's origin and referrer.
---- a/Libraries/LibWeb/HTML/LocalNavigable.cpp
-+++ b/Libraries/LibWeb/HTML/LocalNavigable.cpp
-@@ -2928,10 +2928,13 @@
-             // - navigation timing type: navTimingType
-             // - user involvement: userInvolvement
-+            auto const& location = state_holder->location_url.value().value();
-+            // A redirect is not a direct click on the share link.
-+            bool const share_redirect = location.scheme() == "openarc"sv && location.serialized_host().equals_ignoring_ascii_case("share"sv);
-             result->navigation_params = GC::Heap::the().allocate<NonFetchSchemeNavigationParams>(
-                 state_holder->navigation_id,
-                 state_holder->navigable,
--                state_holder->location_url.value().value(),
-+                location,
-                 state_holder->target_snapshot_params.sandboxing_flags,
--                state_holder->source_snapshot_params->has_transient_activation,
-+                !share_redirect && state_holder->source_snapshot_params->has_transient_activation,
-                 *state_holder->response_origin,
-                 state_holder->navigation_timing_type,
+             auto const& element = *link;
+diff --git a/Libraries/LibWebView/NavigationLoader.cpp b/Libraries/LibWebView/NavigationLoader.cpp
+index dec6c380770..b3d2dc36375 100644
+--- a/Libraries/LibWebView/NavigationLoader.cpp
++++ b/Libraries/LibWebView/NavigationLoader.cpp
+@@ -390,6 +390,9 @@ void NavigationLoader::hand_off_to_external_software(URL::URL const& url, URL::O
+     //    false, then the user agent should not invoke the external software package without prior user confirmation.
+     // AD-HOC: The launch policy also checks whether the activation is still live.
+     auto has_transient_activation = m_source_page && m_source_page->is_open() && m_source_page->has_traversable() && m_source_page->has_transient_user_activation();
++    // A redirect is not a direct click on the share link: the entry keeps the URL that redirected.
++    if (url.scheme() == "openarc"sv && url.serialized_host().equals_ignoring_ascii_case("share"sv) && url != m_request.history_entry.url)
++        has_transient_activation = false;
+     if (m_population_page->is_open())
+         m_population_page->handle_external_url_from_navigation(url, initiator_origin, has_transient_activation);
+ }
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index 0f3553d1821..9d0c96190a3 100644
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -1801,6 +1801,9 @@ void ViewImplementation::complete_external_url_request()
+ 
+ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
+ {
++    // Adding a shared item requires an explicit action in the source page.
++    if (!has_transient_activation && url.scheme() == "openarc"sv && url.serialized_host().equals_ignoring_ascii_case("share"sv))
++        return;
+     if (on_hand_over_url && on_hand_over_url(url))
+         return;
+ 

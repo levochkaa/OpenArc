@@ -336,7 +336,11 @@ static __weak LadybirdWebView* s_color_panel_owner;
 - (void)handleDisplayRefreshRateChange
 {
     auto* screen = [[self window] screen];
-    m_web_view_bridge->set_display_metadata(display_id_for_screen(screen), [screen maximumFramesPerSecond], [screen maximumPotentialExtendedDynamicRangeColorComponentValue] > 1.0);
+    // The headroom the screen gives above SDR white now, while it can show HDR at all.
+    Optional<float> high_dynamic_range_headroom;
+    if (screen != nil && [screen maximumPotentialExtendedDynamicRangeColorComponentValue] > 1.0)
+        high_dynamic_range_headroom = max(1.f, static_cast<float>([screen maximumExtendedDynamicRangeColorComponentValue]));
+    m_web_view_bridge->set_display_metadata(display_id_for_screen(screen), [screen maximumFramesPerSecond], high_dynamic_range_headroom);
     if (auto screen_rects = current_screen_rects(); screen_rects.has_value())
         m_web_view_bridge->set_screen_rects(screen_rects.release_value());
 }
@@ -695,7 +699,7 @@ static __weak LadybirdWebView* s_color_panel_owner;
         [self.observer onTitleChange:title];
     };
 
-    m_web_view_bridge->on_favicon_change = [weak_self](auto const& bitmap) {
+    m_web_view_bridge->on_favicon_change = [weak_self](auto const& bitmap, auto const&) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
             return;
@@ -1515,15 +1519,8 @@ static void copy_text_to_pasteboard(NSString* text)
             auto url = navigation.url;
             add_open_in_new_tab(@"Open Image in New Tab", url, navigation);
             add_separator();
-            auto bitmap = request.image_bitmap;
-            add_item(@"Copy Image", bitmap.has_value() && bitmap->is_valid(), ^(Ladybird::WebViewBridge&) {
-                auto image = Ladybird::gfx_bitmap_to_ns_image(*bitmap->bitmap());
-                if (image == nil)
-                    return;
-                auto* pasteboard = [NSPasteboard generalPasteboard];
-                [pasteboard clearContents];
-                [pasteboard writeObjects:@[ image ]];
-            });
+            // The page copies the image's pixels to the clipboard when asked.
+            add_item(@"Copy Image", request.image_can_be_copied, ^(Ladybird::WebViewBridge& view) { view.copy_context_menu_image(); });
             auto* url_string = Ladybird::string_to_ns_string(url.serialize());
             add_item(@"Copy Image Address", YES, ^(Ladybird::WebViewBridge&) { copy_text_to_pasteboard(url_string); });
             auto mime_type = request.image_mime_type;

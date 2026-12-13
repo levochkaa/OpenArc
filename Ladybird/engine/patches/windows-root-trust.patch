@@ -1,154 +1,294 @@
-diff --git a/Services/RequestServer/AIA.cpp b/Services/RequestServer/AIA.cpp
-index d5d78786..0d8de8d8 100644
---- a/Services/RequestServer/AIA.cpp
-+++ b/Services/RequestServer/AIA.cpp
-@@ -14,6 +14,7 @@
- #include <AK/AnyOf.h>
- #include <AK/ByteString.h>
- #include <AK/HashMap.h>
-+#include <AK/ScopeGuard.h>
- #include <AK/Time.h>
- #include <AK/Vector.h>
+diff --git a/Services/RequestServer/Rust/src/aia.rs b/Services/RequestServer/Rust/src/aia.rs
+index 4005f2d2240..8a0c673e884 100644
+--- a/Services/RequestServer/Rust/src/aia.rs
++++ b/Services/RequestServer/Rust/src/aia.rs
+@@ -447,6 +447,8 @@ fn verify(context: &mut VerificationContext<'_>, collector: Option<&AiaCollector
+     // Reverification needs the fetched intermediates before they are removed from the context.
+     let (mut result, accepted_by_exception) = context.with_additional_untrusted(&untrusted, |context| {
+         let result = context.verify();
++        #[cfg(windows)]
++        let result = crate::system_trust_windows::verify_with_root_windows_trusts(context, result);
+         let accepted_by_exception =
+             collector.is_some_and(|collector| apply_certificate_exception(context, result, collector));
+         (result, accepted_by_exception)
+diff --git a/Services/RequestServer/Rust/src/openssl.rs b/Services/RequestServer/Rust/src/openssl.rs
+index 2fc64fe377e..529338de59b 100644
+--- a/Services/RequestServer/Rust/src/openssl.rs
++++ b/Services/RequestServer/Rust/src/openssl.rs
+@@ -216,7 +216,7 @@ impl CertificateRef<'_> {
+     }
  
-@@ -21,6 +22,7 @@
- // Included before the OpenSSL headers so the winsock2 struct timeval is renamed and can't collide with AK's.
- // Same reason CURL.h includes it before curl.h.
- #    include <AK/Windows.h>
-+#    include <wincrypt.h>
- #endif
+     /// The certificate's DER encoding.
+-    #[cfg(target_os = "macos")]
++    #[cfg(any(target_os = "macos", windows))]
+     pub fn to_der(self) -> Option<Vec<u8>> {
+         let mut der = std::ptr::null_mut();
+         // SAFETY: The certificate is alive, and is encoded into memory that OpenSSL allocates and that is freed here,
+@@ -424,7 +424,7 @@ impl VerificationContext<'_> {
+     }
  
- #include <openssl/err.h>
-@@ -398,6 +400,102 @@ void explain_system_verifier_refusal([[maybe_unused]] AIACollector& collector)
- #endif
- }
+     /// The certificates that the verification may build its chain with, but that it does not trust.
+-    #[cfg(target_os = "macos")]
++    #[cfg(any(target_os = "macos", windows))]
+     pub fn untrusted(&self) -> CertificateStack<'_> {
+         // SAFETY: The context is alive, and its untrusted certificates stay as they are while it is borrowed.
+         unsafe { CertificateStack::from_ptr(X509_STORE_CTX_get0_untrusted(self.as_ptr())) }
+@@ -436,6 +436,45 @@ impl VerificationContext<'_> {
+         unsafe { X509_verify_cert(self.as_ptr()) }
+     }
  
-+#ifdef AK_OS_WINDOWS
-+// Windows keeps only the roots something has asked for in its root store, and fetches the others from Windows Update
-+// as it builds a chain that needs them, so curl's copy of the store (CURLSSLOPT_NATIVE_CA) lacks roots Windows trusts.
-+// When OpenSSL finds no issuer, Windows builds the chain from the server's certificates; if it trusts it for a TLS
-+// server, its root joins the context's store and OpenSSL verifies the chain again.
-+static bool add_root_windows_trusts(X509_STORE_CTX* context)
-+{
-+    auto* leaf = X509_STORE_CTX_get0_cert(context);
-+    auto* store = X509_STORE_CTX_get0_store(context);
-+    if (!leaf || !store)
-+        return false;
++    /// Adds `root` to the store that the context trusts, then verifies the certificate again in a fresh context with
++    /// the untrusted certificates and the parameters of this one: one context runs X509_verify_cert() only once.
++    /// Returns what `X509_verify_cert()` does, and leaves its error in this context.
++    #[cfg(windows)]
++    pub fn verify_again_trusting(&mut self, root: CertificateRef<'_>) -> c_int {
++        // SAFETY: This context is alive, and so are its store, certificate, untrusted certificates and parameters,
++        //         which the second context borrows while it lives here. The store takes its own reference to the
++        //         root. Freeing a context that could not be allocated does nothing.
++        unsafe {
++            let store = X509_STORE_CTX_get0_store(self.as_ptr());
++            if store.is_null() {
++                return 0;
++            }
++            // NB: The store may hold it already, from another connection that raced this one.
++            X509_STORE_add_cert(store, root.as_ptr());
++            clear_errors();
 +
-+    auto encoded = [](X509* certificate) {
-+        Vector<u8> bytes;
-+        auto length = i2d_X509(certificate, nullptr);
-+        if (length <= 0)
-+            return bytes;
-+        bytes.resize(static_cast<size_t>(length));
-+        auto* cursor = bytes.data();
-+        i2d_X509(certificate, &cursor);
-+        return bytes;
-+    };
-+
-+    auto* server_store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr);
-+    if (!server_store)
-+        return false;
-+    ScopeGuard close_store = [&] { CertCloseStore(server_store, 0); };
-+    if (auto* untrusted = X509_STORE_CTX_get0_untrusted(context)) {
-+        for (int i = 0; i < sk_X509_num(untrusted); ++i) {
-+            auto bytes = encoded(sk_X509_value(untrusted, i));
-+            if (!bytes.is_empty())
-+                CertAddEncodedCertificateToStore(server_store, X509_ASN_ENCODING, bytes.data(), static_cast<DWORD>(bytes.size()), CERT_STORE_ADD_USE_EXISTING, nullptr);
++            let again = X509_STORE_CTX_new();
++            let mut result = 0;
++            if !again.is_null()
++                && X509_STORE_CTX_init(
++                    again,
++                    store,
++                    X509_STORE_CTX_get0_cert(self.as_ptr()),
++                    X509_STORE_CTX_get0_untrusted(self.as_ptr()),
++                ) == 1
++                && X509_VERIFY_PARAM_set1(
++                    X509_STORE_CTX_get0_param(again),
++                    X509_STORE_CTX_get0_param(self.as_ptr()),
++                ) == 1
++            {
++                result = X509_verify_cert(again);
++                X509_STORE_CTX_set_error(self.as_ptr(), X509_STORE_CTX_get_error(again));
++            }
++            X509_STORE_CTX_free(again);
++            result
 +        }
 +    }
-+    auto leaf_bytes = encoded(leaf);
-+    auto const* leaf_context = CertCreateCertificateContext(X509_ASN_ENCODING, leaf_bytes.data(), static_cast<DWORD>(leaf_bytes.size()));
-+    if (!leaf_context)
-+        return false;
-+    ScopeGuard free_leaf = [&] { CertFreeCertificateContext(leaf_context); };
 +
-+    char server_authentication[] = szOID_PKIX_KP_SERVER_AUTH;
-+    LPSTR usages[] = { server_authentication };
-+    CERT_CHAIN_PARA chain_parameters {};
-+    chain_parameters.cbSize = sizeof(chain_parameters);
-+    chain_parameters.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
-+    chain_parameters.RequestedUsage.Usage.cUsageIdentifier = 1;
-+    chain_parameters.RequestedUsage.Usage.rgpszUsageIdentifier = usages;
-+    PCCERT_CHAIN_CONTEXT chain = nullptr;
-+    if (!CertGetCertificateChain(nullptr, leaf_context, nullptr, server_store, &chain_parameters, 0, nullptr, &chain) || !chain)
-+        return false;
-+    ScopeGuard free_chain = [&] { CertFreeCertificateChain(chain); };
-+
-+    // Trusted for a TLS server; the host name is curl's to check.
-+    SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl_parameters {};
-+    ssl_parameters.cbSize = sizeof(ssl_parameters);
-+    ssl_parameters.dwAuthType = AUTHTYPE_SERVER;
-+    // SECURITY_FLAG_IGNORE_CERT_CN_INVALID, from wininet.h.
-+    ssl_parameters.fdwChecks = 0x00001000;
-+    CERT_CHAIN_POLICY_PARA policy_parameters {};
-+    policy_parameters.cbSize = sizeof(policy_parameters);
-+    policy_parameters.pvExtraPolicyPara = &ssl_parameters;
-+    CERT_CHAIN_POLICY_STATUS policy_status {};
-+    policy_status.cbSize = sizeof(policy_status);
-+    if (!CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy_parameters, &policy_status) || policy_status.dwError != 0)
-+        return false;
-+    if (chain->cChain == 0 || chain->rgpChain[0]->cElement == 0)
-+        return false;
-+
-+    auto const* root = chain->rgpChain[0]->rgpElement[chain->rgpChain[0]->cElement - 1]->pCertContext;
-+    unsigned char const* cursor = root->pbCertEncoded;
-+    auto* root_certificate = d2i_X509(nullptr, &cursor, static_cast<long>(root->cbCertEncoded));
-+    if (!root_certificate)
-+        return false;
-+    // The store may hold it already, from another connection that raced this one.
-+    X509_STORE_add_cert(store, root_certificate);
-+    X509_free(root_certificate);
-+    ERR_clear_error();
-+    return true;
+     /// Calls `run` with `additional` added to the untrusted certificates of the context.
+     pub fn with_additional_untrusted<R>(&mut self, additional: &[Certificate], run: impl FnOnce(&mut Self) -> R) -> R {
+         /// Gives a context its own untrusted certificates back.
+diff --git a/Services/RequestServer/Rust/src/openssl_sys.rs b/Services/RequestServer/Rust/src/openssl_sys.rs
+index db203625d50..c27f24820f3 100644
+--- a/Services/RequestServer/Rust/src/openssl_sys.rs
++++ b/Services/RequestServer/Rust/src/openssl_sys.rs
+@@ -236,11 +236,16 @@ unsafe extern "C" {
+     pub fn X509_VERIFY_PARAM_set1(to: *mut X509_VERIFY_PARAM, from: *const X509_VERIFY_PARAM) -> c_int;
+ }
+ 
+-// Used only by the macOS system trust support.
+-#[cfg(target_os = "macos")]
++// Used only by the macOS and Windows system trust support.
++#[cfg(any(target_os = "macos", windows))]
+ unsafe extern "C" {
+     pub fn i2d_X509(certificate: *const X509, output: *mut *mut c_uchar) -> c_int;
+     pub fn CRYPTO_free(memory: *mut c_void, file: *const c_char, line: c_int);
 +}
 +
-+// OpenSSL verifies the chain again with Windows' root, in a fresh context: one runs X509_verify_cert() only once.
-+static int verify_again(X509_STORE_CTX* context)
-+{
-+    auto* again = X509_STORE_CTX_new();
-+    if (!again)
-+        return 0;
-+    ScopeGuard free_again = [&] { X509_STORE_CTX_free(again); };
-+    if (X509_STORE_CTX_init(again, X509_STORE_CTX_get0_store(context), X509_STORE_CTX_get0_cert(context), X509_STORE_CTX_get0_untrusted(context)) != 1)
-+        return 0;
-+    X509_VERIFY_PARAM_set1(X509_STORE_CTX_get0_param(again), X509_STORE_CTX_get0_param(context));
-+    auto result = X509_verify_cert(again);
-+    X509_STORE_CTX_set_error(context, X509_STORE_CTX_get_error(again));
-+    return result;
-+}
-+#endif
++// Used only by the macOS system trust support.
++#[cfg(target_os = "macos")]
++unsafe extern "C" {
+     pub fn X509_cmp_current_time(time: *const ASN1_TIME) -> c_int;
+     pub fn X509_get0_notBefore(certificate: *const X509) -> *const ASN1_TIME;
+     pub fn X509_get0_notAfter(certificate: *const X509) -> *const ASN1_TIME;
+diff --git a/Services/RequestServer/Rust/src/system_trust_windows.rs b/Services/RequestServer/Rust/src/system_trust_windows.rs
+index 348c9709c46..be4efc61bc4 100644
+--- a/Services/RequestServer/Rust/src/system_trust_windows.rs
++++ b/Services/RequestServer/Rust/src/system_trust_windows.rs
+@@ -6,13 +6,24 @@
+ 
+ //! The certificates that Windows trusts to vouch for servers.
+ 
+-use core::ffi::CStr;
++use core::ffi::{CStr, c_int};
+ 
+ use windows_sys::Win32::Foundation::{CRYPT_E_NOT_FOUND, FILETIME, GetLastError};
+ use windows_sys::Win32::Security::Cryptography::{
+-    CERT_CONTEXT, CERT_KEY_CERT_SIGN_KEY_USAGE, CERT_STORE_PROV_SYSTEM_W, CERT_STORE_READONLY_FLAG,
+-    CERT_SYSTEM_STORE_CURRENT_USER, CTL_USAGE, CertCloseStore, CertEnumCertificatesInStore, CertGetEnhancedKeyUsage,
+-    CertGetIntendedKeyUsage, CertOpenStore, szOID_PKIX_KP_SERVER_AUTH,
++    AUTHTYPE_SERVER, CERT_CHAIN_CONTEXT, CERT_CHAIN_PARA, CERT_CHAIN_POLICY_PARA, CERT_CHAIN_POLICY_SSL,
++    CERT_CHAIN_POLICY_STATUS, CERT_CONTEXT, CERT_KEY_CERT_SIGN_KEY_USAGE, CERT_STORE_ADD_USE_EXISTING,
++    CERT_STORE_CREATE_NEW_FLAG, CERT_STORE_PROV_MEMORY, CERT_STORE_PROV_SYSTEM_W, CERT_STORE_READONLY_FLAG,
++    CERT_SYSTEM_STORE_CURRENT_USER, CTL_USAGE, CertAddEncodedCertificateToStore, CertCloseStore,
++    CertCreateCertificateContext, CertEnumCertificatesInStore, CertFreeCertificateChain, CertFreeCertificateContext,
++    CertGetCertificateChain, CertGetEnhancedKeyUsage, CertGetIntendedKeyUsage, CertOpenStore,
++    CertVerifyCertificateChainPolicy, HTTPSPolicyCallbackData, USAGE_MATCH_TYPE_AND, X509_ASN_ENCODING,
++    szOID_PKIX_KP_SERVER_AUTH,
++};
 +
- // Installed via SSL_CTX_set_cert_verify_callback. On failure, we record the failing cert's caIssuers URLs for the
- // request layer to fetch and retry.
- static int verify_callback(X509_STORE_CTX* context, void* collector_data)
-@@ -420,6 +518,17 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
++use crate::openssl::{Certificate, VerificationContext};
++use crate::openssl_sys::{
++    X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT,
++    X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY,
+ };
+ use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
  
-     auto result = X509_verify_cert(context);
- 
-+#ifdef AK_OS_WINDOWS
-+    if (result <= 0) {
-+        auto const error = X509_STORE_CTX_get_error(context);
-+        // A server that sends the root along gets "self-signed certificate in chain" for one the store lacks.
-+        auto const root_unknown = error == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT || error == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY
-+            || error == X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN;
-+        if (root_unknown && add_root_windows_trusts(context))
-+            result = verify_again(context);
+@@ -133,3 +144,156 @@ pub fn certificates_trusted_by_system() -> Vec<Vec<u8>> {
+     }
+     certificates
+ }
++
++// OpenArc: Windows keeps only the roots something has asked for in its root store, and fetches the others from Windows
++// Update as it builds a chain that needs them, so the stores read above lack roots Windows trusts. When OpenSSL finds
++// no issuer, Windows builds the chain from the server's certificates; if it trusts it for a TLS server, its root joins
++// the context's store and OpenSSL verifies the chain again.
++
++/// The DER encoding of the root of the chain that Windows builds from `leaf` and `untrusted`, if Windows trusts that
++/// chain for a TLS server. The host name is curl's to check.
++fn root_windows_trusts(leaf: &[u8], untrusted: &[Vec<u8>]) -> Option<Vec<u8>> {
++    // SAFETY: The memory store, the leaf's context and the chain are alive until they are closed or freed at the end
++    //         of their scope. Each encoding is as long as given. The chain's elements point into the chain, and the
++    //         root's encoding is copied out before the chain is freed.
++    unsafe {
++        let server_store = CertOpenStore(
++            CERT_STORE_PROV_MEMORY,
++            0,
++            0,
++            CERT_STORE_CREATE_NEW_FLAG,
++            std::ptr::null(),
++        );
++        if server_store.is_null() {
++            return None;
++        }
++        struct CloseStore(*mut core::ffi::c_void);
++        impl Drop for CloseStore {
++            fn drop(&mut self) {
++                // SAFETY: The store was opened above and is closed only here.
++                unsafe { CertCloseStore(self.0, 0) };
++            }
++        }
++        let _close_store = CloseStore(server_store);
++
++        for certificate in untrusted {
++            CertAddEncodedCertificateToStore(
++                server_store,
++                X509_ASN_ENCODING,
++                certificate.as_ptr(),
++                u32::try_from(certificate.len()).ok()?,
++                CERT_STORE_ADD_USE_EXISTING,
++                std::ptr::null_mut(),
++            );
++        }
++
++        let leaf_context =
++            CertCreateCertificateContext(X509_ASN_ENCODING, leaf.as_ptr(), u32::try_from(leaf.len()).ok()?);
++        if leaf_context.is_null() {
++            return None;
++        }
++        struct FreeLeaf(*const CERT_CONTEXT);
++        impl Drop for FreeLeaf {
++            fn drop(&mut self) {
++                // SAFETY: The context was created above and is freed only here.
++                unsafe { CertFreeCertificateContext(self.0) };
++            }
++        }
++        let _free_leaf = FreeLeaf(leaf_context);
++
++        let mut usages = [szOID_PKIX_KP_SERVER_AUTH.cast_mut()];
++        let mut chain_parameters: CERT_CHAIN_PARA = std::mem::zeroed();
++        chain_parameters.cbSize = size_of::<CERT_CHAIN_PARA>() as u32;
++        chain_parameters.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
++        chain_parameters.RequestedUsage.Usage.cUsageIdentifier = 1;
++        chain_parameters.RequestedUsage.Usage.rgpszUsageIdentifier = usages.as_mut_ptr();
++        let mut chain: *mut CERT_CHAIN_CONTEXT = std::ptr::null_mut();
++        if CertGetCertificateChain(
++            std::ptr::null_mut(),
++            leaf_context,
++            std::ptr::null(),
++            server_store,
++            &raw const chain_parameters,
++            0,
++            std::ptr::null(),
++            &raw mut chain,
++        ) == 0
++            || chain.is_null()
++        {
++            return None;
++        }
++        struct FreeChain(*const CERT_CHAIN_CONTEXT);
++        impl Drop for FreeChain {
++            fn drop(&mut self) {
++                // SAFETY: The chain was built above and is freed only here.
++                unsafe { CertFreeCertificateChain(self.0) };
++            }
++        }
++        let _free_chain = FreeChain(chain);
++
++        // Trusted for a TLS server; the host name is curl's to check.
++        let mut ssl_parameters: HTTPSPolicyCallbackData = std::mem::zeroed();
++        ssl_parameters.Anonymous.cbSize = size_of::<HTTPSPolicyCallbackData>() as u32;
++        ssl_parameters.dwAuthType = AUTHTYPE_SERVER;
++        // SECURITY_FLAG_IGNORE_CERT_CN_INVALID, from wininet.h.
++        ssl_parameters.fdwChecks = 0x0000_1000;
++        let mut policy_parameters: CERT_CHAIN_POLICY_PARA = std::mem::zeroed();
++        policy_parameters.cbSize = size_of::<CERT_CHAIN_POLICY_PARA>() as u32;
++        policy_parameters.pvExtraPolicyPara = (&raw mut ssl_parameters).cast();
++        let mut policy_status: CERT_CHAIN_POLICY_STATUS = std::mem::zeroed();
++        policy_status.cbSize = size_of::<CERT_CHAIN_POLICY_STATUS>() as u32;
++        if CertVerifyCertificateChainPolicy(
++            CERT_CHAIN_POLICY_SSL,
++            chain,
++            &raw const policy_parameters,
++            &raw mut policy_status,
++        ) == 0
++            || policy_status.dwError != 0
++        {
++            return None;
++        }
++
++        if (*chain).cChain == 0 {
++            return None;
++        }
++        let simple_chain = *(*chain).rgpChain;
++        let element_count = (*simple_chain).cElement as usize;
++        if element_count == 0 {
++            return None;
++        }
++        let root = (**(*simple_chain).rgpElement.add(element_count - 1)).pCertContext;
++        if root.is_null() || (*root).pbCertEncoded.is_null() {
++            return None;
++        }
++        Some(ak::slice_from_raw_parts((*root).pbCertEncoded.cast_const(), (*root).cbCertEncoded as usize).to_vec())
 +    }
-+#endif
++}
 +
-     // Reverification needs the fetched intermediates before they are removed from the context.
-     auto accepted_by_exception = collector && apply_certificate_exception(context, result, *collector);
- 
-diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
-index 14b64b26..3732e0d4 100644
---- a/Services/RequestServer/CMakeLists.txt
-+++ b/Services/RequestServer/CMakeLists.txt
-@@ -45,6 +45,8 @@ target_link_libraries(requestserverservice PRIVATE OpenSSL::Crypto OpenSSL::SSL)
- 
- if (WIN32)
-     ladybird_windows_bin(RequestServer CONSOLE)
-+    # Windows builds the chain of a server whose root the store lacks yet (AIA.cpp).
-+    target_link_libraries(requestserverservice PRIVATE crypt32)
- endif()
- 
- if (${CMAKE_SYSTEM_NAME} MATCHES "SunOS")
++/// Takes what a verification returned. If it failed for want of a root that the stores lack, and Windows trusts the
++/// chain, returns what verifying again with Windows' root does.
++pub fn verify_with_root_windows_trusts(context: &mut VerificationContext<'_>, result: c_int) -> c_int {
++    if result > 0 {
++        return result;
++    }
++    // A server that sends the root along gets "self-signed certificate in chain" for one the store lacks.
++    let error = context.error();
++    if error != X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT
++        && error != X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY
++        && error != X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN
++    {
++        return result;
++    }
++
++    let Some(leaf) = context.certificate().and_then(|leaf| leaf.to_der()) else {
++        return result;
++    };
++    let untrusted: Vec<Vec<u8>> = context
++        .untrusted()
++        .iter()
++        .filter_map(|certificate| certificate.to_der())
++        .collect();
++    let Some(root) = root_windows_trusts(&leaf, &untrusted).and_then(|root| Certificate::from_der(&root)) else {
++        return result;
++    };
++    context.verify_again_trusting(root.as_ref())
++}

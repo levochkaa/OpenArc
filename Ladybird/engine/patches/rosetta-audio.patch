@@ -1,7 +1,9 @@
 diff --git a/Libraries/LibSandbox/Sandbox.cpp b/Libraries/LibSandbox/Sandbox.cpp
+index 3391e7a86f7..6a18a39cf32 100644
 --- a/Libraries/LibSandbox/Sandbox.cpp
 +++ b/Libraries/LibSandbox/Sandbox.cpp
-@@ -32,8 +32,10 @@
+@@ -32,10 +32,12 @@
+ #    include <AK/StringBuilder.h>
  #    include <LibCore/IOSurface.h>
  #    include <LibCore/StatsLog.h>
 +#    include <dlfcn.h>
@@ -11,8 +13,10 @@ diff --git a/Libraries/LibSandbox/Sandbox.cpp b/Libraries/LibSandbox/Sandbox.cpp
  #    include <sys/stat.h>
 +#    include <sys/sysctl.h>
  #    include <unistd.h>
-
-@@ -427,4 +429,21 @@
+ 
+ extern "C" {
+@@ -442,6 +444,23 @@ static ErrorOr<void> append_allowed_mach_services(StringBuilder& builder, Seatbe
+ 
  ErrorOr<void> apply_macos_sandbox(SeatbeltProfile const& options)
  {
 +#if defined(__x86_64__)
@@ -34,34 +38,39 @@ diff --git a/Libraries/LibSandbox/Sandbox.cpp b/Libraries/LibSandbox/Sandbox.cpp
 +
      StringBuilder profile;
      TRY(profile.try_append(R"~~~(
+ (version 1)
 diff --git a/Services/AudioServer/CMakeLists.txt b/Services/AudioServer/CMakeLists.txt
+index 89b3b381e40..b36c69f13ea 100644
 --- a/Services/AudioServer/CMakeLists.txt
 +++ b/Services/AudioServer/CMakeLists.txt
-@@ -18,4 +18,5 @@
+@@ -17,6 +17,7 @@ if (LINUX)
+     target_sources(AudioServer PRIVATE SandboxLinux.cpp)
  elseif (APPLE)
      target_sources(AudioServer PRIVATE SandboxMacOS.cpp)
 +    target_link_libraries(AudioServer PRIVATE "-framework Security")
- else()
-     target_sources(AudioServer PRIVATE SandboxUnimplemented.cpp)
+ endif()
+ 
+ add_dependencies(audioserverservice
 diff --git a/Services/AudioServer/SandboxMacOS.cpp b/Services/AudioServer/SandboxMacOS.cpp
+index 7361c392df4..cf241bd6bbe 100644
 --- a/Services/AudioServer/SandboxMacOS.cpp
 +++ b/Services/AudioServer/SandboxMacOS.cpp
-@@ -9,6 +9,11 @@
+@@ -10,6 +10,11 @@
  #include <LibCore/System.h>
  #include <LibSandbox/Sandbox.h>
-
+ 
 +#if defined(__x86_64__)
 +#    include <Security/SecRequirement.h>
 +#    include <sys/sysctl.h>
 +#endif
 +
  namespace AudioServer {
-
+ 
  ErrorOr<void> apply_sandbox(StringView mach_server_name)
-@@ -44,5 +49,17 @@
+@@ -45,6 +50,18 @@ ErrorOr<void> apply_sandbox(StringView mach_server_name)
      if (AudioConverterNew(&source_format, &destination_format, &converter) == noErr)
          AudioConverterDispose(converter);
-
+ 
 +#if defined(__x86_64__)
 +    // AudioAnalytics can first parse a signing requirement when AudioUnitInitialize opens the output device.
 +    // Under Rosetta, initialize the system parser before Seatbelt so its translated image can load.
@@ -74,5 +83,6 @@ diff --git a/Services/AudioServer/SandboxMacOS.cpp b/Services/AudioServer/Sandbo
 +    }
 +#endif
 +
+     auto shared_policy = sandbox_policy();
      return Sandbox::apply_macos_sandbox({
          .paths = paths.span(),

@@ -38,7 +38,7 @@ WebViewBridge::~WebViewBridge() = default;
 
 void WebViewBridge::initialize(Optional<WebView::CanonicalTraversable&> traversable)
 {
-    initialize_tab(Web::HTML::VisibilityState::Hidden, traversable);
+    MUST(initialize_tab(Web::HTML::VisibilityState::Hidden, traversable));
 }
 
 WebViewBridge::InitialState WebViewBridge::initial_state_for_related_view() const
