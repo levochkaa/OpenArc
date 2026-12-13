@@ -20,6 +20,15 @@ const NOTIFICATIONS_URL: &str = "openarc://settings/content/notifications";
 const SITE_SEARCH_NAME_WIDTH: f32 = 140.;
 const SITE_SEARCH_KEYWORD_WIDTH: f32 = 120.;
 
+/// The worker can outlive Settings. Reopening it must still protect the directory being archived.
+struct ProfileBackup(Option<String>);
+
+impl gpui::Global for ProfileBackup {}
+
+fn backing_up(cx: &App) -> Option<&str> {
+    cx.try_global::<ProfileBackup>().and_then(|backup| backup.0.as_deref())
+}
+
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
@@ -41,7 +50,12 @@ pub(super) fn render(
     let mut sections = vec![
         controls::text(t("browser.settings.profiles.intro"), 13., FontWeight::NORMAL, colors.secondary)
             .into_any_element(),
-        controls::section(t("browser.settings.profiles"), profile_rows(colors, &unused), colors).into_any_element(),
+        controls::section(
+            t("browser.settings.profiles"),
+            profile_rows(colors, &unused, backing_up(cx).is_none()),
+            colors,
+        )
+        .into_any_element(),
     ];
     if let Some(message) = &view.profile_message {
         sections.push(controls::text(message.clone(), 12., FontWeight::NORMAL, colors.secondary).into_any_element());
@@ -221,7 +235,13 @@ fn profile_store() -> Option<std::sync::Arc<CoreProfileStore>> {
 fn unused_profiles(cx: &App) -> Vec<openarc_core::profiles::CoreProfile> {
     let profiles = crate::profiles::profiles();
     let directories: Vec<String> = profiles.iter().map(|profile| profile.directory_name.clone()).collect();
-    let used: Vec<String> = directories.iter().filter(|directory| crate::ui::window::windows::profile_in_use(directory, cx)).cloned().collect();
+    let used: Vec<String> = directories
+        .iter()
+        .filter(|directory| {
+            backing_up(cx) == Some(directory.as_str()) || crate::ui::window::windows::profile_in_use(directory, cx)
+        })
+        .cloned()
+        .collect();
     let unused =
         openarc_core::profiles::unused_profiles(directories, used, crate::profiles::WINDOW_PROFILE.to_owned());
     profiles.into_iter().filter(|profile| unused.contains(&profile.directory_name)).collect()
@@ -261,7 +281,11 @@ fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
         .detach();
 }
 
-fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile]) -> Vec<AnyElement> {
+fn profile_rows(
+    colors: &Colors,
+    unused: &[openarc_core::profiles::CoreProfile],
+    can_back_up: bool,
+) -> Vec<AnyElement> {
     let icon = symbols::symbol("person.crop.circle", 13., Weight::Regular);
     crate::profiles::profiles()
         .into_iter()
@@ -331,7 +355,7 @@ fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile])
             actions = actions.child(controls::button(
                 format!("browser.settings.profile.backup.{directory}"),
                 t("browser.settings.profiles.back_up"),
-                true,
+                can_back_up,
                 colors,
                 move |_, cx| back_up(&backed_up.0, &backed_up.1, cx),
             ));
@@ -367,7 +391,12 @@ fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile])
 
 /// Zips the profile's folder into the user data folder's `Backups`, then shows it in Finder.
 fn back_up(directory: &str, name: &str, cx: &mut App) {
+    if backing_up(cx).is_some() {
+        return;
+    }
     let Some(root) = crate::profiles::root() else { return };
+    cx.set_global(ProfileBackup(Some(directory.to_owned())));
+    refresh(cx);
     let version =
         openarc_native::settings::info_string("CFBundleShortVersionString").unwrap_or_else(|| "unknown".to_owned());
     let now =
@@ -380,6 +409,7 @@ fn back_up(directory: &str, name: &str, cx: &mut App) {
     cx.spawn(async move |cx| {
         let result = task.await;
         cx.update(|cx| {
+            cx.set_global(ProfileBackup(None));
             let message = match result {
                 Ok(path) => {
                     openarc_native::settings::reveal(&path.to_string_lossy());
