@@ -504,7 +504,7 @@ mod tests {
         lock.push(".lock");
         std::fs::create_dir(&lock).unwrap();
         let old = SystemTime::now() - Duration::from_secs(30);
-        std::fs::File::open(&lock).and_then(|file| file.set_modified(old)).ok();
+        std::fs::set_times(&lock, std::fs::FileTimes::new().set_modified(old)).unwrap();
         let credential = json!({"refresh": "r"});
         files.save_sign_in(credential, &Account::default()).unwrap();
         assert!(files.is_signed_in());

@@ -250,19 +250,24 @@ mod tests {
             temporary: Path::new("/tmp"),
         };
         let launch = launch(&files, "abc", &context);
-        let arguments = launch.arguments.join(" ");
-        assert!(
-            arguments.starts_with("--mode rpc --agent-dir /data/Chat/Agent --session-dir /data/Chat/Conversations")
+        let arguments = &launch.arguments;
+        assert_eq!(arguments[..3], ["--mode", "rpc", "--agent-dir"]);
+        assert_eq!(Path::new(&arguments[3]), Path::new("/data/Chat/Agent"));
+        assert_eq!(arguments[4], "--session-dir");
+        assert_eq!(Path::new(&arguments[5]), Path::new("/data/Chat/Conversations"));
+        assert_eq!(arguments[6..8], ["--session-id", "abc"]);
+        assert_eq!(
+            arguments[arguments.len() - 4..],
+            ["--append-system-prompt", "/data/Chat/Agent/openarc-guide.md", "--skill", "/config/skills"]
         );
-        assert!(arguments.contains("--session-id abc"));
-        assert!(arguments.ends_with("--append-system-prompt /data/Chat/Agent/openarc-guide.md --skill /config/skills"));
         let variable =
             |name: &str| launch.environment.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
         assert_eq!(variable("SystemRoot"), Some("C:\\Windows"));
         assert_eq!(variable("PATH"), Some("C:\\Windows\\system32"));
         assert_eq!(variable("SECRET"), None);
         assert_eq!(variable("OPENARC_SESSION"), Some("chat-abc"));
-        assert_eq!(variable("OPENARC_CHAT_READ_ROOTS"), Some("/data/Chat/Files;/config/skills"));
+        let roots: Vec<_> = variable("OPENARC_CHAT_READ_ROOTS").unwrap().split(';').map(Path::new).collect();
+        assert_eq!(roots, [Path::new("/data/Chat/Files"), Path::new("/config/skills")]);
         assert_eq!(launch.directory, PathBuf::from("/data/Chat/Files"));
         let linux = super::launch(&files, "abc", &LaunchContext { os: "linux", ..context });
         let path = linux.environment.iter().find(|(key, _)| key == "PATH").unwrap();
