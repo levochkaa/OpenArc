@@ -4423,6 +4423,13 @@ PEEK_STEPS: list[dict] = [
     {"name": "peek-second-back", "peek": "press", "press": "browser.sidebar.tab.", "label": "Second", "record": 1.0,
      "settle": 1.5, "card_color": "blue"},
     {"name": "peek-second-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0, "no_card": True},
+    # Restore from another tab with a card of its own. Only the closed card gets a new window.
+    {"name": "peek-before-restore", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek",
+     "record": 1.0, "settle": 1.0, "card_color": "green"},
+    {"name": "peek-restore-owner", "peek": "keys", "keys": ["cmd", "shift", "t"], "post_gpui": True,
+     "record": 1.0, "settle": 1.5, "card_color": "blue", "reopen": True},
+    {"name": "peek-restored-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0,
+     "no_card": True},
     {"name": "peek-second-page-back", "keys": ["cmd", "["], "settle": 1.5},
     {"name": "peek-first-again", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek", "record": 1.0,
      "settle": 1.5, "card_color": "green"},
@@ -4858,8 +4865,8 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if color := step.get("card_color"):
             if step["name"] == "peek-open":
                 copy.peek_windows.clear()
-            elif step["name"] == "peek-reopened":
-                # Closing the first card ended its window's lifetime.
+            elif step["name"] == "peek-reopened" or step.get("reopen"):
+                # Only the closed card's window has ended its lifetime.
                 copy.peek_windows.pop(color, None)
             result[f"{copy.kind}_card_windows"] = cards
             if problem := check_peek_card(copy, color, cards, frames_dir / str(copy.window)):
@@ -6222,11 +6229,11 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
             if "zoom" in peek:
                 check_peek_zoom(facts, peek["zoom"], copy.peek_label_width, times, widths)
             # In background GPUI the first Escape dismisses Find and can leave the card open.
-            if name in ("peek-closed", "peek-second-closed") or (
+            if name in ("peek-closed", "peek-second-closed", "peek-restored-closed") or (
                     name == "peek-find-closed" and (FRONT_ALLOWED or not copy.gpui)):
-                check_peek_closing(facts, files, before, name == "peek-second-closed")
+                check_peek_closing(facts, files, before, name in ("peek-second-closed", "peek-restored-closed"))
             if color := peek.get("card_color"):
-                opening = peek["peek"] == "shift_click"
+                opening = peek["peek"] == "shift_click" or peek.get("reopen", False)
                 check_peek_transition(facts, opening, times, heights, copy.peek_page_heights.get(color))
                 if opening and "problem" not in facts:
                     copy.peek_page_heights.setdefault(color, heights[-1])

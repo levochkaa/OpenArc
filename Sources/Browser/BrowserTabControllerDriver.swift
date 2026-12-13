@@ -35,7 +35,7 @@ import Foundation
     var onOpenPeekInSpace: ((String, String) -> Void)?
     var onOpenPeekInSplitView: ((String) -> Void)?
     var onPageContextCommand: ((BrowserPageContextCommand, String) -> Void)?
-    var onPeekClosedByUser: ((String, Bool) -> Void)?
+    var onPeekClosedByUser: ((String, BrowserPeekOwner?) -> Void)?
     var onLittleWindowClosedByUser: ((String, String, String?) -> Void)?
     var onSitePermissionRequested: ((BrowserSitePermissionRequest) -> Void)?
     var onSitePermissionRequestDismissed: ((Int) -> Void)?
@@ -310,8 +310,12 @@ import Foundation
         controller.showNewLittleWindow()
     }
 
-    func showPeek(withURLString urlString: String) {
-        controller.showPeek(withURLString: urlString)
+    func restorePeek(withURLString urlString: String, owner: BrowserPeekOwner) {
+        controller.restorePeek(
+            withURLString: urlString,
+            ownerTabID: owner.tabID,
+            profileCachePath: owner.profileCachePath,
+        )
     }
 
     func closePeeks() {
@@ -605,9 +609,13 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
     nonisolated func browserTabController(
         _: BrowserTabController,
         didClosePeekWithURLString urlString: String,
-        standalone: Bool,
+        ownerTabID: String?,
+        profileCachePath: String?,
     ) {
-        MainActor.assumeIsolated { onPeekClosedByUser?(urlString, standalone) }
+        MainActor.assumeIsolated {
+            let owner = ownerTabID.map { BrowserPeekOwner(tabID: $0, profileCachePath: profileCachePath) }
+            onPeekClosedByUser?(urlString, owner)
+        }
     }
 
     nonisolated func browserTabController(

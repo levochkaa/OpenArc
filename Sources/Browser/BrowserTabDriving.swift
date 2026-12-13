@@ -18,6 +18,13 @@ enum BrowserTabCloseOutcome: Equatable {
     case cancelled
 }
 
+// MARK: - BrowserPeekOwner
+
+struct BrowserPeekOwner {
+    let tabID: String
+    let profileCachePath: String?
+}
+
 // MARK: - BrowserTabVisibleLayout
 
 /// Several tabs shown at once in one window (Split View), in pane order.
@@ -112,8 +119,8 @@ enum BrowserPageTranslationState: Int {
     var smallWindowProfileCachePath: ((String) -> String?)? { get set }
     /// A small window's page moved to the profile, by its folder: its site opens there from now on.
     var onSmallWindowMovedToProfile: ((String, String) -> Void)? { get set }
-    /// The user closed a Peek card, or a small window when true, at this URL.
-    var onPeekClosedByUser: ((String, Bool) -> Void)? { get set }
+    /// The user closed a card belonging to this tab, or a standalone window without a tab.
+    var onPeekClosedByUser: ((String, BrowserPeekOwner?) -> Void)? { get set }
     /// The closed small window’s address, title and original Space for the Archive.
     var onLittleWindowClosedByUser: ((String, String, String?) -> Void)? { get set }
     /// Open in Split View from a Peek card, with its URL.
@@ -218,7 +225,7 @@ enum BrowserPageTranslationState: Int {
     /// A web sign-in in a small window, which its callback closes.
     func showSignInWindow(withURLString urlString: String)
     /// Peek card over the window.
-    func showPeek(withURLString urlString: String)
+    func restorePeek(withURLString urlString: String, owner: BrowserPeekOwner)
     /// An empty small window with its address field focused.
     func showNewLittleWindow()
     /// Closes the window's Peek cards and small windows with it.

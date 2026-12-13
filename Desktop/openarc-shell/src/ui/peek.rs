@@ -22,7 +22,7 @@ use crate::{
         page_link,
         symbols::{Weight, symbol},
         theme::{self, Theme},
-        window::{CopyUrl, CopyUrlAsMarkdown, FindInPage, dispatch_reserved_key},
+        window::{CopyUrl, CopyUrlAsMarkdown, FindInPage, dispatch_reserved_key, menu_commands::RestoreLastClosedTab},
         zoom::{self, ZoomNote},
     },
 };
@@ -82,6 +82,8 @@ pub enum PeekEvent {
     Closing(ClosePhase),
     /// The card is gone.
     Closed,
+    /// Restore in the owning browser window, even when the card has the keyboard.
+    RestoreLastClosedTab,
     /// Open as Tab, with the card's address.
     OpenInTab(String),
     /// Open in Split View, beside the page behind.
@@ -281,6 +283,7 @@ impl PeekPanel {
     fn create_page(&mut self, url: &str, profile: &PageProfile, window: &mut Window, cx: &mut Context<Self>) {
         let surface = match PageSurface::new(window, cx, |view| {
             view.reserve_action::<ClosePeek>();
+            view.reserve_action::<RestoreLastClosedTab>();
             view.reserve_action::<OpenPeekInTab>();
             view.reserve_action::<ShowPeekSpaces>();
             view.reserve_action::<FindInPage>();
@@ -896,6 +899,11 @@ impl Render for PeekPanel {
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .on_action(cx.listener(|this, _: &ClosePeek, _, cx| this.close(cx)))
+            .on_action(cx.listener(|this, _: &RestoreLastClosedTab, _, cx| {
+                if !this.closing && !this.hidden {
+                    cx.emit(PeekEvent::RestoreLastClosedTab);
+                }
+            }))
             .on_action(cx.listener(|this, _: &OpenPeekInTab, _, cx| this.open_in_tab(cx)))
             .on_action(cx.listener(move |this, _: &ShowPeekSpaces, window, cx| {
                 // Under Open as Tab, as AppKit pops its menu up below the button.

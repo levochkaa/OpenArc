@@ -331,6 +331,11 @@ impl BrowserWindow {
                 self.session.record_peek_closed(tab, &card.state.url);
                 self.remove_peek(tab, cx);
             }
+            PeekEvent::RestoreLastClosedTab => {
+                if shown {
+                    window.dispatch_action(Box::new(super::menu_commands::RestoreLastClosedTab), cx);
+                }
+            }
             // An Open In menu can return after its tab went away. Never apply it to the new tab.
             _ if !shown => self.remove_peek(tab, cx),
             PeekEvent::OpenInTab(url) => {

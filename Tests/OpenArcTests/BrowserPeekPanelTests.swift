@@ -506,16 +506,39 @@ import Testing
     @Test func aClosedPeekReopensWithRestoreLastClosedTab() {
         let f = SidebarDragFixture(temporary: ["x"])
         f.model.selectTab(id: f.id("x"))
-        f.driver.onPeekClosedByUser?("https://peek.example/a", false)
+        f.driver.onPeekClosedByUser?("https://peek.example/a", .init(tabID: f.id("x"), profileCachePath: nil))
         #expect(f.model.canRestoreLastClosedTab)
         #expect(f.model.restoreLastClosedTab())
         #expect(f.driver.peekURLs == ["https://peek.example/a"])
 
-        f.driver.onPeekClosedByUser?("https://small.example", true)
+        f.driver.onPeekClosedByUser?("https://small.example", nil)
         #expect(f.model.restoreLastClosedTab())
         #expect(f.driver.littleWindowURLs == ["https://small.example"], "A small window reopens as one")
-        f.driver.onPeekClosedByUser?("about:blank", true)
+        f.driver.onPeekClosedByUser?("about:blank", nil)
         #expect(!f.model.canRestoreLastClosedTab, "An empty small window leaves nothing to reopen")
+    }
+
+    @Test func restorePeekSelectsItsOwnerAndKeepsTheOtherTabsCard() {
+        let f = SidebarDragFixture()
+        f.model.selectTab(id: f.id("x"))
+        f.driver.onPeekClosedByUser?("https://peek.example/a", .init(tabID: f.id("x"), profileCachePath: "Profile 1"))
+        f.model.selectTab(id: f.id("y"))
+        f.driver.onPeekPagesChanged?([f.id("y"): "https://peek.example/b"])
+        #expect(f.model.restoreLastClosedTab())
+        #expect(f.model.selectedTabID == f.id("x"))
+        #expect(f.driver.restoredPeekOwner?.profileCachePath == "Profile 1")
+        #expect(f.driver.peekURLs == ["https://peek.example/a"])
+    }
+
+    @Test func restorePeekDoesNotReplaceANewerCard() {
+        let f = SidebarDragFixture()
+        f.model.selectTab(id: f.id("x"))
+        f.driver.onPeekClosedByUser?("https://peek.example/a", .init(tabID: f.id("x"), profileCachePath: nil))
+        f.driver.onPeekPagesChanged?([f.id("x"): "https://peek.example/new"])
+        f.model.selectTab(id: f.id("y"))
+        #expect(f.model.restoreLastClosedTab())
+        #expect(f.model.selectedTabID == f.id("y"))
+        #expect(f.driver.peekURLs.isEmpty)
     }
 
     @Test func newSmallWindowOpensFromTheWindow() {

@@ -74,7 +74,7 @@ import Foundation
     var onPageContextCommand: ((BrowserPageContextCommand, String) -> Void)?
     var profileCachePathForNewTabs: String?
     private(set) var createdTabProfilePaths = [String?]()
-    var onPeekClosedByUser: ((String, Bool) -> Void)?
+    var onPeekClosedByUser: ((String, BrowserPeekOwner?) -> Void)?
     var onLittleWindowClosedByUser: ((String, String, String?) -> Void)?
     var onSitePermissionRequested: ((BrowserSitePermissionRequest) -> Void)?
     var onSitePermissionRequestDismissed: ((Int) -> Void)?
@@ -91,6 +91,7 @@ import Foundation
     private(set) var sitePermissionResolutions = [(id: Int, allowed: Bool?)]()
     private(set) var peekSitePermissionRequests = [BrowserSitePermissionRequest]()
     private(set) var peekURLs = [String]()
+    private(set) var restoredPeekOwner: BrowserPeekOwner?
 
     private(set) var createdTabRequests = [CreatedTabRequest]()
     private(set) var retryCreationRequests = [RetryCreationRequest]()
@@ -278,6 +279,12 @@ import Foundation
 
     func focusActivePage() {
         pageFocusCount += 1
+    }
+
+    func restorePeek(withURLString urlString: String, owner: BrowserPeekOwner) {
+        guard activeTabID == owner.tabID else { return }
+        restoredPeekOwner = owner
+        showPeek(withURLString: urlString)
     }
 
     func showPeek(withURLString urlString: String) {

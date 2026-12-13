@@ -1418,8 +1418,8 @@ enum BrowserWindowMode: Equatable {
             guard self?.isIncognito != true else { return }
             self?.userPreferencesStore.rememberSiteProfile(directory, forURLString: urlString)
         }
-        tabDriver.onPeekClosedByUser = { [weak self] urlString, standalone in
-            self?.registerPeekReopenUndo(urlString: urlString, standalone: standalone)
+        tabDriver.onPeekClosedByUser = { [weak self] urlString, owner in
+            self?.registerPeekReopenUndo(urlString: urlString, owner: owner)
         }
         tabDriver.onLittleWindowClosedByUser = { [weak self] urlString, title, sourceSpaceID in
             self?.archiveLittleWindowPage(urlString: urlString, title: title, sourceSpaceID: sourceSpaceID)
@@ -8236,19 +8236,26 @@ enum BrowserWindowMode: Equatable {
     }
 
     /// Undo for a closed Peek: Undo, or Restore Last Closed Tab, reopens it.
-    private func registerPeekReopenUndo(urlString: String, standalone: Bool) {
+    private func registerPeekReopenUndo(urlString: String, owner: BrowserPeekOwner?) {
         guard canRegisterTabUndo, !urlString.isEmpty, urlString != "about:blank" else { return }
         undoManager.registerTabAction(.init(name: BrowserStrings.peekCloseAction) { [weak self] completion in
             guard let self, canCreateTab else {
                 completion(.cancelled)
                 return
             }
-            if standalone {
+            // Consume stale entries so that they cannot block the next Undo.
+            defer { completion(.committed(inverse: nil)) }
+            guard let owner else {
                 tabDriver.showLittleWindow(withURLString: urlString)
-            } else {
-                tabDriver.showPeek(withURLString: urlString)
+                return
             }
-            completion(.committed(inverse: nil))
+            let id = owner.tabID
+            guard tabs.contains(where: { $0.id == id }), !blocksTabInteraction(id),
+                  !closedAppTabIDs.contains(id), !closedPinnedTabIDs.contains(id),
+                  peekPagesByTabID[id] == nil else { return }
+            selectTab(id: id)
+            guard selectedTabID == id, peekPagesByTabID[id] == nil else { return }
+            tabDriver.restorePeek(withURLString: urlString, owner: owner)
         })
     }
 

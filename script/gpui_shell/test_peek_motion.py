@@ -129,7 +129,9 @@ class PeekMotionTests(unittest.TestCase):
         copy = self.copies[0]
         folder = self.out / str(copy.window)
         folder.mkdir()
-        for name, color, page in (("peek-second-closed", "blue", "#e8822a"), ("peek-closed", "green", "#d8e4f0")):
+        for name, color, page in (("peek-second-closed", "blue", "#e8822a"),
+                                  ("peek-restored-closed", "blue", "#e8822a"),
+                                  ("peek-closed", "green", "#d8e4f0")):
             card = runner.PEEK_COLORS[color]
 
             def measure(initial, final):
@@ -143,6 +145,8 @@ class PeekMotionTests(unittest.TestCase):
 
             self.assertIn("problem", measure(card, card))
             self.assertIn("problem", measure(page, page))
+            if name == "peek-restored-closed":
+                self.assertIn("problem", measure(card, "#d8e4f0"))
             self.assertNotIn("problem", measure(card, page))
 
     def test_zoom_requires_the_target_and_its_starting_size(self):

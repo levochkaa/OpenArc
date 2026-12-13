@@ -4673,6 +4673,24 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self presentPeekWithURLString:urlString standalone:NO signIn:NO];
 }
 
+// Undo must never navigate a different tab's card or load an old URL in a different profile.
+- (void)restorePeekWithURLString:(NSString *)urlString
+                      ownerTabID:(NSString *)ownerTabID
+                profileCachePath:(NSString *)profileCachePath {
+  if (![_activeTabID isEqualToString:ownerTabID] || _hostView.window == nil || !BrowserPeekShowsEngine() ||
+      _reportedPeekPages[ownerTabID] != nil) {
+    return;
+  }
+  auto owner = _tabRecords.find(ToStdString(ownerTabID));
+  if (owner == _tabRecords.end()) {
+    return;
+  }
+  NSString *current = owner->second.profileCachePath ?: _profileCachePath;
+  if (current == profileCachePath || [current isEqualToString:profileCachePath]) {
+    [self showPeekWithURLString:urlString];
+  }
+}
+
 - (void)showLittleWindowWithURLString:(NSString *)urlString {
   if (!BrowserPeekShowsEngine()) {
     [self createTabWithURLString:urlString makeActive:YES];
@@ -5101,8 +5119,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                                     title:title
                             sourceSpaceID:session.sourceSpaceID];
   }
-  if ([delegate respondsToSelector:@selector(browserTabController:didClosePeekWithURLString:standalone:)]) {
-    [delegate browserTabController:self didClosePeekWithURLString:urlString standalone:standalone];
+  if ((standalone || session.ownerTabID != nil) &&
+      [delegate respondsToSelector:@selector(browserTabController:didClosePeekWithURLString:ownerTabID:profileCachePath:)]) {
+    [delegate browserTabController:self
+        didClosePeekWithURLString:urlString
+                       ownerTabID:standalone ? nil : session.ownerTabID
+                 profileCachePath:session.profileCachePath];
   }
 }
 

@@ -142,7 +142,8 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 // The user closed a Peek card or small window, which Undo can reopen.
 - (void)browserTabController:(BrowserTabController *)controller
     didClosePeekWithURLString:(NSString *)urlString
-                   standalone:(BOOL)standalone;
+                   ownerTabID:(nullable NSString *)ownerTabID
+             profileCachePath:(nullable NSString *)profileCachePath;
 // The user closed a small window: its page goes to the Archive, as a closed tab's does.
 - (void)browserTabController:(BrowserTabController *)controller
     didCloseLittleWindowWithURLString:(NSString *)urlString
@@ -386,6 +387,9 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 - (void)showNetworkInspectorForActiveTab;
 /// Peek: opens the page in a floating card over the window.
 - (void)showPeekWithURLString:(NSString *)urlString;
+- (void)restorePeekWithURLString:(NSString *)urlString
+                      ownerTabID:(NSString *)ownerTabID
+                profileCachePath:(nullable NSString *)profileCachePath;
 /// Opens the page in a small window of its own.
 - (void)showLittleWindowWithURLString:(NSString *)urlString;
 /// Opens a web sign-in in a small window. Its end at `openarc-auth://` posts
