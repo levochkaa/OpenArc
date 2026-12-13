@@ -437,6 +437,17 @@ private final class BrowserPeekCardView: NSVisualEffectView {
         onClose()
     }
 
+    /// A background app can receive a key event addressed to its panel without having a key window.
+    static func zoomTarget(keyWindow: NSWindow?, event: NSEvent?) -> BrowserPeekPanel? {
+        if let keyWindow {
+            return (keyWindow as? BrowserPeekPanel).flatMap { $0.canZoom ? $0 : nil }
+        }
+        guard let event, event.type == .keyDown, let panel = event.window as? BrowserPeekPanel,
+              panel.canZoom, panel.isVisible, !panel.isClosingAnimated, !panel.isMiniaturized,
+              panel.attachedSheet == nil, NSApp.modalWindow == nil else { return nil }
+        return panel
+    }
+
     /// The card's frame for a parent window, centered over its content.
     static func frame(over window: NSWindow, page: NSView? = nil) -> NSRect {
         if let page, page.window === window {

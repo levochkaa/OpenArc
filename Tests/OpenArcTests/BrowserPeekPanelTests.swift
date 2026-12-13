@@ -247,6 +247,31 @@ import Testing
         #expect(extensions.accessibilityIdentifier() == "browser.peek.extensions")
     }
 
+    @Test func aZoomKeySentToTheCardStillHasATargetWithoutAKeyWindow() throws {
+        let owner = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false,
+        )
+        owner.isReleasedWhenClosed = false
+        defer { owner.close() }
+        let panel = BrowserPeekPanel.present(over: owner)
+        defer { panel.dismiss() }
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: panel.windowNumber,
+            context: nil, characters: "=", charactersIgnoringModifiers: "=", isARepeat: false, keyCode: 24,
+        ))
+        #expect(BrowserPeekPanel.zoomTarget(keyWindow: nil, event: event) == nil)
+        panel.onSetZoomLevel = { _ in }
+        #expect(BrowserPeekPanel.zoomTarget(keyWindow: nil, event: event) === panel)
+        #expect(BrowserPeekPanel.zoomTarget(keyWindow: owner, event: event) == nil)
+        #expect(BrowserPeekPanel.zoomTarget(keyWindow: panel, event: nil) === panel)
+        #expect(BrowserPeekPanel.zoomTarget(keyWindow: nil, event: nil) == nil)
+        panel.hideForOtherTab()
+        #expect(BrowserPeekPanel.zoomTarget(keyWindow: nil, event: event) == nil)
+    }
+
     @Test func finishingTheOldCardKeepsTheReopenedCardPageDimmed() throws {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),

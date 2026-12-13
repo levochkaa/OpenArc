@@ -305,7 +305,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     /// A small window or Peek card in front, whose page the zoom commands change.
     private var focusedZoomablePanel: BrowserPeekPanel? {
-        (NSApp.keyWindow as? BrowserPeekPanel).flatMap { $0.canZoom ? $0 : nil }
+        BrowserPeekPanel.zoomTarget(keyWindow: NSApp.keyWindow, event: NSApp.currentEvent)
     }
 
     /// The small window in front, which New Tab searches in.
