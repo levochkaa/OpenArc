@@ -330,11 +330,7 @@ enum BrowserWindowMode: Equatable {
         model.backgroundSubmitHandler = { [weak self] resolvedURLString in
             self?.createTab(withURLString: resolvedURLString, makeActive: false, placesAtTop: true)
         }
-        // After `isPresented` changes and after `presentSplitViewCommandBar()` sets its anchor.
-        commandBarPresentationObservation = model.$isPresented
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.syncSplitLayout() }
+        model.onDismiss = { [weak self] in self?.pendingSplit = nil }
         // Shift-Return on a search opens its top results (Instant Links).
         model.instantLinksHandler = { [weak self] query in
             self?.maxFeatures.openInstantLinks(for: query) ?? false
@@ -342,7 +338,7 @@ enum BrowserWindowMode: Equatable {
         // Option-Return opens the page beside the one on screen.
         model.splitSubmitHandler = { [weak self] resolvedURLString in
             guard let self else { return }
-            if pendingSplitAnchorTabID == nil, let url = URL(string: resolvedURLString), openURLInSplitView(url) {
+            if pendingSplit == nil, let url = URL(string: resolvedURLString), openURLInSplitView(url) {
                 return
             }
             openResolvedSelectionInNewTab(resolvedURLString)
@@ -372,16 +368,20 @@ enum BrowserWindowMode: Equatable {
     /// changes it, so repeated selection inside one split sends nothing.
     var appliedSplitLayout: BrowserTabVisibleLayout?
 
-    /// Tab that the next command bar result joins as a new Split View pane.
-    /// `presentSplitViewCommandBar()` sets it; any other presentation or
-    /// dismissal through the model clears it.
-    var pendingSplitAnchorTabID: String?
-    /// Where the pending pane goes relative to its anchor (Add Left/Right Split).
-    var pendingSplitInsertion = SplitInsertion.end
-    var pendingSplitOrientation = BrowserTabSplitOrientation.horizontal
-    /// Lays the split out again when the command bar opens or closes, so the
-    /// pane Add Split View fills shows while the bar is open.
-    var commandBarPresentationObservation: AnyCancellable?
+    /// A split prompt lives only for this presentation of the command bar.
+    @Published var pendingSplit: PendingSplit? {
+        didSet {
+            if pendingSplit != oldValue { syncSplitLayout() }
+        }
+    }
+
+    /// The first page has focus. Its empty neighbor waits for a click, outside the saved session.
+    var vacantSplit: PendingSplit? {
+        didSet {
+            if vacantSplit != oldValue { syncSplitLayout() }
+        }
+    }
+
     /// UI-only: the visible split's pane frames in the engine host view, in pane
     /// order, as the engine last laid them out. Not published: it changes on
     /// every frame of a divider drag, and pane bars listen through
@@ -669,6 +669,7 @@ enum BrowserWindowMode: Equatable {
             if let fullscreen = pageFullscreenTabID, selectedTabID != fullscreen {
                 exitPageFullscreen()
             }
+            if vacantSplit?.anchorID != selectedTabID { vacantSplit = nil }
             selectDownloadProfile()
             recordSplitFocus(tabID: selectedTabID)
             syncSplitLayout()
@@ -3598,7 +3599,7 @@ enum BrowserWindowMode: Equatable {
             return
         }
 
-        pendingSplitAnchorTabID = nil
+        pendingSplit = nil
         bookmarksModel.reload()
         dismissFindBar()
         currentPageCommandBarModel.dismiss()
@@ -3611,7 +3612,7 @@ enum BrowserWindowMode: Equatable {
             return
         }
 
-        pendingSplitAnchorTabID = nil
+        pendingSplit = nil
         if commandBarModel.isPresented {
             commandBarModel.dismiss()
         } else {
@@ -3624,7 +3625,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     func dismissCommandBar() {
-        pendingSplitAnchorTabID = nil
+        pendingSplit = nil
         commandBarModel.dismiss()
         currentPageCommandBarModel.dismiss()
     }
@@ -5217,14 +5218,10 @@ enum BrowserWindowMode: Equatable {
             supportsSpaces
         case .translatePage:
             currentTab?.urlString.hasPrefix("http") == true
-        case .addBottomSplit:
-            canAddSplitView
-        case .addTopSplit:
-            canAddSplitView
-        case .addRightSplit:
-            canAddSplitView
-        case .addLeftSplit:
-            canAddSplitView
+        case .addLeftSplit, .addTopSplit:
+            splitPrompt(.before) != nil
+        case .addBottomSplit, .addRightSplit:
+            splitPrompt(.after) != nil
         case .capturePortrait:
             canCaptureArea
         case .blankWindow:
@@ -5555,6 +5552,8 @@ enum BrowserWindowMode: Equatable {
             exitPageFullscreen()
         } else if librarySection != nil {
             closeLibrary()
+        } else if vacantSplit != nil {
+            vacantSplit = nil
         } else if isSelectedSplitPaneExpanded {
             toggleExpandedSplitPane()
         } else {
@@ -7433,7 +7432,7 @@ enum BrowserWindowMode: Equatable {
     private func openResolvedSelectionInNewTab(_ resolvedURLString: String) {
         closeLibrary()
         // A note already open here is selected rather than opened twice.
-        if pendingSplitAnchorTabID == nil, let noteID = BrowserNoteURL.noteID(fromURLString: resolvedURLString),
+        if pendingSplit == nil, let noteID = BrowserNoteURL.noteID(fromURLString: resolvedURLString),
            selectTab(showingNoteID: noteID)
         {
             return
@@ -7445,14 +7444,17 @@ enum BrowserWindowMode: Equatable {
             return
         }
         let pending = takePendingSplitAnchor()
-        createTab(withURLString: resolvedURLString, placesAtTop: pending == nil)
-        if let pending, let tabID = selectedTabID, tabID != pending.anchorID {
+        guard let tabID = createTab(withURLString: resolvedURLString, placesAtTop: pending == nil),
+              let pending else { return }
+        if let anchorID = pending.anchorID {
             openInSplitView(
                 tabID: tabID,
-                anchorTabID: pending.anchorID,
+                anchorTabID: anchorID,
                 insertion: pending.insertion,
                 orientation: pending.orientation,
             )
+        } else {
+            keepOtherSplitPane(after: pending)
         }
     }
 
@@ -7469,15 +7471,17 @@ enum BrowserWindowMode: Equatable {
         }
 
         closeLibrary()
-        if let pending = takePendingSplitAnchor(), openInSplitView(
+        let pending = takePendingSplitAnchor()
+        if let pending, let anchorID = pending.anchorID, openInSplitView(
             tabID: tab.id,
-            anchorTabID: pending.anchorID,
+            anchorTabID: anchorID,
             insertion: pending.insertion,
             orientation: pending.orientation,
         ) {
             return
         }
         selectTab(id: tab.id)
+        if let pending { keepOtherSplitPane(after: pending) }
     }
 
     private func navigateSelectedTabOrOpenNewTab(toURLString urlString: String) {

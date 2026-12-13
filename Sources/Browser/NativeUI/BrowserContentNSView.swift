@@ -408,7 +408,8 @@ final class BrowserContentNSView: NSView {
         splitPaneBars.hostView = hostView
         let isCreatingTab = hasSelectedTab && selectedTabCreationState == .creating
         let didFailToCreateTab = hasSelectedTab && selectedTabCreationState == .failed
-        viewport.isHidden = !isContextReady || !hasSelectedTab || isCreatingTab || didFailToCreateTab
+        let showsPanes = hasSelectedTab || splitPaneBars.model?.pendingSplit?.otherPane != nil
+        viewport.isHidden = !isContextReady || !showsPanes || isCreatingTab || didFailToCreateTab
         splitPaneBars.isHidden = viewport.isHidden
         splitPaneBars.showsWindowControls = !isSidebarVisible
         splitPaneBars.refresh()
@@ -428,7 +429,7 @@ final class BrowserContentNSView: NSView {
         easelClipping = clipping
         noteClipping = clipping
         movedPage.isHidden = !isContextReady || movedPagePicture == nil
-        empty.isHidden = !isContextReady || hasSelectedTab || !movedPage.isHidden
+        empty.isHidden = !isContextReady || showsPanes || !movedPage.isHidden
         movedPage.picture = movedPagePicture ?? nil
         loadingLabel.stringValue = isContextReady
             ? BrowserStrings.loadingOpeningTab

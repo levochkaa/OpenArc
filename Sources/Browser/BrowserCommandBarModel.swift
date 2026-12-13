@@ -303,7 +303,10 @@ struct BrowserCommandBarAnswer: Equatable {
     /// Takes a visited page out of the history's suggestions, for Shift-Delete or a row's ×; nil offers neither.
     var removeSuggestionHandler: ((BrowserCommandSuggestion) -> Void)?
 
-    /// Ends the window's pending Split placement when a command takes the place of a page.
+    /// Includes Escape and clicks outside the field.
+    var onDismiss: (() -> Void)?
+
+    /// A command takes the place of a page.
     var onActionSelected: ((BrowserCommandID?) -> Void)?
 
     /// Performs a row that acts on a thing by name.
@@ -599,6 +602,7 @@ struct BrowserCommandBarAnswer: Equatable {
         instantAnswer = nil
         presentedPage = nil
         isPresented = false
+        onDismiss?()
         activeSiteSearch = nil
         siteSearchTriggerQuery = nil
         completionRemovedQuery = nil

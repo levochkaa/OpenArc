@@ -62,9 +62,20 @@ final class BrowserSplitPaneBarsView: NSView {
 
     var onFocusedPaneFrameChange: (() -> Void)?
 
-    private var placeholderPaneFrame: CGRect? {
+    private lazy var vacantPane: BrowserNativePressableView = {
+        let pane = BrowserNativePressableView()
+        pane.setAccessibilityElement(true)
+        pane.setAccessibilityRole(.button)
+        pane.setAccessibilityLabel(BrowserStrings.commandBarPlaceholder)
+        pane.setAccessibilityIdentifier("browser.split.empty")
+        pane.onClick = { [weak self] _ in self?.model?.activateVacantSplitPane() }
+        addSubview(pane)
+        return pane
+    }()
+
+    private var placeholderPaneFrames = [CGRect]() {
         didSet {
-            if oldValue != placeholderPaneFrame { needsDisplay = true }
+            if oldValue != placeholderPaneFrames { needsDisplay = true }
         }
     }
 
@@ -101,7 +112,7 @@ final class BrowserSplitPaneBarsView: NSView {
     /// The landing pane is outlined while a pane is dragged by its grip, and
     /// the new pane's place while a sidebar tab is dragged over the page.
     override func draw(_: NSRect) {
-        if let placeholder = placeholderPaneFrame {
+        for placeholder in placeholderPaneFrames {
             let radius = BrowserSplitPaneLayout.paneCornerRadius
             BrowserChromeColors.contentBackground.setFill()
             NSBezierPath(roundedRect: placeholder, xRadius: radius, yRadius: radius).fill()
@@ -168,7 +179,8 @@ final class BrowserSplitPaneBarsView: NSView {
         guard let model, let hostView, hostView.window === window || window == nil else {
             removeBars(keeping: [])
             focusedPaneFrame = nil
-            placeholderPaneFrame = nil
+            vacantPane.isHidden = true
+            placeholderPaneFrames = []
             return
         }
         let ids = model.splitPaneLayoutTabIDs
@@ -205,11 +217,15 @@ final class BrowserSplitPaneBarsView: NSView {
                 // Add Split View's empty pane holds focus while it shows.
                 focused: model.selectedTabID == id && paneRects[BrowserSplitPaneLayout.placeholderTabID] == nil,
                 ringed: model.userPreferencesStore.splitFocusRingEnabled,
-                canReorder: ids.count > 1,
+                canReorder: ids.count > 1 && paneRects[BrowserSplitPaneLayout.emptyAnchorTabID] == nil,
             )
             bar.showsWindowControls = showsWindowControls && id == topLeadingID
         }
-        placeholderPaneFrame = paneRects[BrowserSplitPaneLayout.placeholderTabID]
+        let placeholderPaneFrame = paneRects[BrowserSplitPaneLayout.placeholderTabID]
+        let empty = paneRects[BrowserSplitPaneLayout.emptyAnchorTabID]
+        placeholderPaneFrames = [placeholderPaneFrame, empty].compactMap(\.self)
+        vacantPane.isHidden = model.vacantSplit == nil || empty == nil
+        if let empty { vacantPane.frame = empty }
         focusedPaneFrame = ids.count > 1 && model.userPreferencesStore.splitFocusRingEnabled
             ? placeholderPaneFrame ?? model.selectedTabID.flatMap { paneRects[$0] }
             : nil
@@ -354,7 +370,7 @@ final class BrowserSplitPaneBarsView: NSView {
         case .copyURL:
             _ = model.copyTabLink(forTabID: tabID)
         case .close:
-            if model.selectedTabID == tabID {
+            if model.selectedTabID == tabID, model.selectedSplitGroup != nil {
                 _ = model.closeFocusedSplitPane()
             } else {
                 model.closeTab(id: tabID)

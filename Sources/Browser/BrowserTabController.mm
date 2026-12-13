@@ -3220,12 +3220,21 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 - (std::vector<std::string>)visiblePaneKeys {
   std::vector<std::string> keys;
   if (_activeTabID == nil) {
+    // A directional command in an empty Space has two panes and no engine tab.
+    if (_visibleLayoutTabIDs.count == 2 &&
+        [_visibleLayoutTabIDs containsObject:BrowserSplitPaneLayout.placeholderTabID] &&
+        [_visibleLayoutTabIDs containsObject:BrowserSplitPaneLayout.emptyAnchorTabID]) {
+      for (NSString *tabID in _visibleLayoutTabIDs) {
+        keys.push_back(ToStdString(tabID));
+      }
+    }
     return keys;
   }
   if ([_visibleLayoutTabIDs containsObject:_activeTabID]) {
     for (NSString *tabID in _visibleLayoutTabIDs) {
       // Add Split View's empty pane: laid out, with no page in it.
-      if ([tabID isEqualToString:BrowserSplitPaneLayout.placeholderTabID]) {
+      if ([tabID isEqualToString:BrowserSplitPaneLayout.placeholderTabID] ||
+          [tabID isEqualToString:BrowserSplitPaneLayout.emptyAnchorTabID]) {
         keys.push_back(ToStdString(tabID));
         continue;
       }

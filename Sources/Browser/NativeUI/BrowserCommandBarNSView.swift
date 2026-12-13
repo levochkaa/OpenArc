@@ -24,6 +24,11 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     /// Selects the text the bar opens with, in place of the style's choice.
     var selectsTextOnFocus: Bool?
 
+    /// A pair started in an empty Space asks for a page inside the chosen pane.
+    var placementFrame: CGRect? {
+        didSet { if oldValue != placementFrame { needsLayout = true } }
+    }
+
     /// The widest the bar gets, below the usual width, as over a small window.
     var panelWidthLimit: CGFloat? {
         didSet { needsLayout = true }
@@ -187,7 +192,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     override func layout() {
         super.layout()
         let geometry = BrowserCommandBarLayout(
-            availableSize: bounds.size,
+            availableSize: placementFrame?.size ?? bounds.size,
             style: style,
             displayText: model.previewDisplayText ?? model.query,
             suggestionCount: displayedSuggestions.count,
@@ -197,7 +202,15 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
                 ? 0
                 : BrowserInstantAnswerCardView.topGap + BrowserInstantAnswerCardView.height,
         )
-        panel.frame = geometry.panelFrame
+        var frame = geometry.panelFrame
+        if let placementFrame {
+            frame.origin.x += placementFrame.minX
+            frame.origin.y = min(
+                placementFrame.minY + max(frame.minY, BrowserSplitPaneLayout.paneBarHeight),
+                max(bounds.height - frame.height, 0),
+            )
+        }
+        panel.frame = frame
         let outer = BrowserChromeLayout.commandBarOuterPadding
         let fieldHeight = geometry.inputHeight
         let horizontal = BrowserChromeLayout.commandBarFieldLeading

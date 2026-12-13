@@ -569,6 +569,15 @@ final class BrowserRootView: NSView {
         for overlay in [command, currentPageCommand, tabEvents, tabSwitcher, sidebarDismiss] {
             overlay.frame = bounds
         }
+        command.placementFrame =
+            if let split = model.pendingSplit, let index = split.pairIndex {
+                BrowserSplitPaneLayout.frames(
+                    in: windowGeometry.contentFrame, count: 2, orientation: split.orientation, fractions: nil,
+                    flipped: true,
+                )[index]
+            } else {
+                nil
+            }
         layoutCaptureToast()
         layoutAgentPresence()
         layoutPasswordPrompt()

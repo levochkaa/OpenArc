@@ -12,7 +12,19 @@ import Foundation
 /// dissolves. Favorites cannot join a split.
 extension BrowserChromeModel {
     /// Where a new pane joins a split relative to its anchor pane.
-    enum SplitInsertion: Equatable { case end, before, after }
+    typealias SplitInsertion = CoreSplitInsertion
+
+    struct PendingSplit: Equatable {
+        let anchorID: String?
+        let insertion: SplitInsertion
+        let orientation: BrowserTabSplitOrientation
+        let otherPane: SplitInsertion?
+        var pairIndex: Int?
+    }
+
+    var pendingSplitAnchorTabID: String? { pendingSplit?.anchorID }
+    var pendingSplitInsertion: SplitInsertion { pendingSplit?.insertion ?? .end }
+    var pendingSplitOrientation: BrowserTabSplitOrientation { pendingSplit?.orientation ?? .horizontal }
 
     static let maximumSplitPaneCount = BrowserTabSplitGroupSessionSnapshot.maximumTabCount
 
@@ -190,6 +202,10 @@ extension BrowserChromeModel {
     /// The window shows every pane of the selected tab's split, or only the
     /// selected tab. Identical layouts are not resent to the engine.
     func syncSplitLayout() {
+        if vacantSplit != nil, selectedSplitGroup != nil {
+            vacantSplit = nil
+            return
+        }
         if let layout = splitPlaceholderLayout {
             applySplitLayout(layout)
             return
@@ -395,61 +411,68 @@ extension BrowserChromeModel {
         return added.placement != .app
     }
 
-    /// "Add Split View": the selected tab, or the selected split, can take
-    /// another pane.
-    var canAddSplitView: Bool {
-        guard canCreateTab, let selectedTabID else { return false }
-        return splitPaneTabIDs(forTabID: selectedTabID).count < Self.maximumSplitPaneCount
+    var canAddSplitView: Bool { splitPrompt(.end) != nil }
+
+    /// Without a selected page only a direction can start a split, and only in a Space.
+    func splitPrompt(_ insertion: SplitInsertion) -> CoreSplitPrompt? {
+        guard canCreateTab else { return nil }
+        let ids = selectedTabID.map { splitPaneTabIDs(forTabID: $0) } ?? []
+        return coreSplitPrompt(
+            paneCount: UInt32(ids.count),
+            focusedIndex: UInt32(selectedTabID.flatMap { ids.firstIndex(of: $0) } ?? 0),
+            insertion: insertion,
+            emptySpace: selectedTabID == nil && supportsSpaces && activeSpace != nil && spaceCreationDraft == nil,
+        )
     }
 
-    /// Opens the command bar in a new empty pane; the page or tab chosen there
-    /// takes that pane, after the selected split's last pane or, for Add
-    /// Left/Right Split, next to the focused pane.
     func presentSplitViewCommandBar(
         insertion: SplitInsertion = .end,
         orientation: BrowserTabSplitOrientation = .horizontal,
     ) {
-        guard canAddSplitView, let selectedTabID else { return }
+        guard let prompt = splitPrompt(insertion) else { return }
+        let pair = vacantSplit != nil || prompt.otherPane != nil
+        vacantSplit = nil
         presentCommandBar()
-        pendingSplitAnchorTabID = commandBarModel.isPresented ? selectedTabID : nil
-        pendingSplitInsertion = insertion
-        pendingSplitOrientation = orientation
-    }
-
-    /// While Add Split View's command bar is open, the split already shows with
-    /// an empty pane where the chosen page will go, with equal pane sizes.
-    var splitPlaceholderLayout: BrowserTabVisibleLayout? {
-        guard commandBarModel.isPresented, let anchorID = pendingSplitAnchorTabID, anchorID == selectedTabID
-        else { return nil }
-        let group = splitGroup(containingTabID: anchorID)
-        var tabIDs = group.map { splitPaneTabIDs(of: $0) } ?? [anchorID]
-        guard tabIDs.count < Self.maximumSplitPaneCount else { return nil }
-        let anchorIndex = tabIDs.firstIndex(of: anchorID) ?? tabIDs.count - 1
-        let placeholder = BrowserSplitPaneLayout.placeholderTabID
-        switch pendingSplitInsertion {
-        case .end: tabIDs.append(placeholder)
-        case .before: tabIDs.insert(placeholder, at: anchorIndex)
-        case .after: tabIDs.insert(placeholder, at: anchorIndex + 1)
-        }
-        return BrowserTabVisibleLayout(
-            tabIDs: tabIDs,
-            orientation: group?.orientation ?? pendingSplitOrientation,
-            fractions: nil,
+        pendingSplit = PendingSplit(
+            anchorID: selectedTabID, insertion: insertion, orientation: orientation, otherPane: prompt.otherPane,
+            pairIndex: pair ? Int(prompt.placeholderIndex) : nil,
         )
     }
 
-    /// Consumes the split anchor left by `presentSplitViewCommandBar()`.
-    func takePendingSplitAnchor()
-        -> (anchorID: String, insertion: SplitInsertion, orientation: BrowserTabSplitOrientation)?
-    {
-        let orientation = pendingSplitOrientation
-        defer {
-            pendingSplitAnchorTabID = nil
-            pendingSplitInsertion = .end
-            pendingSplitOrientation = .horizontal
-        }
-        guard let anchorID = pendingSplitAnchorTabID, tabs.contains(where: { $0.id == anchorID }) else { return nil }
-        return (anchorID, pendingSplitInsertion, orientation)
+    /// Both empty panes are layout IDs only. The command bar targets the requested side first.
+    var splitPlaceholderLayout: BrowserTabVisibleLayout? {
+        guard let split = pendingSplit ?? vacantSplit, split.anchorID == selectedTabID,
+              let prompt = splitPrompt(split.insertion) else { return nil }
+        let empty = BrowserSplitPaneLayout.emptyAnchorTabID
+        var tabIDs = selectedTabID.map { splitPaneTabIDs(forTabID: $0) } ?? [empty]
+        tabIDs.insert(
+            pendingSplit == nil ? empty : BrowserSplitPaneLayout.placeholderTabID,
+            at: Int(prompt.placeholderIndex),
+        )
+        return BrowserTabVisibleLayout(
+            tabIDs: tabIDs, orientation: selectedSplitGroup?.orientation ?? split.orientation, fractions: nil,
+        )
+    }
+
+    func keepOtherSplitPane(after split: PendingSplit) {
+        guard let insertion = split.otherPane, let selectedTabID, selectedSplitGroup == nil else { return }
+        vacantSplit = PendingSplit(
+            anchorID: selectedTabID,
+            insertion: insertion,
+            orientation: split.orientation,
+            otherPane: nil,
+        )
+    }
+
+    func activateVacantSplitPane() {
+        guard let vacantSplit, vacantSplit.anchorID == selectedTabID else { return }
+        presentSplitViewCommandBar(insertion: vacantSplit.insertion, orientation: vacantSplit.orientation)
+    }
+
+    func takePendingSplitAnchor() -> PendingSplit? {
+        defer { pendingSplit = nil }
+        guard let pendingSplit, pendingSplit.anchorID == selectedTabID else { return nil }
+        return pendingSplit
     }
 
     /// Move Left/Right in the Split View Menu: the focused pane trades

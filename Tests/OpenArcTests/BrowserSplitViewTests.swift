@@ -442,6 +442,124 @@ import Testing
         }
     }
 
+    @Test func emptySpaceOffersOnlyDirectionalSplitsAndEscapeCreatesNothing() throws {
+        let f = SidebarDragFixture()
+        let model = f.model
+        model.selectSpace(id: "t")
+        let creations = f.driver.createdTabRequests.count
+        let saves = f.store.savedSnapshots.count
+        #expect(model.selectedTabID == nil)
+        #expect(!model.canAddSplitView)
+        model.presentSplitViewCommandBar()
+        #expect(!model.commandBarModel.isPresented)
+        model.presentCommandBar()
+        let bar = model.commandBarModel
+        bar.query = "split"
+        #expect(bar.selectedSuggestion?.kind == .search)
+        #expect(bar.suggestions.dropFirst().prefix(4).map(\.commandID) == [
+            .addTopSplit, .addLeftSplit, .addRightSplit, .addBottomSplit,
+        ])
+        #expect(!bar.suggestions.contains { $0.commandID == .addSplitView })
+        model.presentSplitViewCommandBar(insertion: .before, orientation: .vertical)
+        #expect(bar.isPresented && bar.query.isEmpty)
+        let layout = try #require(model.appliedSplitLayout)
+        #expect(layout.orientation == .vertical)
+        #expect(layout.tabIDs == [BrowserSplitPaneLayout.placeholderTabID, BrowserSplitPaneLayout.emptyAnchorTabID])
+        #expect(model.performExit())
+        #expect(!bar.isPresented)
+        #expect(model.appliedSplitLayout == nil)
+        #expect(model.pendingSplit == nil)
+        #expect(model.activeSpaceTabs.isEmpty)
+        #expect(model.splitGroups.isEmpty)
+        #expect(f.driver.createdTabRequests.count == creations)
+        #expect(f.store.savedSnapshots.count == saves)
+    }
+
+    @Test func emptySpaceKeepsTheFirstPageFocusedUntilTheOtherPaneIsChosen() throws {
+        for orientation in [BrowserTabSplitOrientation.vertical, .horizontal] {
+            for side in [BrowserChromeModel.SplitInsertion.before, .after] {
+                let f = SidebarDragFixture()
+                let model = f.model
+                model.selectSpace(id: "t")
+                model.presentSplitViewCommandBar(insertion: side, orientation: orientation)
+                #expect(model.pendingSplit?.pairIndex == (side == .before ? 0 : 1))
+                let bar = model.commandBarModel
+                bar.query = "https://first.example/"
+                bar.submitSelection()
+                let first = try #require(model.selectedTabID)
+                #expect(!bar.isPresented)
+                #expect(model.activeSpaceTabs.map(\.id) == [first])
+                let empty = BrowserSplitPaneLayout.emptyAnchorTabID
+                let layout = try #require(model.appliedSplitLayout)
+                #expect(layout.tabIDs == (side == .before ? [first, empty] : [empty, first]))
+                #expect(layout.orientation == orientation)
+                #expect(model.splitGroups.isEmpty)
+                #expect(f.store.savedSnapshots.last?.splitGroups?.isEmpty != false)
+                model.activateVacantSplitPane()
+                #expect(bar.isPresented && bar.query.isEmpty)
+                #expect(model.pendingSplitAnchorTabID == first)
+                #expect(model.pendingSplit?.pairIndex == (side == .before ? 1 : 0))
+                bar.query = "https://second.example/"
+                bar.submitSelection()
+                let second = try #require(model.selectedTabID)
+                let group = try #require(model.selectedSplitGroup)
+                #expect(first != second)
+                #expect(group.orientation == orientation)
+                #expect(model.splitPaneTabIDs(of: group) == (side == .before ? [first, second] : [second, first]))
+                #expect(model.activeSpaceTabs.count == 2)
+                #expect(model.vacantSplit == nil)
+                #expect(!bar.isPresented)
+                #expect(f.store.savedSnapshots.last?.splitGroups?.first?.tabIDs == group.tabSyncIDs)
+            }
+        }
+    }
+
+    @Test func switchingSpacesDropsTheVacantPane() throws {
+        let f = SidebarDragFixture()
+        let model = f.model
+        model.selectSpace(id: "t")
+        model.presentSplitViewCommandBar(insertion: .before, orientation: .vertical)
+        model.commandBarModel.query = "https://first.example/"
+        model.commandBarModel.submitSelection()
+        let first = try #require(model.selectedTabID)
+        #expect(model.vacantSplit != nil)
+        model.selectSpace(id: "s")
+        model.selectSpace(id: "t")
+        #expect(model.vacantSplit == nil)
+        #expect(model.appliedSplitLayout == nil)
+        #expect(model.activeSpaceTabs.map(\.id) == [first])
+    }
+
+    @Test func escapeInTheSecondPaneKeepsOnlyTheRealPage() throws {
+        let f = SidebarDragFixture()
+        f.model.selectSpace(id: "t")
+        f.model.presentSplitViewCommandBar(insertion: .after)
+        let bar = f.model.commandBarModel
+        bar.query = "https://first.example/"
+        bar.submitSelection()
+        let first = try #require(f.model.selectedTabID)
+        f.model.activateVacantSplitPane()
+        bar.dismiss()
+        #expect(f.model.selectedTabID == first)
+        #expect(f.model.appliedSplitLayout == nil)
+        #expect(f.model.activeSpaceTabs.map(\.id) == [first])
+        #expect(f.model.splitGroups.isEmpty)
+        f.model.presentCommandBar()
+        bar.query = "https://ordinary.example/"
+        bar.submitSelection()
+        #expect(f.model.selectedSplitGroup == nil)
+    }
+
+    @Test func emptySpacelessWindowsCannotStartASplit() {
+        for mode in [BrowserWindowMode.incognito, .blank] {
+            let f = SidebarDragFixture(pinned: [], temporary: [], windowMode: mode)
+            #expect(f.model.selectedTabID == nil)
+            #expect(!f.model.isCommandBarActionAvailable(.addTopSplit))
+            f.model.presentSplitViewCommandBar(insertion: .before)
+            #expect(f.model.appliedSplitLayout == nil)
+        }
+    }
+
     @Test func addSplitViewOpensTheCommandBarResultAsTheNextPane() throws {
         let f = SidebarDragFixture(temporary: ["x", "y"])
         f.model.selectTab(id: f.id("x"))
@@ -787,6 +905,9 @@ import Testing
             #expect(f.model.openInSplitView(tabID: f.id(name)))
         }
         #expect(!f.model.canAddSplitView, "A split holds at most four panes")
+        #expect(!f.model.isCommandBarActionAvailable(.addRightSplit))
+        f.model.presentSplitViewCommandBar(insertion: .after)
+        #expect(!f.model.commandBarModel.isPresented)
     }
 
     @Test func closingTheFocusedPaneFocusesTheNextPaneThenThePreviousOne() throws {

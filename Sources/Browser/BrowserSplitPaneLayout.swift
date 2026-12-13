@@ -40,6 +40,7 @@ import AppKit
     /// The empty pane Add Split View shows at once while its command bar is
     /// open. The engine lays it out like a tab's pane but has no page for it.
     @objc static let placeholderTabID = "openarc.split.placeholder"
+    @objc static let emptyAnchorTabID = "openarc.split.empty-anchor"
 
     /// Settings ▸ General can turn the focused pane's border and glow off. The
     /// engine reads it here and lays the panes out again on the notification.
