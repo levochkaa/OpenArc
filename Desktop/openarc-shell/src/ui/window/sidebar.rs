@@ -155,6 +155,50 @@ struct RowLook {
     caption_color: gpui::Rgba,
 }
 
+/// The selected developer tab's dashed edge, inset by one point so both strokes stay inside the row.
+fn developer_border(width: Pixels, indent: Pixels, scale: f32) -> impl IntoElement {
+    let height = theme::row_height();
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            use gpui::{PathBuilder, point};
+            let left = bounds.left() + px(scale);
+            let right = bounds.right() - px(scale);
+            let top = bounds.top() + px(scale);
+            let bottom = bounds.bottom() - px(scale);
+            let radius = (theme::row_radius() * scale).min((right - left) / 2.).min((bottom - top) / 2.);
+            if left >= right || top >= bottom {
+                return;
+            }
+            for (color, dashed) in [(0x31290e, false), (0xf7ce46, true)] {
+                let mut border = PathBuilder::stroke(px(2. * scale));
+                if dashed {
+                    border = border.dash_array(&[px(6. * scale); 2]);
+                }
+                let r = point(radius, radius);
+                border.move_to(point(right - radius, bottom));
+                border.line_to(point(left + radius, bottom));
+                border.arc_to(r, px(0.), false, true, point(left, bottom - radius));
+                border.line_to(point(left, top + radius));
+                border.arc_to(r, px(0.), false, true, point(left + radius, top));
+                border.line_to(point(right - radius, top));
+                border.arc_to(r, px(0.), false, true, point(right, top + radius));
+                border.line_to(point(right, bottom - radius));
+                border.arc_to(r, px(0.), false, true, point(right - radius, bottom));
+                border.close();
+                if let Ok(path) = border.build() {
+                    window.paint_path(path, gpui::rgb(color));
+                }
+            }
+        },
+    )
+    .absolute()
+    .left(width / 2. + (indent - width / 2.) * scale)
+    .top((height - height * scale) / 2.)
+    .w((width - indent).max(px(0.)) * scale)
+    .h(height * scale)
+}
+
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
 fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::Div> {
     let height = theme::row_height();
@@ -2241,6 +2285,7 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
+        .when(selected && developer_host.is_some(), |row| row.child(developer_border(width, indent, scale)))
         .children(sweep.map(|progress| {
             let title_left = label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) };
             Self::render_sweep(progress, title_left, width - trailing)

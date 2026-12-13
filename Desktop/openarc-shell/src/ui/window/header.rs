@@ -23,7 +23,104 @@ use crate::ui::{
 /// Stop replaces Reload once a page has loaded this long.
 pub(super) const STOP_DELAY: Duration = Duration::from_millis(500);
 
+const DEVELOPER_RELOAD_KEY: &str = "browser.settings.developerReloadBehavior";
+const RELOAD_OPTIONS: &str = "browser.site.reload-options";
+const RELOAD_MENU_WIDTH: gpui::Pixels = px(14.);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DeveloperReload {
+    Reload,
+    IgnoreCache,
+    ClearCookies,
+}
+
+impl DeveloperReload {
+    fn from_pref(value: Option<&str>) -> Self {
+        match value {
+            Some("ignoreCache") => Self::IgnoreCache,
+            Some("clearCookies") => Self::ClearCookies,
+            _ => Self::Reload,
+        }
+    }
+
+    fn stored(self) -> &'static str {
+        match self {
+            Self::Reload => "reload",
+            Self::IgnoreCache => "ignoreCache",
+            Self::ClearCookies => "clearCookies",
+        }
+    }
+
+    fn current() -> Self {
+        Self::from_pref(crate::ui::settings::prefs::text(DEVELOPER_RELOAD_KEY).as_deref())
+    }
+
+    fn menu(self, shortcut: impl Fn(&str) -> Option<(String, u32)>) -> [(openarc_native::MenuItem, Option<Self>); 4] {
+        use crate::ui::settings::t;
+        use openarc_native::MenuItem;
+        let item = |label, action, command: Option<&str>| {
+            let mut item = MenuItem::new(t(label), true);
+            item.checked = action == self;
+            item.shortcut = command.and_then(&shortcut);
+            (item, Some(action))
+        };
+        [
+            item("browser.developer.reload", Self::Reload, Some("reload")),
+            item("browser.developer.reload_ignore_cache", Self::IgnoreCache, Some("forceReload")),
+            (MenuItem::separator(), None),
+            item("browser.menu.clear_cookies_and_refresh", Self::ClearCookies, None),
+        ]
+    }
+}
+
 impl BrowserWindow {
+    fn developer_reload_target(&self) -> Option<(crate::engine::PageId, &str)> {
+        let url = self.session.shown_tab()?.url();
+        (super::site_controls::developer_mode_on(url) == Some(true)).then_some((self.shown_page()?, url))
+    }
+
+    fn reload_developer_page(&self, choice: DeveloperReload, page: crate::engine::PageId, url: &str) {
+        match choice {
+            DeveloperReload::Reload => self.engine.command(page, crate::engine::PageCommand::Reload),
+            DeveloperReload::IgnoreCache => self.engine.reload_ignoring_cache(page),
+            DeveloperReload::ClearCookies => {
+                super::site_controls::clear_site_data(self.engine.clone(), page, url, true)
+            }
+        }
+    }
+
+    fn show_reload_options(&mut self, event: &gpui::ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((page, url)) = self.developer_reload_target() else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let url = url.to_owned();
+        let position = self
+            .tooltips
+            .anchors
+            .borrow()
+            .get(RELOAD_OPTIONS)
+            .map(|button| {
+                button.bottom_left()
+                    + gpui::point(px(0.), px(4.) + (theme::SIDEBAR_CHROME_BUTTON_SIZE - button.size.height) / 2.)
+            })
+            .unwrap_or_else(|| event.position());
+        let choices = DeveloperReload::current().menu(crate::ui::settings::shortcuts::menu_shortcut);
+        cx.spawn_in(window, async move |this, cx| {
+            let items = choices.each_ref().map(|(item, _)| item.clone());
+            let Some(index) = anchor.show(cx, position, &items).await else { return };
+            let Some(choice) = choices.get(index).and_then(|(_, choice)| *choice) else { return };
+            this.update_in(cx, |this, _, _| {
+                // A menu can outlive the page. Never clear cookies on a replacement tab or after a navigation.
+                if this.developer_reload_target() != Some((page, url.as_str())) {
+                    return;
+                }
+                crate::ui::settings::prefs::set_text(DEVELOPER_RELOAD_KEY, Some(choice.stored()));
+                this.reload_developer_page(choice, page, &url);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Back or Forward pressed: with Command (Control on Windows and Linux), or with the middle button, the step opens
     /// in a new tab below the shown one, in the background as such a click on a link does; a plain click goes there.
     pub(super) fn navigation_button_clicked(
@@ -116,7 +213,9 @@ impl BrowserWindow {
             px(0.)
         };
         let button_y = theme::SIDEBAR_HEADER_BUTTON_Y;
-        let reload_right = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
+        let nav_edge = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
+        let developer = tab.is_some_and(|tab| super::site_controls::developer_mode_on(tab.url()) == Some(true));
+        let reload_right = nav_edge + if developer { RELOAD_MENU_WIDTH } else { px(0.) };
         // A sidebar on the right mirrors the row, as AppKit's header does: the window controls and the toggle at
         // the right edge, Back, Forward and Reload at the left.
         let mirrored = self.sidebar_on_right;
@@ -174,7 +273,7 @@ impl BrowserWindow {
         .accessibility_id("browser.site.back")
         .aria_label(crate::ui::settings::strings::t("browser.navigation.back"))
         .absolute()
-        .map(|button| if mirrored { button.left(reload_right) } else { button.right(reload_right + step * 2.) })
+        .map(|button| if mirrored { button.left(nav_edge) } else { button.right(reload_right + step * 2.) })
         .top(button_y)
         .when(can_go_back, |button| {
             button
@@ -206,7 +305,7 @@ impl BrowserWindow {
         .accessibility_id("browser.site.forward")
         .aria_label(crate::ui::settings::strings::t("browser.navigation.forward"))
         .absolute()
-        .map(|button| if mirrored { button.left(reload_right + step) } else { button.right(reload_right + step) })
+        .map(|button| if mirrored { button.left(nav_edge + step) } else { button.right(reload_right + step) })
         .top(button_y)
         .when(can_go_forward, |button| {
             button
@@ -243,14 +342,52 @@ impl BrowserWindow {
         // The Mac app's button keeps its title while it shows Stop.
         .aria_label(crate::ui::settings::strings::t("browser.navigation.refresh"))
         .absolute()
-        .map(|button| if mirrored { button.left(reload_right + step * 2.) } else { button.right(reload_right) })
+        .map(|button| if mirrored { button.left(nav_edge + step * 2.) } else { button.right(reload_right) })
         .top(button_y)
         .when(has_tab, |button| {
-            button.on_click(
-                cx.listener(|this, event: &gpui::ClickEvent, window, cx| this.reload_button_clicked(event, window, cx)),
-            )
+            button.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                // Stop and Command-click keep their usual meaning. Only a sidebar reload remembers the choice.
+                if !this.shows_stop()
+                    && !event.modifiers().secondary(cx)
+                    && let Some((page, url)) = this.developer_reload_target()
+                {
+                    this.reload_developer_page(DeveloperReload::current(), page, url);
+                } else {
+                    this.reload_button_clicked(event, window, cx);
+                }
+            }))
         });
 
+        let navigation = !toolbar && !theme::hides("navigationButtons");
+        let options = (navigation && developer).then(|| {
+            let key = RELOAD_OPTIONS;
+            let title = crate::ui::settings::t("browser.developer.reload_options");
+            let tip = self.button_tooltip(key, TooltipContent::new(title.clone()), cx);
+            let size = RELOAD_MENU_WIDTH + px(4.);
+            let style = ButtonStyle {
+                size,
+                symbol_size: 13.,
+                symbol_weight: Weight::Semibold,
+                foreground: theme.primary_text,
+                hover_background: theme.row_hover,
+                ..ButtonStyle::sidebar_close(theme)
+            };
+            chrome_button_hovered(key, "chevron.down", style, PressEffect::Compress, true, theme, window, cx, tip)
+                .child(tooltip::anchor(&self.tooltips.anchors, key.into()))
+                .role(Role::Button)
+                .accessibility_id(key)
+                .aria_label(title)
+                .absolute()
+                .top(button_y + (theme::SIDEBAR_CHROME_BUTTON_SIZE - size) / 2.)
+                .map(|button| {
+                    if mirrored {
+                        button.left(nav_edge + step * 2. + theme::SIDEBAR_CHROME_BUTTON_SIZE - px(4.))
+                    } else {
+                        button.right(nav_edge)
+                    }
+                })
+                .on_click(cx.listener(Self::show_reload_options))
+        });
         let buttons = div()
             .relative()
             .w_full()
@@ -279,7 +416,7 @@ impl BrowserWindow {
             .child(toggle)
             // With the site toolbar the navigation buttons and the address row are the toolbar's; an interface theme
             // may hide the buttons.
-            .when(!toolbar && !theme::hides("navigationButtons"), |row| row.child(back).child(forward).child(reload));
+            .when(navigation, |row| row.child(back).child(forward).child(reload).children(options));
 
         // Its empty places move the window, and a double click there zooms it, as AppKit's header does.
         div()
@@ -690,5 +827,41 @@ mod navigation_tests {
         let first = r#"{"currentIndex":0,"entries":[{"url":"https://a.test/"}]}"#;
         assert_eq!(super::navigation_entry_url(first, true), None);
         assert_eq!(super::navigation_entry_url(first, false), None);
+    }
+}
+
+#[cfg(test)]
+mod developer_reload_tests {
+    use super::DeveloperReload;
+    #[test]
+    fn the_menu_only_marks_the_selected_action_and_leaves_the_separator_inert() {
+        use DeveloperReload::*;
+        for active in [Reload, IgnoreCache, ClearCookies] {
+            let rows = active.menu(|command| Some((command.to_owned(), 0)));
+            assert_eq!(
+                rows.each_ref().map(|(_, choice)| *choice),
+                [Some(Reload), Some(IgnoreCache), None, Some(ClearCookies)]
+            );
+            assert_eq!(
+                rows.each_ref().map(|(item, _)| item.shortcut.as_ref().map(|(key, _)| key.as_str())),
+                [Some("reload"), Some("forceReload"), None, None]
+            );
+            for (item, choice) in rows {
+                assert_eq!(item.enabled, choice.is_some());
+                assert_eq!(item.checked, choice == Some(active));
+            }
+        }
+    }
+
+    #[test]
+    fn the_sidebar_reads_the_saved_appkit_reload_choice() {
+        use DeveloperReload::*;
+        for (key, choice) in [("reload", Reload), ("ignoreCache", IgnoreCache), ("clearCookies", ClearCookies)] {
+            assert_eq!(DeveloperReload::from_pref(Some(key)), choice);
+            assert_eq!(choice.stored(), key);
+        }
+        for unknown in [None, Some(""), Some("clearCache")] {
+            assert_eq!(DeveloperReload::from_pref(unknown), Reload);
+        }
     }
 }

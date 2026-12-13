@@ -160,6 +160,29 @@ pub(crate) fn overridden() -> Vec<(String, CoreShortcut, CoreShortcut)> {
         .collect()
 }
 
+/// A context menu uses the same command bindings as the main menu, including a removed shortcut.
+pub(crate) fn menu_shortcut(command: &str) -> Option<(String, u32)> {
+    use openarc_native::modifiers;
+    let (_, _, _, key, defaults) = COMMANDS.iter().find(|(id, ..)| *id == command)?;
+    let shortcut = overridden()
+        .into_iter()
+        .find(|(id, _, _)| id == command)
+        .map(|(_, _, shortcut)| shortcut)
+        .unwrap_or_else(|| command_default(command, key, *defaults));
+    let mut flags = 0;
+    for (bit, flag) in [
+        (COMMAND, modifiers::COMMAND),
+        (SHIFT, modifiers::SHIFT),
+        (OPTION, modifiers::OPTION),
+        (CONTROL, modifiers::CONTROL),
+    ] {
+        if shortcut.modifiers & bit != 0 {
+            flags |= flag;
+        }
+    }
+    (!shortcut.key_equivalent.is_empty()).then_some((shortcut.key_equivalent, flags))
+}
+
 /// Each listed Space's id with its Go to Space shortcut as resolved (no key: none).
 pub(crate) fn space_shortcuts() -> Vec<(String, CoreShortcut)> {
     if let Some(cached) = SPACE_SHORTCUTS.with_borrow(Clone::clone) {
