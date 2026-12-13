@@ -1450,6 +1450,12 @@ pub(super) fn note_peek_owner(page: PageId, browser: EntityId, card: EntityId, d
 }
 
 pub(crate) fn note_small_window_owner(page: PageId, source: &SmallWindowSource, profile: &str, cx: &mut App) {
+    // The first download event can arrive after Closed has removed the panel owner.
+    if let SmallWindowSource::Incognito(owner) = source
+        && let Some(history) = private_downloads(cx)
+    {
+        history.update(cx, |store, _| store.note_private_page(page, *owner));
+    }
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let owner = PanelOwner::small_window(source, profile, || {
         windows
