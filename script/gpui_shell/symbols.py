@@ -59,7 +59,9 @@ arrow.up.right arrow-up-right
 arrow.up.square square-arrow-up
 arrow.uturn.backward arrow-back-up
 arrow.uturn.backward.circle arrow-back-up
+arrow.uturn.forward arrow-forward-up
 asterisk asterisk
+at at
 backward.end.fill player-skip-back!
 bag.fill shopping-bag
 bandage.fill bandage!
@@ -108,6 +110,7 @@ circle.dotted circle-dotted
 circle.fill circle!
 circle.grid.3x3.fill grid-dots
 circle.lefthalf.filled contrast!
+clear square-x
 clipboard clipboard
 clock.arrow.circlepath history
 cloud cloud
@@ -181,6 +184,7 @@ hand.wave hand-move
 heart heart
 heart.fill heart!
 highlighter highlight
+house home
 info.circle info-circle
 iphone device-mobile
 italic italic
