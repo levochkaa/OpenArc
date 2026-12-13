@@ -608,6 +608,12 @@ fn picture(png: &[u8]) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
 }
 
+/// The page meets the bar at the top and shares the card's bottom corners.
+fn page_corners(reveal: f32) -> gpui::Corners<Pixels> {
+    let radius = px(CORNER_RADIUS * reveal);
+    gpui::Corners { bottom_left: radius, bottom_right: radius, ..Default::default() }
+}
+
 /// Where the card shows `progress` of the way from its strip to its place, and how large: its top `mask` of its
 /// height shows, `scale` times its size, `dy` below where that scale leaves it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -700,16 +706,23 @@ impl Render for PeekPanel {
         let label_width = (width - 6. - BUTTON * 2. - 2. - 8. - label_x).max(0.);
         let page_top = BAR_HEIGHT * scale;
         let page_height = (height - BAR_HEIGHT) * scale;
+        // The native view scales its own corners. The card, page fill and closing picture draw at the shown size.
+        let corners = page_corners(reveal);
+        let shown_radius = corners.max() * scale;
         // The page shows live as the card grows, scaled with it: its view keeps the size it has in place and the
         // compositor scales it (`PageSurface::set_scale`), clipped to the part of the card that shows. Closing, its
         // picture shrinks and fades with the card.
         let page: AnyElement = match (&self.page, &self.picture) {
-            (_, Some(picture)) if self.closing => img(picture.clone()).size_full().into_any_element(),
+            (_, Some(picture)) if self.closing => {
+                img(picture.clone()).size_full().rounded_b(shown_radius).into_any_element()
+            }
             (Some((_, surface)), _) => {
                 surface.set_scale(scale, cx);
+                surface.set_corner_radii(corners, cx);
                 div()
                     .size_full()
                     .relative()
+                    .rounded_b(shown_radius)
                     .bg(theme.content_background)
                     .child(
                         div()
@@ -720,7 +733,7 @@ impl Render for PeekPanel {
                     )
                     .into_any_element()
             }
-            _ => div().size_full().bg(theme.content_background).into_any_element(),
+            _ => div().size_full().rounded_b(shown_radius).bg(theme.content_background).into_any_element(),
         };
         div()
             .id("browser.peek")
@@ -771,7 +784,7 @@ impl Render for PeekPanel {
                     .top(shown.origin.y)
                     .w(shown.size.width)
                     .h(shown.size.height)
-                    .rounded(px(CORNER_RADIUS * reveal * scale))
+                    .rounded(shown_radius)
                     .overflow_hidden()
                     .bg(background)
                     .when(self.closing, |card| card.opacity(progress.clamp(0., 1.)))
@@ -842,6 +855,16 @@ mod tests {
 
     fn area() -> Bounds<Pixels> {
         Bounds::new(point(px(300.), px(8.)), size(px(1000.), px(800.)))
+    }
+
+    #[test]
+    fn the_page_meets_the_bar_square_and_rounds_with_the_card() {
+        assert_eq!(page_corners(0.), gpui::Corners::default());
+        assert_eq!(page_corners(0.5).max(), px(6.));
+        assert_eq!(
+            page_corners(1.),
+            gpui::Corners { bottom_left: px(12.), bottom_right: px(12.), ..Default::default() }
+        );
     }
 
     #[test]
