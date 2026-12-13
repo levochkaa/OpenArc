@@ -72,6 +72,12 @@ extension BrowserChromeModel {
         objectWillChange.send()
     }
 
+    /// Format JSON: turns the JSON viewer on or off for sites in Developer Mode; the page loads again to show it.
+    func toggleFormatsJSON() {
+        userPreferencesStore.formatsJSON.toggle()
+        reloadCurrentTab()
+    }
+
     /// Reload, as the site's mode asks for.
     func reloadRespectingDeveloperMode() {
         guard isDeveloperModeOn else {

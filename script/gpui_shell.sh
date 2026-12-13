@@ -134,7 +134,8 @@ UNIVERSAL_LIBRARY_DIR="$DESKTOP_DIR/target/universal"
 SYNC_PATHS=(project.yml Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
   Support/ChatAgent/extensions/openarc-chat.ts
   Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
-  Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/en.lproj/Localizable.strings
+  Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/OpenArcJSONViewer.js
+  Sources/Browser/Resources/en.lproj/Localizable.strings
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
   Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
   Sources/Browser/Resources/filter-list-easylist-cookie.txt)

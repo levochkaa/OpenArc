@@ -1798,6 +1798,7 @@
 "browser.chat.sign_in_denied" = "ChatGPT did not connect: %@";
 "browser.settings.chat.signed_in" = "Signed in to ChatGPT as %@";
 "browser.menu.exit" = "Exit";
+"browser.developer.format_json" = "Format JSON";
 "browser.settings.profiles.ad_blocker" = "Ad Blocker";
 "browser.settings.profiles.ad_blocker.built_in" = "Built-in Blocker";
 "browser.settings.profiles.ad_blocker.none" = "None";

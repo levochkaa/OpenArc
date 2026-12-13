@@ -366,6 +366,10 @@ extension BrowserChromeModel {
         guard let scheme = URL(string: urlString)?.scheme?.lowercased(), scheme == "http" || scheme == "https"
         else { return }
         applyDarkMode(BrowserSiteDarkMode.shared.showsDark(forURLString: urlString), tabID: tabID)
+        // A JSON document of a site in Developer Mode shows as a tree.
+        if userPreferencesStore.formatsJSON, developerModeHost(forTabURLString: urlString) != nil {
+            evaluateJavaScript(BrowserPageToolsScript.jsonViewer, inTabWithID: tabID) { _ in }
+        }
         let highlights = isIncognito ? [] : BrowserPageHighlights.shared.texts(forURLString: urlString)
         if !highlights.isEmpty {
             evaluateJavaScript(

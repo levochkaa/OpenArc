@@ -3486,6 +3486,9 @@ GAP_POLISH_STEPS: list[dict] = [
     {"name": "tab-switcher-grave", "keys": ["ctrl", "`"], "flags": "ctrl", "settle": 1.5, "by_name": True},
     {"name": "tab-switcher-grave-back", "keys": ["ctrl", "`"], "settle": 0.8, "by_name": True},
     {"name": "tab-switcher-grave-chosen", "flags": "", "settle": 1.2, "by_name": True},
+    {"name": "json-viewer-open", "keys": ["cmd", "l"], "settle": 0.5, "by_name": True},
+    {"name": "json-viewer", "type": f"127.0.0.1:{PORT}/data.json\n", "settle": 3.0, "by_name": True},
+    {"name": "json-viewer-back", "keys": ["cmd", "["], "settle": 1.5, "by_name": True},
 ]
 SCENARIO.extend(GAP_POLISH_STEPS)
 

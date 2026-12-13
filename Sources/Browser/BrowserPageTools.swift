@@ -12,6 +12,8 @@ enum BrowserPageToolsScript {
     /// Adaptive Dark Mode for engines that do not darken pages themselves
     /// (`OpenArcAdaptiveDarkMode.js`).
     static let adaptiveDarkMode = resource("OpenArcAdaptiveDarkMode")
+    /// The JSON viewer for sites in Developer Mode (`OpenArcJSONViewer.js`); answers whether it took the page.
+    static let jsonViewer = resource("OpenArcJSONViewer")
     /// Mozilla's Readability, which Reader and summaries read articles with.
     static let readability = resource("Readability") + "\n" + resource("Readability-readerable")
 

@@ -1013,7 +1013,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   on or off, with its arrow to the editor; the site's settings with a menu of values each (the blocker, remembered
   camera and microphone answers, the Chrome engine's content settings through the page's
   `contentSettingForURLString:kind:`, Developer Mode), kept where the Mac app keeps them; the connection chip with
-  the certificate sheet; and "…" (Clear Cache, Clear Cookies of the site's address, Developer Mode, Manage Boosts,
+  the certificate sheet; and "…" (Clear Cache, Clear Cookies of the site's address, Developer Mode, Format JSON
+  while the site is in it (`OpenArcJSONViewer.js`, the Mac app's own script both run once a page in Developer Mode
+  has loaded: a JSON document shows as a tree whose objects and arrays fold, with Formatted and Raw above it, on
+  every engine; `browser.settings.formatsJSON`, on unless turned off; `json-viewer`, by name), Manage Boosts,
   New Boost, New Boost from Description, Show Video Viewer, Manage, Add Extension, All Site Settings). The address
   row's actions stay shown while it is open, which may have the keys after a click in it (AppKit's
   `extensionPopovers.isPresented`), and every way it closes gives the browser window the keys back once the update
@@ -1153,13 +1156,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   with the shortcut's keys (`reload-tooltip`, 5 %: the current-URL row's site button, which AppKit shows while the
   pointer is over the header). AppKit lists no header button over accessibility, so the hover steps place the
   pointer by the GPUI copy's layout. The footer's Library (beside it) and New Space and Space buttons (capsules
-  above them, ⌃1 to ⌃4 on the first four Spaces) show theirs too (`space-tooltip` 1.9 %, `library-tooltip` 4.7 %
+  above them, each Space's Go to Space shortcut, ⌃1 to ⌃4 on the first four by default) show theirs too (`space-tooltip` 1.9 %, `library-tooltip` 4.7 %
   with the downloads tray over the Library button; what differs lies mostly outside the windows, which the hover
   steps capture with the screen around them).
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
-  categories, Icon of symbols, from the core's `icon_catalog` as the AppKit picker's are) under an arrow at the
+  categories, Icon of symbols, from the core's `icon_catalog` as the AppKit picker's are; a hand beside the search
+  field picks a skin tone among six, which the people and hands take, `emoji_with_skin_tone` with Unicode's
+  Emoji_Modifier_Base, kept in `browser.settings.emojiSkinTone`) under an arrow at the
   pointer, the chosen symbol or emoji in place of the site icon, Site Icon to go back. On the Mac the picker stands
   on NSPopover's dark material, in its outline with the arrow (`oa_native_popover_material`; step `icon-picker`,
   pointer, GPUI only, as AppKit's picker opens only in the active app); elsewhere a dark fill. Symbols draw every layer in the one color, as AppKit's template symbols do
@@ -1206,7 +1211,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
   chevron turning with the section.
 - Folder menu: GPUI shows AppKit's item for item (`folder-menu`): New Nested Folder…, Turn into Space (a new
-  Space with the folder's name, icon and pinned rows, `folder-into-space`), Copy All Links, Change Icon… (and No
+  Space with the folder's name, icon and pinned rows, `folder-into-space`), Copy All Links (with Option held, Copy All
+  Links as Markdown: a Markdown list of `[title](url)` lines, the core's `markdown_link_list`; an alternate item in
+  both, `NSMenuItem.isAlternate` on the Mac, the shell's menus on Windows and Linux showing it while Alt is down),
+  Change Icon… (and No
   Icon), Rename…, Duplicate, Move to, Delete and Share Folder… (see **Sharing** below) work. The Space menu's Export into
   Folder works too (the Space becomes a closed folder atop the other Space's pinned rows).
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
@@ -2595,7 +2603,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   both menu bars over accessibility: 0.0 %). What the shell does works:
   Hide, Hide Others, Show All, New Note and New Note in Split View, Close Window, Copy URL and Copy URL as Markdown, Stop Loading, Hide or Show Sidebar,
   Collapse or Expand Pinned Tabs, Enter Full Screen (⌃⌘F, set again after AppKit gives it Globe-F), Rename Space,
-  each Space by ⌃1…⌃9, Unpin Tab, New Folder…, Duplicate Tab, Rename Tab, Reset Tab to Original URL, Next and
+  each Space by its Go to Space shortcut, Unpin Tab, New Folder…, Duplicate Tab, Rename Tab, Reset Tab to Original URL, Next and
   Previous Tab (⌥⌘↓/↑ and ⇧⌘]/[ in the sidebar's order: `next-tab`, `previous-tab` 0.3 %), Collapse and Expand All
   Folders, Clear Today, Edit Theme…, Manage Spaces…, Open Library… (⇧⌘L), View Downloads… (⇧⌘J), View Media…,
   Minimize, Zoom and Bring All to Front with AppKit's own selectors (GPUI patch 0011), so

@@ -369,6 +369,7 @@ targets:
           - Resources/filter-list-*.txt
           - Resources/OpenArcPageTools.js
           - Resources/OpenArcAdaptiveDarkMode.js
+          - Resources/OpenArcJSONViewer.js
         excludes:
           - Browser*Controller.swift
           - Browser*View.swift

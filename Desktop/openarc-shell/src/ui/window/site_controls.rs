@@ -1399,6 +1399,7 @@ impl BrowserWindow {
             ClearCache,
             ClearCookies,
             DeveloperMode,
+            FormatJson,
             ManageBoosts,
             NewBoost,
             DescribeBoost,
@@ -1421,6 +1422,12 @@ impl BrowserWindow {
             let title =
                 if on { "Turn off Developer Mode for this site" } else { "Turn on Developer Mode for this site" };
             items.push((MenuItem::new(title, true), Choice::DeveloperMode));
+            // Format JSON: the site's JSON documents as a tree while it is in Developer Mode.
+            if on {
+                let mut format = MenuItem::new("Format JSON", true);
+                format.checked = openarc_native::defaults_bool(page_tools::FORMATS_JSON, true);
+                items.push((format, Choice::FormatJson));
+            }
         }
         items.extend([
             (MenuItem::new("Manage Boosts…", true), Choice::ManageBoosts),
@@ -1464,6 +1471,11 @@ impl BrowserWindow {
                     Choice::Manage => this.open_site_link("openarc://extensions/", window, cx),
                     Choice::Add => this.open_site_link("https://chromewebstore.google.com/", window, cx),
                     Choice::AllSettings => SiteControlsHost::open_all_site_settings(this, &url, window, cx),
+                    Choice::FormatJson => {
+                        let on = openarc_native::defaults_bool(page_tools::FORMATS_JSON, true);
+                        openarc_native::set_defaults_bool(page_tools::FORMATS_JSON, !on);
+                        this.reload(&super::Reload, window, cx);
+                    }
                     Choice::DeveloperMode | Choice::None => {}
                 }
             })

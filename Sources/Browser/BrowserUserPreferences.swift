@@ -204,6 +204,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let appIcon = BrowserAppIcon.preferenceKey
         static let showsAISearchSuggestion = "browser.settings.showsAISearchSuggestion"
         static let developerReloadBehavior = "browser.settings.developerReloadBehavior"
+        static let formatsJSON = "browser.settings.formatsJSON"
         static let opensLittleWindowFromAnyApp = "browser.settings.opensLittleWindowFromAnyApp"
         static let newDocumentsApp = "browser.settings.newDocumentsApp"
         static let contentBlocking = "browser.settings.contentBlocking"
@@ -400,6 +401,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
                 forKey: Key.developerModeHosts,
             )
         }
+    }
+
+    /// JSON documents of sites in Developer Mode show in the built-in viewer (`OpenArcJSONViewer.js`).
+    @Published var formatsJSON: Bool {
+        didSet { userDefaults.set(formatsJSON, forKey: Key.formatsJSON) }
     }
 
     @Published var developerReloadBehavior: BrowserDeveloperReloadBehavior {
@@ -661,6 +667,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         self.developerModeHosts = userDefaults.data(forKey: Key.developerModeHosts)
             .flatMap { coreDeveloperModeHostsRead(data: $0) }
             .map(BrowserDeveloperModeHosts.init) ?? .init()
+        self.formatsJSON = Self.loadBool(userDefaults, key: Key.formatsJSON, defaultValue: true)
         self.developerReloadBehavior = userDefaults.string(forKey: Key.developerReloadBehavior)
             .flatMap(BrowserDeveloperReloadBehavior.init(rawValue:)) ?? .reload
         self.allowsJavaScriptFromAppleEvents = Self.loadBool(

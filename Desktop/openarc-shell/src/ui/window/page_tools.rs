@@ -23,6 +23,10 @@ use crate::{
 actions!(openarc, [ToggleReader, SummarizePage, ToggleVideoViewer, ToggleSiteDarkMode]);
 
 const TOOLS: &str = include_str!("../../../../../Sources/Browser/Resources/OpenArcPageTools.js");
+/// The JSON viewer for sites in Developer Mode, the Mac app's own.
+const JSON_VIEWER: &str = include_str!("../../../../../Sources/Browser/Resources/OpenArcJSONViewer.js");
+/// Format JSON (the site control center's "…" menu), on unless turned off: the Mac app's `formatsJSON`.
+pub(super) const FORMATS_JSON: &str = "browser.settings.formatsJSON";
 const READABILITY: &str = include_str!("../../../../../Sources/BrowseriOS/Resources/Reader/Readability.js");
 const READERABLE: &str = include_str!("../../../../../Sources/BrowseriOS/Resources/Reader/Readability-readerable.js");
 
@@ -394,6 +398,12 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         }
         if self.page_tools_ref().reader.contains(key) || self.page_tools_ref().video.contains(key) {
             self.schedule_page_tools_poll(window, cx);
+        }
+        // A JSON document of a site in Developer Mode shows as a tree.
+        if openarc_native::defaults_bool(FORMATS_JSON, true)
+            && super::site_controls::developer_mode_on(&url) == Some(true)
+        {
+            self.tools_engine().evaluate(page, JSON_VIEWER, Box::new(|_| {}));
         }
         // Its highlights, marked again.
         let highlights = if self.keeps_highlights() { page_highlights(&url) } else { Vec::new() };

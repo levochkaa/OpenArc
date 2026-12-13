@@ -460,6 +460,12 @@ final class BrowserSiteControlCenterViewController: NSViewController {
                     : BrowserStrings.menuTurnOnDeveloperMode,
                 to: menu,
             ) { [weak model] in model?.toggleDeveloperMode() }
+            if model.isDeveloperModeOn {
+                let format = BrowserNativeMenus.add(BrowserStrings.developerFormatJSON, to: menu) { [weak model] in
+                    model?.toggleFormatsJSON()
+                }
+                format.state = model.userPreferencesStore.formatsJSON ? .on : .off
+            }
         }
         if !model.isIncognito {
             BrowserNativeMenus
