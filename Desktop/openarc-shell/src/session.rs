@@ -682,6 +682,7 @@ impl Session {
         }
         self.touch(id);
         self.unloaded.remove(id);
+        self.set_split_focus(id);
         let Some(tab) = self.tab_mut(id) else {
             return;
         };

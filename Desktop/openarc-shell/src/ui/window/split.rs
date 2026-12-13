@@ -1038,7 +1038,6 @@ impl BrowserWindow {
 
     /// A pane takes the window's focus: it is the tab the window shows and acts on.
     pub(super) fn focus_split_pane(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.session.set_split_focus(tab_id);
         self.select_tab(tab_id, window, cx);
     }
 }

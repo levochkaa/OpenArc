@@ -484,7 +484,10 @@ mod tests {
         let mut session = sample();
         session.open_in_split("b", "a").unwrap();
         session.select_tab("a");
+        assert_eq!(session.split_group_of("b").unwrap().focused_tab_id.as_deref(), Some("a"));
         session.close_tab("a");
+        assert_eq!(session.shown_tab().unwrap().id(), "b");
+        assert_eq!(session.split_group_of("b").unwrap().focused_tab_id.as_deref(), Some("b"));
         assert_eq!(session.split_panes("b"), vec!["a".to_owned(), "b".to_owned()]);
         assert_eq!(session.shown_split_panes("b"), vec!["b".to_owned()]);
         // Shown again, it loads and its Split View shows whole.
