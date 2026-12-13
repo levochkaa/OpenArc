@@ -698,6 +698,21 @@ impl BrowserWindow {
                 div()
                     .id(pane_id.clone())
                     .accessibility_id(pane_id)
+                    .when(tab_id == EMPTY_ANCHOR && self.vacant_split.is_some(), |pane| {
+                        let entity = cx.entity().downgrade();
+                        pane.role(Role::Button)
+                            .accessibility_id("browser.split.empty")
+                            .aria_label(crate::ui::settings::strings::t("browser.command_bar.placeholder"))
+                            .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
+                                entity
+                                    .update(cx, |this, cx| {
+                                        if let Some(vacant) = &this.vacant_split {
+                                            this.add_split_at(vacant.insertion, vacant.orientation, window, cx);
+                                        }
+                                    })
+                                    .ok();
+                            })
+                    })
                     .absolute()
                     .left(px(frame.origin.x))
                     .top(px(frame.origin.y))
