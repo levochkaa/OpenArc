@@ -142,11 +142,17 @@ oa_chrome_events g_events = {};
 // Calls one of the shell's event functions. They live in the shell's library, outside Chrome, so control-flow
 // integrity's indirect-call check would stop the call.
 template <typename Function, typename... Arguments>
-DISABLE_CFI_ICALL void Notify(Function function, Arguments... arguments) {
+DISABLE_CFI_ICALL void CallShell(Function function, Arguments... arguments) {
   if (function) {
-    function(g_events.context, arguments...);
+    function(arguments...);
   }
 }
+
+template <typename Function, typename... Arguments>
+void Notify(Function function, Arguments... arguments) {
+  CallShell(function, g_events.context, arguments...);
+}
+
 // Asks one of the shell's functions that answers (hands_over, opens_elsewhere); false without one.
 template <typename Function, typename... Arguments>
 DISABLE_CFI_ICALL bool Ask(Function function, Arguments... arguments) {
@@ -1166,7 +1172,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     base::FilePath directory = directory_;
     if (auto resolve = MoreEvents().download_directory) {
       directory.clear();
-      resolve(profile.c_str(), &directory, [](void* result, const char* path) {
+      CallShell(resolve, profile.c_str(), &directory, [](void* result, const char* path) {
         if (path && *path) {
           *static_cast<base::FilePath*>(result) = base::FilePath::FromUTF8Unsafe(path);
         }
