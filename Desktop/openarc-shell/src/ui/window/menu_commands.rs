@@ -127,6 +127,8 @@ pub struct MenuExtras {
     pub selected_space: Option<usize>,
     /// The Library shows, which Window ▸ Open Library… closes as Close Library.
     pub library_open: bool,
+    pub supports_spaces: bool,
+    pub can_view_downloads: bool,
     pub can_view_easels: bool,
     pub can_view_boosts: bool,
     /// The window profile's extensions that are on, by ID and name.
@@ -265,6 +267,8 @@ impl BrowserWindow {
                 .is_some_and(|view| unsafe { openarc_native::commands::window_floating(view) }),
             selected_space: self.session.spaces().iter().position(|candidate| candidate.id == space),
             library_open: self.library.section.is_some(),
+            supports_spaces: !self.is_spaceless(),
+            can_view_downloads: !incognito,
             can_view_easels: sections.contains(&LibrarySection::Easels),
             can_view_boosts: sections.contains(&LibrarySection::Boosts),
             extensions,

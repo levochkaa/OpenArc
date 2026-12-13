@@ -185,7 +185,7 @@ pub(crate) fn document_and_page_rows(query: &str) -> Vec<(String, String, Option
 }
 
 /// The window's state beside the menus' that the commands depend on.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Facts {
     has_tab: bool,
     /// The shown page's zoom, in percent.
@@ -315,6 +315,9 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "describeBoost" => state.can_describe_boost,
         "watchPage" => state.can_watch_page && !incognito,
         "viewDownloads" => !incognito,
+        "viewLibrary" | "viewMedia" => extra.supports_spaces,
+        "viewEasels" => extra.can_view_easels,
+        "viewBoosts" => extra.can_view_boosts,
         "goForward" => can_go_forward,
         "selectNextTab" | "selectPreviousTab" => sidebar_items > 0,
         // The command bar lists Next Tab and Previous Tab once.
@@ -344,6 +347,22 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_commands_follow_the_window_mode() {
+        for (normal, incognito) in [(true, false), (false, false), (false, true)] {
+            let mut state = MenuState::default();
+            state.extra.supports_spaces = normal;
+            state.extra.can_view_easels = normal;
+            state.extra.can_view_boosts = normal;
+            state.extra.can_view_downloads = !incognito;
+            let facts = Facts { incognito, ..Default::default() };
+            for id in ["viewLibrary", "viewMedia", "viewEasels", "viewBoosts"] {
+                assert_eq!(available(id, &state, &facts), normal, "{id}");
+            }
+            assert_eq!(available("viewDownloads", &state, &facts), !incognito);
+        }
+    }
 
     #[test]
     fn every_command_has_its_command_bar_entry() {

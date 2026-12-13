@@ -608,7 +608,7 @@ fn window_menu(extra: &super::window::menu_commands::MenuExtras) -> Menu {
         MenuItem::os_action("Zoom", ZoomWindow, OsAction::Zoom),
         MenuItem::separator(),
         MenuItem::action(t(library), ViewLibrary),
-        MenuItem::action(t("browser.menu.view_downloads_ellipsis"), ViewDownloads),
+        MenuItem::action(t("browser.menu.view_downloads_ellipsis"), ViewDownloads).disabled(!extra.can_view_downloads),
         MenuItem::action(t("browser.menu.view_easels"), ViewEasels).disabled(!extra.can_view_easels),
         MenuItem::action(t("browser.menu.view_media"), ViewMedia),
         MenuItem::action(t("browser.menu.view_boosts_ellipsis"), ViewBoosts).disabled(!extra.can_view_boosts),
@@ -631,15 +631,16 @@ mod tests {
     #[test]
     fn window_groups_the_available_library_commands_in_order() {
         for open in [false, true] {
-            for restricted in [false, true] {
+            for (restricted, incognito) in [(false, false), (true, false), (true, true)] {
                 let mut state = MenuState::default();
                 state.extra.library_open = open;
+                state.extra.can_view_downloads = !incognito;
                 state.extra.can_view_easels = !restricted;
                 state.extra.can_view_boosts = !restricted;
                 let menu = window_menu(&state.extra);
                 let expected: [(&str, &dyn Action, bool); 5] = [
                     (if open { "Close Library" } else { "Open Library…" }, &ViewLibrary, false),
-                    ("View Downloads…", &ViewDownloads, false),
+                    ("View Downloads…", &ViewDownloads, incognito),
                     ("View Easels…", &ViewEasels, restricted),
                     ("View Media…", &ViewMedia, false),
                     ("View Boosts…", &ViewBoosts, restricted),

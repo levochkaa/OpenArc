@@ -1213,6 +1213,9 @@ impl BrowserWindow {
     /// View Downloads: the Library on Downloads, or closed from there, as the Mac app's window with a Library
     /// does; a window without a Library shows the tray.
     fn view_downloads(&mut self, _: &ViewDownloads, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_incognito() {
+            return;
+        }
         if !self.has_library() {
             self.toggle_downloads(window, cx);
         } else if self.library.section == Some(library::LibrarySection::Downloads) {
