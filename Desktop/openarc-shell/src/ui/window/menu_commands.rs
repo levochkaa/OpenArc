@@ -306,7 +306,8 @@ impl BrowserWindow {
             self.session.undo_name(false),
             Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)
         ) {
-            self.browser_undo(false, window, cx);
+            // Restore names a browser action even when the page has newer typing.
+            self.undo_browser_step(false, window, cx);
             return;
         }
         if let Some(id) = self.last_closed_this_launch(cx.entity_id()) {
