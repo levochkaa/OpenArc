@@ -265,6 +265,17 @@ Every platform runs the same core through generated bindings and keeps its own U
 - **Android**: `script/rust_core_android.sh build` builds `libopenarc_core.so` for `arm64-v8a` and `x86_64` with the NDK (API 26+, `bundled-sqlite`; links only `libc`, `libm`, and `libdl`). `bindings` generates Kotlin bindings (UniFFI over JNA). `check` compiles them with `kotlinc` and calls the core from the JVM (functions, records, bytes, objects, errors, and a Kotlin `CoreSignatureVerifier`). `test` runs all core Rust tests on a device or emulator with fixtures pushed alongside (`OPENARC_CORE_DIR`); all 87 pass on an Android 13 arm64 emulator. Kotlin reserves `message` on exceptions, so error fields are named `reason`. Left: a Gradle module packaging the libraries and bindings, Kotlin host interfaces (sync transport and timers, keychain, `java.security` signature checks), and the app itself.
 - **Windows and Linux (the Chromium fork, C++)**: `script/rust_core_linux.sh` builds `libopenarc_core.a` with `bundled-sqlite` on Linux, writes `openarc_core_ffi.h` (UniFFI's C header adapted for C++: clang nullability qualifiers defined away for other compilers, parameters named after C++ keywords renamed) alongside `openarc_core.hpp` for calls and strings. `check` builds `script/rust_core_cabi/check.cpp` against them with `-Werror` and runs it; `test` runs the core's tests, all passing on Linux x86_64. Numbers and strings cross the C ABI directly; records and lists use UniFFI's buffer format, so those calls need generated C++ bindings. `uniffi-bindgen-cpp` (NordSecurity) follows UniFFI 0.32.2 and rejects this core's 0.33 metadata ("Unexpected metadata type code: 102"), so either it updates to 0.33, UniFFI is pinned to the version it follows, or the fork writes a `cxx` bridge for the calls it makes. Left: those bindings, a GN target in the fork to run the build and link the library, C++ host interfaces over Chromium's network service and crypto, and a first Windows build (needs a Windows toolchain).
 
+### Running the core tests on Windows x64
+
+From the checkout root, run the prebuilt `openarc-core` test executable (`bundled-sqlite`) from the same revision.
+The script reads `Core/openarc-core/tests/fixtures` in place and runs the full suite in a temporary folder without
+inheriting profile or fixture settings. `prompts_match_the_mac_app` needs its four UTF-8 Swift sources with LF line
+endings. Without them, it skips the comparison.
+
+```powershell
+powershell.exe -NoProfile -File .\script\windows\rust_core_tests.ps1 .\core-tests.exe
+```
+
 ## Adding to the core
 
 1. Write the logic in `Core/openarc-core/src`, with Rust tests. Export what the apps call with
