@@ -88,7 +88,7 @@ import AppKit
                 try snapshots.scheduleRestore(of: file)
                 relaunch()
             } catch {
-                BrowserAlert(error: error).runModal()
+                _ = withExtendedLifetime(BrowserAlert(error: error)) { $0.runModal() }
             }
         }
     }
