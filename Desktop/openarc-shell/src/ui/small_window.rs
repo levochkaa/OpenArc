@@ -66,6 +66,29 @@ const PILL_BUTTON: Pixels = px(28.);
 const OPEN_IN_HEIGHT: Pixels = px(29.);
 const OPEN_IN_TOP: Pixels = px(10.);
 const OPEN_IN_TRAILING: Pixels = px(8.);
+const PILL_GAP: Pixels = px(9.);
+const PILL_TRAILING: Pixels = px(4. + (28. + 2.) * 3.);
+
+struct BarLayout {
+    open_gap: Pixels,
+    open_limit: Pixels,
+    address_leading: Pixels,
+}
+
+impl BarLayout {
+    fn new(width: Pixels, profile: bool) -> Self {
+        let open_gap = if profile { px(6.) } else { PILL_GAP };
+        let profile_width = if profile { PILL_GAP + PILL_BUTTON } else { px(0.) };
+        let available = width - PILL_X - profile_width - open_gap - OPEN_IN_TRAILING;
+        // Keep the address editable between the magnifier and the three actions. Let long Space
+        // names use at most 45% of the row, even on a wide window.
+        let minimum_pill = px(32.) + px(92.) + PILL_TRAILING;
+        let open_limit = (available - minimum_pill).min((available * 0.45).floor()).min(px(320.)).max(px(0.));
+        let address_leading = (available - open_limit - PILL_TRAILING - px(92.)).clamp(px(32.), PILL_TRAILING);
+        Self { open_gap, open_limit, address_leading }
+    }
+}
+
 /// The window's share of the screen's visible area (1185 x 832 pt on a 1728 x 1084 pt one), and its distance from
 /// the area's top right corner.
 const SCREEN_FRACTION: (f32, f32) = (1185. / 1728., 832. / 1084.);
@@ -588,7 +611,7 @@ impl SmallWindow {
         .accessibility_id("browser.peek.profile")
         .aria_label(t("browser.small_window.profile"))
         .flex_none()
-        .ml(px(9.))
+        .ml(PILL_GAP)
         .mt(OPEN_IN_TOP + (OPEN_IN_HEIGHT - PILL_BUTTON) / 2.)
         .aria_description(tf("browser.small_window.profile_tooltip", &[&name]))
         .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
@@ -1036,15 +1059,28 @@ impl SmallWindow {
         )
     }
 
-    fn render_open_in(&self, theme: &Theme, after_profile: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_open_in(&self, theme: &Theme, layout: &BarLayout, cx: &mut Context<Self>) -> gpui::AnyElement {
         let space = crate::ui::window::windows::front_space_title(cx);
         let secondary = theme.secondary_text;
+        let label_text = space.as_ref().map_or_else(|| "Open as Tab".to_owned(), |name| format!("Open in {name}"));
         let title = match space {
             Some(space) => div()
                 .flex()
-                .child(div().text_color(secondary).font_weight(gpui::FontWeight::MEDIUM).child("Open in "))
-                .child(div().text_color(theme.primary_text).font_weight(gpui::FontWeight::SEMIBOLD).child(space)),
-            None => div().text_color(theme.primary_text).font_weight(gpui::FontWeight::SEMIBOLD).child("Open as Tab"),
+                .min_w(px(0.))
+                .child(div().flex_none().text_color(secondary).font_weight(gpui::FontWeight::MEDIUM).child("Open in "))
+                .child(
+                    div()
+                        .min_w(px(0.))
+                        .truncate()
+                        .text_color(theme.primary_text)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(space),
+                ),
+            None => div()
+                .truncate()
+                .text_color(theme.primary_text)
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child("Open as Tab"),
         };
         let label = rgba(if theme.dark { 0xffffffff } else { 0x000000ff });
         let tint = |alpha: f32| gpui::Rgba { a: alpha, ..label };
@@ -1053,11 +1089,14 @@ impl SmallWindow {
             .id("browser.peek.open-in")
             .role(Role::Button)
             .accessibility_id("browser.peek.open-in")
-            .aria_label("Open in")
+            .aria_label(label_text)
             .flex_none()
+            .min_w(px(0.))
+            .max_w(layout.open_limit)
+            .overflow_hidden()
             .mt(OPEN_IN_TOP)
             .mr(OPEN_IN_TRAILING)
-            .ml(px(if after_profile { 6. } else { 9. }))
+            .ml(layout.open_gap)
             .h(OPEN_IN_HEIGHT)
             .flex()
             .items_center()
@@ -1074,25 +1113,29 @@ impl SmallWindow {
                 }
             }))
             // The title's cell draws its text a few points inside its frame.
-            .child(div().pl(px(12.)).pr(px(6.)).child(title))
+            .child(div().min_w(px(0.)).overflow_hidden().pl(px(12.)).pr(px(6.)).child(title))
+            .when(layout.open_limit >= px(200.), |button| {
+                button.child(
+                    div()
+                        .flex_none()
+                        .ml(px(8.))
+                        .h(px(20.))
+                        .px(px(5.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(5.))
+                        .bg(tint(0.1))
+                        .text_size(px(12.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(secondary)
+                        .child(crate::ui::shortcut_text::from_mac("⌘O")),
+                )
+            })
+            .child(div().flex_none().ml(px(8.)).w(px(1.)).h(OPEN_IN_HEIGHT - px(12.)).bg(tint(0.12)))
             .child(
                 div()
-                    .ml(px(8.))
-                    .h(px(20.))
-                    .px(px(5.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(5.))
-                    .bg(tint(0.1))
-                    .text_size(px(12.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(secondary)
-                    .child(crate::ui::shortcut_text::from_mac("⌘O")),
-            )
-            .child(div().ml(px(8.)).w(px(1.)).h(OPEN_IN_HEIGHT - px(12.)).bg(tint(0.12)))
-            .child(
-                div()
-                    .w(px(28.))
+                    .flex_none()
+                    .w(OPEN_IN_CHEVRON_WIDTH)
                     .h_full()
                     .flex()
                     .items_center()
@@ -1102,7 +1145,13 @@ impl SmallWindow {
             .into_any_element()
     }
 
-    fn render_pill(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_pill(
+        &mut self,
+        theme: &Theme,
+        layout: &BarLayout,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let label = rgba(if theme.dark { 0xffffffff } else { 0x000000ff });
         let magnifier = symbol("magnifyingglass", 13., Weight::Medium);
         let style = ButtonStyle::current_url(theme);
@@ -1153,8 +1202,6 @@ impl SmallWindow {
         .absolute()
         .top(button_top)
         .right(px(4.) + (PILL_BUTTON + px(2.)) * 2.);
-        // Clear of the buttons at both ends, so the address stays centered.
-        let inset = px(4.) + (PILL_BUTTON + px(2.)) * 3.;
         let address: gpui::AnyElement = if self.editing {
             div().w_full().text_size(px(12.)).child(self.address.clone()).into_any_element()
         } else {
@@ -1167,7 +1214,7 @@ impl SmallWindow {
                 .flex()
                 .items_center()
                 .justify_center()
-                .overflow_hidden()
+                .truncate()
                 .text_size(px(12.))
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(theme.secondary_text)
@@ -1198,8 +1245,9 @@ impl SmallWindow {
                     .absolute()
                     .top(px(0.))
                     .bottom(px(0.))
-                    .left(inset)
-                    .right(inset)
+                    .left(layout.address_leading)
+                    .right(PILL_TRAILING)
+                    .overflow_hidden()
                     .flex()
                     .items_center()
                     .child(address),
@@ -1223,9 +1271,10 @@ impl Render for SmallWindow {
         // The window's own background, as its bar shows it.
         let background = if theme.dark { rgba(0x1b1b1bff) } else { rgba(0xececebff) };
         let controls = window_controls::window_controls(window, cx);
-        let pill = self.render_pill(&theme, window, cx);
         let profile_button = self.render_profile_button(&theme, window, cx);
-        let open_in = self.render_open_in(&theme, profile_button.is_some(), cx);
+        let layout = BarLayout::new(window.viewport_size().width, profile_button.is_some());
+        let pill = self.render_pill(&theme, &layout, window, cx);
+        let open_in = self.render_open_in(&theme, &layout, cx);
         let picker = self.render_picker(cx);
         let page = self.page.as_ref().map(|(_, surface)| surface.element());
         if self.zoom_note.is_some_and(|note| note.fading()) {
@@ -1321,6 +1370,22 @@ fn host(url: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn narrow_bars_keep_the_address_and_space_menu_clear_of_the_controls() {
+        for width in [480., 526., 740., 1185.] {
+            for profile in [false, true] {
+                let layout = BarLayout::new(px(width), profile);
+                let profile_and_gaps = if profile { px(9. + 28. + 6.) } else { px(9.) };
+                let pill = px(width) - PILL_X - profile_and_gaps - OPEN_IN_TRAILING - layout.open_limit;
+                assert!(layout.address_leading >= px(32.));
+                assert!(pill - layout.address_leading - PILL_TRAILING >= px(92.));
+                assert!(layout.open_limit - OPEN_IN_CHEVRON_WIDTH >= px(100.));
+                assert!(layout.open_limit <= px(320.));
+                assert_eq!(layout.open_gap, if profile { px(6.) } else { px(9.) });
+            }
+        }
+    }
 
     #[test]
     fn a_small_window_takes_the_screens_top_right_corner() {

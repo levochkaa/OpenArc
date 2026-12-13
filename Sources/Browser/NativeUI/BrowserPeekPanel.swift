@@ -3,6 +3,17 @@
 import AppKit
 import Combine
 
+// MARK: - BrowserPeekCardView
+
+private final class BrowserPeekCardView: NSVisualEffectView {
+    var onResize: (() -> Void)?
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        onResize?()
+    }
+}
+
 // MARK: - BrowserPeekPanel
 
 /// Peek: a Shift-clicked link opens in a floating card over the window.
@@ -173,7 +184,7 @@ import Combine
     private var parentMonitor: Any?
     private var parentActivation: AnyCancellable?
     private var currentURLString = ""
-    private var card = NSVisualEffectView()
+    private let card = BrowserPeekCardView()
     /// Holds the card, and moves and scales it as one.
     private let cardHost = NSView()
     private let cardMask = CALayer()
@@ -262,14 +273,12 @@ import Combine
             animationBehavior = .none
         }
         isMovableByWindowBackground = false
-        let card = NSVisualEffectView()
         card.material = .windowBackground
         card.state = .active
         card.wantsLayer = true
         card.layer?.cornerRadius = standalone ? 0 : Self.cornerRadius
         card.layer?.masksToBounds = true
         card.autoresizingMask = [.width, .height]
-        self.card = card
         if standalone {
             card.frame = NSRect(origin: .zero, size: contentRect.size)
             contentView = card
@@ -318,6 +327,7 @@ import Combine
             openInButton.onShowMenu = { [weak self] in self?.showOpenInMenu() }
             openInButton.setAccessibilityIdentifier("browser.peek.open-in")
             openButton.isHidden = true
+            card.onResize = { [weak self] in self?.layoutStandaloneBar() }
         }
         findBar.queryField.focusPermission = { [weak self] in self?.isFindPresented == true }
         findBar.onQueryChanged = { [weak self] in self?.findQueryDidChange($0) }
@@ -1244,10 +1254,16 @@ import Combine
         let bounds = card.bounds
         let bar = Self.standaloneBarHeight
         let top = bounds.height - bar
-        let buttonWidth = openInButton.preferredWidth
+        let pillX: CGFloat = 83
+        let profileSize = BrowserChromeLayout.sidebarCurrentURLButtonSize
+        let available = bounds.width - pillX - 9 - (profileButton.isHidden ? 0 : profileSize + 6) - 8
+        let trailing = 4 + (profileSize + 2) * 3
+        let minimumPill = 32 + 92 + trailing
+        let limit = max(0, min(available - minimumPill, floor(available * 0.45), 320))
+        openInButton.showsShortcut = limit >= 200
+        let buttonWidth = min(openInButton.preferredWidth, limit)
         openInButton.frame = NSRect(x: bounds.width - 8 - buttonWidth, y: top + 10, width: buttonWidth, height: 29)
         openInButton.autoresizingMask = [.minXMargin, .minYMargin]
-        let profileSize = BrowserChromeLayout.sidebarCurrentURLButtonSize
         profileButton.frame = NSRect(
             x: openInButton.frame.minX - 6 - profileSize,
             y: top + 10 + (29 - profileSize) / 2,
@@ -1264,7 +1280,6 @@ import Combine
             height: bar,
         )
         windowControls.autoresizingMask = [.minYMargin]
-        let pillX: CGFloat = 83
         addressPill.frame = NSRect(
             x: pillX,
             y: top + 9,
@@ -1285,12 +1300,12 @@ import Combine
         splitButton.autoresizingMask = [.minXMargin]
         extensionsButton.frame = splitButton.frame.offsetBy(dx: -linkSize - 2, dy: 0)
         extensionsButton.autoresizingMask = [.minXMargin]
-        // Clear of the buttons at both ends, so the host stays centered and they take their clicks.
-        let hostInset: CGFloat = 4 + (linkSize + 2) * 3
+        // On a narrow bar use the room next to the magnifier before shortening the host.
+        let leading = min(trailing, max(32, addressPill.frame.width - trailing - 92))
         hostLabel.frame = NSRect(
-            x: pillX + hostInset,
+            x: pillX + leading,
             y: top + 9 + 7.5,
-            width: max(addressPill.frame.width - hostInset * 2, 0),
+            width: max(addressPill.frame.width - leading - trailing, 0),
             height: 16,
         )
         hostLabel.autoresizingMask = [.width, .minYMargin]
@@ -1420,6 +1435,12 @@ final class BrowserPeekOpenInButton: NSView {
     var onOpen: () -> Void = {}
     var onShowMenu: () -> Void = {}
 
+    var showsShortcut = true {
+        didSet {
+            if showsShortcut != oldValue { needsLayout = true }
+        }
+    }
+
     var spaceTitle: String? {
         didSet { updateTitle() }
     }
@@ -1436,7 +1457,7 @@ final class BrowserPeekOpenInButton: NSView {
     /// Fits the title, the key badge and the chevron.
     var preferredWidth: CGFloat {
         // The label's cell draws its text a few points inside its frame.
-        ceil(title.attributedStringValue.size().width) + 6 + 12 + 8 + badgeWidth + 8 + 1 + 28
+        ceil(title.attributedStringValue.size().width) + 6 + 12 + (showsShortcut ? 8 + badgeWidth : 0) + 8 + 1 + 28
     }
 
     private var badgeWidth: CGFloat { ceil(badgeLabel.attributedStringValue.size().width) + 10 }
@@ -1479,6 +1500,7 @@ final class BrowserPeekOpenInButton: NSView {
         let chevronWidth: CGFloat = 28
         chevron.frame = NSRect(x: bounds.width - chevronWidth, y: (height - 14) / 2, width: chevronWidth, height: 14)
         divider.frame = NSRect(x: chevron.frame.minX - 1, y: 6, width: 1, height: max(height - 12, 0))
+        badge.isHidden = !showsShortcut
         badge.frame = NSRect(
             x: divider.frame.minX - 8 - badgeWidth,
             y: (height - 20) / 2,
@@ -1486,7 +1508,8 @@ final class BrowserPeekOpenInButton: NSView {
             height: 20,
         )
         badgeLabel.frame = NSRect(x: 5, y: 2, width: badgeWidth - 10, height: 16)
-        title.frame = NSRect(x: 12, y: (height - 17) / 2, width: max(badge.frame.minX - 8 - 12, 0), height: 17)
+        let titleEnd = showsShortcut ? badge.frame.minX : divider.frame.minX
+        title.frame = NSRect(x: 12, y: (height - 17) / 2, width: max(titleEnd - 8 - 12, 0), height: 17)
     }
 
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }

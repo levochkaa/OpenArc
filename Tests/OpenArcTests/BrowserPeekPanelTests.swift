@@ -143,6 +143,46 @@ import Testing
         #expect(panel.addressPill.frame.width == width)
     }
 
+    @Test(arguments: ["Probe Second", "Documentation, experiments and technical reference"])
+    func resizingKeepsTheAddressAndSpaceMenuAccessible(space: String) {
+        let panel = BrowserPeekPanel(contentRect: NSRect(x: 0, y: 0, width: 1185, height: 480), standalone: true)
+        defer { panel.close() }
+        panel.update(urlString: "http://127.0.0.1:47731/A.html")
+        panel.spacesProvider = { [BrowserPeekSpace(id: "work", title: space, systemImageName: "briefcase")] }
+        panel.refreshOpenInTitle()
+        for multiple in [false, true] {
+            panel.profilesProvider = {
+                multiple
+                    ? [
+                        BrowserPeekProfile(directory: "Default", name: "Home", cachePath: "/test/Default"),
+                        BrowserPeekProfile(directory: "Profile 1", name: "Work", cachePath: "/test/Profile 1"),
+                    ]
+                    : []
+            }
+            panel.refreshProfileButton()
+            for width: CGFloat in [480, 526, 740, 1185] {
+                panel.setContentSize(NSSize(width: width, height: 480))
+                panel.contentView?.layoutSubtreeIfNeeded()
+                let pill = panel.addressPill.frame
+                let address = panel.hostLabel.frame
+                let button = panel.openInButton
+                #expect(panel.hostLabel.stringValue == "127.0.0.1")
+                #expect(address.width >= 92)
+                #expect(address.minX >= pill.minX + 32)
+                #expect(address.maxX <= pill.minX + panel.extensionsButton.frame.minX)
+                #expect(pill.minX >= BrowserPeekPanel.standaloneWindowControlsLeading + BrowserWindowControlsLayout
+                    .totalWidth)
+                #expect(pill.maxX < button.frame.minX)
+                #expect(button.frame.width >= 100 && button.frame.maxX == width - 8)
+                #expect(button.accessibilityLabel() == BrowserStrings.peekOpenInPrefix + space)
+                if multiple {
+                    #expect(pill.maxX < panel.profileButton.frame.minX)
+                    #expect(panel.profileButton.frame.maxX < button.frame.minX)
+                }
+            }
+        }
+    }
+
     @Test func theSmallWindowBarNamesTheSpaceItOpensIn() throws {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
