@@ -327,9 +327,9 @@ pub(super) fn render(
             t("browser.settings.shortcuts.reset_all"),
             true,
             colors,
-            |_, cx| {
+            |window, cx| {
                 save_overrides(Vec::new(), cx);
-                with_view(cx, |view| {
+                with_view(window, cx, |view| {
                     view.recording = None;
                     view.shortcut_message = None;
                 });
@@ -376,15 +376,14 @@ pub(super) fn render(
     sections
 }
 
-/// Runs `change` on the open Settings window, then redraws it.
-fn with_view(cx: &mut App, change: impl FnOnce(&mut SettingsWindow)) {
-    if let Some(handle) = cx.try_global::<super::OpenWindow>().and_then(|open| open.0) {
-        handle
-            .update(cx, |view, _, cx| {
-                change(view);
-                cx.notify();
-            })
-            .ok();
+/// Button and key handlers already have this window. Looking it up through its handle during
+/// dispatch would fail because GPUI has taken it out of the window map for the event.
+fn with_view(window: &Window, cx: &mut App, change: impl FnOnce(&mut SettingsWindow)) {
+    if let Some(Some(view)) = window.root::<SettingsWindow>() {
+        view.update(cx, |view, cx| {
+            change(view);
+            cx.notify();
+        });
     }
 }
 
@@ -410,14 +409,14 @@ fn row(
             .rounded(px(5.))
             .border_1()
             .border_color(gpui::Rgba::from(crate::ui::theme::accent_color()))
-            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 cx.stop_propagation();
                 if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
-                    with_view(cx, |view| view.recording = None);
+                    with_view(window, cx, |view| view.recording = None);
                     return;
                 }
                 let Some(shortcut) = captured(event) else { return };
-                apply(index, shortcut, cx);
+                apply(index, shortcut, window, cx);
             })
             .into_any_element()
     } else {
@@ -441,18 +440,19 @@ fn row(
             .into_any_element()
     };
     let recorded = command.clone();
+    let capture_focus = focus.clone();
     let record = controls::button(
         format!("browser.settings.shortcut.record.{command}"),
         t(if recording { "browser.settings.shortcuts.press_shortcut" } else { "browser.settings.shortcuts.record" }),
         true,
         colors,
         move |window, cx| {
-            with_view(cx, |view| {
+            with_view(window, cx, |view| {
                 view.recording = if recording { None } else { Some(recorded.clone()) };
                 view.shortcut_message = None;
             });
             if !recording {
-                with_focus(window, cx);
+                window.focus(&capture_focus, cx);
             }
         },
     )
@@ -462,11 +462,11 @@ fn row(
         t("browser.settings.shortcuts.reset"),
         customized,
         colors,
-        move |_, cx| {
+        move |window, cx| {
             let mut overrides = overrides();
             overrides.retain(|item| item.command != command);
             save_overrides(overrides, cx);
-            with_view(cx, |view| {
+            with_view(window, cx, |view| {
                 if view.recording.as_deref() == Some(command.as_str()) {
                     view.recording = None;
                 }
@@ -498,16 +498,6 @@ fn row(
         .child(record)
         .child(reset)
         .into_any_element()
-}
-
-/// Moves the keyboard to the row being recorded, once the window has drawn it.
-fn with_focus(window: &mut Window, cx: &mut App) {
-    if let Some(handle) = cx.try_global::<super::OpenWindow>().and_then(|open| open.0) {
-        let focus = handle.update(cx, |view, _, cx| view.recording_focus(cx)).ok();
-        if let Some(focus) = focus {
-            window.focus(&focus, cx);
-        }
-    }
 }
 
 /// Shortcuts brought from another browser: each command takes its key unless another command or the system holds it.
@@ -549,7 +539,7 @@ fn merge_imported(imported: Vec<CoreCommandShortcut>, overrides: &mut Vec<CoreCo
 }
 
 /// Gives the row at `index` the shortcut, unless another row or the system has it.
-fn apply(index: usize, shortcut: CoreShortcut, cx: &mut App) {
+fn apply(index: usize, shortcut: CoreShortcut, window: &Window, cx: &mut App) {
     let Some(CoreCommandShortcut { command, shortcut: default }) = defaults().into_iter().nth(index) else { return };
     let current = overrides();
     let table = table(current.clone());
@@ -559,7 +549,9 @@ fn apply(index: usize, shortcut: CoreShortcut, cx: &mut App) {
         CoreShortcutConflict::Reserved { index } => reserved().get(index as usize).map(|(_, title)| title.clone()),
     };
     if let Some(conflict) = message {
-        with_view(cx, |view| view.shortcut_message = Some(tf("browser.settings.shortcuts.conflict", &[&conflict])));
+        with_view(window, cx, |view| {
+            view.shortcut_message = Some(tf("browser.settings.shortcuts.conflict", &[&conflict]))
+        });
         return;
     }
     let mut overrides = current;
@@ -568,7 +560,7 @@ fn apply(index: usize, shortcut: CoreShortcut, cx: &mut App) {
         overrides.push(CoreCommandShortcut { command, shortcut });
     }
     save_overrides(overrides, cx);
-    with_view(cx, |view| {
+    with_view(window, cx, |view| {
         view.recording = None;
         view.shortcut_message = None;
     });
