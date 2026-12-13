@@ -130,6 +130,32 @@ build() {
   printf '%s\n' "$layer" > "$BUILD_DIR/.openarc-layer"
 }
 
+# The loader also enforces each dependency's minimum. A helper or dylib can pick up the build host's
+# macOS version even when the framework itself targets 14.4.
+check_deployment_target() {
+  local version="$1"
+  local binaries=("$version/$FRAMEWORK_NAME" "$version/Helpers/"* "$version/Libraries/"*.dylib)
+  xcrun otool -arch "$ARCH" -l "${binaries[@]}" | awk -v expected="${#binaries[@]}" -v arch="$ARCH" '
+    /:$/ { file = $0 }
+    $1 == "cmd" { command = $2 }
+    (command == "LC_BUILD_VERSION" && $1 == "minos") ||
+    (command == "LC_VERSION_MIN_MACOSX" && $1 == "version") {
+      count++
+      split($2, v, /[.]/)
+      if (v[1] > 14 || (v[1] == 14 && (v[2] > 4 || (v[2] == 4 && v[3] > 0)))) {
+        print file, arch, "requires macOS", $2, "(expected 14.4 or earlier)" > "/dev/stderr"
+        failed = 1
+      }
+    }
+    END {
+      if (count != expected) {
+        print "missing macOS deployment target for", arch, "(" count "/" expected " binaries)" > "/dev/stderr"
+        failed = 1
+      }
+      exit failed
+    }'
+}
+
 package() {
   local layer="$BUILD_DIR/lib/$FRAMEWORK_NAME"
   [[ -f "$STAGE/helpers.tsv" ]] || { echo "error: no helpers at $STAGE; run build" >&2; exit 1; }
@@ -238,6 +264,7 @@ PLIST
   printf '%s\n' "$COMMIT" > "$DIST/.ladybird-commit"
   cp "$BUILD_DIR/.openarc-layer" "$DIST/.openarc-layer" 2>/dev/null || rm -f "$DIST/.openarc-layer"
 
+  check_deployment_target "$version"
   sign_ad_hoc "$out"
   du -sh "$out"
 }
