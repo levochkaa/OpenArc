@@ -183,13 +183,13 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
     .detach();
     reconcile_boosts(cx);
     reload_mobile_tabs(cx);
-    if cfg!(target_os = "macos") {
+    let Some(key) = account::credential_key() else {
         crate::ui::settings::accounts::load_account(cx);
         return;
-    }
+    };
     // Elsewhere the session is in the system's credential store, which answers later; sync waits for it.
     account::set_persistence(|data| transport::send(SyncCommand::PersistSession(data)));
-    let read = cx.read_credentials(&account::credential_key());
+    let read = cx.read_credentials(&key);
     cx.spawn(async move |cx| {
         let data = read.await.unwrap_or_else(|error| {
             log::error!("cannot read the account's session: {error:#}");
@@ -203,7 +203,7 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
 
 /// Outside macOS: keeps the session in the system's credential store, or removes it.
 fn persist_session(data: Option<Vec<u8>>, cx: &mut App) {
-    let key = account::credential_key();
+    let Some(key) = account::credential_key() else { return };
     let written = match data {
         Some(data) => cx.write_credentials(&key, "auth-session", &data),
         None => cx.delete_credentials(&key),

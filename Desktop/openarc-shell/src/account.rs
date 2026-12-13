@@ -104,9 +104,14 @@ fn cached_session() -> std::sync::MutexGuard<'static, Option<Option<AuthSession>
 type Persistence = Box<dyn Fn(Option<Vec<u8>>) + Send + Sync>;
 static PERSISTENCE: std::sync::OnceLock<Persistence> = std::sync::OnceLock::new();
 
-/// Outside macOS, where the session is kept: what the interface's credential store calls the item.
-pub fn credential_key() -> String {
-    format!("openarc-account://{}/{SESSION_ACCOUNT}", keychain_service())
+/// A file-backed session, even an empty one, never reads or writes a desktop account.
+/// It loads synchronously through load_session, like the Mac keychain.
+pub fn credential_key() -> Option<String> {
+    desktop_credential_key(cfg!(target_os = "macos"), session_file().as_deref(), &keychain_service())
+}
+
+fn desktop_credential_key(mac: bool, file: Option<&std::path::Path>, service: &str) -> Option<String> {
+    (!mac && file.is_none()).then(|| format!("openarc-account://{service}/{SESSION_ACCOUNT}"))
 }
 
 /// Outside macOS: how the session reaches the credential store from here on.
@@ -494,6 +499,19 @@ impl SyncBinding for CoreSyncBinding {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_file_has_no_desktop_credential_key_even_before_it_exists() {
+        let file = Some(std::path::Path::new("isolated/session.json"));
+        for mac in [false, true] {
+            assert_eq!(desktop_credential_key(mac, file, "fixture.sync"), None);
+        }
+        assert_eq!(desktop_credential_key(true, None, "fixture.sync"), None);
+        assert_eq!(
+            desktop_credential_key(false, None, "fixture.sync").as_deref(),
+            Some("openarc-account://fixture.sync/auth-session")
+        );
+    }
 
     #[test]
     fn a_session_reads_back_as_the_mac_app_stores_it() {
