@@ -89,6 +89,13 @@ import AppKit
         }
     }
 
+    static func itemLabel(_ text: String, size: CGFloat, color: NSColor = .labelColor) -> NSTextField {
+        let label = BrowserNativeControls.label(text, size: size, color: color)
+        label.maximumNumberOfLines = 1
+        label.lineBreakMode = .byTruncatingTail
+        return label
+    }
+
     private func update(_ node: CorePluginNode) {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         fields.removeAll()
@@ -159,9 +166,9 @@ import AppKit
             texts.orientation = .vertical
             texts.alignment = .leading
             texts.spacing = 1
-            texts.addArrangedSubview(BrowserNativeControls.label(node.title, size: 13))
+            texts.addArrangedSubview(Self.itemLabel(node.title, size: 13))
             if !node.subtitle.isEmpty {
-                texts.addArrangedSubview(BrowserNativeControls.label(
+                texts.addArrangedSubview(Self.itemLabel(
                     node.subtitle,
                     size: 11,
                     color: .secondaryLabelColor,

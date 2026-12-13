@@ -281,9 +281,9 @@ impl PluginView {
                     .flex_col()
                     .gap(px(1.))
                     .min_w_0()
-                    .child(label(node.title.clone(), 13., FontWeight::NORMAL, colors.label))
+                    .child(item_label(node.title.clone(), 13., colors.label))
                     .when(!node.subtitle.is_empty(), |texts| {
-                        texts.child(label(node.subtitle.clone(), 11., FontWeight::NORMAL, colors.secondary))
+                        texts.child(item_label(node.subtitle.clone(), 11., colors.secondary))
                     });
                 let buttons: Vec<AnyElement> = node
                     .children
@@ -302,7 +302,7 @@ impl PluginView {
                         .items_center()
                         .gap(px(8.))
                         // A row keeps the stack's insets on both sides: a long title or subtitle is cut short.
-                        .max_w(px(WIDTH - INSET * 2.))
+                        .max_w_full()
                         .children(icon)
                         .child(texts)
                         .children(buttons)
@@ -388,7 +388,7 @@ impl PluginView {
             "Action" => rows.push(self.button(node, false, colors, cx)),
             _ => rows.push(
                 div()
-                    .max_w(px(WIDTH - INSET * 2.))
+                    .max_w_full()
                     .text_size(px(13.))
                     .line_height(px(controls::line_height(13.)))
                     .text_color(colors.label)
@@ -416,13 +416,18 @@ impl Render for PluginView {
             .font_family(theme::ui_font_family())
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .child(div().flex().flex_col().items_start().gap(px(SPACING)).p(px(INSET)).children(rows))
+            .child(div().w_full().flex().flex_col().items_start().gap(px(SPACING)).p(px(INSET)).children(rows))
     }
 }
 
 /// A label in the system font, one line, clipped where it runs out of room as `NSTextField(labelWithString:)` is.
 fn label(text: impl Into<SharedString>, size: f32, weight: FontWeight, color: gpui::Rgba) -> gpui::Div {
     controls::text(text, size, weight, color).whitespace_nowrap().overflow_hidden().max_w_full()
+}
+
+/// Leave the action buttons at their natural widths. Only the item text can shrink.
+fn item_label(text: String, size: f32, color: gpui::Rgba) -> gpui::Div {
+    controls::text(text, size, FontWeight::NORMAL, color).min_w_0().max_w_full().truncate()
 }
 
 /// The inline Markdown a detail shows (`**bold**`, `*italic*`, `` `code` ``), the marks taken out: GPUI's text runs
@@ -512,6 +517,16 @@ fn checkbox(id: SharedString, title: String, on: bool, colors: &Colors) -> gpui:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn item_labels_show_a_tail_ellipsis_when_the_actions_leave_too_little_room() {
+        for (text, size) in [("A long article title", 13.), ("https://example.test/article", 11.)] {
+            let mut field = item_label(text.into(), size, gpui::rgb(0));
+            let style = field.text_style();
+            assert_eq!(style.white_space, Some(gpui::WhiteSpace::Nowrap));
+            assert!(matches!(&style.text_overflow, Some(gpui::TextOverflow::Truncate(mark)) if mark.as_ref() == "…"));
+        }
+    }
 
     #[test]
     fn a_detail_shows_its_words_without_the_marks() {
