@@ -907,8 +907,13 @@ import Testing
             return f.model.commandBarModel.suggestions.compactMap(\.commandID)
         }
         let directions = commands("split")
+        #expect(f.model.commandBarModel.selectedSuggestion?.commandID == .addSplitView)
+        #expect(f.model.commandBarModel.suggestions.dropFirst().first?.kind == .search)
+        #expect(Array(directions.prefix(5)) == [
+            .addSplitView, .addTopSplit, .addLeftSplit, .addRightSplit, .addBottomSplit,
+        ])
+        _ = commands("split ")
         #expect(f.model.commandBarModel.selectedSuggestion?.kind == .search)
-        #expect(Array(directions.prefix(4)) == [.addTopSplit, .addLeftSplit, .addRightSplit, .addBottomSplit])
         #expect(commands("split view").contains(.addSplitView))
         #expect(!commands("close split pane").contains(.closeSplitPane))
         #expect(f.model.openInSplitView(tabID: f.id("y")))

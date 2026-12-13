@@ -122,6 +122,8 @@ import Testing
         // its character string literally. Physical shifted-event translation is
         // outside this offscreen fixture; both native actions must still dispatch.
         let modifiers: NSEvent.ModifierFlags = [.command, .control]
+        #expect(!shortcuts.setShortcut(.init("j", modifiers: modifiers), for: .viewArchive))
+        #expect(shortcuts.setShortcut(.unassigned, for: .joinMeeting))
         #expect(shortcuts.setShortcut(.init("j", modifiers: modifiers), for: .viewArchive))
         #expect(shortcuts.setShortcut(.init("k", modifiers: modifiers), for: .clearArchive))
         let menu = NSMenu(title: "Archive commands")
