@@ -300,6 +300,11 @@ impl BrowserWindow {
     }
 
     fn restore_last_closed_tab(&mut self, _: &RestoreLastClosedTab, window: &mut Window, cx: &mut Context<Self>) {
+        // Explicitly restoring a panel must not undo typing in the browser page that gained focus.
+        if self.session.small_window_closed_last() {
+            self.restore_last_closed_panel(cx);
+            return;
+        }
         // Undo, when the latest step closed tabs, as the Mac app's: the tab comes back where it was.
         if matches!(
             self.session.undo_name(false),

@@ -3689,6 +3689,10 @@ SMALL_GAPS_STEPS: list[dict] = [
     {"name": "small-window-archive", "windows": "small", "url": "openarc-parity.localhost:47731/teal.html",
      "settle": 2.5},
     {"name": "small-window-archive-closed", "windows": "close", "settle": 1.5},
+    # Restore must reopen the panel, leaving the tab in the browser window alone.
+    {"name": "small-window-restore", "windows": "new", "menu_path": "File > Restore Last Closed Tab",
+     "gpui_action": "openarc::RestoreLastClosedTab", "settle": 2.5},
+    {"name": "small-window-restored-closed", "windows": "close", "settle": 1.5},
     {"name": "small-window-archive-library", "menubar_press": "Window > Open Library…",
      "gpui_action": "openarc::ViewLibrary", "capture": "window", "settle": 1.0},
     {"name": "small-window-archive-section", "press": "browser.library.section.archive", "settle": 1.5},

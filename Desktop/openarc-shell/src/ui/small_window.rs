@@ -318,6 +318,42 @@ pub fn uses_profile(directory: &str, cx: &App) -> bool {
         .any(|handle| handle.read(cx).is_ok_and(|view| view.profile == directory))
 }
 
+/// Reopen on the original profile only. If the page could not be created, or another
+/// restore won the archive entry, discard just the new window without archiving again.
+pub(crate) fn reopen_from_archive(source: SmallWindowSource, url: String, id: &str, cx: &mut App) -> bool {
+    let SmallWindowSource::Browser { owner, profile, storage: Some(storage), .. } = &source else { return false };
+    if !crate::engine::switching::opens_small_windows() {
+        return false;
+    }
+    let profiles = crate::profiles::profiles().into_iter().map(|p| p.directory_name).collect();
+    if source.initial_profile(&url, prefs::text(prefs::key::SITE_PROFILES), profiles) != *profile
+        || handles(cx).into_iter().any(|handle| {
+            handle.read(cx).is_ok_and(|view| {
+                view.page.is_some()
+                    && view.source.owner() == Some(*owner)
+                    && view.profile == *profile
+                    && view.url == url
+            })
+        })
+    {
+        return false;
+    }
+    let Some(handle) = open_from(Some(url), source.clone(), cx) else { return false };
+    let restored = handle
+        .update(cx, |view, window, cx| {
+            if view.page.is_none() || view.profile != *profile || !storage.remove_archived(id) {
+                view.close(window, cx);
+                return false;
+            }
+            true
+        })
+        .unwrap_or(false);
+    if restored {
+        cx.defer(crate::ui::window::windows::archive_did_change);
+    }
+    restored
+}
+
 pub(crate) fn open_from(
     url: Option<String>,
     source: SmallWindowSource,
@@ -1231,8 +1267,10 @@ impl SmallWindow {
     fn finish_close(&mut self, cx: &mut Context<Self>) {
         if self.page.is_some() && !self.handed_over {
             match self.source.archive_page(&self.url, &self.title) {
-                Ok(true) => crate::ui::window::windows::archive_did_change(cx),
-                Ok(false) => {}
+                Ok(Some(id)) => {
+                    crate::ui::window::windows::small_window_closed(&self.source, id, self.profile.clone(), cx)
+                }
+                Ok(None) => {}
                 Err(error) => log::error!("archiving the small window's page failed: {error:#}"),
             }
         }

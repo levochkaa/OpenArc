@@ -92,8 +92,10 @@ impl BrowserWindow {
             return;
         }
         self.session.finish_undo(redo, &entry, inverse);
-        self.show_current_tab(window, cx);
-        self.schedule_save(cx);
+        if !matches!(entry.step, UndoStep::ReopenSmallWindow { .. }) {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
         cx.notify();
     }
 
@@ -152,6 +154,10 @@ impl BrowserWindow {
                 }
                 None
             }
+            UndoStep::ReopenSmallWindow { archive_id, profile } => {
+                self.restore_panel(&archive_id, &profile, cx);
+                None
+            }
             UndoStep::RestoreGroup { group, archive_id } => {
                 let id = self.restore_container(&group, archive_id.as_deref(), window, cx)?;
                 Some(UndoStep::DeleteGroup { kind: group.kind, id })
@@ -167,6 +173,40 @@ impl BrowserWindow {
                 (!inverses.is_empty()).then_some(UndoStep::Steps(inverses))
             }
         }
+    }
+
+    /// Restore Last Closed Tab can retry a panel if creation or removal failed. Ordinary
+    /// Undo still consumes a stale action, so a missing profile never blocks older edits.
+    pub(super) fn restore_last_closed_panel(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.session.take_undo(false) else { return };
+        if let UndoStep::ReopenSmallWindow { archive_id, profile } = &entry.step
+            && self.restore_panel(archive_id, profile, cx)
+        {
+            self.session.finish_undo(false, &entry, None);
+        } else {
+            self.session.retry_container_undo(false, entry);
+        }
+        cx.notify();
+    }
+
+    fn restore_panel(&self, id: &str, profile: &str, cx: &mut Context<Self>) -> bool {
+        let Some(store) = self.archive_store() else { return false };
+        let entry = match store.load_archive_entry(id.to_owned()) {
+            Ok(Some(entry)) => entry,
+            Ok(None) => return true, // Archive or Clear consumed it.
+            Err(_) => return false,
+        };
+        let Some(space_id) = entry.tab.space_id else { return false };
+        if entry.group.is_some() || !self.session.spaces().iter().any(|space| space.id == space_id) {
+            return false;
+        }
+        let source = crate::ui::small_window_source::SmallWindowSource::Browser {
+            owner: cx.entity_id(),
+            storage: self.storage.clone(),
+            space_id,
+            profile: profile.to_owned(),
+        };
+        crate::ui::small_window::reopen_from_archive(source, entry.tab.url_string, id, cx)
     }
 
     /// The actions of this file, on the window's root: the shell's editors with the keyboard take them first.

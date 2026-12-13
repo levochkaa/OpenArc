@@ -49,8 +49,8 @@ impl SmallWindowSource {
     }
 
     /// Only an ordinary browser page can leave an archive entry. A sign-in stays private across redirects.
-    pub(crate) fn archive_page(&self, url: &str, title: &str) -> anyhow::Result<bool> {
-        let Self::Browser { storage: Some(storage), space_id, .. } = self else { return Ok(false) };
+    pub(crate) fn archive_page(&self, url: &str, title: &str) -> anyhow::Result<Option<String>> {
+        let Self::Browser { storage: Some(storage), space_id, .. } = self else { return Ok(None) };
         let now =
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64());
         let Some(entry) = openarc_core::sync::archive::small_window_archive_entry(
@@ -61,10 +61,11 @@ impl SmallWindowSource {
             Some(space_id.clone()),
             now,
         ) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let id = entry.id.clone();
         storage.archive_page(entry)?;
-        Ok(true)
+        Ok(Some(id))
     }
 }
 
@@ -131,11 +132,12 @@ mod tests {
         let mut front = browser(original.clone(), "first", 10);
         let source = front.clone();
         front = browser(other.clone(), "second", 20);
-        assert!(source.archive_page("https://example.test/last", "Last page").unwrap());
+        let entry = source.archive_page("https://example.test/last", "Last page").unwrap().unwrap();
         assert!(other.0.borrow().is_empty());
-        assert!(front.archive_page("https://other.test/", "Other").unwrap());
+        assert!(front.archive_page("https://other.test/", "Other").unwrap().is_some());
         let entries = original.0.borrow();
         assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, entry);
         assert_eq!(entries[0].tab.space_id.as_deref(), Some("first"));
         assert_eq!(entries[0].tab.url_string, "https://example.test/last");
         assert_eq!(other.0.borrow()[0].tab.space_id.as_deref(), Some("second"));
@@ -145,8 +147,8 @@ mod tests {
     fn sign_in_never_archives_the_provider_or_a_redirect() {
         let source = SmallWindowSource::SignIn;
         assert!(source.is_sign_in());
-        assert!(!source.archive_page("https://login.test/start?challenge=fixture", "Sign in").unwrap());
-        assert!(!source.archive_page("https://example.test/finish?code=fixture", "Done").unwrap());
+        assert!(source.archive_page("https://login.test/start?challenge=fixture", "Sign in").unwrap().is_none());
+        assert!(source.archive_page("https://example.test/finish?code=fixture", "Done").unwrap().is_none());
     }
 
     #[test]
@@ -154,8 +156,8 @@ mod tests {
         let storage = Rc::new(Archive::default());
         let private = SmallWindowSource::Incognito(20.into());
         let regular = browser(storage.clone(), "first", 10);
-        assert!(!private.archive_page("https://example.test/", "Private").unwrap());
-        assert!(!regular.archive_page("about:blank", "").unwrap());
+        assert!(private.archive_page("https://example.test/", "Private").unwrap().is_none());
+        assert!(regular.archive_page("about:blank", "").unwrap().is_none());
         assert!(storage.0.borrow().is_empty());
     }
 }

@@ -106,6 +106,8 @@ pub enum UndoStep {
     Steps(Vec<UndoStep>),
     /// Opens a closed Peek card on its page again, as the Mac app's `registerPeekReopenUndo`.
     ReopenPeek { tab: TabId, directory: Option<String>, url: String },
+    /// A panel was never a tab. Keep the exact archive id, not another copy of its address.
+    ReopenSmallWindow { archive_id: String, profile: String },
     /// Brings a deleted Space or folder back and takes its Archive entry out, as the Mac app's
     /// `restoreDeletedContainerAction`.
     RestoreGroup { group: Box<CoreTabArchiveGroup>, archive_id: Option<String> },
@@ -280,6 +282,17 @@ impl Session {
                 UndoStep::ReopenPeek { tab: tab.to_owned(), directory: self.tab_profile(owner), url: url.to_owned() };
             self.undo.push(UndoEntry { name: PEEK_CLOSE, step, batch: None });
         }
+    }
+
+    pub fn record_small_window_closed(&mut self, archive_id: String, profile: String) {
+        if self.undo.records() {
+            let step = UndoStep::ReopenSmallWindow { archive_id, profile };
+            self.undo.push(UndoEntry { name: PEEK_CLOSE, step, batch: None });
+        }
+    }
+
+    pub fn small_window_closed_last(&self) -> bool {
+        matches!(self.undo.undo.last().map(|entry| &entry.step), Some(UndoStep::ReopenSmallWindow { .. }))
     }
 
     /// The closes until `end_undo_batch` are one step named `name`, as Clear's.
@@ -874,6 +887,29 @@ mod tests {
         session.apply_arrangement(&target, &changed);
         assert!(!session.tab(&rows[1]).unwrap().is_pinned());
         assert_eq!(order(&session), ["https://a.example/", "https://b.example/", "https://c.example/"]);
+    }
+
+    #[test]
+    fn undo_reopens_the_panel_once_before_an_older_close_without_creating_a_tab() {
+        let mut session = session();
+        let tab = session.selected_rows().temporary[0].clone();
+        let record = session.tab_record(&tab).unwrap();
+        let place = session.place_of(&tab).unwrap();
+        session.close_tab(&tab);
+        session.record_closed(record, place, Some("older".into()));
+        let original = order(&session);
+        assert!(!session.small_window_closed_last());
+        session.record_small_window_closed("panel".into(), "Profile 1".into());
+        assert!(session.small_window_closed_last());
+        assert_eq!(session.undo_name(false), Some(PEEK_CLOSE));
+        let entry = session.take_undo(false).unwrap();
+        assert!(matches!(&entry.step, UndoStep::ReopenSmallWindow { archive_id, profile }
+            if archive_id == "panel" && profile == "Profile 1"));
+        session.finish_undo(false, &entry, None);
+        assert_eq!(order(&session), original);
+        assert_eq!(session.undo_name(false), Some(ARCHIVE_TAB));
+        assert!(!session.small_window_closed_last());
+        assert_eq!(session.undo_name(true), None);
     }
 
     #[test]

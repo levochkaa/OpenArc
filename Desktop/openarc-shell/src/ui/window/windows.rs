@@ -1907,6 +1907,23 @@ pub(super) fn archive_edited(cx: &mut App) {
     cx.defer(archive_did_change);
 }
 
+/// The Undo stack belongs to the browser that opened this panel, never the front window.
+pub(crate) fn small_window_closed(source: &SmallWindowSource, id: String, profile: String, cx: &mut App) {
+    if let SmallWindowSource::Browser { owner, storage: Some(storage), .. } = source
+        && let Some(handle) = browser_handle(*owner, cx)
+    {
+        handle
+            .update(cx, |view, _, cx| {
+                if !view.is_spaceless() && view.storage.as_ref().is_some_and(|current| Rc::ptr_eq(current, storage)) {
+                    view.session.record_small_window_closed(id, profile);
+                    cx.notify();
+                }
+            })
+            .ok();
+    }
+    archive_did_change(cx);
+}
+
 /// Both local changes and sync invalidate the Library and recently closed menus in every regular window.
 pub(crate) fn archive_did_change(cx: &mut App) {
     for handle in profile_windows(cx) {
