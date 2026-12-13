@@ -47,10 +47,12 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
     hands Ladybird's application-defined events to its event queue and keeps Cocoa's own quit, so OpenArc's app
     delegate decides. The profile lives in `~/Library/Application Support/OpenArc/Ladybird` (`Ladybird-<suffix>` for
     an isolated runtime), apart from Chromium's and WebKit's. The process neither takes URLs from another Ladybird
-    process nor hands them over. Downloads go to the folder Settings ▸ Downloads chose (`setDownloadDirectory:`,
-    followed as it changes; the Downloads folder until it is set or while it is gone), a link's and a page's alike,
-    without a prompt, under a name no file there has yet, and appear in OpenArc's downloads list, where they can be
-    cancelled.
+    process nor hands them over.
+    On macOS, the page that starts a download determines the folder in Settings ▸ Downloads. The engine calls the
+    `setDownloadDirectoryResolver:` resolver once per transfer, while older engines use `setDownloadDirectory:`.
+    A missing folder falls back to the system Downloads directory, and the browser chooses an unused filename
+    without prompting. Downloads remain in their original profile after the tab closes, and private downloads
+    never enter a regular profile’s history.
   - `appkit/`: the web view of Ladybird's former AppKit port, which Ladybird dropped for Qt; the layer carries it,
     ported to Ladybird's current API. `LadybirdWebView` takes input, IME, drag and drop, select menus, colour and
     file pickers and JavaScript dialogs, shows the frames the Compositor presents in IOSurfaces, and builds the
