@@ -28,6 +28,8 @@ OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It
   </tr>
 </table>
 
+With [Raycast Script Commands](script/raycast/README.md), you can open a URL, switch to a tab by title or address, and show the selected tab’s URL.
+
 ## On iPhone and iPad
 
 <p align="center">
