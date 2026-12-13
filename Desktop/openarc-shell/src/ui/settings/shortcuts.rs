@@ -515,30 +515,37 @@ fn with_focus(window: &mut Window, cx: &mut App) {
 /// Shortcuts brought from another browser: each command takes its key unless another command or the system holds it.
 /// Returns how many were set and how many found their key taken.
 pub(crate) fn import(imported: Vec<CoreCommandShortcut>, cx: &mut App) -> (usize, usize) {
-    let defaults = defaults();
     let mut overrides = overrides();
+    let (set, taken) = merge_imported(imported, &mut overrides);
+    if set > 0 {
+        save_overrides(overrides, cx);
+    }
+    (set, taken)
+}
+
+fn merge_imported(imported: Vec<CoreCommandShortcut>, overrides: &mut Vec<CoreCommandShortcut>) -> (usize, usize) {
+    let defaults = defaults();
     let (mut set, mut taken) = (0, 0);
     for item in imported {
         let Some(index) = COMMANDS.iter().position(|(command, ..)| *command == item.command) else { continue };
         let (command, ..) = COMMANDS[index];
+        // Imported Control and Command both bind Ctrl on Windows and Linux.
+        let shortcut = platform_shortcut(item.shortcut);
         let table = table(overrides.clone());
         // Brought before: nothing to set again.
-        if table.shortcuts().get(index) == Some(&item.shortcut) {
+        if table.shortcuts().get(index) == Some(&shortcut) {
             continue;
         }
-        if table.conflict(item.shortcut.clone(), Some(index as u32)) != CoreShortcutConflict::None {
+        if table.conflict(shortcut.clone(), Some(index as u32)) != CoreShortcutConflict::None {
             taken += 1;
             continue;
         }
         overrides.retain(|existing| existing.command != command);
         let default = defaults[index].shortcut.clone();
-        if let Some(shortcut) = openarc_core::shortcuts::shortcut_override(item.shortcut, default) {
+        if let Some(shortcut) = openarc_core::shortcuts::shortcut_override(shortcut, default) {
             overrides.push(CoreCommandShortcut { command: command.to_owned(), shortcut });
         }
         set += 1;
-    }
-    if set > 0 {
-        save_overrides(overrides, cx);
     }
     (set, taken)
 }
@@ -661,6 +668,21 @@ mod tests {
         let moved = table(vec![legacy]);
         assert_eq!(moved.command(recorded("ctrl-j")), None);
         assert_eq!(rows[moved.command(recorded("ctrl-k")).unwrap() as usize].command, "viewDownloads");
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn imported_control_keys_respect_tabs_and_existing_shortcuts() {
+        let downloads = |key: &str| CoreCommandShortcut {
+            command: "viewDownloads".into(),
+            shortcut: CoreShortcut { key_equivalent: key.into(), modifiers: CONTROL },
+        };
+        let mut overrides = Vec::new();
+        assert_eq!(merge_imported(vec![downloads("2"), downloads("j")], &mut overrides), (0, 1));
+        assert!(overrides.is_empty());
+        assert_eq!(merge_imported(vec![downloads("k")], &mut overrides), (1, 0));
+        assert_eq!(overrides[0].shortcut.modifiers, COMMAND);
+        assert_eq!(merge_imported(vec![downloads("k")], &mut overrides), (0, 0));
     }
 
     #[test]
