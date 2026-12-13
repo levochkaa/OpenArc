@@ -136,6 +136,11 @@ impl Host {
     }
 }
 
+/// Ladybird has one persistent store, owned by Default regardless of the foreground Space.
+fn download_folder() -> PathBuf {
+    crate::ui::downloads::folder_of(crate::profiles::WINDOW_PROFILE).0
+}
+
 /// Starts the host with its profile in `data` (`Ladybird` or `Ladybird-<suffix>` beside Chromium's data) and
 /// Ladybird's own switches; its pages report into `events`.
 pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEvent>) -> bool {
@@ -214,9 +219,13 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
     });
     HOST.with_borrow_mut(|slot| *slot = Some(host.clone()));
     // Downloads go into the folder Settings chose, also after it changes.
-    let follow = || {
-        let (folder, _) = crate::ui::downloads::folder();
-        send(json!({ "c": "download_dir", "path": folder.to_string_lossy() }));
+    let sent = RefCell::new(None);
+    let follow = move || {
+        let folder = download_folder();
+        if sent.borrow().as_ref() != Some(&folder) {
+            send(json!({ "c": "download_dir", "path": folder.to_string_lossy() }));
+            *sent.borrow_mut() = Some(folder);
+        }
     };
     follow();
     openarc_native::settings::observe_defaults(follow);
@@ -975,7 +984,7 @@ fn choose_color(page: PageId, current: String, cx: &mut gpui::App) {
 fn print_page(page: PageId, cx: &mut gpui::App) {
     let title =
         host().and_then(|host| host.pages.borrow().get(&page).map(|state| state.url.clone())).unwrap_or_default();
-    let (folder, _) = crate::ui::downloads::folder();
+    let folder = download_folder();
     let (sender, receiver) = async_channel::bounded::<Option<Vec<u8>>>(1);
     picture(
         page,

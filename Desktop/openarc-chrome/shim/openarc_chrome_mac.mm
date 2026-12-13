@@ -13,6 +13,7 @@
 
 // The application provides this bridge. The standalone library also runs without it.
 @protocol OpenArcDownloadLocationBridge
++ (NSString*)directoryForProfilePath:(NSString*)profile;
 + (void)followDownloadFolders:(void (^)(NSString* (^resolve)(NSString*)))install;
 @end
 
@@ -701,8 +702,16 @@ bool oa_chrome_load(const char* framework_binary) {
 
 /// Where downloads go, as the Mac app's `BrowserDownloadLocation`: the folder chosen in Settings while it exists,
 /// else the user's Downloads folder.
-static NSString* DownloadDirectory(void) {
-  NSString* custom = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.session.downloadDirectory"];
+static NSString* DownloadDirectory(bool defaultOnly) {
+  if (defaultOnly) {
+    Class<OpenArcDownloadLocationBridge> location =
+        (Class<OpenArcDownloadLocationBridge>)NSClassFromString(@"BrowserDownloadLocation");
+    if ([(Class)location respondsToSelector:@selector(directoryForProfilePath:)]) {
+      return [location directoryForProfilePath:@"Default"];
+    }
+  }
+  NSString* key = defaultOnly ? @"browser.settings.downloadDirectoryPath" : @"browser.session.downloadDirectory";
+  NSString* custom = [NSUserDefaults.standardUserDefaults stringForKey:key];
   BOOL isDirectory = NO;
   if (custom.length && [NSFileManager.defaultManager fileExistsAtPath:custom isDirectory:&isDirectory] && isDirectory) {
     return custom;
@@ -714,17 +723,17 @@ static NSString* DownloadDirectory(void) {
 
 /// Downloads go to the folder chosen in Settings, also after it changes, as the Mac app tells the engine: Chrome's, or
 /// Ladybird's (an engine built before takes the Downloads folder).
-static void FollowDownloadDirectory(Class engine) {
+static void FollowDownloadDirectory(Class engine, bool defaultOnly = false) {
   if (![engine respondsToSelector:@selector(setDownloadDirectory:)]) {
     return;
   }
-  __block NSString* directory = DownloadDirectory();
+  __block NSString* directory = DownloadDirectory(defaultOnly);
   [engine setDownloadDirectory:directory];
   [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
                                                   object:nil
                                                    queue:NSOperationQueue.mainQueue
                                               usingBlock:^(NSNotification*) {
-                                                NSString* current = DownloadDirectory();
+                                                NSString* current = DownloadDirectory(defaultOnly);
                                                 if (![current isEqualToString:directory]) {
                                                   directory = current;
                                                   [engine setDownloadDirectory:current];
@@ -895,7 +904,8 @@ bool oa_ladybird_start(const char* framework_binary, const char* data_path, int 
     g_pages = [NSMutableDictionary dictionary];
     g_delegates = [NSMutableDictionary dictionary];
   }
-  FollowDownloadDirectory(LadybirdEngine());
+  // Ladybird has one persistent store. It belongs to Default even when another Space is in front.
+  FollowDownloadDirectory(LadybirdEngine(), true);
   return true;
 }
 
