@@ -24,6 +24,8 @@ __attribute__((visibility("default")))
 @property(nonatomic, weak) id<BrowserChromePageDelegate> delegate;
 @property(nonatomic, readonly) LadybirdWebView* webView;
 @property(nonatomic, readonly) BOOL isEphemeral;
+@property(nonatomic, readonly) BOOL isClosed;
+@property(nonatomic, readonly) NSString* profilePath;
 
 - (instancetype)initWithURLString:(NSString*)urlString
                       profilePath:(NSString*)profilePath
@@ -34,9 +36,9 @@ __attribute__((visibility("default")))
 namespace OpenArc {
 
 // The page whose view last took focus, which Ladybird's application-wide requests (a context menu's "Open in New
-// Tab", a download) report to.
+// Tab") report to.
 OpenArcLadybirdPage* last_focused_page();
-// Every page still open, for downloads with no page of their own.
+// Every page still open, including unfocused pages.
 NSArray<OpenArcLadybirdPage*>* open_pages();
 
 // The app's openarc:// pages (BrowserLadybirdEngine's setSchemePageProvider:).

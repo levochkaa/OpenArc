@@ -45,6 +45,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// The folder downloads go to (Settings ▸ Downloads), as the Chrome engine's `setDownloadDirectory:`; the Downloads
 /// folder until it is set, or while it does not exist.
 + (void)setDownloadDirectory:(NSString *)path;
+/// Resolves a profile directory name at download time. A regular transfer that outlives its page
+/// posts OpenArcLadybirdProfileDownload with the same ownership contract as OpenArcChromeProfileDownload.
++ (void)setDownloadDirectoryResolver:(NSString * (^)(NSString *profileDirectory))resolver;
 /// The built-in blocker on Ladybird's own content blocker: the text of each filter list turned on (Adblock Plus syntax),
 /// under its kind ("ads", "trackers", "cookieBanners"), and the sites where nothing blocks. Each site covers its
 /// subdomains. No lists turn Ladybird's blocker off.

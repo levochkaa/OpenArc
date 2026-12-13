@@ -1,0 +1,147 @@
+--- a/Libraries/LibWebView/FileDownloader.h
++++ b/Libraries/LibWebView/FileDownloader.h
+@@ -15,4 +15,6 @@
+ #include <AK/Optional.h>
+ #include <AK/OwnPtr.h>
++#include <AK/RefCounted.h>
++#include <AK/RefPtr.h>
+ #include <AK/Span.h>
+ #include <AK/String.h>
+@@ -60,4 +62,5 @@
+     };
+
++    struct DownloadSource;
+     struct WEBVIEW_API Download {
+         Optional<double> progress() const;
+@@ -77,7 +80,22 @@
+         bool is_waiting_to_retry { false };
+         UnixDateTime created_time;
++        RefPtr<DownloadSource> source {};
+
+         Optional<AK::Duration> estimated_time_remaining() const;
+     };
++
++    // Captured before the response arrives. Never persisted or restored with the download list.
++    struct DownloadSource final : public RefCounted<DownloadSource> {
++        Function<ErrorOr<LexicalPath>(ByteString const&)> destination;
++        Function<void(Download const&)> report;
++    };
++
++    Function<RefPtr<DownloadSource>(ViewImplementation&)> source_for_view;
++    RefPtr<DownloadSource> download_source(ViewImplementation& view)
++    {
++        if (source_for_view)
++            return source_for_view(view);
++        return {};
++    }
+
+     FileDownloader();
+@@ -90,9 +108,9 @@
+     };
+
+-    u64 download_file(IsPrivate, URL::URL const&, LexicalPath, MayReplaceDestination = MayReplaceDestination::No);
++    u64 download_file(IsPrivate, URL::URL const&, LexicalPath, MayReplaceDestination = MayReplaceDestination::No, RefPtr<DownloadSource> = {});
+     using ResponseFinished = Function<void(u64 decoded_body_size, Requests::RequestTimingInfo const*,
+         Optional<StringView> error)>;
+-    u64 adopt_download(IsPrivate, URL::URL const&, LexicalPath, Optional<u64> total_size, HTTP::Cookie::SameSiteContext, int request_server_client_id, u64 request_server_request_id, int owner_client_id, ReadonlyBytes initial_data = {}, ResponseFinished = {});
+-    u64 start_download(IsPrivate, URL::URL const&, LexicalPath, Optional<u64> total_size = {}, MayReplaceDestination = MayReplaceDestination::No);
++    u64 adopt_download(IsPrivate, URL::URL const&, LexicalPath, Optional<u64> total_size, HTTP::Cookie::SameSiteContext, int request_server_client_id, u64 request_server_request_id, int owner_client_id, ReadonlyBytes initial_data = {}, ResponseFinished = {}, RefPtr<DownloadSource> = {});
++    u64 start_download(IsPrivate, URL::URL const&, LexicalPath, Optional<u64> total_size = {}, MayReplaceDestination = MayReplaceDestination::No, RefPtr<DownloadSource> = {});
+     bool has_active_downloads() const;
+     bool has_unresumable_downloads() const;
+--- a/Libraries/LibWebView/FileDownloader.cpp
++++ b/Libraries/LibWebView/FileDownloader.cpp
+@@ -214,7 +214,7 @@
+ }
+
+-u64 FileDownloader::download_file(IsPrivate is_private, URL::URL const& url, LexicalPath destination, MayReplaceDestination may_replace_destination)
+-{
+-    auto download_id = start_download(is_private, url, move(destination), {}, may_replace_destination);
++u64 FileDownloader::download_file(IsPrivate is_private, URL::URL const& url, LexicalPath destination, MayReplaceDestination may_replace_destination, RefPtr<DownloadSource> source)
++{
++    auto download_id = start_download(is_private, url, move(destination), {}, may_replace_destination, move(source));
+     auto* active = active_download(download_id);
+     if (!active)
+@@ -288,5 +288,5 @@
+
+ u64 FileDownloader::adopt_download(IsPrivate is_private, URL::URL const& url, LexicalPath destination, Optional<u64> total_size, HTTP::Cookie::SameSiteContext same_site_context, int request_server_client_id, u64 request_server_request_id, int owner_client_id, ReadonlyBytes initial_data,
+-    ResponseFinished on_response_finished)
++    ResponseFinished on_response_finished, RefPtr<DownloadSource> source)
+ {
+     ScopeGuard report_failure = [&] {
+@@ -295,5 +295,5 @@
+                 "Unable to adopt the download response"sv);
+     };
+-    auto download_id = start_download(is_private, url, move(destination), total_size);
++    auto download_id = start_download(is_private, url, move(destination), total_size, MayReplaceDestination::No, move(source));
+     auto* active = active_download(download_id);
+     if (!active)
+@@ -949,5 +949,5 @@
+ }
+
+-u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, LexicalPath destination, Optional<u64> total_size, MayReplaceDestination may_replace_destination)
++u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, LexicalPath destination, Optional<u64> total_size, MayReplaceDestination may_replace_destination, RefPtr<DownloadSource> source)
+ {
+     auto download_id = m_next_download_id++;
+@@ -962,4 +962,5 @@
+         .bytes_per_second = {},
+         .created_time = UnixDateTime::now(),
++        .source = move(source),
+     });
+     auto& download = m_downloads.last();
+--- a/Libraries/LibWebView/WebContentPage.cpp
++++ b/Libraries/LibWebView/WebContentPage.cpp
+@@ -165,7 +165,7 @@
+ }
+
+-static Optional<LexicalPath> choose_download_destination_or_report_error(URL::URL const& url, ByteString const& suggested_filename)
+-{
+-    auto destination = Application::the().default_path_for_downloaded_file(suggested_filename);
++static Optional<LexicalPath> choose_download_destination_or_report_error(RefPtr<FileDownloader::DownloadSource> const& owner, URL::URL const& url, ByteString const& suggested_filename)
++{
++    auto destination = owner ? owner->destination(suggested_filename) : Application::the().default_path_for_downloaded_file(suggested_filename);
+     if (destination.is_error()) {
+         if (!destination.error().is_errno() || destination.error().code() != ECANCELED)
+@@ -3508,10 +3508,11 @@
+ Messages::WebContentClient::DidStartDownloadWithoutRequestResponse WebContentPage::did_start_download_without_request(URL::URL url, ByteString suggested_filename, Optional<u64> total_size)
+ {
+-    auto destination = choose_download_destination_or_report_error(url, suggested_filename);
++    auto owner = Application::the().file_downloader().download_source(view());
++    auto destination = choose_download_destination_or_report_error(owner, url, suggested_filename);
+     if (!destination.has_value())
+         return { Optional<u64> {} };
+
+     auto& file_downloader = Application::the().file_downloader();
+-    auto download_id = file_downloader.start_download(client().is_private(), url, destination.release_value(), total_size);
++    auto download_id = file_downloader.start_download(client().is_private(), url, destination.release_value(), total_size, FileDownloader::MayReplaceDestination::No, move(owner));
+     if (!is_download_in_progress(file_downloader, download_id))
+         return { Optional<u64> {} };
+@@ -3580,5 +3581,6 @@
+     }
+
+-    auto destination = choose_download_destination_or_report_error(url, suggested_filename);
++    auto owner = Application::the().file_downloader().download_source(view());
++    auto destination = choose_download_destination_or_report_error(owner, url, suggested_filename);
+     if (!destination.has_value()) {
+         if (on_response_finished)
+@@ -3590,5 +3592,5 @@
+     auto& file_downloader = Application::the().file_downloader();
+     auto download_id = file_downloader.adopt_download(client().is_private(), url, destination.release_value(), total_size, same_site_context, request_server_client_id, request_server_request_id, *owner_client_id, initial_data.bytes(),
+-        move(on_response_finished));
++        move(on_response_finished), move(owner));
+     if (!is_download_in_progress(file_downloader, download_id))
+         return { Optional<u64> {} };
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -6138,4 +6138,11 @@
+         suggested_filename = image_filename_with_extension(move(suggested_filename), *image_mime_type);
+
++    auto& downloader = Application::the().file_downloader();
++    if (auto owner = downloader.download_source(*this)) {
++        if (auto destination = owner->destination(suggested_filename); !destination.is_error())
++            downloader.download_file(is_private(), url, destination.release_value(), FileDownloader::MayReplaceDestination::No, move(owner));
++        return;
++    }
++
+     if (prompt_for_path == PromptForPath::No) {
+         if (auto download_path = Application::the().default_path_for_downloaded_file(suggested_filename); !download_path.is_error())

@@ -868,6 +868,19 @@ static void InstallSchemePages(void) {
   }];
 }
 
+static void ObserveProfileDownloads(NSString* name, NSString* prefix) {
+  [NSNotificationCenter.defaultCenter addObserverForName:name
+                                                 object:nil
+                                                  queue:nil
+                                             usingBlock:^(NSNotification* note) {
+                                               NSString* path = note.userInfo[@"profilePath"];
+                                               if (path.length && [path isEqual:note.object] &&
+                                                   [note.userInfo[@"id"] hasPrefix:prefix]) {
+                                                 ReportDownload(0, note.userInfo);
+                                               }
+                                             }];
+}
+
 /// Starts Ladybird inside this process, beside the engine that runs it, sharing its run loop, as the Mac app's
 /// BrowserLoadLadybirdEngine does: loads `framework_binary` (`OpenArc Ladybird.framework`'s) and calls its
 /// OpenArcLadybirdEngineStart with `argv` (Ladybird's own switches) and its profile folder `data_path`. True when Ladybird
@@ -905,6 +918,7 @@ bool oa_ladybird_start(const char* framework_binary, const char* data_path, int 
     g_delegates = [NSMutableDictionary dictionary];
   }
   // Ladybird has one persistent store. It belongs to Default even when another Space is in front.
+  ObserveProfileDownloads(@"OpenArcLadybirdProfileDownload", @"ladybird-");
   FollowDownloadDirectory(LadybirdEngine(), true);
   return true;
 }
@@ -945,15 +959,7 @@ int oa_chrome_main(int argc,
   InstallRequestFilter();
   InstallSchemePages();
   return g_main(argc, argv, ^{
-    [NSNotificationCenter.defaultCenter addObserverForName:@"OpenArcChromeProfileDownload"
-                                                   object:nil
-                                                    queue:nil
-                                               usingBlock:^(NSNotification* note) {
-                                                 NSString* path = note.userInfo[@"profilePath"];
-                                                 if (path.length && [path isEqual:note.object]) {
-                                                   ReportDownload(0, note.userInfo);
-                                                 }
-                                               }];
+    ObserveProfileDownloads(@"OpenArcChromeProfileDownload", @"chrome-");
     Class<BrowserChromeEngine> engine = Engine();
     Class<OpenArcDownloadLocationBridge> location =
         (Class<OpenArcDownloadLocationBridge>)NSClassFromString(@"BrowserDownloadLocation");

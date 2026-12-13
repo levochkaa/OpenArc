@@ -249,8 +249,10 @@ impl PageEngine for LadybirdEngine {
 
     // Ladybird has one persistent store per process. Use the trait's refusal for a named profile.
     unsafe fn create_page(&self, parent: *mut c_void, _size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+        // A transfer can outlive the tab. Pass its explicit owner even for the primary store.
+        let profile = crate::profiles::directory(crate::profiles::WINDOW_PROFILE);
         // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, None, false) }
+        unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, profile.as_deref(), false) }
     }
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {

@@ -586,6 +586,16 @@ struct PendingEvaluation {
     return _webView;
 }
 
+- (NSString*)profilePath
+{
+    return _profilePath;
+}
+
+- (BOOL)isClosed
+{
+    return _closed;
+}
+
 - (BOOL)isEphemeral
 {
     return _ephemeral;

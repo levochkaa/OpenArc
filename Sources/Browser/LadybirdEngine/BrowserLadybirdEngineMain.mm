@@ -112,7 +112,11 @@ void ProvideSchemePages(void) {
 /// changes, as on the other engines. An engine built before either takes the Downloads folder and blocks nothing.
 void FollowAppSettings(void) {
   Class<BrowserLadybirdEngine> engine = BrowserLadybirdEngineClass();
-  if ([(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
+  if ([(Class)engine respondsToSelector:@selector(setDownloadDirectoryResolver:)]) {
+    [BrowserDownloadLocation followDownloadFolders:^(NSString* (^resolve)(NSString*)) {
+      [engine setDownloadDirectoryResolver:resolve];
+    }];
+  } else if ([(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
     __block NSString* directory = [BrowserDownloadLocation directoryPath];
     [engine setDownloadDirectory:directory];
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification

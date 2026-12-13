@@ -347,12 +347,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
         BrowserWhatsNew.shared.recordLaunch(returning: userPreferencesStore.onboardingCompleted)
         // The file viewer shows downloads in the engine new pages open in.
         BrowserDownloadViewerChromeController.install()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(chromeProfileDownload(_:)),
-            name: Notification.Name("OpenArcChromeProfileDownload"),
-            object: nil,
-        )
+        for name in ["OpenArcChromeProfileDownload", "OpenArcLadybirdProfileDownload"] {
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(engineProfileDownload(_:)),
+                name: Notification.Name(name),
+                object: nil,
+            )
+        }
         // A shared page's Add to OpenArc button, clicked in one of this app's tabs.
         NotificationCenter.default.addObserver(forName: BrowserShareLinkEvents.open, object: nil, queue: .main) {
             [weak self] note in
@@ -1933,8 +1935,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         return downloadHistory(forProfileID: owner.id, in: store.profileDirectoryURL(for: owner))
     }
 
-    @objc private func chromeProfileDownload(_ note: Notification) {
-        guard let update = BrowserDownloadUpdate.chromeProfileDownload(note),
+    @objc private func engineProfileDownload(_ note: Notification) {
+        guard let update = BrowserDownloadUpdate.engineProfileDownload(note),
               let path = update.profileCachePath else { return }
         // Stay in order with the page delegate's queued updates from before the tab closed.
         DispatchQueue.main.async { [weak self] in

@@ -48,6 +48,7 @@
 static int s_screenshot_captures = 0;
 // The folder downloads go to (BrowserLadybirdEngine's setDownloadDirectory:); empty for the Downloads folder.
 static ByteString s_download_directory;
+static NSString* (^s_download_directory_resolver)(NSString*);
 static bool s_devtools_enabled = false;
 // Started inside a process another engine (or WebKit alone) already runs: AppKit's run loop is that engine's, and
 // Ladybird's queue is processed from a run loop observer instead of NSApp's application-defined events.
@@ -105,14 +106,46 @@ public:
     virtual void download_added(WebView::FileDownloader::Download const& download) override { report(download); }
     virtual void download_updated(WebView::FileDownloader::Download const& download) override { report(download); }
 
+    static auto reporter(OpenArcLadybirdPage* page)
+    {
+        __weak OpenArcLadybirdPage* weak_page = page;
+        __weak id<BrowserChromePageDelegate> weak_delegate = page.delegate;
+        BOOL ephemeral = page.isEphemeral;
+        NSString* profile = ephemeral ? nil : [page.profilePath copy];
+        BrowserPrivateDownloadHandler handler = nil;
+        if (ephemeral && [page.delegate respondsToSelector:@selector(privateDownloadHandler)])
+            handler = [page.delegate.privateDownloadHandler copy];
+
+        return [weak_page, weak_delegate, ephemeral, profile, handler](WebView::FileDownloader::Download const& download) {
+            if (ephemeral != (download.is_private == WebView::IsPrivate::Yes))
+                return;
+            auto info = download_info(download);
+            if (profile.length)
+                info[@"profilePath"] = profile;
+            OpenArcLadybirdPage* source = weak_page;
+            id<BrowserChromePageDelegate> delegate = weak_delegate;
+            if (source && !source.isClosed && delegate && source.delegate == delegate) {
+                [delegate chromePage:source didUpdateDownload:info];
+            } else if (ephemeral) {
+                if (handler)
+                    handler(info);
+            } else if (profile.length) {
+                [NSNotificationCenter.defaultCenter postNotificationName:@"OpenArcLadybirdProfileDownload" object:profile userInfo:info];
+            }
+        };
+    }
+
 private:
     static void report(WebView::FileDownloader::Download const& download)
     {
-        OpenArcLadybirdPage* page = last_focused_page();
-        if (page == nil)
-            return;
+        if (download.source && download.source->report)
+            download.source->report(download);
+    }
+
+    static NSMutableDictionary* download_info(WebView::FileDownloader::Download const& download)
+    {
         auto path = Ladybird::string_to_ns_string(download.destination.string());
-        NSDictionary* info = @{
+        return [@{
             @"id" : download_id(download.id),
             @"fileName" : [path lastPathComponent] ?: @"",
             @"url" : Ladybird::string_to_ns_string(download.url.serialize()),
@@ -121,8 +154,7 @@ private:
             @"totalBytes" : @(download.total_size.value_or(0)),
             @"currentSpeed" : @(download.bytes_per_second.value_or(0)),
             @"state" : download_state(download.status),
-        };
-        [page.delegate chromePage:page didUpdateDownload:info];
+        } mutableCopy];
     }
 };
 
@@ -131,6 +163,25 @@ class Application final : public WebView::Application {
 
 public:
     AK_ALLOC_WITH_KMALLOC;
+
+    // The response may arrive after the page closes. Capture its folder and a weak route before
+    // the fetch. The view and the focused window have no part in choosing the destination later.
+    static RefPtr<WebView::FileDownloader::DownloadSource> download_source(WebView::ViewImplementation& view)
+    {
+        auto source = make_ref_counted<WebView::FileDownloader::DownloadSource>();
+        for (OpenArcLadybirdPage* page in open_pages()) {
+            if (!page.webView || &[page.webView view] != &view)
+                continue;
+            auto directory = download_directory(page.profilePath);
+            source->destination = [directory](ByteString const& file) {
+                return destination_in(directory, file);
+            };
+            source->report = DownloadsObserver::reporter(page);
+            return source;
+        }
+        source->destination = [](ByteString const&) -> ErrorOr<LexicalPath> { return Error::from_errno(ECANCELED); };
+        return source;
+    }
 
 private:
     // `helpers_path` is the framework's Helpers/, where Ladybird looks for its helper processes; its resources sit in
@@ -222,7 +273,11 @@ private:
     // temporary file the page reads back.
     virtual ErrorOr<LexicalPath> default_path_for_downloaded_file(ByteString const& file) const override
     {
-        auto directory = download_directory();
+        return destination_in(download_directory(), file);
+    }
+
+    static ErrorOr<LexicalPath> destination_in(ByteString const& directory, ByteString const& file)
+    {
         if (!FileSystem::is_directory(directory))
             return Error::from_errno(ENOENT);
         return LexicalPath { unused_path(directory, Web::sanitize_suggested_download_filename(file).to_byte_string()) };
@@ -240,8 +295,17 @@ private:
         return Core::Promise<ByteString>::resolved(unused_path(directory, file));
     }
 
-    static ByteString download_directory()
+    static ByteString download_directory(NSString* profile = nil)
     {
+        if (s_download_directory_resolver) {
+            NSString* path = s_download_directory_resolver(profile.lastPathComponent ?: @"Default");
+            if (path.length) {
+                auto directory = Ladybird::ns_string_to_byte_string(path);
+                if (FileSystem::is_directory(directory))
+                    return directory;
+            }
+            return Core::StandardPaths::downloads_directory();
+        }
         if (!s_download_directory.is_empty() && FileSystem::is_directory(s_download_directory))
             return s_download_directory;
         return Core::StandardPaths::downloads_directory();
@@ -390,6 +454,11 @@ __attribute__((visibility("default")))
         return;
     auto id = strtoull([[downloadID substringFromIndex:strlen("ladybird-")] UTF8String], nullptr, 10);
     WebView::Application::the().file_downloader().cancel_download(id);
+}
+
++ (void)setDownloadDirectoryResolver:(NSString* (^)(NSString*))resolver
+{
+    s_download_directory_resolver = [resolver copy];
 }
 
 + (void)setDownloadDirectory:(NSString*)path
@@ -546,6 +615,7 @@ static bool create_application(int argc, char const** argv, char const* data_pat
         return false;
     }
     s_application = application.release_value();
+    WebView::Application::the().file_downloader().source_for_view = OpenArc::Application::download_source;
     s_downloads_observer = make<OpenArc::DownloadsObserver>();
     // Each site's answer to a permission request comes from OpenArc's prompt (OpenArcLadybirdPage), so Ladybird asks
     // rather than deciding by itself.

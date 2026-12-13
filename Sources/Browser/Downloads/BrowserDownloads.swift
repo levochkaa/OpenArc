@@ -47,10 +47,16 @@ struct BrowserDownloadUpdate: Equatable {
     /// The page's profile when it was created. Nil means the window's own profile.
     var profileCachePath: String?
 
-    static func chromeProfileDownload(_ note: Notification) -> Self? {
+    static func engineProfileDownload(_ note: Notification) -> Self? {
+        let prefix: String
+        switch note.name.rawValue {
+        case "OpenArcChromeProfileDownload": prefix = "chrome-"
+        case "OpenArcLadybirdProfileDownload": prefix = "ladybird-"
+        default: return nil
+        }
         guard let path = note.object as? String, !path.isEmpty,
               let info = note.userInfo, info["profilePath"] as? String == path,
-              let id = info["id"] as? String, id.hasPrefix("chrome-")
+              let id = info["id"] as? String, id.hasPrefix(prefix)
         else { return nil }
         return fromEngine(info, profile: path)
     }

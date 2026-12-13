@@ -359,27 +359,30 @@ import Testing
     #expect(work.items.map(\.id) == ["transfer"])
 }
 
-@Test
-@MainActor func chromeDownloadWithoutATabNeedsItsExplicitProfile() throws {
+@Test(arguments: ["chrome", "ladybird"])
+@MainActor func downloadWithoutATabNeedsItsExplicitEngineAndProfile(engine: String) throws {
     let path = "/synthetic/Profile 1"
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("Downloads-\(UUID()).json")
     defer { try? FileManager.default.removeItem(at: file) }
     let history = BrowserDownloadHistory(fileURL: file)
     let model = BrowserDownloadsModel(historyForProfile: { $0 == path ? history : nil })
-    let name = Notification.Name("OpenArcChromeProfileDownload")
+    let name = Notification.Name("OpenArc\(engine.capitalized)ProfileDownload")
     var info: [String: Any] = [
-        "id": "chrome-7", "fileName": "test", "url": "https://example.test/",
+        "id": "\(engine)-7", "fileName": "test", "url": "https://example.test/",
         "fullPath": "/tmp/test", "receivedBytes": NSNumber(value: 36),
         "totalBytes": NSNumber(value: 36), "currentSpeed": NSNumber(value: 0), "state": "completed",
     ]
-    #expect(BrowserDownloadUpdate.chromeProfileDownload(.init(name: name, object: path, userInfo: info)) == nil)
+    #expect(BrowserDownloadUpdate.engineProfileDownload(.init(name: name, object: path, userInfo: info)) == nil)
     info["profilePath"] = path
-    #expect(BrowserDownloadUpdate.chromeProfileDownload(.init(
+    #expect(BrowserDownloadUpdate.engineProfileDownload(.init(
         name: name,
         object: "/synthetic/Default",
         userInfo: info,
     )) == nil)
-    let event = try #require(BrowserDownloadUpdate.chromeProfileDownload(.init(
+    let wrong = Notification
+        .Name(engine == "chrome" ? "OpenArcLadybirdProfileDownload" : "OpenArcChromeProfileDownload")
+    #expect(BrowserDownloadUpdate.engineProfileDownload(.init(name: wrong, object: path, userInfo: info)) == nil)
+    let event = try #require(BrowserDownloadUpdate.engineProfileDownload(.init(
         name: name,
         object: path,
         userInfo: info,
