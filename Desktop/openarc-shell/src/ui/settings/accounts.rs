@@ -726,7 +726,7 @@ fn signed_in_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyE
         !deleting,
         colors,
         |window, cx| {
-            confirm_deletion(cx);
+            confirm_deletion(window, cx);
             window.refresh();
         },
     );
@@ -869,9 +869,9 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                     t("browser.settings.shared_links.stop"),
                     true,
                     colors,
-                    move |_, cx| {
+                    move |window, cx| {
                         if model(cx).generation == generation {
-                            confirm_stop_sharing(&stopped, cx);
+                            confirm_stop_sharing(&stopped, window, cx);
                         }
                     },
                 );
@@ -931,29 +931,46 @@ fn shared_link_detail(link: &SharedLink) -> String {
 }
 
 /// The first button handles Return. Escape and dismissal also keep the link live.
-fn stop_sharing_buttons() -> ([String; 2], openarc_native::settings::AlertActions) {
-    (
-        [t("browser.share.cancel"), t("browser.settings.shared_links.stop")],
-        openarc_native::settings::AlertActions::CANCEL_THEN_DELETE,
-    )
+fn account_action_buttons(cancel: String, action: String) -> [gpui::PromptButton; 2] {
+    [gpui::PromptButton::cancel(cancel), gpui::PromptButton::destructive(action)]
+}
+
+fn confirmed_for_account(answer: Option<usize>, requested: u64, current: u64) -> bool {
+    answer == Some(1) && requested == current
+}
+
+/// Attach to the Settings window that owns the button, even if another window is key.
+fn confirm_account_action(
+    window: &mut Window,
+    cx: &mut App,
+    title: &str,
+    detail: &str,
+    buttons: [gpui::PromptButton; 2],
+    confirm: impl FnOnce(&mut App) + 'static,
+) {
+    let generation = model(cx).generation;
+    let answer = window.prompt(gpui::PromptLevel::Warning, title, Some(detail), &buttons, cx);
+    cx.spawn(async move |cx| {
+        let choice = answer.await.ok();
+        cx.update(|cx| {
+            if confirmed_for_account(choice, generation, model(cx).generation) {
+                confirm(cx);
+            }
+        });
+    })
+    .detach();
 }
 
 /// Stop Sharing asks first; the link then stops working for everyone (`confirmStopSharing`).
-fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
-    let generation = model(cx).generation;
+fn confirm_stop_sharing(link: &SharedLink, window: &mut Window, cx: &mut App) {
     let link = link.clone();
-    let ([cancel, stop], actions) = stop_sharing_buttons();
-    crate::ui::dialogs::alert_then_with_actions(
+    confirm_account_action(
+        window,
         cx,
         &crate::ui::settings::strings::tf("browser.settings.shared_links.stop.title", &[&link.title]),
         &t("browser.settings.shared_links.stop.detail"),
-        &[&cancel, &stop],
-        actions,
-        move |answer, cx| {
-            if actions.destructive == Some(answer) && model(cx).generation == generation {
-                stop_sharing(&link, cx);
-            }
-        },
+        account_action_buttons(t("browser.share.cancel"), t("browser.settings.shared_links.stop")),
+        move |cx| stop_sharing(&link, cx),
     );
 }
 
@@ -1009,18 +1026,14 @@ pub(crate) fn shares_changed(cx: &mut App) {
 }
 
 /// Delete Account…, which asks first; the server deletes the account, then this profile forgets it.
-fn confirm_deletion(cx: &mut App) {
-    crate::ui::dialogs::alert_then_with_actions(
+fn confirm_deletion(window: &mut Window, cx: &mut App) {
+    confirm_account_action(
+        window,
         cx,
         &t("browser.sync.account.delete_title"),
         &t("browser.sync.account.delete_message"),
-        &[&t("browser.sync.account.delete_cancel"), &t("browser.sync.account.delete_confirm")],
-        openarc_native::settings::AlertActions::CANCEL_THEN_DELETE,
-        |answer, cx| {
-            if answer == 1 {
-                delete_account(cx);
-            }
-        },
+        account_action_buttons(t("browser.sync.account.delete_cancel"), t("browser.sync.account.delete_confirm")),
+        delete_account,
     );
 }
 
@@ -1304,15 +1317,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stop_sharing_requires_the_explicit_destructive_button() {
-        let (buttons, actions) = stop_sharing_buttons();
-        assert_eq!(buttons, ["Cancel", "Stop Sharing"]);
-        for answer in [None, Some(0), Some(actions.cancel), Some(buttons.len())] {
-            let selected = actions.resolve(answer, buttons.len());
-            assert_eq!(selected, 0);
-            assert_ne!(actions.destructive, Some(selected));
+    fn account_actions_require_the_explicit_destructive_button_and_original_account() {
+        let [cancel, stop] = account_action_buttons(t("browser.share.cancel"), t("browser.settings.shared_links.stop"));
+        assert!(cancel.is_cancel());
+        assert_eq!(cancel.label(), "Cancel");
+        assert!(matches!(stop, gpui::PromptButton::Destructive(_)));
+        assert_eq!(stop.label(), "Stop Sharing");
+        for answer in [None, Some(0), Some(2)] {
+            assert!(!confirmed_for_account(answer, 3, 3));
         }
-        assert_eq!(actions.destructive, Some(1));
+        assert!(!confirmed_for_account(Some(1), 3, 4));
+        assert!(confirmed_for_account(Some(1), 3, 3));
     }
 
     #[test]
