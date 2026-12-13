@@ -28,11 +28,16 @@ unsafe extern "C" {
     fn oa_native_x11_clip(window: u64, rects: *const i32, count: i32);
 }
 
+/// Whether the default X11 screen has a compositing manager.
+pub fn x11_compositing() -> bool {
+    // SAFETY: an X11 query on the shim's own connection.
+    unsafe { oa_native_x11_compositing() == 1 }
+}
+
 /// Where no compositing manager runs, limits what `window` shows to `rects` (x, y, width, height in pixels), since
 /// X draws a clear window's clear pixels black there; `None` shows all of it. Nothing with a compositing manager.
 pub fn clip_window(window: u64, rects: Option<&[[i32; 4]]>) {
-    // SAFETY: an X11 query on the shim's own connection.
-    if unsafe { oa_native_x11_compositing() } == 1 {
+    if x11_compositing() {
         return;
     }
     let flat: Vec<i32> = rects.unwrap_or_default().iter().flatten().copied().collect();
@@ -88,8 +93,7 @@ pub fn blur_behind(class: &str) -> Option<BlurBehind> {
     if unsafe { oa_native_x11_blur_available() } == 1 {
         return Some(BlurBehind::KWin);
     }
-    // SAFETY: as above.
-    if unsafe { oa_native_x11_compositing() } != 1 || window_manager_name() != "GNOME Shell" {
+    if !x11_compositing() || window_manager_name() != "GNOME Shell" {
         return None;
     }
     blur_my_shell(class)

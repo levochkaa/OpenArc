@@ -847,11 +847,30 @@ pub mod over_pages {
 /// shows over a page goes into a window of its own ([`own_popup`]).
 pub const PAGES_COVER_THE_WINDOW: bool = !cfg!(target_os = "macos");
 
-/// The corner of a card that fills a window of its own ([`own_popup`]): Windows rounds such a window itself (DWM, 8
-/// points), so the card stays square there and its fill reaches the system's corners; a rounder card left the
-/// window's own background showing past its corners.
+#[cfg(target_os = "linux")]
+thread_local! {
+    // The display is shared by the shell's popups. Refresh on opening, not on every frame.
+    static X11_POPUP_COMPOSITED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// The corner of a card that fills a window of its own ([`own_popup`]). Windows rounds the window itself.
+/// Without an X11 compositor, uncovered pixels at the corners would be black. Fill the window in both cases.
 pub fn popup_card_corner(radius: gpui::Pixels) -> gpui::Pixels {
-    if cfg!(target_os = "windows") { gpui::px(0.) } else { radius }
+    #[cfg(target_os = "linux")]
+    let round = X11_POPUP_COMPOSITED.get();
+    #[cfg(not(target_os = "linux"))]
+    let round = !cfg!(target_os = "windows");
+    if round { radius } else { gpui::px(0.) }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn popup_cards_fill_the_corners_only_without_compositing() {
+    let saved = X11_POPUP_COMPOSITED.replace(false);
+    assert_eq!(popup_card_corner(gpui::px(26.)), gpui::px(0.));
+    X11_POPUP_COMPOSITED.set(true);
+    assert_eq!(popup_card_corner(gpui::px(26.)), gpui::px(26.));
+    X11_POPUP_COMPOSITED.set(saved);
 }
 
 /// The platform's handle of a GPUI window: its HWND on Windows, its X11 window id on Linux, null on macOS.
@@ -891,6 +910,8 @@ pub fn own_popup(popup: &Window, owner: *mut c_void, x: gpui::Pixels, y: gpui::P
             unsafe { openarc_native::place_owned_popup(popup, owner, f32::from(x), f32::from(y)) };
         }
     }
+    #[cfg(target_os = "linux")]
+    X11_POPUP_COMPOSITED.set(native_window(popup).is_null() || openarc_native::x11_compositing());
     let _ = (popup, owner, x, y);
 }
 

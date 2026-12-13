@@ -61,7 +61,7 @@ pub mod writing_tools;
 #[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
-pub use x11::{ALL_CORNERS, BlurBehind, PageHolder, blur_behind, set_blur_behind};
+pub use x11::{ALL_CORNERS, BlurBehind, PageHolder, blur_behind, set_blur_behind, x11_compositing};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
