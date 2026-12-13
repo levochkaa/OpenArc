@@ -529,7 +529,7 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
             let importButton = needsArchive
                 ? primary(BrowserStrings.onboardingChooseSafariExport) { [weak self] in self?.chooseArchive() }
                 : primary(BrowserStrings.onboardingImportFrom(name)) { [weak self] in self?.runImport() }
-            importButton.isEnabled = needsArchive || !chosenProfiles.isEmpty
+            importButton.isEnabled = needsArchive || selectedProfile?.archiveURL != nil || !chosenProfiles.isEmpty
             self.importButton = importButton
             actions = [quiet(leaving) { [weak self] in self?.advance() }, importButton]
         case .running:
@@ -615,7 +615,7 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         guard importer.profiles.count > 1 else { return nil }
         let label = text(BrowserStrings.onboardingProfiles, size: 13, weight: .semibold, color: Palette.ink)
         // A browser that binds each Space to a profile names the Spaces each box brings.
-        let spaces = importer.supportedItems.contains(.spaces) ? spaceTitles(of: importer.source) : [:]
+        let spaces = importer.supportedItems.contains(.spaces) ? spaceTitles(of: importer) : [:]
         let grid = checkGrid(columns: 2, width: 330, importer.profiles.map { profile in
             let titles = spaces[profile.directory.lastPathComponent] ?? []
             let check = importCheckbox(profile.name, detail: titles.isEmpty ? nil : titles.joined(separator: ", "))
@@ -669,9 +669,10 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         return check
     }
 
-    private func spaceTitles(of source: BrowserBookmarkImportSource) -> [String: [String]] {
+    private func spaceTitles(of importer: BrowserProfileImporter) -> [String: [String]] {
+        let source = importer.source
         if let titles = spaceTitlesBySource[source] { return titles }
-        let spaces = (try? BrowserImportedSidebar.load(source).spaces) ?? []
+        let spaces = (try? BrowserImportedSidebar.load(source, locations: importer.locations).spaces) ?? []
         let titles = Dictionary(grouping: spaces) { $0.profileDirectory ?? BrowserProfile.defaultDirectoryName }
             .mapValues { $0.compactMap(\.title) }
         spaceTitlesBySource[source] = titles

@@ -669,7 +669,7 @@ impl Onboarding {
                 vec![next.into_any_element()],
             );
         }
-        let finished = matches!(self.import, ImportState::Finished(_));
+        let choosing = matches!(self.import, ImportState::Choosing);
         // Browser tiles, five to a row.
         let mut rows = div().flex().flex_col().gap(px(12.));
         let mut row = div().flex().flex_row().gap(px(12.));
@@ -699,7 +699,7 @@ impl Onboarding {
                         let change = button(
                             t("browser.onboarding.choose_another"),
                             ButtonStyle::Quiet,
-                            !matches!(self.import, ImportState::Running) && !finished,
+                            choosing,
                             cx.listener(|this, _, window, cx| this.choose_safari_archive(window, cx)),
                         );
                         div()
@@ -722,7 +722,7 @@ impl Onboarding {
                             format!("browser.onboarding.profile.{directory}"),
                             profile.name.clone(),
                             on,
-                            !finished,
+                            choosing,
                             active,
                             cx.listener(move |this, _, _, cx| {
                                 if let Some(position) =
@@ -756,7 +756,7 @@ impl Onboarding {
                         format!("browser.onboarding.item.{id}"),
                         t(title),
                         !self.unchecked.contains(&item),
-                        !finished,
+                        choosing,
                         active,
                         cx.listener(move |this, _, _, cx| {
                             if let Some(position) = this.unchecked.iter().position(|unchecked| *unchecked == item) {
@@ -795,7 +795,13 @@ impl Onboarding {
                     button(
                         tf("browser.onboarding.import_from", &[name]),
                         ButtonStyle::Primary,
-                        selected.is_some(),
+                        selected.as_ref().is_some_and(|found| {
+                            found.profiles.len() <= 1
+                                || found
+                                    .profiles
+                                    .iter()
+                                    .any(|profile| !self.skipped_profiles.contains(&profile.directory))
+                        }),
                         cx.listener(|this, _, window, cx| this.run_import(window, cx)),
                     )
                 };
@@ -839,7 +845,7 @@ impl Onboarding {
         let note = selected
             .as_ref()
             .filter(|found| {
-                !finished
+                !matches!(self.import, ImportState::Finished(_))
                     && found.source.engine() == CoreImportEngine::Chromium
                     && found.source.keychain_service().is_some()
             })

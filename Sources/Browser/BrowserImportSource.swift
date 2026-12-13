@@ -116,8 +116,7 @@ enum BrowserBookmarkImportSource: String, CaseIterable, Identifiable {
         coreImportSourceKeychainService(source: core)
     }
 
-    /// What can come across. Firefox seals passwords with NSS, which is not
-    /// read here; Safari's come from its exported ZIP.
+    /// What can come across. Firefox passwords require a profile without a Primary Password.
     var supportedImportItems: Set<BrowserOnboardingImportItem> {
         Set(coreImportSourceSupportedItems(source: core).map(BrowserOnboardingImportItem.init))
     }

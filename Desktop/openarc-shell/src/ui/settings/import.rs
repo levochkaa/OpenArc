@@ -717,4 +717,81 @@ mod tests {
             assert!(key.is_none());
         }
     }
+
+    #[test]
+    fn only_chosen_profiles_and_items_contribute_logins_and_cookies() {
+        use openarc_core::import::sealed::fixture::{CookieFixture, hashed, seal_cbc, write_chromium_profile};
+        let home = std::env::temp_dir().join(format!("openarc-import-{}", crate::session::new_id()));
+        let locations = CoreImportLocations {
+            application_support: home.join("support").to_string_lossy().into_owned(),
+            home: home.to_string_lossy().into_owned(),
+        };
+        let source = CoreImportSource::Chrome;
+        let root = source.data_directory(&locations).unwrap();
+        let key = openarc_core::import::import_chromium_key(b"stand-in".to_vec());
+        for (folder, user) in [("Default", "personal"), ("Profile 2", "work")] {
+            let cookie = CookieFixture {
+                host: "example.test",
+                name: "session",
+                sealed: seal_cbc(b"v10", &hashed("example.test", user), &key),
+                secure: true,
+                http_only: true,
+            };
+            let login = ("https://example.test/", user, seal_cbc(b"v10", user.as_bytes(), &key));
+            write_chromium_profile(&root.join(folder), &[login], &[cookie]).unwrap();
+        }
+        let found = openarc_core::import::sources::import_detect(locations, Vec::new())
+            .into_iter()
+            .find(|found| found.source == source)
+            .unwrap();
+        assert_eq!(found.profiles.len(), 2);
+        let mut request =
+            Request { found, skipped: vec![], items: vec![CoreImportItem::Passwords, CoreImportItem::SignIns] };
+        let read_selected = |request: &Request| {
+            read(
+                source,
+                &request.chosen(),
+                Some(ChromiumKeys::Mac(key.clone())),
+                false,
+                false,
+                request.wants(CoreImportItem::Passwords),
+                request.wants(CoreImportItem::SignIns),
+                false,
+            )
+        };
+        let both = read_selected(&request);
+        assert_eq!(both.logins.len(), 2);
+        assert_eq!(both.cookies.len(), 2);
+        for (folder, user) in [("Default", "personal"), ("Profile 2", "work")] {
+            let (_, cookies) = both.cookies.iter().find(|(name, _)| name == folder).unwrap();
+            assert_eq!(cookies.len(), 1);
+            assert_eq!(cookies[0].value, user);
+        }
+        request.skipped.push(root.join("Default").to_string_lossy().into_owned());
+        for credentials in [true, false] {
+            for sessions in [true, false] {
+                request.items.clear();
+                if credentials {
+                    request.items.push(CoreImportItem::Passwords);
+                }
+                if sessions {
+                    request.items.push(CoreImportItem::SignIns);
+                }
+                let selected = read_selected(&request);
+                assert_eq!(selected.logins.len(), usize::from(credentials));
+                if credentials {
+                    assert_eq!(selected.logins[0].username, "work");
+                    assert_eq!(selected.logins[0].password, "work");
+                }
+                assert_eq!(selected.cookies.len(), usize::from(sessions));
+                if sessions {
+                    assert_eq!(selected.cookies[0].0, "Profile 2");
+                    assert_eq!(selected.cookies[0].1[0].value, "work");
+                }
+            }
+        }
+        request.skipped.push(root.join("Profile 2").to_string_lossy().into_owned());
+        assert!(request.chosen().is_empty());
+        std::fs::remove_dir_all(home).unwrap();
+    }
 }

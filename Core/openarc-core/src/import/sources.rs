@@ -239,8 +239,7 @@ impl CoreImportSource {
         matches!(self, Self::Arc | Self::Cra | Self::Crest | Self::Zen)
     }
 
-    /// What can come across, in `CoreImportItem` order. Firefox seals passwords with NSS, which is not read
-    /// here; Safari's come from its exported ZIP.
+    /// What can come across, in `CoreImportItem` order. Firefox passwords require a profile without a Primary Password.
     pub fn supported_items(self) -> Vec<CoreImportItem> {
         use CoreImportItem::*;
         let mut items = match self.engine() {
