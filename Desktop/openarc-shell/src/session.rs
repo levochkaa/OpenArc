@@ -530,12 +530,8 @@ impl Session {
     /// the tab shown and Split View panes have one, and the rest load when first shown. Closing the shown tab skips
     /// them, as it skips any pinned row without a page.
     fn restore_pinned_unloaded(&mut self) {
-        let panes: std::collections::HashSet<&str> = self
-            .split_groups
-            .iter()
-            .flatten()
-            .flat_map(|group| group.tab_ids.iter().map(String::as_str))
-            .collect();
+        let panes: std::collections::HashSet<&str> =
+            self.split_groups.iter().flatten().flat_map(|group| group.tab_ids.iter().map(String::as_str)).collect();
         let shown = self.shown.get(&self.selected_space).cloned();
         let unloaded: Vec<TabId> = self
             .tabs

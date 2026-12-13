@@ -571,9 +571,11 @@ pub trait PageEngine {
             &image_bytes_script(url),
             Box::new(move |answer| {
                 let encoded = answer.and_then(|answer| serde_json::from_str::<String>(&answer).ok().or(Some(answer)));
-                done(encoded.filter(|encoded| !encoded.is_empty()).and_then(|encoded| {
-                    openarc_core::base64::decode(&encoded).and_then(|bytes| png_bytes(&bytes))
-                }))
+                done(
+                    encoded
+                        .filter(|encoded| !encoded.is_empty())
+                        .and_then(|encoded| openarc_core::base64::decode(&encoded).and_then(|bytes| png_bytes(&bytes))),
+                )
             }),
         );
     }

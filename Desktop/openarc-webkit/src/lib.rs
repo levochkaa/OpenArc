@@ -34,22 +34,66 @@ pub struct Download {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Created(PageId),
-    SecurityChanged { page: PageId, url: String, level: i32 },
+    SecurityChanged {
+        page: PageId,
+        url: String,
+        level: i32,
+    },
     AddressChanged(PageId, String),
     TitleChanged(PageId, String),
     FaviconChanged(PageId, String),
-    LoadingChanged { page: PageId, loading: bool, can_go_back: bool, can_go_forward: bool },
-    OpenRequested { opener: PageId, url: String, foreground: bool },
+    LoadingChanged {
+        page: PageId,
+        loading: bool,
+        can_go_back: bool,
+        can_go_forward: bool,
+    },
+    OpenRequested {
+        opener: PageId,
+        url: String,
+        foreground: bool,
+    },
     /// WebKit made a page for a window the opener asked for; the shell attaches it with [`attach_page`].
-    Opened { opener: PageId, page: PageId, url: String, foreground: bool },
+    Opened {
+        opener: PageId,
+        page: PageId,
+        url: String,
+        foreground: bool,
+    },
     Focused(PageId),
-    FindResult { page: PageId, matches: i64, active: i64 },
-    MediaChanged { page: PageId, audible: bool, playing: bool, paused: bool, video: bool, title: String },
-    PictureInPictureChanged { page: PageId, active: bool },
-    CaptureChanged { page: PageId, video: bool, audio: bool },
+    FindResult {
+        page: PageId,
+        matches: i64,
+        active: i64,
+    },
+    MediaChanged {
+        page: PageId,
+        audible: bool,
+        playing: bool,
+        paused: bool,
+        video: bool,
+        title: String,
+    },
+    PictureInPictureChanged {
+        page: PageId,
+        active: bool,
+    },
+    CaptureChanged {
+        page: PageId,
+        video: bool,
+        audio: bool,
+    },
     StatusChanged(PageId, String),
-    PermissionRequested { page: PageId, prompt: u64, origin: String, kinds: Vec<String> },
-    PermissionWithdrawn { page: PageId, prompt: u64 },
+    PermissionRequested {
+        page: PageId,
+        prompt: u64,
+        origin: String,
+        kinds: Vec<String>,
+    },
+    PermissionWithdrawn {
+        page: PageId,
+        prompt: u64,
+    },
     DownloadUpdated(Download),
     Closed(PageId),
 }
@@ -96,8 +140,12 @@ unsafe extern "C" {
     );
     fn oa_webkit_set_callbacks(callbacks: *const Callbacks);
     fn oa_webkit_set_dialog_strings(ok: *const c_char, cancel: *const c_char, title: *const c_char);
-    fn oa_webkit_page_create(parent: *mut c_void, url: *const c_char, hidden: bool, profile_key: *const c_char)
-    -> PageId;
+    fn oa_webkit_page_create(
+        parent: *mut c_void,
+        url: *const c_char,
+        hidden: bool,
+        profile_key: *const c_char,
+    ) -> PageId;
     fn oa_webkit_page_create_ephemeral(
         parent: *mut c_void,
         url: *const c_char,
@@ -339,7 +387,13 @@ extern "C" fn document_scripts(
         add(list, c_string(&script).as_ptr());
     }
 }
-extern "C" fn content_rule_lists(_context: *mut c_void, page: PageId, url: *const c_char, add: AddText, list: *mut c_void) {
+extern "C" fn content_rule_lists(
+    _context: *mut c_void,
+    page: PageId,
+    url: *const c_char,
+    add: AddText,
+    list: *mut c_void,
+) {
     let names = RULE_LISTS.with(|slot| slot.borrow().as_ref().map(|provider| provider(page, &text(url))));
     for name in names.unwrap_or_default() {
         add(list, c_string(&name).as_ptr());

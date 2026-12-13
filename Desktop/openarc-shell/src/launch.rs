@@ -288,8 +288,8 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
 /// and the page waits for the answer forever. Chrome's own (GTK) print dialog shows there instead.
 #[cfg(not(target_os = "macos"))]
 fn chrome_feature_switches() -> Vec<String> {
-    let bare_x_server = cfg!(target_os = "linux")
-        && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
+    let bare_x_server =
+        cfg!(target_os = "linux") && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
     let mut switches =
         if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() };
     // An AppImage cannot carry Chrome's setuid sandbox helper; its AppRun sets this where the system forbids the
