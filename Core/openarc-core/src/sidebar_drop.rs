@@ -371,7 +371,10 @@ pub fn sidebar_drop_addresses(
     if text.chars().count() > 2048 {
         return Vec::new();
     }
-    crate::web::navigation::resolve_navigation(text, engine).map(|resolution| resolution.resolved_url).into_iter().collect()
+    crate::web::navigation::resolve_navigation(text, engine)
+        .map(|resolution| resolution.resolved_url)
+        .into_iter()
+        .collect()
 }
 
 #[cfg(test)]

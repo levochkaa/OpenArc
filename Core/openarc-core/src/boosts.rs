@@ -644,7 +644,11 @@ fn positions(boosts: &[CoreBoost], host: &str) -> Vec<usize> {
 /// The boosts of the closest domain that has any, on or off, in list order.
 fn matching(boosts: &[CoreBoost], url: &str) -> Vec<usize> {
     let Some(host) = host_of_url(url.to_owned()) else { return Vec::new() };
-    candidate_hosts(host).iter().map(|candidate| positions(boosts, candidate)).find(|found| !found.is_empty()).unwrap_or_default()
+    candidate_hosts(host)
+        .iter()
+        .map(|candidate| positions(boosts, candidate))
+        .find(|found| !found.is_empty())
+        .unwrap_or_default()
 }
 
 /// The boosts a page applies: those of the closest domain with a boost that is on and adds something, each

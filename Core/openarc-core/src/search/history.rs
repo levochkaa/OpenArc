@@ -674,9 +674,7 @@ impl CoreHistoryStore {
         maximum: u32,
         excluded_prefix: Option<String>,
     ) -> Vec<CoreHistorySuggestion> {
-        self.without_removed(maximum as usize, |maximum| {
-            self.all_suggestions(query, maximum as u32, excluded_prefix)
-        })
+        self.without_removed(maximum as usize, |maximum| self.all_suggestions(query, maximum as u32, excluded_prefix))
     }
 
     /// The pages to offer before anything is typed, latest first.

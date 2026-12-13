@@ -278,14 +278,8 @@ impl WebApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let events = crate::ui::window::windows::listen(
-            events,
-            engine.clone(),
-            window,
-            cx,
-            Self::owns_page,
-            Self::page_event,
-        );
+        let events =
+            crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::owns_page, Self::page_event);
         // Open pages turn dark or light with the appearance, as Adaptive Dark Mode and a site's exception decide.
         cx.observe_window_appearance(window, |this, window, cx| {
             this.apply_site_dark_mode(window);
@@ -643,7 +637,9 @@ impl WebApp {
                 cancel: &cancel,
                 suppression: None,
             };
-            if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0 && openarc_native::move_to_trash(&bundle) {
+            if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0
+                && openarc_native::move_to_trash(&bundle)
+            {
                 // Windows and Linux: its Start menu shortcut or desktop entry goes with it.
                 #[cfg(not(target_os = "macos"))]
                 openarc_native::web_app_launcher::remove(&identifier, &name);

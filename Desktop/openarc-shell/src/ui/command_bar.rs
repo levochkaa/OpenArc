@@ -738,7 +738,9 @@ impl CommandBar {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .when(!selected, |cross| cross.opacity(0.).group_hover(group.clone(), |style| style.opacity(1.)))
+                        .when(!selected, |cross| {
+                            cross.opacity(0.).group_hover(group.clone(), |style| style.opacity(1.))
+                        })
                         .hover(|style| style.bg(gpui::Rgba { a: 0.15, ..ink }))
                         .child(svg().path(cross.path).w(cross.size.width).h(cross.size.height).text_color(ink))
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())

@@ -1030,10 +1030,12 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                     if kind == SiteSettingKind::SidebarPreview {
                         cx.defer(|cx| {
                             for handle in super::windows::handles(cx) {
-                                handle.update(cx, |view, window, cx| {
-                                    view.refresh_mail_previews(window, cx);
-                                    cx.notify();
-                                }).ok();
+                                handle
+                                    .update(cx, |view, window, cx| {
+                                        view.refresh_mail_previews(window, cx);
+                                        cx.notify();
+                                    })
+                                    .ok();
                             }
                         });
                     }

@@ -45,7 +45,12 @@ impl BrowserWindow {
     }
 
     /// Reload pressed: with Command (Control on Windows and Linux) it duplicates the tab, as Duplicate does.
-    pub(super) fn reload_button_clicked(&mut self, event: &gpui::ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reload_button_clicked(
+        &mut self,
+        event: &gpui::ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if event.modifiers().secondary(cx) && !self.shows_stop() {
             self.duplicate_shown_tab(&super::DuplicateTab, window, cx);
         } else {
@@ -55,7 +60,12 @@ impl BrowserWindow {
 
     /// The page one step back or forward of the shown one, from the engine's history (`Page.getNavigationHistory`),
     /// in a new background tab below it.
-    pub(super) fn open_navigation_entry_in_new_tab(&mut self, going_back: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_navigation_entry_in_new_tab(
+        &mut self,
+        going_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
         let Some(page) = self.shown_page() else { return };
         let (sender, answer) = async_channel::bounded::<Option<String>>(1);
@@ -236,9 +246,9 @@ impl BrowserWindow {
         .map(|button| if mirrored { button.left(reload_right + step * 2.) } else { button.right(reload_right) })
         .top(button_y)
         .when(has_tab, |button| {
-            button.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                this.reload_button_clicked(event, window, cx)
-            }))
+            button.on_click(
+                cx.listener(|this, event: &gpui::ClickEvent, window, cx| this.reload_button_clicked(event, window, cx)),
+            )
         });
 
         let buttons = div()

@@ -43,7 +43,11 @@ pub(super) enum PageNoteKind {
     /// A capture copied to the clipboard, its PNG for Save and Share.
     Copied(Arc<Vec<u8>>),
     /// What just happened and the button that follows it up.
-    Action { text: String, button: String, action: NoteAction },
+    Action {
+        text: String,
+        button: String,
+        action: NoteAction,
+    },
 }
 
 /// What an action note's button does.
@@ -188,7 +192,8 @@ impl BrowserWindow {
             key_char: None,
         };
         let context = window.context_stack();
-        let ours = !cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(&keystroke), &context).0.is_empty();
+        let ours =
+            !cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(&keystroke), &context).0.is_empty();
         let Some(site) = self
             .tabs_by_page
             .get(&page)
@@ -329,41 +334,42 @@ impl BrowserWindow {
                     .child(label(text.into())),
             ),
             PageNoteKind::Action { text, button, action } => {
-                let card = div()
-                    .id("browser.page-note")
-                    .h(px(ACTION_HEIGHT))
-                    .pl(px(LEADING))
-                    .pr(px(10.))
-                    .flex()
-                    .items_center()
-                    .child(label(text.into()))
-                    .child(
-                        div()
-                            .id("browser.page-note.action")
-                            .ml(px(10.))
-                            .h(px(28.))
-                            .min_w(px(48.))
-                            .px(px(10.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(7.))
-                            .border_1()
-                            .border_color(Rgba { a: 0.12, ..black })
-                            .bg(Rgba { r: 1., g: 1., b: 1., a: 0.5 })
-                            .cursor_pointer()
-                            .text_size(px(13.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(black)
-                            .whitespace_nowrap()
-                            .role(gpui::Role::Button)
-                            .accessibility_id("browser.page-note.action")
-                            .aria_label(button.clone())
-                            .child(button)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.run_note_action(action.clone(), window, cx)
-                            })),
-                    );
+                let card =
+                    div()
+                        .id("browser.page-note")
+                        .h(px(ACTION_HEIGHT))
+                        .pl(px(LEADING))
+                        .pr(px(10.))
+                        .flex()
+                        .items_center()
+                        .child(label(text.into()))
+                        .child(
+                            div()
+                                .id("browser.page-note.action")
+                                .ml(px(10.))
+                                .h(px(28.))
+                                .min_w(px(48.))
+                                .px(px(10.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(7.))
+                                .border_1()
+                                .border_color(Rgba { a: 0.12, ..black })
+                                .bg(Rgba { r: 1., g: 1., b: 1., a: 0.5 })
+                                .cursor_pointer()
+                                .text_size(px(13.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(black)
+                                .whitespace_nowrap()
+                                .role(gpui::Role::Button)
+                                .accessibility_id("browser.page-note.action")
+                                .aria_label(button.clone())
+                                .child(button)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.run_note_action(action.clone(), window, cx)
+                                })),
+                        );
                 // At the page's top trailing corner, as the Mac app's Copy URL and action notes sit.
                 let right = window.viewport_size().width - content_left - content_width + px(ACTION_TRAILING);
                 return Some(
@@ -373,12 +379,7 @@ impl BrowserWindow {
                         .right(right)
                         .opacity(opacity)
                         .occlude()
-                        .child(
-                            card.rounded(px(12.))
-                                .bg(fill)
-                                .relative()
-                                .child(crate::platform::over_pages::marker()),
-                        )
+                        .child(card.rounded(px(12.)).bg(fill).relative().child(crate::platform::over_pages::marker()))
                         .into_any_element(),
                 );
             }
