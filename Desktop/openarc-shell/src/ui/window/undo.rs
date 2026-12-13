@@ -92,7 +92,9 @@ impl BrowserWindow {
             return;
         }
         self.session.finish_undo(redo, &entry, inverse);
-        if !matches!(entry.step, UndoStep::ReopenSmallWindow { .. }) {
+        // A restored Peek already selected and saved its owner before opening the panel.
+        // A stale card leaves the current page and its keyboard focus alone.
+        if !matches!(entry.step, UndoStep::ReopenSmallWindow { .. } | UndoStep::ReopenPeek { .. }) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }
