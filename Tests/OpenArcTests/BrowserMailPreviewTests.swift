@@ -184,7 +184,7 @@ private let feedText = #"""
 }
 
 @Test @MainActor func mailPreviewsUseThePinnedTabsSpaceProfile() throws {
-    let fixture = SidebarDragFixture(pinned: ["inbox"])
+    let fixture = SidebarDragFixture(pinned: [("inbox", nil)])
     let model = fixture.model
     model.profileDirectories = BrowserSpaceProfileDirectories(
         windowProfile: "Default",
