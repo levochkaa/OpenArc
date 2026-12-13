@@ -1253,6 +1253,9 @@ class HandOverThrottle : public content::NavigationThrottle {
 
   ThrottleCheckResult Check() {
     content::NavigationHandle* handle = navigation_handle();
+    if (BlockSubframeShare(*handle)) {
+      return CANCEL;
+    }
     OpenArcChromePage* page = PageFor(handle->GetWebContents());
     id<BrowserChromePageDelegate> delegate = page.delegate;
     if (!page || ![delegate respondsToSelector:@selector(chromePage:handsOverURLString:mainFrame:)]) {

@@ -1322,6 +1322,9 @@ class HandOverThrottle : public content::NavigationThrottle {
  private:
   ThrottleCheckResult Check() {
     content::NavigationHandle* handle = navigation_handle();
+    if (BlockSubframeShare(*handle)) {
+      return CANCEL;
+    }
     Page* page = PageFor(handle->GetWebContents());
     if (!page) {
       return PROCEED;

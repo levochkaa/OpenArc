@@ -10,6 +10,7 @@ class GURL;
 namespace content {
 class BrowserContext;
 class NavigationController;
+class NavigationHandle;
 class NavigationThrottle;
 class NavigationThrottleRegistry;
 }  // namespace content
@@ -19,6 +20,9 @@ namespace openarc {
 // Whether an OpenArc tab opens `url`: any address but a chrome:// one, and a chrome:// one (after Chrome's own
 // rewrites, chrome://newtab or chrome://about) only when it is one of the pages that work in a tab.
 bool OpensInTab(content::BrowserContext* context, const GURL& url);
+
+// A frame cannot ask the shell to import a shared link by targeting the top-level page.
+bool BlockSubframeShare(content::NavigationHandle& navigation);
 
 // Cancels a navigation of an OpenArc tab to a chrome:// page it doesn't open, as CEF blocks one: the tab keeps its
 // page. Covers links and scripts in a page, which never reach the tab controller.

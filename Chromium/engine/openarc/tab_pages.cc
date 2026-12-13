@@ -13,11 +13,14 @@
 
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_url_handler.h"
+#include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_contents.h"
 #include "content/public/browser/webui_config.h"
 #include "content/public/browser/webui_config_map.h"
 #include "content/public/common/url_constants.h"
@@ -108,6 +111,24 @@ class TabPageThrottle : public content::NavigationThrottle {
 };
 
 }  // namespace
+
+bool BlockSubframeShare(content::NavigationHandle& navigation) {
+  const GURL& url = navigation.GetURL();
+  if (!url.SchemeIs("openarc") || url.host() != "share") {
+    return false;
+  }
+  if (!navigation.IsInPrimaryMainFrame()) {
+    return true;
+  }
+  // IsInPrimaryMainFrame describes the destination. A child can also navigate it with target="_top".
+  // Browser commands have no source frame. A renderer must identify the tab's current main frame.
+  const auto& source = navigation.GetInitiatorFrameToken();
+  if (!source) {
+    return navigation.IsRendererInitiated();
+  }
+  return content::GlobalRenderFrameHostToken(navigation.GetInitiatorProcessId(), *source) !=
+         navigation.GetWebContents()->GetPrimaryMainFrame()->GetGlobalFrameToken();
+}
 
 bool OpensInTab(content::BrowserContext* context, const GURL& url) {
   if (!url.SchemeIs(content::kChromeUIScheme)) {
