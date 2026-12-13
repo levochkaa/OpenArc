@@ -244,6 +244,29 @@ import WebKit
         }
     }
 
+    /// Side insets (a status corner block on iPhone Duo) reached a page made
+    /// at size zero, and WebKit threw at launch.
+    @Test func pageTakesSideViewportInsetsOnceItHasASize() throws {
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let minimum = UIEdgeInsets(top: 0, left: 0, bottom: 21, right: 40)
+        let maximum = UIEdgeInsets(top: 0, left: 0, bottom: 73, right: 40)
+        engine.setViewportInsets(minimum: minimum, maximum: maximum)
+        try engine.createTab(id: "one", url: #require(URL(string: "about:blank")))
+        engine.selectTab(id: "one")
+        let webView = try #require(engine.webView(for: "one"))
+        #expect(webView.maximumViewportInset == .zero)
+
+        engine.hostView.frame = CGRect(x: 0, y: 0, width: 466, height: 678)
+        engine.hostView.layoutIfNeeded()
+        #expect(webView.minimumViewportInset == minimum)
+        #expect(webView.maximumViewportInset == maximum)
+
+        #expect(BrowserWebKitEngine.viewportInsets(maximum, fit: .zero) == false)
+        #expect(BrowserWebKitEngine.viewportInsets(UIEdgeInsets(top: 0, left: 0, bottom: 73, right: 0), fit: .zero))
+        #expect(BrowserWebKitEngine.viewportInsets(maximum, fit: CGSize(width: 466, height: 678)))
+    }
+
     @Test func localHTTPNavigationBackForwardAndSingleMountedTab() async throws {
         let fixture = try LocalBrowserHTTPFixture()
         try await fixture.start()

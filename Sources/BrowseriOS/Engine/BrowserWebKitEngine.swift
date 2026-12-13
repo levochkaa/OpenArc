@@ -87,6 +87,16 @@ import WebKit
         }
     }
 
+    /// Tells the engine when it lays the page out at a new size.
+    private final class HostView: UIView {
+        var onLayout: (() -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?()
+        }
+    }
+
     /// Hands the page tools' messages to the engine without WebKit retaining it.
     private final class PageToolsMessageProxy: NSObject, WKScriptMessageHandler {
         weak var engine: BrowserWebKitEngine?
@@ -140,6 +150,9 @@ import WebKit
         var hasStartedCurrentNavigation = false
         var hasCommittedDialogDocument = false
         var isReplacingDialogDocument = false
+        /// The bar's insets did not fit the page when they came, so it takes
+        /// them once it has a size.
+        var needsViewportInsets = false
         /// iOS ended the page's process while it was out of sight; it loads
         /// again the next time it shows, keeping its title and picture meanwhile.
         var needsReloadAfterTermination = false
@@ -191,7 +204,7 @@ import WebKit
         return parts.count == 3 ? parts.joined(separator: "\n;\n") : ""
     }()
 
-    let hostView = UIView(frame: .zero)
+    let hostView: UIView = HostView(frame: .zero)
     /// A page in sight whose process ends again this soon after loading
     /// again by itself shows the error instead of looping.
     var terminationRetryInterval = Duration.seconds(15)
@@ -267,6 +280,7 @@ import WebKit
         self.dataStore = dataStore
         self.extensions = extensions
         super.init()
+        (hostView as? HostView)?.onLayout = { [weak self] in self?.applyPendingViewportInsets() }
         if let extensions {
             self.extensionWindow = BrowserWebKitExtensionWindow(engine: self)
             extensions.register(self)
@@ -313,6 +327,14 @@ import WebKit
     /// The page is pulled down past its top, as for pull to refresh.
     static func isPulledPastTop(_ scrollView: UIScrollView) -> Bool {
         scrollView.contentOffset.y < -scrollView.adjustedContentInset.top - 0.5
+    }
+
+    /// WebKit's own test: insets with both a width and a height must leave
+    /// the page some of each. The minimum insets never exceed the maximum.
+    nonisolated static func viewportInsets(_ insets: UIEdgeInsets, fit size: CGSize) -> Bool {
+        let width = insets.left + insets.right
+        let height = insets.top + insets.bottom
+        return width <= 0 || height <= 0 || (size.width > width && size.height > height)
     }
 
     private static func authenticationOrigin(_ space: URLProtectionSpace) -> String? {
@@ -583,7 +605,7 @@ import WebKit
     func setViewportInsets(minimum: UIEdgeInsets, maximum: UIEdgeInsets) {
         viewportInsets = (minimum, maximum)
         for record in records.values {
-            record.webView?.setMinimumViewportInset(minimum, maximumViewportInset: maximum)
+            applyViewportInsets(to: record)
         }
     }
 
@@ -984,6 +1006,24 @@ import WebKit
         emit(record)
     }
 
+    /// WebKit throws when the bar's insets leave the page no room, which they
+    /// do for a page not laid out yet, at size zero, whenever the screen gives
+    /// it side insets (a status corner block on iPhone Duo, landscape). Such a
+    /// page takes them once it has a size.
+    private func applyViewportInsets(to record: Record) {
+        guard let webView = record.webView else { return }
+        let (minimum, maximum) = viewportInsets
+        record.needsViewportInsets = !Self.viewportInsets(maximum, fit: webView.frame.size)
+        guard !record.needsViewportInsets else { return }
+        webView.setMinimumViewportInset(minimum, maximumViewportInset: maximum)
+    }
+
+    private func applyPendingViewportInsets() {
+        for record in records.values where record.needsViewportInsets {
+            applyViewportInsets(to: record)
+        }
+    }
+
     /// The page tools at the end of each main document and, while Adaptive
     /// Dark Mode is on, its script at the start of every frame, told whether
     /// to start; a change installs them again for later documents.
@@ -1018,6 +1058,7 @@ import WebKit
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.frame = hostView.bounds
         hostView.bringSubviewToFront(storeButton)
+        applyPendingViewportInsets()
     }
 
     private func remountAfterFullscreen(_ webView: WKWebView) {
@@ -1216,9 +1257,9 @@ import WebKit
         #endif
         webView.isFindInteractionEnabled = false
         webView.obscuredContentInsets = obscuredInsets
-        webView.setMinimumViewportInset(viewportInsets.minimum, maximumViewportInset: viewportInsets.maximum)
         webView.configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
         record.webView = webView
+        applyViewportInsets(to: record)
         let id = record.id
         idsByWebView[ObjectIdentifier(webView)] = id
         webView.allowsBackForwardNavigationGestures = true
