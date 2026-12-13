@@ -3135,7 +3135,10 @@ impl BrowserWindow {
             }
             CommandBarEvent::Dismissed => this.dismiss_command_bar(window, cx),
         });
-        let focus_before = window.focused(cx);
+        // Mouse down on an address can focus the window root before the click opens the field.
+        // Dismissing that field should send keys back to the shown pane. A shortcut still
+        // restores the original control, including a text field elsewhere in the window.
+        let focus_before = if anchor.is_some() { None } else { window.focused(cx) };
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
             Self::open_command_bar_popup(&bar, position, window, cx)
         } else {

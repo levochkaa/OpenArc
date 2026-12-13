@@ -704,6 +704,24 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self) -> None:
+        if self.path in ("/address-blue.html", "/address-orange.html"):
+            # Give each pane its own marker. Comparing the two shells alone misses a lost key in both.
+            page = self.path.removeprefix("/address-")
+            body = (HERE / "pages" / page).read_bytes() + b"""<script>
+document.title = "Address " + document.title;
+addEventListener("keydown", event => {
+    if (event.code === "KeyB" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        document.title += " B";
+        document.body.textContent = document.title;
+    }
+});
+</script>"""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/direct.txt":
             body = b"OpenArc direct download test\n"
             self.send_response(200)
@@ -2203,6 +2221,9 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
             if frontmost() == target and not someone_uses_the_mac():
                 give_front_back(previous)
     elif "keys" in step:
+        if step.get("address_page_key"):
+            if address_editor_open(copy) or address_pane_titles(copy) != ["Address Blue", "Address Orange"]:
+                return "expected the two local split pages and a closed address editor before typing"
         moment = copy.keys(step["keys"], post=step.get("post", False))
     if "menubar_item" in step and not (copy.gpui and step.get("gpui_control")):
         # An app menu item pressed over accessibility, in the background.
@@ -5336,6 +5357,16 @@ def check_download_row(step: dict, copies: tuple[Copy, Copy], result: dict) -> N
                 result[f"{copy.kind}_row_problem"] = f"missing download row {filename}"
 
 
+def address_editor_open(copy: Copy) -> bool:
+    return any(e["id"] in ("browser.command.query", "browser.command.current-page-query")
+               for e in copy.elements("browser.command."))
+
+
+def address_pane_titles(copy: Copy) -> list[str]:
+    prefix = "browser.sidebar.split-member."
+    return sorted(e["label"] for e in copy.elements(prefix) if not e["id"].startswith(prefix + "close."))
+
+
 def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
     if field := step.get("address_field"):
         for copy in copies:
@@ -5353,9 +5384,14 @@ def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> 
                 result["placement_problem"] = f"address field frames differ by {delta} pt"
     if step.get("address_closed"):
         for copy in copies:
-            if any(e["id"] in ("browser.command.query", "browser.command.current-page-query")
-                   for e in copy.elements("browser.command.")):
+            if address_editor_open(copy):
                 result[f"{copy.kind}_field_problem"] = "address field still visible after Escape"
+    if step.get("address_page_key"):
+        for copy in copies:
+            titles = address_pane_titles(copy)
+            result[f"{copy.kind}_pane_titles"] = titles
+            if titles != ["Address Blue", "Address Orange B"]:
+                result[f"{copy.kind}_page_key_problem"] = "only the new split pane should receive B after Escape"
 
 
 def address_steps(location: str, address: str | None) -> list[dict]:
@@ -5389,15 +5425,16 @@ ADDRESS_STEPS = [
     *address_steps("hidden", None),
     {"name": "address-show-sidebar", "keys": ["cmd", "s"], "settle": 1.5},
     {"name": "address-edit", "press": "browser.sidebar.url", "settle": 0.6},
-    {"name": "address-submit", "type": f"http://{HOST}:{PORT}/blue.html\n", "settle": 1.5},
+    {"name": "address-submit", "type": f"http://{HOST}:{PORT}/address-blue.html\n", "settle": 1.5},
     {"name": "address-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
      "capture": "window", "settle": 1.2},
     {"name": "address-split", "menubar_press": "View > Add Split View", "gpui_action": "openarc::AddSplitView",
      "address_field": "browser.command.query", "capture": "window", "settle": 1.2},
-    {"name": "address-split-submit", "type": f"http://{HOST}:{PORT}/orange.html\n", "settle": 2.0},
+    {"name": "address-split-submit", "type": f"http://{HOST}:{PORT}/address-orange.html\n", "settle": 2.0},
     {"name": "address-split-click", "press": "browser.sidebar.url",
      "address_field": "browser.command.current-page-query", "settle": 0.6},
     {"name": "address-split-closed", "keys": ["escape"], "address_closed": True, "settle": 0.4},
+    {"name": "address-split-page-key", "keys": ["b"], "post": True, "address_page_key": True, "settle": 0.7},
 ]
 SCENARIO.extend({**step, "by_name": True} for step in ADDRESS_STEPS)
 
@@ -6238,6 +6275,9 @@ def outcome(result: dict) -> str:
     whether a switch is on) whether that matched, as its 0 or 1 says."""
     if "skipped" in result:
         return "skipped"
+    if "appkit_pane_titles" in result and "gpui_pane_titles" in result:
+        missed = [ui for ui in ("appkit", "gpui") if f"{ui}_page_key_problem" in result]
+        return f"wrong keyboard focus in {', '.join(missed)}" if missed else "page focus restored"
     if "compare" not in result:
         criterion = next((label for key, label in (("moved", "window frames"), ("frames", "window frames"),
                                                    ("appkit_enabled", "switch states"), ("appkit_pip", "video window"))

@@ -1,0 +1,55 @@
+"""Offline checks for returning keyboard input to a split pane after editing its address."""
+
+import unittest
+from unittest.mock import Mock
+
+import parity as runner
+
+
+class AddressFocusTests(unittest.TestCase):
+    step = next(s for s in runner.ADDRESS_STEPS if s["name"] == "address-split-page-key")
+
+    def copy(self, kind, titles, editor=False):
+        def elements(prefix):
+            if prefix == "browser.command.":
+                return [{"id": "browser.command.current-page-query"}] if editor else []
+            self.assertEqual(prefix, "browser.sidebar.split-member.")
+            return [{"id": prefix + str(i), "label": title} for i, title in enumerate(titles)] + [
+                {"id": prefix + "close.1", "label": "Close"}]
+
+        copy = runner.Copy(kind)
+        copy.elements = Mock(side_effect=elements)
+        copy.keys = Mock(return_value=1.0)
+        return copy
+
+    def test_post_to_fixture_only_after_escape(self):
+        panes = ["Address Orange", "Address Blue"]
+        for editor, titles in ((True, panes), (False, ["Other"]), (False, panes)):
+            copy = self.copy("gpui", titles, editor)
+            problem = runner.act(self.step, copy)
+            if editor or titles != panes:
+                self.assertTrue(problem)
+                copy.keys.assert_not_called()
+            else:
+                self.assertIsNone(problem)
+                copy.keys.assert_called_once_with(["b"], post=True)
+
+    def test_each_shell_must_send_the_key_only_to_the_new_pane(self):
+        for titles in (["Address Orange B", "Address Blue"], ["Address Orange", "Address Blue"],
+                       ["Address Orange", "Address Blue B"], ["Address Orange B", "Address Blue B"]):
+            copies = (self.copy("appkit", titles), self.copy("gpui", titles))
+            result = {}
+            runner.check_address_field(self.step, copies, result)
+            for copy in copies:
+                self.assertEqual(copy.kind + "_page_key_problem" in result, titles != ["Address Orange B", "Address Blue"])
+
+    def test_focus_failure_is_visible_even_if_the_images_match(self):
+        copies = (self.copy("appkit", ["Address Orange B", "Address Blue"]),
+                  self.copy("gpui", ["Address Orange", "Address Blue"]))
+        result = {"differs": 0.0}
+        runner.check_address_field(self.step, copies, result)
+        self.assertEqual(runner.outcome(result), "wrong keyboard focus in gpui")
+
+
+if __name__ == "__main__":
+    unittest.main()
