@@ -147,11 +147,13 @@ if [[ -d "$ladybird" ]]; then
   sign "$ladybird"
 fi
 
-# The GPUI shell's library (script/stage_engines.sh), which the app loads into its own process when Settings pick
-# that interface: it runs under the app's entitlements and needs none of its own.
-if [[ -f "$frameworks/libopenarc_desktop.dylib" ]]; then
-  sign "$frameworks/libopenarc_desktop.dylib"
-fi
+# The libraries beside the frameworks: the GPUI shell's (script/stage_engines.sh), which the app loads into its own
+# process when Settings pick that interface, and the Swift libraries Xcode copies in for older macOS
+# (libswiftCompatibilitySpan.dylib). They run under the app's entitlements and need none of their own.
+for library in "$frameworks/"*.dylib; do
+  [[ -f "$library" ]] || continue
+  sign "$library"
+done
 
 # Sparkle's documented order; Downloader keeps its own entitlements.
 sparkle="$frameworks/Sparkle.framework"
