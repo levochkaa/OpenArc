@@ -460,6 +460,15 @@ On macOS, both GPUI and AppKit group Archived Tabs and Downloads in Library from
 calendar days ago under weekly headings. A daylight saving time change does not move the boundary. Other
 dates and Mobile keep daily headings.
 
+Settings ▸ Profiles ▸ Open reuses a browser window for that profile or opens its session. Each profile
+uses a separate SQLite database. New Window shares tabs and Today groups only within that profile, and
+each window keeps its own selection. Favorites and Spaces with no assignment use the window profile,
+while an explicit `Default` assignment keeps using the primary profile even in a secondary window.
+
+Ladybird has one persistent store and cannot open a secondary profile. In GPUI, account sync, Mobile
+tabs, publishing links, and the automation agent are available only for the primary window profile. A
+secondary profile cannot fall back to the primary database when its database cannot be opened.
+
 On macOS, GPUI attaches Rename Profile and Delete Unused Profiles to the Settings window that opened
 them. Closing that window discards a pending reply.
 
