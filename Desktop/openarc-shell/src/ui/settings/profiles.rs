@@ -267,7 +267,7 @@ fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
             let delete = t("browser.settings.profiles.delete");
             let cancel = t("browser.action.cancel");
             let title = t("browser.settings.profiles.delete_unused_prompt.title");
-            if crate::ui::dialogs::alert(cx, &title, &message, &[&cancel, &delete]).await != 1 {
+            if !crate::ui::dialogs::confirm_deletion(cx, &title, &message, &cancel, &delete).await {
                 return;
             }
             cx.update(|_, cx| {

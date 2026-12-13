@@ -1003,7 +1003,7 @@ fn confirm_deletion(cx: &mut App) {
         &t("browser.sync.account.delete_title"),
         &t("browser.sync.account.delete_message"),
         &[&t("browser.sync.account.delete_cancel"), &t("browser.sync.account.delete_confirm")],
-        openarc_native::settings::AlertActions { cancel: 0, destructive: Some(1) },
+        openarc_native::settings::AlertActions::CANCEL_THEN_DELETE,
         |answer, cx| {
             if answer == 1 {
                 delete_account(cx);

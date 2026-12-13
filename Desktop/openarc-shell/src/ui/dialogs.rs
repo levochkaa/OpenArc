@@ -151,16 +151,29 @@ pub async fn link_prompt(
 
 /// The first button answers Return. The last answers Escape or a closed window.
 pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, buttons: &[&str]) -> usize {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = cx;
-        openarc_native::settings::alert(title, message, buttons)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let actions = AlertActions::cancel_last(buttons.len());
-        alert_with_actions(cx, title, message, buttons, actions).await
-    }
+    alert_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len())).await
+}
+
+/// The first button is the safe default. Escape, closing the window and a missing answer also cancel.
+pub async fn confirm_deletion(
+    cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    cancel: &str,
+    delete: &str,
+) -> bool {
+    alert_with_actions(cx, title, message, &[cancel, delete], AlertActions::CANCEL_THEN_DELETE).await == 1
+}
+
+#[cfg(target_os = "macos")]
+async fn alert_with_actions(
+    _cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    actions: AlertActions,
+) -> usize {
+    openarc_native::settings::alert_with_actions(title, message, buttons, actions)
 }
 
 #[cfg(not(target_os = "macos"))]

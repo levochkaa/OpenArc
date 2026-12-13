@@ -444,6 +444,9 @@ pub struct AlertActions {
 }
 
 impl AlertActions {
+    /// Cancel is the default as well as the Escape action. Only an explicit click deletes data.
+    pub const CANCEL_THEN_DELETE: Self = Self { cancel: 0, destructive: Some(1) };
+
     /// A conventional OK or OK/Cancel alert.
     pub fn cancel_last(count: usize) -> Self {
         Self { cancel: count.saturating_sub(1), destructive: None }
@@ -497,6 +500,16 @@ pub fn alert_with_actions(title: &str, message: &str, buttons: &[&str], actions:
 #[cfg(test)]
 mod alert_tests {
     use super::{AlertActions, button_lines};
+
+    #[test]
+    fn delete_requires_an_explicit_choice_when_cancel_is_first() {
+        let actions = AlertActions::CANCEL_THEN_DELETE;
+        assert_eq!(actions.destructive, Some(1));
+        for answer in [None, Some(0), Some(actions.cancel), Some(2)] {
+            assert_eq!(actions.resolve(answer, 2), 0);
+        }
+        assert_eq!(actions.resolve(Some(1), 2), 1);
+    }
 
     #[test]
     fn no_answer_cancels_regardless_of_button_order() {
