@@ -1277,6 +1277,23 @@ impl EmbeddedChromeEngine {
     }
 }
 
+/// The explicit View command, matching Chrome's Mac togglePictureInPicture. Unlike a tab switch, it
+/// can take a paused video too. The engine's regular Picture in Picture callback reports the result.
+#[cfg(any(not(target_os = "macos"), test))]
+fn manual_picture_in_picture(currently_open: bool, has_devtools: bool) -> Option<serde_json::Value> {
+    if currently_open || !has_devtools {
+        return None;
+    }
+    Some(serde_json::json!({
+        "userGesture": true,
+        "expression": r#"(() => {
+            if (document.pictureInPictureElement) return;
+            const video = [...document.querySelectorAll('video')].find(v => !v.paused) || document.querySelector('video');
+            if (video) video.requestPictureInPicture().catch(() => {});
+        })()"#,
+    }))
+}
+
 /// The clip of a part of the page for DevTools' `Page.captureScreenshot`, from `Page.getLayoutMetrics`' answer:
 /// `fraction` of the visible page (x, y, width, height, y downward) in the document's CSS pixels, and the scale that
 /// makes the picture `pixel_width` device pixels wide (at most its own size), or its own size without one.
@@ -1543,6 +1560,14 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::set_picture_in_picture(page, active);
     }
 
+    fn toggle_picture_in_picture(&self, page: PageId, currently_open: bool) {
+        if let Some(request) = manual_picture_in_picture(currently_open, openarc_chrome::embed::has_page_devtools()) {
+            self.devtools(page, "Runtime.evaluate", &request.to_string(), Box::new(|_| {}));
+        } else {
+            self.set_picture_in_picture(page, !currently_open);
+        }
+    }
+
     fn answer_display_media(&self, _page: PageId, request: u64, source: Option<DisplaySource>) {
         use openarc_chrome::embed::display_media_answer;
         match source {
@@ -1686,6 +1711,17 @@ mod tests {
                 PageEvent::TabShareChanged { page: 101, shared: target } if target == shared.map(|page| page + 100)
             ));
         }
+    }
+
+    #[test]
+    fn manual_picture_in_picture_keeps_the_menu_gesture_and_can_choose_a_paused_video() {
+        assert!(super::manual_picture_in_picture(true, true).is_none());
+        assert!(super::manual_picture_in_picture(false, false).is_none());
+        let request = super::manual_picture_in_picture(false, true).unwrap();
+        assert_eq!(request["userGesture"], true);
+        let expression = request["expression"].as_str().unwrap();
+        assert!(expression.contains("|| document.querySelector('video')"));
+        assert!(expression.contains("video.requestPictureInPicture()"));
     }
 
     #[test]

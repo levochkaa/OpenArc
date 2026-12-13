@@ -967,6 +967,11 @@ pub fn set_picture_in_picture(page: PageId, active: bool) {
     (api().page_set_picture_in_picture)(page, active);
 }
 
+/// Version 8 predates the page's DevTools interface.
+pub fn has_page_devtools() -> bool {
+    api().page_devtools.is_some()
+}
+
 /// Runs `script` in the page's main frame; `done` gets its value as text, `None` for none.
 pub fn evaluate(page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
     extern "C" fn finished(context: *mut c_void, result: *const c_char) {
