@@ -260,7 +260,12 @@ fn current_row(rows: &[Suggestion], identity: &str) -> Option<usize> {
 }
 
 /// Only these rows may ask the icon service for a missing favicon.
-fn page_icon_url(suggestion: &Suggestion) -> Option<&str> {
+fn page_icon_url<'a>(suggestion: &'a Suggestion, history_profile: Option<&str>) -> Option<&'a str> {
+    // Both the icon cache and the icon service are shared and belong to the window profile.
+    // A private bar has no history. Another profile cannot use this cache either.
+    if history_profile != Some(crate::profiles::WINDOW_PROFILE) {
+        return None;
+    }
     match suggestion {
         Suggestion::SwitchToTab { url, .. } => Some(url),
         Suggestion::Open { url, kind, .. } if !kind.is_search() && *kind != OpenKind::KnownAddress => Some(url),
@@ -835,8 +840,12 @@ impl CommandBar {
         let theme = &self.theme;
         let selected = index == self.selected && !self.answer_selected();
         let white: gpui::Rgba = gpui::white().into();
-        let page_icon =
-            if self.show_page_icons { page_icon_url(suggestion).and_then(favicons::shown_icon) } else { None };
+        let page_icon = if self.show_page_icons {
+            page_icon_url(suggestion, self.history.as_ref().map(|store| store.profile.as_str()))
+                .and_then(favicons::shown_icon)
+        } else {
+            None
+        };
         let tiled = matches!(suggestion, Suggestion::Command { .. } | Suggestion::Named { .. });
         // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
         let badge = match suggestion {
@@ -1801,6 +1810,20 @@ mod group_tests {
     use super::{OpenKind, Suggestion, field_text, list_groups};
 
     #[test]
+    fn private_and_other_profiles_never_ask_the_shared_icon_service_for_a_page() {
+        let address = "https://example.test/fixture";
+        for row in [
+            Suggestion::Open { url: address.into(), title: String::new(), kind: OpenKind::Url, detail: None },
+            Suggestion::Open { url: address.into(), title: String::new(), kind: OpenKind::History, detail: None },
+            Suggestion::SwitchToTab { tab: "tab".into(), title: String::new(), url: address.into(), space: None },
+        ] {
+            assert_eq!(super::page_icon_url(&row, None), None);
+            assert_eq!(super::page_icon_url(&row, Some("Profile 1")), None);
+            assert_eq!(super::page_icon_url(&row, Some(crate::profiles::WINDOW_PROFILE)), Some(address));
+        }
+    }
+
+    #[test]
     fn a_known_address_previews_as_a_page_without_requesting_an_icon() {
         let row = Suggestion::Open {
             url: "https://www.youtube.com/".into(),
@@ -1808,7 +1831,7 @@ mod group_tests {
             kind: OpenKind::KnownAddress,
             detail: None,
         };
-        assert_eq!(super::page_icon_url(&row), None);
+        assert_eq!(super::page_icon_url(&row, Some(crate::profiles::WINDOW_PROFILE)), None);
         assert_eq!(super::row_id(&row), "url||youtube.com|https://www.youtube.com/|");
         let text = field_text(&row).unwrap();
         assert_eq!(super::inline_completion_suffix(&text, "you").as_deref(), Some("tube.com"));
