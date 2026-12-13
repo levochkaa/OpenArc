@@ -2090,6 +2090,7 @@ fn quit(cx: &mut App) {
     for handle in handles {
         handle
             .update(cx, |view, _, cx| {
+                view.close_command_bar(cx);
                 view.dismiss_find_bar(cx);
                 view.save_notes(cx);
                 view.save_easels(cx);
@@ -2794,6 +2795,7 @@ impl BrowserWindow {
     /// quits; any other closes its pages, and the session lives on in the windows left, the next of which saves it
     /// when this was the first.
     fn window_closing(&mut self, cx: &mut Context<Self>) {
+        self.close_command_bar(cx);
         self.dismiss_find_bar(cx);
         self.close_peeks(cx);
         self.save_notes(cx);

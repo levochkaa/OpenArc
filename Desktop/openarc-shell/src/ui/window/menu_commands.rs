@@ -625,6 +625,8 @@ impl BrowserWindow {
     /// Edit ▸ Paste URL as New Tab (⌥⌘V): the clipboard's address, or a search for its text, in a new tab.
     fn paste_url_as_new_tab(&mut self, _: &PasteUrlAsNewTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(resolution) = pasted_navigation(cx).and_then(|text| self.session.resolve(&text)) else { return };
+        // A new private window starts with its own command bar. Pasting here needs no click to dismiss it.
+        self.dismiss_command_bar(window, cx);
         // At the top of Today, as a tab the person opens.
         self.session.open_tab_at_top(&resolution.resolved_url);
         self.show_current_tab(window, cx);

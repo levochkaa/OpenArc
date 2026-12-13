@@ -879,6 +879,13 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         driver.command("action openarc::NewIncognitoWindow")
         wait(lambda: driver.state().get("incognito") is True, 15)
 
+    def paste_into_incognito():
+        incognito_window()
+        answer = driver.command(f"set-check-clipboard http://{storage}")
+        if answer != "ok":
+            raise RuntimeError(answer)
+        driver.command("action openarc::PasteUrlAsNewTab")
+
     def close_incognito():
         driver.command("action openarc::CloseWindow")
         wait(lambda: driver.state().get("incognito") is False, 15)
@@ -902,6 +909,8 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         ("incognito-again", lambda: (incognito_window(), open_location(storage)()),
          dict(incognito=True, shown="Storage none")),
         ("incognito-again-closed", close_incognito, dict(incognito=False)),
+        ("incognito-paste", paste_into_incognito, dict(incognito=True, shown="Storage none", command_bar=False)),
+        ("incognito-paste-closed", close_incognito, dict(incognito=False, command_bar=False)),
         # A Space moved to a profile of its own loads its pages again there: the site reads none of the window
         # profile's data, and the new profile keeps its own.
         ("profile-space", own_profile, dict(shown="Storage none")),
