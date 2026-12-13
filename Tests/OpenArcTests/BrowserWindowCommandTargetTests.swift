@@ -24,6 +24,28 @@ import Testing
         #expect(BrowserWindowCommandTarget.topLevelWindow(of: nil) == nil)
     }
 
+    @Test func aBackgroundCommandUsesTheFrontmostProfileWindow() {
+        let original = makeWindow()
+        let other = makeWindow()
+        let auxiliary = makeWindow()
+        defer {
+            for window in [original, other, auxiliary] {
+                window.orderOut(nil)
+            }
+        }
+        let profiles = [original, other]
+        let work = BrowserWindowCommandTarget.frontmostProfileWindow(
+            in: profiles,
+            ordered: [auxiliary, other, original],
+        )
+        #expect(work === other)
+        let home = BrowserWindowCommandTarget.frontmostProfileWindow(in: profiles, ordered: [original, other])
+        #expect(home === original)
+        let fallback = BrowserWindowCommandTarget.frontmostProfileWindow(in: profiles, ordered: [auxiliary])
+        #expect(fallback === original)
+        #expect(BrowserWindowCommandTarget.frontmostProfileWindow(in: [], ordered: [auxiliary]) == nil)
+    }
+
     @Test func theItemNamesWhatItWillDo() {
         let target = BrowserWindowCommandTarget()
         let item = NSMenuItem(

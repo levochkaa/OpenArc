@@ -27,6 +27,11 @@ import AppKit
         return window
     }
 
+    static func frontmostProfileWindow(in profiles: [NSWindow], ordered: [NSWindow]) -> NSWindow? {
+        let windows = Set(profiles.map { ObjectIdentifier($0) })
+        return ordered.first { windows.contains(ObjectIdentifier($0)) } ?? profiles.first
+    }
+
     static func frame(_ frame: NSRect, matches other: NSRect) -> Bool {
         abs(frame.minX - other.minX) < 1 && abs(frame.minY - other.minY) < 1
             && abs(frame.width - other.width) < 1 && abs(frame.height - other.height) < 1

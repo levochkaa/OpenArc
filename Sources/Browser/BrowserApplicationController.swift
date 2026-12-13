@@ -328,12 +328,16 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// The browser window a plugin's toast, view and consent panel show over: the active one, else the frontmost, so
     /// a plugin of an app in the background still shows them over a window.
     private var pluginWindow: NSWindow? {
-        if let window = activeProfileWindowSession?.window {
-            return window
-        }
-        let browserWindows = Set(profileWindowSessions.map { ObjectIdentifier($0.window) })
-        return NSApp.orderedWindows.first { browserWindows.contains(ObjectIdentifier($0)) }
-            ?? profileWindowSessions.first?.window
+        (activeProfileWindowSession ?? frontmostProfileWindowSession)?.window
+    }
+
+    /// A background app can receive a menu command without a key or main window.
+    private var frontmostProfileWindowSession: BrowserProfileWindowSession? {
+        let front = BrowserWindowCommandTarget.frontmostProfileWindow(
+            in: profileWindowSessions.map(\.window),
+            ordered: NSApp.orderedWindows,
+        )
+        return profileWindowSessions.first { $0.window === front }
     }
 
     override public init() {
@@ -4550,7 +4554,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private func presentSettingsWindow(pane: BrowserSettingsPane? = nil) {
         guard
             let profileStore,
-            let profileSession = activeProfileWindowSession ?? profileWindowSessions.first
+            let profileSession = activeProfileWindowSession ?? frontmostProfileWindowSession
         else {
             return
         }
@@ -4796,7 +4800,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
               let runtimeConfiguration = BrowserRuntimeConfiguration.currentConfiguration()
         else { return false }
         let lastUsed = profileWindowSessions.first { $0.window === lastKeyProfileWindow }
-        guard let source = activeProfileWindowSession ?? lastUsed ?? profileWindowSessions.first else {
+        guard let source = activeProfileWindowSession ?? lastUsed ?? frontmostProfileWindowSession else {
             createProfileWindow(
                 for: profileStore?.defaultProfile ?? .defaultProfile,
                 runtimeConfiguration: runtimeConfiguration,
