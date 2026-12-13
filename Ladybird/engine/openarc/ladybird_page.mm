@@ -206,14 +206,15 @@ void notification_was_clicked(u64 id)
 
 @end
 
-// One node of a page's accessibility tree, as LibWeb reports it: its role and name, read in document order. Ladybird
-// reports no positions, so each node covers the page; links, buttons and form controls press through the page.
+// LibWeb reports positions in CSS pixels relative to the viewport. The flipped
+// web view uses points, so only page zoom scales the box, even on Retina.
 @interface OpenArcLadybirdAccessibleNode : NSAccessibilityElement
 @property (nonatomic, weak) OpenArcLadybirdPage* page;
 @property (nonatomic, weak) NSView* webView;
 @property (nonatomic, copy) NSString* webRole;
 @property (nonatomic, copy) NSString* name;
 @property (nonatomic) NSInteger occurrence;
+@property (nonatomic) NSRect viewportFrame;
 @end
 
 @implementation OpenArcLadybirdAccessibleNode
@@ -221,7 +222,9 @@ void notification_was_clicked(u64 id)
 - (NSRect)accessibilityFrame
 {
     NSView* view = self.webView;
-    return view.window != nil ? NSAccessibilityFrameInView(view, view.bounds) : NSZeroRect;
+    if (view.window == nil || NSIsEmptyRect(self.viewportFrame))
+        return NSZeroRect;
+    return NSAccessibilityFrameInView(view, self.viewportFrame);
 }
 
 - (BOOL)isAccessibilityElement
@@ -255,6 +258,24 @@ void notification_was_clicked(u64 id)
 - (NSArray*)accessibilityChildren
 {
     return [self.openArcPage accessibilityElementsForWebView:self] ?: @[];
+}
+
+- (id)accessibilityHitTest:(NSPoint)point
+{
+    // A text leaf may use its enclosing paragraph's box. Prefer an actual
+    // control inside the paragraph, even when the text precedes it.
+    OpenArcLadybirdAccessibleNode* text = nil;
+    for (OpenArcLadybirdAccessibleNode* node in self.accessibilityChildren) {
+        if (!NSPointInRect(point, node.accessibilityFrame))
+            continue;
+        if (![node.webRole isEqualToString:@"text"])
+            return node;
+        if (!text)
+            text = node;
+    }
+    if (text)
+        return text;
+    return self;
 }
 
 - (BOOL)becomeFirstResponder
@@ -918,11 +939,12 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         NSString* key = [NSString stringWithFormat:@"%@\n%@", web_role, name];
         NSInteger occurrence = counts[key].integerValue;
         counts[key] = @(occurrence + 1);
-        if (OpenArcLadybirdAccessibleNode* kept = previous[[NSString stringWithFormat:@"%@\n%ld", key, (long)occurrence]]) {
-            [out addObject:kept];
-            return;
-        }
-        OpenArcLadybirdAccessibleNode* element = [OpenArcLadybirdAccessibleNode accessibilityElementWithRole:ax_role_for(web_role) frame:NSZeroRect label:name parent:web_view];
+        OpenArcLadybirdAccessibleNode* element = previous[[NSString stringWithFormat:@"%@\n%ld", key, (long)occurrence]];
+        if (!element)
+            element = [OpenArcLadybirdAccessibleNode accessibilityElementWithRole:ax_role_for(web_role) frame:NSZeroRect label:name parent:web_view];
+        auto zoom = [(OpenArcLadybirdWebView*)web_view view].zoom_level();
+        element.viewportFrame = NSMakeRect(node.get_i32("x"sv).value_or(0) * zoom, node.get_i32("y"sv).value_or(0) * zoom,
+            node.get_i32("width"sv).value_or(0) * zoom, node.get_i32("height"sv).value_or(0) * zoom);
         element.page = page;
         element.webView = web_view;
         element.webRole = web_role;

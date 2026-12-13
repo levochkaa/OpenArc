@@ -10,3 +10,4 @@ drop-from-other-apps.patch
 rosetta-audio.patch
 macos-libvpx-ldflags.patch
 share-link-activation.patch
+macos-accessibility-bounds.patch

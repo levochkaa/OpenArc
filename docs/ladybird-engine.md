@@ -116,6 +116,10 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
     (asked for again when it is older than two seconds, and at each load while VoiceOver runs): links, buttons,
     headings, images, form controls and the text between them, in document order, as children of the web view.
     Pressing a link, button or check box clicks it in the page.
+    On macOS, LibWeb reports each element's viewport bounds in CSS pixels. The web view applies page zoom and
+    converts the result to screen coordinates. Text uses its parent's bounds. To check hit testing, open a page with
+    a header link and a separate action. Verify the accessibility frame for each link against its visible bounds.
+    Press the action through accessibility and check that only its destination opens.
   - **Links to `openarc://`** on a page (the passwords page's Open Settings) open in the page's tab, as the app's own
     navigations do, rather than going to macOS, which would hand them to the default OpenArc.
   - **Print.** Ladybird has no printing of its own; File › Print and a page's `window.print()` print the whole page
@@ -228,9 +232,8 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 - Notification actions.
 - Developer Tools docked beside the page; Ladybird's open in Firefox.
 - A page's certificate chain in the site info.
-- Positions inside pages for assistive apps: LibWeb reports none, so each element covers the page, and VoiceOver
-  outlines the whole page rather than the element it reads. Heading levels, tables and live regions are not
-  reported either.
+- The Mac accessibility tree omits heading levels, tables, and live regions. Positions can lag behind scrolling
+  until the next tree refresh.
 - A page in a window covered by others is not drawn (Ladybird skips occluded pages, as Chromium does), so a capture
   of it gives no picture until the window shows.
 

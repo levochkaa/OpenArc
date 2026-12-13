@@ -1,0 +1,21 @@
+--- a/Libraries/LibWeb/DOM/AccessibilityTreeNode.cpp
++++ b/Libraries/LibWeb/DOM/AccessibilityTreeNode.cpp
+@@ -132,3 +132,18 @@
+     MUST(object.add("id"sv, value()->unique_id().value()));
++
++#if defined(AK_OS_MACOS)
++    // The native view consumes the inspection tree in viewport coordinates. Keep
++    // the geometry and the accessible name in the same layout snapshot.
++    auto const* owner = as_if<Element>(*value());
++    if (!owner && value()->is_text())
++        owner = value()->parent_element().ptr();
++    if (owner) {
++        auto box = owner->get_bounding_client_rect().to_type<int>();
++        MUST(object.add("x"sv, box.x()));
++        MUST(object.add("y"sv, box.y()));
++        MUST(object.add("width"sv, box.width()));
++        MUST(object.add("height"sv, box.height()));
++    }
++#endif
+
+     if (value()->has_child_nodes()) {
