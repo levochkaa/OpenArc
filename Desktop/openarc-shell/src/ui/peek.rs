@@ -131,6 +131,8 @@ pub struct PeekPanel {
     waiting: bool,
     /// On macOS the controls and page can move together on their common layer.
     common_layer: bool,
+    /// A live card starts its spring when its host is ready, before creating the page.
+    panel_ready: std::time::Instant,
     /// The window's Spaces, for Open In.
     spaces: Vec<PeekSpace>,
     /// Find in the card's page, over its top trailing corner as in a tab.
@@ -184,6 +186,7 @@ impl PeekPanel {
             // Elsewhere the card's window cannot be unseen: it springs out at once.
             waiting: cfg!(target_os = "macos"),
             common_layer: false,
+            panel_ready: std::time::Instant::now(),
             spaces,
             find_bar: None,
             zoom_note: None,
@@ -219,23 +222,16 @@ impl PeekPanel {
         }
     }
 
-    /// Use the same clock for the two windows, even if the renderer visits the parent one frame later.
-    fn motion_start(&self) -> Option<std::time::Instant> {
-        self.common_layer.then(|| {
-            let start = std::time::Instant::now();
-            self.progress.value_at(start);
-            start
-        })
-    }
-
     /// The card springs out of its strip, and the page behind steps back with it.
     fn start_opening(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.waiting || self.closing {
             return;
         }
         self.waiting = false;
-        self.progress.set(1., CARD_OPENS);
-        cx.emit(PeekEvent::Opening(self.motion_start()));
+        // The engine and GPUI's first layout run synchronously. The owner only subscribes afterwards.
+        let start = self.common_layer.then_some(self.panel_ready);
+        let settle = open_card(&mut self.progress, start);
+        cx.emit(PeekEvent::Opening(start));
         // The window shows once its first frame of the motion has drawn the card in its strip.
         #[cfg(target_os = "macos")]
         window.on_next_frame(|window, _| {
@@ -245,7 +241,6 @@ impl PeekPanel {
             }
         });
         // The page takes the keyboard once the card is in place.
-        let settle = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(settle).await;
             this.update_in(cx, |this, window, cx| {
@@ -558,7 +553,11 @@ impl PeekPanel {
 
     fn start_closing(&mut self, cx: &mut Context<Self>) {
         self.progress.set(0., CARD_CLOSES);
-        cx.emit(PeekEvent::Closing(ClosePhase::Animating(self.motion_start())));
+        let start = self.common_layer.then(std::time::Instant::now);
+        if let Some(start) = start {
+            self.progress.value_at(start);
+        }
+        cx.emit(PeekEvent::Closing(ClosePhase::Animating(start)));
         cx.notify();
         let duration = std::time::Duration::from_secs_f64(CARD_CLOSES.duration());
         self._closed = Some(cx.spawn(async move |this, cx| {
@@ -645,6 +644,19 @@ fn picture(png: &[u8]) -> Option<Arc<RenderImage>> {
         pixel.swap(0, 2);
     }
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
+}
+
+/// A live panel and the page behind it share the original start time. A panel waiting for its document
+/// still starts with the first frame after that wait. Focus follows the end of the same spring.
+fn open_card(progress: &mut Animated, start: Option<std::time::Instant>) -> std::time::Duration {
+    let duration = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
+    progress.set(1., CARD_OPENS);
+    if let Some(start) = start {
+        progress.value_at(start);
+        duration.saturating_sub(start.elapsed())
+    } else {
+        duration
+    }
 }
 
 /// The page meets the bar at the top and shares the card's bottom corners.
@@ -930,6 +942,19 @@ mod tests {
 
     fn area() -> Bounds<Pixels> {
         Bounds::new(point(px(300.), px(8.)), size(px(1000.), px(800.)))
+    }
+
+    #[test]
+    fn a_live_card_counts_page_creation_once_but_a_waiting_card_keeps_its_full_spring() {
+        let duration = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
+        let ready = std::time::Instant::now() - duration;
+        let mut card = Animated::new(0.);
+        assert_eq!(open_card(&mut card, Some(ready)), std::time::Duration::ZERO);
+        assert_eq!(card.value(), 1.);
+
+        let mut waiting = Animated::new(0.);
+        assert_eq!(open_card(&mut waiting, None), duration);
+        assert_eq!(waiting.value(), if crate::ui::motion::reduce_motion() { 1. } else { 0. });
     }
 
     #[test]
