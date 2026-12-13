@@ -33,7 +33,7 @@ function run(argv) {
         const query = text.toLowerCase();
         // Cocoa returns window and tab references by unique ID. Never re-target by position.
         for (const window of app.windows()) {
-            // In AppKit, mode may say "normal" even for a private window.
+            // Older versions report "normal" for private windows. Require an explicit privacy flag.
             if (window.incognito() !== false) continue;
             if (action === "open") {
                 window.tabs.push(app.Tab({url: text}));

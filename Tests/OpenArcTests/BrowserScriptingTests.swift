@@ -21,6 +21,44 @@ import Testing
         #expect(window.mode == "normal")
     }
 
+    @Test func retainedWindowUsesTheCurrentBrowserOrderAndTheAttachedPrivacyMode() throws {
+        let (_, _, first) = makeWindow()
+        let (_, _, second) = makeWindow()
+        let front = try #require(first.window)
+        let back = try #require(second.window)
+        final class Order {
+            var windows = [NSWindow]()
+        }
+
+        let order = Order()
+        order.windows = [front, back]
+        let model = BrowserGPUIScriptModel(isIncognito: true) { _, _, _, _ in Issue.record("Unexpected page read") }
+        let script = BrowserScriptWindow(window: back, model: model) { order.windows }
+        #expect(script.mode == "incognito")
+        #expect(script.isIncognito)
+        #expect(script.orderedIndex == 2)
+        order.windows.swapAt(0, 1)
+        #expect(script.orderedIndex == 1)
+        script.mode = "normal"
+        script.isIncognito = false
+        #expect(script.mode == "incognito")
+        #expect(script.isIncognito)
+    }
+
+    @Test func madeWindowAcceptsItsModeOnlyBeforeAttachment() throws {
+        let (model, _, existing) = makeWindow()
+        let window = try #require(existing.window)
+        let pending = BrowserScriptWindow()
+        pending.mode = "incognito"
+        #expect(pending.isIncognito)
+        pending.isIncognito = false
+        #expect(pending.mode == "normal")
+        pending.attach(window: window, model: model) { [window] }
+        pending.mode = "incognito"
+        #expect(pending.mode == "normal")
+        #expect(!pending.isIncognito)
+    }
+
     @Test func aMadeTabOpensItsURLWhenInserted() {
         let (model, driver, window) = makeWindow()
         let count = model.tabs.count
@@ -83,7 +121,7 @@ import Testing
             defer: true,
         )
         window.isReleasedWhenClosed = false
-        return (model, driver, BrowserScriptWindow(window: window, model: model))
+        return (model, driver, BrowserScriptWindow(window: window, model: model) { [window] })
     }
 }
 

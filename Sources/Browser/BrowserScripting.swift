@@ -140,21 +140,28 @@ extension BrowserChromeModel: BrowserScriptModel {
         )
     }
 
-    // MARK: Internal
-
-    @objc var mode = "normal"
-
     private(set) var window: NSWindow?
     private(set) var model: (any BrowserScriptModel)?
 
+    private var pendingIncognito = false
+    private var windowOrder: () -> [NSWindow] = { [] }
+
     /// Apple events arrive on the main thread, but the specifier's override is not isolated.
     private nonisolated(unsafe) var scriptID: String?
+
+    // MARK: Internal
+
+    @objc var mode: String {
+        get { isIncognito ? "incognito" : "normal" }
+        set { isIncognito = newValue == "incognito" }
+    }
 
     @objc var id: String { window.map { String($0.windowNumber) } ?? "" }
     @objc var uniqueID: String { id }
     @objc var title: String { window?.title ?? "" }
     @objc var orderedIndex: Int {
-        get { (NSApp.orderedWindows.firstIndex { $0 === window } ?? 0) + 1 }
+        // The dictionary lists browser windows only. Recheck the current order for retained references.
+        get { (windowOrder().firstIndex { $0 === window } ?? 0) + 1 }
         set {
             guard newValue == 1 else { return }
             window?.makeKeyAndOrderFront(nil)
@@ -181,8 +188,8 @@ extension BrowserChromeModel: BrowserScriptModel {
     }
 
     @objc var isIncognito: Bool {
-        get { model?.isIncognito ?? (mode == "incognito") }
-        set { if window == nil { mode = newValue ? "incognito" : "normal" } }
+        get { model?.isIncognito ?? pendingIncognito }
+        set { if window == nil { pendingIncognito = newValue } }
     }
 
     @objc var activeTab: BrowserScriptTab? {
@@ -209,16 +216,15 @@ extension BrowserChromeModel: BrowserScriptModel {
         super.init()
     }
 
-    init(window: NSWindow, model: any BrowserScriptModel) {
-        self.window = window
-        self.model = model
-        self.scriptID = String(window.windowNumber)
-        super.init()
+    convenience init(window: NSWindow, model: any BrowserScriptModel, windowOrder: @escaping () -> [NSWindow]) {
+        self.init()
+        attach(window: window, model: model, windowOrder: windowOrder)
     }
 
-    func attach(window: NSWindow, model: any BrowserScriptModel) {
+    func attach(window: NSWindow, model: any BrowserScriptModel, windowOrder: @escaping () -> [NSWindow]) {
         self.window = window
         self.model = model
+        self.windowOrder = windowOrder
         scriptID = String(window.windowNumber)
     }
 

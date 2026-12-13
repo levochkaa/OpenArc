@@ -188,15 +188,23 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     /// Browser windows in front-to-back order.
     var appleScriptWindows: [BrowserScriptWindow] {
-        let sessions: [(NSWindow, BrowserChromeModel)] = profileWindowSessions.map { ($0.window, $0.chromeModel) }
-            + incognitoWindowSessions.map { ($0.window, $0.chromeModel) }
-        return NSApp.orderedWindows.compactMap { window in
-            sessions.first { $0.0 === window }.map { BrowserScriptWindow(window: $0.0, model: $0.1) }
-        }
+        orderedScriptSessions.map { BrowserScriptWindow(window: $0.0, model: $0.1, windowOrder: scriptWindowOrder) }
     }
 
     /// The application's tabs only take new ones, which open in the small window.
     var appleScriptTabs: [BrowserScriptTab] { [] }
+
+    @nonobjc private var scriptWindowOrder: () -> [NSWindow] {
+        { [weak self] in self?.orderedScriptSessions.map(\.0) ?? [] }
+    }
+
+    @nonobjc private var orderedScriptSessions: [(NSWindow, BrowserChromeModel)] {
+        let sessions: [(NSWindow, BrowserChromeModel)] = profileWindowSessions.map { ($0.window, $0.chromeModel) }
+            + incognitoWindowSessions.map { ($0.window, $0.chromeModel) }
+        return NSApp.orderedWindows.compactMap { window in
+            sessions.first { $0.0 === window }
+        }
+    }
 
     /// What Quit asks first: running downloads, then open tabs while Warn Before Quitting is on.
     private var pendingQuitWarning: CoreQuitWarning {
@@ -1737,10 +1745,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         if scriptWindow.mode == "incognito" {
             createIncognitoWindow(copyingFullscreenFrom: nil)
             if let session = incognitoWindowSessions.last {
-                scriptWindow.attach(window: session.window, model: session.chromeModel)
+                scriptWindow.attach(window: session.window, model: session.chromeModel, windowOrder: scriptWindowOrder)
             }
         } else if openNewWindow(), let session = profileWindowSessions.last {
-            scriptWindow.attach(window: session.window, model: session.chromeModel)
+            scriptWindow.attach(window: session.window, model: session.chromeModel, windowOrder: scriptWindowOrder)
         }
     }
 

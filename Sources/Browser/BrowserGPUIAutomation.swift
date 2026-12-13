@@ -97,11 +97,7 @@ import AppKit
     private static let models = NSMapTable<NSWindow, BrowserGPUIScriptModel>.weakToStrongObjects()
 
     @objc static var appleScriptWindows: [BrowserScriptWindow] {
-        ordered.map { window, model in
-            let script = BrowserScriptWindow(window: window, model: model)
-            script.mode = model.isIncognito ? "incognito" : "normal"
-            return script
-        }
+        ordered.map { BrowserScriptWindow(window: $0.0, model: $0.1, windowOrder: windowOrder) }
     }
 
     private static var ordered: [(NSWindow, BrowserGPUIScriptModel)] {
@@ -129,7 +125,7 @@ import AppKit
         guard let (window, model) = ordered
             .first(where: { !previous.contains(ObjectIdentifier($0.0)) && $0.1.isIncognito == script.isIncognito })
         else { return }
-        script.attach(window: window, model: model)
+        script.attach(window: window, model: model, windowOrder: windowOrder)
     }
 
     @objc(insertInAppleScriptTabs:) static func insertTab(_ tab: BrowserScriptTab) {
@@ -140,5 +136,9 @@ import AppKit
     static func updateActivity(_ window: NSWindow, title: String, url: String?, tabID: String?) {
         let offered = BrowserHandoff.offeredURL(urlString: url, isIncognito: false)
         BrowserHandoff.update(window, title: title, url: offered, tabID: tabID)
+    }
+
+    private static func windowOrder() -> [NSWindow] {
+        ordered.map(\.0)
     }
 }
