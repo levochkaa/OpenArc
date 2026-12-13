@@ -1,5 +1,6 @@
 //! The command bar ranks the top hit, the typed search, Ask, matching commands, pages interleaved with engine
-//! suggestions and trailing actions. Open tabs of one page share a row. The platform supplies the candidates.
+//! suggestions and trailing actions. Open tabs of one page share a row. The platform supplies all but the
+//! built-in addresses.
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -11,7 +12,7 @@ use crate::web::components::UrlComponents;
 
 /// The list scrolls past the first five rows.
 pub const MAXIMUM_SUGGESTIONS: usize = 18;
-/// Pages from tabs, bookmarks and history, besides the top hit.
+/// Pages from tabs, bookmarks, history and built-in addresses, besides the top hit.
 pub const MAXIMUM_PAGES: usize = 9;
 /// The search engine's suggestions.
 pub const MAXIMUM_REMOTE_SUGGESTIONS: usize = 8;
@@ -46,12 +47,13 @@ pub struct CoreCommandSuggestion {
 }
 
 /// Where a row of the list comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum CoreCommandSuggestionSource {
     Local { index: u32 },
     Primary,
     AiSearch,
     Remote { index: u32 },
+    KnownAddress { display_text: String, resolved_url: String },
 }
 
 /// A row of the list: its candidate, with the tabs that share it and the address it completes the field to.
@@ -71,6 +73,8 @@ pub struct CoreCommandBarInput {
     pub field: String,
     /// Delete just removed the completion of this very field, so the search comes first.
     pub completion_removed: bool,
+    /// The profile allows suggestions and the window is not private.
+    pub show_known_addresses: bool,
     pub local: Vec<CoreCommandSuggestion>,
     pub primary: Option<CoreCommandSuggestion>,
     pub ai_search: Option<CoreCommandSuggestion>,
@@ -247,18 +251,24 @@ struct Assembly<'a> {
 }
 
 impl Assembly<'_> {
-    fn candidate(&self, source: CoreCommandSuggestionSource) -> &CoreCommandSuggestion {
-        match source {
-            CoreCommandSuggestionSource::Local { index } => &self.input.local[index as usize],
-            CoreCommandSuggestionSource::Primary => self.input.primary.as_ref().expect("a primary suggestion"),
-            CoreCommandSuggestionSource::AiSearch => self.input.ai_search.as_ref().expect("an Ask suggestion"),
-            CoreCommandSuggestionSource::Remote { index } => &self.input.remote[index as usize],
-        }
-    }
-
     fn append(&mut self, source: CoreCommandSuggestionSource, completion: Option<String>) -> bool {
-        let suggestion = self.candidate(source).clone();
-        let key = duplicate_key(&suggestion);
+        use CoreCommandSuggestionSource::*;
+        let suggestion = match &source {
+            Local { index } => &self.input.local[*index as usize],
+            Primary => self.input.primary.as_ref().expect("a primary suggestion"),
+            AiSearch => self.input.ai_search.as_ref().expect("an Ask suggestion"),
+            Remote { index } => &self.input.remote[*index as usize],
+            KnownAddress { display_text, resolved_url } => &CoreCommandSuggestion {
+                kind: CoreCommandSuggestionKind::Url,
+                display_text: display_text.clone(),
+                resolved_url: resolved_url.clone(),
+                command_id: None,
+                tab_ids: vec![],
+                is_action: false,
+                completion_text: None,
+            },
+        };
+        let key = duplicate_key(suggestion);
         if suggestion.kind == CoreCommandSuggestionKind::OpenTab
             && let Some(existing) = (0..self.rows.len())
                 .find(|&index| self.kinds[index] == CoreCommandSuggestionKind::OpenTab && self.keys[index] == key)
@@ -301,6 +311,42 @@ impl Assembly<'_> {
         self.seen_keys.insert(key_text);
         true
     }
+}
+
+/// A small selection of hosts from the built-in engine and site search URLs. Match the address
+/// shown in the field, but keep the configured host (including www.) for navigation.
+const KNOWN_HOSTS: &[&str] = &[
+    "www.amazon.com",
+    "www.bing.com",
+    "calendar.google.com",
+    "docs.google.com",
+    "drive.google.com",
+    "www.dropbox.com",
+    "duckduckgo.com",
+    "www.figma.com",
+    "github.com",
+    "www.google.com",
+    "linkedin.com",
+    "mail.google.com",
+    "www.reddit.com",
+    "soundcloud.com",
+    "wikipedia.org",
+    "www.youtube.com",
+];
+
+fn known_address(query: &str) -> Option<CoreCommandSuggestionSource> {
+    if query.len() < 2 || !query.is_ascii() {
+        return None;
+    }
+    let mut matching = KNOWN_HOSTS.iter().filter_map(|host| {
+        let address = host.strip_prefix("www.").unwrap_or(host);
+        (query.len() < address.len() && address[..query.len()].eq_ignore_ascii_case(query)).then_some((address, host))
+    });
+    let (address, host) = matching.next()?;
+    matching.next().is_none().then(|| CoreCommandSuggestionSource::KnownAddress {
+        display_text: address.to_owned(),
+        resolved_url: format!("https://{host}/"),
+    })
 }
 
 /// The list for the typed text.
@@ -446,6 +492,20 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
         pages.iter().filter(|(_, page)| starts_with(query, page)).map(|(index, _)| *index).collect();
     let weak: Vec<usize> =
         pages.iter().filter(|(_, page)| !starts_with(query, page)).map(|(index, _)| *index).collect();
+    // A built-in address is only a fallback. Never replace a page hit, take a reserved row,
+    // or become the target of Return without the user selecting the address.
+    if searching
+        && input.show_known_addresses
+        && !input.completion_removed
+        && input.field == query
+        && strong.is_empty()
+        && weak.len() < MAXIMUM_PAGES
+        // Reserve room for every weak page even if engine results arrive later, alternating with pages.
+        && assembly.rows.len() + weak.len() * 2 <= assembly.limit
+        && let Some(address) = known_address(query)
+    {
+        assembly.append(address, None);
+    }
     for index in strong {
         append_page(&mut assembly, index);
     }
@@ -729,6 +789,7 @@ mod tests {
                 query: case["query"].as_str().unwrap().to_owned(),
                 field: case["field"].as_str().unwrap().to_owned(),
                 completion_removed: case["removed"].as_bool().unwrap(),
+                show_known_addresses: false,
                 local: list("local"),
                 primary: case.get("primary").map(suggestion),
                 ai_search: case.get("ai").map(suggestion),
@@ -742,6 +803,7 @@ mod tests {
                         CoreCommandSuggestionSource::Remote { index } => format!("R{index}"),
                         CoreCommandSuggestionSource::Primary => "P".to_owned(),
                         CoreCommandSuggestionSource::AiSearch => "A".to_owned(),
+                        CoreCommandSuggestionSource::KnownAddress { .. } => panic!("disabled for this fixture"),
                     };
                     json!({"tag": tag, "tabs": row.tab_ids, "completion": row.completion_text})
                 })
@@ -852,6 +914,101 @@ mod tests {
         }
     }
 
+    fn typed(field: &str) -> CoreCommandBarInput {
+        use crate::web::navigation::{CoreNavigationKind, resolve_navigation};
+        let resolved =
+            resolve_navigation(field.to_owned(), crate::web::search_engine::CoreSearchEngine::DuckDuckGo).unwrap();
+        let kind = if resolved.kind == CoreNavigationKind::Url { "url" } else { "search" };
+        CoreCommandBarInput {
+            query: field.trim().into(),
+            field: field.into(),
+            completion_removed: false,
+            show_known_addresses: true,
+            local: vec![],
+            primary: Some(suggestion(&json!({"kind":kind,"text":resolved.display_text,"url":resolved.resolved_url}))),
+            ai_search: None,
+            remote: vec![],
+        }
+    }
+
+    #[test]
+    fn known_addresses_use_configured_hosts_and_require_a_unique_prefix() {
+        use crate::web::search_engine::CoreSearchEngine::{DuckDuckGo, Google, MicrosoftBing};
+        let sites = crate::site_search::defaults();
+        for &host in KNOWN_HOSTS {
+            assert!(
+                [Google, MicrosoftBing, DuckDuckGo].iter().any(|engine| engine.results_page().0 == host)
+                    || sites.iter().any(|site| site.url_template.starts_with(&format!("https://{host}/"))),
+                "{host}"
+            );
+            let address = host.strip_prefix("www.").unwrap_or(host);
+            assert_eq!(
+                known_address(&address[..3].to_ascii_uppercase()),
+                Some(CoreCommandSuggestionSource::KnownAddress {
+                    display_text: address.into(),
+                    resolved_url: format!("https://{host}/")
+                })
+            );
+        }
+        let skipped = ["g", "dr", "git hub", " git", "git ", "gít", "split", "space", "settings"];
+        let urls = ["github.com", "git.local", "git:3000", "http://git/", "openarc://settings", "github.co"];
+        for field in skipped.into_iter().chain(urls) {
+            let rows = assemble(&typed(field));
+            assert_eq!(rows.len(), 1, "{field}");
+            assert_eq!(rows[0].source, CoreCommandSuggestionSource::Primary);
+        }
+    }
+
+    #[test]
+    fn a_known_address_never_takes_return_and_deduplicates_engine_results() {
+        use CoreCommandSuggestionSource::{KnownAddress, Local, Primary, Remote};
+        let mut input = typed("git");
+        input.local.push(command("Open Git Repository"));
+        input.remote = vec![
+            suggestion(&json!({"kind":"url","text":"Github.com","url":"http://www.github.com/#top"})),
+            suggestion(&json!({"kind":"googleSuggestion","text":"git clone","url":"https://search.example/git"})),
+        ];
+        let sources =
+            |input: &CoreCommandBarInput| assemble(input).into_iter().map(|row| row.source).collect::<Vec<_>>();
+        let address = KnownAddress { display_text: "github.com".into(), resolved_url: "https://github.com/".into() };
+        assert_eq!(sources(&input), [Primary, Local { index: 0 }, address, Remote { index: 1 }]);
+        input.remote.clear();
+        input.show_known_addresses = false;
+        assert_eq!(sources(&input), [Primary, Local { index: 0 }]);
+        input.show_known_addresses = true;
+        input.completion_removed = true;
+        assert_eq!(sources(&input), [Primary, Local { index: 0 }]);
+    }
+
+    #[test]
+    fn a_known_address_never_displaces_a_page_or_a_reserved_action() {
+        use CoreCommandSuggestionSource::{Local, Primary};
+        let mut input = typed("you");
+        for kind in ["openTab", "history", "bookmark"] {
+            input.local = vec![suggestion(&json!({"kind":kind,"text":"Video","url":"http://youtube.com/#watch"}))];
+            let rows = assemble(&input);
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].source, Local { index: 0 });
+            assert_eq!(rows[0].completion_text.as_deref(), Some("youtube.com/#watch"));
+            assert_eq!(rows[1].source, Primary);
+        }
+        input.local = (0..MAXIMUM_PAGES)
+            .map(|i| suggestion(&json!({"kind":"history","text":"For you","url":format!("https://example.com/{i}")})))
+            .collect();
+        input.local.extend((0..MAXIMUM_TRAILING_ACTIONS).map(|i| command(&format!("Action {i}"))));
+        input.remote = (0..MAXIMUM_REMOTE_SUGGESTIONS)
+            .map(|i| {
+                suggestion(&json!({
+                    "kind": "googleSuggestion", "text": format!("you {i}"), "url": format!("https://search.example/{i}")
+                }))
+            })
+            .collect();
+        let rows = assemble(&input);
+        assert_eq!(rows.len(), MAXIMUM_SUGGESTIONS);
+        input.show_known_addresses = false;
+        assert_eq!(rows, assemble(&input));
+    }
+
     /// The typed text stays first and selected; commands it names by a later word follow it, ahead of the engine's
     /// suggestions; a command whose title starts with the text takes the top.
     #[test]
@@ -866,6 +1023,7 @@ mod tests {
             query: query.into(),
             field: query.into(),
             completion_removed: false,
+            show_known_addresses: true,
             local: vec![command("New Note in Split View"), command("Add Split View"), command("Add Top Split")],
             primary: Some(search(query)),
             ai_search: None,
@@ -884,6 +1042,7 @@ mod tests {
                     CoreCommandSuggestionSource::Remote { index } => format!("R{index}"),
                     CoreCommandSuggestionSource::Primary => "P".into(),
                     CoreCommandSuggestionSource::AiSearch => "A".into(),
+                    CoreCommandSuggestionSource::KnownAddress { .. } => "K".into(),
                 })
                 .collect()
         };
@@ -924,6 +1083,7 @@ mod tests {
                 query: "split".into(),
                 field: "split".into(),
                 completion_removed: false,
+                show_known_addresses: true,
                 local: order.map(|i| action(directions[i].0, directions[i].1)).to_vec(),
                 primary: Some(CoreCommandSuggestion { kind: CoreCommandSuggestionKind::Search, ..command("split") }),
                 ai_search: None,
@@ -991,6 +1151,7 @@ mod tests {
             query: "space".into(),
             field: "space".into(),
             completion_removed: false,
+            show_known_addresses: true,
             local,
             primary: Some(CoreCommandSuggestion { kind: CoreCommandSuggestionKind::Search, ..command("space") }),
             ai_search: None,
@@ -1020,6 +1181,7 @@ mod tests {
                 query: "split".into(),
                 field: "split".into(),
                 completion_removed: false,
+                show_known_addresses: true,
                 local: vec![
                     action("newNoteInSplitView", "New Note in Split View"),
                     action("addTopSplit", "Add Top Split"),

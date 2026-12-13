@@ -554,6 +554,7 @@ mod tests {
             query: "work".into(),
             field: "work".into(),
             completion_removed: false,
+            show_known_addresses: true,
             local,
             primary: Some(search),
             ai_search: None,
