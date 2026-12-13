@@ -690,6 +690,8 @@ impl CommandBar {
             self.selected -= 1;
         }
         self.selected = self.selected.min(self.suggestions.len().saturating_sub(1));
+        self.reveal_selected();
+        self.show_chosen(cx);
         cx.emit(CommandBarEvent::RemovedSuggestion(removed));
         cx.notify();
         true
@@ -1219,6 +1221,9 @@ fn list_groups(suggestions: &[Suggestion]) -> Vec<u32> {
 /// The list's scroll, from its top, that shows row `selected` whole among `shown` rows at a time when it stood
 /// `current` down before.
 fn revealed_top(selected: usize, shown: usize, current: Pixels) -> Pixels {
+    if shown == 0 {
+        return px(0.);
+    }
     let stride = ROW_HEIGHT + ROW_SPACING;
     let row_top = stride * selected as f32;
     let window = list_height(shown) - LIST_INSET * 2.;
@@ -1841,6 +1846,8 @@ mod reveal_tests {
     #[test]
     fn the_list_scrolls_the_least_that_shows_the_selected_row() {
         let stride = ROW_HEIGHT + ROW_SPACING;
+        // Removing the last suggestion clears any previous offset.
+        assert_eq!(revealed_top(0, 0, stride), px(0.));
         let window = list_height(5) - LIST_INSET * 2.;
         // A row in view keeps the scroll.
         assert_eq!(revealed_top(2, 5, px(0.)), px(0.));
