@@ -169,6 +169,9 @@ impl EaselStore {
 
     /// Replaces a picture's file, as a live capture refreshes.
     pub fn write_image(&mut self, data: Vec<u8>, name: &str, easel_id: &str) {
+        if !core::plain_file_name(name) {
+            return;
+        }
         if let Some(images) = self.folder(easel_id).map(|folder| folder.join("images")) {
             let written = std::fs::create_dir_all(&images).and_then(|()| write_atomically(&images.join(name), &data));
             if let Err(error) = written {
@@ -187,6 +190,9 @@ impl EaselStore {
 
     /// A picture's bytes, read once.
     pub fn image_data(&mut self, name: &str, easel_id: &str) -> Option<Arc<Vec<u8>>> {
+        if !core::plain_file_name(name) {
+            return None;
+        }
         let key = format!("{easel_id}/{name}");
         if let Some(cached) = self.images.get(&key) {
             return cached.clone();
@@ -275,6 +281,17 @@ mod tests {
         assert_eq!(easel_id("https://example.com"), None);
         // An identity that is no folder name keeps no files.
         assert!(EaselStore::new(Some(scratch())).folder("../x").is_none());
+    }
+
+    #[test]
+    fn missing_and_invalid_picture_names_never_reach_the_store() {
+        let mut store = EaselStore::new(None);
+        for name in ["", ".", "..", "../other.png", r"..\other.png"] {
+            store.write_image(vec![1], name, "E");
+            assert!(store.image_data(name, "E").is_none());
+            assert!(!store.written_since(name, "E", 0));
+        }
+        assert!(store.images.is_empty());
     }
 
     #[test]

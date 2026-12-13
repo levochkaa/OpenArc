@@ -146,6 +146,16 @@ import WebKit
         #expect(BrowserEaselStore(directory: directory).allDocuments.map(\.id) == ["older"])
     }
 
+    @Test func missingAndInvalidPictureNamesNeverReachTheStore() throws {
+        let store = BrowserEaselStore(directory: nil)
+        let data = try #require(Self.png())
+        for name in ["", ".", "..", "../other.png", #"..\other.png"#] {
+            store.writeImage(data, named: name, easelID: "a")
+            #expect(store.imageData(named: name, easelID: "a") == nil)
+            #expect(store.image(named: name, easelID: "a") == nil)
+        }
+    }
+
     @Test func aStoreWithoutAFolderKeepsEverythingInMemory() throws {
         let store = BrowserEaselStore(directory: nil)
         store.save(.new(id: "a", title: "A"))

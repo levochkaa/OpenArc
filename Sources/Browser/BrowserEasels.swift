@@ -590,6 +590,7 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
 
     /// Replaces a picture's file, as a live capture refreshes.
     func writeImage(_ data: Data, named name: String, easelID id: String) {
+        guard coreEaselIsPictureName(name: name) else { return }
         imagesByKey["\(id)/\(name)"] = NSImage(data: data)
         if let folder = folderURL(id) {
             let images = folder.appendingPathComponent("images", isDirectory: true)
@@ -609,6 +610,7 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
     }
 
     func imageData(named name: String, easelID id: String) -> Data? {
+        guard coreEaselIsPictureName(name: name) else { return nil }
         if let data = memoryImageData["\(id)/\(name)"] { return data }
         guard let folder = folderURL(id) else { return nil }
         return try? Data(contentsOf: folder.appendingPathComponent("images", isDirectory: true)

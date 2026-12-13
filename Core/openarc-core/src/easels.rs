@@ -429,13 +429,19 @@ fn text_format_json(format: &CoreEaselTextFormat) -> Json {
 }
 
 /// Picture references are single file names on every platform.
-fn plain_file_name(name: &str) -> bool {
+pub fn plain_file_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+}
+
+#[uniffi::export(name = "core_easel_is_picture_name")]
+pub fn is_picture_name(name: String) -> bool {
+    plain_file_name(&name)
 }
 
 fn picture_name(value: &Value) -> json::Decoded<String> {
     let name = json::string(value)?;
-    if plain_file_name(&name) { Ok(name) } else { json::error("invalid picture name") }
+    // Older documents preserve an empty reference for a missing picture. It is never a file name.
+    if name.is_empty() || plain_file_name(&name) { Ok(name) } else { json::error("invalid picture name") }
 }
 
 fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
@@ -626,7 +632,10 @@ mod alt_text_tests {
 
     #[test]
     fn stored_picture_references_stay_in_their_own_folder() {
-        for name in ["", ".", "..", "../other.png", "/other.png", r"..\other.png", "C:other.png"] {
+        assert_eq!(picture_name(&Value::String(String::new())).unwrap(), "");
+        assert!(!is_picture_name(String::new()));
+        for name in [".", "..", "../other.png", "/other.png", r"..\other.png", "C:other.png", "a\0b"] {
+            assert!(!is_picture_name(name.into()));
             assert!(picture_name(&Value::String(name.into())).is_err());
         }
         assert_eq!(picture_name(&Value::String("A barn.png".into())).unwrap(), "A barn.png");
