@@ -1,33 +1,53 @@
-//! `openarc-plugin-host --main <file> [--memory-mb N]`: runs one plugin's main in QuickJS. The browser starts it
+//! On Windows only `--self-test` is available. It cannot load a plugin.
+//! On Unix, `openarc-plugin-host` runs one plugin's main in QuickJS. The browser starts it
 //! inside its platform's sandbox with the channel on descriptor 3, newline-delimited JSON both ways. The host has
 //! no network, file or process API: QuickJS gets only the SDK in `prelude.js`, which turns every call into a
 //! request the browser checks against the plugin's manifest. A script that runs one job for more than five
 //! seconds is interrupted; memory is capped.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::Write;
-use std::os::fd::FromRawFd;
-use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+#[cfg(unix)]
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    fs::File,
+    io::Write,
+    os::fd::FromRawFd,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
 
+#[cfg(unix)]
 use rquickjs::{CatchResultExt, Context, Ctx, Function, Runtime};
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(unix, test))]
 mod transport;
+#[cfg(any(windows, test))]
+mod windows;
 
+#[cfg(windows)]
+fn main() -> std::process::ExitCode {
+    windows::run(std::env::args_os().skip(1))
+}
+
+#[cfg(unix)]
 const PRELUDE: &str = include_str!("prelude.js");
+#[cfg(unix)]
 const CHANNEL_FD: i32 = 3;
 /// The longest one job may run before it is stopped.
+#[cfg(unix)]
 const JOB_LIMIT: Duration = Duration::from_secs(5);
 /// The longest line either side may send.
+#[cfg(any(unix, test))]
 const LINE_LIMIT: usize = 8 << 20;
 
+#[cfg(unix)]
 struct Options {
     main: String,
     #[cfg(target_os = "linux")]
@@ -35,6 +55,7 @@ struct Options {
     memory_mb: usize,
 }
 
+#[cfg(unix)]
 fn options() -> Result<Options, String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let value = |flag: &str| arguments.iter().position(|a| a == flag).and_then(|i| arguments.get(i + 1)).cloned();
@@ -55,16 +76,19 @@ fn options() -> Result<Options, String> {
     })
 }
 
+#[cfg(unix)]
 fn now_ms(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
+#[cfg(unix)]
 fn report(ctx: &Ctx<'_>, writer: &Rc<RefCell<File>>, what: &str, error: rquickjs::CaughtError<'_>) {
     let _ = ctx;
     let line = serde_json::json!({ "log": format!("{what}: {error}"), "level": "error" }).to_string();
     let _ = writeln!(writer.borrow_mut(), "{line}");
 }
 
+#[cfg(unix)]
 fn main() {
     #[cfg(target_os = "linux")]
     linux::prepare();
