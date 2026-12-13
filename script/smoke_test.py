@@ -1268,6 +1268,8 @@ class SmokeTest:
 
         if self.waited_for_ladybird:
             return web_content()
+        # A fresh session may have no web page until the first navigation.
+        self.start_tab()
         self.waited_for_ladybird = True
         # A cold Rosetta translation can take longer than the agent socket and window to become ready.
         timeout = 60 if self.options.arch == "x86_64" and platform.machine() == "arm64" else 20
