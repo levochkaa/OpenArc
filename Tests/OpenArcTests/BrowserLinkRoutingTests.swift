@@ -209,7 +209,7 @@ import Testing
         #expect(f.driver.tabShareRequests.isEmpty)
         f.driver.onTabShareChanged?(second, nil)
         #expect(f.model.shareTabInsteadTabIDs.contains(second))
-        f.model.handleClosedTab(id: first)
+        f.driver.emitClose(id: first)
         #expect(!f.model.hasActiveMedia)
         #expect(f.model.shareTabInsteadTabIDs.isEmpty)
     }
@@ -231,7 +231,7 @@ import Testing
         f.driver.onMediaStateChanged?(tab, nil)
         f.driver.onCaptureChanged?(tab, true)
         #expect(f.model.hasActiveMedia)
-        f.model.handleClosedTab(id: tab)
+        f.driver.emitClose(id: tab)
         #expect(!f.model.hasActiveMedia)
     }
 }
