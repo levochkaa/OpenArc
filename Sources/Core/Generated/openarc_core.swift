@@ -50794,6 +50794,20 @@ public func coreProfileDisplayName(directoryName: String, name: String) -> Strin
 })
 }
 /**
+ * Profiles used by another profile's saved Spaces, including those with no open windows.
+ * A profile's own Spaces go with it. Never create, migrate or wait on a session to check deletion.
+ * If a session can't be inspected, protect all candidates until it can be read.
+ */
+public func coreSavedSpaceProfiles(sessionDirectory: String, directories: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_saved_space_profiles(
+        FfiConverterString.lower(sessionDirectory),
+        FfiConverterSequenceString.lower(directories),uniffiCallStatus
+    )
+})
+}
+/**
  * The profiles Settings ▸ Profiles' Delete Unused Profiles takes, in `directories`' order: each but Default and the
  * window's own (`current`) that no Space or window uses (`used`, by directory name).
  */
@@ -55255,6 +55269,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_profile_display_name() != 54439) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_saved_space_profiles() != 7713) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_unused_profiles() != 49991) {

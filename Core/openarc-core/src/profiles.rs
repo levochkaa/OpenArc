@@ -404,6 +404,68 @@ impl CoreProfileStore {
     }
 }
 
+/// Profiles used by another profile's saved Spaces, including those with no open windows.
+/// A profile's own Spaces go with it. Never create, migrate or wait on a session to check deletion.
+/// If a session can't be inspected, protect all candidates until it can be read.
+#[uniffi::export(name = "core_saved_space_profiles")]
+pub fn saved_space_profiles(session_directory: String, directories: Vec<String>) -> Vec<String> {
+    let mut used = HashSet::new();
+    let root = PathBuf::from(session_directory);
+    // SQLite's NOFOLLOW covers every component, including macOS's /var -> /private/var.
+    // Resolve the trusted session root only. Profile subfolders and files must not be links.
+    #[cfg(unix)]
+    let root = match root.canonicalize() {
+        Ok(path) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(_) => return directories,
+    };
+    for owner in std::iter::once(DEFAULT_DIRECTORY)
+        .chain(directories.iter().map(String::as_str).filter(|name| *name != DEFAULT_DIRECTORY))
+    {
+        if !is_profile_directory(owner) || read_space_profiles(&root, owner, &mut used).is_none() {
+            return directories;
+        }
+    }
+    directories.into_iter().filter(|name| used.contains(name)).collect()
+}
+
+fn read_space_profiles(root: &Path, owner: &str, used: &mut HashSet<String>) -> Option<()> {
+    use crate::store::session_rows::{has_column, table_exists};
+    use rusqlite::{Connection, OpenFlags};
+
+    let directory = if owner == DEFAULT_DIRECTORY {
+        root.to_owned()
+    } else {
+        let directory = root.join(owner);
+        match fs::symlink_metadata(&directory) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(()),
+            Ok(meta) if meta.is_dir() => directory,
+            _ => return None,
+        }
+    };
+    let path = directory.join("OpenArc.sqlite");
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(()),
+        Ok(meta) if meta.is_file() => {}
+        _ => return None,
+    }
+    let db =
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW).ok()?;
+    db.busy_timeout(std::time::Duration::ZERO).ok()?;
+    if !table_exists(&db, "browser_spaces").ok()? {
+        return None;
+    }
+    // Older sessions have Spaces but no per-Space profiles.
+    if has_column(&db, "browser_spaces", "profile_directory").ok()? {
+        let mut statement =
+            db.prepare("SELECT DISTINCT profile_directory FROM browser_spaces WHERE profile_directory <> ?").ok()?;
+        for name in statement.query_map([owner], |row| row.get::<_, String>(0)).ok()? {
+            used.insert(name.ok()?);
+        }
+    }
+    Some(())
+}
+
 /// The profiles Settings ▸ Profiles' Delete Unused Profiles takes, in `directories`' order: each but Default and the
 /// window's own (`current`) that no Space or window uses (`used`, by directory name).
 #[uniffi::export(name = "core_unused_profiles")]
@@ -602,6 +664,46 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn saved_spaces_protect_other_profiles_even_after_their_windows_close() {
+        let root = std::env::temp_dir().join(format!("openarc-saved-spaces-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let names = ["Default", "Profile 1", "Profile 2", "Profile 3"].map(String::from);
+        let saved = || saved_space_profiles(root.to_string_lossy().into_owned(), names.to_vec());
+        let candidates = |current: &str| unused_profiles(names.to_vec(), saved(), current.to_owned());
+        assert!(saved().is_empty());
+        assert!(!root.join("OpenArc.sqlite").exists());
+
+        let open_session = |dir: &Path| {
+            let db = rusqlite::Connection::open(dir.join("OpenArc.sqlite")).unwrap();
+            db.execute_batch("CREATE TABLE browser_spaces (id INTEGER PRIMARY KEY, profile_directory TEXT)").unwrap();
+            db
+        };
+        let default = open_session(&root);
+        let other_dir = root.join("Profile 1");
+        fs::create_dir(&other_dir).unwrap();
+        let other = open_session(&other_dir);
+        other.execute("INSERT INTO browser_spaces (profile_directory) VALUES ('Profile 1'), (NULL)", []).unwrap();
+        assert_eq!(candidates("Profile 2"), ["Profile 1", "Profile 3"]);
+
+        // Changes after showing the confirmation are visible to its second check.
+        default.execute("INSERT INTO browser_spaces (profile_directory) VALUES ('Profile 1')", []).unwrap();
+        assert_eq!(candidates("Profile 2"), ["Profile 3"]);
+        other.execute("INSERT INTO browser_spaces (profile_directory) VALUES ('Profile 3')", []).unwrap();
+        assert_eq!(candidates("Default"), ["Profile 2"]);
+        assert!(candidates("Profile 2").is_empty());
+
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert!(candidates("Default").is_empty());
+        other.execute_batch("ROLLBACK").unwrap();
+        assert_eq!(candidates("Default"), ["Profile 2"]);
+        drop(other);
+        fs::write(other_dir.join("OpenArc.sqlite"), b"unreadable session").unwrap();
+        assert!(candidates("Default").is_empty());
+        drop(default);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn unused_profiles_leave_default_the_current_and_those_in_use() {

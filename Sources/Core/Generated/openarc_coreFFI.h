@@ -3913,6 +3913,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_profile_create_backup(RustBuffer roo
 RustBuffer uniffi_openarc_core_fn_func_core_profile_display_name(RustBuffer directory_name, RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SAVED_SPACE_PROFILES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SAVED_SPACE_PROFILES
+RustBuffer uniffi_openarc_core_fn_func_core_saved_space_profiles(RustBuffer session_directory, RustBuffer directories, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_UNUSED_PROFILES
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_UNUSED_PROFILES
 RustBuffer uniffi_openarc_core_fn_func_core_unused_profiles(RustBuffer directories, RustBuffer used, RustBuffer current, RustCallStatus *_Nonnull out_status
@@ -8112,6 +8117,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_profile_create_backup(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PROFILE_DISPLAY_NAME
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PROFILE_DISPLAY_NAME
 uint16_t uniffi_openarc_core_checksum_func_core_profile_display_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SAVED_SPACE_PROFILES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SAVED_SPACE_PROFILES
+uint16_t uniffi_openarc_core_checksum_func_core_saved_space_profiles(void
     
 );
 #endif
