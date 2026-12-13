@@ -14,7 +14,7 @@ use std::{
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Foundation::{ERROR_INVALID_STATE, HWND, LPARAM, LRESULT, RECT, WPARAM},
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree},
             LibraryLoader::GetModuleHandleW,
@@ -27,7 +27,7 @@ use windows::{
     core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
-use crate::{Download, PageEvent, PageId, emit, scripts};
+use crate::{Download, PageEvent, PageId, emit, recovery::Recovery, scripts};
 
 type Callback<T> = Box<dyn FnOnce(T)>;
 type Ready = Box<dyn FnOnce(&ICoreWebView2)>;
@@ -72,6 +72,8 @@ struct Page {
     /// moving it while it makes the next document's window can hold the navigation until the system's input arrives.
     navigating: bool,
     focus_waiting: bool,
+    generation: u64,
+    recovery: Recovery,
 }
 
 impl Page {
@@ -84,6 +86,7 @@ impl Page {
 #[derive(Default)]
 struct State {
     environment: Option<ICoreWebView2Environment>,
+    generation: u64,
     waiting: Vec<PageId>,
     pages: HashMap<PageId, Page>,
     next_page: PageId,
@@ -437,6 +440,8 @@ pub unsafe fn create_page(
         security: Default::default(),
         navigating: false,
         focus_waiting: false,
+        generation: 0,
+        recovery: Recovery::Idle,
     };
     with_state(|state| state.pages.insert(id, page));
     if hidden {
@@ -446,10 +451,7 @@ pub unsafe fn create_page(
     emit(PageEvent::Created(id));
     let url = url.to_owned();
     if !url.is_empty() {
-        when_ready(id, move |webview| {
-            // SAFETY: a live web view.
-            let _ = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
-        });
+        when_ready(id, move |webview| navigate(id, webview, &url, true));
     }
     request_controller(id, &folder);
     Some(id)
@@ -521,8 +523,19 @@ fn creation_failed(id: PageId, opened: Option<NewWindow>) {
             let _ = deferral.Complete();
         }
     }
-    if with_state(|state| state.pages.contains_key(&id)) {
-        emit(PageEvent::CreationFailed(id));
+    let recovering = with_state(|state| {
+        let page = state.pages.get_mut(&id)?;
+        if matches!(page.recovery, Recovery::Rebuilding) {
+            page.pending.clear();
+            page.recovery = Recovery::Lost;
+            return Some(true);
+        }
+        Some(false)
+    });
+    match recovering {
+        Some(true) => emit(PageEvent::BrowserProcessExited(id)),
+        Some(false) => emit(PageEvent::CreationFailed(id)),
+        None => {}
     }
 }
 
@@ -535,6 +548,7 @@ fn make_controller(id: PageId, environment: &ICoreWebView2Environment, opened: O
         creation_failed(id, opened);
         return;
     };
+    let generation = with_state(|state| state.generation);
     let callback_opened = opened.clone();
     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |result, controller| {
         let Some(controller) = controller.filter(|_| result.is_ok()) else {
@@ -542,7 +556,13 @@ fn make_controller(id: PageId, environment: &ICoreWebView2Environment, opened: O
             creation_failed(id, callback_opened);
             return Ok(());
         };
-        set_up(id, controller, callback_opened);
+        if with_state(|state| state.generation != generation) {
+            // SAFETY: this controller belongs to the retired environment.
+            let _ = unsafe { controller.Close() };
+            creation_failed(id, callback_opened);
+            return Ok(());
+        }
+        set_up(id, controller, callback_opened, generation);
         Ok(())
     }));
     // SAFETY: COM calls on live objects of this thread.
@@ -566,6 +586,10 @@ fn when_ready(id: PageId, work: impl FnOnce(&ICoreWebView2) + 'static) {
     let webview = with_state(|state| {
         let page = state.pages.get_mut(&id)?;
         if page.webview.is_none() {
+            if matches!(page.recovery, Recovery::Rebuilding) {
+                // Only a navigation can be pending. A new address supersedes the automatic retry.
+                page.pending.clear();
+            }
             page.pending.push(Box::new(work));
             return None;
         }
@@ -607,9 +631,31 @@ fn modifiers() -> u32 {
     flags
 }
 
+/// The page id and HWND survive a browser restart. Events from its previous controller do not.
+fn current(id: PageId, generation: u64) -> bool {
+    STATE
+        .try_with(|state| {
+            state.try_borrow().is_ok_and(|state| {
+                state.pages.get(&id).is_some_and(|page| page.generation == generation && page.webview.is_some())
+            })
+        })
+        .unwrap_or(false)
+}
+
 /// Hooks up a page's new controller: its settings, events and scripts, the cookies its profile waits for, and the
 /// work queued for it.
-fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWindow>) {
+fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWindow>, generation: u64) {
+    macro_rules! live_event {
+        (move |$sender:tt, $args:tt| $body:block) => {
+            Box::new(move |$sender, $args| {
+                if !current(id, generation) {
+                    return Ok(());
+                }
+                $body
+            })
+        };
+    }
+
     // SAFETY: COM calls on live objects of this thread throughout.
     unsafe {
         let Some(webview) =
@@ -635,7 +681,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
         );
         let _ = webview.add_SourceChanged(
-            &SourceChangedEventHandler::create(Box::new(move |sender, args| {
+            &SourceChangedEventHandler::create(live_event!(move |sender, args| {
                 if let Some(sender) = sender {
                     let url = take(|value| sender.Source(value));
                     let mut new_document = BOOL(1);
@@ -644,6 +690,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                     }
                     with_state(|state| {
                         let Some(page) = state.pages.get_mut(&id) else { return };
+                        page.recovery.committed();
                         page.url = url.clone();
                         // WebView2 reports a source view at the address of the page it shows.
                         let source_shown = page
@@ -665,7 +712,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &mut token,
         );
         let _ = webview.add_DocumentTitleChanged(
-            &DocumentTitleChangedEventHandler::create(Box::new(move |sender, _| {
+            &DocumentTitleChangedEventHandler::create(live_event!(move |sender, _| {
                 if let Some(sender) = sender {
                     emit(PageEvent::TitleChanged(id, take(|value| sender.DocumentTitle(value))));
                 }
@@ -687,7 +734,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         let loading = Rc::new(Cell::new(false));
         let starting_loading = loading.clone();
         let _ = webview.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
+            &NavigationStartingEventHandler::create(live_event!(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
                 if crate::take_app_link(id, &url) {
@@ -706,10 +753,11 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                         }
                         page.security.start(navigation, url.clone());
                         emit(page.security.event(id));
+                        page.recovery.starting(&url);
                         page.navigating = true;
                     }
                 });
-                install_scripts(id, &sender, &url);
+                install_scripts(id, generation, &sender, &url);
                 starting_loading.set(true);
                 report_loading(&sender, true);
                 Ok(())
@@ -717,8 +765,13 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &mut token,
         );
         let _ = webview.add_ContentLoading(
-            &ContentLoadingEventHandler::create(Box::new(move |sender, _| {
+            &ContentLoadingEventHandler::create(live_event!(move |sender, _| {
                 let Some(sender) = sender else { return Ok(()) };
+                with_state(|state| {
+                    if let Some(page) = state.pages.get_mut(&id) {
+                        page.recovery.committed();
+                    }
+                });
                 log::debug!("web view page {id} content loading");
                 focus_after_navigation(id);
                 let sources = with_state(|state| state.pages.get(&id).map(|page| page.sources.clone()));
@@ -734,8 +787,13 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         );
         let completed_loading = loading.clone();
         let _ = webview.add_NavigationCompleted(
-            &NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
+            &NavigationCompletedEventHandler::create(live_event!(move |sender, args| {
                 if let (Some(sender), Some(args)) = (&sender, &args) {
+                    with_state(|state| {
+                        if let Some(page) = state.pages.get_mut(&id) {
+                            page.recovery.committed();
+                        }
+                    });
                     let mut navigation = 0;
                     let mut success = BOOL(0);
                     let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
@@ -761,7 +819,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                             refresh
                         });
                         if refresh {
-                            watch_security(id, navigation);
+                            watch_security(id, generation, navigation);
                         }
                     }
                     log::debug!(
@@ -781,7 +839,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         );
         let history_loading = loading.clone();
         let _ = webview.add_HistoryChanged(
-            &HistoryChangedEventHandler::create(Box::new(move |sender, _| {
+            &HistoryChangedEventHandler::create(live_event!(move |sender, _| {
                 if let Some(sender) = sender {
                     report_loading(&sender, history_loading.get());
                 }
@@ -791,7 +849,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         );
         if let Ok(webview15) = webview.cast::<ICoreWebView2_15>() {
             let _ = webview15.add_FaviconChanged(
-                &FaviconChangedEventHandler::create(Box::new(move |sender, _| {
+                &FaviconChangedEventHandler::create(live_event!(move |sender, _| {
                     if let Some(sender) = sender.and_then(|sender| sender.cast::<ICoreWebView2_15>().ok()) {
                         let url = take(|value| sender.FaviconUri(value));
                         if !url.is_empty() {
@@ -805,7 +863,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         }
         if let Ok(webview12) = webview.cast::<ICoreWebView2_12>() {
             let _ = webview12.add_StatusBarTextChanged(
-                &StatusBarTextChangedEventHandler::create(Box::new(move |sender, _| {
+                &StatusBarTextChangedEventHandler::create(live_event!(move |sender, _| {
                     if let Some(sender) = sender.and_then(|sender| sender.cast::<ICoreWebView2_12>().ok()) {
                         emit(PageEvent::StatusChanged(id, take(|value| sender.StatusBarText(value))));
                     }
@@ -815,7 +873,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             );
         }
         let _ = webview.add_WebMessageReceived(
-            &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+            &WebMessageReceivedEventHandler::create(live_event!(move |_, args| {
                 if let Some(args) = args {
                     let json = take(|value| args.WebMessageAsJson(value));
                     crate::script_message(id, &json, print);
@@ -825,7 +883,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &mut token,
         );
         let _ = webview.add_NewWindowRequested(
-            &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+            &NewWindowRequestedEventHandler::create(live_event!(move |_, args| {
                 if let Some(args) = args {
                     new_window(id, args);
                 }
@@ -834,14 +892,14 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &mut token,
         );
         let _ = webview.add_WindowCloseRequested(
-            &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+            &WindowCloseRequestedEventHandler::create(live_event!(move |_, _| {
                 close(id);
                 Ok(())
             })),
             &mut token,
         );
         let _ = webview.add_ContainsFullScreenElementChanged(
-            &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender, _| {
+            &ContainsFullScreenElementChangedEventHandler::create(live_event!(move |sender, _| {
                 if let Some(sender) = sender {
                     let mut fullscreen = BOOL(0);
                     let _ = sender.ContainsFullScreenElement(&mut fullscreen);
@@ -852,7 +910,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &mut token,
         );
         let _ = webview.add_PermissionRequested(
-            &PermissionRequestedEventHandler::create(Box::new(move |sender, args| {
+            &PermissionRequestedEventHandler::create(live_event!(move |sender, args| {
                 if let (Some(sender), Some(args)) = (sender, args) {
                     permission_requested(id, &sender, args);
                 }
@@ -861,7 +919,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &mut token,
         );
         let _ = webview.add_ScriptDialogOpening(
-            &ScriptDialogOpeningEventHandler::create(Box::new(move |_, args| {
+            &ScriptDialogOpeningEventHandler::create(live_event!(move |_, args| {
                 if let Some(args) = args {
                     dialog_opening(id, args);
                 }
@@ -871,7 +929,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         );
         if let Ok(webview11) = webview.cast::<ICoreWebView2_11>() {
             let _ = webview11.add_ContextMenuRequested(
-                &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                &ContextMenuRequestedEventHandler::create(live_event!(move |_, args| {
                     if let Some(args) = args {
                         context_menu_requested(id, args);
                     }
@@ -881,15 +939,18 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             );
         }
         let _ = webview.add_ProcessFailed(
-            &ProcessFailedEventHandler::create(Box::new(move |sender, args| {
+            &ProcessFailedEventHandler::create(live_event!(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
-                let _ = args.ProcessFailedKind(&mut kind);
+                args.ProcessFailedKind(&mut kind)?;
+                if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                    browser_exited(id, generation);
+                    return Ok(());
+                }
                 if matches!(
                     kind,
                     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                         | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
-                        | COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
                 ) {
                     with_state(|state| {
                         if let Some(page) = state.pages.get_mut(&id) {
@@ -909,7 +970,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         );
         if let Ok(webview4) = webview.cast::<ICoreWebView2_4>() {
             let _ = webview4.add_FrameCreated(
-                &FrameCreatedEventHandler::create(Box::new(move |_, args| {
+                &FrameCreatedEventHandler::create(live_event!(move |_, args| {
                     if let Some(frame) = args.and_then(|args| args.Frame().ok()) {
                         watch_frame(id, frame);
                     }
@@ -918,7 +979,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                 &mut token,
             );
             let _ = webview4.add_DownloadStarting(
-                &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                &DownloadStartingEventHandler::create(live_event!(move |_, args| {
                     if let Some(args) = args {
                         download_starting(id, args);
                     }
@@ -930,7 +991,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         // Each request asks the blocker; openarc:// asks the shell for the page.
         let _ = webview.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
         let _ = webview.add_WebResourceRequested(
-            &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+            &WebResourceRequestedEventHandler::create(live_event!(move |_, args| {
                 if let Some(args) = args {
                     resource_requested(id, args);
                 }
@@ -939,7 +1000,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &mut token,
         );
         let _ = controller.add_GotFocus(
-            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+            &FocusChangedEventHandler::create(live_event!(move |_, _| {
                 emit(PageEvent::Focused(id));
                 Ok(())
             })),
@@ -947,7 +1008,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         );
         // The window's shortcuts reach the shell before the page.
         let _ = controller.add_AcceleratorKeyPressed(
-            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            &AcceleratorKeyPressedEventHandler::create(live_event!(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
                 let _ = args.KeyEventKind(&mut kind);
@@ -980,6 +1041,8 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         let _ = controller.SetIsVisible(!hidden);
         let pending = with_state(|state| {
             let page = state.pages.get_mut(&id)?;
+            page.generation = generation;
+            page.recovery = Recovery::Idle;
             page.controller = Some(controller.clone());
             page.webview = Some(webview.clone());
             Some(std::mem::take(&mut page.pending))
@@ -994,7 +1057,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         // opener takes it over. NavigationCompleted enables the stream for each document.
         if let Ok(receiver) = webview.GetDevToolsProtocolEventReceiver(w!("Security.visibleSecurityStateChanged")) {
             let _ = receiver.add_DevToolsProtocolEventReceived(
-                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |sender, args| {
+                &DevToolsProtocolEventReceivedEventHandler::create(live_event!(move |sender, args| {
                     if let (Some(sender), Some(args)) = (sender, args) {
                         let source = take(|value| sender.Source(value));
                         let json = take(|value| args.ParameterObjectAsJson(value));
@@ -1019,7 +1082,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
 
 /// The page's scripts for a main-frame navigation to `url`: the site's Boost, the userscripts and the blocker's
 /// hiding style, each replacing the last document's.
-fn install_scripts(id: PageId, webview: &ICoreWebView2, url: &str) {
+fn install_scripts(id: PageId, generation: u64, webview: &ICoreWebView2, url: &str) {
     let old = with_state(|state| {
         state.pages.get_mut(&id).map(|page| {
             page.url = url.to_owned();
@@ -1055,7 +1118,9 @@ fn install_scripts(id: PageId, webview: &ICoreWebView2, url: &str) {
                 &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, script_id| {
                     with_state(|state| {
                         if let Some(page) = state.pages.get_mut(&id) {
-                            page.scripts.push(script_id);
+                            if page.generation == generation && page.webview.is_some() {
+                                page.scripts.push(script_id);
+                            }
                         }
                     });
                     Ok(())
@@ -1162,6 +1227,8 @@ fn new_window(opener: PageId, args: ICoreWebView2NewWindowRequestedEventArgs) {
                     security: Default::default(),
                     navigating: false,
                     focus_waiting: false,
+                    generation: 0,
+                    recovery: Recovery::Idle,
                 },
             )
         });
@@ -1627,6 +1694,94 @@ pub unsafe fn attach_page(page: PageId, parent: *mut c_void) -> bool {
     true
 }
 
+fn navigate(id: PageId, webview: &ICoreWebView2, url: &str, first: bool) {
+    let Some(generation) = with_state(|state| {
+        let page = state.pages.get_mut(&id)?;
+        if first {
+            page.recovery.request(url);
+        }
+        Some(page.generation)
+    }) else {
+        return;
+    };
+    // SAFETY: this is the page's controller on the UI thread.
+    let result = unsafe { webview.Navigate(&HSTRING::from(url)) };
+    log::debug!("web view page {id} navigation request: {result:?}");
+    if let Err(error) = result {
+        if error.code() == ERROR_INVALID_STATE.to_hresult() {
+            // ERROR_INVALID_STATE can precede ProcessFailed.
+            browser_exited(id, generation);
+        } else {
+            with_state(|state| {
+                if let Some(page) = state.pages.get_mut(&id) {
+                    page.recovery = Recovery::Idle;
+                }
+            });
+        }
+    }
+}
+
+/// WebView2 reports the same browser exit to each controller. Retire its environment once, and
+/// replace each controller outside the callback. Delayed notifications cannot retire a new one.
+fn browser_exited(id: PageId, generation: u64) {
+    later(move || {
+        let retired = with_state(|state| {
+            let page = state.pages.get_mut(&id)?;
+            if page.generation != generation {
+                return None;
+            }
+            let webview = page.webview.take()?;
+            let environment = if state.generation == generation {
+                state.generation += 1;
+                state.extensions_applied.clear();
+                state.environment.take()
+            } else {
+                None
+            };
+            page.navigating = false;
+            page.focus_waiting = false;
+            page.scripts.clear();
+            page.sources.clear();
+            page.find_text.clear();
+            page.security.start(None, page.url.clone());
+            emit(page.security.event(id));
+            Some((page.recovery.lost(), page.controller.take(), webview, page.find.take(), environment))
+        });
+        let Some((retry, controller, webview, find, environment)) = retired else { return };
+        dismiss_requests(id);
+        if let Some(controller) = controller {
+            // SAFETY: release the old controller, preserving the page's host, profile and private flag.
+            let _ = unsafe { controller.Close() };
+        }
+        drop((webview, find, environment));
+        emit(PageEvent::LoadingChanged { page: id, loading: false, can_go_back: false, can_go_forward: false });
+        if let Some(url) = retry {
+            recreate(id, url);
+        } else {
+            emit(PageEvent::BrowserProcessExited(id));
+        }
+    });
+}
+
+fn recreate(id: PageId, url: String) {
+    let Some(folder) = crate::data_directory().and_then(|root| user_data_folder(&root).ok()) else {
+        emit(PageEvent::BrowserProcessExited(id));
+        return;
+    };
+    if with_state(|state| {
+        let Some(page) = state.pages.get_mut(&id) else { return false };
+        if !matches!(page.recovery, Recovery::Lost) {
+            return false;
+        }
+        page.recovery = Recovery::Rebuilding;
+        page.url = url.clone();
+        page.pending.push(Box::new(move |webview| navigate(id, webview, &url, false)));
+        true
+    }) {
+        request_controller(id, &folder);
+    }
+}
+
 pub fn load(page: PageId, url: &str) {
     let url = url.to_owned();
     with_state(|state| {
@@ -1635,16 +1790,32 @@ pub fn load(page: PageId, url: &str) {
         }
     });
     later(move || {
-        when_ready(page, move |webview| {
-            // SAFETY: a live web view.
-            let navigated = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
-            log::debug!("web view page {page} navigates to {url}: {navigated:?}");
-        });
+        if with_state(|state| state.pages.get(&page).is_some_and(|entry| matches!(entry.recovery, Recovery::Lost))) {
+            recreate(page, url);
+        } else {
+            when_ready(page, move |webview| navigate(page, webview, &url, true));
+        }
     });
 }
 
 pub fn command(page: PageId, command: i32) {
-    let Some(webview) = webview(page) else { return };
+    let Some(webview) = webview(page) else {
+        if matches!(command, 2 | 4)
+            && let Some(url) = with_state(|state| {
+                let p = state.pages.get(&page)?;
+                matches!(p.recovery, Recovery::Lost).then(|| p.view_source.clone().unwrap_or_else(|| p.url.clone()))
+            })
+        {
+            // No document history survived. This is a new GET, never WebView2's replay of a POST.
+            recreate(page, url);
+        }
+        return;
+    };
+    with_state(|state| {
+        if let Some(page) = state.pages.get_mut(&page) {
+            page.recovery = Recovery::Idle;
+        }
+    });
     // SAFETY: a live web view.
     unsafe {
         let _ = match command {
@@ -1692,13 +1863,17 @@ pub fn set_bounds(page: PageId, (x, y, width, height): (i32, i32, i32, i32)) {
     }
 }
 
-pub fn close(page: PageId) {
+fn dismiss_requests(page: PageId) {
     withdraw_prompts(page);
     close_dialogs(page);
     if let Some((_, deferral)) = with_state(|state| state.menus.remove(&page)) {
         // SAFETY: the held request's deferral, completed once.
         let _ = unsafe { deferral.Complete() };
     }
+}
+
+pub fn close(page: PageId) {
+    dismiss_requests(page);
     let Some(closed) = with_state(|state| state.pages.remove(&page)) else { return };
     // SAFETY: the page's own controller and host window, gone after.
     unsafe {
@@ -1947,12 +2122,15 @@ pub fn process_id(_page: PageId) -> Option<u32> {
 
 /// Drain notifications for the old document before enabling a new stream. A reload can have the same URL,
 /// so check the navigation id again after the asynchronous disable.
-fn watch_security(id: PageId, navigation: u64) {
+fn watch_security(id: PageId, generation: u64, navigation: u64) {
     devtools(
         id,
         "Security.disable",
         "{}",
         Box::new(move |result| {
+            if !current(id, generation) {
+                return;
+            }
             let (Some(_), Some(sender)) = (result, webview(id)) else { return };
             // SAFETY: a live web view.
             let source = take(|value| unsafe { sender.Source(value) });

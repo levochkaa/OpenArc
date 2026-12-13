@@ -201,6 +201,8 @@ impl WebKitEngine {
             WebKit::Created(page) => PageEvent::Created(page),
             #[cfg(windows)]
             WebKit::CreationFailed(page) => PageEvent::WebViewCreationFailed(page),
+            #[cfg(windows)]
+            WebKit::BrowserProcessExited(page) => PageEvent::RenderProcessGone { page, status: -1 },
             WebKit::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
             WebKit::SecurityChanged { page, url, level } => {
                 PageEvent::SecurityChanged { page, url, level: Some(level) }
@@ -637,6 +639,17 @@ impl PageEngine for WebKitEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_lost_browser_reports_a_tagged_crash_instead_of_changing_engines() {
+        let events = WebKitEngine::events(openarc_webkit::PageEvent::BrowserProcessExited(9));
+        let tag = crate::engine::switching::WEBKIT_PAGE_TAG;
+        assert_eq!(
+            events[0].clone().map_pages(|page| page | tag),
+            PageEvent::RenderProcessGone { page: 9 | tag, status: -1 }
+        );
+    }
 
     #[cfg(windows)]
     #[test]

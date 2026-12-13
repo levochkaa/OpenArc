@@ -22,6 +22,8 @@ mod gtk;
 #[cfg(openarc_webview_gtk)]
 use gtk as platform;
 
+#[cfg(windows)]
+mod recovery;
 #[cfg(target_os = "windows")]
 mod webview2;
 #[cfg(target_os = "windows")]
@@ -60,6 +62,9 @@ pub enum PageEvent {
     /// WebView2 could not start the environment or create this page's controller in the requested profile.
     #[cfg(windows)]
     CreationFailed(PageId),
+    /// WebView2 lost its browser process without a pending shell GET it can safely retry.
+    #[cfg(windows)]
+    BrowserProcessExited(PageId),
     AddressChanged(PageId, String),
     /// The engine's verdict for this exact address, or zero while unconfirmed.
     SecurityChanged {
