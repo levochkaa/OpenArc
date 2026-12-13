@@ -121,31 +121,52 @@ pub fn hiding_script(frame_url: &str, document_url: &str, main_frame: bool) -> O
     BLOCKER.hiding_script(frame_url.to_owned(), document_url.to_owned(), main_frame)
 }
 
-/// The list's file name in the Mac app's folder of downloads, and its copy in the app.
-fn file_names(kind: CoreFilterListKind) -> (&'static str, &'static str) {
-    match kind {
-        CoreFilterListKind::Ads => ("ads.txt", "filter-list-easylist.txt"),
-        CoreFilterListKind::Trackers => ("trackers.txt", "filter-list-easyprivacy.txt"),
-        CoreFilterListKind::CookieBanners => ("cookieBanners.txt", "filter-list-easylist-cookie.txt"),
-    }
-}
-
 /// Adblock Plus lists open with their syntax header; an error page does not.
 fn looks_like_filter_list(text: &str) -> bool {
     text.starts_with("[Adblock Plus") && text.len() > 10_000
 }
 
-/// The list text an engine starts from: the Mac app's last download, else the app's own copy.
+/// Each source uses its own last valid download or bundled copy. Keep EasyList first, as on the Mac.
+fn list_text_for(
+    kind: CoreFilterListKind,
+    languages: Vec<String>,
+    cached: impl Fn(&str) -> Option<String>,
+    bundled: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    const EASY_LIST: (&str, &str) = ("ads.txt", "filter-list-easylist.txt");
+    const RU_AD_LIST: (&str, &str) = ("ads-ruadlist.txt", "filter-list-ruadlist.txt");
+    let sources: &[(&str, &str)] = match kind {
+        CoreFilterListKind::Ads if openarc_core::content_blocking::content_blocking_uses_regional_ads(languages) => {
+            &[EASY_LIST, RU_AD_LIST]
+        }
+        CoreFilterListKind::Ads => &[EASY_LIST],
+        CoreFilterListKind::Trackers => &[("trackers.txt", "filter-list-easyprivacy.txt")],
+        CoreFilterListKind::CookieBanners => &[("cookieBanners.txt", "filter-list-easylist-cookie.txt")],
+    };
+    sources
+        .iter()
+        .filter_map(|(download, resource)| {
+            cached(download).filter(|text| looks_like_filter_list(text)).or_else(|| bundled(resource))
+        })
+        .reduce(|mut joined, text| {
+            joined.push('\n');
+            joined.push_str(&text);
+            joined
+        })
+}
+
 pub fn list_text(kind: CoreFilterListKind) -> Option<String> {
-    let (downloaded, bundled) = file_names(kind);
-    let download = std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join("Library/Application Support/OpenArc/Filter Lists").join(downloaded));
-    if let Some(text) = download.and_then(|path| std::fs::read_to_string(path).ok())
-        && looks_like_filter_list(&text)
-    {
-        return Some(text);
-    }
-    resource_directories().into_iter().find_map(|directory| std::fs::read_to_string(directory.join(bundled)).ok())
+    let cache = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Library/Application Support/OpenArc/Filter Lists"));
+    let directories = resource_directories();
+    let languages =
+        if kind == CoreFilterListKind::Ads { openarc_native::page_tools::preferred_languages() } else { Vec::new() };
+    list_text_for(
+        kind,
+        languages,
+        |name| std::fs::read_to_string(cache.as_ref()?.join(name)).ok(),
+        |name| directories.iter().find_map(|directory| std::fs::read_to_string(directory.join(name)).ok()),
+    )
 }
 
 /// The app's resources: the bundle's on macOS, beside the program elsewhere, and the source tree's for a build run
@@ -169,6 +190,57 @@ fn resource_directories() -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_source_uses_its_own_cache_or_bundle() {
+        let cached = format!("[Adblock Plus 2.0]\n{}", "! padding\n".repeat(1100));
+        let text = |kind, valid| {
+            list_text_for(
+                kind,
+                vec!["ru".into(), "be".into()],
+                |file| Some(if file == valid { cached.clone() } else { "<html>Error</html>".into() }),
+                |file| Some(file.to_owned()),
+            )
+        };
+        assert_eq!(text(CoreFilterListKind::Ads, "ads.txt"), Some(format!("{cached}\nfilter-list-ruadlist.txt")));
+        assert_eq!(
+            text(CoreFilterListKind::Ads, "ads-ruadlist.txt"),
+            Some(format!("filter-list-easylist.txt\n{cached}"))
+        );
+        assert_eq!(text(CoreFilterListKind::Trackers, "").as_deref(), Some("filter-list-easyprivacy.txt"));
+        assert_eq!(text(CoreFilterListKind::CookieBanners, "").as_deref(), Some("filter-list-easylist-cookie.txt"));
+        assert!(list_text_for(CoreFilterListKind::Ads, vec!["ru".into()], |_| None, |_| None).is_none());
+    }
+
+    #[test]
+    fn regional_ads_stop_video_prerolls_missing_from_easylist() {
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Sources/Browser/Resources");
+        let blocker = CoreContentBlocker::new();
+        blocker.update(CoreContentBlockingSettings::default());
+        let kind = openarc_core::content_blocking::blocker::resource_type(13).unwrap();
+        for (language, regional) in [("de-DE", false), ("ru-US", true)] {
+            let text = list_text_for(
+                CoreFilterListKind::Ads,
+                vec!["en-US".into(), language.into()],
+                |_| None,
+                |name| std::fs::read_to_string(source.join(name)).ok(),
+            )
+            .unwrap();
+            blocker.install(CoreFilterListKind::Ads, Some(CoreFilterEngine::from_text(text)));
+            let blocks = |url: &str| {
+                blocker.should_block(
+                    url.into(),
+                    Some("https://player.example/?season=7&episode=8".into()),
+                    "https://serials.example/episodes/7-8/".into(),
+                    kind,
+                )
+            };
+            assert_eq!(blocks("https://pc.alloviewroll.com/lists.php"), regional);
+            assert_eq!(blocks("https://yandex.ru/ads/adfox/264110/getCode?p1=cmltf&p2=fwxi"), regional);
+            assert_eq!(blocks("https://yandex.ru/adfox/264110/event?adfox-version=1&efc=1"), regional);
+            assert!(!blocks("https://yandex.ru/search/?text=house"));
+        }
+    }
 
     #[test]
     fn a_list_reads_from_the_source_tree_and_blocks_its_rules() {

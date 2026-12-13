@@ -24,12 +24,8 @@ enum BrowserFilterListKind: String, CaseIterable, Codable {
     func sources(forLanguages languages: [String]) -> [BrowserFilterListSource] {
         switch self {
         case .ads:
-            let readsRegional = languages.contains { identifier in
-                Locale.Language(identifier: identifier)
-                    .languageCode
-                    .map { BrowserFilterListSource.ruAdListLanguages.contains($0.identifier) } ?? false
-            }
-            return readsRegional ? [.easyList, .ruAdList] : [.easyList]
+            let codes = languages.compactMap { Locale.Language(identifier: $0).languageCode?.identifier }
+            return coreContentBlockingUsesRegionalAds(languages: codes) ? [.easyList, .ruAdList] : [.easyList]
         case .trackers:
             return [.easyPrivacy]
         case .cookieBanners:
@@ -43,9 +39,6 @@ enum BrowserFilterListKind: String, CaseIterable, Codable {
 /// One filter list a setting blocks with: where it downloads from and the
 /// copy the app ships.
 struct BrowserFilterListSource: Hashable {
-    /// The languages of the countries RU AdList covers.
-    static let ruAdListLanguages: Set = ["ru", "uk", "be", "kk", "tt", "uz"]
-
     static let easyList = BrowserFilterListSource(
         fileName: "ads",
         listName: "EasyList",

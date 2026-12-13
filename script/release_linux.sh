@@ -136,7 +136,8 @@ SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEn
   Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/en.lproj/Localizable.strings
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
   Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
-  Sources/Browser/Resources/filter-list-easylist-cookie.txt Sources/Browser/Resources/Credits.html
+  Sources/Browser/Resources/filter-list-easylist-cookie.txt Sources/Browser/Resources/filter-list-ruadlist.txt
+  Sources/Browser/Resources/Credits.html
   Sources/Browser/Assets.xcassets/AppIcon.appiconset project.yml LICENSE Chromium/VERSION script/release_linux.sh
   script/release_linux)
 

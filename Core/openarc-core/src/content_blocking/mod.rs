@@ -129,6 +129,15 @@ pub fn filter_resource_type(engine_type: i32) -> Option<u16> {
     blocker::resource_type(engine_type)
 }
 
+/// RU AdList supplements EasyList for anyone who reads one of its languages, even as a second language.
+#[uniffi::export(name = "core_content_blocking_uses_regional_ads")]
+pub fn content_blocking_uses_regional_ads(languages: Vec<String>) -> bool {
+    languages
+        .into_iter()
+        .filter_map(crate::translation::base_language)
+        .any(|code| matches!(code.as_str(), "ru" | "uk" | "be" | "kk" | "tt" | "uz"))
+}
+
 #[uniffi::export(name = "core_content_blocking_site_key")]
 pub fn content_blocking_site_key(url: String) -> Option<String> {
     blocker::site_key(&url)
@@ -210,4 +219,18 @@ pub fn content_blocking_remove_allowed_site(
 #[uniffi::export(name = "core_filter_host_only_pattern")]
 pub fn filter_host_only_pattern(filter: filters::CoreNetworkFilter) -> Option<String> {
     filter.host_only_pattern().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::content_blocking_uses_regional_ads;
+
+    #[test]
+    fn regional_ads_follow_preferred_languages_not_the_region() {
+        assert!(!content_blocking_uses_regional_ads(Vec::new()));
+        for language in ["ru-US", "uk-UA", "be", "KK_kz", "tt-Cyrl-RU", "uz-Latn"] {
+            assert!(content_blocking_uses_regional_ads(vec!["en-US".into(), language.into()]));
+        }
+        assert!(!content_blocking_uses_regional_ads(vec!["en-RU".into(), "de-DE".into(), "und".into()]));
+    }
 }

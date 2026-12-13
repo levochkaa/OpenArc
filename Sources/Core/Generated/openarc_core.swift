@@ -47831,6 +47831,17 @@ public func coreContentBlockingSitesWithoutBlocking(settings: CoreContentBlockin
 })
 }
 /**
+ * RU AdList supplements EasyList for anyone who reads one of its languages, even as a second language.
+ */
+public func coreContentBlockingUsesRegionalAds(languages: [String]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_uses_regional_ads(
+        FfiConverterSequenceString.lower(languages),uniffiCallStatus
+    )
+})
+}
+/**
  * WebKit's regular expressions for a network filter's URL pattern.
  */
 public func coreContentRuleUrlFilters(filter: CoreNetworkFilter) -> [String]  {
@@ -54724,6 +54735,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_sites_without_blocking() != 38428) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_uses_regional_ads() != 20140) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_rule_url_filters() != 47476) {

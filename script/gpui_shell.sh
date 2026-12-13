@@ -138,7 +138,7 @@ SYNC_PATHS=(project.yml Desktop ThirdParty/gpui Core Sources/Shared Sources/Brow
   Sources/Browser/Resources/en.lproj/Localizable.strings Sources/Browser/Resources/Credits.html
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
   Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
-  Sources/Browser/Resources/filter-list-easylist-cookie.txt)
+  Sources/Browser/Resources/filter-list-easylist-cookie.txt Sources/Browser/Resources/filter-list-ruadlist.txt)
 
 # Whether this Mac's builds go to the build host: it is set and answers.
 remote_mac_build() {
