@@ -430,6 +430,7 @@ impl Session {
                     }
                 }
             }
+            self.reconcile_shown_tabs();
         }
         for (id, title) in &target.tab_titles {
             if changed.tab_titles.get(id) != Some(title)
@@ -460,6 +461,35 @@ impl Session {
                 .filter(|group| group.tab_ids.iter().all(|id| present.contains(id.as_str())))
                 .collect();
             self.split_groups = Some(groups);
+        }
+    }
+
+    /// Undo and Redo move rows directly. A Space must not keep showing a page that moved to another profile.
+    fn reconcile_shown_tabs(&mut self) {
+        let moved: Vec<_> = self
+            .shown
+            .iter()
+            .filter_map(|(space, id)| {
+                let tab = self.tab(id)?;
+                (!tab.is_favorite() && tab.space_id() != space)
+                    .then(|| (space.clone(), tab.space_id().to_owned(), id.clone()))
+            })
+            .collect();
+        if moved.is_empty() {
+            return;
+        }
+        let tabs = self.tab_list();
+        let unloaded: Vec<_> = self.unloaded.iter().cloned().collect();
+        for (space, _, _) in &moved {
+            self.shown.remove(space);
+            if let Some(next) = tabs.space_shown_tab(space.clone(), None, unloaded.clone()) {
+                self.shown.insert(space.clone(), next);
+            }
+        }
+        for (_, destination, id) in moved {
+            if !self.unloaded.contains(&id) {
+                self.shown.entry(destination).or_insert(id);
+            }
         }
     }
 
@@ -698,6 +728,7 @@ mod tests {
         session.apply_arrangement(target, changed);
         session.finish_undo(false, &entry, None);
         assert_eq!(session.tab(&tab).unwrap().space_id(), previous);
+        assert!(session.shown_tab().is_none());
         assert_eq!(session.undo_name(false), Some(NEW_SPACE));
         let entry = session.take_undo(false).unwrap();
         let UndoStep::RemoveEmptySpace { space, previous } = &entry.step else { panic!("expected new space") };
@@ -705,6 +736,44 @@ mod tests {
         assert_eq!(&session.selected_space().id, previous);
         assert!(!session.spaces.iter().any(|candidate| candidate.id == *space));
         session.finish_undo(false, &entry, None);
+    }
+
+    #[test]
+    fn undo_move_to_new_profile_leaves_no_page_in_the_empty_space() {
+        let mut session = Session::new(None);
+        let original = session.selected_space().id.clone();
+        let tab = session.open_page_tab("https://a.example/", true);
+        let space = session.create_space("Work", None, None).unwrap();
+        session.set_space_profile(&space, "Other");
+        session.record_space_created(&space, &original);
+        assert!(session.move_tab_to_space(&tab, &space));
+        assert_eq!(session.shown_tab().unwrap().id(), tab);
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::Arrange { target, changed } = entry.step.clone() else { panic!() };
+        session.apply_arrangement(&target, &changed);
+        assert!(session.shown_tab().is_none());
+        assert_eq!(session.shown_page_profile(), "Other");
+        session.finish_undo(false, &entry, Some(UndoStep::Arrange { target: changed, changed: target }));
+        session.select_space(&original);
+        assert_eq!(session.shown_tab().unwrap().id(), tab);
+        let redo = session.take_undo(true).unwrap();
+        let UndoStep::Arrange { target, changed } = &redo.step else { panic!() };
+        session.apply_arrangement(target, changed);
+        session.finish_undo(true, &redo, None);
+        assert!(session.shown_tab().is_none());
+        session.select_space(&space);
+        assert_eq!(session.shown_tab().unwrap().id(), tab);
+    }
+
+    #[test]
+    fn undo_new_space_keeps_a_folder_created_outside_undo() {
+        let mut session = session();
+        let previous = session.selected_space().id.clone();
+        let space = session.create_space("Work", None, None).unwrap();
+        let folder = session.create_empty_folder(&space);
+        assert!(!session.undo_space_creation(&space, &previous));
+        assert_eq!(session.selected_space().id, space);
+        assert!(session.folders.iter().any(|item| item.id == folder));
     }
 
     #[test]

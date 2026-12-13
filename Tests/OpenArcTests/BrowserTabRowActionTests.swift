@@ -404,6 +404,22 @@ import Testing
         #expect(f.model.temporaryTabs.map(\.id) == [x, y])
         #expect(f.model.splitGroup(containingTabID: x)?.id == group.id)
         #expect(f.model.tabs.first { $0.id == f.id("z") }?.spaceID == "s")
+        let created = try #require(f.model.selectedSpaceID)
+        #expect(f.model.undoManager.undoTabActionName == BrowserStrings.undoMoveAction)
+        f.model.undoManager.undo()
+        #expect(f.model.temporaryTabs.isEmpty)
+        #expect(f.model.splitGroup(containingTabID: x)?.id == group.id)
+        #expect(f.model.splitPaneTabIDs(forTabID: x) == [x, y])
+        #expect(f.store.savedSnapshots.last?.splitGroups?.first?.id == group.id)
+        f.model.undoManager.redo()
+        #expect(f.model.temporaryTabs.map(\.id) == [x, y])
+        #expect(f.model.splitGroup(containingTabID: x)?.id == group.id)
+        f.model.undoManager.undo()
+        #expect(f.model.undoManager.undoTabActionName == BrowserStrings.spaceNewAction)
+        f.model.undoManager.undo()
+        #expect(f.model.selectedSpaceID == "s")
+        #expect(!f.model.spaces.contains { $0.id == created })
+        #expect(f.model.splitPaneTabIDs(forTabID: x) == [x, y])
     }
 
     @Test func aSplitMovesToAnotherSpaceWholeAndArchivesAsOneItem() throws {

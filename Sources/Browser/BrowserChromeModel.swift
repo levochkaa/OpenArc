@@ -7261,7 +7261,8 @@ enum BrowserWindowMode: Equatable {
     }
 
     private func currentSessionSnapshot() -> BrowserTabSessionSnapshot {
-        if !isRestoringSession {
+        // Arrangement Undo restores panes one at a time. Keep the group until the last pane has moved.
+        if !isRestoringSession, !isApplyingArrangementUndo {
             pruneSplitGroupsIfNeeded()
         }
         var tree = BrowserSidebarTabTree(snapshot: sidebarSnapshot)

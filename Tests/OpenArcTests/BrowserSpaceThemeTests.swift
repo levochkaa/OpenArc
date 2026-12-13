@@ -421,6 +421,18 @@ import Testing
         #expect(f.model.tabs.first { $0.id == id }?.spaceID == created)
     }
 
+    @Test func undoNewSpacePreservesFoldersAddedOutsideTheUndoStack() throws {
+        let f = SidebarDragFixture()
+        f.model.beginCreatingSpace()
+        f.model.updateSpaceCreationDraft { $0.title = "Work" }
+        #expect(f.model.commitCreatingSpace())
+        let created = try #require(f.model.selectedSpaceID)
+        let folder = try #require(f.model.createEmptyPinnedFolder(title: "Reading", inSpaceID: created))
+        f.model.undoManager.undo()
+        #expect(f.model.spaces.contains { $0.id == created })
+        #expect(f.model.pinnedTabFolders.contains { $0.id == folder && $0.spaceID == created })
+    }
+
     @Test func cancellingMoveToNewSpaceForgetsThePendingTab() {
         let f = SidebarDragFixture(pinned: [], temporary: ["x"])
         let id = f.id("x")

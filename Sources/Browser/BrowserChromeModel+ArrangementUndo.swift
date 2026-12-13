@@ -130,6 +130,7 @@ extension BrowserChromeModel {
             setTitle(title, forSpaceID: id)
         }
         restoreSplitGroups(target.splitGroups, changedFrom: changed.splitGroups)
+        pruneSplitGroupsIfNeeded()
     }
 
     private func restoreSpaceOrder(_ target: [String], changedFrom changed: [String]) {
