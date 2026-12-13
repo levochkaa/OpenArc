@@ -5722,13 +5722,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         guard webAppConfiguration == nil, activeIncognitoWindowSession == nil,
               let handler = BrowserProtocolHandlers.shared.request(fromHandoff: urlString)
         else { return }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = coreProtocolHandlerPrompt(handler: handler)
         alert.informativeText = BrowserStrings.protocolHandlerPromptMessage(
             kind: coreProtocolHandlerKind(scheme: handler.scheme), host: handler.host,
         )
         alert.addButton(withTitle: BrowserStrings.protocolHandlerAllow)
-        alert.addButton(withTitle: BrowserStrings.protocolHandlerDeny)
+        alert.addButton(withTitle: BrowserStrings.protocolHandlerDeny, role: .cancel)
         let finish = { (response: NSApplication.ModalResponse) in
             if response == .alertFirstButtonReturn {
                 BrowserProtocolHandlers.shared.allow(handler)

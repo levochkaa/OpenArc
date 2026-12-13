@@ -70,18 +70,18 @@ import AppKit
     }
 
     private func present(_ ask: CoreDefaultBrowserAsk, previous: String?, in window: NSWindow) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.alertStyle = .informational
         switch ask {
         case .tryForAWeek:
             alert.messageText = BrowserStrings.defaultBrowserTryTitle
             alert.informativeText = BrowserStrings.defaultBrowserTryMessage
             alert.addButton(withTitle: BrowserStrings.defaultBrowserTryAction)
-            alert.addButton(withTitle: BrowserStrings.defaultBrowserNotNow)
+            alert.addButton(withTitle: BrowserStrings.defaultBrowserNotNow, role: .cancel)
         case .keepAsDefault:
             alert.messageText = BrowserStrings.defaultBrowserKeepTitle
             alert.informativeText = BrowserStrings.defaultBrowserKeepMessage
-            alert.addButton(withTitle: BrowserStrings.defaultBrowserKeepAction)
+            alert.addButton(withTitle: BrowserStrings.defaultBrowserKeepAction, role: .cancel)
             if previous != nil {
                 alert.addButton(withTitle: BrowserStrings.defaultBrowserSwitchBack)
             }
