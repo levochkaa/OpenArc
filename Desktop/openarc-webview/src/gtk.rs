@@ -215,7 +215,8 @@ extern "C" fn permission_requested(
     kinds: *const c_char,
 ) {
     let kinds = text(kinds).split(',').filter(|kind| !kind.is_empty()).map(str::to_owned).collect();
-    if let Some(allowed) = crate::permissions::ask(page, prompt, &text(origin), kinds) {
+    let profile = FOLDERS.with(|folders| folders.borrow().get(&page).cloned().flatten());
+    if let Some(allowed) = crate::permissions::ask(page, prompt, profile.as_deref(), &text(origin), kinds) {
         // SAFETY: a prompt the layer just made.
         unsafe { oa_wv_permission_answer(prompt, c_int::from(allowed)) };
     }
@@ -581,7 +582,7 @@ pub unsafe fn create_page(
     if !start() {
         return None;
     }
-    let folder = if ephemeral { None } else { profile_folder(profile_key) };
+    let folder = if ephemeral { None } else { Some(profile_folder(profile_key)?) };
     let (url, folder_text) = (c_string(url), c_string(folder.as_deref().unwrap_or_default()));
     // SAFETY: a window id and strings that live through the call.
     let page = unsafe { oa_wv_page_create(parent as usize as u64, url.as_ptr(), hidden, folder_text.as_ptr()) };
@@ -811,6 +812,10 @@ pub fn add_cookies(profile_key: Option<&str>, ephemeral: bool, cookies_json: &st
         return;
     }
     let folder = if ephemeral { None } else { profile_folder(profile_key) };
+    if !ephemeral && folder.is_none() {
+        done();
+        return;
+    }
     add_cookies_in_folder(folder, ephemeral, cookies_json, done);
 }
 

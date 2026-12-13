@@ -74,6 +74,13 @@ struct Page {
     focus_waiting: bool,
 }
 
+impl Page {
+    /// InPrivate shares a profile name with regular pages, but none of their pending cookies or grants.
+    fn regular_profile(&self) -> Option<&str> {
+        (!self.private).then_some(&self.profile)
+    }
+}
+
 #[derive(Default)]
 struct State {
     environment: Option<ICoreWebView2Environment>,
@@ -912,8 +919,11 @@ fn set_up(
             &mut token,
         );
         apply_extensions(id, &webview);
-        let profile = with_state(|state| state.pages.get(&id).map(|page| page.profile.clone())).unwrap_or_default();
-        let cookies = with_state(|state| state.cookies.remove(&profile)).unwrap_or_default();
+        let cookies = with_state(|state| {
+            let profile = state.pages.get(&id)?.regular_profile()?;
+            state.cookies.remove(profile)
+        })
+        .unwrap_or_default();
         if !cookies.is_empty() {
             set_cookies(&webview, &cookies);
         }
@@ -1140,7 +1150,8 @@ fn permission_requested(id: PageId, webview: &ICoreWebView2, args: ICoreWebView2
             state.next_prompt += 1;
             prompt
         });
-        if let Some(allowed) = crate::permissions::ask(id, prompt, &origin, vec![name.to_owned()]) {
+        let profile = with_state(|state| state.pages.get(&id)?.regular_profile().map(str::to_owned));
+        if let Some(allowed) = crate::permissions::ask(id, prompt, profile.as_deref(), &origin, vec![name.to_owned()]) {
             let _ = args.SetState(if allowed {
                 COREWEBVIEW2_PERMISSION_STATE_ALLOW
             } else {

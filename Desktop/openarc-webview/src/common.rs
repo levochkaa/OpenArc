@@ -5,11 +5,12 @@ use std::{cell::RefCell, collections::HashMap};
 
 use crate::{PageEvent, PageId, emit};
 
+/// Only regular profiles remember answers. A private page always asks for itself.
+type PermissionKey = (String, String, String);
+
 thread_local! {
-    /// Each site's answer per kind (`"<origin> <kind>"`), as the Mac's WebKit layer keeps them for the run.
-    static SITE_ANSWERS: RefCell<HashMap<String, bool>> = RefCell::default();
-    /// The open prompts: their site and kinds, for the answer to keep.
-    static PROMPTS: RefCell<HashMap<u64, (String, Vec<String>)>> = RefCell::default();
+    static SITE_ANSWERS: RefCell<HashMap<PermissionKey, bool>> = RefCell::default();
+    static PROMPTS: RefCell<HashMap<u64, Vec<PermissionKey>>> = RefCell::default();
     /// The window's shortcuts kept from pages: (Windows virtual-key code, modifiers) to the shell's id.
     static RESERVED_KEYS: RefCell<HashMap<(i32, u32), u32>> = RefCell::default();
 }
@@ -19,27 +20,30 @@ pub(crate) mod permissions {
 
     /// A page asks for `kinds` at `origin` with `prompt`: the site's answer where it has one for every kind (the
     /// caller answers at once), else `None` and the shell's prompt asks.
-    pub fn ask(page: PageId, prompt: u64, origin: &str, kinds: Vec<String>) -> Option<bool> {
-        let known = SITE_ANSWERS.with(|answers| {
-            let answers = answers.borrow();
-            kinds.iter().map(|kind| answers.get(&format!("{origin} {kind}")).copied()).collect::<Option<Vec<bool>>>()
-        });
-        if let Some(known) = known.filter(|known| !known.is_empty()) {
-            return Some(known.iter().all(|allowed| *allowed));
+    pub fn ask(page: PageId, prompt: u64, profile: Option<&str>, origin: &str, kinds: Vec<String>) -> Option<bool> {
+        if let Some(profile) = profile {
+            let keys: Vec<_> = kinds.iter().map(|kind| (profile.to_owned(), origin.to_owned(), kind.clone())).collect();
+            let known = SITE_ANSWERS.with(|answers| {
+                let answers = answers.borrow();
+                keys.iter().map(|key| answers.get(key).copied()).collect::<Option<Vec<bool>>>()
+            });
+            if let Some(known) = known.filter(|known| !known.is_empty()) {
+                return Some(known.iter().all(|allowed| *allowed));
+            }
+            PROMPTS.with(|prompts| prompts.borrow_mut().insert(prompt, keys));
         }
-        PROMPTS.with(|prompts| prompts.borrow_mut().insert(prompt, (origin.to_owned(), kinds.clone())));
         emit(PageEvent::PermissionRequested { page, prompt, origin: origin.to_owned(), kinds });
         None
     }
 
     /// The prompt was answered: allow or block stays the site's answer for the run.
     pub fn answered(prompt: u64, allowed: Option<bool>) {
-        let Some((origin, kinds)) = PROMPTS.with(|prompts| prompts.borrow_mut().remove(&prompt)) else { return };
+        let Some(keys) = PROMPTS.with(|prompts| prompts.borrow_mut().remove(&prompt)) else { return };
         if let Some(allowed) = allowed {
             SITE_ANSWERS.with(|answers| {
                 let mut answers = answers.borrow_mut();
-                for kind in kinds {
-                    answers.insert(format!("{origin} {kind}"), allowed);
+                for key in keys {
+                    answers.insert(key, allowed);
                 }
             });
         }
@@ -366,10 +370,19 @@ mod tests {
     }
 
     #[test]
-    fn a_site_keeps_its_answer() {
-        assert_eq!(permissions::ask(1, 7, "https://a.test", vec!["camera".into()]), None);
+    fn only_the_same_regular_profile_keeps_a_sites_answer() {
+        assert_eq!(permissions::ask(1, 7, Some("Default"), "https://a.test", vec!["camera".into()]), None);
         permissions::answered(7, Some(true));
-        assert_eq!(permissions::ask(1, 8, "https://a.test", vec!["camera".into()]), Some(true));
-        assert_eq!(permissions::ask(1, 9, "https://a.test", vec!["camera".into(), "location".into()]), None);
+        assert_eq!(permissions::ask(2, 10, Some("Work"), "https://a.test", vec!["camera".into()]), None);
+        permissions::answered(10, Some(false));
+        assert_eq!(permissions::ask(3, 11, None, "https://a.test", vec!["camera".into()]), None);
+        permissions::answered(11, Some(false));
+        assert_eq!(permissions::ask(3, 12, None, "https://a.test", vec!["camera".into()]), None);
+        assert_eq!(permissions::ask(2, 13, Some("Work"), "https://a.test", vec!["camera".into()]), Some(false));
+        assert_eq!(permissions::ask(1, 8, Some("Default"), "https://a.test", vec!["camera".into()]), Some(true));
+        assert_eq!(
+            permissions::ask(1, 9, Some("Default"), "https://a.test", vec!["camera".into(), "location".into()]),
+            None
+        );
     }
 }
