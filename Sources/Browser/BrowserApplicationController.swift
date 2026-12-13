@@ -5929,10 +5929,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         alert.informativeText = BrowserStrings.protocolHandlerPromptMessage(
             kind: coreProtocolHandlerKind(scheme: handler.scheme), host: handler.host,
         )
-        alert.addButton(withTitle: BrowserStrings.protocolHandlerAllow)
         alert.addButton(withTitle: BrowserStrings.protocolHandlerDeny, role: .cancel)
+        alert.addButton(withTitle: BrowserStrings.protocolHandlerAllow)
         let finish = { (response: NSApplication.ModalResponse) in
-            if response == .alertFirstButtonReturn {
+            if response == .alertSecondButtonReturn {
                 BrowserProtocolHandlers.shared.allow(handler)
             }
         }

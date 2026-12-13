@@ -887,20 +887,17 @@ pub(crate) fn ask_protocol_handler(
     let Some(front) = BrowserWindow::front_window(cx) else { return };
     front
         .update(cx, |this, window, cx| {
-            if this.is_incognito() {
+            use crate::ui::settings::strings::t;
+            if this.is_incognito() || window.has_active_prompt() {
                 return;
             }
-            cx.spawn_in(window, async move |_, cx| {
-                use crate::ui::settings::strings::t;
-                let (allow, deny) = (t("browser.protocol_handler.allow"), t("browser.protocol_handler.deny"));
-                let question = openarc_native::Confirmation {
-                    title: &title,
-                    message: &detail,
-                    confirm: &allow,
-                    cancel: &deny,
-                    suppression: None,
-                };
-                if crate::ui::dialogs::confirm(cx, &question).await.0 {
+            let buttons = [
+                gpui::PromptButton::cancel(t("browser.protocol_handler.deny")),
+                gpui::PromptButton::ok(t("browser.protocol_handler.allow")),
+            ];
+            let answer = window.prompt(gpui::PromptLevel::Info, &title, Some(&detail), &buttons, cx);
+            cx.spawn_in(window, async move |_, _| {
+                if answer.await == Ok(1) {
                     crate::protocol_handlers::allow(handler);
                 }
             })
