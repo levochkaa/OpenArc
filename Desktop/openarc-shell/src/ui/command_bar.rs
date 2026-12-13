@@ -13,6 +13,7 @@ use crate::{
     instant_answers::{InstantAnswer, Kind},
     session::TabId,
     ui::{
+        chrome_button::{ButtonStyle, COMMAND_BAR_CLOSE_SIZE, PressEffect, chrome_button},
         favicons,
         symbols::{Weight, symbol},
         text_input::{self, TextInput, TextInputEvent},
@@ -20,6 +21,10 @@ use crate::{
         tooltip::{self, HasTooltips, TooltipContent, TooltipTarget},
     },
 };
+
+fn field_trailing(shows_close_button: bool) -> Pixels {
+    if shows_close_button { FIELD_LEADING + COMMAND_BAR_CLOSE_SIZE + ROW_CONTENT_SPACING } else { FIELD_LEADING }
+}
 
 /// The magnifier's tooltip's anchor.
 const SEARCH_MENU_ID: &str = "browser.command.search-menu";
@@ -182,6 +187,8 @@ pub struct CommandBar {
     pub width: Pixels,
     /// Whether the panel fills a pop-up window of its own, which gives it its shape.
     pub in_popup: bool,
+    /// The standalone launcher and small window search have an explicit close button.
+    pub(super) shows_close_button: bool,
     /// Page icons can consult the shared profile or send a page's address to the icon service.
     pub(super) show_page_icons: bool,
     /// Opened from an address, in its place: a smaller field and text (AppKit's compact style).
@@ -355,6 +362,7 @@ impl CommandBar {
             selected: 0,
             width: theme::COMMAND_BAR_WIDTH,
             in_popup: false,
+            shows_close_button: false,
             show_page_icons: true,
             compact: false,
             selection: theme.command_bar_neutral_selection,
@@ -562,7 +570,13 @@ impl CommandBar {
         use gpui::FontWeight;
         use openarc_core::site_search::display_name;
         let height = self.field_height();
-        let room = (self.width - FIELD_LEADING * 2. - SYMBOL_WIDTH - ROW_CONTENT_SPACING - px(32.)).max(px(0.));
+        let room = (self.width
+            - FIELD_LEADING
+            - field_trailing(self.shows_close_button)
+            - SYMBOL_WIDTH
+            - ROW_CONTENT_SPACING
+            - px(32.))
+        .max(px(0.));
         if let Some(site) = self.site.active() {
             let name = display_name(&site.name, &site.keyword);
             let font = if self.compact { 11. } else { 13. };
@@ -603,7 +617,7 @@ impl CommandBar {
                 .accessibility_id("browser.command.site-search-hint")
                 .aria_label(offer.clone())
                 .absolute()
-                .right(FIELD_LEADING)
+                .right(field_trailing(self.shows_close_button))
                 .top((height - px(20.)) / 2.)
                 .h(px(20.))
                 .flex()
@@ -1480,6 +1494,17 @@ impl Render for CommandBar {
         let magnifier = symbol(field_symbol, symbol_size, Weight::Semibold);
         let field_height = self.field_height();
         let query_id = if self.compact { "browser.command.current-page-query" } else { "browser.command.query" };
+        let close_button = self.shows_close_button.then(|| {
+            let style = ButtonStyle::command_bar_close(&theme);
+            chrome_button("browser.command.close", "xmark", style, PressEffect::Compress, true, &theme, window, cx)
+                .role(Role::Button)
+                .accessibility_id("browser.command.close")
+                .aria_label(crate::ui::settings::strings::t("browser.command_bar.close"))
+                .absolute()
+                .right(FIELD_LEADING)
+                .top((field_height - style.size) / 2.)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(CommandBarEvent::Dismissed)))
+        });
         let (site_accessory, site_leading, site_trailing) = self.site_accessory(window, cx);
         let rows_empty = self.suggestions.is_empty();
         let answer = self.render_answer(window, cx);
@@ -1667,6 +1692,7 @@ impl Render for CommandBar {
                             })
                     })
                     .children(site_accessory)
+                    .children(close_button)
                     .child(
                         div()
                             .id(query_id)
@@ -1676,7 +1702,7 @@ impl Render for CommandBar {
                             .aria_value(self.input.read(cx).text().to_owned())
                             .absolute()
                             .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING + site_leading)
-                            .right(FIELD_LEADING + site_trailing)
+                            .right(field_trailing(self.shows_close_button) + site_trailing)
                             .top((field_height - px(28.)) / 2.)
                             .h(px(28.))
                             .flex()
@@ -1775,6 +1801,16 @@ fn fill_recent_pages(
         }
     }
     rows
+}
+
+#[test]
+fn panel_search_reserves_the_close_button_before_the_site_hint() {
+    assert_eq!(field_trailing(false), FIELD_LEADING);
+    for width in [px(464.), px(490.)] {
+        let close_left = width - FIELD_LEADING - COMMAND_BAR_CLOSE_SIZE;
+        let hint_right = width - field_trailing(true);
+        assert_eq!(hint_right + ROW_CONTENT_SPACING, close_left);
+    }
 }
 
 #[test]

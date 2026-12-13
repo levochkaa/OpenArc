@@ -1649,8 +1649,14 @@ pub(crate) fn panel_session<'a>(source: &SmallWindowSource, profile: &str, cx: &
     (!view.is_incognito() && view.session.shown_page_profile() == profile).then_some(&view.session)
 }
 
+/// The internal Space of an incognito or blank window is never an Open In destination.
+/// Opening as a tab still goes to that exact owner through `small_window_target`.
+fn small_window_space_target(source: &SmallWindowSource, cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    small_window_target(source, cx).filter(|handle| handle.read(cx).is_ok_and(|view| !view.is_spaceless()))
+}
+
 pub(crate) fn small_window_space_title(source: &SmallWindowSource, cx: &App) -> Option<String> {
-    let view = small_window_target(source, cx)?.read(cx).ok()?;
+    let view = small_window_space_target(source, cx)?.read(cx).ok()?;
     let space = view.session.selected_space();
     Some(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
 }
@@ -1659,7 +1665,7 @@ pub(crate) fn small_window_spaces(
     source: &SmallWindowSource,
     cx: &App,
 ) -> (Vec<openarc_core::sync::model::CoreSpaceSnapshot>, Option<String>) {
-    small_window_target(source, cx).map(|handle| window_spaces(handle, cx)).unwrap_or_default()
+    small_window_space_target(source, cx).map(|handle| window_spaces(handle, cx)).unwrap_or_default()
 }
 
 /// The front window's Spaces and the selected one's ID, for Settings' link rules.
@@ -2012,10 +2018,11 @@ pub(crate) fn close_sign_in_tab(
 
 /// Open in and the engine fallback both follow the same owner as the picker and the Split command.
 pub(crate) fn small_window_tab(source: &SmallWindowSource, url: &str, space: Option<&str>, cx: &mut App) -> bool {
-    let Some(target) = small_window_target(source, cx) else { return false };
     match space {
-        None => open_url_as_tab_in(target, url, cx),
-        Some(id) => open_url_in_window_space(target, url, id, cx),
+        None => small_window_target(source, cx).is_some_and(|target| open_url_as_tab_in(target, url, cx)),
+        Some(id) => {
+            small_window_space_target(source, cx).is_some_and(|target| open_url_in_window_space(target, url, id, cx))
+        }
     }
 }
 

@@ -183,6 +183,7 @@ pub fn launch(cx: &mut App) {
             .and_then(crate::ui::favicons::CommandHistory::open);
             bar.width = LAUNCHER_WIDTH;
             bar.in_popup = true;
+            bar.shows_close_button = true;
             bar.selection = theme.command_bar_neutral_selection;
             bar
         });
@@ -399,7 +400,7 @@ fn panel_pages(
             url: url.to_owned(),
             title: if title.is_empty() { url } else { title }.to_owned(),
             kind: OpenKind::Url,
-            detail: openarc_core::search::text::address_text(url),
+            detail: None,
         });
     }
     let Some(session) = session else { return rows };
@@ -879,6 +880,7 @@ impl SmallWindow {
         let bar = cx.new(|cx| {
             let mut bar = CommandBar::new(CommandBarMode::NewTab, text, theme, cx);
             bar.width = width;
+            bar.shows_close_button = true;
             bar.selection = theme.command_bar_neutral_selection;
             bar.history = history;
             bar.show_page_icons = false;
@@ -1019,9 +1021,7 @@ impl SmallWindow {
     /// Open in's chevron lists the owning window's Spaces, highlighting the selected one.
     fn show_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (spaces, selected) = crate::ui::window::windows::small_window_spaces(&self.source, cx);
-        if spaces.is_empty() {
-            return;
-        }
+        // With no Spaces the chevron still opens the empty search field and its collapse button.
         self.close_search(cx);
         let spaces: Vec<PickerSpace> = spaces
             .iter()
@@ -1271,12 +1271,14 @@ impl SmallWindow {
     fn render_open_in(&self, theme: &Theme, layout: &BarLayout, cx: &mut Context<Self>) -> gpui::AnyElement {
         let space = crate::ui::window::windows::small_window_space_title(&self.source, cx);
         let secondary = theme.secondary_text;
-        let label_text = space.as_ref().map_or_else(|| "Open as Tab".to_owned(), |name| format!("Open in {name}"));
+        let prefix = t("browser.peek.open_in_prefix");
+        let as_tab = t("browser.peek.open_in_tab");
+        let label_text = space.as_ref().map_or_else(|| as_tab.clone(), |name| format!("{prefix}{name}"));
         let title = match space {
             Some(space) => div()
                 .flex()
                 .min_w(px(0.))
-                .child(div().flex_none().text_color(secondary).font_weight(gpui::FontWeight::MEDIUM).child("Open in "))
+                .child(div().flex_none().text_color(secondary).font_weight(gpui::FontWeight::MEDIUM).child(prefix))
                 .child(
                     div()
                         .min_w(px(0.))
@@ -1285,11 +1287,9 @@ impl SmallWindow {
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(space),
                 ),
-            None => div()
-                .truncate()
-                .text_color(theme.primary_text)
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .child("Open as Tab"),
+            None => {
+                div().truncate().text_color(theme.primary_text).font_weight(gpui::FontWeight::SEMIBOLD).child(as_tab)
+            }
         };
         let label = rgba(if theme.dark { 0xffffffff } else { 0x000000ff });
         let tint = |alpha: f32| gpui::Rgba { a: alpha, ..label };
@@ -1598,7 +1598,9 @@ mod tests {
         assert!(panel_pages(None, "Default", current, "Current", false).is_empty());
         assert!(panel_pages(None, "Default", "about:blank", "", true).is_empty());
         let rows = panel_pages(None, "Default", current, "Current", true);
-        assert!(matches!(&rows[..], [Suggestion::Open { kind: OpenKind::Url, url, .. }] if url == current));
+        assert!(
+            matches!(&rows[..], [Suggestion::Open { kind: OpenKind::Url, url, title, detail: None }] if url == current && title == "Current")
+        );
 
         let mut session = crate::session::Session::new(None);
         let work = session.create_space("Work", None, None).unwrap();

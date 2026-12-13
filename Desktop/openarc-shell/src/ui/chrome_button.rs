@@ -51,6 +51,8 @@ pub struct ButtonStyle {
     pub swallows_press: bool,
 }
 
+pub(super) const COMMAND_BAR_CLOSE_SIZE: Pixels = px(24.);
+
 impl ButtonStyle {
     fn base(theme: &Theme, size: Pixels, corner_radius: Pixels, symbol_size: f32, weight: Weight) -> Self {
         Self {
@@ -124,6 +126,18 @@ impl ButtonStyle {
             pressed_foreground: Some(theme.sidebar_chrome_pressed_foreground),
             pressed_scale: theme::CLOSE_BUTTON_PRESSED_SCALE,
             ..Self::base(theme, theme::CLOSE_BUTTON_SIZE, px(6.), 11., Weight::Bold)
+        }
+    }
+
+    /// Close beside a small window's query, matching BrowserNativeChromeButtonStyle.commandBarClose.
+    pub(super) fn command_bar_close(theme: &Theme) -> Self {
+        let label: Rgba = if theme.dark { gpui::white() } else { gpui::black() }.into();
+        Self {
+            foreground: Rgba { a: 0.6, ..label },
+            hover_background: Rgba { a: 0.06, ..label },
+            resting_background: Some(Rgba { a: 0.085, ..label }),
+            pressed_scale: theme::CLOSE_BUTTON_PRESSED_SCALE,
+            ..Self::base(theme, COMMAND_BAR_CLOSE_SIZE, px(6.), 11., Weight::Semibold)
         }
     }
 
