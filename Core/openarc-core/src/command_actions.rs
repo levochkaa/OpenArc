@@ -124,7 +124,7 @@ pub struct CoreNamedAction {
     pub name: String,
     /// Shown after the title: the Space of a folder elsewhere, the extension of a command.
     pub detail: Option<String>,
-    /// The text names the thing itself, not only the action's verb: such rows come before the app's commands.
+    /// The target matches by name and takes a slot before the app's commands.
     pub names_target: bool,
     /// The command to prefer for an unambiguous Space name. Passed to the ranker, never used for dispatch.
     pub preferred_command_id: Option<String>,
@@ -286,6 +286,10 @@ pub(crate) fn lists_spaces(query: &str) -> bool {
     query.trim().eq_ignore_ascii_case("space")
 }
 
+pub(crate) fn lists_splits(query: &str) -> bool {
+    normalized(query.trim()) == "split"
+}
+
 /// When browsing Spaces, reserve rows for search and Ask, and let the destinations use the rest.
 #[uniffi::export(name = "core_command_bar_action_limit")]
 pub fn action_limit(query: String) -> u32 {
@@ -331,6 +335,9 @@ pub fn named_actions(query: &str, context: &CoreNamedActionContext, maximum: usi
             .collect();
     }
     let preferred = unique_space(query, &terms, &context.spaces);
+    // Both shells truncate before assembly. For "split", give the catalog its slots first so a
+    // matching Space or Undo title cannot displace a direction or Add Split View.
+    let catalog_first = lists_splits(query);
     let mut ranked: Vec<(usize, usize, CoreNamedAction)> = candidates(context, &terms)
         .into_iter()
         .enumerate()
@@ -351,7 +358,7 @@ pub fn named_actions(query: &str, context: &CoreNamedActionContext, maximum: usi
                 return None;
             }
             let mut action = candidate.action;
-            action.names_target = named > 0;
+            action.names_target = named > 0 && !catalog_first;
             if preferred == Some(action.target.as_str()) {
                 action.preferred_command_id = match action.kind {
                     CoreNamedActionKind::GoToSpace => {
@@ -647,6 +654,38 @@ mod tests {
         ctx.spaces[0].name = "Personal".into();
         ctx.spaces.push(ctx.spaces[1].clone());
         assert_eq!(ranked("work", &ctx)[0], "Focus on Work");
+    }
+
+    #[test]
+    fn split_commands_keep_their_slots_ahead_of_named_actions() {
+        let mut ctx = context();
+        ctx.spaces[1].name = "Split Testing".into();
+        ctx.undo_name = Some("Add Split View".into());
+        ctx.redo_name = Some("Close Split Pane".into());
+        for tab in [ctx.tab.clone(), None] {
+            ctx.tab = tab;
+            let rows = named_actions("Split", &ctx, 6);
+            assert!(rows.iter().any(|row| row.kind == CoreNamedActionKind::GoToSpace));
+            assert!(rows.iter().all(|row| !row.names_target));
+            assert_eq!(ranked("split test", &ctx)[0], "Focus on Split Testing");
+        }
+    }
+
+    #[test]
+    fn a_known_address_keeps_the_named_space_action_and_search_first() {
+        for (index, kind) in [(0, CoreNamedActionKind::PinTab), (1, CoreNamedActionKind::GoToSpace)] {
+            let mut ctx = context();
+            ctx.spaces[index].name = "Youth".into();
+            let actions = named_actions("you", &ctx, 6);
+            assert_eq!(actions[0].kind, kind);
+            let mut data = input("you", &actions);
+            let rows = assemble(&data);
+            assert_eq!(rows[0].source, Source::Local { index: 0 });
+            assert_eq!(rows[1].source, Source::Primary);
+            assert!(matches!(rows.last().unwrap().source, Source::KnownAddress { .. }));
+            data.show_known_addresses = false;
+            assert_eq!(assemble(&data), rows[..rows.len() - 1]);
+        }
     }
 
     #[test]

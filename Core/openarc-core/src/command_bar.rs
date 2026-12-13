@@ -396,7 +396,7 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
     // An empty Space offers all four sides without Add Split View. Keep the search selected
     // there even when a page in history would complete the word to an address.
     let directions_first = searching
-        && normalized(query) == "split"
+        && crate::command_actions::lists_splits(query)
         && matches.iter().filter(|(_, action)| split_direction(action) < 4).count() == 4;
     let empty_split =
         directions_first && !matches.iter().any(|(_, action)| command_identifier(action) == Some("addSplitView"));

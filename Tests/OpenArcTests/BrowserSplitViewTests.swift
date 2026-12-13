@@ -1061,6 +1061,21 @@ import Testing
         #expect(f.model.namedActionSuggestions(for: "zet", maximumCount: 6).isEmpty)
     }
 
+    @Test func aMatchingSpaceNameLeavesRoomForEverySplitDirection() {
+        let f = SidebarDragFixture()
+        f.model.setTitle("Split Testing", forSpaceID: "t")
+        f.model.selectTab(id: f.id("x"))
+        f.model.presentCommandBar()
+        let bar = f.model.commandBarModel
+        bar.query = "split"
+        #expect(bar.selectedSuggestion?.commandID == .addSplitView)
+        #expect(bar.suggestions.dropFirst(2).prefix(4).map(\.commandID) == [
+            .addTopSplit, .addLeftSplit, .addRightSplit, .addBottomSplit,
+        ])
+        bar.query = "split test"
+        #expect(bar.selectedSuggestion?.namedAction?.target == "t")
+    }
+
     @Test func splitCommandsAppearInTheCommandBarOnlyWhenTheyApply() {
         let f = SidebarDragFixture(temporary: ["x", "y"])
         f.model.selectTab(id: f.id("x"))
