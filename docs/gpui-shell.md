@@ -423,6 +423,11 @@ With the Chrome engine on macOS, clicking the address opens the editor at the le
 top toolbar field. New Tab, ⌘T and Add Split View open the command bar in the center of the window. Each pane
 in Split View uses its own Developer Mode and connection indicator.
 
+In both Mac interfaces, Add Split View keeps the Library open while you choose the second page, and selecting a
+page closes the Library. The Exit command dismisses the command bar first, then the Library. Undo and Restore
+from Archive bring back the panes of a split inside a deleted folder or Space. Offline, the command bar can
+suggest domains from a small built-in list, and it never opens a suggestion unless you select it.
+
 On Windows x64 and on Linux x64 under Xvfb, the system web view alongside Chromium displayed the
 test article and highlighted both search matches with `--openarc-engine=webkit`. The Windows ARM64 shell and
 Chromium were cross-compiled and have not been tested on ARM64 hardware.
