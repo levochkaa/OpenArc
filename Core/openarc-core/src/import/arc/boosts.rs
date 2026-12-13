@@ -112,11 +112,13 @@ pub fn boost(id: &str, fields: &serde_json::Map<String, Value>) -> Option<crate:
         Some(Value::String(text)) => text.trim() != "false",
         value => f::boolean(value).unwrap_or(true),
     };
+    let script_held = !java_script.trim().is_empty();
     Some(crate::boosts::CoreBoost {
         sync_id: sync_id(id),
         host,
         // A script from another browser runs only once the person turns it on here.
-        is_enabled: is_active && java_script.trim().is_empty(),
+        is_enabled: is_active && !script_held,
+        script_held,
         css,
         java_script,
         zapped_selectors,
@@ -258,9 +260,23 @@ mod tests {
     }
 
     #[test]
+    fn sync_cannot_enable_an_imported_script_before_local_approval() {
+        use crate::boosts::{boost_sync_merged, boost_sync_record};
+        use crate::sync::boosts::{CoreSyncBoostLive, CoreSyncBoostState};
+
+        let imported = boost("a", &fields(json!({"hostPattern": "x.org", "data": {"js": "alert(1)"}}))).unwrap();
+        let mut record = boost_sync_record(imported.clone());
+        record.is_enabled = true;
+        let mut state = CoreSyncBoostState::default();
+        state.live.insert(imported.sync_id.clone(), CoreSyncBoostLive { rank: 0, record });
+        let merged = boost_sync_merged(vec![imported], state);
+        assert!(merged[0].holds_script());
+    }
+
+    #[test]
     fn a_style_only_boost_stays_on_unless_it_was_off() {
         let on = boost("a", &fields(json!({"hostPattern": "*.news.site", "data": "{\"zaps\":[\"#x\"]}"}))).unwrap();
-        assert!(on.is_enabled);
+        assert!(on.is_enabled && !on.script_held);
         assert_eq!(on.host, "news.site");
         let off = boost("b", &fields(json!({"hostPattern": "x.org", "isActive": false, "data": {"css": "a{}"}})));
         assert!(!off.unwrap().is_enabled);
