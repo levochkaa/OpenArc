@@ -84,14 +84,17 @@ fn address(arg: &str, current_dir: Option<&std::path::Path>) -> String {
         _ => path.to_path_buf(),
     };
     if path.exists() {
-        let path = path.canonicalize().unwrap_or(path);
-        let path = path.to_string_lossy();
-        #[cfg(windows)]
-        return windows_file_url(&path);
-        #[cfg(not(windows))]
-        return format!("file://{}", encode_path(&path));
+        return file_url(&path.canonicalize().unwrap_or(path).to_string_lossy());
     }
     arg.into()
+}
+
+/// The address of an absolute file path, whether opened at launch or dropped onto the sidebar.
+pub(crate) fn file_url(path: &str) -> String {
+    #[cfg(windows)]
+    return windows_file_url(path);
+    #[cfg(not(windows))]
+    format!("file://{}", encode_path(path))
 }
 
 /// Windows canonical paths include a verbatim prefix. A UNC share supplies the URL's host.

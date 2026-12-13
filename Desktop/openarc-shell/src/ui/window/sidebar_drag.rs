@@ -655,19 +655,21 @@ impl BrowserWindow {
 
 /// A dropped file's address, `file://` and percent-encoded where it must be.
 fn file_url(path: &std::path::Path) -> Option<String> {
-    let text = path.to_str()?;
-    if !text.starts_with('/') {
+    if !path.is_absolute() {
         return None;
     }
-    let mut url = String::from("file://");
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
-            url.push(byte as char);
-        } else {
-            url.push_str(&format!("%{byte:02X}"));
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let Component::Prefix(prefix) = path.components().next()? else { return None };
+        if !matches!(
+            prefix.kind(),
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) | Prefix::UNC(..) | Prefix::VerbatimUNC(..)
+        ) {
+            return None;
         }
     }
-    Some(url)
+    Some(crate::instance::file_url(path.to_str()?))
 }
 
 #[cfg(test)]
@@ -690,8 +692,38 @@ mod tests {
 
     #[test]
     fn a_dropped_file_opens_at_its_address() {
-        assert_eq!(file_url(std::path::Path::new("/tmp/a b/é.html")).as_deref(), Some("file:///tmp/a%20b/%C3%A9.html"));
-        assert_eq!(file_url(std::path::Path::new("relative")), None);
+        use std::path::Path;
+        assert_eq!(file_url(Path::new("relative")), None);
+        #[cfg(not(windows))]
+        {
+            assert_eq!(file_url(Path::new("/tmp/a b/é.html")).as_deref(), Some("file:///tmp/a%20b/%C3%A9.html"));
+            assert_eq!(file_url(Path::new(r"/tmp/a\b#1")).as_deref(), Some("file:///tmp/a%5Cb%231"));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn explorer_drops_open_drive_and_share_paths_in_order() {
+        use std::path::Path;
+        let paths = [
+            r"C:\a b\é#1.pdf",
+            r"C:relative",
+            r"\\server\docs\a%.html",
+            r"\\?\D:\one.xhtml",
+            r"\\?\UNC\host\share\two",
+            r"\\.\COM1",
+            r"\rooted",
+        ];
+        let urls: Vec<_> = paths.iter().filter_map(|path| file_url(Path::new(path))).collect();
+        assert_eq!(
+            urls,
+            [
+                "file:///C:/a%20b/%C3%A9%231.pdf",
+                "file://server/docs/a%25.html",
+                "file:///D:/one.xhtml",
+                "file://host/share/two"
+            ]
+        );
     }
 
     #[test]
