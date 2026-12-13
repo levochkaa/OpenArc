@@ -277,7 +277,11 @@ impl BrowserWindow {
                 }
             }
             "captureImage" if !context.source.is_empty() => self.capture_page_image(page, &context.source, window, cx),
-            "importPasswords" => crate::ui::onboarding::open_import(cx),
+            "importPasswords" => {
+                if let Some(target) = window.window_handle().downcast::<BrowserWindow>() {
+                    crate::ui::settings::import::start(target, None, cx);
+                }
+            }
             "languageSettings" => self.open_in_new_tab("openarc://settings/languages", window, cx),
             "savePage" => window.dispatch_action(Box::new(super::menu_commands::SavePageAs), cx),
             "viewSource" => window.dispatch_action(Box::new(super::menu_commands::ViewSource), cx),

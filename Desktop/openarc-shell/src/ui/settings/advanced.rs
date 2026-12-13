@@ -734,6 +734,7 @@ pub(crate) fn import_locations_in(fixtures: Option<&str>) -> CoreImportLocations
 /// Import Data: every browser with a profile here, and Safari, which imports an exported archive, each opening the
 /// import on that browser; then a bookmarks file from any browser.
 fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
+    let target = view.import_target;
     let locations = import_locations();
     let mut rows = Vec::new();
     for source in CoreImportSource::ALL {
@@ -758,7 +759,11 @@ fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
         t("browser.settings.import"),
         true,
         colors,
-        super::import::import_bookmarks_html,
+        move |window, cx| {
+            if let Some(target) = target {
+                super::import::import_bookmarks_html(target, window, cx);
+            }
+        },
     );
     rows.push(controls::row(label, button).into_any_element());
     let label = div()
@@ -773,8 +778,10 @@ fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
             colors,
         ));
     let button =
-        controls::button("browser.settings.import-easels", t("browser.settings.import"), true, colors, |_, cx| {
-            super::import::import_easels(cx)
+        controls::button("browser.settings.import-easels", t("browser.settings.import"), true, colors, move |_, cx| {
+            if let Some(target) = target {
+                super::import::import_easels(target, cx);
+            }
         });
     rows.push(controls::row(label, button).into_any_element());
     rows
@@ -787,6 +794,7 @@ fn import_row(
     id: &str,
     colors: &Colors,
 ) -> AnyElement {
+    let target = view.import_target;
     let identifiers = source.bundle_identifiers();
     let icon = view.picture(&format!("app-icon:{}", source.id()), || {
         openarc_native::settings::installed_app_icon_png(identifiers, 24., 2.)
@@ -809,7 +817,9 @@ fn import_row(
     ));
     let button =
         controls::button(format!("browser.settings.{id}"), t("browser.settings.import"), true, colors, move |_, cx| {
-            super::import::start(Some(source), cx)
+            if let Some(target) = target {
+                super::import::start(target, Some(source), cx);
+            }
         });
     controls::row(label, button).into_any_element()
 }

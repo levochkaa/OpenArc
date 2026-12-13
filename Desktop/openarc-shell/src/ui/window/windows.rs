@@ -1917,9 +1917,28 @@ pub(crate) fn onboarding_window(cx: &App) -> Option<WindowHandle<BrowserWindow>>
     handle.read(cx).is_ok_and(|view| !view.is_spaceless()).then_some(handle)
 }
 
-/// Gives the Space the front window shows `theme`, saved at once, as the theme editor's commit does.
-pub(crate) fn set_selected_space_theme(theme: &openarc_core::space_theme::CoreSpaceTheme, cx: &mut App) {
-    let Some(front) = onboarding_window(cx) else { return };
+/// Import into the same normal window that opened the dialog. A reopened profile has a new handle.
+pub(crate) fn import_profile(handle: WindowHandle<BrowserWindow>, cx: &App) -> Option<String> {
+    let entries = &cx.try_global::<Windows>()?.entries;
+    let profile =
+        import_owner(handle, entries.iter().map(|entry| (entry.handle, entry.incognito, entry.profile.as_str())))?;
+    let view = handle.read(cx).ok()?;
+    (!view.is_spaceless() && view.session.window_profile() == profile).then(|| profile.to_owned())
+}
+
+fn import_owner<'a, H: PartialEq>(target: H, windows: impl Iterator<Item = (H, bool, &'a str)>) -> Option<&'a str> {
+    windows.into_iter().find(|(handle, private, _)| *handle == target && !private).map(|(_, _, profile)| profile)
+}
+
+/// Apply the welcome's theme to the Space in the window that opened it.
+pub(crate) fn set_selected_space_theme(
+    front: WindowHandle<BrowserWindow>,
+    theme: &openarc_core::space_theme::CoreSpaceTheme,
+    cx: &mut App,
+) {
+    if import_profile(front, cx).is_none() {
+        return;
+    }
     front
         .update(cx, |view, _, cx| {
             let space = view.session.selected_space().id.clone();
@@ -3494,6 +3513,19 @@ mod tests {
         // In the background: the profile window that had the keys last, or the first profile window.
         assert_eq!(source_index(&windows, None, true), Some(2));
         assert_eq!(source_index(&windows, None, false), Some(0));
+    }
+
+    #[test]
+    fn import_stays_with_the_original_window_until_it_closes() {
+        let home = (1, false, "Default");
+        let work = (2, false, "Profile 1");
+        let private = (3, true, "Default");
+        let reopened = (4, false, "Profile 1");
+        assert_eq!(import_owner(2, [work, home].into_iter()), Some("Profile 1"));
+        assert_eq!(import_owner(2, [home, work].into_iter()), Some("Profile 1"));
+        assert_eq!(import_owner(2, [home, reopened].into_iter()), None);
+        assert_eq!(import_owner(2, [].into_iter()), None);
+        assert_eq!(import_owner(3, [private, home].into_iter()), None);
     }
 
     #[test]

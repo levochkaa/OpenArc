@@ -6,7 +6,7 @@
 
 use std::{collections::HashMap, path::Path};
 
-use gpui::{App, AsyncApp};
+use gpui::{App, AsyncApp, WindowHandle};
 use openarc_core::import::{
     CoreBookmarkImportItem, CoreImportEngine, CoreImportItem, CoreImportLocations, CoreImportProfile, CoreImportSource,
     CoreImportedCookie, CoreImportedLogin, CoreSearchDocument,
@@ -26,20 +26,20 @@ use openarc_core::import::sealed::ChromiumKeys;
 const HISTORY_LIMIT: i64 = 50_000;
 
 /// Opens the import, the browser picked when it was named.
-pub fn start(source: Option<CoreImportSource>, cx: &mut App) {
-    cx.defer(move |cx| crate::ui::onboarding::open_import_from(source, cx));
+pub fn start(target: WindowHandle<BrowserWindow>, source: Option<CoreImportSource>, cx: &mut App) {
+    cx.defer(move |cx| crate::ui::onboarding::open_import_from(target, source, cx));
 }
 
 /// Settings' Bookmarks File (HTML): a Netscape bookmarks export from any browser, into a folder of its own in the
 /// window profile's bookmarks (`BrowserChromiumBookmarks.importBookmarksHTML`), and how many came, in a sheet over
 /// Settings as `bookmarksHTMLImportRow` shows it.
-pub fn import_bookmarks_html(window: &mut gpui::Window, cx: &mut App) {
-    let owner = windows::front_profile(cx);
+pub fn import_bookmarks_html(target: WindowHandle<BrowserWindow>, window: &mut gpui::Window, cx: &mut App) {
     let title = t("browser.settings.import_bookmarks_html");
     let Some(path) = openarc_native::settings::choose_file(&["html", "htm"], &title, &t("browser.settings.import"))
     else {
         return;
     };
+    let Some(owner) = windows::import_profile(target, cx) else { return };
     let items = std::fs::read(&path)
         .map(|data| openarc_core::import::netscape::bookmark_items(&data, &t("browser.bookmarks.untitled_folder")))
         .unwrap_or_default();
@@ -63,8 +63,10 @@ pub fn import_bookmarks_html(window: &mut gpui::Window, cx: &mut App) {
 }
 
 /// Settings' exported Easels row: File ▸ Import Easel… in the front browser window, whose current Space takes them.
-pub fn import_easels(cx: &mut App) {
-    let Some(front) = windows::onboarding_window(cx) else { return };
+pub fn import_easels(front: WindowHandle<BrowserWindow>, cx: &mut App) {
+    if windows::import_profile(front, cx).is_none() {
+        return;
+    }
     front
         .update(cx, |view, window, cx| {
             view.import_easel(&crate::ui::window::menu_commands::ImportEasel, window, cx);
@@ -99,10 +101,11 @@ pub(super) fn import_fixture(id: &str, home: &str, sealed: Option<ChromiumKeys>,
         .filter(|item| sealed.is_some() || *item != CoreImportItem::Passwords)
         .collect();
     let keys = Keys::Fixture(sealed.or_else(|| fixture_key(source, Path::new(home))));
+    let target = windows::onboarding_window(cx).ok_or("missing import window")?;
     let request = Request { found, skipped: Vec::new(), items };
     CHECK_RESULT.with(|result| *result.borrow_mut() = None);
     cx.spawn(async move |cx| {
-        let line = run_in(request, locations, keys, cx).await.line;
+        let line = run_in(target, request, locations, keys, cx).await.line;
         CHECK_RESULT.with(|result| *result.borrow_mut() = Some(line));
     })
     .detach();
@@ -165,7 +168,7 @@ pub struct ImportResult {
 }
 
 /// Runs the import and reports it in one line, as the welcome shows it.
-pub async fn run(request: Request, cx: &mut AsyncApp) -> ImportResult {
+pub async fn run(target: WindowHandle<BrowserWindow>, request: Request, cx: &mut AsyncApp) -> ImportResult {
     let home = std::env::var("OPENARC_IMPORT_HOME").ok().filter(|home| !home.is_empty());
     let keys = match home.as_deref() {
         Some(path) => {
@@ -174,7 +177,7 @@ pub async fn run(request: Request, cx: &mut AsyncApp) -> ImportResult {
         }
         None => Keys::System,
     };
-    run_in(request, super::advanced::import_locations_in(home.as_deref()), keys, cx).await
+    run_in(target, request, super::advanced::import_locations_in(home.as_deref()), keys, cx).await
 }
 
 /// Debug copies can read a stand-in for a Mac keychain item. Missing files never select the system store.
@@ -188,6 +191,7 @@ fn fixture_key(source: CoreImportSource, home: &Path) -> Option<ChromiumKeys> {
 
 /// [`run`], the browser's sidebar files read from `locations`.
 async fn run_in(
+    target: WindowHandle<BrowserWindow>,
     request: Request,
     locations: CoreImportLocations,
     access: Keys<ChromiumKeys>,
@@ -198,7 +202,10 @@ async fn run_in(
         return ImportResult { line: t("browser.onboarding.import_nothing_done"), ..Default::default() };
     };
     // A file read or a prompt can outlast the front window. Never redirect its data to a different one.
-    let (front, owner) = cx.update(|cx| (windows::onboarding_window(cx), windows::front_profile(cx)));
+    let Some(owner) = cx.update(|cx| windows::import_profile(target, cx)) else {
+        return ImportResult { line: t("browser.onboarding.import_nothing_done"), ..Default::default() };
+    };
+    let front = Some(target);
     let source = request.found.source;
     let folder = |profile: &CoreImportProfile| folder_name(&profile.directory);
     let main = chosen.iter().find(|profile| folder(profile) == "Default").cloned().unwrap_or(first);

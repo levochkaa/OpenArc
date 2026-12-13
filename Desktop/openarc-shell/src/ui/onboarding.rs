@@ -14,6 +14,7 @@ use gpui::{
 use openarc_core::import::{CoreImportEngine, CoreImportItem, CoreImportSource, sources::CoreDetectedImport};
 
 use super::settings::{prefs, t, tf};
+use super::window::{BrowserWindow, windows};
 use crate::ui::{
     symbols::{self, Weight},
     theme,
@@ -101,7 +102,7 @@ pub fn open_at_launch(is_new: bool, cx: &mut App) {
         return;
     }
     if is_new || forced {
-        open(false, None, cx);
+        open_welcome(cx);
     } else {
         prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
     }
@@ -113,30 +114,51 @@ pub fn install(cx: &mut App) {
 
 /// Help ▸ Welcome to OpenArc…: the welcome from its first step.
 pub fn open_welcome(cx: &mut App) {
-    open(false, None, cx);
+    open(false, None, windows::onboarding_window(cx), cx);
 }
 
 /// OpenArc ▸ Import from Another Browser…: the welcome's import step on its own.
 pub fn open_import(cx: &mut App) {
-    open_import_from(None, cx);
+    if let Some(target) = windows::onboarding_window(cx) {
+        open_import_from(target, None, cx);
+    }
 }
 
 /// The import alone, the browser named chosen when it has data here (Settings' import rows), as the Mac app's
 /// `BrowserOnboardingWindow(importOnly:initialSource:)`.
-pub fn open_import_from(source: Option<CoreImportSource>, cx: &mut App) {
-    open(true, source, cx);
+pub fn open_import_from(target: WindowHandle<BrowserWindow>, source: Option<CoreImportSource>, cx: &mut App) {
+    if windows::import_profile(target, cx).is_some() {
+        open(true, source, Some(target), cx);
+    }
 }
 
-fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
+fn open(
+    import_only: bool,
+    source: Option<CoreImportSource>,
+    target: Option<WindowHandle<BrowserWindow>>,
+    cx: &mut App,
+) {
     if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0)
         && handle
             .update(cx, |onboarding, window, cx| {
-                if let Some(source) = source {
+                if onboarding.import_target != target {
+                    // Never transfer already selected files or items to a different owner.
+                    if onboarding.steps == [Step::Import] && onboarding.import != ImportState::Running {
+                        window.remove_window();
+                        cx.set_global(OpenWindow(None));
+                        return false;
+                    }
+                    return true;
+                }
+                if let Some(source) = source
+                    && onboarding.import != ImportState::Running
+                {
                     onboarding.select_source(source, cx);
                 }
                 window.activate_window();
+                true
             })
-            .is_ok()
+            .unwrap_or(false)
     {
         return;
     }
@@ -176,7 +198,7 @@ fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
             }
             true
         });
-        cx.new(|cx| Onboarding::new(import_only, source, profiles, window, cx))
+        cx.new(|cx| Onboarding::new(import_only, source, profiles, target, window, cx))
     }) {
         Ok(handle) => {
             cx.set_global(OpenWindow(Some(handle)));
@@ -240,7 +262,8 @@ struct Onboarding {
     /// The sites the history just imported offers, and the addresses the person unchecked among them.
     top_sites: openarc_core::top_sites::CoreTopSiteSuggestions,
     declined_sites: Vec<String>,
-    site_target: Option<WindowHandle<super::window::BrowserWindow>>,
+    import_target: Option<WindowHandle<BrowserWindow>>,
+    site_target: Option<WindowHandle<BrowserWindow>>,
     pending_theme: Option<openarc_core::space_theme::CoreSpaceTheme>,
     pictures: std::collections::HashMap<String, Option<Arc<gpui::Image>>>,
     /// The step left for the one shown, fading out under it (0.25 s) as AppKit's step views cross-fade.
@@ -254,6 +277,7 @@ impl Onboarding {
         import_only: bool,
         source: Option<CoreImportSource>,
         profiles: Vec<CoreDetectedImport>,
+        import_target: Option<WindowHandle<BrowserWindow>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -281,6 +305,7 @@ impl Onboarding {
             import: ImportState::Choosing,
             top_sites: Default::default(),
             declined_sites: Vec::new(),
+            import_target,
             site_target: None,
             pending_theme: None,
             pictures: Default::default(),
@@ -1032,13 +1057,14 @@ impl Onboarding {
         }
         let items: Vec<CoreImportItem> =
             found.source.supported_items().into_iter().filter(|item| !self.unchecked.contains(item)).collect();
+        let Some(target) = self.import_target else { return };
         let request = super::settings::import::Request { found, skipped: self.skipped_profiles.clone(), items };
         self.import = ImportState::Running;
         self.fit(window);
         cx.notify();
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let result = super::settings::import::run(request, cx).await;
+            let result = super::settings::import::run(target, request, cx).await;
             cx.update_window(handle, |_, window, cx| {
                 this.update(cx, |this, cx| {
                     this.site_target = result.target;
@@ -1289,7 +1315,9 @@ impl Onboarding {
             chosen.is_some(),
             cx.listener(|this, _, window, cx| {
                 if let Some(theme) = &this.pending_theme {
-                    crate::ui::window::windows::set_selected_space_theme(theme, cx);
+                    if let Some(target) = this.import_target {
+                        windows::set_selected_space_theme(target, theme, cx);
+                    }
                     this.advance(window, cx);
                 }
             }),
