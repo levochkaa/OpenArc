@@ -200,6 +200,24 @@ impl PageContainer {
         self.0
     }
 
+    /// Whether this holder's browser window owns the UI thread's active popup, even when another app is in front.
+    pub fn window_has_active_popup(&self) -> bool {
+        use windows_sys::Win32::UI::{Input::KeyboardAndMouse::GetActiveWindow, WindowsAndMessaging::GA_ROOTOWNER};
+        // SAFETY: the holder lives with self. The active window belongs to this thread.
+        unsafe {
+            let root = GetAncestor(self.0.as_ptr(), GA_ROOT);
+            let active = GetActiveWindow();
+            if root.is_null() || active.is_null() || active == root {
+                return false;
+            }
+            // Ownership is installed on the next turn of the message loop.
+            GetAncestor(active, GA_ROOTOWNER) == root
+                || PENDING_PLACEMENTS.with(|pending| {
+                    pending.borrow().iter().any(|entry| entry.owner == root as usize && entry.popup == active as usize)
+                })
+        }
+    }
+
     /// Puts an engine's page window into the holder, filling it.
     ///
     /// # Safety

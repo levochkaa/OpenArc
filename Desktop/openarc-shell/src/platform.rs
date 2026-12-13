@@ -74,6 +74,11 @@ impl PageSurface {
         self.container.view().as_ptr()
     }
 
+    #[cfg(windows)]
+    pub fn window_has_active_popup(&self) -> bool {
+        self.container.window_has_active_popup()
+    }
+
     /// Puts an engine's page view in the surface, for engines that make their view first (the Chrome engine);
     /// The engine puts its view into [`Self::parent`] itself.
     ///
