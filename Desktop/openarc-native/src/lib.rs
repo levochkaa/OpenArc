@@ -268,6 +268,7 @@ mod ffi {
             message: *const std::ffi::c_char,
             buttons: *const std::ffi::c_char,
             cancel: i32,
+            destructive: i32,
             done: extern "C" fn(*mut c_void, i32),
             context: *mut c_void,
         );
@@ -1827,9 +1828,9 @@ pub unsafe fn confirm_sheet_with_style(
     }
 }
 
-/// macOS: an alert with `buttons` (the first the default; the one at `cancel` answers Escape) as a sheet on `view`'s
-/// window, a modal alert while another sheet is up; `done` gets the index of the button chosen. Elsewhere `done` gets
-/// the cancel index at once.
+/// macOS: an alert on `view`'s window, modal while another sheet is up. Return chooses the first button.
+/// `actions` identifies the Escape button and any destructive action. `done` gets the chosen index on macOS
+/// and the cancel index immediately elsewhere.
 ///
 /// # Safety
 ///
@@ -1839,10 +1840,10 @@ pub unsafe fn choice_sheet(
     title: &str,
     message: &str,
     buttons: &[&str],
-    cancel: Option<usize>,
+    actions: settings::AlertActions,
     done: impl FnOnce(usize) + 'static,
 ) {
-    let cancel = settings::AlertActions::cancel_last(buttons.len()).resolve(cancel, buttons.len());
+    let cancel = actions.resolve(None, buttons.len());
     #[cfg(target_os = "macos")]
     {
         use std::ffi::{CString, c_void};
@@ -1854,6 +1855,7 @@ pub unsafe fn choice_sheet(
         let text = |value: &str| CString::new(value.replace('\0', "")).unwrap_or_default();
         let (title, message, buttons) = (text(title), text(message), text(&settings::button_lines(buttons)));
         let cancel = i32::try_from(cancel).unwrap_or(-1);
+        let destructive = actions.destructive.and_then(|index| i32::try_from(index).ok()).unwrap_or(-1);
         let done: Box<Box<dyn FnOnce(usize)>> = Box::new(Box::new(done));
         // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box
         // comes back once through `finish`.
@@ -1864,6 +1866,7 @@ pub unsafe fn choice_sheet(
                 message.as_ptr(),
                 buttons.as_ptr(),
                 cancel,
+                destructive,
                 finish,
                 Box::into_raw(done).cast(),
             );

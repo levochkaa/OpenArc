@@ -1,0 +1,39 @@
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index c78e366f0544206eaf05e4d9866a37cbfdb413e3..7440f219c68085616e2ca8f46c2d212c01fc4c71 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -3136,4 +3136,6 @@
+     /// Cancel button
+     Cancel(SharedString),
++    /// An action with destructive styling, independent of the default and cancel roles.
++    Destructive(SharedString),
+     /// Other button
+     Other(SharedString),
+@@ -3154,4 +3156,9 @@
+     pub fn cancel(label: impl Into<SharedString>) -> Self {
+         PromptButton::Cancel(label.into())
++    }
++
++    /// Create a destructive button.
++    pub fn destructive(label: impl Into<SharedString>) -> Self {
++        PromptButton::Destructive(label.into())
+     }
+
+@@ -3167,5 +3174,5 @@
+             PromptButton::Ok(label) => label,
+             PromptButton::Cancel(label) => label,
+-            PromptButton::Other(label) => label,
++            PromptButton::Other(label) | PromptButton::Destructive(label) => label,
+         }
+     }
+diff --git a/gpui_windows/src/window.rs b/gpui_windows/src/window.rs
+index 329254e4b9766c8e751d91d5d233b9b20968eb0f..da1fac0ae3eaf9bb999b68c47ad6b687703ef539 100644
+--- a/gpui_windows/src/window.rs
++++ b/gpui_windows/src/window.rs
+@@ -817,5 +817,5 @@
+                             // the first few low integer values are reserved for known buttons
+                             // so for simplicity we just go backwards from -1
+-                            PromptButton::Other(_) => -(index as i32) - 1,
++                            PromptButton::Other(_) | PromptButton::Destructive(_) => -(index as i32) - 1,
+                         };
+                         button_id_map.push(button_id);

@@ -1584,9 +1584,10 @@ void oa_native_confirm_sheet(void* view,
 }
 
 /// An alert with `buttons` (a line each, the first the default) as a sheet on the window holding `view` (a modal
-/// alert while another sheet is up); the button at `cancel` (-1: none) answers Escape. `done` gets the index chosen.
+/// alert while another sheet is up). The button at `cancel` answers Escape and `destructive` marks a red action
+/// (-1 for neither role). `done` gets the index chosen.
 void oa_native_choice_sheet(void* view, const char* title, const char* message, const char* buttons, int32_t cancel,
-                           void (*done)(void* context, int32_t index), void* context) {
+                           int32_t destructive, void (*done)(void* context, int32_t index), void* context) {
   OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = [NSString stringWithUTF8String:title];
   alert.informativeText = [NSString stringWithUTF8String:message];
@@ -1598,7 +1599,7 @@ void oa_native_choice_sheet(void* view, const char* title, const char* message, 
     if (index == cancel) {
       [alert addCancelButtonWithTitle:button];
     } else {
-      [alert addButtonWithTitle:button];
+      [alert addButtonWithTitle:button].hasDestructiveAction = index == destructive;
     }
     index++;
   }

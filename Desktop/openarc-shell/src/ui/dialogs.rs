@@ -554,6 +554,15 @@ pub(crate) fn note_shown(title: &str, shown: bool) {
 #[cfg(not(target_os = "macos"))]
 pub(crate) use imp::Style;
 
+/// Both prompt renderers use the same roles, independent of localization and severity.
+fn prompt_actions(buttons: &[gpui::PromptButton]) -> AlertActions {
+    use gpui::PromptButton;
+
+    let cancel = buttons.iter().position(PromptButton::is_cancel).unwrap_or_else(|| buttons.len().saturating_sub(1));
+    let destructive = buttons.iter().position(|button| matches!(button, PromptButton::Destructive(_)));
+    AlertActions { cancel, destructive }
+}
+
 pub fn install(cx: &mut gpui::App) {
     #[cfg(not(target_os = "macos"))]
     imp::install(cx);
@@ -592,7 +601,7 @@ mod mac {
     pub(super) fn install(cx: &mut App) {
         cx.set_prompt_builder(|_, message, detail, buttons, handle, window, cx| {
             let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
-            let cancel = buttons.iter().position(|button| button.is_cancel()).or_else(|| buttons.len().checked_sub(1));
+            let actions = super::prompt_actions(buttons);
             let pending = cx.new(|cx| Pending { focus: cx.focus_handle() });
             let answer = pending.downgrade();
             let (sender, receiver) = async_channel::bounded::<usize>(1);
@@ -606,7 +615,7 @@ mod mac {
                             message,
                             detail.unwrap_or_default(),
                             &labels,
-                            cancel,
+                            actions,
                             move |index| {
                                 sender.try_send(index).ok();
                             },
@@ -614,11 +623,11 @@ mod mac {
                     }
                 }
                 None => {
-                    sender.try_send(cancel.unwrap_or(0)).ok();
+                    sender.try_send(actions.cancel).ok();
                 }
             }
             cx.spawn(async move |cx| {
-                let index = receiver.recv().await.ok().or(cancel).unwrap_or(0);
+                let index = receiver.recv().await.unwrap_or(actions.cancel);
                 answer.update(cx, |_, cx| cx.emit(PromptResponse(index))).ok();
             })
             .detach();
@@ -1422,12 +1431,13 @@ mod imp {
         cx.set_prompt_builder(|level, message, detail, buttons, handle, window, cx| {
             let _ = level;
             let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
-            let cancel = buttons.iter().position(|button| button.is_cancel()).or_else(|| buttons.len().checked_sub(1));
+            let actions = super::prompt_actions(buttons);
             let request = Request {
                 title: message.to_owned(),
                 message: detail.unwrap_or_default().to_owned(),
                 buttons: labels,
-                cancel,
+                cancel: Some(actions.cancel),
+                destructive: actions.destructive,
                 ..Request::default()
             };
             let blocker = cx.new(|cx| Blocker { focus: cx.focus_handle() });
@@ -1439,11 +1449,35 @@ mod imp {
                     None => None,
                 };
                 // GPUI's prompt answers with a button; a dialog closed without one counts as its cancel.
-                let button = button.or(cancel).unwrap_or(0);
+                let button = button.unwrap_or(actions.cancel);
                 response.update(cx, |_, cx| cx.emit(PromptResponse(button))).ok();
             })
             .detach();
             handle.with_view(blocker, window, cx)
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prompt_actions;
+    use gpui::PromptButton;
+
+    #[test]
+    fn prompt_roles_follow_the_buttons_and_keep_cancel_as_the_default() {
+        let buttons = [PromptButton::cancel("Annuler"), PromptButton::destructive("Fermer")];
+        let actions = prompt_actions(&buttons);
+        assert_eq!(actions.cancel, 0);
+        assert_eq!(actions.destructive, Some(1));
+        assert_eq!(actions.resolve(None, buttons.len()), 0);
+        assert_eq!(actions.resolve(Some(1), buttons.len()), 1);
+        assert_eq!(buttons[1].label().as_ref(), "Fermer");
+    }
+
+    #[test]
+    fn ordinary_prompts_keep_the_last_button_fallback_without_a_destructive_action() {
+        let actions = prompt_actions(&[PromptButton::new("Fermer"), PromptButton::new("Annuler")]);
+        assert_eq!(actions.cancel, 1);
+        assert_eq!(actions.destructive, None);
     }
 }

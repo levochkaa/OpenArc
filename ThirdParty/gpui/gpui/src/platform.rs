@@ -3135,6 +3135,8 @@ pub enum PromptButton {
     Ok(SharedString),
     /// Cancel button
     Cancel(SharedString),
+    /// An action with destructive styling, independent of the default and cancel roles.
+    Destructive(SharedString),
     /// Other button
     Other(SharedString),
 }
@@ -3155,6 +3157,11 @@ impl PromptButton {
         PromptButton::Cancel(label.into())
     }
 
+    /// Create a destructive button.
+    pub fn destructive(label: impl Into<SharedString>) -> Self {
+        PromptButton::Destructive(label.into())
+    }
+
     /// Returns true if this button is a cancel button.
     #[allow(dead_code)]
     pub fn is_cancel(&self) -> bool {
@@ -3166,7 +3173,7 @@ impl PromptButton {
         match self {
             PromptButton::Ok(label) => label,
             PromptButton::Cancel(label) => label,
-            PromptButton::Other(label) => label,
+            PromptButton::Other(label) | PromptButton::Destructive(label) => label,
         }
     }
 }

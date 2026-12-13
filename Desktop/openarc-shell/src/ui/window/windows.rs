@@ -2308,7 +2308,7 @@ impl BrowserWindow {
                 }
                 let buttons = [
                     PromptButton::cancel(t("browser.action.cancel")),
-                    PromptButton::new(t("browser.web_app.close_window_action")),
+                    PromptButton::destructive(t("browser.web_app.close_window_action")),
                 ];
                 let answer = window.prompt(
                     gpui::PromptLevel::Warning,
