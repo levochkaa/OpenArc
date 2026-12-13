@@ -1641,6 +1641,10 @@ impl BrowserWindow {
                     }
                 };
                 if let Some(page) = page {
+                    // Keep the old page until its replacement has a holder and the engine accepts it.
+                    if self.pages.contains_key(tab_id) {
+                        self.unload_page(tab_id);
+                    }
                     surface.set_page(page, self.engine.clone());
                     self.note_private_download_page(page, cx);
                     self.tabs_by_page.insert(page, tab_id.to_owned());

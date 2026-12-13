@@ -128,6 +128,11 @@ pub fn runs_live(launch: EngineKind, target: EngineKind, available: Availability
     }
 }
 
+#[cfg(any(not(target_os = "macos"), test))]
+fn can_copy_cookies(source: Option<Option<&str>>, destination: Option<&str>, private: bool) -> bool {
+    !private && source == Some(destination)
+}
+
 /// The engine `--openarc-engine=` asks this launch to open pages on, the last one counting: WebKit or Ladybird
 /// beside the launch's Chromium. The Chrome engine is the launch engine, picked before the shell starts.
 fn argument_engine(args: &[String]) -> Option<EngineKind> {
@@ -249,11 +254,14 @@ pub struct PageEngines {
     setup: EngineSetup,
     /// Avoid retrying a failed system view on every address event from the fallback page.
     site_webview_failed: Cell<bool>,
+    /// Only these regular Chrome pages have a known cookie source. Popups can inherit a different profile.
+    #[cfg(not(target_os = "macos"))]
+    chrome_profiles: RefCell<std::collections::HashMap<PageId, Option<String>>>,
     /// What each frame's new document runs (a site's Boost), for every engine that runs such scripts.
     document_scripts: RefCell<Option<Rc<dyn Fn(&str) -> Vec<String>>>>,
     /// Pages the app loaded an address into (typed, a bookmark, the agent), until their address changes: such a
     /// navigation moves its tab to the engine its site opens on either way; one the page starts moves only to WebKit.
-    app_loads: RefCell<std::collections::HashSet<PageId>>,
+    app_loads: RefCell<std::collections::HashMap<PageId, String>>,
     /// Where every engine's events go: the windows' channel.
     events: async_channel::Sender<PageEvent>,
 }
@@ -286,8 +294,10 @@ impl PageEngines {
             active: Cell::new(launch_kind),
             setup,
             site_webview_failed: Cell::new(false),
+            #[cfg(not(target_os = "macos"))]
+            chrome_profiles: RefCell::default(),
             document_scripts: RefCell::new(None),
-            app_loads: RefCell::new(std::collections::HashSet::new()),
+            app_loads: RefCell::default(),
             events,
         });
         ENGINES.with(|slot| *slot.borrow_mut() = Some(engines.clone()));
@@ -382,6 +392,13 @@ impl PageEngines {
                     engine.create_page_in_profile(parent, size, url, hidden, profile_path)
                 }
             }?;
+            #[cfg(not(target_os = "macos"))]
+            if kind == EngineKind::Chrome
+                && !private
+                && (profile_path.is_none() || openarc_chrome::embed::has_profiles())
+            {
+                self.chrome_profiles.borrow_mut().insert(page, profile_path.map(str::to_owned));
+            }
             Some(self.outer(kind, page))
         };
         let page = create(kind);
@@ -401,6 +418,19 @@ impl PageEngines {
         true
     }
 
+    /// Start the system view before transferring any cookies or replacing a working page.
+    #[cfg(not(target_os = "macos"))]
+    pub(crate) fn prepare_site_webview(&self) -> bool {
+        if self.site_webview_failed.get() || !self.setup.available.webkit {
+            return false;
+        }
+        if self.start(EngineKind::WebKit) {
+            return true;
+        }
+        self.fallback_to_chrome();
+        false
+    }
+
     /// Carries the site's sign-in from a Chromium page to WebKit before its tab moves there, as the Mac app's
     /// `switchTabWithID:toEngine:` does: the profile's cookies on the page's registrable domain, the domains its site
     /// signs in on and those of sign-in pages in `from`'s history (the core's `transfer_domains`) go into the WebKit
@@ -409,11 +439,20 @@ impl PageEngines {
     pub fn copy_cookies_to_webkit(
         &self,
         from: PageId,
+        target_url: &str,
         profile_path: Option<&str>,
         private: bool,
         done: Box<dyn FnOnce()>,
     ) {
+        #[cfg(not(target_os = "macos"))]
+        if !can_copy_cookies(self.chrome_profiles.borrow().get(&from).map(Option::as_deref), profile_path, private)
+            || !self.prepare_site_webview()
         {
+            done();
+            return;
+        }
+        {
+            let target_site = openarc_core::page_engine::site(target_url.to_owned());
             let (engine, page) = self.route(from);
             let profile = self.webkit_profile(profile_path);
             let cookies_engine = engine.clone();
@@ -423,6 +462,13 @@ impl PageEngines {
                 "{}",
                 Box::new(move |history| {
                     let (page_url, urls) = history_urls(history.as_deref());
+                    // Navigation can move on while DevTools is reading the source page.
+                    if !cfg!(target_os = "macos")
+                        && (target_site.is_none() || openarc_core::page_engine::site(page_url.clone()) != target_site)
+                    {
+                        done();
+                        return;
+                    }
                     let domains = openarc_core::engine_cookies::transfer_domains(page_url, urls.clone());
                     if domains.is_empty() {
                         done();
@@ -472,8 +518,20 @@ impl PageEngines {
 
     /// Whether the app loaded the page's current navigation itself ([`PageEngine::load`]); asked once per change of
     /// its address.
-    pub fn take_app_load(&self, page: PageId) -> bool {
-        self.app_loads.borrow_mut().remove(&page)
+    pub fn take_app_load(&self, page: PageId, url: &str) -> bool {
+        // A cancelled or redundant load must not turn a later link into an app navigation.
+        self.app_loads.borrow_mut().remove(&page).is_some_and(|target| {
+            cfg!(target_os = "macos")
+                || target == url
+                || openarc_core::page_engine::site(target)
+                    .is_some_and(|site| openarc_core::page_engine::site(url.to_owned()).as_ref() == Some(&site))
+        })
+    }
+
+    pub(crate) fn forget_page(&self, page: PageId) {
+        #[cfg(not(target_os = "macos"))]
+        self.chrome_profiles.borrow_mut().remove(&page);
+        self.app_loads.borrow_mut().remove(&page);
     }
 
     /// Makes `kind` the engine new pages open on, starting it first where it is not running. False when this process
@@ -698,7 +756,7 @@ impl PageEngine for PageEngines {
     }
 
     fn load(&self, page: PageId, url: &str) {
-        self.app_loads.borrow_mut().insert(page);
+        self.app_loads.borrow_mut().insert(page, url.to_owned());
         let (engine, page) = self.route(page);
         engine.load(page, url);
     }
@@ -724,7 +782,7 @@ impl PageEngine for PageEngines {
     }
 
     fn close(&self, page: PageId) {
-        self.app_loads.borrow_mut().remove(&page);
+        self.forget_page(page);
         let (engine, page) = self.route(page);
         engine.close(page);
     }
@@ -1125,6 +1183,35 @@ mod tests {
         assert_eq!(preferred_engine(&prefs(false, false), ladybird_only), EngineKind::Ladybird);
         let elsewhere = Availability { chrome: true, webkit: false, ladybird: false };
         assert_eq!(preferred_engine(&prefs(true, false), elsewhere), EngineKind::Chrome);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_cancelled_app_load_does_not_claim_a_later_link() {
+        let (sender, _receiver) = async_channel::unbounded();
+        let engines = PageEngines::install(
+            Rc::new(crate::engine::NoEngine),
+            EngineKind::Chrome,
+            EngineSetup { available: ALL, ..EngineSetup::default() },
+            sender,
+        );
+        let page = WEBKIT_PAGE_TAG | 1;
+        engines.app_loads.borrow_mut().insert(page, "https://a.example/".into());
+        assert!(!engines.take_app_load(page, "https://b.example/"));
+        assert!(!engines.take_app_load(page, "https://a.example/"));
+        engines.app_loads.borrow_mut().insert(page, "https://b.example/".into());
+        assert!(engines.take_app_load(page, "https://b.example/"));
+        assert!(!engines.take_app_load(page, "https://b.example/"));
+    }
+
+    #[test]
+    fn cookies_stay_with_the_known_regular_source_profile() {
+        assert!(can_copy_cookies(Some(None), None, false));
+        assert!(can_copy_cookies(Some(Some("Work")), Some("Work"), false));
+        assert!(!can_copy_cookies(Some(Some("Work")), None, false));
+        assert!(!can_copy_cookies(Some(None), Some("Work"), false));
+        assert!(!can_copy_cookies(Some(None), None, true));
+        assert!(!can_copy_cookies(None, None, false));
     }
 
     #[test]

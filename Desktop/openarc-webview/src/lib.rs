@@ -218,6 +218,10 @@ thread_local! {
 
 /// Reports `event` to the shell's sink.
 pub(crate) fn emit(event: PageEvent) {
+    if let PageEvent::AddressChanged(page, _) | PageEvent::Closed(page) = &event {
+        // After a link or redirect the initial URL may be a real navigation again.
+        FIRST_LOADS.with(|loads| loads.borrow_mut().remove(page));
+    }
     // The sink only sends on a channel; nothing it does reaches back here.
     SINK.with(|sink| {
         if let Some(sink) = sink.borrow().as_ref() {
@@ -581,4 +585,11 @@ pub fn save_page(page: PageId, path: &str, format: i32) -> bool {
 /// others.
 pub fn devtools(page: PageId, method: &str, params: &str, done: impl FnOnce(Option<String>) + 'static) {
     platform::devtools(page, method, params, Box::new(done));
+}
+
+#[test]
+fn an_address_change_expires_the_duplicate_initial_load() {
+    FIRST_LOADS.with(|loads| loads.borrow_mut().insert(17, "https://a.example/".into()));
+    emit(PageEvent::AddressChanged(17, "https://b.example/".into()));
+    FIRST_LOADS.with(|loads| assert!(!loads.borrow().contains_key(&17)));
 }

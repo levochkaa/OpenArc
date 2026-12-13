@@ -18,7 +18,11 @@ const COOKIE_WAIT: Duration = Duration::from_secs(3);
 
 thread_local! {
     /// Tabs waiting for their site's cookies before they move to WebKit.
-    static CARRYING: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+    static CARRYING: std::cell::RefCell<std::collections::HashMap<PageId, String>> = Default::default();
+}
+
+fn moves_on_navigation(current: EngineKind, wanted: EngineKind, app_load: bool) -> bool {
+    current != wanted && (app_load || wanted == EngineKind::WebKit)
 }
 
 impl BrowserWindow {
@@ -70,7 +74,8 @@ impl BrowserWindow {
         else {
             return false;
         };
-        engines.kind_of(live.page).is_chromium() && engines.kind_for_url(&url, self.windows.incognito) == EngineKind::WebKit
+        engines.kind_of(live.page).is_chromium()
+            && engines.kind_for_url(&url, self.windows.incognito) == EngineKind::WebKit
     }
 
     /// Moves the tab's page to WebKit once its site's cookies are in WebKit's store, or after [`COOKIE_WAIT`]; the old
@@ -79,17 +84,18 @@ impl BrowserWindow {
         let (Some(engines), Some(from)) = (crate::engine::engines(), self.pages.get(&tab).map(|live| live.page)) else {
             return;
         };
-        if !CARRYING.with(|carrying| carrying.borrow_mut().insert(tab.clone())) {
+        let Some(found) = self.session.tab(&tab) else { return };
+        let url = found.url().to_owned();
+        if CARRYING.with(|carrying| carrying.borrow_mut().insert(from, url.clone()).as_ref() == Some(&url)) {
             return;
         }
-        let profile = self.session.tab(&tab).and_then(|found| {
-            if found.is_favorite() { None } else { self.session.space_profile(found.space_id()) }
-        });
+        let profile = self.session.tab_profile(found);
         let profile_path = crate::profiles::path(profile.as_deref());
         let (sender, carried) = async_channel::bounded::<()>(2);
         let timeout = sender.clone();
         engines.copy_cookies_to_webkit(
             from,
+            &url,
             profile_path.as_deref(),
             self.windows.incognito,
             Box::new(move || {
@@ -105,14 +111,31 @@ impl BrowserWindow {
             .detach();
         cx.spawn_in(window, async move |this, cx| {
             carried.recv().await.ok();
-            CARRYING.with(|carrying| carrying.borrow_mut().remove(&tab));
+            let current = CARRYING.with(|carrying| {
+                let mut carrying = carrying.borrow_mut();
+                carrying.get(&from) == Some(&url) && carrying.remove(&from).is_some()
+            });
+            if !current {
+                return;
+            }
             this.update_in(cx, |this, window, cx| {
-                if this.pages.get(&tab).is_none_or(|live| live.page != from) {
+                if this.pages.get(&tab).is_none_or(|live| live.page != from)
+                    || this
+                        .session
+                        .tab(&tab)
+                        .is_none_or(|found| found.url() != url || this.session.tab_profile(found) != profile)
+                    || !this.carries_cookies_to_webkit(&tab)
+                {
                     return;
                 }
-                let shown = this.session.shown_tab().is_some_and(|shown| shown.id() == tab);
-                this.unload_page(&tab);
-                this.load_page(&tab, !shown, window, cx);
+                #[cfg(target_os = "macos")]
+                {
+                    let shown = this.session.shown_tab().is_some_and(|shown| shown.id() == tab);
+                    this.unload_page(&tab);
+                    this.load_page(&tab, !shown, window, cx);
+                }
+                #[cfg(not(target_os = "macos"))]
+                this.create_tab_page(&tab, &url, true, window, cx);
                 this.show_current_tab(window, cx);
             })
             .ok();
@@ -132,9 +155,9 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(engines) = crate::engine::engines() else { return false };
-        let app_load = engines.take_app_load(page);
+        let app_load = engines.take_app_load(page, url);
         let wanted = engines.kind_for_url(url, self.windows.incognito);
-        if wanted == engines.kind_of(page) || (wanted != EngineKind::WebKit && !app_load) {
+        if !moves_on_navigation(engines.kind_of(page), wanted, app_load) {
             return false;
         }
         if !self.pages.get(tab).is_some_and(|live| live.page == page) {
@@ -191,4 +214,19 @@ impl BrowserWindow {
 /// on now.
 pub(crate) fn reapply_site_engines(cx: &mut App) {
     super::windows::move_pages_to_active_engine(cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EngineKind::*, moves_on_navigation};
+
+    #[test]
+    fn page_links_move_only_to_the_system_view_and_typed_addresses_move_both_ways() {
+        for app_load in [false, true] {
+            assert!(moves_on_navigation(Chrome, WebKit, app_load));
+            assert!(!moves_on_navigation(Chrome, Chrome, app_load));
+            assert!(!moves_on_navigation(WebKit, WebKit, app_load));
+            assert_eq!(moves_on_navigation(WebKit, Chrome, app_load), app_load);
+        }
+    }
 }

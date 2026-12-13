@@ -1097,6 +1097,9 @@ fn route(event: PageEvent, cx: &mut App) {
     if let PageEvent::Closed(page) = &event
         && cx.has_global::<Windows>()
     {
+        if let Some(engines) = crate::engine::engines() {
+            engines.forget_page(*page);
+        }
         cx.global_mut::<Windows>().panel_owners.remove(page);
     }
     if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
