@@ -157,6 +157,9 @@ DISABLE_CFI_ICALL bool Ask(Function function, Arguments... arguments) {
 Profile* g_profile = nullptr;
 oa_chrome_page_id g_next_id = 1;
 bool g_quitting = false;
+// ClosePage removes the ID immediately. Its widget and the hidden browser's tab
+// live until the posted close runs on the UI thread, even for a pre-quit close.
+size_t g_pending_page_closes = 0;
 // While OpenArc adds a page of its own to a host's tab strip, which is no page Chrome opened.
 bool g_adding_own_page = false;
 void (*g_quit_done)() = nullptr;
@@ -245,15 +248,14 @@ Page* PageFor(const content::WebContents* contents) {
 }
 
 void ReportAllClosedIfQuitting() {
-  if (!g_quitting || !Pages().empty()) {
+  // The hidden browser must not clone a tab's layer for its close animation
+  // while that layer still belongs to a separate page widget.
+  if (!g_quit_done || !Pages().empty() || g_pending_page_closes != 0) {
     return;
   }
-  if (g_events.all_pages_closed) {
-    Notify(g_events.all_pages_closed);
-  }
-  if (auto done = std::exchange(g_quit_done, nullptr)) {
-    done();
-  }
+  auto done = std::exchange(g_quit_done, nullptr);
+  Notify(g_events.all_pages_closed);
+  done();
 }
 
 // The hidden Browser that holds a profile's pages as tabs, so Chrome's tab helpers attach, and what arrives in it
@@ -2320,6 +2322,7 @@ void ClosePage(oa_chrome_page_id page) {
     return;
   }
   // Destroyed after the call that asked, never inside one of the page's own callbacks.
+  ++g_pending_page_closes;
   std::unique_ptr<Page> closing = std::move(it->second);
   Pages().erase(it);
   CancelDisplayRequests(page);
@@ -2332,6 +2335,7 @@ void ClosePage(oa_chrome_page_id page) {
         closing.reset();
         CloseStandaloneDialogs(page);
         Notify(g_events.page_closed, page);
+        --g_pending_page_closes;
         ReportAllClosedIfQuitting();
         // An off-the-record profile whose last page went closes with its hidden window.
         Later(base::BindOnce(&ReleaseIdlePrivateHost, profile));
@@ -2340,6 +2344,9 @@ void ClosePage(oa_chrome_page_id page) {
 }
 
 void CloseAllPages(void (*done)()) {
+  if (g_quitting) {
+    return;
+  }
   g_quitting = true;
   g_quit_done = done;
   std::vector<oa_chrome_page_id> pages;
