@@ -7,7 +7,7 @@
 //! calls): WebView2 on Windows, WebKitGTK on Linux, in the page holder as the Chromium engines' pages are, on the
 //! launch engine's UI thread and loop. It keeps the WebKit engine's key (`webkit`) in the settings and site rules.
 
-use std::{cell::RefCell, collections::HashSet, ffi::c_void};
+use std::{cell::RefCell, ffi::c_void};
 
 use openarc_core::{
     content_blocking::blocker::CoreFilterListKind,
@@ -24,8 +24,6 @@ use openarc_webkit::InternalPage;
 use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
 
 thread_local! {
-    /// The layer's ids of private pages, which run no Boosts or userscripts, as the Mac app's private WebKit pages.
-    static PRIVATE_PAGES: RefCell<HashSet<PageId>> = RefCell::new(HashSet::new());
     /// Whether the layer runs, so the blocker's settings reach it.
     static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -167,7 +165,7 @@ impl WebKitEngine {
         let default_profile = cache_root.as_deref().map(window_profile_folder);
         openarc_webkit::set_events(move |event| {
             for event in Self::events(event) {
-                events.try_send(event.map_pages(|page| page | tag)).ok();
+                events.try_send(Self::tag_event(event, tag)).ok();
             }
         });
         use crate::ui::settings::strings::t;
@@ -185,6 +183,12 @@ impl WebKitEngine {
         STARTED.with(|started| started.set(true));
         content_rules_changed();
         Self { tag, default_profile }
+    }
+
+    fn tag_event(event: PageEvent, tag: PageId) -> PageEvent {
+        let event = event.map_pages(|page| page | tag);
+        event.inherit_page_privacy();
+        event
     }
 
     /// The shell's events for one of the layer's.
@@ -264,10 +268,7 @@ impl WebKitEngine {
             WebKit::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
             #[cfg(not(target_os = "macos"))]
             WebKit::ContextMenu(page, json) => PageEvent::ContextMenu(page, super::ContextMenuParams::from_json(&json)),
-            WebKit::Closed(page) => {
-                PRIVATE_PAGES.with(|pages| pages.borrow_mut().remove(&page));
-                PageEvent::Closed(page)
-            }
+            WebKit::Closed(page) => PageEvent::Closed(page),
         }]
     }
 }
@@ -388,6 +389,30 @@ fn digest(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
 }
 
+/// The shell's page id already carries the engine tag. A private window's popups inherit it, too.
+fn webkit_document_scripts(
+    page: PageId,
+    frame_url: &str,
+    _document_url: &str,
+    main_frame: bool,
+    provider: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<String> {
+    if crate::userscripts::is_private_page(page) {
+        return Vec::new();
+    }
+    let mut scripts = provider(frame_url);
+    if main_frame {
+        scripts.push(crate::protocol_handlers::page_script());
+    }
+    scripts.extend(crate::userscripts::page_scripts(page, main_frame));
+    // WebView2 has no content rules: the blocker's hiding style comes as a script, as in Chromium's pages.
+    #[cfg(not(target_os = "macos"))]
+    if !openarc_webkit::uses_content_rules() {
+        scripts.extend(crate::content_blocking::hiding_script(frame_url, _document_url, main_frame));
+    }
+    scripts
+}
+
 impl PageEngine for WebKitEngine {
     fn name(&self) -> &'static str {
         "webkit"
@@ -425,7 +450,6 @@ impl PageEngine for WebKitEngine {
         }
         // SAFETY: the caller vouches for `parent`.
         let page = unsafe { openarc_webkit::create_ephemeral_page(parent, url, hidden, profile) }?;
-        PRIVATE_PAGES.with(|pages| pages.borrow_mut().insert(page));
         crate::userscripts::note_private_page(page | self.tag);
         Some(page)
     }
@@ -501,20 +525,7 @@ impl PageEngine for WebKitEngine {
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         let tag = self.tag;
         openarc_webkit::set_document_scripts(move |page, frame_url, _document_url, main_frame| {
-            if PRIVATE_PAGES.with(|pages| pages.borrow().contains(&page)) {
-                return Vec::new();
-            }
-            let mut scripts = provider(frame_url);
-            if main_frame {
-                scripts.push(crate::protocol_handlers::page_script());
-            }
-            scripts.extend(crate::userscripts::page_scripts(page | tag, main_frame));
-            // WebView2 has no content rules: the blocker's hiding style comes as a script, as in Chromium's pages.
-            #[cfg(not(target_os = "macos"))]
-            if !openarc_webkit::uses_content_rules() {
-                scripts.extend(crate::content_blocking::hiding_script(frame_url, _document_url, main_frame));
-            }
-            scripts
+            webkit_document_scripts(page | tag, frame_url, _document_url, main_frame, &*provider)
         });
     }
 
@@ -620,6 +631,30 @@ impl PageEngine for WebKitEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opened_pages_inherit_privacy_only_in_their_own_engine() {
+        let tag = crate::engine::switching::WEBKIT_PAGE_TAG;
+        for (opener, child, mask) in [(623_410, 623_411, tag), (623_420, 623_421, 0)] {
+            crate::userscripts::note_private_page(opener | mask);
+            for (from, page) in [(opener, child), (child, child + 1)] {
+                let event = PageEvent::Opened { opener: from, page, url: String::new(), foreground: true };
+                WebKitEngine::tag_event(event, mask);
+                assert!(crate::userscripts::is_private_page(page | mask));
+                assert!(!crate::userscripts::is_private_page(page | (mask ^ tag)));
+                for main in [true, false] {
+                    let scripts = webkit_document_scripts(
+                        page | mask,
+                        "https://frame.test/",
+                        "https://site.test/",
+                        main,
+                        &|_| panic!("private Boost lookup"),
+                    );
+                    assert!(scripts.is_empty());
+                }
+            }
+        }
+    }
 
     #[test]
     fn media_reports_reach_the_sound_mark_and_the_mini_player() {

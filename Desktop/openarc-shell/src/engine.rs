@@ -336,6 +336,16 @@ impl ContextMenuParams {
 }
 
 impl PageEvent {
+    /// A new document may ask for scripts before the window reads its event channel.
+    /// Register the child on the engine callback, with both ids in the shell's namespace.
+    pub(crate) fn inherit_page_privacy(&self) {
+        if let Self::Opened { opener, page, .. } = self
+            && crate::userscripts::is_private_page(*opener)
+        {
+            crate::userscripts::note_private_page(*page);
+        }
+    }
+
     /// The event with each page it names passed through `map`: the ids an engine gave, as [`PageEngines`] tells
     /// the engines' pages apart.
     pub fn map_pages(self, map: impl Fn(PageId) -> PageId) -> Self {
@@ -836,7 +846,11 @@ impl ChromeEngine {
                 PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward }
             }
             Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
-            Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
+            Chrome::Opened { opener, page, url, foreground } => {
+                let opened = PageEvent::Opened { opener, page, url, foreground };
+                opened.inherit_page_privacy();
+                opened
+            }
             Chrome::Focused(page) => PageEvent::Focused(page),
             Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
             Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
@@ -1136,7 +1150,11 @@ impl EmbeddedChromeEngine {
                 PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward }
             }
             Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
-            Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
+            Chrome::Opened { opener, page, url, foreground } => {
+                let opened = PageEvent::Opened { opener, page, url, foreground };
+                opened.inherit_page_privacy();
+                opened
+            }
             Chrome::Focused(page) => PageEvent::Focused(page),
             Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
             Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
@@ -1546,6 +1564,26 @@ impl PageEngine for NoEngine {
 #[cfg(test)]
 mod tests {
     use super::{PageEvent, screenshot_clip, windows_key_code};
+
+    #[test]
+    fn private_chrome_children_are_marked_before_the_window_receives_the_event() {
+        #[cfg(target_os = "macos")]
+        use super::ChromeEngine as Engine;
+        #[cfg(not(target_os = "macos"))]
+        use super::EmbeddedChromeEngine as Engine;
+        let opener = 765_432;
+        crate::userscripts::note_private_page(opener);
+        for (from, page, private) in [(opener, 765_433, true), (765_433, 765_434, true), (765_435, 765_436, false)] {
+            let event = Engine::event(openarc_chrome::PageEvent::Opened {
+                opener: from,
+                page,
+                url: String::new(),
+                foreground: false,
+            });
+            assert!(matches!(event, PageEvent::Opened { page: id, .. } if id == page));
+            assert_eq!(crate::userscripts::is_private_page(page), private);
+        }
+    }
 
     #[test]
     fn private_chrome_documents_only_get_blocker_styles() {

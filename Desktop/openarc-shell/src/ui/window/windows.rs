@@ -1182,11 +1182,8 @@ fn route(event: PageEvent, cx: &mut App) {
 /// loaded, at most once per document (`engine::ladybird_scripts_after_load`). A page a private page opened is private
 /// too.
 fn run_loaded_userscripts(event: &PageEvent, cx: &App) {
-    if let PageEvent::Opened { opener, page, .. } = event
-        && crate::userscripts::is_private_page(*opener)
-    {
-        crate::userscripts::note_private_page(*page);
-    }
+    // The separate Ladybird host sends its events directly here. Its scripts run after load.
+    event.inherit_page_privacy();
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
         use crate::engine::{ladybird_note_address, ladybird_note_loading, ladybird_scripts_after_load};
