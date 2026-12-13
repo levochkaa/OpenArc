@@ -688,6 +688,18 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         return alert
     }
 
+    static func deleteUnusedProfilesAlert(_ unused: [BrowserProfile]) -> BrowserAlert {
+        let alert = BrowserAlert()
+        alert.alertStyle = .warning
+        alert.messageText = BrowserStrings.settingsDeleteUnusedProfilesTitle
+        alert.informativeText = BrowserStrings.settingsDeleteUnusedProfilesMessage(
+            ListFormatter.localizedString(byJoining: unused.map(\.displayName)),
+        )
+        alert.addButton(withTitle: BrowserStrings.cancelAction, role: .cancel)
+        alert.addButton(withTitle: BrowserStrings.settingsDeleteProfile, role: .destructive)
+        return alert
+    }
+
     private static func signInTitle(for provider: BrowserAccountProvider) -> String {
         switch provider {
         case .apple: BrowserStrings.syncAccountContinueWithApple
@@ -813,20 +825,15 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         deleteUnusedProfilesButton.isEnabled = !unused.isEmpty
     }
 
-    /// Asks before deleting every unused profile, naming them.
+    /// Only the original Settings window can confirm the list it showed.
     private func confirmDeletingUnusedProfiles() {
+        guard let window = view.window, window.isVisible, window.attachedSheet == nil else { return }
         let unused = unusedProfiles()
-        guard !unused.isEmpty, let window = view.window else { return }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = BrowserStrings.settingsDeleteUnusedProfilesTitle
-        alert.informativeText = BrowserStrings.settingsDeleteUnusedProfilesMessage(
-            ListFormatter.localizedString(byJoining: unused.map(\.displayName)),
-        )
-        alert.addButton(withTitle: BrowserStrings.cancelAction)
-        alert.addButton(withTitle: BrowserStrings.settingsDeleteProfile).hasDestructiveAction = true
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertSecondButtonReturn, let self else { return }
+        guard !unused.isEmpty else { return }
+        let alert = Self.deleteUnusedProfilesAlert(unused)
+        alert.beginSheetModal(for: window) { [weak self, weak window] response in
+            guard response == .alertSecondButtonReturn, let self, let window, window.isVisible,
+                  isViewLoaded, view.window === window else { return }
             deleteUnusedProfiles(unused)
         }
     }

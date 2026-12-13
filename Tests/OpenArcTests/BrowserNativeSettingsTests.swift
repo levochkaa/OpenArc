@@ -94,6 +94,57 @@ import Testing
         #expect(fixture.model.userPreferencesStore.adBlockerOffProfiles.isEmpty)
     }
 
+    @Test func unusedProfileSheetKeepsReturnAndEscapeOnCancel() throws {
+        let profiles = [
+            BrowserProfile(directoryName: "Profile 1", name: "Reading"),
+            BrowserProfile(directoryName: "Profile 2", name: "Notes"),
+        ]
+        let alert = BrowserSettingsViewController.deleteUnusedProfilesAlert(profiles)
+        alert.layout()
+        #expect(alert.window.contentView?.frame.width == BrowserChromeLayout.alertWidth)
+        #expect(alert.messageText == BrowserStrings.settingsDeleteUnusedProfilesTitle)
+        let names = ListFormatter.localizedString(byJoining: ["Reading", "Notes"])
+        #expect(alert.informativeText == BrowserStrings.settingsDeleteUnusedProfilesMessage(names))
+        // The unhosted test runner keeps the strings in the test bundle.
+        let format = Bundle(for: BrowserSettingsViewController.self).localizedString(
+            forKey: "browser.settings.profiles.delete_unused_prompt.message", value: nil, table: nil,
+        )
+        let message = String(format: format, names)
+        #expect(message.contains("Reading"))
+        #expect(message.contains("Notes"))
+        try #require(alert.buttons.map(\.title) == [BrowserStrings.cancelAction, BrowserStrings.settingsDeleteProfile])
+        #expect((alert.buttons[0] as? BrowserAlertButton)?.style == .primary)
+        #expect((alert.buttons[1] as? BrowserAlertButton)?.style == .destructive)
+        #expect(alert.buttons[0].keyEquivalent == "\r")
+        #expect(alert.buttons[1].keyEquivalent.isEmpty)
+
+        // Dispatch only to the unshown panel. No event goes to the keyboard or the front app.
+        let receiver = ProfileDeletionReceiver()
+        for button in alert.buttons {
+            button.target = receiver
+            button.action = #selector(ProfileDeletionReceiver.chosen(_:))
+        }
+        for (code, characters) in [(UInt16(53), "\u{1b}"), (UInt16(36), "\r")] {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: alert.window.windowNumber,
+                context: nil,
+                characters: characters,
+                charactersIgnoringModifiers: characters,
+                isARepeat: false,
+                keyCode: code,
+            ))
+            receiver.response = nil
+            _ = alert.window.performKeyEquivalent(with: event)
+            #expect(receiver.response == .alertFirstButtonReturn)
+        }
+        alert.buttons[1].performClick(nil)
+        #expect(receiver.response == .alertSecondButtonReturn)
+    }
+
     @Test func savedSpacesProtectProfilesAcrossWindowChangesAndDeletionConfirmation() throws {
         let fixture = try Fixture()
         defer { fixture.cleanup() }
@@ -621,6 +672,16 @@ import Testing
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(predicate())
+    }
+}
+
+// MARK: - ProfileDeletionReceiver
+
+@MainActor private final class ProfileDeletionReceiver: NSObject {
+    var response: NSApplication.ModalResponse?
+
+    @objc func chosen(_ sender: NSButton) {
+        response = NSApplication.ModalResponse(rawValue: sender.tag)
     }
 }
 
