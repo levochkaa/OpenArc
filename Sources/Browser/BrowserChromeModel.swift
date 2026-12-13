@@ -664,6 +664,7 @@ enum BrowserWindowMode: Equatable {
             }
         }
         didSet {
+            if selectedTabID != oldValue { clearLinkStatus() }
             if let selectedTabID, selectedTabID != oldValue {
                 wakeTabIfFrozen(selectedTabID)
                 selectionHistory.removeAll { $0 == selectedTabID }
@@ -1332,7 +1333,7 @@ enum BrowserWindowMode: Equatable {
             self?.pageKeyOffered(keyCode: keyCode, modifiers: modifiers, unhandled: unhandled, inTabWithID: tabID)
         }
         tabDriver.onStatusChanged = { [weak self] tabID, status in
-            guard let self, tabID == selectedTabID else { return }
+            guard let self, tabID == selectedTabID, peekPagesByTabID[tabID] == nil else { return }
             self.linkStatus = status.isEmpty ? nil : status
             maxFeatures.linkStatusDidChange(linkStatus)
         }
@@ -1468,7 +1469,9 @@ enum BrowserWindowMode: Equatable {
             return current.map(\.id) + tabs.map(\.id).filter { !currentIDs.contains($0) }
         }
         tabDriver.onPeekPagesChanged = { [weak self] pages in
-            self?.peekPagesByTabID = pages
+            guard let self else { return }
+            self.peekPagesByTabID = pages
+            if let selectedTabID, pages[selectedTabID] != nil { clearLinkStatus() }
         }
         tabDriver.onRenderProcessTerminated = { [weak self] tabID, errorCode in
             self?.handleRenderProcessTerminated(tabID: tabID, errorCode: errorCode)
@@ -5711,6 +5714,12 @@ enum BrowserWindowMode: Equatable {
         }
 
         return closeTab(id: id)
+    }
+
+    private func clearLinkStatus() {
+        guard linkStatus != nil else { return }
+        linkStatus = nil
+        maxFeatures.linkStatusDidChange(nil)
     }
 
     private func history(forSpaceID spaceID: String?) -> BrowserHistorySearching {

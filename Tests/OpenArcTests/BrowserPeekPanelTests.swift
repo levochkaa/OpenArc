@@ -524,6 +524,34 @@ import Testing
         #expect(!f.model.canRestoreLastClosedTab, "An empty small window leaves nothing to reopen")
     }
 
+    @Test func peekCancelsTheOwnersLinkAndIgnoresLateHoverEvents() {
+        let f = SidebarDragFixture()
+        let x = f.id("x")
+        let y = f.id("y")
+        let link = "https://example.org/target"
+        f.model.selectTab(id: x)
+        f.driver.onStatusChanged?(x, link)
+        #expect(f.model.linkStatus == link)
+        f.driver.onPeekPagesChanged?([x: "https://example.org/card"])
+        #expect(f.model.linkStatus == nil)
+        f.driver.onStatusChanged?(x, link)
+        #expect(f.model.linkStatus == nil)
+
+        f.model.selectTab(id: y)
+        f.driver.onStatusChanged?(y, link)
+        #expect(f.model.linkStatus == link)
+        f.driver.onPeekPagesChanged?([x: "https://example.org/another"])
+        #expect(f.model.linkStatus == link)
+        f.model.selectTab(id: x)
+        #expect(f.model.linkStatus == nil)
+        f.driver.onPeekPagesChanged?([:])
+        #expect(f.model.linkStatus == nil)
+        f.driver.onStatusChanged?(x, link)
+        #expect(f.model.linkStatus == link)
+        f.model.selectTab(id: y)
+        #expect(f.model.linkStatus == nil)
+    }
+
     @Test func restorePeekSelectsItsOwnerAndKeepsTheOtherTabsCard() {
         let f = SidebarDragFixture()
         f.model.selectTab(id: f.id("x"))
