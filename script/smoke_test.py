@@ -2697,6 +2697,31 @@ class SmokeTest:
                             f"chrome.tabs.query saw the active tab {title!r}"
                             f"{'' if closed else '; Escape did not close it'}", **details}
 
+    def dismiss_notifications_off(self, window_id: int, details: dict) -> None:
+        """The site's permission can be granted while a sheet still blocks the copy's sidebar."""
+        pid = self.instance.pid
+        titles = {"Notifications are off for OpenArc", f"Notifications are off for {COPY_NAME}"}
+
+        def sheet():
+            state = self.cua.state(pid, window_id, max_elements=3000)
+            rows = tree_rows(state)
+            if not any(f"AX{role} ({title})" in text for _, text in rows
+                       for role in ("Window", "Sheet") for title in titles):
+                return None
+            # The app's own sheet, never NotificationCenter, Settings, or a similarly labelled page button.
+            text = state.get("tree_markdown", "")
+            buttons = [token for token, row in rows if 'AXButton "Not Now"' in row]
+            if len(buttons) != 1 or 'AXButton "Open System Settings"' not in text or "can send notifications now" not in text:
+                raise CheckFailed("could not identify the copy's notifications-off sheet", details)
+            return buttons[0]
+
+        not_now = sheet()
+        if not_now:
+            self.cua.press(pid, window_id, not_now)
+            if not wait_until(lambda: not sheet(), 5, 0.25):
+                raise CheckFailed("the copy's notifications-off sheet did not close", details)
+            details["notifications_off"] = "dismissed with Not Now"
+
     def check_notification_permission(self) -> dict:
         window = self.require_window()
         tab = self.permissions_tab()
@@ -2732,6 +2757,7 @@ class SmokeTest:
         details.update(requests_before_allow=before_allow, requests_after_allow=after_allow,
                        macos_prompt=macos_prompt, page_result=result, notification_shown=shown,
                        screenshots=[s for s in shots if s], banners=self.banners.since(clicked_at))
+        self.dismiss_notifications_off(window["window_id"], details)
         consulted = [r for r in after_allow if "Getting notification settings" in r["message"]]
         asked = [r for r in after_allow if "Requesting authorization" in r["message"]]
         if before_allow:
