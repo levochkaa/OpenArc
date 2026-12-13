@@ -879,6 +879,33 @@ final class BrowserNativeSidebarNSView: NSView {
         return delay
     }
 
+    /// Asks for a calendar tab's private address, the one kept filled in, and keeps what is pasted.
+    func askForCalendarFeed(tabID: String) {
+        let model = state.model
+        guard let tab = model.tabs.first(where: { $0.id == tabID }) else { return }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
+        field.stringValue = model.calendarFeedURLString(forTab: tab) ?? ""
+        field.placeholderString = "https://calendar.google.com/calendar/ical/…/basic.ics"
+        field.setAccessibilityIdentifier("browser.calendar.feed-field")
+        let alert = NSAlert()
+        alert.messageText = BrowserStrings.calendarFeedPrompt
+        alert.informativeText = BrowserStrings.calendarFeedPromptDetail
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            model.setCalendarFeed(text.isEmpty ? nil : text, forTabID: tabID)
+        }
+        if let window {
+            alert.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(alert.runModal())
+        }
+    }
+
     @objc private func endCommandHold(_: Notification) {
         commandHoldTimer?.invalidate()
         commandHoldTimer = nil
@@ -908,33 +935,6 @@ final class BrowserNativeSidebarNSView: NSView {
         let appTabs = state.model.supportsAppTabs ? state.snapshot.appTabs : []
         for (index, tab) in appTabs.enumerated() {
             appTiles[tab.id]?.shortcutNumber = showsFavoriteNumbers && index < 8 ? index + 1 : nil
-        }
-    }
-
-    /// Asks for a calendar tab's private address, the one kept filled in, and keeps what is pasted.
-    func askForCalendarFeed(tabID: String) {
-        let model = state.model
-        guard let tab = model.tabs.first(where: { $0.id == tabID }) else { return }
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
-        field.stringValue = model.calendarFeedURLString(forTab: tab) ?? ""
-        field.placeholderString = "https://calendar.google.com/calendar/ical/…/basic.ics"
-        field.setAccessibilityIdentifier("browser.calendar.feed-field")
-        let alert = NSAlert()
-        alert.messageText = BrowserStrings.calendarFeedPrompt
-        alert.informativeText = BrowserStrings.calendarFeedPromptDetail
-        alert.accessoryView = field
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        let finish: (NSApplication.ModalResponse) -> Void = { response in
-            guard response == .alertFirstButtonReturn else { return }
-            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            model.setCalendarFeed(text.isEmpty ? nil : text, forTabID: tabID)
-        }
-        if let window {
-            alert.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            finish(alert.runModal())
         }
     }
 

@@ -11,11 +11,12 @@ use super::{
         CloseSplitPane, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DescribeBoost,
         DuplicateTab, EditBoost, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage,
         GoBack, GoForward, HideApp, HideDistractingItems, HideOtherApps, HighlightSelection, InstallCurrentSiteAsApp,
-        JoinMeeting, ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace,
-        NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ReopenClosedTab,
-        ResetTab, RevealCurrentTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading,
-        SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSiteDarkMode, ToggleSplitOrientation,
-        ToggleVideoViewer, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, WatchPage, ZoomWindow,
+        JoinMeeting, ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab,
+        NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab,
+        ReopenClosedTab, ResetTab, RevealCurrentTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps,
+        StopLoading, SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSiteDarkMode,
+        ToggleSplitOrientation, ToggleVideoViewer, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia,
+        WatchPage, ZoomWindow,
     },
 };
 

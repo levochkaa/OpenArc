@@ -106,9 +106,7 @@ impl BrowserWindow {
     /// (`mailFeedURLString(forTab:)`, `outlookMailURLString(forTab:)`).
     pub(super) fn mail_source(&self, tab_id: &str) -> Option<MailSource> {
         let tab = self.session.tab(tab_id)?;
-        if self.windows.incognito
-            || tab.record.placement == CoreTabPlacement::Temporary
-        {
+        if self.windows.incognito || tab.record.placement == CoreTabPlacement::Temporary {
             return None;
         }
         let address = tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned());

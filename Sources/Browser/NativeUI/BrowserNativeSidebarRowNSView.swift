@@ -474,7 +474,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
                     ? peekBadge.frame.minX - 4
                     : !joinButton.isHidden
                         ? joinButton.frame.minX - 6
-                    : bounds.width - BrowserChromeLayout.sidebarTabTrailingPadding
+                        : bounds.width - BrowserChromeLayout.sidebarTabTrailingPadding
         let titleWidth = max(trailing - titleX, 0)
         // Share the rename field's frame so the title glyphs stay centered and do not jump on rename.
         // The pinned URL caption lifts the title to keep the two-line stack centered.
