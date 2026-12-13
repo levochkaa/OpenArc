@@ -116,6 +116,12 @@ extension BrowserChromeModel {
         }
     }
 
+    /// Protect both the call and its source, even without a camera or microphone.
+    func mediaKeepsTabAwake(_ id: String) -> Bool {
+        capturingTabIDs.contains(id) || tabSharesByCapturerID[id] != nil || tabSharesByCapturerID.values.contains(id)
+            || tabMediaStates[id].map { $0.isPlaying || $0.inPictureInPicture || $0.call != nil } == true
+    }
+
     /// One turn: samples each page's CPU, asks the core what sleeps, and does it.
     func planTabSleep() {
         let ids = Set(tabs.map(\.id))
@@ -162,14 +168,12 @@ extension BrowserChromeModel {
                 samples.append(shownProcesses.contains(pid) ? 0 : percent)
                 tabSleep.cpuSamples[tab.id] = Array(samples.suffix(12))
             }
-            let mediaPlaying = tabMediaStates[tab.id].map { $0.isPlaying || $0.inPictureInPicture || $0.call != nil }
-                ?? false
             candidates.append(CoreSleepTab(
                 id: tab.id,
                 url: tab.urlString,
                 idleSeconds: now.timeIntervalSince(tab.lastActivityAt),
                 shown: shown.contains(tab.id),
-                busy: tab.isLoading || mediaPlaying || capturingTabIDs.contains(tab.id),
+                busy: tab.isLoading || mediaKeepsTabAwake(tab.id),
                 hasPage: tab.placement != .app && tab.creationState == .ready && !hasNoPage(tab.id)
                     && !closingTabIDs.contains(tab.id) && tab.urlString.hasPrefix("http"),
                 cpu: pid == nil ? [] : tabSleep.cpuSamples[tab.id] ?? [],
@@ -214,8 +218,7 @@ extension BrowserChromeModel {
                   tab.urlString == url, tab.placement != .app, !tab.isLoading, !closingTabIDs.contains(id),
                   profileDirectory(forSpaceID: tab.spaceID) == profile,
                   selectedTabID.map({ !splitPaneTabIDs(forTabID: $0).contains(id) }) ?? true,
-                  !capturingTabIDs.contains(id),
-                  tabMediaStates[id].map({ !$0.isPlaying && !$0.inPictureInPicture && $0.call == nil }) ?? true,
+                  !mediaKeepsTabAwake(id),
                   userPreferencesStore.tabSleepUnloadEnabled,
                   !coreTabSleepIsException(url: url, exceptions: userPreferencesStore.tabSleepExceptions),
                   let state, let captured = coreTabSleepCapturedState(result: state, url: url) else { return }

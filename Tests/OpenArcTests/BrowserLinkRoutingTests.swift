@@ -196,6 +196,23 @@ import Testing
         #expect(f.model.shareTabInsteadTabIDs.isEmpty)
     }
 
+    @Test func tabSleepKeepsTheCallAndItsCurrentSourceAwake() {
+        let f = SidebarDragFixture(temporary: ["x", "y", "z"])
+        let call = f.id("x")
+        let first = f.id("y")
+        let next = f.id("z")
+        f.driver.onTabShareChanged?(call, first)
+        #expect(f.model.mediaKeepsTabAwake(call))
+        #expect(f.model.mediaKeepsTabAwake(first))
+        #expect(!f.model.mediaKeepsTabAwake(next))
+        f.driver.onTabShareChanged?(call, next)
+        #expect(!f.model.mediaKeepsTabAwake(first))
+        #expect(f.model.mediaKeepsTabAwake(next))
+        f.driver.onTabShareChanged?(call, nil)
+        #expect(!f.model.mediaKeepsTabAwake(call))
+        #expect(!f.model.mediaKeepsTabAwake(next))
+    }
+
     @Test func onlyOneCallAndCompatiblePagesCanSwitch() {
         let f = SidebarDragFixture(temporary: ["x", "y", "z", "w"])
         let first = f.id("x")

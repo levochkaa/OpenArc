@@ -257,7 +257,8 @@ impl TabMedia {
 
     /// The tab plays media, is in Picture in Picture or a call, or captures: it never sleeps in the background.
     pub fn keeps_awake(&self, tab: &str) -> bool {
-        self.capturing.contains(tab)
+        self.capturing(tab)
+            || self.shared_by_capturer.values().any(|source| source == tab)
             || self.in_picture_in_picture(tab)
             || self.states.get(tab).is_some_and(|state| state.playing || state.call.is_some())
     }
@@ -584,6 +585,24 @@ mod tests {
         play(&mut media, "y", true, true);
         play(&mut media, "z", true, true);
         assert_eq!(media.items(&[], &tabs).len(), MAXIMUM_PLAYERS, "two at most");
+    }
+
+    #[test]
+    fn tab_sleep_spares_both_ends_of_a_share_until_the_source_changes_or_stops() {
+        let mut media = TabMedia::default();
+        media.tab_share_changed("call".into(), Some("first".into()));
+        assert!(media.keeps_awake("first"));
+        assert!(media.keeps_awake("call"));
+        assert!(!media.keeps_awake("next"));
+        media.tab_share_changed("call".into(), Some("next".into()));
+        assert!(!media.keeps_awake("first"));
+        assert!(media.keeps_awake("next"));
+        media.capture_changed("call", true);
+        media.tab_share_changed("call".into(), None);
+        assert!(!media.keeps_awake("next"));
+        assert!(media.keeps_awake("call"));
+        media.capture_changed("call", false);
+        assert!(!media.keeps_awake("call"));
     }
 
     #[test]
