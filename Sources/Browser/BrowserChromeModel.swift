@@ -1140,6 +1140,9 @@ enum BrowserWindowMode: Equatable {
 
     var hasLibrary: Bool { !librarySections.isEmpty }
 
+    /// Dismissing this card changes the regular profile's preferences.
+    var canShowWhatsNewCard: Bool { hasLibrary && !isIncognito }
+
     var canRegisterTabUndo: Bool {
         isContextReady && isPersistenceEnabled && !isRestoringSession && !isShuttingDown
     }

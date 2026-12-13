@@ -311,6 +311,7 @@ import Testing
     )
     model.handleContextReady()
     #expect(model.hasLibrary)
+    #expect(!model.canShowWhatsNewCard)
     #expect(model.librarySections == [.media, .downloads])
     #expect(!model.viewBoosts(), "Incognito windows have no Boosts")
     model.toggleLibrary()
@@ -326,6 +327,7 @@ import Testing
         windowMode: .blank,
     )
     #expect(blank.librarySections == [.media, .downloads], "A blank window has the same footer Library")
+    #expect(blank.canShowWhatsNewCard)
 }
 
 @Test

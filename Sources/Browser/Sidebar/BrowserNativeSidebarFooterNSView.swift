@@ -472,9 +472,9 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         onSizeChanged()
     }
 
-    /// The card shows in a window with a Library (not in incognito or small windows) while an update's notes wait.
+    /// Reserve space for the card only where the update can be dismissed.
     private func refreshWhatsNew() {
-        let version = state.model.hasLibrary ? whatsNew.hintVersion : nil
+        let version = state.model.canShowWhatsNewCard ? whatsNew.hintVersion : nil
         if let version {
             whatsNewCard.update(version: version)
         }
