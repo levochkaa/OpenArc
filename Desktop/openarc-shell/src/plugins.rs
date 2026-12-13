@@ -674,6 +674,10 @@ pub fn disable(name: &str, cx: &mut App) {
     reload(cx);
 }
 
+#[cfg(any(target_os = "linux", test))]
+const PLUGIN_CONSENT: openarc_native::settings::AlertActions =
+    openarc_native::settings::AlertActions { cancel: 0, destructive: None };
+
 /// Asks the person in the consent panel, over the front window.
 async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
     let (sender, answer) = async_channel::bounded::<bool>(1);
@@ -701,11 +705,12 @@ async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
         {
             use crate::ui::settings::t;
             // Dismissal, no window and the default button all leave the plugin off.
-            crate::ui::dialogs::alert_then(
+            crate::ui::dialogs::alert_then_with_actions(
                 cx,
                 &title,
                 &lines.join("\n"),
                 &[&t("browser.plugins.consent.cancel"), &t("browser.plugins.consent.allow")],
+                PLUGIN_CONSENT,
                 move |choice, _| {
                     sender.try_send(choice == 1).ok();
                 },
@@ -1645,6 +1650,15 @@ mod host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_turn_on_grants_plugin_consent() {
+        assert_eq!(PLUGIN_CONSENT.cancel, 0, "Escape leaves the plugin off");
+        assert_eq!(PLUGIN_CONSENT.resolve(None, 2), 0, "no window or no answer");
+        assert_eq!(PLUGIN_CONSENT.resolve(Some(0), 2), 0, "Return");
+        assert_eq!(PLUGIN_CONSENT.resolve(Some(2), 2), 0, "unknown answer");
+        assert_eq!(PLUGIN_CONSENT.resolve(Some(1), 2), 1, "Turn On");
+    }
 
     #[test]
     fn fetch_checks_each_address_against_the_same_network_permission() {
