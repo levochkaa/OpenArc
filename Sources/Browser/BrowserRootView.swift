@@ -62,6 +62,7 @@ final class BrowserRootView: NSView {
     private let tabSwitcher = BrowserTabSwitcherNSView()
     private let fullscreenReader = BrowserWindowFullscreenReaderNSView()
     private let pageTopDrag = BrowserPageTopWindowDrag()
+    private let navigationButtons = BrowserMouseNavigationButtons()
     private let sessionRecovery = BrowserSessionPersistenceStatusView()
     /// Positions popovers whose own button is off screen.
     private let popoverAnchor = NSView()
@@ -427,6 +428,22 @@ final class BrowserRootView: NSView {
             }
             return menu
         }
+        navigationButtons.isOverSidebar = { [weak self] point in
+            guard let self, !sidebar.isHidden, !model.isSidebarResizing, library.isHidden else { return false }
+            return sidebar.frame.contains(convert(point, from: nil))
+        }
+        navigationButtons.isOverPage = { [weak self] point in
+            guard let self else { return false }
+            return content.frame.contains(convert(point, from: nil))
+        }
+        navigationButtons.onSpace = { [weak model] offset in model?.selectAdjacentSpace(offset: offset) }
+        navigationButtons.onHistory = { [weak model] forward in
+            if forward {
+                model?.goForward()
+            } else {
+                model?.goBack()
+            }
+        }
         sidebarInteraction.eventMask = [.leftMouseUp, .rightMouseUp, .otherMouseUp]
         sidebarInteraction.onInteraction = { [weak self] _, _ in
             guard let self, commandBarModel.isPresented else { return }
@@ -475,8 +492,10 @@ final class BrowserRootView: NSView {
         super.viewDidMoveToWindow()
         if window == nil {
             pageTopDrag.stop()
+            navigationButtons.stop()
         } else {
             pageTopDrag.start(in: window)
+            if let window { navigationButtons.start(in: window) }
         }
     }
 

@@ -1,0 +1,232 @@
+//! The mouse beyond its main buttons, over the window's own views: the side buttons (Back, Forward) go through the
+//! page's history outside the page, which takes them itself; a mouse's sideways scrolling over the sidebar (a tilted
+//! wheel, or Shift with the wheel) goes through the Spaces as a trackpad's sideways swipe does; and a Space's icon
+//! dragged sideways in the dock moves the Space, as the Mac app's `BrowserSpaceDockNSView` does.
+
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use gpui::{Bounds, Context, Pixels, ScrollDelta, ScrollEvent, Styled as _, Window, px};
+
+use super::BrowserWindow;
+use crate::engine::PageCommand;
+
+/// How far a held icon moves sideways before it is dragged rather than pressed.
+const DRAG_THRESHOLD: f32 = 4.;
+/// The wheel's turn that moves one Space: a notch of a mouse's wheel (Windows reports three lines a notch, X11 one).
+const WHEEL_STEP_LINES: f32 = 1.;
+/// After a switch the wheel rests this long, so one flick moves one Space and a turn of the wheel a few.
+const WHEEL_REST: Duration = Duration::from_millis(120);
+/// A pause this long starts the wheel's turn afresh.
+const WHEEL_RESET: Duration = Duration::from_millis(400);
+
+pub(super) type DockBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// A Space's icon held in the dock: its Space, its place, where the press began and where the pointer is.
+#[derive(Clone, Debug)]
+pub(super) struct SpaceDrag {
+    pub id: String,
+    pub index: usize,
+    start_x: Pixels,
+    pub x: Pixels,
+    /// Whether it moved far enough to be dragged.
+    pub dragging: bool,
+}
+
+/// A mouse's sideways scrolling over the sidebar since it last moved a Space.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SidebarWheel {
+    turned: f32,
+    last_event: Option<Instant>,
+    last_switch: Option<Instant>,
+}
+
+impl SidebarWheel {
+    /// The Spaces a mouse's sideways scroll moves through: +1 toward the next, -1 toward the previous, 0 while it
+    /// builds up, and none for scrolling up and down or a trackpad's, which the sidebar's swipe takes. Scrolling
+    /// right (the content moving left, as a swipe to the left) goes to the next Space.
+    pub(super) fn turn(&mut self, delta: ScrollDelta, now: Instant) -> i32 {
+        let ScrollDelta::Lines(lines) = delta else { return 0 };
+        if lines.x.abs() <= lines.y.abs() {
+            return 0;
+        }
+        if self.last_event.is_none_or(|last| now.duration_since(last) > WHEEL_RESET) {
+            self.turned = 0.;
+        }
+        self.last_event = Some(now);
+        if self.last_switch.is_some_and(|last| now.duration_since(last) < WHEEL_REST) {
+            return 0;
+        }
+        self.turned += lines.x;
+        if self.turned.abs() < WHEEL_STEP_LINES {
+            return 0;
+        }
+        let direction = if self.turned < 0. { 1 } else { -1 };
+        self.turned = 0.;
+        self.last_switch = Some(now);
+        direction
+    }
+}
+
+/// A layer filling the dock that notes where it is, for the held icon's place.
+pub(super) fn dock_bounds_watch(dock: DockBounds) -> impl gpui::IntoElement {
+    gpui::canvas(move |bounds, _, _| dock.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
+}
+
+/// The slot a held icon's center is over among `count` icons `item` wide, centered in a dock `width` wide, for its
+/// center `x` from the dock's left edge.
+pub(super) fn target_slot(x: Pixels, width: Pixels, item: Pixels, count: usize) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    let origin = (width - item * count as f32) / 2.;
+    let slot = ((x - origin) / item).floor();
+    (slot.max(0.) as usize).min(count - 1)
+}
+
+/// The icons' order while one is held: the others make room at its target slot.
+pub(super) fn display_order(count: usize, held: Option<(usize, usize)>) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..count).collect();
+    if let Some((index, target)) = held
+        && index < count
+    {
+        order.remove(index);
+        order.insert(target.min(count - 1), index);
+    }
+    order
+}
+
+impl BrowserWindow {
+    /// A side button let go over the window's own views: the page's history, as in other browsers; over the page the
+    /// engine takes it itself.
+    pub(super) fn navigation_button(
+        &mut self,
+        forward: bool,
+        position: gpui::Point<Pixels>,
+        page_frame: Bounds<Pixels>,
+    ) {
+        if !page_frame.contains(&position) {
+            self.page_command(if forward { PageCommand::Forward } else { PageCommand::Back });
+        }
+    }
+
+    /// A mouse's sideways scrolling over the sidebar goes through the Spaces; true when it moved one, and then the
+    /// sidebar's lists leave the event alone.
+    pub(super) fn sidebar_scrolled(
+        &mut self,
+        event: &ScrollEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.is_spaceless()
+            || self.resizing_sidebar
+            || self.library.section.is_some()
+            || self.space_drag.as_ref().is_some_and(|drag| drag.dragging)
+        {
+            return false;
+        }
+        let offset = self.sidebar_wheel.turn(event.delta, Instant::now());
+        if offset == 0 {
+            return matches!(event.delta, ScrollDelta::Lines(lines) if lines.x.abs() > lines.y.abs());
+        }
+        let previous = self.session.selected_space().id.clone();
+        self.session.select_space_offset(offset.into());
+        self.space_selected(previous, window, cx);
+        true
+    }
+
+    /// The left button went down on the icon of the Space at `index`.
+    pub(super) fn press_space_icon(&mut self, id: &str, index: usize, x: Pixels) {
+        self.space_drag = Some(SpaceDrag { id: id.to_owned(), index, start_x: x, x, dragging: false });
+    }
+
+    /// The pointer moved while an icon is held: past the threshold it drags the icon, and the others make room.
+    pub(super) fn space_icon_moved(&mut self, x: Pixels, held: bool, count: usize, cx: &mut Context<Self>) {
+        if !held {
+            // The button came up somewhere the release never reached the dock.
+            if self.space_drag.take().is_some_and(|drag| drag.dragging) {
+                cx.notify();
+            }
+            return;
+        }
+        let Some(drag) = self.space_drag.as_mut() else { return };
+        if !drag.dragging {
+            if count < 2 || (x - drag.start_x).abs() <= px(DRAG_THRESHOLD) {
+                return;
+            }
+            drag.dragging = true;
+        }
+        drag.x = x;
+        cx.notify();
+    }
+
+    /// The button came up: a dragged icon moves its Space to the slot it is over. Returns whether it was dragged, so
+    /// the press selects no Space.
+    pub(super) fn release_space_icon(&mut self, count: usize, cx: &mut Context<Self>) -> bool {
+        let Some(drag) = self.space_drag.take() else { return false };
+        if !drag.dragging {
+            return false;
+        }
+        if let Some(target) = self.held_space_target(count, &drag)
+            && target != drag.index
+            && self.session.move_space(&drag.id, target)
+        {
+            self.schedule_save(cx);
+        }
+        // The release that ended the drag selects nothing.
+        self.space_drag_released = true;
+        cx.notify();
+        true
+    }
+
+    /// The held icon's target slot among `count` icons.
+    pub(super) fn held_space_target(&self, count: usize, drag: &SpaceDrag) -> Option<usize> {
+        let dock = self.dock_bounds.get()?;
+        Some(target_slot(drag.x - dock.origin.x, dock.size.width, crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH, count))
+    }
+
+    /// The held icon's left edge in the dock, under the pointer and within the icons' row.
+    pub(super) fn held_space_left(&self, count: usize) -> Option<Pixels> {
+        let drag = self.space_drag.as_ref().filter(|drag| drag.dragging)?;
+        let dock = self.dock_bounds.get()?;
+        let item = crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH;
+        let origin = (dock.size.width - item * count as f32) / 2.;
+        let left = drag.x - dock.origin.x - item / 2.;
+        Some(left.max(origin).min(origin + item * (count.max(1) - 1) as f32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_icon_takes_the_slot_under_its_center() {
+        // Four icons 30 wide in a dock 200 wide start at 40.
+        assert_eq!(target_slot(px(10.), px(200.), px(30.), 4), 0);
+        assert_eq!(target_slot(px(75.), px(200.), px(30.), 4), 1);
+        assert_eq!(target_slot(px(159.), px(200.), px(30.), 4), 3);
+        assert_eq!(target_slot(px(400.), px(200.), px(30.), 4), 3);
+        assert_eq!(display_order(4, Some((0, 2))), vec![1, 2, 0, 3]);
+        assert_eq!(display_order(4, Some((3, 0))), vec![3, 0, 1, 2]);
+        assert_eq!(display_order(3, None), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_sideways_wheel_notch_moves_one_space() {
+        let start = Instant::now();
+        let mut wheel = SidebarWheel::default();
+        // Shift and a Windows notch toward the person: three lines sideways.
+        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(-3., 0.)), start), 1);
+        // The next notch at once rests; a moment later it moves on.
+        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(-3., 0.)), start + Duration::from_millis(50)), 0);
+        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(3., 0.)), start + Duration::from_millis(300)), -1);
+        // Scrolling up and down, and a trackpad, move no Space.
+        let later = start + Duration::from_secs(2);
+        assert_eq!(wheel.turn(ScrollDelta::Lines(gpui::point(0., -3.)), later), 0);
+        assert_eq!(wheel.turn(ScrollDelta::Pixels(gpui::point(px(-80.), px(0.))), later), 0);
+    }
+}

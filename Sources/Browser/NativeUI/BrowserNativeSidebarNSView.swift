@@ -282,6 +282,7 @@ final class BrowserNativeSidebarNSView: NSView {
             self?.updateCopyCursor()
         }
 
+        scrollObserver.acceptsMouseWheel = false
         scrollObserver.onScrollDelta = { [weak self] delta in
             guard let self else { return }
             state.updateSpacePagerScroll(by: delta, in: state.snapshot, pageWidth: pagerClip.bounds.width)

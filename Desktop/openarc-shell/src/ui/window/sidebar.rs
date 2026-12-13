@@ -458,6 +458,25 @@ impl BrowserWindow {
         let reserved = Self::mini_players_reserved(&players);
         let players_opacity = 1. - self.library_tray_fade().map_or(0., |(strength, _)| strength);
         let players = self.render_mini_players(players, list_width, players_opacity, theme, window, cx);
+        // A mouse's sideways scrolling anywhere over the sidebar goes through the Spaces before its lists see it.
+        let browser = cx.entity().downgrade();
+        let sideways_wheel = gpui::canvas(
+            |bounds, _, _| bounds,
+            move |bounds, _, window, _| {
+                let browser = browser.clone();
+                window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Capture || !bounds.contains(&event.position) {
+                        return;
+                    }
+                    let taken = browser.update(cx, |this, cx| this.sidebar_scrolled(event, window, cx)).unwrap_or(false);
+                    if taken {
+                        cx.stop_propagation();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0();
         div()
             .id("browser.sidebar")
             .when(cfg!(any(target_os = "windows", target_os = "linux")), |sidebar| {
@@ -471,6 +490,7 @@ impl BrowserWindow {
                         cx.listener(|this, _, window, cx| this.mouse_space(1, window, cx)),
                     )
             })
+            .child(sideways_wheel)
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 // GPUI takes hover away for a drag; AppKit's sidebar keeps it while its tab is carried over it.
                 if !*hovered && cx.has_active_drag() {
@@ -2689,11 +2709,18 @@ impl BrowserWindow {
                 (space.id.clone(), space.id == selected, icon, space.title.clone())
             })
             .collect();
-        let mut dock = div().flex_1().min_w_0().h_full().flex().justify_center();
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        {
-            dock = dock.on_scroll(cx.listener(|this, event, window, cx| this.wheel_space(event, true, window, cx)));
-        }
+        let count = spaces.len();
+        // A Space's icon held and moved sideways: the others make room at the slot it is over, and it follows the
+        // pointer (`BrowserSpaceDockNSView`).
+        let held = self.space_drag.as_ref().filter(|drag| drag.dragging).cloned();
+        let held_target = held.as_ref().and_then(|drag| self.held_space_target(count, drag));
+        let held_left = self.held_space_left(count);
+        let order = super::mouse_buttons::display_order(
+            count,
+            held.as_ref().zip(held_target).map(|(drag, target)| (drag.index, target)),
+        );
+        let mut slots: Vec<Option<AnyElement>> = (0..count).map(|_| None).collect();
+        let mut dragged_icon = None;
         let dock_hover = theme.row_hover;
         for (index, (id, is_selected, icon, title)) in spaces.into_iter().enumerate() {
             let tip_id: SharedString = format!("browser.sidebar.select-space.{id}").into();
@@ -2710,8 +2737,19 @@ impl BrowserWindow {
                 style.foreground = theme.primary_text;
             }
             let select = id.clone();
-            dock = dock.child(
-                div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full().flex().justify_center().child(
+            let press = id.clone();
+            let is_held = held.as_ref().is_some_and(|drag| drag.index == index);
+            let slot =
+                div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full().flex().justify_center()
+                    // The left button on an icon may start a drag that moves its Space.
+                    .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                        if event.button == MouseButton::Left {
+                            this.space_drag_released = false;
+                            this.press_space_icon(&press, index, event.position.x);
+                            cx.notify();
+                        }
+                    }))
+                    .child(
                     chrome_button_hovered(
                         tip_id.clone(),
                         &icon,
@@ -2728,6 +2766,9 @@ impl BrowserWindow {
                     .accessibility_id(format!("browser.sidebar.select-space.{id}"))
                     .aria_label(label)
                     .on_click(cx.listener(move |this, _, window, cx| {
+                        if std::mem::take(&mut this.space_drag_released) {
+                            return;
+                        }
                         this.select_space(&select, window, cx);
                     }))
                     // A dragged tab: the icon under it shows its hover background, resting 0.1 s on another Space's
@@ -2752,7 +2793,55 @@ impl BrowserWindow {
                             cx.notify();
                         })
                     }),
-                ),
+                );
+            if is_held {
+                dragged_icon = Some(slot.into_any_element());
+            } else {
+                slots[index] = Some(slot.into_any_element());
+            }
+        }
+        let mut dock = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .justify_center()
+            .child(super::mouse_buttons::dock_bounds_watch(self.dock_bounds.clone()));
+        for index in order {
+            dock = match slots.get_mut(index).and_then(Option::take) {
+                Some(slot) => dock.child(slot),
+                // The held icon's slot stays empty while it follows the pointer.
+                None => dock.child(div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full()),
+            };
+        }
+        if let (Some(icon), Some(left)) = (dragged_icon, held_left) {
+            dock = dock.child(div().absolute().top_0().h_full().left(left).child(icon));
+        }
+        // While an icon is held, the pointer's moves and the release reach the dock wherever they happen.
+        if self.space_drag.is_some() {
+            let browser = cx.entity().downgrade();
+            dock = dock.child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        let moved = browser.clone();
+                        window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
+                            if phase == gpui::DispatchPhase::Capture {
+                                let held = event.pressed_button == Some(MouseButton::Left);
+                                moved.update(cx, |this, cx| this.space_icon_moved(event.position.x, held, count, cx)).ok();
+                            }
+                        });
+                        let released = browser.clone();
+                        window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                            if phase == gpui::DispatchPhase::Capture && event.button == MouseButton::Left {
+                                released.update(cx, |this, cx| this.release_space_icon(count, cx)).ok();
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_0(),
             );
         }
         let hides_library = theme::hides("library");

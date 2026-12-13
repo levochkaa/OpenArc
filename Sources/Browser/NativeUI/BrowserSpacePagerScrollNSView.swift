@@ -34,6 +34,7 @@ final class BrowserSpacePagerScrollNSView: NSView {
     // MARK: Internal
 
     var isEnabled = false
+    var acceptsMouseWheel = true
     var onScrollDelta: (CGFloat) -> Void = { _ in }
     var onScrollReleased: () -> Void = {}
     var onScrollEnded: () -> Void = {}
@@ -86,6 +87,7 @@ final class BrowserSpacePagerScrollNSView: NSView {
     private func handleScrollWheel(_ event: NSEvent) -> NSEvent? {
         guard
             isEnabled,
+            acceptsMouseWheel || event.hasPreciseScrollingDeltas,
             !isHiddenOrHasHiddenAncestor,
             let window,
             event.window === window,

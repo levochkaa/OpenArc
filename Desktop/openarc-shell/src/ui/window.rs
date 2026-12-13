@@ -352,6 +352,7 @@ pub(crate) use devtools_dock::watch_unrequested as watch_unrequested_devtools;
 pub(crate) mod media;
 pub(crate) mod menu_commands;
 mod mini_player;
+mod mouse_buttons;
 mod notes;
 pub(crate) mod page_extras;
 mod page_fullscreen;
@@ -670,6 +671,13 @@ pub struct BrowserWindow {
     space_drop_lit: Option<String>,
     /// The dock icon a dragged tab rests on, and the timer that shows its Space.
     dock_drop: Option<(String, Task<()>)>,
+    /// A Space's icon held in the dock and moved sideways to reorder the Spaces.
+    space_drag: Option<mouse_buttons::SpaceDrag>,
+    dock_bounds: mouse_buttons::DockBounds,
+    /// A mouse's sideways scrolling over the sidebar, toward the next Space.
+    sidebar_wheel: mouse_buttons::SidebarWheel,
+    /// The release that ended a Space icon's drag: its click selects no Space.
+    space_drag_released: bool,
     /// A sidebar drag's autoscroll, Space switching in the side margins, and the split it offers (`sidebar_drag`).
     drag_extras: sidebar_drag::SidebarDragExtras,
     /// The note showing the shown page's new zoom, and the timer that draws it again as it starts to fade.
@@ -888,6 +896,10 @@ impl BrowserWindow {
             sidebar_drop: None,
             space_drop_lit: None,
             dock_drop: None,
+            space_drag: None,
+            dock_bounds: Default::default(),
+            sidebar_wheel: Default::default(),
+            space_drag_released: false,
             drag_extras: Default::default(),
             zoom_note: None,
             zoom_note_task: None,
@@ -4265,6 +4277,19 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
             .on_action(cx.listener(|_, _: &EnterFullScreen, window, _| window.toggle_fullscreen()))
+            // A mouse's side buttons go through the page's history outside the page too (a page takes them itself).
+            .on_mouse_up(
+                MouseButton::Navigate(gpui::NavigationDirection::Back),
+                cx.listener(move |this, event: &gpui::MouseUpEvent, _, _| {
+                    this.navigation_button(false, event.position, page_frame)
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Navigate(gpui::NavigationDirection::Forward),
+                cx.listener(move |this, event: &gpui::MouseUpEvent, _, _| {
+                    this.navigation_button(true, event.position, page_frame)
+                }),
+            )
             .on_action(cx.listener(Self::select_space_at))
             .on_action(cx.listener(|this, action: &ChangeSpaceProfile, window, cx| {
                 let space = this.session.selected_space().id.clone();
