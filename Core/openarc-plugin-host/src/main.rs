@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 
 use rquickjs::{CatchResultExt, Context, Ctx, Function, Runtime};
 
+#[cfg(target_os = "linux")]
+mod linux;
+
 const PRELUDE: &str = include_str!("prelude.js");
 const CHANNEL_FD: i32 = 3;
 /// The longest one job may run before it is stopped.
@@ -26,15 +29,29 @@ const LINE_LIMIT: usize = 8 << 20;
 
 struct Options {
     main: String,
+    #[cfg(target_os = "linux")]
+    folder: String,
     memory_mb: usize,
 }
 
 fn options() -> Result<Options, String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let value = |flag: &str| arguments.iter().position(|a| a == flag).and_then(|i| arguments.get(i + 1)).cloned();
+    // An older host must reject Linux launches, even before the channel handshake.
+    #[cfg(target_os = "linux")]
+    let (folder, main) = (
+        value("--linux-folder").ok_or("missing plugin folder")?,
+        value("--linux-entry").ok_or("missing plugin entry")?,
+    );
+    #[cfg(not(target_os = "linux"))]
     let main = value("--main").ok_or("usage: openarc-plugin-host --main <file> [--memory-mb N]")?;
     let memory_mb = value("--memory-mb").and_then(|text| text.parse().ok()).unwrap_or(128usize).clamp(16, 1024);
-    Ok(Options { main, memory_mb })
+    Ok(Options {
+        main,
+        memory_mb,
+        #[cfg(target_os = "linux")]
+        folder,
+    })
 }
 
 fn now_ms(start: Instant) -> u64 {
@@ -48,6 +65,8 @@ fn report(ctx: &Ctx<'_>, writer: &Rc<RefCell<File>>, what: &str, error: rquickjs
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    linux::prepare();
     let options = match options() {
         Ok(options) => options,
         Err(message) => {
@@ -55,7 +74,11 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let source = match std::fs::read_to_string(&options.main) {
+    #[cfg(target_os = "linux")]
+    let source = linux::read_main(&options.folder, &options.main);
+    #[cfg(not(target_os = "linux"))]
+    let source = std::fs::read_to_string(&options.main);
+    let source = match source {
         Ok(source) => source,
         Err(error) => {
             eprintln!("can't read {}: {error}", options.main);
@@ -71,11 +94,18 @@ fn main() {
             std::process::exit(2);
         }
     };
+    #[cfg(target_os = "linux")]
+    let reader_fd = std::os::fd::AsRawFd::as_raw_fd(&reader);
     let writer = Rc::new(RefCell::new(channel));
 
     // Lines from the browser, read on their own thread; `None` when the channel closes.
     let (lines_in, lines) = mpsc::channel::<Option<String>>();
+    #[cfg(target_os = "linux")]
+    let (reader_started, started) = mpsc::sync_channel(0);
     std::thread::spawn(move || {
+        // Finish libc and Rust thread initialization before TSYNC removes startup-only syscalls.
+        #[cfg(target_os = "linux")]
+        reader_started.send(()).unwrap();
         let mut reader = BufReader::new(reader);
         loop {
             let mut line = String::new();
@@ -93,6 +123,14 @@ fn main() {
             }
         }
     });
+
+    #[cfg(target_os = "linux")]
+    if started.recv().is_err()
+        || !linux::confine(reader_fd)
+        || writer.borrow_mut().write_all(b"openarc-seccomp-v1\n").is_err()
+    {
+        std::process::exit(2);
+    }
 
     let runtime = Runtime::new().expect("QuickJS starts");
     runtime.set_memory_limit(options.memory_mb << 20);

@@ -978,6 +978,7 @@ dependencies = [
 name = "openarc-plugin-host"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rquickjs",
  "serde_json",
 ]
