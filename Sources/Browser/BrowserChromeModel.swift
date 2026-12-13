@@ -6773,9 +6773,9 @@ enum BrowserWindowMode: Equatable {
             ?? spaces.first?.id ?? Self.defaultSpaceID
         tab.placement = snapshot.placement
         tab.userTitleOverride = sanitizedUserTitleOverride(from: snapshot.userTitleOverride)
-        tab.pinnedURLString = snapshot.placement.keepsPinnedURL
-            ? normalizedPinnedURLString(from: snapshot.pinnedURLString ?? snapshot.urlString)
-            : nil
+        tab.pinnedURLString = coreRestoredPinnedUrl(
+            placement: snapshot.placement.core, pinnedUrl: snapshot.pinnedURLString, url: snapshot.urlString,
+        )
         tab.pinnedFolderID = snapshot.placement == .spacePinned ? snapshot.pinnedFolderID : nil
         tab.pinnedSiblingRank = snapshot.placement == .spacePinned ? snapshot.pinnedSiblingRank : nil
         if let activity = lastActivityDate(from: snapshot), activity.timeIntervalSince1970.isFinite {
@@ -7064,9 +7064,9 @@ enum BrowserWindowMode: Equatable {
                     ?? tabSnapshot.pageTitle ?? "",
                 userTitleOverride: tabSnapshot.userTitleOverride,
                 urlString: tabSnapshot.urlString,
-                pinnedURLString: placement.keepsPinnedURL
-                    ? normalizedPinnedURLString(from: tabSnapshot.pinnedURLString ?? tabSnapshot.urlString)
-                    : nil,
+                pinnedURLString: coreRestoredPinnedUrl(
+                    placement: placement.core, pinnedUrl: tabSnapshot.pinnedURLString, url: tabSnapshot.urlString,
+                ),
                 placement: placement,
                 pinnedFolderID: tabSnapshot.pinnedFolderID,
                 pinnedSiblingRank: tabSnapshot.pinnedSiblingRank,
@@ -8909,9 +8909,9 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         let restoredPlacement = undoSnapshot?.tab.placement ?? pendingContext?
             .placement ?? .temporary
         let restoredPinnedURLString = undoSnapshot?.tab.pinnedURLString
-        let tabPinnedURLString = restoredPlacement == .spacePinned
-            ? normalizedPinnedURLString(from: restoredPinnedURLString ?? urlString)
-            : nil
+        let tabPinnedURLString = coreRestoredPinnedUrl(
+            placement: restoredPlacement.core, pinnedUrl: restoredPinnedURLString, url: urlString,
+        )
         tabs.append(
             Tab(
                 id: id,

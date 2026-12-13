@@ -175,6 +175,17 @@ pub struct CoreTabFolderFix {
     pub pinned_folder_id: Option<String>,
 }
 
+/// Older Favorites can have no saved home. Inferring one from the current
+/// page on restore would enqueue a sync change before the first pull.
+#[uniffi::export(name = "core_restored_pinned_url")]
+pub fn restored_pinned_url(placement: CoreTabPlacement, pinned_url: Option<String>, url: String) -> Option<String> {
+    match placement {
+        CoreTabPlacement::Temporary => None,
+        CoreTabPlacement::App => crate::pinned_url::normalized_pinned_url(pinned_url),
+        CoreTabPlacement::SpacePinned => effective_pinned_url(placement, pinned_url, url),
+    }
+}
+
 /// Pinned rows and Favorites keep their home page. Only a pinned row can belong to a folder in its Space.
 pub(crate) fn tab_folder_fixes(folders: &[CoreFolderPlace], tabs: &[Listed]) -> Vec<CoreTabFolderFix> {
     let spaces: FastMap<String, &str> =
@@ -183,15 +194,7 @@ pub(crate) fn tab_folder_fixes(folders: &[CoreFolderPlace], tabs: &[Listed]) -> 
         .enumerate()
         .filter_map(|(index, listed)| {
             let tab = &listed.tab;
-            let pinned_url = match tab.placement {
-                CoreTabPlacement::Temporary => None,
-                // Older Favorites can have no saved home. Inferring one from the current
-                // page here would enqueue a sync change before the first pull.
-                CoreTabPlacement::App => crate::pinned_url::normalized_pinned_url(listed.pinned_url.clone()),
-                CoreTabPlacement::SpacePinned => {
-                    effective_pinned_url(tab.placement, listed.pinned_url.clone(), listed.url.clone())
-                }
-            };
+            let pinned_url = restored_pinned_url(tab.placement, listed.pinned_url.clone(), listed.url.clone());
             let pinned_folder_id = tab.pinned_folder_id.clone().filter(|folder| {
                 tab.placement == CoreTabPlacement::SpacePinned
                     && spaces.get(canonical(folder).as_ref()).is_some_and(|space| same(space, &tab.space_id))
@@ -292,6 +295,14 @@ mod tests {
 
     fn optional(value: &Value) -> Option<String> {
         value.as_str().map(str::to_owned)
+    }
+
+    #[test]
+    fn a_missing_favorite_home_does_not_create_a_sync_edit() {
+        let page = "https://example.org/current";
+        assert_eq!(restored_pinned_url(CoreTabPlacement::App, None, page.into()), None);
+        assert_eq!(restored_pinned_url(CoreTabPlacement::SpacePinned, None, page.into()).as_deref(), Some(page));
+        assert_eq!(restored_pinned_url(CoreTabPlacement::Temporary, Some(page.into()), page.into()), None);
     }
 
     #[test]
