@@ -10,9 +10,7 @@ use gpui::{
 };
 use openarc_core::shortcuts::{CoreCommandShortcut, CoreShortcut, CoreShortcutConflict, CoreShortcutTable};
 
-use super::{
-    SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, shortcut_catalog::COMMANDS, t, tf,
-};
+use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, shortcut_catalog::COMMANDS, t, tf};
 use crate::ui::{
     standard_keys,
     symbols::{self, Weight},
@@ -286,7 +284,7 @@ pub(super) fn render(
         "",
         &t("browser.settings.shortcuts.search_placeholder"),
         colors,
-        |_, cx| refresh(cx),
+        |_, cx| cx.notify(),
         cx,
     );
     // A search field's placeholder takes the secondary color, brighter than a text field's.

@@ -357,7 +357,8 @@ impl SettingsWindow {
         text: &str,
         placeholder: &str,
         colors: &Colors,
-        changed: impl Fn(&str, &mut App) + 'static,
+        // The subscription already holds this SettingsWindow. Its callbacks can notify it directly.
+        changed: impl Fn(&str, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> Entity<TextInput> {
         if let Some(field) = self.fields.get(key) {
