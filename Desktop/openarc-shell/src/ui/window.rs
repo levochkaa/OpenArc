@@ -4623,7 +4623,7 @@ impl Render for BrowserWindow {
             self.background_mode = Some((blurred, theme.dark));
             crate::platform::set_window_blur(window, blurred, theme.dark);
         }
-        div()
+        let root = div()
             .id("browser-window")
             // The tab switcher's Escape works while it is open.
             .key_context(if self.tab_switcher.is_some() { "BrowserWindow TabSwitcher" } else { "BrowserWindow" })
@@ -5108,7 +5108,10 @@ impl Render for BrowserWindow {
                             }),
                         ),
                 )
-            })
+            });
+        #[cfg(target_os = "macos")]
+        self.present_closing_peek(window, cx);
+        root
     }
 }
 

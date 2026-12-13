@@ -566,6 +566,27 @@ impl PeekPanel {
         }));
     }
 
+    /// The panel and its owner have independent display links. On a live close only the owner
+    /// writes the card layer, after it has updated the page behind it for the same frame.
+    #[cfg(target_os = "macos")]
+    pub(super) fn present_close(&self, popup: &Window) -> bool {
+        if !self.common_layer || self.hidden || !self.closing || self._closed.is_none() {
+            return false;
+        }
+        self.present_layer(popup, self.progress.value(), false);
+        self.progress.is_running()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn present_layer(&self, popup: &Window, progress: f32, settled: bool) {
+        if let Some(view) = crate::platform::native_view(popup) {
+            let movement = motion(self.card, self.placement, progress);
+            let frame = layer_frame(self.card, movement, progress, self.closing, settled);
+            // SAFETY: present_live prepared this live panel's root layer on this thread.
+            unsafe { openarc_native::pip::present_peek(view, frame) };
+        }
+    }
+
     fn finish(&mut self, cx: &mut Context<Self>) {
         self.close_page();
         cx.emit(PeekEvent::Closed);
@@ -726,7 +747,7 @@ impl Render for PeekPanel {
         let theme = Theme::for_window(window);
         let progress = self.progress.value();
         let moving = self.progress.is_running();
-        if moving {
+        if moving && !(self.common_layer && self.closing) {
             window.request_animation_frame();
         }
         // Waiting, the card sits in place in its unseen window, its page drawing.
@@ -734,16 +755,12 @@ impl Render for PeekPanel {
         let card = self.card;
         let (width, height) = (f32::from(card.size.width), f32::from(card.size.height));
         let resting = Motion { scale: 1., dy: 0., mask: height };
-        let movement = if settled { resting } else { motion(card, self.placement, progress) };
         #[cfg(target_os = "macos")]
-        if self.common_layer
-            && let Some(view) = crate::platform::native_view(window)
-        {
-            let frame = layer_frame(card, movement, progress, self.closing, settled);
-            // SAFETY: present_live prepared the live card's root layer on this thread.
-            unsafe { openarc_native::pip::present_peek(view, frame) };
+        if self.common_layer && !self.closing {
+            self.present_layer(window, progress, settled);
         }
-        let Motion { scale, dy, mask } = if self.common_layer { resting } else { movement };
+        let Motion { scale, dy, mask } =
+            if settled || self.common_layer { resting } else { motion(card, self.placement, progress) };
         let shown = Bounds::new(
             point(card.origin.x + px(width / 2. * (1. - scale)), card.origin.y + px(height / 2. * (1. - scale) + dy)),
             size(px(width * scale), px(mask * scale)),

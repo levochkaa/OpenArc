@@ -387,6 +387,15 @@ impl BrowserWindow {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn present_closing_peek(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(card) = self.shown_peek().filter(|card| card.state.closing)
+            && card.panel.update(cx, |panel, popup, _| panel.present_close(popup)).unwrap_or(false)
+        {
+            window.request_animation_frame();
+        }
+    }
+
     fn sync_peeks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.peek.is_empty() {
             return;
