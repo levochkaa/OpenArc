@@ -23,6 +23,7 @@ import hashlib
 import html
 import http.server
 import json
+import math
 import os
 import plistlib
 import re
@@ -177,6 +178,7 @@ class Copy:
         self.window: int | None = None
         self.peek_windows: dict[str, int] = {}
         self.peek_label_width: int | None = None
+        self.peek_scales: tuple[float, float] | None = None
         self.peek_page_heights: dict[str, int] = {}
 
     def make(self, source: Path) -> None:
@@ -4480,6 +4482,23 @@ PEEK_STEPS: list[dict] = [
 ]
 SCENARIO.extend(PEEK_STEPS)
 
+# Chrome shares zoom between pages on the same host. Keep the original motion sequence and exercise
+# keyboard routing separately, with independent zoom levels for the tab and its card.
+PEEK_SOURCE = f"{HOST}:{PORT}/peek.html?separate-zoom"
+PEEK_ZOOM_STEPS = [
+    {"name": "peek-origin-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "peek-origin-page", "type": PEEK_SOURCE + "\n", "settle": 2.0},
+    {"name": "peek-origin-open", "peek": "shift_click", "page": PEEK_SOURCE, "at": [400, 300],
+     "record": 1.0, "settle": 1.5, "card_color": "green", "separate_zoom": True},
+    {"name": "peek-origin-in", "peek": "keys", "keys": ["cmd", "="], "record": 0.6,
+     "settle": 0.5, "zoom": (100, 110), "separate_zoom": True},
+    {"name": "peek-origin-reset", "peek": "keys", "keys": ["cmd", "0"], "record": 0.6,
+     "settle": 5.5, "zoom": (110, 100), "separate_zoom": True},
+    {"name": "peek-origin-close", "peek": "keys", "keys": ["escape"], "record": 1.0, "no_card": True},
+    {"name": "peek-origin-back", "keys": ["cmd", "["], "settle": 1.5},
+]
+SCENARIO.extend(PEEK_ZOOM_STEPS)
+
 # MARK: - Site toolbar and bookmarks bar
 
 # View ▸ Show Toolbar puts the site controls over the page and takes them out of the sidebar's header; Show Bookmarks
@@ -4795,6 +4814,11 @@ def peek_input(step: dict, copy: Copy, result: dict) -> float:
         if problem := act(step, copy, sent):
             raise RuntimeError(problem)
         return sent[copy.kind]
+    if step.get("separate_zoom"):
+        # Pressing a menu item directly would skip the event's target window.
+        moment = float(run([str(BIN / "ax"), "keycode", str(copy.pid), "+".join(step["keys"])]).stdout.split()[0])
+        note_own_input()
+        return moment
     return copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
 
 
@@ -4834,6 +4858,34 @@ def record_peek(step: dict, copy: Copy, frames_dir: Path, result: dict) -> float
                 recorder.kill()
 
 
+def check_peek_scales(step: dict, copy: Copy, result: dict) -> str | None:
+    if "zoom" not in step:
+        copy.peek_scales = None
+
+    def scale(page: str) -> float:
+        answer = run(["node", str(HERE / "cdp.mjs"), str(copy.debugging_port()), page, "scale"], timeout=10)
+        value = float(answer.stdout.strip())
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"invalid scale for {page}: {value}")
+        return value
+
+    try:
+        tab, card = scale(PEEK_SOURCE), scale(f"peek-zoom.localhost:{PORT}/green.html")
+    except (ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        return f"could not measure Peek zoom: {error}"
+    result[f"{copy.kind}_scale"] = {"tab": tab, "card": card}
+    if "zoom" not in step:
+        copy.peek_scales = (tab, card)
+        return None
+    if copy.peek_scales is None:
+        return "missing initial Peek scales"
+    initial_tab, initial_card = copy.peek_scales
+    expected = initial_card * step["zoom"][1] / 100
+    if not math.isclose(tab, initial_tab, rel_tol=0.001) or not math.isclose(card, expected, rel_tol=0.001):
+        return f"tab/card scales {tab:g}/{card:g}, expected {initial_tab:g}/{expected:g}"
+    return None
+
+
 def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
@@ -4868,6 +4920,8 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, peek=step)
     result["sent_ms"] = sent
     result["input"] = {"shift_click": "mouseReleased", "press": "AXPress", "keys": "AX key or menu"}[step["peek"]]
+    if step.get("separate_zoom") and step["peek"] == "keys":
+        result["input"] = "keycode"
     for copy in copies:
         if problem := result["motion"][copy.kind].get("problem"):
             result.setdefault(f"{copy.kind}_problem", problem)
@@ -4882,7 +4936,7 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step.get("no_card") and cards:
             result.setdefault(f"{copy.kind}_problem", f"unexpected Peek window {cards}")
         if color := step.get("card_color"):
-            if step["name"] == "peek-open":
+            if name in ("peek-open", "peek-origin-open"):
                 copy.peek_windows.clear()
             elif step["name"] == "peek-reopened" or step.get("reopen"):
                 # Only the closed card's window has ended its lifetime.
@@ -4890,6 +4944,8 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result[f"{copy.kind}_card_windows"] = cards
             if problem := check_peek_card(copy, color, cards, frames_dir / str(copy.window)):
                 result.setdefault(f"{copy.kind}_problem", problem)
+        if step.get("separate_zoom") and (problem := check_peek_scales(step, copy, result)):
+            result.setdefault(f"{copy.kind}_problem", problem)
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
     return result
@@ -6226,7 +6282,7 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                     small.append(measured(image))
                     if peek and "card_color" in peek:
                         heights.append(peek_page_height(image, peek["card_color"]))
-                    if peek and ("zoom" in peek or (name == "peek-open" and path == files[-1])):
+                    if peek and ("zoom" in peek or (name in ("peek-open", "peek-origin-open") and path == files[-1])):
                         widths.append(peek_label_width(image))
             first, last = small[before], small[-1]
             span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0]
@@ -6243,12 +6299,13 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
         if peek:
             facts = summary[copy.kind]
             facts["range_ms"] = [round(times[0], 1), round(times[-1], 1)]
-            if name == "peek-open":
+            if name in ("peek-open", "peek-origin-open"):
                 copy.peek_label_width = widths[-1]
             if "zoom" in peek:
                 check_peek_zoom(facts, peek["zoom"], copy.peek_label_width, times, widths)
             # In background GPUI the first Escape dismisses Find and can leave the card open.
-            if name in ("peek-closed", "peek-from-page-closed", "peek-second-closed", "peek-restored-closed") or (
+            if name in ("peek-closed", "peek-origin-close", "peek-from-page-closed",
+                        "peek-second-closed", "peek-restored-closed") or (
                     name == "peek-find-closed" and (FRONT_ALLOWED or not copy.gpui)):
                 check_peek_closing(facts, files, before, name in ("peek-second-closed", "peek-restored-closed"))
             if color := peek.get("card_color"):

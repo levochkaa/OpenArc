@@ -19,6 +19,27 @@ RECORDING = os.getenv("OPENARC_PEEK_RECORDING")
 
 
 class PeekInputTests(unittest.TestCase):
+    def test_card_zoom_does_not_change_its_tab(self):
+        copy = SimpleNamespace(kind="appkit", debugging_port=lambda: 12345)
+        steps = {s["name"]: s for s in runner.PEEK_ZOOM_STEPS}
+        result = {}
+
+        def measure(action, tab, card):
+            answers = [SimpleNamespace(stdout=str(value)) for value in (tab, card)]
+            with patch.object(runner, "run", side_effect=answers):
+                return runner.check_peek_scales(steps["peek-origin-" + action], copy, result)
+
+        self.assertIsNone(measure("open", 2, 2))
+        self.assertIsNotNone(measure("in", 2.2, 2))
+        self.assertIsNotNone(measure("in", 2.2, 2.2))
+        self.assertIsNotNone(measure("in", 2, 2))
+        self.assertIsNone(measure("in", 2, 2.2000000477))
+        self.assertIsNotNone(measure("reset", 2, 2.2))
+        self.assertIsNone(measure("reset", 2, 2))
+        self.assertIsNotNone(measure("open", 2, "nan"))
+        self.assertIsNone(copy.peek_scales)
+        self.assertIsNotNone(measure("in", 2, 2.2))
+
     def test_shift_click_uses_release_uptime(self):
         # Run the actual sender with an in-memory target and delayed press acknowledgement.
         mock = """

@@ -5,6 +5,7 @@
 //   node cdp.mjs PORT URL_PART timed-click X Y [shift|cmd|alt|ctrl]
 //   node cdp.mjs PORT URL_PART wheel X Y DY
 //   node cdp.mjs PORT URL_PART origin
+//   node cdp.mjs PORT URL_PART scale
 //
 // Clicks at X, Y (CSS pixels of the page) in the page whose address contains URL_PART, or turns the wheel there by DY
 // pixels (down for a positive DY); `origin` prints when the page's document started (`performance.timeOrigin`), which a
@@ -52,8 +53,9 @@ if (command === "wheel") {
     await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...point, deltaX: 0, deltaY: Number(modifier) / 6 });
   }
 }
-if (command === "origin") {
-  const answer = await send("Runtime.evaluate", { expression: "performance.timeOrigin", returnByValue: true });
+if (command === "origin" || command === "scale") {
+  const expression = command === "scale" ? "window.devicePixelRatio" : "performance.timeOrigin";
+  const answer = await send("Runtime.evaluate", { expression, returnByValue: true });
   console.log(answer.result?.result?.value ?? "");
 }
 socket.close();
