@@ -235,10 +235,6 @@ pub fn run(options: LaunchOptions) -> i32 {
         });
         return 0;
     }
-    #[cfg(target_os = "macos")]
-    if options.args.iter().any(|arg| arg == "--openarc-engine=webkit") {
-        return run_on_webkit(options);
-    }
     log::info!("starting the GPUI shell on {:?}", options.engine);
     match options.engine.clone() {
         EngineChoice::Chrome { framework_binary, arguments } => run_on_chrome(options, &framework_binary, &arguments),

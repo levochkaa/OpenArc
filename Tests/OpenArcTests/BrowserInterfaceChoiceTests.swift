@@ -74,6 +74,11 @@ struct BrowserInterfaceChoiceTests {
         #expect(engine(["OpenArc", "--openarc-engine=webkit"]) == .webKit)
         // A Ladybird choice launches on the Chrome engine too, which the shell switches from.
         #expect(engine(["OpenArc", "--openarc-engine=ladybird"]) == .chrome)
+        #expect(engine(["OpenArc", "--openarc-engine=ladybird"], chrome: false) == .webKit)
+        for key in ["chrome", "cef", "ladybird"] {
+            #expect(engine(["OpenArc", "--openarc-engine=webkit", "--openarc-engine=\(key)"]) == .chrome)
+        }
+        #expect(engine(["OpenArc", "--openarc-engine=ladybird", "--openarc-engine=webkit"]) == .webKit)
         #expect(engine(chrome: false) == .webKit)
     }
 

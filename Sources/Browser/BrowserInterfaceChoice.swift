@@ -112,7 +112,9 @@ import Foundation
     /// bundle without the Chrome engine, on GPUI's own loop. A WebKit or Ladybird choice launches it on the Chrome
     /// engine too; the shell then starts that engine inside the process and keeps Chromium to switch back to.
     static func gpuiShellEngine(arguments: [String], chromeEngineAvailable: Bool) -> BrowserEngine {
-        if arguments.contains(BrowserEngineChoice.argumentPrefix + BrowserEngine.webKit.key) {
+        if arguments.last(where: { $0.hasPrefix(BrowserEngineChoice.argumentPrefix) })
+            == BrowserEngineChoice.argumentPrefix + BrowserEngine.webKit.key
+        {
             return .webKit
         }
         return chromeEngineAvailable ? .chrome : .webKit

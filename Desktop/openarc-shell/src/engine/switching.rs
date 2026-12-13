@@ -143,10 +143,13 @@ fn can_copy_cookies(source: Option<Option<&str>>, destination: Option<&str>, pri
     !private && source == Some(destination)
 }
 
-/// The engine `--openarc-engine=` asks this launch to open pages on, the last one counting: WebKit or Ladybird
-/// beside the launch's Chromium. The Chrome engine is the launch engine, picked before the shell starts.
+/// The last engine argument takes precedence over the stored choice for this launch only.
 fn argument_engine(args: &[String]) -> Option<EngineKind> {
     args.iter().rev().find_map(|arg| arg.strip_prefix("--openarc-engine=")).and_then(EngineKind::from_key)
+}
+
+fn initial_engine(args: &[String], preferred: EngineKind) -> EngineKind {
+    argument_engine(args).unwrap_or(preferred)
 }
 
 /// Where Ladybird's profile is kept beside Chromium's data folder `cache_root` (the Mac's `…/CEF` or
@@ -317,9 +320,7 @@ impl PageEngines {
     /// At launch, before the first window: the engine the launch's argument or the settings pick, when this process
     /// runs it; else the launch engine.
     pub fn activate_initial(&self) {
-        let wanted = argument_engine(&self.setup.args)
-            .filter(|engine| matches!(engine, EngineKind::WebKit | EngineKind::Ladybird))
-            .unwrap_or_else(|| preferred_engine(&EnginePrefs::read(), self.setup.available));
+        let wanted = initial_engine(&self.setup.args, preferred_engine(&EnginePrefs::read(), self.setup.available));
         if wanted != self.launch_kind && runs_live(self.launch_kind, wanted, self.setup.available) {
             self.activate(wanted);
         }
@@ -1279,6 +1280,19 @@ mod tests {
         assert_eq!(path("/data/OpenArc/CEF-gpui-shell"), "/data/OpenArc/Ladybird-gpui-shell");
         assert_eq!(path("/data/openarc/Chrome"), "/data/openarc/Ladybird");
         assert_eq!(path("/data/OpenArc/Other"), "/data/OpenArc/Ladybird-Other");
+    }
+
+    #[test]
+    fn explicit_engine_overrides_the_saved_engine_on_either_loop() {
+        use EngineKind::{Chrome, Ladybird, WebKit};
+        for (key, expected) in [("chrome", Chrome), ("cef", Chrome), ("webkit", WebKit), ("ladybird", Ladybird)] {
+            let args = ["--openarc-engine=webkit".into(), format!("--openarc-engine={key}")];
+            for stored in [Chrome, WebKit, Ladybird] {
+                assert_eq!(initial_engine(&args, stored), expected);
+            }
+        }
+        assert_eq!(initial_engine(&[], Ladybird), Ladybird);
+        assert_eq!(initial_engine(&["--openarc-engine=invalid".into()], WebKit), WebKit);
     }
 
     #[test]

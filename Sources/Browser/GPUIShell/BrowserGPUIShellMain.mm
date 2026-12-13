@@ -12,7 +12,6 @@
 // The generated header needs the frameworks above for the types it names.
 #import "OpenArc-Swift.h"
 #include <dlfcn.h>
-#include <string.h>
 
 #include <vector>
 
@@ -57,17 +56,6 @@ int BrowserRunGPUIShell(int argc, char* argv[]) {
     // The shell launches on the Chrome engine, or on WebKit for --openarc-engine=webkit or a bundle without
     // Chromium (BrowserInterfaceChoice.gpuiShellEngine); it starts a WebKit or Ladybird choice itself.
     BrowserEngine engine = [BrowserInterfaceChoice currentGPUIShellEngine];
-    std::vector<char*> shell_argv(argv, argv + argc);
-    static char webkit_argument[] = "--openarc-engine=webkit";
-    if (engine == BrowserEngineWebKit) {
-      bool asked = false;
-      for (int index = 1; index < argc; index++) {
-        asked = asked || strcmp(argv[index], webkit_argument) == 0;
-      }
-      if (!asked) {
-        shell_argv.push_back(webkit_argument);
-      }
-    }
     NSString* chrome_framework = nil;
     NSMutableArray<NSString*>* chrome_arguments = [NSMutableArray array];
     if (engine == BrowserEngineChrome) {
@@ -90,6 +78,8 @@ int BrowserRunGPUIShell(int argc, char* argv[]) {
         static_cast<int>(chrome_argv.size()),
         chrome_argv.data(),
     };
-    return run(static_cast<int>(shell_argv.size()), shell_argv.data(), &paths);
+    // A null chrome_framework selects GPUI's own loop. Leave the page engine argument intact:
+    // Ladybird can run on that loop even in a bundle without Chrome.
+    return run(argc, argv, &paths);
   }
 }
