@@ -57,6 +57,9 @@ pub struct Download {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Created(PageId),
+    /// WebView2 could not start the environment or create this page's controller in the requested profile.
+    #[cfg(windows)]
+    CreationFailed(PageId),
     AddressChanged(PageId, String),
     /// The engine's verdict for this exact address, or zero while unconfirmed.
     SecurityChanged {

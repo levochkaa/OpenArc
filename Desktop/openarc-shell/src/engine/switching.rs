@@ -247,6 +247,8 @@ pub struct PageEngines {
     reserved_keys: RefCell<Vec<(gpui::Keystroke, u32)>>,
     active: Cell<EngineKind>,
     setup: EngineSetup,
+    /// Avoid retrying a failed system view on every address event from the fallback page.
+    site_webview_failed: Cell<bool>,
     /// What each frame's new document runs (a site's Boost), for every engine that runs such scripts.
     document_scripts: RefCell<Option<Rc<dyn Fn(&str) -> Vec<String>>>>,
     /// Pages the app loaded an address into (typed, a bookmark, the agent), until their address changes: such a
@@ -283,6 +285,7 @@ impl PageEngines {
             reserved_keys: RefCell::new(Vec::new()),
             active: Cell::new(launch_kind),
             setup,
+            site_webview_failed: Cell::new(false),
             document_scripts: RefCell::new(None),
             app_loads: RefCell::new(std::collections::HashSet::new()),
             events,
@@ -341,7 +344,10 @@ impl PageEngines {
     /// `engineForURLString` picks it. While WebKit is the active engine every page is WebKit's.
     pub fn kind_for_url(&self, url: &str, private: bool) -> EngineKind {
         let active = self.kind_for_new_page(private);
-        if active == EngineKind::WebKit || !runs_live(self.launch_kind, EngineKind::WebKit, self.setup.available) {
+        if active == EngineKind::WebKit
+            || self.site_webview_failed.get()
+            || !runs_live(self.launch_kind, EngineKind::WebKit, self.setup.available)
+        {
             return active;
         }
         if super::site_engines::opens_in_webkit(url) { EngineKind::WebKit } else { active }
@@ -363,19 +369,36 @@ impl PageEngines {
         private: bool,
     ) -> Option<PageId> {
         let kind = self.kind_for_url(url, private);
-        if !self.start(kind) {
-            return None;
-        }
-        let engine = self.engine(kind)?;
-        // SAFETY: the caller vouches for `parent`.
-        let page = unsafe {
-            if private {
-                engine.create_private_page(parent, url, hidden)
-            } else {
-                engine.create_page_in_profile(parent, size, url, hidden, profile_path)
+        let create = |kind| {
+            if !self.start(kind) {
+                return None;
             }
-        }?;
-        Some(self.outer(kind, page))
+            let engine = self.engine(kind)?;
+            // SAFETY: the caller vouches for `parent`. A failed creation leaves the holder empty.
+            let page = unsafe {
+                if private {
+                    engine.create_private_page(parent, url, hidden)
+                } else {
+                    engine.create_page_in_profile(parent, size, url, hidden, profile_path)
+                }
+            }?;
+            Some(self.outer(kind, page))
+        };
+        let page = create(kind);
+        if !cfg!(target_os = "macos") && page.is_none() && kind == EngineKind::WebKit && self.fallback_to_chrome() {
+            return create(EngineKind::Chrome);
+        }
+        page
+    }
+
+    /// A failed site override can return to the running Chrome engine. Keep the stored choice for the next run.
+    pub(crate) fn fallback_to_chrome(&self) -> bool {
+        if self.launch_kind != EngineKind::Chrome || self.active() != EngineKind::Chrome {
+            return false;
+        }
+        self.site_webview_failed.set(true);
+        log::warn!("site web view unavailable, staying on Chrome for this run");
+        true
     }
 
     /// Carries the site's sign-in from a Chromium page to WebKit before its tab moves there, as the Mac app's
@@ -491,7 +514,9 @@ impl PageEngines {
                 return false;
             };
             #[cfg(target_os = "linux")]
-            super::webkit::attach_loop(self.launch_kind);
+            if !super::webkit::attach_loop(self.launch_kind) {
+                return false;
+            }
             let webkit: Rc<dyn PageEngine> = Rc::new(webkit);
             if let Some(provider) = self.document_scripts.borrow().clone() {
                 webkit.set_document_scripts(Box::new(move |url| provider(url)));
@@ -1150,6 +1175,23 @@ mod tests {
         assert_eq!(engines.reserved_keys.borrow().as_slice(), &moved);
         engines.replace_reserved_keys(&[]);
         assert!(engines.reserved_keys.borrow().is_empty());
+    }
+
+    #[test]
+    fn fallback_keeps_the_process_engine_and_stops_retrying_the_site() {
+        let (sender, _receiver) = async_channel::unbounded();
+        let engines = PageEngines::install(
+            Rc::new(crate::engine::NoEngine),
+            EngineKind::Chrome,
+            EngineSetup { available: ALL, ..EngineSetup::default() },
+            sender,
+        );
+        assert!(engines.fallback_to_chrome());
+        assert_eq!(engines.kind_for_url("https://www.netflix.com/", false), EngineKind::Chrome);
+        assert_eq!(engines.active(), EngineKind::Chrome);
+        assert!(engines.site_webview_failed.get());
+        engines.active.set(EngineKind::WebKit);
+        assert!(!engines.fallback_to_chrome());
     }
 
     #[test]

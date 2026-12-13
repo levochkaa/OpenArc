@@ -75,6 +75,9 @@ pub fn png_bytes(bytes: &[u8]) -> Option<Vec<u8>> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Created(PageId),
+    /// WebView2 could not start the environment or create this page's controller in the requested profile.
+    #[cfg(windows)]
+    WebViewCreationFailed(PageId),
     AddressChanged(PageId, String),
     TitleChanged(PageId, String),
     FaviconChanged(PageId, String),
@@ -351,6 +354,8 @@ impl PageEvent {
     pub fn map_pages(self, map: impl Fn(PageId) -> PageId) -> Self {
         match self {
             Self::Created(page) => Self::Created(map(page)),
+            #[cfg(windows)]
+            Self::WebViewCreationFailed(page) => Self::WebViewCreationFailed(map(page)),
             Self::AddressChanged(page, url) => Self::AddressChanged(map(page), url),
             Self::TitleChanged(page, title) => Self::TitleChanged(map(page), title),
             Self::FaviconChanged(page, url) => Self::FaviconChanged(map(page), url),

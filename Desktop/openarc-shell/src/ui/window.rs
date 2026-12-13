@@ -2056,6 +2056,17 @@ impl BrowserWindow {
                 self.link_status_changed(page, &url, cx);
                 self.max_link_status(page, &url, cx);
             }
+            #[cfg(windows)]
+            PageEvent::WebViewCreationFailed(page) => {
+                let Some(tab) = tab_of(&page) else { return };
+                if crate::engine::engines().is_some_and(|engines| engines.fallback_to_chrome()) {
+                    self.unload_page(&tab);
+                    self.load_page(&tab, true, window, cx);
+                    self.show_current_tab(window, cx);
+                } else {
+                    self.page_gone(page, -1, window, cx);
+                }
+            }
             PageEvent::RenderProcessGone { page, status } => {
                 self.permissions.event(&event, &self.engine);
                 self.sync_permission_prompt(window, cx);

@@ -84,7 +84,7 @@ impl Page {
 #[derive(Default)]
 struct State {
     environment: Option<ICoreWebView2Environment>,
-    creating: bool,
+    waiting: Vec<PageId>,
     pages: HashMap<PageId, Page>,
     next_page: PageId,
     next_prompt: u64,
@@ -228,7 +228,9 @@ fn register_classes() -> bool {
     }
     // SAFETY: registering window classes and making two windows of this thread.
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
+            return false;
+        }
         let Ok(module) = GetModuleHandleW(None) else { return false };
         let host = WNDCLASSW {
             lpfnWndProc: Some(host_procedure),
@@ -420,26 +422,40 @@ pub unsafe fn create_page(
             let _ = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
         });
     }
-    with_environment(move |environment| make_controller(id, environment, None));
+    request_controller(id);
     Some(id)
 }
 
-/// Runs `work` once the environment exists, making it first.
-fn with_environment(work: impl FnOnce(&ICoreWebView2Environment) + 'static) {
-    thread_local! {
-        static WAITING: RefCell<Vec<Box<dyn FnOnce(&ICoreWebView2Environment)>>> = RefCell::default();
+/// Finish the whole batch, including on failure. A later attempt must not revive a closed page.
+fn environment_ready(environment: Option<ICoreWebView2Environment>) {
+    let waiting = with_state(|state| {
+        state.environment = environment.clone();
+        std::mem::take(&mut state.waiting)
+    });
+    for id in waiting {
+        if let Some(environment) = &environment {
+            make_controller(id, environment, None);
+        } else {
+            creation_failed(id, None);
+        }
     }
+}
+
+fn request_controller(id: PageId) {
     if let Some(environment) = with_state(|state| state.environment.clone()) {
-        work(&environment);
+        make_controller(id, &environment, None);
         return;
     }
-    WAITING.with(|waiting| waiting.borrow_mut().push(Box::new(work)));
-    if with_state(|state| std::mem::replace(&mut state.creating, true)) {
+    if with_state(|state| {
+        state.waiting.push(id);
+        state.waiting.len() > 1
+    }) {
         return;
     }
-    let folder = crate::data_directory()
-        .map(|folder| folder.join("WebView2"))
-        .unwrap_or_else(|| std::env::temp_dir().join("OpenArc").join("WebView2"));
+    let Some(folder) = crate::data_directory().map(|folder| folder.join("WebView2")) else {
+        environment_ready(None);
+        return;
+    };
     let options = CoreWebView2EnvironmentOptions::default();
     // SAFETY: options of the crate's own implementation.
     unsafe {
@@ -454,16 +470,10 @@ fn with_environment(work: impl FnOnce(&ICoreWebView2Environment) + 'static) {
     }
     let options: ICoreWebView2EnvironmentOptions = options.into();
     let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |result, environment| {
-        with_state(|state| state.creating = false);
-        if let Err(error) = result {
+        if let Err(error) = &result {
             log::error!("WebView2 did not start: {error}");
-            return Ok(());
         }
-        let Some(environment) = environment else { return Ok(()) };
-        with_state(|state| state.environment = Some(environment.clone()));
-        for work in WAITING.with(|waiting| std::mem::take(&mut *waiting.borrow_mut())) {
-            work(&environment);
-        }
+        environment_ready(environment.filter(|_| result.is_ok()));
         Ok(())
     }));
     let folder = HSTRING::from(folder.as_os_str());
@@ -472,32 +482,42 @@ fn with_environment(work: impl FnOnce(&ICoreWebView2Environment) + 'static) {
         unsafe { create_environment(PCWSTR::null(), PCWSTR(folder.as_ptr()), options.as_raw(), handler.as_raw()) };
     if let Err(error) = started.ok() {
         log::error!("WebView2 did not start: {error}");
-        with_state(|state| state.creating = false);
+        environment_ready(None);
+    }
+}
+
+type NewWindow = (ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2Deferral);
+
+fn creation_failed(id: PageId, opened: Option<NewWindow>) {
+    if let Some((args, deferral)) = opened {
+        // SAFETY: cancel this request, without letting the runtime open an unmanaged window.
+        unsafe {
+            let _ = args.SetHandled(true);
+            let _ = deferral.Complete();
+        }
+    }
+    if with_state(|state| state.pages.contains_key(&id)) {
+        emit(PageEvent::CreationFailed(id));
     }
 }
 
 /// Makes the page's controller in its host; `opened` is the window request of a page a page opened, which gets the
 /// new web view.
-fn make_controller(
-    id: PageId,
-    environment: &ICoreWebView2Environment,
-    opened: Option<(ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2Deferral)>,
-) {
+fn make_controller(id: PageId, environment: &ICoreWebView2Environment, opened: Option<NewWindow>) {
     let Some((host, profile, private)) =
         with_state(|state| state.pages.get(&id).map(|page| (page.host, page.profile.clone(), page.private)))
     else {
+        creation_failed(id, opened);
         return;
     };
+    let callback_opened = opened.clone();
     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |result, controller| {
         let Some(controller) = controller.filter(|_| result.is_ok()) else {
             log::error!("WebView2 made no page: {:?}", result);
-            if let Some((_, deferral)) = &opened {
-                // SAFETY: the request's own deferral, completed once.
-                let _ = unsafe { deferral.Complete() };
-            }
+            creation_failed(id, callback_opened);
             return Ok(());
         };
-        set_up(id, controller, opened);
+        set_up(id, controller, callback_opened);
         Ok(())
     }));
     // SAFETY: COM calls on live objects of this thread.
@@ -508,8 +528,10 @@ fn make_controller(
             options.SetIsInPrivateModeEnabled(private)?;
             environment.CreateCoreWebView2ControllerWithOptions(host, &options, &handler)
         });
-        if made.is_err() {
-            let _ = environment.CreateCoreWebView2Controller(host, &handler);
+        if let Err(error) = made {
+            // The legacy controller would silently open the default, persistent profile.
+            log::error!("WebView2 could not create the requested profile: {error}");
+            creation_failed(id, opened);
         }
     }
 }
@@ -562,14 +584,16 @@ fn modifiers() -> u32 {
 
 /// Hooks up a page's new controller: its settings, events and scripts, the cookies its profile waits for, and the
 /// work queued for it.
-fn set_up(
-    id: PageId,
-    controller: ICoreWebView2Controller,
-    opened: Option<(ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2Deferral)>,
-) {
+fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWindow>) {
     // SAFETY: COM calls on live objects of this thread throughout.
     unsafe {
-        let Ok(webview) = controller.CoreWebView2() else { return };
+        let Some(webview) =
+            controller.CoreWebView2().ok().filter(|_| with_state(|state| state.pages.contains_key(&id)))
+        else {
+            let _ = controller.Close();
+            creation_failed(id, opened);
+            return;
+        };
         let mut token = 0i64;
         if let Ok(settings) = webview.Settings() {
             let _ = settings.SetIsStatusBarEnabled(false);
@@ -1119,7 +1143,13 @@ fn new_window(opener: PageId, args: ICoreWebView2NewWindowRequestedEventArgs) {
         emit(PageEvent::Created(id));
         let background = flags & 2 != 0 && flags & 1 == 0;
         emit(PageEvent::Opened { opener, page: id, url, foreground: !background });
-        with_environment(move |environment| make_controller(id, environment, Some((args, deferral))));
+        // The opener already owns a live controller in this environment.
+        let opened = Some((args, deferral));
+        if let Some(environment) = with_state(|state| state.environment.clone()) {
+            make_controller(id, &environment, opened);
+        } else {
+            creation_failed(id, opened);
+        }
     }
 }
 

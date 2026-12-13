@@ -90,13 +90,16 @@ pub fn display_name() -> &'static str {
 /// readable, watched by the Chrome engine's loop as GPUI's is. (On Windows the thread's message loop runs WebView2.)
 /// On GPUI's own loop, without Chromium, [`pump_on_gpui_loop`] runs it.
 #[cfg(target_os = "linux")]
-pub fn attach_loop(launch: super::EngineKind) {
-    let Some(descriptor) = openarc_webkit::loop_descriptor() else { return };
-    match launch {
-        super::EngineKind::Chrome => openarc_chrome::embed::watch_fd(descriptor, 16, openarc_webkit::pump),
-        super::EngineKind::WebKit => {}
-        _ => log::error!("no loop runs {}'s main context", display_name()),
+pub fn attach_loop(launch: super::EngineKind) -> bool {
+    let Some(descriptor) = openarc_webkit::loop_descriptor() else {
+        log::error!("no descriptor for {}'s main context", display_name());
+        return false;
+    };
+    if launch != super::EngineKind::Chrome {
+        return false;
     }
+    openarc_chrome::embed::watch_fd(descriptor, 16, openarc_webkit::pump);
+    true
 }
 
 /// Linux, WebKitGTK as the launch engine on GPUI's own loop: GLib's main context runs every few milliseconds there,
@@ -164,6 +167,13 @@ impl WebKitEngine {
     pub fn start(tag: PageId, cache_root: Option<String>, events: async_channel::Sender<PageEvent>) -> Self {
         let default_profile = cache_root.as_deref().map(window_profile_folder);
         openarc_webkit::set_events(move |event| {
+            #[cfg(not(target_os = "macos"))]
+            if let openarc_webkit::PageEvent::Opened { opener, page, .. } = &event
+                && PRIVATE_PAGES.with(|pages| pages.borrow().contains(opener))
+            {
+                PRIVATE_PAGES.with(|pages| pages.borrow_mut().insert(*page));
+                crate::userscripts::note_private_page(*page | tag);
+            }
             for event in Self::events(event) {
                 events.try_send(Self::tag_event(event, tag)).ok();
             }
@@ -196,6 +206,8 @@ impl WebKitEngine {
         use openarc_webkit::PageEvent as WebKit;
         vec![match event {
             WebKit::Created(page) => PageEvent::Created(page),
+            #[cfg(windows)]
+            WebKit::CreationFailed(page) => PageEvent::WebViewCreationFailed(page),
             WebKit::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
             WebKit::SecurityChanged { page, url, level } => {
                 PageEvent::SecurityChanged { page, url, level: Some(level) }
@@ -631,6 +643,14 @@ impl PageEngine for WebKitEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_controller_keeps_the_system_page_tag() {
+        let events = WebKitEngine::events(openarc_webkit::PageEvent::CreationFailed(7));
+        let tag = crate::engine::switching::WEBKIT_PAGE_TAG;
+        assert_eq!(events[0].clone().map_pages(|page| page | tag), PageEvent::WebViewCreationFailed(7 | tag));
+    }
 
     #[test]
     fn opened_pages_inherit_privacy_only_in_their_own_engine() {

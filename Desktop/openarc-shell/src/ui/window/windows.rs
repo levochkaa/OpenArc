@@ -1021,6 +1021,8 @@ fn deliver_private_open<'a>(
 /// The page an event is about, or that asked for it.
 fn event_page(event: &PageEvent) -> Option<PageId> {
     match event {
+        #[cfg(windows)]
+        PageEvent::WebViewCreationFailed(page) => Some(*page),
         PageEvent::Created(page)
         | PageEvent::AddressChanged(page, _)
         | PageEvent::TitleChanged(page, _)
