@@ -1011,6 +1011,15 @@ pub(super) fn browser_handle(id: EntityId, cx: &App) -> Option<WindowHandle<Brow
     Some(cx.try_global::<Windows>()?.entries.iter().find(|entry| entry.view.entity_id() == id)?.handle)
 }
 
+/// Cancellation can arrive after the window and even the source page are gone. A known transfer
+/// still reaches its owner. Never create a history row for it in an unrelated window.
+fn download_can_use_front(page: PageId, state: crate::engine::DownloadState) -> bool {
+    if page == 0 {
+        return state != crate::engine::DownloadState::Canceled;
+    }
+    !crate::userscripts::is_private_page(page)
+}
+
 /// Hands an engine event to the window whose page it is about. A page no window holds (an Easel's, an extension's
 /// panel, one closing as its window went) reports its coming and going to every window and the rest to the front
 /// one. A download goes to the browser window with the source page, including when another window is in front.
@@ -1070,6 +1079,7 @@ fn route(event: PageEvent, cx: &mut App) {
             return deliver_request(event, owner.map(|owner| &owner.events), |reply| reply.dismiss(&*windows.engine));
         }
         Some(owner) => vec![owner.events.clone()],
+        None if matches!(&event, PageEvent::DownloadUpdated(d) if !download_can_use_front(d.page, d.state)) => return,
         None if to_all => windows.entries.iter().map(|entry| entry.events.clone()).collect(),
         None => windows
             .entries
@@ -2415,6 +2425,16 @@ mod request_tests {
             origin: "https://example.test".into(),
             kinds: vec!["camera".into()],
         }
+    }
+
+    #[test]
+    fn late_private_downloads_cannot_fall_back_to_a_public_window() {
+        use crate::engine::DownloadState;
+        crate::userscripts::note_private_page(51);
+        assert!(!download_can_use_front(51, DownloadState::Canceled));
+        assert!(!download_can_use_front(51, DownloadState::Complete));
+        assert!(!download_can_use_front(0, DownloadState::Canceled));
+        assert!(download_can_use_front(23, DownloadState::InProgress));
     }
 
     #[test]
