@@ -659,11 +659,12 @@ import Combine
         )
     }
 
-    /// A card belongs to its tab's window only while attached. A small window stands on its own.
+    /// Chrome checks the main browser window before selecting this page for permission prompts.
+    /// A standalone panel has no parent, but its tab controller still owns the browser window.
     @objc(chromeActivationWindowForOwner:) func chromeActivationWindow(for owner: NSWindow?) -> NSWindow? {
-        guard isVisible, !isMiniaturized, !isClosingAnimated else { return nil }
-        if isStandalone { return self }
-        guard let owner, parent === owner, owner.isVisible, !owner.isMiniaturized else { return nil }
+        guard isVisible, !isMiniaturized, !isClosingAnimated,
+              let owner, owner !== self, owner.isVisible, !owner.isMiniaturized,
+              isStandalone || parent === owner else { return nil }
         return owner
     }
 

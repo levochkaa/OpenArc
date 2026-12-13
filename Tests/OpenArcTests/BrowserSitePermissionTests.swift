@@ -399,6 +399,48 @@ import Testing
     #expect(answers == [1])
 }
 
+@MainActor @Test func aSmallWindowUsesItsBrowserWindowForChromeSelectionButAnswersItsOwnRequest() throws {
+    let owner = NSWindow(
+        contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: false,
+    )
+    owner.isReleasedWhenClosed = false
+    owner.orderBack(nil)
+    defer { owner.close() }
+    let panel = BrowserPeekPanel.presentStandalone()
+    defer { panel.dismiss() }
+    #expect(panel.parent == nil)
+    #expect(panel.chromeActivationWindow(for: nil) == nil)
+    let activation = try #require(panel.chromeActivationWindow(for: owner))
+    #expect(activation === owner && activation.canBecomeMain)
+
+    var blocked = [Int]()
+    panel.onSitePermissionAnswer = { id, allowed in
+        #expect(allowed == false)
+        blocked.append(id)
+    }
+    panel.showSitePermissionRequest(BrowserSitePermissionRequest(
+        id: 7, tabID: "peek:2", origin: "https://example.com", kinds: [.windowManagement], isMediaAccess: false,
+    ))
+    let prompt = panel.permissionPrompt
+    #expect(!prompt.isHidden && prompt.window === panel)
+    #expect(blocked.isEmpty)
+    let block = try #require(sitePermissionView("browser.site-permission.block", in: prompt) as? BrowserActionButton)
+    block.onAction()
+    #expect(blocked == [7])
+    panel.showSitePermissionRequest(nil)
+    block.onAction()
+    #expect(blocked == [7])
+
+    owner.orderOut(nil)
+    #expect(panel.chromeActivationWindow(for: owner) == nil)
+    owner.orderBack(nil)
+    panel.orderOut(nil)
+    #expect(panel.chromeActivationWindow(for: owner) == nil)
+}
+
 @MainActor @Test func withdrawingAPeekRequestOnlyAffectsItsOwnWindow() throws {
     let first = try SitePermissionFixture()
     defer { first.cleanup() }
