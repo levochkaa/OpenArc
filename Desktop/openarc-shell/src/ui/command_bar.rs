@@ -182,6 +182,8 @@ pub struct CommandBar {
     pub width: Pixels,
     /// Whether the panel fills a pop-up window of its own, which gives it its shape.
     pub in_popup: bool,
+    /// Page icons can consult the shared profile or send a page's address to the icon service.
+    pub(super) show_page_icons: bool,
     /// Opened from an address, in its place: a smaller field and text (AppKit's compact style).
     pub compact: bool,
     theme: Theme,
@@ -348,6 +350,7 @@ impl CommandBar {
             selected: 0,
             width: theme::COMMAND_BAR_WIDTH,
             in_popup: false,
+            show_page_icons: true,
             compact: false,
             selection: theme.command_bar_neutral_selection,
             theme,
@@ -832,7 +835,8 @@ impl CommandBar {
         let theme = &self.theme;
         let selected = index == self.selected && !self.answer_selected();
         let white: gpui::Rgba = gpui::white().into();
-        let page_icon = page_icon_url(suggestion).and_then(favicons::shown_icon);
+        let page_icon =
+            if self.show_page_icons { page_icon_url(suggestion).and_then(favicons::shown_icon) } else { None };
         let tiled = matches!(suggestion, Suggestion::Command { .. } | Suggestion::Named { .. });
         // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
         let badge = match suggestion {

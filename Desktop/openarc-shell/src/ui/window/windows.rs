@@ -1638,6 +1638,17 @@ fn small_window_target(source: &SmallWindowSource, cx: &App) -> Option<WindowHan
     )
 }
 
+/// Only the live, regular owner can supply local results. A site moved to another profile
+/// and a panel left behind by its owner both search without browser data.
+pub(crate) fn panel_session<'a>(source: &SmallWindowSource, profile: &str, cx: &'a App) -> Option<&'a Session> {
+    let SmallWindowSource::Browser { owner, profile: original, .. } = source else { return None };
+    if original != profile {
+        return None;
+    }
+    let view = browser_handle(*owner, cx)?.read(cx).ok()?;
+    (!view.is_incognito() && view.session.shown_page_profile() == profile).then_some(&view.session)
+}
+
 pub(crate) fn small_window_space_title(source: &SmallWindowSource, cx: &App) -> Option<String> {
     let view = small_window_target(source, cx)?.read(cx).ok()?;
     let space = view.session.selected_space();

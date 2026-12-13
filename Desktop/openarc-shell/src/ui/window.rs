@@ -3121,7 +3121,7 @@ impl BrowserWindow {
         });
         let focus_before = window.focused(cx);
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
-            self.open_command_bar_popup(&bar, position, window, cx)
+            Self::open_command_bar_popup(&bar, position, window, cx)
         } else {
             window.focus(&bar.focus_handle(cx), cx);
             None
@@ -3203,12 +3203,11 @@ impl BrowserWindow {
     }
 
     /// Opens the command bar in a pop-up window the browser window owns, over the page.
-    fn open_command_bar_popup(
-        &self,
+    pub(super) fn open_command_bar_popup(
         bar: &Entity<CommandBar>,
         (x, top, width): (Pixels, Pixels, Pixels),
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> Option<WindowHandle<CommandBar>> {
         bar.update(cx, |bar, _| bar.in_popup = true);
         let height = bar.read(cx).height();

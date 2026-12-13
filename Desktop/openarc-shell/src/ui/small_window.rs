@@ -13,7 +13,7 @@ use gpui::{
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
-    ui::command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
+    ui::command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, OpenKind, Suggestion},
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         find_bar::{self, FindBar, FindEvent},
@@ -23,7 +23,7 @@ use crate::{
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
-        window::{CopyUrl, CopyUrlAsMarkdown, FindInPage, dispatch_reserved_key},
+        window::{BrowserWindow, CopyUrl, CopyUrlAsMarkdown, FindInPage, NewTab, OpenLocation, dispatch_reserved_key},
         window_controls,
         zoom::{self, ZoomNote},
     },
@@ -38,7 +38,6 @@ actions!(
         /// The Dock's Close Small Windows.
         CloseSmallWindows,
         OpenSmallWindowInTab,
-        EditSmallWindowAddress,
         CancelSmallWindowAddress,
         SpacePickerUp,
         SpacePickerDown,
@@ -114,7 +113,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-alt-n")), NewSmallWindow, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-o")), OpenSmallWindowInTab, Some(KEY_CONTEXT)),
         KeyBinding::new(crate::ui::keys(format!("{primary}-shift-o")), ShowSmallWindowSpaces, Some(KEY_CONTEXT)),
-        KeyBinding::new(crate::ui::keys(format!("{primary}-l")), EditSmallWindowAddress, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", CancelSmallWindowAddress, Some(KEY_CONTEXT)),
         KeyBinding::new("up", SpacePickerUp, Some(SPACE_PICKER_CONTEXT)),
         KeyBinding::new("down", SpacePickerDown, Some(SPACE_PICKER_CONTEXT)),
@@ -371,7 +369,7 @@ pub(crate) fn open_from(
                 crate::platform::send_to_back(window);
             }
             if focus_address {
-                view.edit_address(window, cx);
+                view.open_search(false, window, cx);
             } else {
                 view.focus_page(window, cx);
             }
@@ -379,6 +377,50 @@ pub(crate) fn open_from(
         .ok();
     super::app_menu::set_dock_menu(cx);
     Some(handle)
+}
+
+struct PanelSearch {
+    bar: Entity<CommandBar>,
+    popup: Option<WindowHandle<CommandBar>>,
+    _events: Subscription,
+}
+
+/// A small window replaces its own page, even when the result came from a tab in another window.
+fn panel_pages(
+    session: Option<&crate::session::Session>,
+    profile: &str,
+    url: &str,
+    title: &str,
+    edit: bool,
+) -> Vec<Suggestion> {
+    let mut rows = Vec::new();
+    if edit && !url.is_empty() && url != "about:blank" {
+        rows.push(Suggestion::Open {
+            url: url.to_owned(),
+            title: if title.is_empty() { url } else { title }.to_owned(),
+            kind: OpenKind::Url,
+            detail: openarc_core::search::text::address_text(url),
+        });
+    }
+    let Some(session) = session else { return rows };
+    let mut seen = std::collections::HashSet::from([url]);
+    for tab in session.recent_launcher_tabs(session.tabs().len()) {
+        if session.tab_profile(tab).as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE) != profile
+            || !seen.insert(tab.url())
+        {
+            continue;
+        }
+        rows.push(Suggestion::Open {
+            url: tab.url().to_owned(),
+            title: tab.display_title(),
+            kind: OpenKind::History,
+            detail: openarc_core::search::text::address_text(tab.url()),
+        });
+        if rows.len() == command_bar::MAXIMUM_VISIBLE_SUGGESTIONS {
+            break;
+        }
+    }
+    rows
 }
 
 /// A Space the picker offers.
@@ -409,8 +451,7 @@ pub struct SmallWindow {
     page: Option<(PageId, PageSurface)>,
     url: String,
     title: String,
-    address: Entity<TextInput>,
-    editing: bool,
+    search: Option<PanelSearch>,
     link_copied: Option<Task<()>>,
     /// Find in the page, over its top trailing corner as in a tab.
     find_bar: Option<(Entity<FindBar>, Subscription)>,
@@ -423,7 +464,6 @@ pub struct SmallWindow {
     handed_over: bool,
     source: SmallWindowSource,
     focus_handle: FocusHandle,
-    _address_events: Subscription,
     _events: Task<()>,
     _sweep: Task<()>,
 }
@@ -437,19 +477,6 @@ impl SmallWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let theme = Theme::for_window(window);
-        let address = cx.new(|cx| {
-            let mut input = TextInput::new("Search or Enter URL…", cx);
-            input.text_color = theme.primary_text.into();
-            input.placeholder_color = theme.secondary_text.into();
-            input
-        });
-        let address_events = cx.subscribe_in(&address, window, |this, input, event, window, cx| {
-            if *event == TextInputEvent::Confirmed {
-                let text = input.read(cx).text().trim().to_owned();
-                this.navigate(&text, window, cx);
-            }
-        });
         let events =
             crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::owns_page, Self::page_event);
         // Every minute: a window in front counts as used; one unused for longer than Settings ▸ Links ▸ Close
@@ -482,8 +509,7 @@ impl SmallWindow {
             page: None,
             url: url.clone(),
             title: String::new(),
-            address,
-            editing: false,
+            search: None,
             link_copied: None,
             find_bar: None,
             zoom_note: None,
@@ -492,7 +518,6 @@ impl SmallWindow {
             handed_over: false,
             source,
             focus_handle: cx.focus_handle(),
-            _address_events: address_events,
             _events: events,
             _sweep: sweep,
         };
@@ -502,6 +527,8 @@ impl SmallWindow {
 
     fn create_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         let surface = match PageSurface::new(window, cx, |view| {
+            view.reserve_action::<NewTab>();
+            view.reserve_action::<OpenLocation>();
             view.reserve_action::<FindInPage>();
             view.reserve_action::<CopyUrl>();
             view.reserve_action::<CopyUrlAsMarkdown>();
@@ -651,6 +678,7 @@ impl SmallWindow {
         if !self.source.allows_profile_selection() || profile == self.profile {
             return;
         }
+        self.close_search(cx);
         let previous = self.page.take();
         let old_profile = std::mem::replace(&mut self.profile, profile);
         let url = if self.url.is_empty() { "about:blank".to_owned() } else { self.url.clone() };
@@ -781,6 +809,7 @@ impl SmallWindow {
         if self.page.is_none() {
             return;
         }
+        self.close_search(cx);
         if let Some((bar, _)) = &self.find_bar {
             window.focus(&bar.focus_handle(cx), cx);
             return;
@@ -836,14 +865,103 @@ impl SmallWindow {
         window.focus(&focus, cx);
     }
 
-    /// The address field takes the keyboard with the address selected.
-    fn edit_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let address = if self.url == "about:blank" { String::new() } else { self.url.clone() };
-        self.address.update(cx, |input, cx| input.set_text(address, true, cx));
-        self.editing = true;
-        let focus = self.address.focus_handle(cx);
-        window.focus(&focus, cx);
+    /// Both shortcuts and the address pill belong to this window. Never ask the front window
+    /// for its command bar, suggestions or destination.
+    fn open_search(&mut self, edit: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_search(cx);
+        self.picker = None;
+        let theme = Theme::for_window(window);
+        let text = if edit && self.url != "about:blank" { self.url.clone() } else { String::new() };
+        let session = crate::ui::window::windows::panel_session(&self.source, &self.profile, cx);
+        let rows = panel_pages(session, &self.profile, &self.url, &self.title, edit);
+        let history = session.and_then(|_| crate::ui::favicons::CommandHistory::open(self.profile.clone()));
+        let (x, y, width) = Self::search_bounds(window);
+        let bar = cx.new(|cx| {
+            let mut bar = CommandBar::new(CommandBarMode::NewTab, text, theme, cx);
+            bar.width = width;
+            bar.selection = theme.command_bar_neutral_selection;
+            bar.history = history;
+            bar.show_page_icons = false;
+            let rows = bar.with_recent_visits(rows, Some(&self.url));
+            bar.set_suggestions(rows, cx);
+            bar
+        });
+        let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| {
+            match event {
+                CommandBarEvent::QueryChanged(query) => {
+                    let rows = this.search_rows(bar.read(cx), query, cx);
+                    bar.update(cx, |bar, cx| bar.set_suggestions(rows, cx));
+                }
+                CommandBarEvent::Confirmed(Suggestion::Open { url, .. })
+                | CommandBarEvent::ConfirmedWithInstantLinks(Suggestion::Open { url, .. }) => {
+                    this.navigate(url, window, cx);
+                }
+                CommandBarEvent::RemovedSuggestion(Suggestion::Open { url, .. }) => {
+                    if let Some(history) = &bar.read(cx).history {
+                        history.remove(url);
+                    }
+                }
+                CommandBarEvent::Dismissed => this.cancel_address(&CancelSmallWindowAddress, window, cx),
+                // This panel has no browser commands, tab switching or instant answers.
+                _ => {}
+            }
+            if let Some(popup) = this.search.as_ref().and_then(|search| search.popup) {
+                let bar = bar.read(cx);
+                let size = size(bar.width, bar.height());
+                popup.update(cx, |_, popup, _| popup.resize(size)).ok();
+            }
+        });
+        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+            BrowserWindow::open_command_bar_popup(&bar, (x, y, width), window, cx)
+        } else {
+            window.focus(&bar.focus_handle(cx), cx);
+            None
+        };
+        self.search = Some(PanelSearch { bar, popup, _events: events });
         cx.notify();
+    }
+
+    fn search_rows(&self, bar: &CommandBar, query: &str, cx: &App) -> Vec<Suggestion> {
+        if let Some(rows) = bar.site_rows(query) {
+            return rows;
+        }
+        if query.is_empty() {
+            let session = crate::ui::window::windows::panel_session(&self.source, &self.profile, cx);
+            let rows = panel_pages(session, &self.profile, &self.url, &self.title, false);
+            return bar.with_recent_visits(rows, Some(&self.url));
+        }
+        use openarc_core::web::navigation::{CoreNavigationKind, resolve_navigation};
+        let Some(page) = resolve_navigation(query.to_owned(), prefs::profile_search_engine(&self.profile)) else {
+            return Vec::new();
+        };
+        let kind = if page.kind == CoreNavigationKind::Search { OpenKind::Search } else { OpenKind::Url };
+        let mut rows =
+            vec![Suggestion::Open { url: page.resolved_url.clone(), title: page.display_text, kind, detail: None }];
+        if let Some(history) = &bar.history {
+            for entry in history.suggestions(query, (command_bar::MAXIMUM_VISIBLE_SUGGESTIONS - 1) as u32) {
+                if entry.url_string != page.resolved_url {
+                    rows.push(Suggestion::Open {
+                        url: entry.url_string,
+                        title: entry.title,
+                        kind: OpenKind::History,
+                        detail: entry.detail,
+                    });
+                }
+            }
+        }
+        rows
+    }
+
+    fn search_bounds(window: &Window) -> (Pixels, Pixels, Pixels) {
+        let size = window.viewport_size();
+        let width = LAUNCHER_WIDTH.min((size.width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
+        ((size.width - width) / 2., command_bar::top_inset(size.height), width)
+    }
+
+    fn close_search(&mut self, cx: &mut Context<Self>) {
+        if let Some(popup) = self.search.take().and_then(|search| search.popup) {
+            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
     }
 
     /// Typed text goes to its address, or to a search with it.
@@ -863,7 +981,7 @@ impl SmallWindow {
                 self.create_page(&url, window, cx);
             }
         }
-        self.editing = false;
+        self.close_search(cx);
         self.focus_page(window, cx);
         cx.notify();
     }
@@ -873,8 +991,8 @@ impl SmallWindow {
             self.dismiss_picker(window, cx);
             return;
         }
-        if self.editing {
-            self.editing = false;
+        if self.search.is_some() {
+            self.close_search(cx);
             self.focus_page(window, cx);
             cx.notify();
         }
@@ -904,6 +1022,7 @@ impl SmallWindow {
         if spaces.is_empty() {
             return;
         }
+        self.close_search(cx);
         let spaces: Vec<PickerSpace> = spaces
             .iter()
             .map(|space| PickerSpace {
@@ -1124,6 +1243,7 @@ impl SmallWindow {
 
     /// The window is closing: its page goes with it.
     fn close_page(&mut self, cx: &mut Context<Self>) {
+        self.close_search(cx);
         self.close_extension_popup(cx);
         self.permissions.clear(cx);
         if let Some((page, surface)) = self.page.take() {
@@ -1306,9 +1426,7 @@ impl SmallWindow {
         .absolute()
         .top(button_top)
         .right(px(4.) + (PILL_BUTTON + px(2.)) * 2.);
-        let address: gpui::AnyElement = if self.editing {
-            div().w_full().text_size(px(12.)).child(self.address.clone()).into_any_element()
-        } else {
+        let address = {
             let host = SharedString::from(page_link::panel_address(&self.url));
             div()
                 .id("browser.peek.address")
@@ -1324,7 +1442,7 @@ impl SmallWindow {
                 .text_size(px(12.))
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(theme.secondary_text)
-                .on_click(cx.listener(|this, _, window, cx| this.edit_address(window, cx)))
+                .on_click(cx.listener(|this, _, window, cx| this.open_search(true, window, cx)))
                 .child(host)
                 .into_any_element()
         };
@@ -1403,7 +1521,8 @@ impl Render for SmallWindow {
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .on_action(cx.listener(Self::open_in_tab))
-            .on_action(cx.listener(|this, _: &EditSmallWindowAddress, window, cx| this.edit_address(window, cx)))
+            .on_action(cx.listener(|this, _: &NewTab, window, cx| this.open_search(false, window, cx)))
+            .on_action(cx.listener(|this, _: &OpenLocation, window, cx| this.open_search(true, window, cx)))
             .on_action(cx.listener(Self::cancel_address))
             .on_action(cx.listener(|this, _: &ShowSmallWindowSpaces, window, cx| this.show_picker(window, cx)))
             .on_action(cx.listener(|this, _: &CopyUrl, _, cx| this.copy_link(false, cx)))
@@ -1461,12 +1580,39 @@ impl Render for SmallWindow {
             .children(zoom_note)
             .children(self.permissions.overlay(px(0.), BAR_HEIGHT))
             .children(picker)
+            .children(self.search.as_ref().filter(|search| search.popup.is_none()).map(|search| {
+                let (x, y, width) = Self::search_bounds(window);
+                search.bar.update(cx, |bar, _| bar.width = width);
+                div().absolute().left(x).top(y).child(search.bar.clone())
+            }))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panel_search_only_edits_the_current_url_and_never_switches_to_a_recent_tab() {
+        let current = "https://example.test/current";
+        assert!(panel_pages(None, "Default", current, "Current", false).is_empty());
+        assert!(panel_pages(None, "Default", "about:blank", "", true).is_empty());
+        let rows = panel_pages(None, "Default", current, "Current", true);
+        assert!(matches!(&rows[..], [Suggestion::Open { kind: OpenKind::Url, url, .. }] if url == current));
+
+        let mut session = crate::session::Session::new(None);
+        let work = session.create_space("Work", None, None).unwrap();
+        session.set_space_profile(&work, "Profile 1");
+        let other = "https://example.test/work";
+        session.open_page_tab(other, true);
+        session.open_page_tab(current, true);
+        session.create_space("Home", None, None).unwrap();
+        for i in 0..8 {
+            session.open_page_tab(&format!("https://example.test/home/{i}"), true);
+        }
+        let rows = panel_pages(Some(&session), "Profile 1", current, "Current", false);
+        assert!(matches!(&rows[..], [Suggestion::Open { kind: OpenKind::History, url, .. }] if url == other));
+    }
 
     #[test]
     fn narrow_bars_keep_the_address_and_space_menu_clear_of_the_controls() {
