@@ -347,8 +347,11 @@ impl ChatFiles {
             if let Some(modified) = modified
                 && SystemTime::now().duration_since(modified).unwrap_or_default() > Duration::from_secs(10)
             {
-                let _ = std::fs::remove_dir(&lock);
-                continue;
+                match std::fs::remove_dir(&lock) {
+                    Ok(()) => continue,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                    Err(error) => return Err(error),
+                }
             }
             if Instant::now() >= deadline {
                 return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock, "auth.json is locked"));
@@ -506,6 +509,23 @@ mod tests {
         files.save_sign_in(credential, &Account::default()).unwrap();
         assert!(files.is_signed_in());
         assert!(!PathBuf::from(&lock).exists());
+        let _ = std::fs::remove_dir_all(&files.root);
+    }
+
+    #[test]
+    fn a_stale_lock_with_contents_is_left_intact() {
+        let files = scratch("occupied");
+        files.make_directories();
+        let lock = files.agent_directory().join("auth.json.lock");
+        std::fs::create_dir(&lock).unwrap();
+        let marker = lock.join("marker");
+        std::fs::write(&marker, "keep").unwrap();
+        let old = SystemTime::now() - Duration::from_secs(30);
+        std::fs::set_times(&lock, std::fs::FileTimes::new().set_modified(old)).unwrap();
+        let error = files.save_sign_in(json!({"refresh": "r"}), &Account::default()).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::DirectoryNotEmpty);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "keep");
+        assert!(!files.auth_file().exists());
         let _ = std::fs::remove_dir_all(&files.root);
     }
 
