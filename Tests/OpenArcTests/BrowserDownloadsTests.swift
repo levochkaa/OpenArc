@@ -194,7 +194,17 @@ import Testing
     dock.register(work)
     windows[0].apply(update("file", .inProgress, profile: "/profiles/Work"))
 
+    func idleInstallDue() -> Bool {
+        coreIdleInstallDue(state: CoreIdleInstallState(
+            updateReady: true,
+            idleSeconds: 600,
+            mediaActive: false,
+            downloadsActive: dock.progress.activeCount > 0,
+        ))
+    }
+
     for visible in 0...windows.count {
+        #expect(!idleInstallDue())
         if visible > 0 {
             windows[visible - 1].selectProfile("/profiles/Work")
         }
@@ -211,6 +221,7 @@ import Testing
     #expect(dock.progress.activeCount == 1)
     windows[0].apply(update("file", .canceled))
     #expect(dock.progress.activeCount == 0)
+    #expect(idleInstallDue())
 }
 
 @Test @MainActor func delayedTabAndPeekDownloadsReachOnlyTheirOriginalProfile() throws {

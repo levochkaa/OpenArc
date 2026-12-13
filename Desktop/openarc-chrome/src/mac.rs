@@ -1143,3 +1143,17 @@ pub fn certificate_chain(page: PageId) -> Vec<Vec<u8>> {
     unsafe { oa_chrome_page_certificate_chain(page, add, (&mut list as *mut Vec<Vec<u8>>).cast()) };
     list
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_and_security_slots_match_the_mac_shim() {
+        use std::mem::offset_of;
+
+        let word = size_of::<*mut c_void>();
+        assert_eq!(offset_of!(Callbacks, key_offered), 25 * word);
+        assert_eq!(offset_of!(Callbacks, security_changed), 26 * word);
+    }
+}

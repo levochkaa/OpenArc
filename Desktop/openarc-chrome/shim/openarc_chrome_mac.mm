@@ -4,6 +4,7 @@
 #import <Cocoa/Cocoa.h>
 
 #include <dlfcn.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #import "Browser/ChromeEngine/BrowserChromeEngine.h"
@@ -59,6 +60,10 @@ typedef struct oa_chrome_callbacks {
   /// 6 warning), -1 where the engine can't say.
   void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
 } oa_chrome_callbacks;
+
+// Keep the two different signatures in the same slots as mac.rs.
+static_assert(offsetof(oa_chrome_callbacks, key_offered) == 25 * sizeof(void*));
+static_assert(offsetof(oa_chrome_callbacks, security_changed) == 26 * sizeof(void*));
 
 static oa_chrome_callbacks g_callbacks;
 // The answers the shell's permission prompts give, by prompt.

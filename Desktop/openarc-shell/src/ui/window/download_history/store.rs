@@ -188,9 +188,9 @@ impl Histories {
 
     /// Quit cancels transfers even in a profile no window is showing.
     pub fn has_active_downloads(&self) -> bool {
-        self.profiles.values().any(|profile| {
-            profile.items.iter().any(|item| item.state == CoreDownloadState::InProgress)
-        })
+        self.profiles
+            .values()
+            .any(|profile| profile.items.iter().any(|item| item.state == CoreDownloadState::InProgress))
     }
 
     pub fn rows(&mut self, name: &str) -> Vec<Row> {
@@ -401,6 +401,34 @@ mod tests {
         send(&mut store, "Default", update(DownloadState::Complete), now);
         assert_eq!(warning(&store), CoreQuitWarning::None);
         assert!(store.rows("Default").is_empty());
+    }
+
+    #[test]
+    fn a_hidden_panel_download_blocks_idle_install_until_its_detached_completion() {
+        use openarc_core::idle_install::{CoreIdleInstallState, idle_install_due};
+
+        let root = Root::new();
+        let mut store = root.launch();
+        let now = SystemTime::now();
+        let due = |store: &Histories| {
+            idle_install_due(CoreIdleInstallState {
+                update_ready: true,
+                idle_seconds: Some(600.),
+                media_active: false,
+                downloads_active: store.has_active_downloads(),
+            })
+        };
+        let mut panel = update(DownloadState::InProgress);
+        panel.profile_path = Some(root.0.join("Profile 1").to_string_lossy().into_owned());
+        let running = send(&mut store, "Default", panel.clone(), now);
+        assert!(store.rows("Default").is_empty());
+        assert!(!due(&store));
+        panel.page = 0;
+        panel.state = DownloadState::Complete;
+        assert_eq!(send(&mut store, "Default", panel, now).id, running.id);
+        assert!(due(&store));
+        assert_eq!(root.read("Profile 1").len(), 1);
+        assert!(!root.0.join("Default").exists());
     }
 
     #[test]

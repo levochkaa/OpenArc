@@ -1095,9 +1095,12 @@ fn route(event: PageEvent, cx: &mut App) {
     {
         if let Some(browser) = owner.browser.and_then(|id| browser_handle(id, cx)) {
             let profile = owner.profile.clone();
-            browser.update(cx, |view, _, cx| view.download_updated_from(download.clone(), &profile, cx)).ok();
+            if browser.update(cx, |view, _, cx| view.download_updated_from(download.clone(), &profile, cx)).is_ok() {
+                return;
+            }
         }
-        return;
+        // The panel can outlive its browser. Only an explicit regular profile can own this update.
+        return super::download_history::detached(download.clone(), cx);
     }
     if let PageEvent::DownloadUpdated(download) = &event
         && download.profile_path.is_some()
@@ -1786,13 +1789,6 @@ pub(crate) fn handles(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
         .unwrap_or_default()
 }
 
-/// The window handling Quit checks itself directly. Its handle cannot be read during its update.
-pub(crate) fn downloads_active(cx: &App) -> bool {
-    handles(cx)
-        .into_iter()
-        .any(|handle| handle.read(cx).is_ok_and(|view| view.download_history.read(cx).has_active_downloads()))
-}
-
 /// Draws every browser window again, as after a setting they read as they lay out changed. Deferred: a menu's action
 /// arrives while its window is being updated, which could not be updated again from inside.
 pub(crate) fn redraw_all(cx: &mut App) {
@@ -1849,9 +1845,15 @@ pub(crate) fn media_active(cx: &App) -> bool {
     browser_windows(cx).into_iter().any(|handle| handle.read(cx).is_ok_and(|view| view.tab_media.active()))
 }
 
-/// Whether a window has a download under way (`BrowserWindow::has_active_downloads`).
+/// Quit and idle installs check the shared history even if only a small window remains. Private
+/// histories belong to their windows. The window handling Quit also checks itself while borrowed.
 pub(crate) fn downloads_active(cx: &App) -> bool {
-    browser_windows(cx).into_iter().any(|handle| handle.read(cx).is_ok_and(|view| view.has_active_downloads()))
+    super::download_history::regular_downloads_active(cx)
+        || browser_windows(cx).into_iter().any(|handle| {
+            handle
+                .read(cx)
+                .is_ok_and(|view| view.is_incognito() && view.download_history.read(cx).has_active_downloads())
+        })
 }
 
 /// Quits for an update that installs while the computer is idle: as Quit, without Warn Before Quitting's question,
@@ -2599,6 +2601,18 @@ mod request_tests {
         assert!(!download_can_use_front(51, DownloadState::Complete));
         assert!(!download_can_use_front(0, DownloadState::Canceled));
         assert!(download_can_use_front(23, DownloadState::InProgress));
+    }
+
+    #[test]
+    fn keys_security_and_sharing_follow_the_requesting_page_after_engine_mapping() {
+        for event in [
+            PageEvent::KeyOffered { page: 17, key_code: 8, characters: "c".into(), modifiers: 0, unhandled: true },
+            PageEvent::SecurityChanged { page: 17, url: "https://example.test".into(), level: Some(3) },
+            PageEvent::DisplayMediaRequested { page: 17, request: 8, origin: "https://example.test".into() },
+            PageEvent::TabShareChanged { page: 17, shared: Some(99) },
+        ] {
+            assert_eq!(event_page(&event.map_pages(|page| page + 100)), Some(117));
+        }
     }
 
     #[test]

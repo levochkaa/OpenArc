@@ -1697,7 +1697,6 @@ impl BrowserWindow {
                 | PageEvent::PictureInPictureChanged { .. }
                 | PageEvent::CaptureChanged { .. }
                 | PageEvent::TabShareChanged { .. }
-                | PageEvent::DownloadUpdated(_)
                 | PageEvent::Closed(_)
                 | PageEvent::RenderProcessGone { .. }
         ) {

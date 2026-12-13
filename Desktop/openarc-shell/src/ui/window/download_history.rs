@@ -10,6 +10,10 @@ pub(super) use store::{Histories, PrivateRoute, Row};
 struct Shared(Entity<Histories>);
 impl Global for Shared {}
 
+pub(super) fn regular_downloads_active(cx: &App) -> bool {
+    cx.try_global::<Shared>().is_some_and(|shared| shared.0.read(cx).has_active_downloads())
+}
+
 struct Change {
     profile: String,
     progress: Option<Row>,
@@ -20,6 +24,9 @@ fn record(store: &mut Histories, profile: String, download: &Download, cx: &mut 
     let row = store.apply(&profile, download, std::time::SystemTime::now());
     let progress = (row.state == DownloadState::InProgress).then_some(row);
     cx.emit(Change { profile, progress });
+    // Panel and detached downloads bypass BrowserWindow::handle_page_event.
+    #[cfg(target_os = "macos")]
+    cx.defer(crate::ui::updates::report_activity);
 }
 
 /// Detached private transfers update the session directly, with no tab or window side effects.
