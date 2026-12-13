@@ -88,6 +88,8 @@ import Foundation
         controller.activeTabCanSwitchEngine
     }
 
+    var supportsProfileCookieImport: Bool { BrowserUsesLadybirdEngine() == 0 }
+
     init(
         hostView: BrowserTabHostView,
         usesEphemeralRequestContext: Bool = false,

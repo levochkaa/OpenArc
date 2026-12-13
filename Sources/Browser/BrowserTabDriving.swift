@@ -255,6 +255,8 @@ enum BrowserPageTranslationState: Int {
         completion: @escaping @MainActor (String?) -> Void,
     )
     func fillPasswordInMainFrame(username: String, password: String, origin: String, tabID: String) -> Bool
+    /// Whether the engine has a separate cookie store for each imported profile.
+    var supportsProfileCookieImport: Bool { get }
     /// Sets cookies in the profile kept at `profileCachePath`, or in the window's own when nil.
     @discardableResult func importCookies(_ cookies: [BrowserImportedCookie], profileCachePath: String?) -> Int
     /// Pages kept drawn below the shown one, for switches without a blank pane.
@@ -295,6 +297,8 @@ enum BrowserPageTranslationState: Int {
 }
 
 extension BrowserTabDriving {
+    var supportsProfileCookieImport: Bool { true }
+
     /// Part of a tab's visible page as PNG data; nil without a page.
     func captureTabRegion(tabID _: String, fraction _: CGRect, completion: @escaping @MainActor (Data?) -> Void) {
         completion(nil)

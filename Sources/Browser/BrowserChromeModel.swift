@@ -2084,7 +2084,7 @@ enum BrowserWindowMode: Equatable {
         let items = requested.intersection(first.supportedItems)
         let main = chosen.first { $0.profileFolderName == BrowserProfile.defaultDirectoryName } ?? first
         var targets = [String: String]()
-        if !items.isDisjoint(with: [.spaces, .signIns]) {
+        if items.contains(.spaces) {
             for importer in chosen where importer.profileDirectory != main.profileDirectory {
                 targets[importer.profileFolderName] = importTargetProfile(
                     named: importer.profileName,
@@ -2094,7 +2094,7 @@ enum BrowserWindowMode: Equatable {
         }
 
         var parts = [String]()
-        let profiles = BrowserSidebarProfileChoice(
+        var profiles = BrowserSidebarProfileChoice(
             skipped: Set(first.profiles.map(\.directory.lastPathComponent))
                 .subtracting(chosen.map(\.profileFolderName)),
             targets: targets,
@@ -2103,18 +2103,10 @@ enum BrowserWindowMode: Equatable {
         if items.contains(.spaces) {
             parts.append(importSidebarFromDisk(of: first.source, locations: first.locations, profiles: profiles))
         }
-        // A profile with no Space would keep its sign-ins where no page could use them.
         for importer in chosen {
-            guard let target = targets[importer.profileFolderName],
-                  !spaceProfilesByID.values.contains(target)
-            else { continue }
-            var space = makeSpace()
-            if let title = sanitizedSpaceTitle(from: importer.profileName) {
-                space.title = title
+            if let target = targets[importer.profileFolderName] {
+                ensureImportedSpace(named: importer.profileName, profile: target)
             }
-            spaces.append(space)
-            spaceProfilesByID[space.id] = target
-            persistCurrentSessionIfAllowed()
         }
         if items.contains(.bookmarks) {
             let found = await Task.detached(priority: .userInitiated) {
@@ -2196,15 +2188,23 @@ enum BrowserWindowMode: Equatable {
             for importer in chosen {
                 let cookies = await Task.detached(priority: .userInitiated) { importer.signInCookies(key: key) }.value
                 guard !cookies.isEmpty else { continue }
-                let path: String?
                 if importer.profileDirectory == main.profileDirectory {
-                    path = nil
-                } else {
-                    guard let target = targets[importer.profileFolderName],
-                          let cache = profileDirectories?.cachePath(target) else { continue }
-                    path = cache
+                    set += tabDriver.importCookies(cookies, profileCachePath: nil)
+                    continue
                 }
-                set += tabDriver.importCookies(cookies, profileCachePath: path)
+                // Without a sidebar import, wait for readable cookies before creating a profile.
+                guard tabDriver.supportsProfileCookieImport else { continue }
+                let folder = importer.profileFolderName
+                let target = items.contains(.spaces)
+                    ? profiles.targets[folder]
+                    : importTargetProfile(named: importer.profileName, excluding: Set(profiles.targets.values))
+                guard let target, let cache = profileDirectories?.cachePath(target) else { continue }
+                let accepted = tabDriver.importCookies(cookies, profileCachePath: cache)
+                if accepted > 0, !items.contains(.spaces) {
+                    profiles.targets[folder] = target
+                    ensureImportedSpace(named: importer.profileName, profile: target)
+                }
+                set += accepted
             }
             if set > 0 {
                 parts.append(BrowserStrings.onboardingImportCount(set, BrowserStrings.onboardingItemSignIns))
@@ -6073,8 +6073,19 @@ enum BrowserWindowMode: Equatable {
         return BrowserShareConversion.png(image, side: BrowserShareConversion.iconSide)
     }
 
-    /// The OpenArc profile another browser's profile comes into: one of the same
-    /// name made earlier, or a new one. Nil keeps it in this window's profile.
+    /// Give imported sign-ins a place to open when the sidebar didn't already provide one.
+    private func ensureImportedSpace(named name: String, profile: String) {
+        guard !spaceProfilesByID.values.contains(profile) else { return }
+        var space = makeSpace()
+        if let title = sanitizedSpaceTitle(from: name) {
+            space.title = title
+        }
+        spaces.append(space)
+        spaceProfilesByID[space.id] = profile
+        persistCurrentSessionIfAllowed()
+    }
+
+    /// The OpenArc profile another browser's profile comes into. A missing target skips its sign-ins.
     private func importTargetProfile(named name: String, excluding used: Set<String>) -> String? {
         guard let profileDirectories else { return nil }
         if let existing = profileDirectories.profiles().first(where: {

@@ -218,10 +218,22 @@ private func makeImportProfile(_ directory: URL, key: Data, name: String) throws
     #expect(store.items.values.allSatisfy { $0 == "sample" })
     #expect(fixture.driver.importedCookies.map(\.value) == ["personal"])
     let separate = SidebarDragFixture()
+    var created = [BrowserProfile]()
     separate.model.profileDirectories = BrowserSpaceProfileDirectories(
-        windowProfile: "Default", profiles: { [] }, cachePath: { "/mock/\($0)" },
-        createNamedProfile: { _ in "Profile 7" },
+        windowProfile: "Default", profiles: { created }, cachePath: { "/mock/\($0)" },
+        createNamedProfile: { name in
+            created.append(BrowserProfile(directoryName: "Profile 7", name: name))
+            return "Profile 7"
+        },
     )
+    let before = separate.model.spaces.count
+    let fixtureKey = try directory.appendingPathComponent(#require(found.keychainService))
+    try FileManager.default.removeItem(at: fixtureKey)
+    _ = await separate.model.importProfiles(selected, items: [.signIns])
+    #expect(created.isEmpty)
+    #expect(separate.driver.importedCookies.isEmpty)
+    #expect(separate.model.spaces.count == before)
+    try password.write(to: fixtureKey)
     _ = await separate.model.importProfiles(selected, items: [.signIns])
     let paths = Dictionary(uniqueKeysWithValues: zip(
         separate.driver.importedCookies.map(\.value),
@@ -229,5 +241,10 @@ private func makeImportProfile(_ directory: URL, key: Data, name: String) throws
     ))
     #expect(paths["work"] == .some("/mock/Profile 7"))
     #expect(paths["personal"] == .some(nil))
+    #expect(separate.model.spaces.count == before + 1)
+    #expect(separate.model.spaceProfilesByID.values.contains("Profile 7"))
+    _ = await separate.model.importProfiles(selected, items: [.signIns])
+    #expect(created.count == 1)
+    #expect(separate.model.spaces.count == before + 1)
 }
 #endif

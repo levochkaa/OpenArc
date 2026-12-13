@@ -209,7 +209,8 @@ async fn run_in(
 
     // Every other profile goes to an OpenArc profile of its name, which takes its Spaces and sign-ins.
     let mut targets = HashMap::new();
-    if request.wants(CoreImportItem::Spaces) || request.wants(CoreImportItem::SignIns) {
+    let spaces = request.wants(CoreImportItem::Spaces);
+    if spaces {
         for profile in chosen.iter().filter(|profile| profile.directory != main.directory) {
             if let Some(target) = target_profile(&profile.name, &targets) {
                 targets.insert(folder(profile), target);
@@ -225,13 +226,13 @@ async fn run_in(
         .map(folder)
         .filter(|name| !chosen.iter().any(|profile| folder(profile) == *name))
         .collect();
-    let choice = ProfileChoice { skipped, targets: targets.clone(), main: Some(folder(&main)) };
-    if request.wants(CoreImportItem::Spaces) {
+    let mut choice = ProfileChoice { skipped, targets, main: Some(folder(&main)) };
+    if spaces {
         parts.push(cx.update(|cx| import_sidebar(source, &choice, &locations, front, cx)));
     }
     let profile_spaces: Vec<(String, String)> = chosen
         .iter()
-        .filter_map(|profile| Some((profile.name.clone(), targets.get(&folder(profile))?.clone())))
+        .filter_map(|profile| Some((profile.name.clone(), choice.targets.get(&folder(profile))?.clone())))
         .collect();
     if !profile_spaces.is_empty() {
         cx.update(|cx| {
@@ -323,15 +324,35 @@ async fn run_in(
         let mut set = 0;
         if let Some(front) = front {
             for (profile, cookies) in &read.cookies {
-                if !choice.includes(profile) {
-                    continue;
+                let Some(source) = chosen.iter().find(|item| folder(item) == *profile) else { continue };
+                let result = cx.update(|cx| {
+                    front.update(cx, |view, window, cx| {
+                        let target = cookie_target(&choice, profile, !cookies.is_empty(), || {
+                            if spaces || !view.supports_profile_cookie_import() {
+                                return None;
+                            }
+                            target_profile(&source.name, &choice.targets)
+                        })?;
+                        let task = view.import_cookies(target.directory(), cookies, window, cx);
+                        Some((target, task))
+                    })
+                });
+                let Ok(Some((target, task))) = result else { continue };
+                let accepted = task.await;
+                if accepted > 0
+                    && !spaces
+                    && let CookieTarget::Profile(directory) = target
+                {
+                    choice.targets.insert(profile.clone(), directory.clone());
+                    cx.update(|cx| {
+                        front
+                            .update(cx, |view, _, cx| {
+                                view.import_profile_spaces(&[(source.name.clone(), directory)], cx);
+                            })
+                            .ok();
+                    });
                 }
-                let target = targets.get(profile).map(String::as_str);
-                let task = cx
-                    .update(|cx| front.update(cx, |view, window, cx| view.import_cookies(target, cookies, window, cx)));
-                if let Ok(task) = task {
-                    set += task.await;
-                }
+                set += accepted;
             }
         }
         if set > 0 {
@@ -672,6 +693,38 @@ fn import_sidebar(
     }
 }
 
+/// Only the chosen main profile can use the window cookie store. Readable sign-ins
+/// may need a new profile when no sidebar supplied one.
+#[derive(Debug, PartialEq)]
+enum CookieTarget {
+    Window,
+    Profile(String),
+}
+
+impl CookieTarget {
+    fn directory(&self) -> Option<&str> {
+        match self {
+            Self::Window => None,
+            Self::Profile(directory) => Some(directory),
+        }
+    }
+}
+
+fn cookie_target(
+    choice: &ProfileChoice,
+    folder: &str,
+    has_cookies: bool,
+    resolve: impl FnOnce() -> Option<String>,
+) -> Option<CookieTarget> {
+    if !has_cookies || choice.skipped.iter().any(|skip| skip == folder) {
+        return None;
+    }
+    if choice.main.as_deref() == Some(folder) {
+        return Some(CookieTarget::Window);
+    }
+    choice.targets.get(folder).cloned().or_else(resolve).map(CookieTarget::Profile)
+}
+
 /// The OpenArc profile an imported one goes to: one of that name other than the window's, else a new one
 /// (`importTargetProfile`).
 fn target_profile(name: &str, used: &HashMap<String, String>) -> Option<String> {
@@ -708,6 +761,22 @@ impl CoreImportSymbols for ShellSymbols {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_sign_ins_do_not_allocate_profiles_or_fall_back_to_the_window() {
+        let mut choice =
+            ProfileChoice { main: Some("Default".into()), skipped: vec!["Skipped".into()], ..Default::default() };
+        let unexpected = || panic!("should not allocate a profile");
+        assert_eq!(cookie_target(&choice, "Work", false, unexpected), None);
+        assert_eq!(cookie_target(&choice, "Skipped", true, unexpected), None);
+        assert_eq!(cookie_target(&choice, "Default", true, unexpected), Some(CookieTarget::Window));
+        assert_eq!(cookie_target(&choice, "Work", true, || None), None);
+        let work = CookieTarget::Profile("Profile 2".into());
+        assert_eq!(cookie_target(&choice, "Work", true, || Some("Profile 2".into())), Some(work));
+        choice.targets.insert("Work".into(), "Profile 3".into());
+        let target = cookie_target(&choice, "Work", true, unexpected).unwrap();
+        assert_eq!(target.directory(), Some("Profile 3"));
+    }
 
     #[test]
     fn import_report_preserves_category_names_for_single_items() {

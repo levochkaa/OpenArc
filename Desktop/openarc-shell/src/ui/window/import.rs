@@ -40,6 +40,16 @@ impl BrowserWindow {
         }
     }
 
+    /// Check the active engine before allocating a destination for a batch of sign-ins.
+    pub(crate) fn supports_profile_cookie_import(&self) -> bool {
+        let kind = self.engine.name();
+        #[cfg(not(target_os = "macos"))]
+        if kind == "chrome" && !openarc_chrome::embed::has_profiles() {
+            return false;
+        }
+        !self.windows.incognito && kind != "ladybird"
+    }
+
     /// For engines without direct import, keep a hidden page in a profile without tabs until the engine
     /// acknowledges the batch. Never send a secondary profile's cookies to a shared store.
     pub(crate) fn import_cookies(
@@ -51,12 +61,10 @@ impl BrowserWindow {
     ) -> Task<usize> {
         let path = crate::profiles::path(profile);
         let kind = self.engine.name();
-        if cookies.is_empty() || self.windows.incognito || (profile.is_some() && (path.is_none() || kind == "ladybird"))
+        if cookies.is_empty()
+            || self.windows.incognito
+            || (profile.is_some() && (path.is_none() || !self.supports_profile_cookie_import()))
         {
-            return Task::ready(0);
-        }
-        #[cfg(not(target_os = "macos"))]
-        if profile.is_some() && kind == "chrome" && !openarc_chrome::embed::has_profiles() {
             return Task::ready(0);
         }
         // A page created for a new Chrome profile can return before the profile loads. Import directly

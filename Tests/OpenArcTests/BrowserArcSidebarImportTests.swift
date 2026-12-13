@@ -259,7 +259,7 @@ import Testing
         #expect(f.model.userPreferencesStore.linkRoutes.count { $0.pattern == "work.example" } == 1)
     }
 
-    @Test func anotherProfileGetsItsOwnOpenArcProfileOnce() async throws {
+    @Test func onlyRequestedSpacesCreateProfilesWithoutReadableSignIns() async throws {
         let f = SidebarDragFixture(temporary: ["x"])
         var created = [BrowserProfile]()
         f.model.profileDirectories = BrowserSpaceProfileDirectories(
@@ -274,12 +274,18 @@ import Testing
         )
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
+        let locations = BrowserImportLocations(home: home)
         var personal = BrowserProfileImporter(
-            source: .firefox,
+            source: .zen,
             profileDirectory: home.appendingPathComponent("a.default"),
+            locations: locations,
         )
         personal.profileName = "Personal"
-        var work = BrowserProfileImporter(source: .firefox, profileDirectory: home.appendingPathComponent("b.work"))
+        var work = BrowserProfileImporter(
+            source: .zen,
+            profileDirectory: home.appendingPathComponent("b.work"),
+            locations: locations,
+        )
         work.profileName = "Work"
         let spacesBefore = f.model.spaces.count
 
@@ -287,13 +293,17 @@ import Testing
         #expect(created.isEmpty, "Bookmarks alone come into this window's profile")
 
         _ = await f.model.importProfiles([personal, work], items: [.signIns])
+        #expect(created.isEmpty)
+        #expect(f.model.spaces.count == spacesBefore)
+
+        _ = await f.model.importProfiles([personal, work], items: [.spaces, .signIns])
         #expect(created.map(\.name) == ["Work"], "The first profile fills the window's")
         let space = try #require(f.model.spaces.last)
         #expect(f.model.spaces.count == spacesBefore + 1)
-        #expect(space.title == "Work", "Its sign-ins get a Space to be used in")
+        #expect(space.title == "Work")
         #expect(f.model.spaceProfilesByID[space.id] == "Profile 1")
 
-        _ = await f.model.importProfiles([personal, work], items: [.signIns])
+        _ = await f.model.importProfiles([personal, work], items: [.spaces])
         #expect(created.count == 1, "A second import finds the profile it made")
         #expect(f.model.spaces.count == spacesBefore + 1)
     }
