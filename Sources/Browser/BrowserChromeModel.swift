@@ -1799,11 +1799,11 @@ enum BrowserWindowMode: Equatable {
 
     /// A new Today tab; `atTop` puts it at the top of Today, with the other
     /// tabs a person opens.
-    func openURLInNewTab(_ url: URL, atTop: Bool = false) {
+    @discardableResult func openURLInNewTab(_ url: URL, atTop: Bool = false) -> String? {
         if !url.isFileURL {
             openDeferredStarterTab()
         }
-        createTab(withURLString: url.absoluteString, placesAtTop: atTop)
+        return createTab(withURLString: url.absoluteString, placesAtTop: atTop)
     }
 
     /// A plugin may decline the copy. The selected tab is not evidence that a new one opened.

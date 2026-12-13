@@ -626,20 +626,19 @@ struct BrowserAgentError: Error {
     private func open(_ params: [String: Any]) async throws -> [String: Any] {
         let url = try webURL(requiredString(params, "url"))
         let model = try window(params)
-        let before = Set(model.tabs.map(\.id))
         let session = session(params)
         // A background tab leaves the page the person is looking at on screen; an agent's tabs always open there.
-        let opened = params["background"] as? Bool == true || session != nil ? model.openURLInBackgroundTab(url) : nil
+        var opened = params["background"] as? Bool == true || session != nil ? model.openURLInBackgroundTab(url) : nil
         if opened == nil, !model.lastTabOpeningStopped {
-            model.openURLInNewTab(url)
+            opened = model.openURLInNewTab(url)
         }
         if model.lastTabOpeningStopped {
             throw BrowserAgentError("A plugin's tab.opening hook stopped this tab.")
         }
+        // A deferred starter tab can open alongside the requested tab and become ready first.
+        guard let opened else { throw BrowserAgentError("The new tab could not be opened.") }
         for _ in 0..<75 {
-            if let tab = model.tabs.first(where: { tab in
-                (opened.map { $0 == tab.id } ?? !before.contains(tab.id)) && tab.creationState == .ready
-            }) {
+            if let tab = model.tabs.first(where: { $0.id == opened && $0.creationState == .ready }) {
                 if let session {
                     adopt(tab.id, by: session, opened: true)
                     // An agent's page plays no sound over the person's.

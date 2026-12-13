@@ -63,16 +63,22 @@ enum AgentPage: String, CaseIterable, CustomTestStringConvertible {
     }
 }
 
-@MainActor private func makeAgent(_ page: AgentPage, script: @escaping (String) -> Any? = { _ in nil })
+@MainActor private func makeAgent(
+    _ page: AgentPage,
+    deferStarterTab: Bool = false,
+    script: @escaping (String) -> Any? = { _ in nil },
+)
     -> (BrowserAgentService, FakeBrowserTabDriver)
 {
     let driver = FakeBrowserTabDriver()
     let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("OpenArcAgentEngineTests"))!
     let model = BrowserChromeModel(
         tabDriver: driver,
-        sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: BrowserTabSessionSnapshot(tabs: [
-            .init(urlString: "https://example.com/form"),
-        ])),
+        sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: deferStarterTab
+            ? nil
+            : BrowserTabSessionSnapshot(tabs: [
+                .init(urlString: "https://example.com/form"),
+            ])),
         sessionPreferencesStore: InMemorySessionPreferencesStore(storedSelectedTabIndex: 0),
         commandBarSuggestionProvider: FakeSuggestionProvider(),
         userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
@@ -81,7 +87,7 @@ enum AgentPage: String, CaseIterable, CustomTestStringConvertible {
         windowTitleHandler: { _ in },
         allTabsClosedHandler: {},
     )
-    model.handleContextReady()
+    model.handleContextReady(deferStarterTab: deferStarterTab)
     driver.flushPendingCreateEvents()
     for tab in model.tabs {
         driver.emitTabCreationState(id: tab.id, state: .ready)
@@ -113,6 +119,28 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
 // MARK: - BrowserAgentEngineTests
 
 @MainActor struct BrowserAgentEngineTests {
+    @Test(arguments: AgentPage.allCases) func openSkipsTheDeferredStarterTab(page: AgentPage) async throws {
+        let (service, driver) = makeAgent(page, deferStarterTab: true) { _ in "complete" }
+        let url = "https://example.test/target"
+        let ready = Task { @MainActor in
+            while driver.createdTabRequests.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            driver.flushPendingCreateEvents()
+            for request in driver.createdTabRequests {
+                driver.emitTabCreationState(id: request.id, state: .ready)
+                driver.emitLoadingStateChange(id: request.id, isLoading: false)
+            }
+        }
+        defer { ready.cancel() }
+        let result = try await service.handle(method: "open", params: ["url": url]) as? [String: Any]
+        try await ready.value
+        #expect(driver.createdTabRequests.map(\.urlString) == [BrowserChromeModel.defaultNewTabURLString, url])
+        let requested = try #require(driver.createdTabRequests.last)
+        #expect(result?["tab"] as? String == requested.id)
+        #expect(result?["url"] as? String == url)
+    }
+
     @Test(arguments: AgentPage.allCases) func aClickPressesTheMiddleOfTheElement(page: AgentPage) async throws {
         let (service, driver) = makeAgent(page, script: elementCenter)
         _ = try await service.handle(method: "click", params: ["selector": "#go"])
