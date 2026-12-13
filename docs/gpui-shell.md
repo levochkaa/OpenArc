@@ -289,7 +289,7 @@ program, the Chrome engine in `chrome-engine\` (from `~/chrome-engine-win/artifa
 `openarc_chrome_shell.dll`) and Ladybird in `ladybird\`. No CEF release or distribution takes part:
 
 ```sh
-script/gpui_shell.sh windows-build      # also stops a running copy, which would keep the executable locked
+script/gpui_shell.sh windows-build      # refuses to overwrite a running Windows copy
 script/gpui_shell.sh windows-run        # in the background, --no-activate, logs to openarc-shell.log beside it
 script/gpui_shell.sh windows-shot /tmp/shot.png
 script/gpui_shell.sh windows-close      # as the window's close button; windows-stop ends the process
