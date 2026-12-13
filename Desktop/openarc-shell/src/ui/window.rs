@@ -3885,6 +3885,26 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    fn content_frame(&self, left: Pixels, width: Pixels) -> gpui::Stateful<gpui::Div> {
+        div().id("content").absolute().left(left).w(width).top(self.page_top()).bottom(self.content_edge())
+    }
+
+    fn content_backdrop(&self, fill: Option<gpui::Rgba>) -> gpui::Div {
+        div()
+            .size_full()
+            .when(!self.windows.fills_screen, |frame| frame.rounded(theme::CONTENT_RADIUS))
+            .when_some(fill, |frame, color| frame.bg(color))
+            // The page's shadow: 25 % black, a Gaussian of 3 pt, offset 1 pt, upward as a layer of an unflipped
+            // view takes it.
+            .shadow(vec![gpui::BoxShadow {
+                color: gpui::hsla(0., 0., 0., 0.25),
+                offset: point(px(0.), px(-1.)),
+                blur_radius: px(3.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+    }
+
     /// The page at `left`, `width` wide. A page whose frame stands at `frame_left` while it shows at `left` keeps
     /// its view there and moves only on screen (`PageSurface::set_offset`), as it does while the sidebar slides.
     fn render_content(
@@ -3969,23 +3989,11 @@ impl BrowserWindow {
                 .when(!fills, |frame| frame.child(frame_corners_cover(corners, erases_corners, easel_corners)))
                 .into_any_element()
         }));
-        div().id("content").absolute().left(left).w(width).top(self.page_top()).bottom(self.content_edge()).child(
-            div()
-                .size_full()
-                .when(!fills, |frame| frame.rounded(theme::CONTENT_RADIUS))
+        self.content_frame(left, width).child(
+            self.content_backdrop(aside.is_none().then_some(theme.content_background))
                 // A page view is never clipped here: a clip that changes as the page moves would resize it. A page
                 // moved aside for a held tab has a clip of its own, and the place it left shows the window.
                 .when(page.is_none(), |frame| frame.overflow_hidden())
-                .when(aside.is_none(), |frame| frame.bg(theme.content_background))
-                // The page's shadow: 25 % black, a Gaussian of 3 pt, offset 1 pt, upward as a layer of an unflipped
-                // view takes it.
-                .shadow(vec![gpui::BoxShadow {
-                    color: gpui::hsla(0., 0., 0., 0.25),
-                    offset: point(px(0.), px(-1.)),
-                    blur_radius: px(3.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
                 .map(|frame| match (page, note) {
                     (_, Some(note)) => frame.child(note),
                     (Some(page), None) => frame
@@ -4858,7 +4866,10 @@ impl Render for BrowserWindow {
                                 live.surface.hide();
                             }
                         }
-                        div().into_any_element()
+                        // A draft shows the new Space's empty page, never the current tab or its overlays.
+                        self.content_frame(content_left, content_width)
+                            .child(self.content_backdrop(Some(theme.content_background)))
+                            .into_any_element()
                     }
                     Some(group) => {
                         let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
