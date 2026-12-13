@@ -262,6 +262,31 @@ import Testing
         try await waitUntil { popup.titleOfSelectedItem == BrowserSearchEngine.duckDuckGo.title }
     }
 
+    @Test func settingsFollowTheOwningWindowWhenAnotherProfileWasActive() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let other = fixture.profiles.createProfile()
+        let preferences = fixture.model.userPreferencesStore
+        preferences.activeProfileID = other.id
+        preferences.searchEngine = .brave
+        let controller = fixture.controller(.profiles)
+        let profiles = try #require(find(
+            "browser.settings.profile-settings.profile",
+            in: controller.view,
+        ) as? BrowserActionPopUpButton)
+        let engines = try #require(find(
+            "browser.settings.search-engine",
+            in: controller.view,
+        ) as? BrowserActionPopUpButton)
+        #expect(profiles.titleOfSelectedItem == BrowserProfile.defaultProfile.displayName)
+        #expect(engines.titleOfSelectedItem == BrowserSearchEngine.google.title)
+        engines.selectItem(withTitle: BrowserSearchEngine.duckDuckGo.title)
+        _ = engines.sendAction(engines.action, to: engines.target)
+        #expect(preferences.profileSettings(for: BrowserProfile.defaultProfile.id).searchEngine == .duckDuckGo)
+        #expect(preferences.profileSettings(for: other.id).searchEngine == .brave)
+        #expect(preferences.activeProfileID == other.id)
+    }
+
     @Test func editingAnotherProfileLeavesTheActiveSearchEngineAlone() throws {
         let fixture = try Fixture()
         defer { fixture.cleanup() }

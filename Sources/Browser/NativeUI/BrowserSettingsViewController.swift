@@ -564,7 +564,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         self.passwordStoreForProfile = passwordStoreForProfile
         self.authenticate = authenticate
         self.passwordsProfileID = currentProfileID
-        let activeProfileID = model.userPreferencesStore.activeProfileID
+        let activeProfileID = model.selectedSpaceID.flatMap(model.profileDirectory(forSpaceID:)) ?? currentProfileID
         self.settingsProfileID = profileStore.profiles.contains { $0.id == activeProfileID }
             ? activeProfileID
             : currentProfileID
