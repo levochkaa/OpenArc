@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::FromRawFd;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -52,6 +52,29 @@ fn options() -> Result<Options, String> {
         #[cfg(target_os = "linux")]
         folder,
     })
+}
+
+/// Count the newline against the limit. Discard the rest of an oversized line without buffering
+/// it or treating its tail as the next command. As with read_line, EOF may end the last message.
+fn next_message(reader: &mut impl BufRead) -> io::Result<Option<String>> {
+    loop {
+        let mut bytes = Vec::new();
+        // Vec may double its capacity on a short socket read. Above half the limit, reserve
+        // the remainder exactly so even a fragmented message never requests a larger buffer.
+        let half = (LINE_LIMIT / 2) as u64;
+        if reader.take(half).read_until(b'\n', &mut bytes)? == 0 {
+            return Ok(None);
+        }
+        if bytes.len() == LINE_LIMIT / 2 && !bytes.ends_with(b"\n") {
+            bytes.reserve_exact(LINE_LIMIT - bytes.len());
+            reader.take(half).read_until(b'\n', &mut bytes)?;
+            if bytes.len() == LINE_LIMIT && !bytes.ends_with(b"\n") && reader.skip_until(b'\n')? != 0 {
+                continue;
+            }
+        }
+        let line = std::str::from_utf8(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
+        return Ok(Some(line.trim_end().to_owned()));
+    }
 }
 
 fn now_ms(start: Instant) -> u64 {
@@ -107,21 +130,12 @@ fn main() {
         #[cfg(target_os = "linux")]
         reader_started.send(()).unwrap();
         let mut reader = BufReader::new(reader);
-        loop {
-            let mut line = String::new();
-            match reader.read_line(&mut line) {
-                Ok(0) | Err(_) => {
-                    let _ = lines_in.send(None);
-                    return;
-                }
-                Ok(_) if line.len() > LINE_LIMIT => {}
-                Ok(_) => {
-                    if lines_in.send(Some(line.trim_end().to_owned())).is_err() {
-                        return;
-                    }
-                }
+        while let Ok(Some(line)) = next_message(&mut reader) {
+            if lines_in.send(Some(line)).is_err() {
+                return;
             }
         }
+        let _ = lines_in.send(None);
     });
 
     #[cfg(target_os = "linux")]
@@ -241,5 +255,47 @@ fn main() {
                 end(&job_began);
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_counts_bytes_including_lf_and_preserves_the_last_line_at_eof() {
+        for ending in ["", "\n"] {
+            let mut bytes = vec![b'x'; LINE_LIMIT - ending.len()];
+            bytes.extend_from_slice(ending.as_bytes());
+            let mut input = bytes.as_slice();
+            assert_eq!(next_message(&mut input).unwrap().unwrap().len(), LINE_LIMIT - ending.len());
+            assert_eq!(next_message(&mut input).unwrap(), None);
+        }
+        let mut invalid = b"\xff\n".as_slice();
+        assert_eq!(next_message(&mut invalid).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(next_message(&mut vec![b'x'; LINE_LIMIT + 1].as_slice()).unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn oversized_messages_are_discarded_through_the_delimiter_on_a_socket() {
+        use std::os::fd::OwnedFd;
+        use std::os::unix::net::UnixStream;
+        let (mut sender, peer) = UnixStream::pair().unwrap();
+        let timeout = Some(Duration::from_secs(5));
+        sender.set_write_timeout(timeout).unwrap();
+        peer.set_read_timeout(timeout).unwrap();
+        let writer = std::thread::spawn(move || {
+            sender.write_all(&vec![b' '; LINE_LIMIT]).unwrap();
+            sender.write_all(b"\n").unwrap();
+            // Splitting at the limit bisects a UTF-8 character. The next command starts after LF.
+            sender.write_all(&vec![b'x'; LINE_LIMIT - 1]).unwrap();
+            sender.write_all("é{}\n{\"call\":7}\r\n{}".as_bytes()).unwrap();
+        });
+        let mut reader = BufReader::new(File::from(OwnedFd::from(peer)));
+        assert_eq!(next_message(&mut reader).unwrap().as_deref(), Some(r#"{"call":7}"#));
+        assert_eq!(next_message(&mut reader).unwrap().as_deref(), Some("{}"));
+        assert_eq!(next_message(&mut reader).unwrap(), None);
+        writer.join().unwrap();
     }
 }

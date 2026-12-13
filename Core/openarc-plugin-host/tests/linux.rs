@@ -19,6 +19,7 @@ fn confined_quickjs_answers_on_descriptor_three() {
     .unwrap();
     let (mut channel, peer) = UnixStream::pair().unwrap();
     channel.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    channel.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
     let mut command = Command::new(host);
     command.env_clear().arg("--linux-folder").arg(&dir).args(["--linux-entry", "main.js"]);
     let fd = peer.as_raw_fd();
@@ -37,6 +38,9 @@ fn confined_quickjs_answers_on_descriptor_three() {
     assert_eq!(lines.next().as_deref(), Some("openarc-seccomp-v1"));
     let mut next = || serde_json::from_str::<serde_json::Value>(&lines.next().unwrap()).unwrap();
     assert_eq!(next()["ready"], true);
+    // After TSYNC, discard a whole oversized command rather than dispatching its suffix.
+    channel.write_all(&vec![b' '; 8 << 20]).unwrap();
+    channel.write_all(b"{\"call\":6,\"command\":\"sum\"}\n").unwrap();
     channel.write_all(b"{\"call\":7,\"command\":\"sum\"}\n").unwrap();
     assert_eq!(next(), serde_json::json!({"reply": 7, "result": 42}));
     channel.shutdown(std::net::Shutdown::Both).unwrap();
