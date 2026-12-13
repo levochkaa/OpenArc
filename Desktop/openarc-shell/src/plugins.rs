@@ -1357,6 +1357,48 @@ mod host {
         reader.read_exact(&mut greeting).is_ok() && greeting == EXPECTED
     }
 
+    /// Stop at the first full frame or the size limit, even if the peer never sends a newline.
+    #[cfg(any(unix, test))]
+    fn read_reply(reader: &mut impl std::io::BufRead, line: &mut Vec<u8>) -> bool {
+        use std::io::{BufRead as _, Read as _};
+        line.clear();
+        // Keep Vec's geometric growth within the limit even with fragmented socket reads.
+        let half = MAX_FETCH / 2;
+        if reader.take(half as u64).read_until(b'\n', line).is_err() {
+            return false;
+        }
+        if line.len() == half && !line.ends_with(b"\n") {
+            line.reserve_exact(MAX_FETCH - half);
+            if reader.take(half as u64).read_until(b'\n', line).is_err() {
+                return false;
+            }
+        }
+        line.ends_with(b"\n")
+    }
+
+    #[test]
+    fn reply_limit_includes_the_delimiter_and_does_not_drain_unbounded_input() {
+        let mut bytes = vec![b' '; MAX_FETCH - 1];
+        bytes.extend_from_slice(b"\n{}\n");
+        let mut input = bytes.as_slice();
+        let mut line = Vec::new();
+        assert!(read_reply(&mut input, &mut line));
+        assert_eq!(line.len(), MAX_FETCH);
+        assert!(read_reply(&mut input, &mut line));
+        assert_eq!(line, b"{}\n");
+        assert!(!read_reply(&mut input, &mut line));
+        assert!(!read_reply(&mut b"{}".as_slice(), &mut line));
+        bytes[MAX_FETCH - 1] = b' ';
+        let mut input = bytes.as_slice();
+        assert!(!read_reply(&mut input, &mut line));
+        assert_eq!(input, b"{}\n");
+        let mut fragmented = std::io::BufReader::with_capacity(3001, bytes.as_slice());
+        let mut line = Vec::new();
+        assert!(!read_reply(&mut fragmented, &mut line));
+        assert_eq!(line.len(), MAX_FETCH);
+        assert!(line.capacity() <= MAX_FETCH);
+    }
+
     #[test]
     fn linux_rejects_a_missing_partial_or_old_handshake() {
         for input in ["", "openarc-seccomp-v1", "openarc-seccomp-v0\n", r#"{"ready":true}"#] {
@@ -1372,7 +1414,7 @@ mod host {
         #[cfg(unix)]
         pub(super) fn spawn(name: &str, argv: &[String]) -> Result<(Self, async_channel::Receiver<Event>), String> {
             use std::{
-                io::{BufRead as _, BufReader},
+                io::BufReader,
                 os::{fd::AsRawFd as _, unix::process::CommandExt as _},
                 process::{Command, Stdio},
             };
@@ -1428,11 +1470,8 @@ mod host {
                         if !connected {
                             break;
                         }
-                        line.clear();
-                        match lines.read_until(b'\n', &mut line) {
-                            Ok(0) | Err(_) => break,
-                            Ok(_) if line.len() > MAX_FETCH => break,
-                            Ok(_) => {}
+                        if !read_reply(&mut lines, &mut line) {
+                            break;
                         }
                         let Ok(message) = serde_json::from_slice::<Value>(&line) else { continue };
                         handle(&thread_shared, &events, message);

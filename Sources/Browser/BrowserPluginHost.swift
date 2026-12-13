@@ -28,6 +28,27 @@ final class BrowserPluginHost: @unchecked Sendable {
         var errorDescription: String? { description }
     }
 
+    /// Accumulate one newline-delimited message. Count the delimiter even if it arrives in a later read.
+    struct ReplyBuffer {
+        static let limit = 8 << 20
+
+        private var pending = Data()
+
+        mutating func consume(_ bytes: ArraySlice<UInt8>, deliver: (Data) -> Void) -> Bool {
+            var rest = bytes
+            while !rest.isEmpty {
+                let end = rest.firstIndex(of: 0x0A) ?? rest.endIndex
+                guard end - rest.startIndex < Self.limit - pending.count else { return false }
+                pending.append(contentsOf: rest[..<end])
+                guard end < rest.endIndex else { break }
+                deliver(pending)
+                pending.removeAll(keepingCapacity: true)
+                rest = rest[(end + 1)...]
+            }
+            return true
+        }
+    }
+
     let name: String
     /// A request from the plugin: its id, method and params as JSON text.
     var onRequest: @MainActor (_ id: Int, _ method: String, _ params: String) -> Void = { _, _, _ in }
@@ -186,18 +207,11 @@ final class BrowserPluginHost: @unchecked Sendable {
     }
 
     private func readLoop() {
-        var buffer = Data()
+        var buffer = ReplyBuffer()
         var chunk = [UInt8](repeating: 0, count: 64 * 1024)
         while true {
             let count = read(socket, &chunk, chunk.count)
-            if count <= 0 { break }
-            buffer.append(contentsOf: chunk[0..<count])
-            while let newline = buffer.firstIndex(of: 0x0A) {
-                let line = buffer[buffer.startIndex..<newline]
-                buffer.removeSubrange(buffer.startIndex...newline)
-                handle(line)
-            }
-            if buffer.count > 8 << 20 { break }
+            if count <= 0 || !buffer.consume(chunk[..<count], deliver: handle) { break }
         }
         var status: Int32 = 0
         stop()
