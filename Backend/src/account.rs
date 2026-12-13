@@ -366,6 +366,7 @@ ORcBMr66Pb+7NbPINdZDZsanx+QJIUW6H14/QlkYBohfTHDYBqnRP7t8iA==
             ("OPENARC_APPLE_PRIVATE_KEY", &one_line),
         ])
         .unwrap();
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let tokens = AppleTokens::new(&config, reqwest::Client::new());
         let key = config.sign_in.apple_key.as_ref().unwrap();
         let secret = tokens.client_secret(key, "com.openarc.test").unwrap();
