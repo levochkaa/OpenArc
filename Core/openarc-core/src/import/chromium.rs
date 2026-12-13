@@ -8,6 +8,7 @@ use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::NoPadding};
 use serde_json::Value;
 
 use super::foundation::{self as f};
+use super::sealed::ChromiumKeys;
 use super::*;
 
 /// Seconds from 1601, Chromium's epoch, to 1970.
@@ -108,6 +109,11 @@ pub fn history(profile_directory: &Path, limit: i64) -> Vec<CoreSearchDocument> 
 // MARK: - Passwords and cookies
 
 pub fn logins(profile_directory: &Path, key: &[u8]) -> Vec<CoreImportedLogin> {
+    logins_with(profile_directory, &ChromiumKeys::Mac(key.to_vec()))
+}
+
+/// Saved passwords, opened as `keys` open this system's values; those that do not open stay behind.
+pub fn logins_with(profile_directory: &Path, keys: &ChromiumKeys) -> Vec<CoreImportedLogin> {
     f::read_copy(&profile_directory.join("Login Data"), |db| {
         let mut statement = db.prepare(
             "SELECT origin_url, username_value, password_value
@@ -123,7 +129,7 @@ pub fn logins(profile_directory: &Path, key: &[u8]) -> Vec<CoreImportedLogin> {
                 continue;
             };
             let Some(origin) = super::password_origin(&url) else { continue };
-            let Some(password) = decrypt(&sealed, key).and_then(|opened| String::from_utf8(opened).ok()) else {
+            let Some(password) = keys.open(&sealed).ok().and_then(|opened| String::from_utf8(opened).ok()) else {
                 continue;
             };
             if password.is_empty() {
@@ -138,6 +144,11 @@ pub fn logins(profile_directory: &Path, key: &[u8]) -> Vec<CoreImportedLogin> {
 
 /// Cookies that keep sites signed in and have not expired; `now` is in seconds since 1970.
 pub fn cookies(profile_directory: &Path, key: &[u8], now: f64) -> Vec<CoreImportedCookie> {
+    cookies_with(profile_directory, &ChromiumKeys::Mac(key.to_vec()), now)
+}
+
+/// [`cookies`], opened as `keys` open this system's values.
+pub fn cookies_with(profile_directory: &Path, keys: &ChromiumKeys, now: f64) -> Vec<CoreImportedCookie> {
     let now_chromium = ((now + WINDOWS_EPOCH_OFFSET as f64) * 1_000_000.0) as i64;
     let network = profile_directory.join("Network/Cookies");
     let file = if f::exists(&network) { network } else { profile_directory.join("Cookies") };
@@ -172,7 +183,8 @@ pub fn cookies(profile_directory: &Path, key: &[u8], now: f64) -> Vec<CoreImport
             }
             let plain = f::text(row, "value").unwrap_or_default();
             let value = if plain.is_empty() {
-                let Some(mut opened) = f::blob(row, "encrypted_value").and_then(|sealed| decrypt(&sealed, key)) else {
+                let Some(mut opened) = f::blob(row, "encrypted_value").and_then(|sealed| keys.open(&sealed).ok())
+                else {
                     continue;
                 };
                 if version >= 24 && opened.len() >= 32 {

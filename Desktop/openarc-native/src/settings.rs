@@ -598,6 +598,30 @@ pub fn credential_accounts(prefix: &str) -> Vec<(String, String)> {
     }
 }
 
+/// Windows: opens a blob DPAPI sealed for the signed-in user, as another Chromium browser seals its key; `None` where
+/// it does not open, and elsewhere.
+pub fn dpapi_unprotect(blob: &[u8]) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    return crate::credentials_windows::unprotect(blob);
+    #[cfg(not(windows))]
+    {
+        let _ = blob;
+        None
+    }
+}
+
+/// Windows: seals bytes with DPAPI for the signed-in user, as a Chromium browser seals its key in `Local State`. The
+/// import's tests make made-up profiles with it. `None` elsewhere.
+pub fn dpapi_protect(data: &[u8]) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    return crate::credentials_windows::protect(data);
+    #[cfg(not(windows))]
+    {
+        let _ = data;
+        None
+    }
+}
+
 /// What Settings ▸ Passwords' editor shows: the AppKit interface's sheet (`presentPasswordEditor`).
 pub struct LoginEditor<'a> {
     pub title: &'a str,

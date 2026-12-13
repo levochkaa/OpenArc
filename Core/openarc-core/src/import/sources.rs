@@ -259,7 +259,7 @@ impl CoreImportSource {
                 items
             }
             CoreImportEngine::Firefox => {
-                let mut items = vec![Bookmarks, History, SignIns];
+                let mut items = vec![Bookmarks, History, Passwords, SignIns];
                 if self.keeps_sidebar_files() {
                     items.push(Spaces);
                 }

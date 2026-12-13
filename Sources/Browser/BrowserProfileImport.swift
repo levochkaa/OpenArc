@@ -85,6 +85,11 @@ struct BrowserProfileImporter {
         source.engine == .chromium && keychainService != nil
     }
 
+    /// Whether a Primary Password keeps a Firefox profile's passwords locked.
+    var savedLoginsLocked: Bool {
+        source.engine == .firefox && coreImportFirefoxLoginsLocked(directory: profileDirectory.path)
+    }
+
     /// Every supported browser that is installed or has a profile on this Mac,
     /// most recently used first. Each starts on its newest profile.
     static func detected(
@@ -205,11 +210,12 @@ struct BrowserProfileImporter {
             .map(BrowserSearchDocument.init)
     }
 
-    /// Saved passwords. Chromium's open with `key`; Firefox's stay behind.
+    /// Saved passwords. Chromium's open with `key`; Firefox's open without one unless a Primary Password locks them.
     func savedLogins(key: Data?) -> [(login: BrowserSavedLogin, password: String)] {
         switch source.engine {
         case .chromium: key.map(logins(key:)) ?? []
-        case .firefox, .orion: []
+        case .firefox: browserSavedLogins(coreImportFirefoxLogins(directory: profileDirectory.path))
+        case .orion: []
         case .safari: archiveURL.map { BrowserSafariArchive(url: $0).logins() } ?? []
         }
     }

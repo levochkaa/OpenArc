@@ -11,9 +11,15 @@ crate-type = ["lib", "staticlib"]
 
 [dependencies]
 aes = "0.8.4"
+# Chromium on Windows seals saved passwords and cookies with AES-256-GCM.
+aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"] }
+base64 = "0.22.1"
 cbc = { version = "0.1.2", features = ["alloc"] }
+# Older Firefox profiles seal saved passwords with triple DES.
+des = "0.8.1"
 flate2 = "1.1.5"
 getrandom = "0.3.4"
+hmac = "0.12.1"
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 idna = "1.1.0"
@@ -30,6 +36,8 @@ rusqlite = "0.37.0"
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 sha1 = "0.10.6"
 sha2 = "0.11.1"
+# Firefox derives its key with PBKDF2 over HMAC-SHA-256, which `pbkdf2` 0.12 takes from this version.
+sha2-pbkdf2 = { package = "sha2", version = "0.10.9" }
 thiserror = "2.0.17"
 unicode_names2 = "2.0.0"
 unicode-segmentation = "1.12.0"
@@ -40,5 +48,4 @@ zip = { version = "2.4.2", default-features = false, features = ["deflate-flate2
 bundled-sqlite = ["rusqlite/bundled"]
 
 [dev-dependencies]
-base64 = "0.22.1"
 serde = { version = "1.0.229", features = ["derive"] }

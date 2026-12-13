@@ -171,7 +171,7 @@ private func makePlaces(at url: URL, _ fill: (Database) throws -> Void) throws {
     #expect(zen.profiles.map(\.name) == ["Default (release)"])
     #expect(zen.lastUsed == Date(timeIntervalSince1970: 9000))
     #expect(zen.applicationURL?.lastPathComponent == "Zen.app")
-    #expect(zen.supportedItems == [.spaces, .bookmarks, .history, .signIns])
+    #expect(zen.supportedItems == [.spaces, .bookmarks, .history, .passwords, .signIns])
     #expect(zen.hasImportableData)
     let chrome = detected[1]
     #expect(chrome.applicationURL == nil)
@@ -199,8 +199,9 @@ private func makePlaces(at url: URL, _ fill: (Database) throws -> Void) throws {
     #expect(!BrowserBookmarkImportSource.atlas.supportedImportItems.contains(.passwords))
     #expect(!BrowserBookmarkImportSource.atlas.supportedImportItems.contains(.signIns))
     #expect(BrowserBookmarkImportSource.helium.keychainService == "Helium Storage Key")
+    // Firefox's passwords open without a keychain item: the NSS key lives in the profile.
     #expect(BrowserBookmarkImportSource.allCases.filter { $0.engine == .firefox }.allSatisfy {
-        !$0.supportedImportItems.contains(.passwords) && $0.keychainService == nil
+        $0.supportedImportItems.contains(.passwords) && $0.keychainService == nil
     })
 }
 

@@ -250,6 +250,55 @@ fn remove(login: &SavedLogin, cx: &App) -> Task<anyhow::Result<()>> {
     cx.delete_credentials(&login.key)
 }
 
+/// Windows and Linux: keeps sign-ins another browser saved, as the password prompt keeps them: a site's first under
+/// its key, another username beside it under its own, and a username the site already has replaced in place.
+/// Answers how many were kept.
+#[cfg(not(target_os = "macos"))]
+pub fn import(logins: Vec<openarc_core::import::CoreImportedLogin>, cx: &App) -> Task<usize> {
+    use crate::ui::password_prompt;
+    let existing = list("", cx);
+    // A username two profiles saved for one site is kept once, the later profile's.
+    let mut unique: Vec<openarc_core::import::CoreImportedLogin> = Vec::new();
+    for login in logins {
+        match unique.iter().position(|kept| kept.origin == login.origin && kept.username == login.username) {
+            Some(index) => unique[index] = login,
+            None => unique.push(login),
+        }
+    }
+    cx.spawn(async move |cx| {
+        let mut known = existing.await;
+        let mut writes = Vec::new();
+        for login in unique {
+            let key = if let Some(same) =
+                known.iter().find(|kept| kept.origin == login.origin && kept.username == login.username)
+            {
+                same.key.clone()
+            } else if !known.iter().any(|kept| kept.origin == login.origin) {
+                password_prompt::credential_key(&login.origin)
+            } else {
+                password_prompt::add_further_account(&login.origin, &login.username);
+                password_prompt::account_key(&login.origin, &login.username)
+            };
+            if !known.iter().any(|kept| kept.key == key && kept.username == login.username) {
+                known.push(SavedLogin {
+                    origin: login.origin.clone(),
+                    username: login.username.clone(),
+                    key: key.clone(),
+                });
+            }
+            writes.push(cx.update(|cx| cx.write_credentials(&key, &login.username, login.password.as_bytes())));
+        }
+        let mut kept = 0;
+        for write in writes {
+            match write.await {
+                Ok(()) => kept += 1,
+                Err(error) => log::warn!("cannot keep an imported sign-in: {error:#}"),
+            }
+        }
+        kept
+    })
+}
+
 /// Saves an edited sign-in, as `BrowserPasswordStoring.update` does: an empty password, or a new username another of
 /// the site's sign-ins (in `logins`) already has, saves nothing and answers `None`. A new username moves the password
 /// to the new sign-in and removes the old one. Answers the sign-in as saved.

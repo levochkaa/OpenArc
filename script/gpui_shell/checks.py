@@ -344,6 +344,7 @@ def scenario(driver: Driver) -> list[Step]:
         *pip_controls_steps(driver, open_location),
         *agent_steps(driver),
         *import_steps(driver),
+        *sealed_import_steps(driver, open_location),
         *web_app_steps(driver, open_location),
         *profile_steps(driver, open_location),
         *easel_steps(driver),
@@ -782,6 +783,57 @@ def import_steps(driver: Driver) -> list[Step]:
     if driver.name == "windows":
         steps.append(("import-arc", start("arc"), imported("Imported 1 Spaces with 1 pinned tabs and 1 folders")))
     return steps
+
+
+def sealed_import_steps(driver: Driver, open_location) -> list[Step]:
+    """Another Chrome's saved passwords and cookies, sealed as this system's Chrome seals them: the shell writes a
+    made-up profile into the import's fixture home with a test key (Windows: DPAPI for the signed-in user over an
+    AES-256-GCM key, and one cookie behind the app-bound `v20`, which stays behind; Linux: `v10` and `v11`, the
+    latter's test key held in memory) and imports it (`import-sealed`). Both passwords show in Settings
+    ▸ Passwords and the cookie reaches the run's site. The run's credentials leave the store at its end."""
+    home: dict[str, str] = {}
+    wanted = ["2 passwords", "1 sign-ins (cookies)"]
+    if driver.name == "windows":
+        wanted.append("Chrome locks 1 of its passwords and sign-ins to itself")
+
+    def start():
+        home["path"] = driver.import_fixture({".openarc-check": "sealed"})
+        answer = driver.command(f"import-sealed {home['path']}")
+        if answer != "ok":
+            raise RuntimeError(f"import-sealed: {answer}")
+
+    def imported(state: dict) -> list[str]:
+        result = "pending"
+        deadline = time.monotonic() + 30
+        while result == "pending" and time.monotonic() < deadline:
+            result = driver.command("import-result")
+            time.sleep(0.5)
+        return [] if all(part in result for part in wanted) else [f"the import said {result!r}"]
+
+    def listed(state: dict) -> list[str]:
+        answer = driver.command("passwords")
+        rows = [] if answer.startswith("error") or answer == "none" else answer.split("; ")
+        driver.window_shot("Passwords", "import-sealed-passwords")
+        wanted_rows = ["openarc-import.localhost imported-other", "openarc-import.localhost imported-person"]
+        return [] if all(row in rows for row in wanted_rows) else [f"Passwords lists {rows!r}"]
+
+    def copied(state: dict) -> list[str]:
+        rows = driver.command("passwords").split("; ")
+        row = "openarc-import.localhost imported-person"
+        if row not in rows:
+            return [f"no imported row among {rows!r}"]
+        driver.command(f"password-row copy {rows.index(row)}")
+        time.sleep(1)
+        have = driver.command("clipboard")
+        return [] if have == "imported-secret-1" else [f"the clipboard holds {have!r}"]
+
+    return [
+        ("import-sealed", start, imported),
+        ("import-sealed-passwords", lambda: (driver.command("settings passwords"), time.sleep(2)), listed),
+        ("import-sealed-password-copied", lambda: None, copied),
+        ("import-sealed-passwords-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(dialog=None)),
+        ("import-sealed-cookie", open_location(f"{driver.site}/engine-cookie.html"), dict(shown="Cookie s3ss10n")),
+    ]
 
 
 def easel_steps(driver: Driver) -> list[Step]:

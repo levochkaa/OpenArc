@@ -5063,6 +5063,16 @@ enum BrowserStrings {
             )
     }
 
+    static func onboardingImportPrimaryPassword(_ browserName: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.onboarding.import_primary_password",
+                comment: "Import result when a Primary Password locks Firefox's passwords. %1$@ is the browser.",
+            ),
+            browserName,
+        )
+    }
+
     static func agentSignInPrompt(username: String, host: String) -> String {
         String(
             format: NSLocalizedString(

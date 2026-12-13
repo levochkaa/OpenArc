@@ -2095,6 +2095,12 @@ enum BrowserWindowMode: Equatable {
             if saved > 0 {
                 parts.append(BrowserStrings.onboardingImportCount(saved, BrowserStrings.onboardingItemPasswords))
             }
+            let locked = await Task.detached(priority: .userInitiated) {
+                chosen.contains(where: \.savedLoginsLocked)
+            }.value
+            if locked {
+                parts.append(BrowserStrings.onboardingImportPrimaryPassword(first.source.browserName))
+            }
         }
         if items.contains(.signIns) {
             var set = 0

@@ -34,6 +34,62 @@ fn from_wide(text: *const u16) -> String {
     }
 }
 
+/// DPAPI for the signed-in user: `protect` seals bytes as `CryptProtectData` does without extra entropy, as Chromium
+/// seals its key in `Local State`, and `unprotect` opens such a blob. Neither shows any interface.
+fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
+    use windows_sys::Win32::{
+        Foundation::LocalFree,
+        Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
+    };
+    let input = CRYPT_INTEGER_BLOB { cbData: u32::try_from(data.len()).ok()?, pbData: data.as_ptr().cast_mut() };
+    let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    let empty = wide("");
+    // SAFETY: an input blob over `data`, which outlives the call, and an output blob the system allocates.
+    let ok = unsafe {
+        if protect {
+            CryptProtectData(
+                &input,
+                empty.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        } else {
+            CryptUnprotectData(
+                &input,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        }
+    };
+    if ok == 0 || output.pbData.is_null() {
+        return None;
+    }
+    // SAFETY: `cbData` bytes the system allocated, freed with LocalFree once copied.
+    let bytes = unsafe {
+        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        LocalFree(output.pbData.cast());
+        bytes
+    };
+    Some(bytes)
+}
+
+/// Seals `data` for the signed-in user.
+pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
+    dpapi(data, true)
+}
+
+/// Opens a blob sealed for the signed-in user.
+pub fn unprotect(blob: &[u8]) -> Option<Vec<u8>> {
+    dpapi(blob, false)
+}
+
 /// The generic credentials whose name starts with `prefix`: their name and username. Their secrets are not read.
 pub fn accounts(prefix: &str) -> Vec<(String, String)> {
     let filter = wide(&format!("{prefix}*"));
@@ -190,4 +246,19 @@ fn sign_in(buffer: *const c_void, size: u32) -> bool {
         unsafe { std::ptr::write_volatile(unit, 0) };
     }
     signed_in
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dpapi_opens_what_it_sealed_for_this_user() {
+        // A made-up key, as a Chromium browser's in `Local State`; DPAPI keeps no state of its own for it.
+        let key = [0x5Au8; 32];
+        let blob = protect(&key).expect("DPAPI seals");
+        assert_ne!(blob.as_slice(), key.as_slice());
+        assert_eq!(unprotect(&blob).as_deref(), Some(key.as_slice()));
+        assert_eq!(unprotect(b"not a blob"), None);
+    }
 }

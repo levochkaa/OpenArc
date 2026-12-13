@@ -7,12 +7,14 @@ pub mod chromium;
 pub mod cra;
 mod entities;
 pub mod firefox;
+pub mod firefox_logins;
 #[cfg(test)]
 mod fixture_tests;
 pub mod foundation;
 pub mod netscape;
 pub mod orion;
 pub mod safari;
+pub mod sealed;
 pub mod sidebar;
 pub mod sources;
 pub mod zen;

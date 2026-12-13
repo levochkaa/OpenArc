@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cookie</title>
+<style>html,body{margin:0;height:100%;background:#7f5539;color:#fff;font:600 28px system-ui,sans-serif}
+body{display:grid;place-items:center}</style>
+<body>Cookie</body>
+<!-- The cookie an import from another browser set for this site (`Cookie none` without it). -->
+<script>
+const found = document.cookie.split("; ").find(pair => pair.startsWith("imported_session="));
+document.title = document.body.textContent = `Cookie ${found ? found.split("=")[1] : "none"}`;
+</script>

@@ -17,8 +17,12 @@ use openarc_core::{
     },
 };
 
-use super::{t, tf};
+use super::{
+    import_access::{Keys, fixture_home},
+    t, tf,
+};
 use crate::session::{ProfileChoice, SidebarImportCounts};
+use openarc_core::import::sealed::ChromiumKeys;
 
 /// The most pages of history one profile brings (`BrowserProfileImporter.history(limit:)`).
 const HISTORY_LIMIT: i64 = 50_000;
@@ -78,23 +82,30 @@ thread_local! {
 
 /// The control file only reads explicit fixtures. Omitting the path requires OPENARC_IMPORT_HOME.
 pub fn import_for_check(id: &str, home: Option<&str>, cx: &mut App) -> Result<(), String> {
+    let home = fixture_home(home, std::env::var("OPENARC_IMPORT_HOME").ok()).ok_or("missing fixture home")?;
+    import_fixture(id, &home, None, cx)
+}
+
+pub(super) fn import_fixture(id: &str, home: &str, sealed: Option<ChromiumKeys>, cx: &mut App) -> Result<(), String> {
+    if !Path::new(home).is_absolute() {
+        return Err("expected an absolute fixture home".into());
+    }
     let source = CoreImportSource::ALL.into_iter().find(|source| source.id() == id).ok_or("no such browser")?;
-    let home = home
-        .map(str::to_owned)
-        .or_else(|| std::env::var("OPENARC_IMPORT_HOME").ok())
-        .filter(|home| Path::new(home).is_absolute())
-        .ok_or("missing absolute fixture home")?;
-    let locations = super::advanced::import_locations_in(Some(&home));
+    let locations = super::advanced::import_locations_in(Some(home));
     let found = openarc_core::import::sources::import_detect(locations.clone(), Vec::new())
         .into_iter()
         .find(|found| found.source == source)
         .ok_or("the browser keeps no profile there")?;
-    let items = source.supported_items().into_iter().filter(|item| *item != CoreImportItem::Passwords).collect();
+    let items = source
+        .supported_items()
+        .into_iter()
+        .filter(|item| sealed.is_some() || *item != CoreImportItem::Passwords)
+        .collect();
+    let keys = Keys::Fixture(sealed.or_else(|| fixture_key(source, Path::new(home))));
     let request = Request { found, skipped: Vec::new(), items };
     CHECK_RESULT.with(|result| *result.borrow_mut() = None);
-    let fixtures = Some(std::path::PathBuf::from(home));
     cx.spawn(async move |cx| {
-        let line = run_in(request, locations, fixtures, cx).await;
+        let line = run_in(request, locations, keys, cx).await;
         CHECK_RESULT.with(|result| *result.borrow_mut() = Some(line));
     })
     .detach();
@@ -142,19 +153,39 @@ struct Read {
     /// By the profile folder they came from.
     cookies: Vec<(String, Vec<CoreImportedCookie>)>,
     extensions: Vec<String>,
+    /// Passwords and cookies sealed with the browser's app-bound key, which stayed behind (Windows).
+    app_bound: usize,
+    /// A Primary Password kept a Firefox profile's passwords locked.
+    primary_password: bool,
 }
 
 /// Runs the import and reports it in one line, as the welcome shows it.
 pub async fn run(request: Request, cx: &mut AsyncApp) -> String {
-    let fixtures = std::env::var_os("OPENARC_IMPORT_HOME").filter(|home| !home.is_empty()).map(Into::into);
-    run_in(request, super::import_locations(), fixtures, cx).await
+    let home = std::env::var("OPENARC_IMPORT_HOME").ok().filter(|home| !home.is_empty());
+    let keys = match home.as_deref() {
+        Some(path) => {
+            let wants_key = request.wants(CoreImportItem::Passwords) || request.wants(CoreImportItem::SignIns);
+            Keys::Fixture(wants_key.then(|| fixture_key(request.found.source, Path::new(path))).flatten())
+        }
+        None => Keys::System,
+    };
+    run_in(request, super::advanced::import_locations_in(home.as_deref()), keys, cx).await
 }
 
-/// [`run`], the browser's files read from `locations`; `fixtures`, a home of fixtures, stands in for the keychain.
+/// Debug copies can read a stand-in for a Mac keychain item. Missing files never select the system store.
+fn fixture_key(source: CoreImportSource, home: &Path) -> Option<ChromiumKeys> {
+    if !cfg!(all(target_os = "macos", debug_assertions)) {
+        return None;
+    }
+    let password = std::fs::read(home.join(".openarc-test-keychain").join(source.keychain_service()?)).ok()?;
+    Some(ChromiumKeys::Mac(openarc_core::import::import_chromium_key(password)))
+}
+
+/// [`run`], the browser's sidebar files read from `locations`.
 async fn run_in(
     request: Request,
     locations: CoreImportLocations,
-    fixtures: Option<std::path::PathBuf>,
+    access: Keys<ChromiumKeys>,
     cx: &mut AsyncApp,
 ) -> String {
     let chosen = request.chosen();
@@ -205,18 +236,20 @@ async fn run_in(
         wants(CoreImportItem::SignIns),
         wants(CoreImportItem::Extensions),
     );
-    let can_save = fixtures.is_none();
+    let can_save = matches!(access, Keys::System)
+        || (cfg!(not(target_os = "macos")) && crate::session::runtime_suffix(crate::launch::args()).is_some());
     let reading = chosen.clone();
-    let read = cx
+    let mut read = cx
         .background_executor()
         .spawn(async move {
-            // One browser seals every profile with the same key; the keychain asks the person first.
-            let key = if (passwords || sign_ins) && source.engine() == CoreImportEngine::Chromium {
-                source.keychain_service().and_then(|service| chromium_key(service, fixtures.as_deref()))
+            // One browser seals every profile with the same key; the keychain or the keyring may ask the person first.
+            let keys = if (passwords || sign_ins) && source.engine() == CoreImportEngine::Chromium {
+                let directories: Vec<String> = reading.iter().map(|profile| profile.directory.clone()).collect();
+                access.resolve(async || super::import_secrets::chromium_keys(source, &directories).await).await
             } else {
                 None
             };
-            read(source, &reading, key, bookmarks, history, passwords, sign_ins, extensions)
+            read(source, &reading, keys, bookmarks, history, passwords, sign_ins, extensions)
         })
         .await;
 
@@ -250,24 +283,14 @@ async fn run_in(
         crate::ui::favicons::import_history(read.history);
         parts.push(count_part(count, "browser.onboarding.item_history"));
     }
-    if passwords && can_save {
-        let service = super::profiles::keychain_service("passwords");
-        let saved = read
-            .logins
-            .iter()
-            .filter(|login| {
-                let host = login.origin.split_once("://").map_or(login.origin.as_str(), |(_, rest)| rest);
-                openarc_native::settings::set_keychain_data(
-                    &service,
-                    &format!("{}\n{}", login.origin, login.username),
-                    &format!("OpenArc: {host}"),
-                    Some(login.password.as_bytes()),
-                )
-            })
-            .count();
+    if passwords && can_save && !read.logins.is_empty() {
+        let saved = keep_logins(std::mem::take(&mut read.logins), cx).await;
         if saved > 0 {
             parts.push(count_part(saved, "browser.onboarding.item_passwords"));
         }
+    }
+    if passwords && read.primary_password {
+        parts.push(tf("browser.onboarding.import_primary_password", &[source.browser_name()]));
     }
     if sign_ins {
         let front = cx.update(|cx| crate::ui::window::windows::agent_windows(cx).first().copied());
@@ -298,7 +321,39 @@ async fn run_in(
         parts.push(count_part(read.extensions.len(), "browser.onboarding.item_extensions"));
     }
     parts.extend(import_browser_files(&request, locations, &choice, cx).await);
+    // What the browser locks to itself is said after what came, and alone when nothing did.
+    if read.app_bound > 0 {
+        parts.push(tf("browser.onboarding.import_app_bound", &[source.browser_name(), &read.app_bound.to_string()]));
+    }
     if parts.is_empty() { t("browser.onboarding.import_nothing_done") } else { parts.join(" · ") }
+}
+
+/// Keeps imported sign-ins where Settings ▸ Passwords and the password prompt read them: the window profile's
+/// keychain service on macOS, as the AppKit interface's import does; the system's credential store elsewhere.
+/// Answers how many were kept.
+async fn keep_logins(logins: Vec<CoreImportedLogin>, cx: &mut AsyncApp) -> usize {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        let service = super::profiles::keychain_service("passwords");
+        logins
+            .iter()
+            .filter(|login| {
+                let host = login.origin.split_once("://").map_or(login.origin.as_str(), |(_, rest)| rest);
+                openarc_native::settings::set_keychain_data(
+                    &service,
+                    &format!("{}\n{}", login.origin, login.username),
+                    &format!("OpenArc: {host}"),
+                    Some(login.password.as_bytes()),
+                )
+            })
+            .count()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let task = cx.update(|cx| crate::saved_logins::import(logins, cx));
+        task.await
+    }
 }
 
 /// What a browser keeps in files of its own beside its Chromium data, read off the main thread.
@@ -465,7 +520,7 @@ fn png_data(path: &Path) -> Option<Vec<u8>> {
 fn read(
     source: CoreImportSource,
     chosen: &[CoreImportProfile],
-    key: Option<Vec<u8>>,
+    keys: Option<openarc_core::import::sealed::ChromiumKeys>,
     bookmarks: bool,
     history: bool,
     passwords: bool,
@@ -506,11 +561,33 @@ fn read(
         if history {
             read.history.extend(core::import_profile_history(source, directory.clone(), HISTORY_LIMIT));
         }
-        if passwords && let Some(key) = &key {
-            read.logins.extend(core::import_chromium_logins(directory.clone(), key.clone()));
+        let path = Path::new(&directory);
+        // Linux tries the keyring's keys in the order that opens most of this profile's own values.
+        let keys = keys.clone().map(|keys| keys.ranked_for(path, passwords, sign_ins));
+        if passwords {
+            match source.engine() {
+                CoreImportEngine::Chromium => {
+                    if let Some(keys) = &keys {
+                        read.logins.extend(core::chromium::logins_with(path, keys));
+                    }
+                }
+                CoreImportEngine::Firefox => match core::firefox_logins::logins(path) {
+                    Ok(logins) => read.logins.extend(logins),
+                    Err(core::firefox_logins::FirefoxLoginsError::PrimaryPassword) => read.primary_password = true,
+                    Err(core::firefox_logins::FirefoxLoginsError::Missing) => {}
+                },
+                CoreImportEngine::Safari | CoreImportEngine::Orion => {}
+            }
+        }
+        if (passwords || sign_ins) && source.engine() == CoreImportEngine::Chromium {
+            read.app_bound += core::sealed::app_bound_count(path, passwords, sign_ins);
         }
         if sign_ins {
-            let cookies = core::import_profile_cookies(source, directory.clone(), key.clone(), now);
+            let cookies = match (source.engine(), &keys) {
+                (CoreImportEngine::Chromium, Some(keys)) => core::chromium::cookies_with(path, keys, now),
+                (CoreImportEngine::Chromium, None) => Vec::new(),
+                _ => core::import_profile_cookies(source, directory.clone(), None, now),
+            };
             if !cookies.is_empty() {
                 read.cookies.push((folder_name(&profile.directory), cookies));
             }
@@ -578,20 +655,6 @@ fn target_profile(name: &str, used: &HashMap<String, String>) -> Option<String> 
         .or_else(|| crate::profiles::create(name))
 }
 
-/// The key a Chromium browser seals passwords and cookies with, from its keychain item; macOS asks the person
-/// first. A home of fixtures never reaches the person's keychain: debug builds read a stand-in for the item from it,
-/// `.openarc-test-keychain/<service>`, as the Mac app's `encryptionKey` does.
-fn chromium_key(service: &str, fixtures: Option<&Path>) -> Option<Vec<u8>> {
-    let password = match fixtures {
-        Some(home) if cfg!(debug_assertions) => {
-            std::fs::read(home.join(".openarc-test-keychain").join(service)).ok()?
-        }
-        Some(_) => return None,
-        None => openarc_native::settings::keychain_data(service, "")?,
-    };
-    Some(openarc_core::import::import_chromium_key(password))
-}
-
 fn folder_name(directory: &str) -> String {
     Path::new(directory).file_name().map_or_else(|| directory.to_owned(), |name| name.to_string_lossy().into_owned())
 }
@@ -617,12 +680,12 @@ mod tests {
     #[test]
     fn a_fixture_key_is_local_to_its_home() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Core/openarc-core/tests/fixtures/arc-profile");
-        assert!(chromium_key("Missing", Some(&root)).is_none());
-        assert!(chromium_key("Arc Safe Storage", Some(&root.join("other"))).is_none());
-        let key = chromium_key("Arc Safe Storage", Some(&root));
-        if cfg!(debug_assertions) {
+        assert!(fixture_key(CoreImportSource::Chrome, &root).is_none());
+        assert!(fixture_key(CoreImportSource::Arc, &root.join("other")).is_none());
+        let key = fixture_key(CoreImportSource::Arc, &root);
+        if cfg!(all(target_os = "macos", debug_assertions)) {
             let profile = root.join("Library/Application Support/Arc/User Data/Default");
-            let cookies = openarc_core::import::chromium::cookies(&profile, &key.unwrap(), 1_800_000_000.0);
+            let cookies = openarc_core::import::chromium::cookies_with(&profile, &key.unwrap(), 1_800_000_000.0);
             assert_eq!(cookies.len(), 1);
             assert_eq!(cookies[0].value, "fixture-session-token");
         } else {

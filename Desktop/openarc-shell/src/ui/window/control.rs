@@ -427,6 +427,12 @@ impl BrowserWindow {
                 }
             }
             "import-result" => crate::ui::settings::import::check_result().unwrap_or_else(|| "pending".to_owned()),
+            // `import-sealed <home>`: a made-up Chrome profile with sealed passwords and cookies, then its import.
+            #[cfg(not(target_os = "macos"))]
+            "import-sealed" => match crate::ui::settings::import_fixture::import_sealed_for_check(argument, cx) {
+                Ok(()) => "ok".to_owned(),
+                Err(error) => format!("error: {error}"),
+            },
             // The installed sites' apps (Windows, Linux): `<identifier>\t<name>\t<launcher or ->` a line.
             #[cfg(not(target_os = "macos"))]
             "web-apps" => super::web_app_install::installed_apps()

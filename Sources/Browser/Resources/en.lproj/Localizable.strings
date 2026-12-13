@@ -166,6 +166,8 @@
 "browser.onboarding.import_nothing_done" = "Nothing was imported. If macOS asked for your password, allow access and try again.";
 "browser.onboarding.import_nothing_done.windows" = "Nothing was imported. Close that browser and try again.";
 "browser.onboarding.import_nothing_done.linux" = "Nothing was imported. Close that browser and try again.";
+"browser.onboarding.import_app_bound" = "%1$@ locks %2$d of its passwords and sign-ins to itself, so they stayed behind. Sign in to those sites again here.";
+"browser.onboarding.import_primary_password" = "%1$@'s passwords stayed behind: a Primary Password locks them. Turn it off in %1$@'s settings, then import again.";
 "browser.screen_share.title" = "Share your screen with %@";
 "browser.screen_share.screens" = "Entire Screen";
 "browser.screen_share.windows" = "Windows";

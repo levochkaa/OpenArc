@@ -39,6 +39,8 @@ oo7 = { version = "0.6", git = "https://github.com/zed-industries/oo7", rev = "7
   "async-std",
   "native_crypto",
 ] }
+# Another browser's secret in KWallet, which Chromium uses on KDE, for the import: the D-Bus client oo7 uses.
+zbus = { version = "5.19", default-features = false, features = ["async-io"] }
 
 # The agent's socket: Windows has Unix sockets too, which Rust's own library does not open.
 [target.'cfg(windows)'.dependencies]
