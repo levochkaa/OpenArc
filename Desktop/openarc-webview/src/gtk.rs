@@ -36,7 +36,7 @@ struct Callbacks {
     navigation_started: extern "C" fn(*mut c_void, PageId, *const c_char),
     script_message: extern "C" fn(*mut c_void, PageId, *const c_char),
     internal_page: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void) -> c_int,
-    app_link: extern "C" fn(*const c_char) -> bool,
+    app_link: extern "C" fn(PageId, *const c_char) -> bool,
     load_finished: extern "C" fn(*mut c_void, PageId),
     reserved_key: extern "C" fn(*mut c_void, PageId, c_int, u32) -> c_int,
     download_path: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void),
@@ -312,8 +312,8 @@ extern "C" fn script_message(_: *mut c_void, page: PageId, json: *const c_char) 
     crate::script_message(page, &text(json), print);
 }
 
-extern "C" fn app_link(url: *const c_char) -> bool {
-    crate::take_app_link(&text(url))
+extern "C" fn app_link(page: PageId, url: *const c_char) -> bool {
+    crate::take_app_link(page, &text(url))
 }
 
 extern "C" fn internal_page(_: *mut c_void, url: *const c_char, add_text: AddText, list: *mut c_void) -> c_int {

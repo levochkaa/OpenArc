@@ -45,7 +45,7 @@ typedef struct oa_webkit_callbacks {
   // when the shell took the address itself (the passwords page's Open Settings).
   int (*internal_page)(void* context, const char* url, void (*add)(void* list, const char* html), void* list);
   void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
-  bool (*app_link)(const char* url);
+  bool (*app_link)(oa_page_id page, const char* url);
 } oa_webkit_callbacks;
 
 /// The shell's prompts and downloads carry these bits, so it tells WebKit's apart from other engines'.
@@ -809,7 +809,7 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
           containsObject:scheme]) {
     // Another app's link, such as mailto: or an app's own scheme.
     if ((action.navigationType == WKNavigationTypeLinkActivated || mainFrame) &&
-        !(g_callbacks.app_link && g_callbacks.app_link(Text(url.absoluteString)))) {
+        !(g_callbacks.app_link && g_callbacks.app_link(self.pageID, Text(url.absoluteString)))) {
       [NSWorkspace.sharedWorkspace openURL:url];
     }
     decisionHandler(WKNavigationActionPolicyCancel);

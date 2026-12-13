@@ -1592,6 +1592,55 @@ fn open_from_panel(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
     true
 }
 
+/// A site chosen for a scheme opens for the page that clicked the link. A private page must
+/// never get the external-link rules or the plugins of a window that later came forward.
+pub(crate) fn open_protocol_target(page: PageId, url: String, cx: &mut App) {
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let private = crate::userscripts::is_private_page(page);
+    let panel = windows.panel_owners.get(&page);
+    let owner = if let Some(panel) = panel {
+        panel
+            .link_browser(|| windows.small.iter().any(|entry| (entry.owns)(page, cx)))
+            .and_then(|id| browser_handle(id, cx))
+    } else {
+        owner_of(page, windows, cx).map(|entry| entry.handle)
+    };
+    let Some(owner) = owner else { return };
+    let Ok(view) = owner.read(cx) else { return };
+    if private != view.is_incognito() {
+        return;
+    }
+    let opener = if let Some(panel) = panel {
+        if let Some(card) = panel.card {
+            let Some(source) = view.peek_opener(card) else { return };
+            source
+        } else {
+            if !panel.accepts_link(
+                private,
+                view.is_incognito(),
+                view.session.selected_space().profile_directory.as_deref(),
+            ) {
+                return;
+            }
+            page
+        }
+    } else {
+        if !view.tabs_by_page.contains_key(&page) || view.closing.contains_key(&page) {
+            return;
+        }
+        page
+    };
+    if private {
+        owner
+            .update(cx, |view, window, cx| {
+                view.handle_page_event(PageEvent::OpenRequested { opener, url, foreground: true }, window, cx);
+            })
+            .ok();
+    } else {
+        super::page_extras::route_link(url, Some(owner), cx);
+    }
+}
+
 /// A Shift-clicked link: Peek over the window whose page it is (the Chrome engine reports them).
 fn open_peek(page: PageId, url: String, cx: &mut App) {
     if open_from_panel(page, &PageEvent::OpenRequested { opener: page, url: url.clone(), foreground: true }, cx) {

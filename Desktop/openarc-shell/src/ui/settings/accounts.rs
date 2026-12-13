@@ -146,13 +146,22 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
             cx.update(|cx| {
                 // A page's registerProtocolHandler call, or its link to a scheme a chosen site opens (the Mac's
                 // engine hands both over here).
-                if crate::protocol_handlers::take_handoff(&url) || crate::protocol_handlers::open_with_handler(&url) {
+                if crate::protocol_handlers::take_handoff(&url)
+                    || crate::protocol_handlers::open_with_handler(page, &url)
+                {
                     return;
                 }
                 crate::ui::window::windows::link_handed_over(page, &url, cx);
                 match openarc_core::share::link_id(&url) {
                     Some(id) => crate::ui::window::windows::open_share_link(id, cx),
-                    None => web_sign_in_returned(url, cx),
+                    None if url
+                        .split_once(':')
+                        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("openarc-auth")) =>
+                    {
+                        web_sign_in_returned(url, cx)
+                    }
+                    // The person may have removed a handler since the engine claimed its link.
+                    None => {}
                 }
             });
         }

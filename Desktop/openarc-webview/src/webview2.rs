@@ -665,7 +665,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
-                if crate::take_app_link(&url) {
+                if crate::take_app_link(id, &url) {
                     args.SetCancel(true)?;
                     return Ok(());
                 }

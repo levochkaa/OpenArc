@@ -69,7 +69,7 @@ pub fn hand_over(page: crate::engine::PageId, url: &str) -> bool {
         return true;
     }
     let Some(scheme) = app_scheme(url) else { return false };
-    if crate::protocol_handlers::open_with_handler(url) {
+    if crate::protocol_handlers::open_with_handler(page, url) {
         return true;
     }
     note_handed_over(url);

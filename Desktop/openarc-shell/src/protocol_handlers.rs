@@ -12,7 +12,7 @@ use openarc_core::protocol_handlers::{
     protocol_handlers_decode, protocol_handlers_encode, protocol_handlers_removing,
 };
 
-use crate::ui::settings::prefs;
+use crate::{engine::PageId, ui::settings::prefs};
 
 const HANDLERS_KEY: &str = "browser.settings.protocolHandlers";
 /// Settings ▸ Links' opt-in: OpenArc takes `mailto:` links from other apps.
@@ -21,7 +21,7 @@ pub const EMAIL_LINKS_KEY: &str = "browser.settings.opensEmailLinksFromOtherApps
 /// What the engines hand the shell from any thread: a page's call, or a link a chosen site opens.
 enum Message {
     Handoff(String),
-    Open(String),
+    Open { page: PageId, link: String, target: String },
 }
 
 static MESSAGES: OnceLock<async_channel::Sender<Message>> = OnceLock::new();
@@ -72,10 +72,20 @@ pub fn take_handoff(url: &str) -> bool {
     true
 }
 
-/// A page's link to `link`'s scheme: true when a chosen site opens it, in a new tab of the front window.
-pub fn open_with_handler(link: &str) -> bool {
-    let Some(target) = target(link) else { return false };
-    MESSAGES.get().is_some_and(|sender| sender.try_send(Message::Open(target)).is_ok())
+/// A registered link stays consumed when its owner or the receiver goes away. Returning
+/// false would let the engine start an external application with the original URL.
+pub fn open_with_handler(page: PageId, link: &str) -> bool {
+    claim_link(page, link, target(link), |message| {
+        if let Some(sender) = MESSAGES.get() {
+            sender.try_send(message).ok();
+        }
+    })
+}
+
+fn claim_link(page: PageId, link: &str, target: Option<String>, send: impl FnOnce(Message)) -> bool {
+    let Some(target) = target else { return false };
+    send(Message::Open { page, link: link.to_owned(), target });
+    true
 }
 
 /// Starts taking the engines' messages, once for the app.
@@ -88,7 +98,11 @@ pub fn start(cx: &mut gpui::App) {
         while let Ok(message) = receiver.recv().await {
             cx.update(|cx| match message {
                 Message::Handoff(url) => ask(&url, cx),
-                Message::Open(target) => crate::ui::window::page_extras::open_link_from_elsewhere(target, cx),
+                Message::Open { page, link, target: saved } => {
+                    if target(&link).as_ref() == Some(&saved) {
+                        crate::ui::window::windows::open_protocol_target(page, saved, cx);
+                    }
+                }
             });
         }
     })
@@ -120,6 +134,19 @@ pub fn set_email_app(on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_registered_link_keeps_its_page_and_never_falls_back_to_an_app() {
+        let mail = "mailto:fixture@example.com";
+        let site = "https://mail.example.com/compose";
+        let page = 7 | (1 << 40);
+        assert!(!claim_link(page, mail, None, |_| panic!("no handler")));
+        assert!(claim_link(page, mail, Some(site.into()), drop));
+        let mut received = None;
+        assert!(claim_link(page, mail, Some(site.into()), |message| received = Some(message)));
+        let Some(Message::Open { page: from, link, target }) = received else { panic!("missing link") };
+        assert_eq!((from, link.as_str(), target.as_str()), (page, mail, site));
+    }
 
     #[test]
     fn external_email_links_need_the_mailto_scheme() {

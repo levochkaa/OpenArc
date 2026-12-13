@@ -295,8 +295,9 @@ pub fn install_internal_pages(open_passwords: impl Fn() + 'static) {
                 })
         })
         .unwrap_or_default();
-    openarc_webkit::set_app_link_handler(|url| {
-        crate::app_links::app_scheme(url).is_some() && crate::protocol_handlers::open_with_handler(url)
+    openarc_webkit::set_app_link_handler(|page, url| {
+        crate::app_links::app_scheme(url).is_some()
+            && crate::protocol_handlers::open_with_handler(super::switching::webkit_page_id(page), url)
     });
     openarc_webkit::set_internal_pages(move |url| {
         if crate::protocol_handlers::take_handoff(url) {

@@ -127,7 +127,7 @@ struct Callbacks {
     content_rule_lists: extern "C" fn(*mut c_void, PageId, *const c_char, AddText, *mut c_void),
     internal_page: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void) -> c_int,
     security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, c_int),
-    app_link: extern "C" fn(*const c_char) -> bool,
+    app_link: extern "C" fn(PageId, *const c_char) -> bool,
 }
 
 type Done = extern "C" fn(*mut c_void, *const c_char);
@@ -229,25 +229,26 @@ pub enum InternalPage {
 type InternalPageProvider = Box<dyn Fn(&str) -> InternalPage>;
 
 thread_local! {
-    static APP_LINK_HANDLER: std::cell::Cell<Option<fn(&str) -> bool>> = const { std::cell::Cell::new(None) };
+    static APP_LINK_HANDLER: std::cell::Cell<Option<fn(PageId, &str) -> bool>> = const { std::cell::Cell::new(None) };
 }
 
 /// Ask the shell first when a page opens an external scheme. A registered site can take the link.
-pub fn set_app_link_handler(handler: fn(&str) -> bool) {
+pub fn set_app_link_handler(handler: fn(PageId, &str) -> bool) {
     APP_LINK_HANDLER.set(Some(handler));
 }
 
-fn take_app_link(url: &str) -> bool {
-    APP_LINK_HANDLER.get().is_some_and(|handler| handler(url))
+fn take_app_link(page: PageId, url: &str) -> bool {
+    APP_LINK_HANDLER.get().is_some_and(|handler| handler(page, url))
 }
 
 #[test]
 fn only_a_link_taken_by_the_shell_skips_the_system_app() {
     let saved = APP_LINK_HANDLER.replace(None);
-    assert!(!take_app_link("mailto:a@example.org"));
-    set_app_link_handler(|url| url.starts_with("mailto:"));
-    assert!(take_app_link("mailto:a@example.org"));
-    assert!(!take_app_link("webcal:meeting"));
+    assert!(!take_app_link(7, "mailto:a@example.org"));
+    set_app_link_handler(|page, url| page == 7 && url.starts_with("mailto:"));
+    assert!(take_app_link(7, "mailto:a@example.org"));
+    assert!(!take_app_link(8, "mailto:a@example.org"));
+    assert!(!take_app_link(7, "webcal:meeting"));
     APP_LINK_HANDLER.set(saved);
 }
 
@@ -400,8 +401,8 @@ extern "C" fn content_rule_lists(
     }
 }
 
-extern "C" fn app_link(url: *const c_char) -> bool {
-    crate::take_app_link(&text(url))
+extern "C" fn app_link(page: PageId, url: *const c_char) -> bool {
+    crate::take_app_link(page, &text(url))
 }
 
 extern "C" fn internal_page(_context: *mut c_void, url: *const c_char, add: AddText, list: *mut c_void) -> c_int {

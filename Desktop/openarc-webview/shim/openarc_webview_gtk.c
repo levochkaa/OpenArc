@@ -335,7 +335,7 @@ typedef struct {
   void (*script_message)(void*, oa_page_id, const char*);
   // An internal address: its status (0: taken) and HTML through `add`.
   int (*internal_page)(void*, const char*, oa_add_text, void*);
-  bool (*app_link)(const char* url);
+  bool (*app_link)(oa_page_id page, const char* url);
   // The page finished loading (favicon, source pages).
   void (*load_finished)(void*, oa_page_id);
   // A key kept for the window: its id, or -1 to let the page have it.
@@ -1143,7 +1143,7 @@ static gboolean OnDecidePolicy(WebKitWebView* view, WebKitPolicyDecision* decisi
   }
   if (!IsWebScheme(uri)) {
     // Another app's link, such as mailto: or an app's own scheme.
-    if (!g_callbacks.app_link || !g_callbacks.app_link(uri)) {
+    if (!g_callbacks.app_link || !g_callbacks.app_link(page->id, uri)) {
       F(g_app_info_launch_default_for_uri)(uri, NULL, NULL);
     }
     F(webkit_policy_decision_ignore)(decision);
