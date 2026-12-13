@@ -214,6 +214,17 @@ void oa_native_set_window_alpha(void* view, double alpha) {
   ((__bridge NSView*)view).window.alphaValue = alpha;
 }
 
+// Metal clears the page's entire slot, and a transparent panel has no window background.
+// Put the fill under the document, inside the page's existing clip.
+void oa_native_set_peek_page_background(void* view, float red, float green, float blue) {
+  NSView* container = (__bridge NSView*)view;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  container.wantsLayer = YES;
+  container.layer.backgroundColor = [NSColor colorWithSRGBRed:red green:green blue:blue alpha:1].CGColor;
+  [CATransaction commit];
+}
+
 /// The page container and the Metal view are siblings. A mask and a transform on their common layer keep
 /// their edges together even if the engine, Metal and the window server deliver new frames at different times.
 bool oa_native_prepare_peek(void* view) {

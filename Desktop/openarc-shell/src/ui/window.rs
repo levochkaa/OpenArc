@@ -3947,6 +3947,12 @@ impl BrowserWindow {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
             // The card moves on its native layer. Fade the page on its layer too, instead of
             // waiting for a second Metal frame to cover it. Reset a returning page to full opacity.
+            #[cfg(target_os = "macos")]
+            {
+                // Fade into black, independent of the window theme. Restore the ordinary slot color on close.
+                let color = if page_alpha < 1. { gpui::rgb(0) } else { theme.content_background };
+                live.surface.set_background(color.into(), cx);
+            }
             live.surface.set_alpha(page_alpha);
             live.surface.set_scale(scale, cx);
             live.surface.set_offset(point(shift, px(0.)) + inset, cx);

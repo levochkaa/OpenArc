@@ -85,6 +85,7 @@ unsafe extern "C" {
     fn oa_native_pip_detach(window: usize, overlay: *mut c_void, forget: bool);
     fn oa_native_clear_window(view: *mut c_void);
     fn oa_native_set_window_alpha(view: *mut c_void, alpha: f64);
+    fn oa_native_set_peek_page_background(view: *mut c_void, red: f32, green: f32, blue: f32);
     fn oa_native_prepare_peek(view: *mut c_void) -> bool;
     fn oa_native_present_peek(view: *mut c_void, frame: *const f64);
     fn oa_native_open_peek(view: *mut c_void, frames: *const [f64; 9], count: usize, duration: f64) -> bool;
@@ -213,6 +214,15 @@ pub unsafe fn clear_window(view: *mut c_void) {
 pub unsafe fn set_window_alpha(view: *mut c_void, alpha: f64) {
     // SAFETY: as the caller promises.
     unsafe { oa_native_set_window_alpha(view, alpha) };
+}
+
+/// Backs the page of a transparent Peek panel with an opaque sRGB color while its document paints.
+///
+/// # Safety
+/// `view` is the live page container of the card, on the main thread.
+pub unsafe fn set_peek_page_background(view: *mut c_void, rgb: [f32; 3]) {
+    // SAFETY: as the caller promises.
+    unsafe { oa_native_set_peek_page_background(view, rgb[0], rgb[1], rgb[2]) };
 }
 
 /// Checks for a common, untransformed layer for the card's controls and the native page.

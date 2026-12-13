@@ -294,10 +294,13 @@ impl PeekPanel {
                 return;
             }
         };
-        surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+        let background = Theme::for_window(window).content_background;
+        surface.set_background(gpui::Hsla::from(background), cx);
         let size = (f32::from(self.card.size.width) as i32, (f32::from(self.card.size.height) - BAR_HEIGHT) as i32);
         // SAFETY: the surface's handle is live while the surface is.
         let page = unsafe {
+            #[cfg(target_os = "macos")]
+            openarc_native::pip::set_peek_page_background(surface.parent(), [background.r, background.g, background.b]);
             if profile.incognito {
                 self.engine.create_private_page(surface.parent(), url, false)
             } else {
