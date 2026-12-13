@@ -853,7 +853,9 @@ mod tests {
 
     #[test]
     fn writes_shortcuts_as_the_platform_does() {
-        let label = shortcut_label(&("c".to_owned(), modifiers::COMMAND | modifiers::SHIFT));
-        assert_eq!(label, "Ctrl+Shift+C");
+        let label = |key: &str| shortcut_label(&(key.to_owned(), modifiers::COMMAND | modifiers::SHIFT));
+        assert_eq!(label("t"), "Ctrl+Shift+T");
+        // Ctrl+Shift+C belongs to Inspect Element. Copy Link moves to Alt+Shift+C.
+        assert_eq!(label("c"), "Alt+Shift+C");
     }
 }

@@ -1794,7 +1794,8 @@ mod tests {
             vec![
                 Entry::Item(CardAction::ToggleLibrary),
                 Entry::Item(CardAction::Save),
-                Entry::Item(CardAction::SendMessage)
+                #[cfg(target_os = "macos")]
+                Entry::Item(CardAction::SendMessage),
             ]
         );
         assert_eq!(menu.selection, Some(CardAction::ToggleLibrary));
@@ -1826,7 +1827,8 @@ mod tests {
         let page = (1000., 700.);
         let menu = SendToMenu::default();
         let height = menu.height();
-        assert_eq!(height, 54. + 7. * ROW_STRIDE + 2. * 8. - (ROW_STRIDE - ROW_HEIGHT) + 11.);
+        let actions = if cfg!(target_os = "macos") { 7. } else { 5. };
+        assert_eq!(height, 54. + actions * ROW_STRIDE + 2. * 8. - (ROW_STRIDE - ROW_HEIGHT) + 11.);
         let picture = Bounds::new(point(100., 100.), size(200., 100.));
         assert_eq!(
             menu_frame(picture, height, page).origin,
