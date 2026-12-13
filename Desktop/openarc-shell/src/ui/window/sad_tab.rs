@@ -59,6 +59,8 @@ impl BrowserWindow {
     /// would swallow its keys with no renderer to hand them to.
     pub(super) fn page_gone(&mut self, page: PageId, status: i32, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs_by_page.get(&page).cloned() else { return };
+        self.tab_media.forget(&tab);
+        self.audible.remove(&tab);
         if self.visible_tabs().contains(&tab) {
             self.crashes.codes.insert(tab.clone(), status);
             if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {

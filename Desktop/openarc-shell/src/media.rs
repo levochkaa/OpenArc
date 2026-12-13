@@ -113,6 +113,7 @@ pub struct TabMedia {
     /// Tabs whose video the shell asked into Picture in Picture.
     picture_in_picture: HashSet<String>,
     capturing: HashSet<String>,
+    shared_by_capturer: HashMap<String, String>,
 }
 
 impl TabMedia {
@@ -217,6 +218,7 @@ impl TabMedia {
         self.reported.remove(tab);
         self.set_state(tab, None);
         self.capturing.remove(tab);
+        self.shared_by_capturer.retain(|owner, target| owner != tab && target != tab);
         self.picture_in_picture.remove(tab);
         self.volumes.remove(tab);
     }
@@ -225,8 +227,32 @@ impl TabMedia {
     /// waits for it before installing while the computer is idle.
     pub fn active(&self) -> bool {
         self.states.values().any(|state| state.playing || state.in_picture_in_picture)
+            || self.reported.values().any(|state| state.picture_in_picture)
+            || !self.shared_by_capturer.is_empty()
             || !self.capturing.is_empty()
             || !self.picture_in_picture.is_empty()
+    }
+
+    /// The tab's page records the camera or microphone: it is in a call.
+    pub fn capturing(&self, tab: &str) -> bool {
+        self.capturing.contains(tab) || self.shared_by_capturer.contains_key(tab)
+    }
+
+    pub fn tab_share_changed(&mut self, capturer: String, shared: Option<String>) {
+        if let Some(shared) = shared {
+            self.shared_by_capturer.insert(capturer, shared);
+        } else {
+            self.shared_by_capturer.remove(&capturer);
+        }
+    }
+
+    /// A row cannot identify which call would get the new page when more than one is sharing.
+    pub fn share_recipient(&self, tab: &str) -> Option<&str> {
+        if self.shared_by_capturer.len() != 1 {
+            return None;
+        }
+        let (owner, shared) = self.shared_by_capturer.iter().next()?;
+        (owner != tab && shared != tab).then_some(owner.as_str())
     }
 
     /// Tabs playing media with sound.
@@ -551,5 +577,42 @@ mod tests {
         play(&mut media, "y", true, true);
         play(&mut media, "z", true, true);
         assert_eq!(media.items(&[], &tabs).len(), MAXIMUM_PLAYERS, "two at most");
+    }
+
+    #[test]
+    fn a_share_alone_blocks_idle_and_meet_reuse_until_the_last_source_stops() {
+        let mut media = TabMedia::default();
+        media.tab_share_changed("call".into(), Some("first".into()));
+        assert!(media.active() && media.capturing("call"));
+        assert_eq!(media.share_recipient("call"), None);
+        assert_eq!(media.share_recipient("first"), None);
+        assert_eq!(media.share_recipient("next"), Some("call"));
+        media.tab_share_changed("call".into(), Some("next".into()));
+        assert_eq!(media.share_recipient("first"), Some("call"));
+        media.tab_share_changed("another".into(), Some("other".into()));
+        assert_eq!(media.share_recipient("first"), None);
+        media.forget("another");
+        assert_eq!(media.share_recipient("first"), Some("call"));
+        media.capture_changed("call", true);
+        media.tab_share_changed("call".into(), None);
+        assert!(media.active());
+        media.capture_changed("call", false);
+        assert!(!media.active());
+        media.tab_share_changed("call".into(), Some("next".into()));
+        media.forget("next");
+        assert!(!media.active());
+    }
+
+    #[test]
+    fn idle_waits_for_silent_playback_and_picture_in_picture() {
+        let mut media = TabMedia::default();
+        play(&mut media, "x", false, true);
+        assert!(media.active());
+        play(&mut media, "x", false, false);
+        assert!(!media.active());
+        media.picture_in_picture_changed("x", true);
+        assert!(media.active());
+        media.forget("x");
+        assert!(!media.active());
     }
 }

@@ -2593,15 +2593,44 @@ class SmokeTest:
         details["picker_rows"] = rows[max(0, start - 40):start + 40]
         details["screenshots"] = [self.shot("screen-share-picker", window["window_id"])]
         if state == "allowed":
-            share = find_row(current, r"browser\.screen-share\.share")
-            self.cua.press(self.instance.pid, window["window_id"], share[0])
+            def share_source(tree, kind, *labels):
+                source = find_row(tree, rf"browser\.screen-share\.source\.{kind}\.", *labels)
+                if not source:
+                    raise CheckFailed(f"no {kind} source in the picker", details)
+                self.cua.press(self.instance.pid, window["window_id"], source[0])
+                selected = sheet()
+                if not selected:
+                    raise CheckFailed("selecting a source closed the picker before Share", details)
+                self.cua.press(self.instance.pid, window["window_id"], selected[1][0])
+
+            share_source(current, "screen")
             result = self.page_value(tab, "share", 20)
             details["result"] = result
             if not result or not result.get("ok"):
                 raise CheckFailed(f"sharing the first source failed: {result}", details)
-            return {"evidence": f"the picker listed sources; sharing the first gave a "
-                                f"{result.get('surface')} track ({result.get('label')!r}), stopped at once",
-                    **details}
+            target = self.instance.cli("open", "--background", self.server.url("two.html?share-tab"))["tab"]
+            try:
+                if not wait_until(lambda: self.instance.eval("document.title === 'Smoke Two'", target), 10):
+                    raise CheckFailed("the share target did not finish loading", details)
+                self.instance.eval('document.title = "Smoke Share Target"', target)
+                self.instance.cli("click", "--tab", tab, "#share")
+
+                def tab_picker():
+                    tree = self.cua.state(self.instance.pid, window["window_id"], max_elements=3000)
+                    return tree if find_row(tree, r"browser\.screen-share\.source\.tab\.", "Smoke Share Target") else None
+
+                picker = wait_until(tab_picker, 15, 0.5)
+                if not picker:
+                    raise CheckFailed("the picker did not list the other tab", details)
+                share_source(picker, "tab", "Smoke Share Target")
+                capture = self.page_value(tab, "share", 20)
+                details["tab_result"] = capture
+                if not capture or not capture.get("ok") or capture.get("surface") != "browser":
+                    raise CheckFailed(f"sharing the tab failed: {capture}", details)
+            finally:
+                self.instance.cli("close", target)
+            return {"evidence": f"the picker gave a {result.get('surface')} track for the screen and a "
+                                "browser track for the tab, both stopped at once", **details}
         cancel = find_row(current, r"browser\.screen-share\.cancel")
         self.cua.press(self.instance.pid, window["window_id"], cancel[0])
         result = self.page_value(tab, "share", 15)

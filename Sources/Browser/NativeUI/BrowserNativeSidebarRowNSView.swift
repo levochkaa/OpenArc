@@ -40,6 +40,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     var onToggle: () -> Void = {}
     var onClose: () -> Void = {}
     var onToggleMute: () -> Void = {}
+    var onShareTabInstead: () -> Void = {}
     var onSelectSplitMember: (String) -> Void = { _ in }
     var onCloseSplitMember: (String) -> Void = { _ in }
     let titleLabel = BrowserNativeControls.label("", size: BrowserChromeLayout.sidebarRowFontSize, weight: .regular)
@@ -56,6 +57,13 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     let muteButton = BrowserNativeChromeButton(
         symbol: "speaker.slash.fill",
         title: BrowserStrings.tabUnmuteAction,
+        style: .sidebarClose,
+        action: {},
+    )
+    /// While another tab is shared in a call, a tab offers to be shared in its place.
+    let shareTabButton = BrowserNativeChromeButton(
+        symbol: "rectangle.on.rectangle",
+        title: BrowserStrings.shareThisTabInstead,
         style: .sidebarClose,
         action: {},
     )
@@ -77,6 +85,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     private(set) var isMuted = false
     private(set) var isAudible = false
     private(set) var isRecording = false
+    private(set) var offersShareTabInstead = false
     /// Tab IDs of the split shown by this row, in pane order.
     private(set) var splitMemberIDs = [String]()
 
@@ -196,11 +205,14 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             muteButton,
             recordingDot,
             peekBadge,
+            shareTabButton,
             closeButton,
         ] {
             addSubview(view)
         }
         muteButton.onAction = { [weak self] in self?.onToggleMute() }
+        shareTabButton.onAction = { [weak self] in self?.onShareTabInstead() }
+        shareTabButton.isHidden = true
         peekBadge.cornerRadius = 10
         peekBadge.fillColor = BrowserChromeColors.rowHover
         peekBadge.isHidden = true
@@ -265,7 +277,9 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         }
         pinnedIconHovered = isHovered && !isRenaming && splitPinnedControls
             && point.x >= indent && point.x < indent + BrowserChromeLayout.sidebarPinnedURLIconButtonSize
-        accessoryHovered = isHovered && !closeButton.isHidden && closeButton.frame.contains(point)
+        accessoryHovered = isHovered
+            && (!closeButton.isHidden && closeButton.frame.contains(point)
+                || !shareTabButton.isHidden && shareTabButton.frame.contains(point))
         refreshAppearance()
     }
 
@@ -295,6 +309,10 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             height: closeSize,
         )
         peekBadge.frame = NSRect(x: closeButton.frame.midX - 10, y: (height - 20) / 2, width: 20, height: 20)
+        // Share This Tab Instead sits where the close button goes, and before it while the row is hovered.
+        shareTabButton.frame = closeButton.isHidden
+            ? closeButton.frame
+            : closeButton.frame.offsetBy(dx: -(closeSize + 2), dy: 0)
         if kind == .appTab {
             let size = BrowserChromeLayout.appTabIconSize
             favicon.frame = NSRect(x: (bounds.width - size) / 2, y: (height - size) / 2, width: size, height: size)
@@ -350,11 +368,13 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             muteButton.frame = NSRect(x: titleX - 1, y: (height - muteSize) / 2, width: muteSize, height: muteSize)
             titleX = muteButton.frame.maxX
         }
-        let trailing = !closeButton.isHidden
-            ? closeButton.frame.minX
-            : !peekBadge.isHidden
-                ? peekBadge.frame.minX - 4
-                : bounds.width - BrowserChromeLayout.sidebarTabTrailingPadding
+        let trailing = !shareTabButton.isHidden
+            ? shareTabButton.frame.minX
+            : !closeButton.isHidden
+                ? closeButton.frame.minX
+                : !peekBadge.isHidden
+                    ? peekBadge.frame.minX - 4
+                    : bounds.width - BrowserChromeLayout.sidebarTabTrailingPadding
         let titleWidth = max(trailing - titleX, 0)
         // Share the rename field's frame so the title glyphs stay centered and do not jump on rename.
         // The pinned URL caption lifts the title to keep the two-line stack centered.
@@ -522,12 +542,15 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         muted: Bool = false,
         audible: Bool = false,
         recording: Bool = false,
+        shareTabInstead: Bool = false,
         peekPage: String? = nil,
         icon: String? = nil,
         developerHost: String? = nil,
         renameHint: Bool = false,
     ) {
         kind = appTile ? .appTab : .tab
+        offersShareTabInstead = shareTabInstead && !appTile
+        shareTabButton.setAccessibilityIdentifier("browser.sidebar.share-tab-instead.\(tab.id)")
         self.developerHost = appTile ? nil : developerHost
         if renameHint, !showsRenameHint, window != nil {
             sweepTitle()
@@ -1095,7 +1118,13 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
                 : BrowserStrings.pinnedTabBackToPinnedURL
             : developerHost ?? (showsRenameHint ? BrowserStrings.maxRenameHint : "")
         closeButton.isHidden = !(kind == .space || kind == .tab) || !isHovered || isRenaming || isResizing
+        let showsShareTab = kind == .tab && offersShareTabInstead && !isRenaming && !isResizing
+        if shareTabButton.isHidden == showsShareTab {
+            shareTabButton.isHidden = !showsShareTab
+            needsLayout = true
+        }
         let showsPeekBadge = kind == .tab && peekPageURLString != nil && closeButton.isHidden && !isRenaming
+            && !showsShareTab
         if peekBadge.isHidden == showsPeekBadge {
             peekBadge.isHidden = !showsPeekBadge
             needsLayout = true

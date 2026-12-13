@@ -37,6 +37,8 @@ import Foundation
     var onPeekSitePermissionAnswered: ((Int, Bool?) -> Void)?
     var onMediaStateChanged: ((String, BrowserTabMediaState?) -> Void)?
     var onCaptureChanged: ((String, Bool) -> Void)?
+    var onTabShareChanged: ((String, String?) -> Void)?
+    var tabOrderProvider: (() -> [String])?
     var onPageFullscreenChanged: ((String, Bool) -> Void)?
     var onTabOpenedFromTab: ((String, String) -> Void)?
     var onPeekPagesChanged: (([String: String]) -> Void)?
@@ -313,6 +315,14 @@ import Foundation
 
     func setPictureInPicture(_ active: Bool, forTabWithID tabID: String) {
         controller.setPictureInPicture(active, forTabWithID: tabID)
+    }
+
+    func canShareTab(withID tabID: String, unloadedURLString: String?) -> Bool {
+        controller.canShareTab(withID: tabID, unloadedURLString: unloadedURLString)
+    }
+
+    @discardableResult func shareTab(withID tabID: String, insteadForTabWithID capturerTabID: String) -> Bool {
+        controller.shareTab(withID: tabID, insteadForTabWithID: capturerTabID)
     }
 
     func printActiveTab() {
@@ -723,6 +733,18 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
         audio: Bool,
     ) {
         MainActor.assumeIsolated { onCaptureChanged?(tabID, video || audio) }
+    }
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
+        didChangeTabShareForTabWithID tabID: String,
+        sharedTabID: String?,
+    ) {
+        MainActor.assumeIsolated { onTabShareChanged?(tabID, sharedTabID) }
+    }
+
+    nonisolated func browserTabControllerTabIDs(inOrder _: BrowserTabController) -> [String] {
+        MainActor.assumeIsolated { tabOrderProvider?() ?? [] }
     }
 
     nonisolated func browserTabController(

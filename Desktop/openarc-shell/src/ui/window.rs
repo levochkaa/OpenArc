@@ -389,6 +389,7 @@ mod portrait;
 pub use portrait::CaptureInPortraitMode;
 mod scroll_gestures;
 mod switcher;
+pub(crate) mod tab_share;
 mod undo;
 mod update_toast;
 mod whats_new_card;
@@ -1841,6 +1842,7 @@ impl BrowserWindow {
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
                     self.tab_media.forget(&tab);
+                    self.audible.remove(&tab);
                     self.crashes.forget(&tab);
                 }
             }
@@ -1908,6 +1910,14 @@ impl BrowserWindow {
             PageEvent::CaptureChanged { page, video, audio } => {
                 if let Some(tab) = tab_of(&page) {
                     self.tab_media.capture_changed(&tab, video || audio);
+                }
+            }
+            PageEvent::DisplayMediaRequested { page, request, origin } => {
+                self.display_media_requested(page, request, origin, window, cx);
+            }
+            PageEvent::TabShareChanged { page, shared } => {
+                if let Some(capturer) = tab_of(&page) {
+                    self.tab_media.tab_share_changed(capturer, shared.map(|page| tab_of(&page).unwrap_or_default()));
                 }
             }
             PageEvent::Focused(page) => {
@@ -2143,6 +2153,8 @@ impl BrowserWindow {
     pub(super) fn unload_page(&mut self, tab: &str) {
         if let Some(live) = self.pages.remove(tab) {
             self.tabs_by_page.remove(&live.page);
+            self.tab_media.forget(tab);
+            self.audible.remove(tab);
             page_menu::forget_tab_page(live.page);
             live.surface.yield_focus();
             self.engine.close(live.page);

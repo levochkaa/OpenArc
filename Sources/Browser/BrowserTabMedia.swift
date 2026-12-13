@@ -72,7 +72,10 @@ extension BrowserChromeModel {
     /// A tab plays media, has a video in Picture in Picture or records the camera or microphone: an update waits
     /// for it before installing while the computer is idle.
     var hasActiveMedia: Bool {
-        tabMediaStates.values.contains { $0.isPlaying || $0.inPictureInPicture } || !recordingTabIDs.isEmpty
+        tabs.contains { tab in
+            tabMediaStates[tab.id]?.isPlaying == true || isInPictureInPicture(tabID: tab.id)
+                || capturingTabIDs.contains(tab.id) || tabSharesByCapturerID[tab.id] != nil
+        }
     }
 
     /// Tabs playing media with sound.

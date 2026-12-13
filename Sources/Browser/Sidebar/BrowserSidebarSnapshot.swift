@@ -34,6 +34,8 @@ struct BrowserSidebarSnapshot: Equatable {
     var audibleTabIDs = Set<String>()
     /// Tabs using the camera, the microphone or screen capture.
     var recordingTabIDs = Set<String>()
+    /// While a tab is shared in a call, the tabs whose rows offer Share This Tab Instead.
+    var shareTabInsteadTabIDs = Set<String>()
     /// Tabs with a Peek card, open or put away, and the address in it.
     var peekPagesByTabID = [String: String]()
     /// Mini players for media in tabs off screen, newest first.

@@ -1827,6 +1827,11 @@ enum BrowserStrings {
         comment: "Window that chooses what a website can capture.",
     )
 
+    static let shareThisTabInstead = NSLocalizedString(
+        "browser.screen_share.share_tab_instead",
+        comment: "Sidebar row button, while another tab is shared in a call, that shares this tab in its place.",
+    )
+
     static let screenShareOpenSettings = NSLocalizedString(
         "browser.screen_share.open_settings",
         comment: "Window that chooses what a website can capture.",

@@ -202,6 +202,14 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
     didChangeCaptureForTabWithID:(NSString *)tabID
                            video:(BOOL)video
                            audio:(BOOL)audio;
+// The tab's page started, moved or stopped sharing a tab through getDisplayMedia: `sharedTabID` is this window's tab
+// now shared, an empty string for a tab of another window, nil once it shares none.
+- (void)browserTabController:(BrowserTabController *)controller
+    didChangeTabShareForTabWithID:(NSString *)tabID
+                      sharedTabID:(nullable NSString *)sharedTabID;
+// The window's tabs in the sidebar's order, for the screen share picker.
+- (NSArray<NSString *> *)browserTabControllerTabIDsInOrder:(BrowserTabController *)controller
+    NS_SWIFT_NAME(browserTabControllerTabIDs(inOrder:));
 // The tab's page entered or left fullscreen through the Fullscreen API; while it
 // is in it, the page fills the host view alone, even in a split.
 - (void)browserTabController:(BrowserTabController *)controller
@@ -366,6 +374,13 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 /// Closes every Peek card and small window of this window's pages.
 - (void)closeAllPeeks;
 - (void)setPictureInPicture:(BOOL)active forTabWithID:(NSString *)tabID;
+/// Checks the current page, or the engine an unloaded tab would open in.
+- (BOOL)canShareTabWithID:(NSString *)tabID unloadedURLString:(nullable NSString *)urlString
+    NS_SWIFT_NAME(canShareTab(withID:unloadedURLString:));
+/// Shares the tab `tabID` in place of the tab the page of `capturerTabID` shares now. NO when it shares none, or on an
+/// engine without tab sharing.
+- (BOOL)shareTabWithID:(NSString *)tabID insteadForTabWithID:(NSString *)capturerTabID
+    NS_SWIFT_NAME(shareTab(withID:insteadForTabWithID:));
 - (void)togglePictureInPictureInActiveTab;
 - (void)setAudioMuted:(BOOL)muted forTabWithID:(NSString *)tabID;
 /// Answers a site permission request: YES allows, NO blocks and nil

@@ -829,6 +829,26 @@ impl PageEngine for PageEngines {
         engine.set_picture_in_picture(page, active);
     }
 
+    fn answer_display_media(&self, page: PageId, request: u64, source: Option<crate::engine::DisplaySource>) {
+        let kind = self.kind_of(page);
+        let (engine, inner) = self.route(page);
+        let source = match source {
+            // A tab of another engine cannot be shared by this one.
+            Some(crate::engine::DisplaySource::Tab(tab)) if self.kind_of(tab) != kind => None,
+            Some(crate::engine::DisplaySource::Tab(tab)) => Some(crate::engine::DisplaySource::Tab(self.route(tab).1)),
+            source => source,
+        };
+        engine.answer_display_media(inner, request, source);
+    }
+
+    fn share_tab_instead(&self, page: PageId, tab: PageId) -> bool {
+        if self.kind_of(page) != self.kind_of(tab) {
+            return false;
+        }
+        let (engine, page) = self.route(page);
+        engine.share_tab_instead(page, self.route(tab).1)
+    }
+
     fn exit_fullscreen(&self, page: PageId) {
         let (engine, page) = self.route(page);
         engine.exit_fullscreen(page);

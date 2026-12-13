@@ -119,6 +119,11 @@ enum BrowserPageTranslationState: Int {
     var onMediaStateChanged: ((String, BrowserTabMediaState?) -> Void)? { get set }
     /// A tab's pages started or stopped using the camera, microphone or screen capture.
     var onCaptureChanged: ((String, Bool) -> Void)? { get set }
+    /// A tab's page started, moved or stopped sharing a tab: the capturing tab, then this window's tab now shared (an
+    /// empty string for another window's), or nil once it shares none.
+    var onTabShareChanged: ((String, String?) -> Void)? { get set }
+    /// The window's tabs in the sidebar's order, which the screen share picker lists.
+    var tabOrderProvider: (() -> [String])? { get set }
     /// A tab's page entered or left fullscreen through the Fullscreen API.
     var onPageFullscreenChanged: ((String, Bool) -> Void)? { get set }
     /// A link in a tab's page opened a new tab: the new tab's ID, then the opener's.
@@ -209,6 +214,9 @@ enum BrowserPageTranslationState: Int {
     func closePeeks()
     /// Moves the page's playing video into Picture in Picture, or back.
     func setPictureInPicture(_ active: Bool, forTabWithID tabID: String)
+    func canShareTab(withID tabID: String, unloadedURLString: String?) -> Bool
+    /// Shares the tab `tabID` in place of the tab the page of `capturerTabID` shares now.
+    @discardableResult func shareTab(withID tabID: String, insteadForTabWithID capturerTabID: String) -> Bool
     func togglePictureInPictureInActiveTab()
     /// The active page's certificate and its issuers, as DER; empty without one.
     func activeTabCertificateChain() -> [Data]

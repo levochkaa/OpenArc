@@ -5,11 +5,25 @@ import ScreenCaptureKit
 
 // MARK: - BrowserScreenShareSource
 
-/// Something a page can capture, in Chromium's naming: "screen:1:0" or "window:9:0".
+/// Something a page can capture, in Chromium's naming: "screen:1:0", "window:9:0", or a tab's
+/// "web-contents-media-stream://4:2".
 struct BrowserScreenShareSource: Equatable {
     let mediaID: String
     let title: String
     let detail: String?
+    /// A tab's icon and page, which its tile shows in place of a picture.
+    var faviconURL: URL?
+    var pageURLString: String?
+    /// A tab's icon as PNG, when the caller has it (the GPUI shell's tabs).
+    var faviconPNG: Data?
+
+    init(mediaID: String, title: String, detail: String?, faviconURL: URL? = nil, pageURLString: String? = nil) {
+        self.mediaID = mediaID
+        self.title = title
+        self.detail = detail
+        self.faviconURL = faviconURL
+        self.pageURLString = pageURLString
+    }
 
     static func screen(id: UInt32, title: String) -> BrowserScreenShareSource {
         .init(mediaID: "screen:\(id):0", title: title, detail: nil)
@@ -20,15 +34,60 @@ struct BrowserScreenShareSource: Equatable {
     }
 }
 
+// MARK: - BrowserScreenShareTab
+
+/// A tab of the window the picker offers: the engine's source text for it (`tabCaptureID`), its title, address and
+/// icon.
+@objc(BrowserScreenShareTab) final class BrowserScreenShareTab: NSObject {
+    @objc let mediaID: String
+    @objc let title: String
+    @objc let urlString: String
+    @objc let faviconURLString: String?
+    /// The icon as PNG, from a caller that keeps icons itself (the GPUI shell).
+    @objc var faviconPNG: Data?
+
+    var source: BrowserScreenShareSource {
+        let host = URLComponents(string: urlString)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+        var source = BrowserScreenShareSource(
+            mediaID: mediaID,
+            title: title.isEmpty ? (host ?? urlString) : title,
+            detail: host,
+            faviconURL: faviconURLString.flatMap(URL.init(string:)),
+            pageURLString: urlString,
+        )
+        source.faviconPNG = faviconPNG
+        return source
+    }
+
+    @objc(initWithMediaID:title:urlString:faviconURLString:) init(
+        mediaID: String,
+        title: String,
+        urlString: String,
+        faviconURLString: String?,
+    ) {
+        self.mediaID = mediaID
+        self.title = title
+        self.urlString = urlString
+        self.faviconURLString = faviconURLString
+    }
+
+    /// Whether a tab capture can take a page at this address (web pages and files, not the browser's own).
+    @objc(canShareURLString:) static func canShareURLString(_ urlString: String) -> Bool {
+        coreOffersShareTabInstead(candidateUrl: urlString, candidateIsShared: false, candidateIsCapturer: false)
+    }
+}
+
 // MARK: - BrowserScreenSharePicker
 
 /// Chooses what a page's getDisplayMedia captures: a sheet of screens and windows
-/// with live pictures. Without Screen Recording permission, only the main screen.
-@MainActor @objc final class BrowserScreenSharePicker: NSObject {
+/// with live pictures, and the window's other tabs. Without Screen Recording
+/// permission, only the main screen and the tabs.
+@MainActor @objc(BrowserScreenSharePicker) final class BrowserScreenSharePicker: NSObject {
     // MARK: Internal
 
     private weak var window: NSWindow?
     private let origin: String
+    private let tabs: [BrowserScreenShareSource]
     private var completion: ((String?) -> Void)?
     private var panel: NSPanel?
     private var tiles = [BrowserScreenShareTile]()
@@ -40,10 +99,15 @@ struct BrowserScreenShareSource: Equatable {
     private let settingsButton = NSButton()
     private var loadTask: Task<Void, Never>?
 
-    @objc(initWithWindow:origin:completion:)
-    init(window: NSWindow?, origin: String, completion: @escaping (String?) -> Void) {
+    @objc(initWithWindow:origin:tabs:completion:) init(
+        window: NSWindow?,
+        origin: String,
+        tabs: [BrowserScreenShareTab],
+        completion: @escaping (String?) -> Void,
+    ) {
         self.window = window
         self.origin = origin
+        self.tabs = tabs.map(\.source)
         self.completion = completion
         super.init()
     }
@@ -56,7 +120,7 @@ struct BrowserScreenShareSource: Equatable {
         }
         let panel = makePanel()
         self.panel = panel
-        window.beginSheet(panel)
+        window.beginSheet(panel) { [weak self] _ in self?.cancel() }
         loadTask = Task { [weak self] in await self?.load() }
     }
 
@@ -170,7 +234,7 @@ struct BrowserScreenShareSource: Equatable {
                     item.frame.size,
                 )
             }
-            show(screens.map(\.0) + windows.map(\.0))
+            show(screens.map(\.0) + tabs + windows.map(\.0))
             // Pictures of the sources need macOS 14's screenshots; before it the tiles show their names alone.
             guard #available(macOS 14.0, *) else { return }
             for (source, filter, size) in screens + windows {
@@ -189,7 +253,7 @@ struct BrowserScreenShareSource: Equatable {
         } catch {
             guard !Task.isCancelled else { return }
             // No permission yet: the main screen still works, and macOS asks when it starts.
-            show([.screen(id: CGMainDisplayID(), title: BrowserStrings.screenShareScreens)])
+            show([.screen(id: CGMainDisplayID(), title: BrowserStrings.screenShareScreens)] + tabs)
             note.stringValue = BrowserStrings.screenShareNeedsPermission
             note.isHidden = false
             settingsButton.isHidden = false
@@ -232,11 +296,6 @@ struct BrowserScreenShareSource: Equatable {
         }
         // The document isn't flipped, so its first row is at the far end.
         documentView.scroll(NSPoint(x: 0, y: documentView.frame.height))
-        if let first = tiles.first, selected == nil {
-            selected = first.source
-            first.isChosen = true
-            shareButton.isEnabled = true
-        }
     }
 }
 
@@ -257,6 +316,7 @@ final class BrowserScreenShareTile: NSView {
     }
 
     private let picture = NSImageView()
+    private let favicon = BrowserFaviconNSView()
     private let onChoose: (BrowserScreenShareTile, Bool) -> Void
 
     init(source: BrowserScreenShareSource, onChoose: @escaping (BrowserScreenShareTile, Bool) -> Void) {
@@ -269,6 +329,8 @@ final class BrowserScreenShareTile: NSView {
         layer?.borderColor = NSColor.clear.cgColor
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
+        let kind = source.pageURLString != nil ? "tab" : (source.mediaID.hasPrefix("screen:") ? "screen" : "window")
+        setAccessibilityIdentifier("browser.screen-share.source.\(kind).\(source.mediaID)")
         setAccessibilityLabel([source.title, source.detail ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         picture.setAccessibilityElement(false)
         picture.frame = NSRect(x: 8, y: 44, width: Self.size.width - 16, height: Self.size.height - 52)
@@ -277,6 +339,26 @@ final class BrowserScreenShareTile: NSView {
         picture.layer?.cornerRadius = 4
         picture.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
         addSubview(picture)
+        if source.pageURLString != nil {
+            // A tab: its icon in the middle of the picture's place.
+            let size: CGFloat = 32
+            favicon.frame = NSRect(
+                x: picture.frame.midX - size / 2,
+                y: picture.frame.midY - size / 2,
+                width: size,
+                height: size,
+            )
+            if let png = source.faviconPNG, let image = BrowserImageThumbnailer.image(data: png, maximumPixelSize: 64) {
+                let icon = NSImageView(image: image)
+                icon.imageScaling = .scaleProportionallyUpOrDown
+                icon.frame = favicon.frame
+                icon.setAccessibilityElement(false)
+                addSubview(icon)
+            } else {
+                favicon.update(url: source.faviconURL, pageURLString: source.pageURLString)
+                addSubview(favicon)
+            }
+        }
         let title = NSTextField(labelWithString: source.title)
         title.font = .systemFont(ofSize: 12, weight: .medium)
         title.lineBreakMode = .byTruncatingTail

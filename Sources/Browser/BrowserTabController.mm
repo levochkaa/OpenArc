@@ -1813,6 +1813,7 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
 /// Takes the tab's page out of its engine for good, so the other engine can show
 /// the tab. Its late events reach no tab.
 - (void)retirePageForTabID:(NSString *)tabID record:(TabRecord &)record {
+  [_screenSharePickers[tabID] cancel];
   [self stopFairPlayForRecord:record];
   if ([_protectedVideoPromptTabID isEqualToString:tabID]) {
     [self dismissProtectedVideoPrompt];
@@ -1824,6 +1825,9 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
   id<BrowserTabControllerDelegate> delegate = self.delegate;
   if ([delegate respondsToSelector:@selector(browserTabController:didChangeCaptureForTabWithID:video:audio:)]) {
     [delegate browserTabController:self didChangeCaptureForTabWithID:tabID video:NO audio:NO];
+  }
+  if ([delegate respondsToSelector:@selector(browserTabController:didChangeTabShareForTabWithID:sharedTabID:)]) {
+    [delegate browserTabController:self didChangeTabShareForTabWithID:tabID sharedTabID:nil];
   }
   record.keptVisibleForPictureInPicture = false;
   if (record.peerPage != nil) {
@@ -2400,6 +2404,83 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self notifyCloseRequestForTabID:tabID requestID:requestID outcome:BrowserTabCloseRequestOutcomeCancelled];
 }
 
+// The window's other Chrome engine tabs, in the sidebar's order, as the screen share picker offers them.
+- (NSArray<BrowserScreenShareTab *> *)screenShareTabsExcludingTabID:(NSString *)excludedTabID {
+  id<BrowserTabControllerDelegate> delegate = self.delegate;
+  NSArray<NSString *> *order = [delegate respondsToSelector:@selector(browserTabControllerTabIDsInOrder:)]
+                                   ? [delegate browserTabControllerTabIDsInOrder:self]
+                                   : @[];
+  NSMutableArray<NSString *> *tabIDs = [order mutableCopy];
+  for (const auto &entry : _tabRecords) {
+    NSString *tabID = ToNSString(entry.first);
+    if (![tabIDs containsObject:tabID]) {
+      [tabIDs addObject:tabID];
+    }
+  }
+  auto owner = _tabRecords.find(ToStdString(excludedTabID));
+  if (owner == _tabRecords.end()) {
+    return @[];
+  }
+  NSString *ownerPath = owner->second.profileCachePath ?: _profileCachePath ?: @"";
+  NSMutableArray<BrowserScreenShareTab *> *tabs = [NSMutableArray array];
+  for (NSString *tabID in tabIDs) {
+    auto it = _tabRecords.find(ToStdString(tabID));
+    if ([tabID isEqualToString:excludedTabID] || it == _tabRecords.end() || it->second.isClosing) {
+      continue;
+    }
+    id page = it->second.peerPage;
+    NSString *profilePath = it->second.profileCachePath ?: _profileCachePath ?: @"";
+    if (![profilePath isEqualToString:ownerPath] || ![page respondsToSelector:@selector(tabCaptureID)]) {
+      continue;
+    }
+    NSString *mediaID = [(id<BrowserChromePage>)page tabCaptureID];
+    NSString *urlString = [(id<BrowserPeerPage>)page urlString] ?: @"";
+    if (mediaID.length == 0 || ![BrowserScreenShareTab canShareURLString:urlString]) {
+      continue;
+    }
+    NSString *favicon = it->second.faviconURL.empty() ? nil : ToNSString(it->second.faviconURL);
+    [tabs addObject:[[BrowserScreenShareTab alloc] initWithMediaID:mediaID
+                                                             title:[(id<BrowserPeerPage>)page title] ?: @""
+                                                         urlString:urlString
+                                                  faviconURLString:favicon]];
+  }
+  return tabs;
+}
+
+- (void)chromePage:(id)page didShareTab:(nullable id)sharedPage {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  id<BrowserTabControllerDelegate> delegate = self.delegate;
+  if (tabID == nil ||
+      ![delegate respondsToSelector:@selector(browserTabController:didChangeTabShareForTabWithID:sharedTabID:)]) {
+    return;
+  }
+  NSString *sharedTabID = sharedPage ? ([self tabIDForWebKitPage:sharedPage] ?: @"") : nil;
+  [delegate browserTabController:self didChangeTabShareForTabWithID:tabID sharedTabID:sharedTabID];
+}
+
+- (BOOL)shareTabWithID:(NSString *)tabID insteadForTabWithID:(NSString *)capturerTabID {
+  auto capturer = _tabRecords.find(ToStdString(capturerTabID));
+  auto shared = _tabRecords.find(ToStdString(tabID));
+  if (capturer == _tabRecords.end() || capturer->second.isClosing || ![self canShareTabWithID:tabID unloadedURLString:nil]) {
+    return NO;
+  }
+  id page = capturer->second.peerPage;
+  id target = shared->second.peerPage;
+  if (target == nil || ![page respondsToSelector:@selector(shareTabInstead:)]) {
+    return NO;
+  }
+  return [(id<BrowserChromePage>)page shareTabInstead:target];
+}
+
+- (BOOL)canShareTabWithID:(NSString *)tabID unloadedURLString:(nullable NSString *)urlString {
+  if (urlString != nil) {
+    return [self engineForURLString:urlString] == BrowserPageEngineChromium;
+  }
+  auto it = _tabRecords.find(ToStdString(tabID));
+  return it != _tabRecords.end() && !it->second.isClosing &&
+         [it->second.peerPage respondsToSelector:@selector(tabCaptureID)];
+}
+
 - (void)chromePage:(id)page
     requestScreenShareForOrigin:(NSString *)origin
                      completion:(void (^)(NSString *_Nullable mediaID))completion {
@@ -2420,6 +2501,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   BrowserScreenSharePicker *picker = [[BrowserScreenSharePicker alloc]
       initWithWindow:[self dialogWindowForTabID:tabID]
               origin:origin
+                tabs:[self screenShareTabsExcludingTabID:tabID]
           completion:^(NSString *mediaID) {
             BrowserTabController *owner = weakSelf;
             if (owner) {

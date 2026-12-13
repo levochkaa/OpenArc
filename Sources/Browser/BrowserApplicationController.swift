@@ -5638,6 +5638,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return
         }
         let targetSession = activeProfileWindowSession ?? profileWindowSessions.first
+        // A Meet link opens in the current Space, in its tab of the meeting when there is one, rather than in the
+        // small window.
+        if let targetSession, targetSession.chromeModel.openMeetLinkInCurrentSpace(url) {
+            bringLinkWindowForward(targetSession.window)
+            return
+        }
         if let model = targetSession?.chromeModel, model.opensExternalLinksInLittleWindow,
            ["http", "https"].contains(url.scheme?.lowercased() ?? "")
         {

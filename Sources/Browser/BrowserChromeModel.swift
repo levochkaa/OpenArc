@@ -402,6 +402,9 @@ enum BrowserWindowMode: Equatable {
     @Published var tabMediaStates = [String: BrowserTabMediaState]()
     /// Tabs using the camera, the microphone or screen capture.
     @Published var capturingTabIDs = Set<String>()
+    /// Tabs whose page shares a tab through getDisplayMedia, by the sharing tab's ID: this window's tab it shares, or
+    /// an empty string for another window's. Only `BrowserChromeModel+TabShare.swift` writes it.
+    @Published var tabSharesByCapturerID = [String: String]()
     /// Tabs with a Peek card, open or put away, and the address in it.
     @Published var peekPagesByTabID = [String: String]()
     var tabMediaStartOrder = [String: Int]()
@@ -1347,6 +1350,15 @@ enum BrowserWindowMode: Equatable {
         }
         tabDriver.onCaptureChanged = { [weak self] tabID, capturing in
             self?.handleCaptureChange(tabID: tabID, capturing: capturing)
+        }
+        tabDriver.onTabShareChanged = { [weak self] tabID, sharedTabID in
+            self?.handleTabShareChange(capturerTabID: tabID, sharedTabID: sharedTabID)
+        }
+        tabDriver.tabOrderProvider = { [weak self] in
+            guard let self else { return [] }
+            let current = supportsSpaces ? activeSpaceTabs : tabs
+            let currentIDs = Set(current.map(\.id))
+            return current.map(\.id) + tabs.map(\.id).filter { !currentIDs.contains($0) }
         }
         tabDriver.onPeekPagesChanged = { [weak self] pages in
             self?.peekPagesByTabID = pages
@@ -3984,6 +3996,21 @@ enum BrowserWindowMode: Equatable {
             selectTab(id: id)
             navigateSelectedTab(toURLString: urlString)
         }
+    }
+
+    func canShareTabInEngine(_ tab: Tab) -> Bool {
+        tabDriver.canShareTab(withID: tab.id, unloadedURLString: hasNoPage(tab.id) ? tab.urlString : nil)
+    }
+
+    /// Shares `tabID` in place of the tab the page of `capturerTabID` shares now (Share This Tab Instead).
+    @discardableResult func shareTabInEngine(withID tabID: String, insteadForTabWithID capturerTabID: String) -> Bool {
+        var target = tabID
+        if hasNoPage(tabID) {
+            guard let index = tabs.firstIndex(where: { $0.id == tabID }) else { return false }
+            loadUnloadedTabInPlace(id: tabID)
+            target = tabs[index].id
+        }
+        return tabDriver.shareTab(withID: target, insteadForTabWithID: capturerTabID)
     }
 
     func setMediaVolumeInEngine(_ volume: Double, tabID: String) {
@@ -8490,13 +8517,22 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         )
     }
 
+    func forgetPageMedia(id: String) {
+        handleMediaStateChange(tabID: id, state: nil)
+        pictureInPictureTabIDs.remove(id)
+        capturingTabIDs.remove(id)
+        if tabSharesByCapturerID[id] != nil || tabSharesByCapturerID.values.contains(id) {
+            tabSharesByCapturerID = tabSharesByCapturerID.filter { $0.key != id && $0.value != id }
+        }
+    }
+
     func handleClosedTab(id: String) {
         firstNavigationTabIDs.remove(id)
         engineProfilePathsByID[id] = nil
         if discardedRemoteTabCreationIDs.contains(id) {
             return
         }
-        handleMediaStateChange(tabID: id, state: nil)
+        forgetPageMedia(id: id)
         crashedTabErrorCodes.removeValue(forKey: id)
         tabsNeedingReloadAfterCrash.remove(id)
         closingTabIDs.remove(id)

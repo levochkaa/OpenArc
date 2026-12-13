@@ -214,6 +214,30 @@ pub enum PageEvent {
     NotificationShown(Notification),
     /// The site or the engine took it away.
     NotificationClosed(u64),
+    /// The page's getDisplayMedia(): the window shows its picker and answers with
+    /// [`PageEngine::answer_display_media`]. `origin` is the asking frame's.
+    DisplayMediaRequested {
+        page: PageId,
+        request: u64,
+        origin: String,
+    },
+    /// The page started, moved or stopped sharing a tab: `shared` is the page now shared, `None` once it shares none.
+    /// The window's other tabs offer Share This Tab Instead meanwhile ([`PageEngine::share_tab_instead`]).
+    TabShareChanged {
+        page: PageId,
+        shared: Option<PageId>,
+    },
+}
+
+/// What the screen share picker chose for a page's getDisplayMedia().
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DisplaySource {
+    /// Every screen (the main one on the Mac).
+    EntireScreen,
+    /// A screen or window as Chromium's DesktopMediaID writes it (`screen:<id>:0`, `window:<id>:0`).
+    Media(String),
+    /// A page of the engine, shared as a tab.
+    Tab(PageId),
 }
 
 /// A page's JavaScript dialog.
@@ -364,6 +388,12 @@ impl PageEvent {
                 Self::NotificationShown(notification)
             }
             Self::NotificationClosed(id) => Self::NotificationClosed(id),
+            Self::DisplayMediaRequested { page, request, origin } => {
+                Self::DisplayMediaRequested { page: map(page), request, origin }
+            }
+            Self::TabShareChanged { page, shared } => {
+                Self::TabShareChanged { page: map(page), shared: shared.map(&map) }
+            }
         }
     }
 }
@@ -571,6 +601,17 @@ pub trait PageEngine {
         let _ = (page, active);
     }
 
+    /// Answers `page`'s [`PageEvent::DisplayMediaRequested`]: what the picker chose, or `None` when it was cancelled.
+    fn answer_display_media(&self, page: PageId, request: u64, source: Option<DisplaySource>) {
+        let _ = (page, request, source);
+    }
+
+    /// Shares `tab` in place of the tab `page` shares now (Share This Tab Instead); false when it shares none.
+    fn share_tab_instead(&self, page: PageId, tab: PageId) -> bool {
+        let _ = (page, tab);
+        false
+    }
+
     /// Takes the page out of fullscreen ([`PageEvent::FullscreenChanged`]) when it is in.
     fn exit_fullscreen(&self, _page: PageId) {}
     /// Acts on the page's last [`PageEvent::ContextMenu`]: `command` is inspect, copy_image, save_image, save_link,
@@ -774,6 +815,12 @@ impl ChromeEngine {
             Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
             Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
             Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
+            Chrome::DisplayMediaRequested { page, request, origin } => {
+                PageEvent::DisplayMediaRequested { page, request, origin }
+            }
+            Chrome::TabShareChanged { page, shared } => {
+                PageEvent::TabShareChanged { page, shared: (shared != 0).then_some(shared) }
+            }
         }
     }
 }
@@ -913,6 +960,22 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::set_picture_in_picture(page, active);
     }
 
+    fn answer_display_media(&self, _page: PageId, request: u64, source: Option<DisplaySource>) {
+        match source {
+            Some(DisplaySource::Tab(tab)) => openarc_chrome::display_media_answer(request, None, Some(tab)),
+            Some(DisplaySource::Media(id)) => openarc_chrome::display_media_answer(request, Some(&id), None),
+            Some(DisplaySource::EntireScreen) => {
+                let id = format!("screen:{}:0", crate::platform::main_display_id());
+                openarc_chrome::display_media_answer(request, Some(&id), None);
+            }
+            None => openarc_chrome::display_media_answer(request, None, None),
+        }
+    }
+
+    fn share_tab_instead(&self, page: PageId, tab: PageId) -> bool {
+        openarc_chrome::share_tab_instead(page, tab)
+    }
+
     fn exit_fullscreen(&self, page: PageId) {
         openarc_chrome::exit_fullscreen(page);
     }
@@ -1048,6 +1111,12 @@ impl EmbeddedChromeEngine {
             Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
             Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
             Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
+            Chrome::DisplayMediaRequested { page, request, origin } => {
+                PageEvent::DisplayMediaRequested { page, request, origin }
+            }
+            Chrome::TabShareChanged { page, shared } => {
+                PageEvent::TabShareChanged { page, shared: (shared != 0).then_some(shared) }
+            }
         }
     }
 }
@@ -1306,6 +1375,21 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::set_picture_in_picture(page, active);
     }
 
+    fn answer_display_media(&self, _page: PageId, request: u64, source: Option<DisplaySource>) {
+        use openarc_chrome::embed::display_media_answer;
+        match source {
+            Some(DisplaySource::Tab(tab)) => display_media_answer(request, None, Some(tab)),
+            Some(DisplaySource::Media(id)) => display_media_answer(request, Some(&id), None),
+            // Chromium's kFullDesktopScreenId: every screen.
+            Some(DisplaySource::EntireScreen) => display_media_answer(request, Some("screen:-1:0"), None),
+            None => display_media_answer(request, None, None),
+        }
+    }
+
+    fn share_tab_instead(&self, page: PageId, tab: PageId) -> bool {
+        openarc_chrome::embed::share_tab_instead(page, tab)
+    }
+
     fn exit_fullscreen(&self, page: PageId) {
         openarc_chrome::embed::exit_fullscreen(page);
     }
@@ -1385,7 +1469,23 @@ impl PageEngine for NoEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::{screenshot_clip, windows_key_code};
+    use super::{PageEvent, screenshot_clip, windows_key_code};
+
+    #[test]
+    fn sharing_maps_both_pages_but_keeps_the_picker_request_id() {
+        let request = PageEvent::DisplayMediaRequested { page: 1, request: 9, origin: "https://example.org".into() };
+        assert!(matches!(
+            request.map_pages(|page| page + 100),
+            PageEvent::DisplayMediaRequested { page: 101, request: 9, .. }
+        ));
+        for shared in [Some(2), None] {
+            let event = PageEvent::TabShareChanged { page: 1, shared };
+            assert!(matches!(
+                event.map_pages(|page| page + 100),
+                PageEvent::TabShareChanged { page: 101, shared: target } if target == shared.map(|page| page + 100)
+            ));
+        }
+    }
 
     #[test]
     fn screenshot_clips_take_the_scrolled_part_at_device_pixels() {

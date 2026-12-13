@@ -76,6 +76,9 @@ import Foundation
     var onPeekSitePermissionAnswered: ((Int, Bool?) -> Void)?
     var onMediaStateChanged: ((String, BrowserTabMediaState?) -> Void)?
     var onCaptureChanged: ((String, Bool) -> Void)?
+    var onTabShareChanged: ((String, String?) -> Void)?
+    var tabOrderProvider: (() -> [String])?
+    private(set) var tabShareRequests = [(tabID: String, capturerTabID: String)]()
     var onPeekPagesChanged: (([String: String]) -> Void)?
     private(set) var evaluatedScripts = [(tabID: String, code: String)]()
     var onRenderProcessTerminated: ((String, Int) -> Void)?
@@ -197,6 +200,8 @@ import Foundation
 
     /// What a picture of the shown page returns.
     var pagePicturePNG: Data?
+
+    var unshareableTabIDs = Set<String>()
 
     private var pendingCreateRequests = [CreatedTabRequest]()
     private var nextTabNumber = 0
@@ -477,6 +482,13 @@ import Foundation
 
     func setPictureInPicture(_ active: Bool, forTabWithID tabID: String) {
         pictureInPictureRequests.append((tabID, active))
+    }
+
+    func canShareTab(withID tabID: String, unloadedURLString _: String?) -> Bool { !unshareableTabIDs.contains(tabID) }
+
+    @discardableResult func shareTab(withID tabID: String, insteadForTabWithID capturerTabID: String) -> Bool {
+        tabShareRequests.append((tabID, capturerTabID))
+        return true
     }
 
     func activeTabCertificateChain() -> [Data] {

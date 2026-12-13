@@ -26,4 +26,25 @@ import Testing
         let screen = BrowserScreenShareTile(source: .screen(id: 1, title: "Entire Screen")) { _, _ in }
         #expect(screen.accessibilityLabel() == "Entire Screen")
     }
+
+    @Test func aTabKeepsItsSourceAndShowsItsSite() {
+        let tab = BrowserScreenShareTab(
+            mediaID: "tab:2", title: "Notes", urlString: "https://www.example.org/notes", faviconURLString: nil,
+        )
+        #expect(tab.source.mediaID == "tab:2")
+        #expect(tab.source.title == "Notes")
+        #expect(tab.source.detail == "example.org")
+        #expect(BrowserScreenShareTab.canShareURLString(tab.urlString))
+        #expect(!BrowserScreenShareTab.canShareURLString("openarc://settings"))
+    }
+
+    @Test func missingWindowCancelsOnlyOnce() {
+        var answers = [String?]()
+        let picker = BrowserScreenSharePicker(window: nil, origin: "https://example.org", tabs: []) {
+            answers.append($0)
+        }
+        picker.present()
+        picker.cancel()
+        #expect(answers.count == 1 && answers[0] == nil)
+    }
 }

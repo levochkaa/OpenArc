@@ -1116,3 +1116,14 @@ pub fn edition_runs_here(edition: &str) -> bool {
         openarc_core::system_requirements::edition_minimum_system_version(edition.to_owned()) <= system
     })
 }
+
+/// The main display's CoreGraphics id, which Chromium's screen sources name (`screen:<id>:0`).
+#[cfg(target_os = "macos")]
+pub fn main_display_id() -> u32 {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGMainDisplayID() -> u32;
+    }
+    // SAFETY: a plain query without arguments.
+    unsafe { CGMainDisplayID() }
+}

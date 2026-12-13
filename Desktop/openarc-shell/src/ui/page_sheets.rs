@@ -1132,3 +1132,247 @@ pub(crate) fn boost_description_sheet(
         })
     });
 }
+
+// MARK: - Screen share
+
+/// The screen share picker on Windows and Linux (`BrowserScreenSharePicker` on the Mac): the entire screen and the
+/// window's other tabs, one chosen, then Share or Cancel.
+struct ScreenShareSheet {
+    style: Style,
+    host: String,
+    tabs: Vec<crate::ui::window::tab_share::PickerTab>,
+    /// The row chosen: 0 the entire screen, then the tabs.
+    chosen: Option<usize>,
+    focus: FocusHandle,
+    done: Option<Box<dyn FnOnce(Option<crate::engine::DisplaySource>, &mut App)>>,
+}
+
+const SCREEN_SHARE_WIDTH: f32 = 460.;
+
+impl ScreenShareSheet {
+    fn title(&self) -> String {
+        t("browser.screen_share.title").replace("%@", &self.host)
+    }
+
+    fn finish(&mut self, share: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let source = match (share, self.chosen) {
+            (false, _) => None,
+            (true, None) => return,
+            (true, Some(0)) => Some(crate::engine::DisplaySource::EntireScreen),
+            (true, Some(index)) => self.tabs.get(index - 1).map(|tab| crate::engine::DisplaySource::Tab(tab.page)),
+        };
+        forget(&self.title());
+        if let Some(done) = self.done.take() {
+            done(source, cx);
+        }
+        window.remove_window();
+    }
+
+    /// Share, Cancel, or a row by the start of its title, as `press` takes them.
+    fn press(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if label == t("browser.screen_share.share") {
+            self.finish(true, window, cx);
+        } else if label == t("browser.screen_share.cancel") {
+            self.finish(false, window, cx);
+        } else if label == t("browser.screen_share.screens") {
+            self.chosen = Some(0);
+            cx.notify();
+        } else if let Some(index) = self.tabs.iter().position(|tab| tab.title.starts_with(label)) {
+            self.chosen = Some(index + 1);
+            cx.notify();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event.keystroke.key.as_str() {
+            "escape" => self.finish(false, window, cx),
+            "enter" => self.finish(true, window, cx),
+            "down" => {
+                self.chosen = Some(self.chosen.map_or(0, |row| (row + 1).min(self.tabs.len())));
+                cx.notify();
+            }
+            "up" => {
+                self.chosen = Some(self.chosen.unwrap_or(0).saturating_sub(1));
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    fn row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let style = self.style;
+        let chosen = Some(index) == self.chosen;
+        let (title, detail, icon): (String, Option<String>, AnyElement) = match index {
+            0 => (
+                t("browser.screen_share.screens"),
+                None,
+                symbol_view("rectangle", 18., Weight::Regular, style.secondary).into_any_element(),
+            ),
+            index => {
+                let tab = &self.tabs[index - 1];
+                let host = tab
+                    .url
+                    .split_once("://")
+                    .map(|(_, rest)| rest.split(['/', ':']).next().unwrap_or_default().trim_start_matches("www."))
+                    .unwrap_or_default()
+                    .to_owned();
+                let icon = match crate::ui::favicons::icon(&tab.url) {
+                    Some(image) => gpui::img(image).size(px(18.)).into_any_element(),
+                    None => symbol_view("globe", 16., Weight::Regular, style.secondary).into_any_element(),
+                };
+                (tab.title.clone(), Some(host), icon)
+            }
+        };
+        let (fill, text, secondary) = if chosen {
+            (style.accent, style.accent_text, faded(style.accent_text, 0.75))
+        } else {
+            (Rgba { a: 0., ..style.background }, style.text, style.secondary)
+        };
+        div()
+            .id(SharedString::from(format!("browser.screen-share.row.{index}")))
+            .w_full()
+            .h(px(40.))
+            .flex_none()
+            .px(px(10.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.))
+            .rounded(px(style.button_radius))
+            .bg(fill)
+            .when(!chosen, |row| row.hover(move |hovered| hovered.bg(faded(style.button, 0.6))))
+            .child(div().w(px(20.)).flex().flex_none().justify_center().child(icon))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_size(px(style.text_size))
+                            .text_color(text)
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(title),
+                    )
+                    .children(detail.filter(|detail| !detail.is_empty()).map(|detail| {
+                        div().text_size(px(style.text_size - 2.)).text_color(secondary).truncate().child(detail)
+                    })),
+            )
+            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                this.chosen = index;
+                if event.click_count() >= 2 {
+                    this.finish(true, window, cx);
+                } else {
+                    cx.notify();
+                }
+            }))
+            .into_any_element()
+    }
+}
+
+impl Focusable for ScreenShareSheet {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for ScreenShareSheet {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let style = self.style;
+        let rows: Vec<AnyElement> = (0..=self.tabs.len()).map(|index| self.row(index, cx)).collect();
+        let cancel = button(
+            style,
+            "browser.screen-share.cancel",
+            t("browser.screen_share.cancel"),
+            false,
+            true,
+            |this: &mut Self, window, cx| this.finish(false, window, cx),
+            cx,
+        )
+        .into_any_element();
+        let share = button(
+            style,
+            "browser.screen-share.share",
+            t("browser.screen_share.share"),
+            true,
+            self.chosen.is_some(),
+            |this: &mut Self, window, cx| this.finish(true, window, cx),
+            cx,
+        )
+        .into_any_element();
+        let content = div()
+            .relative()
+            .w_full()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .child(
+                div()
+                    .w_full()
+                    .px(px(INSET))
+                    .pt(px(INSET))
+                    .pb(px(14.))
+                    .flex()
+                    .flex_col()
+                    .child(label(self.title(), style.title_size, style.title_weight, style.text))
+                    .child(
+                        div()
+                            .id("browser.screen-share.sources")
+                            .mt(px(12.))
+                            .w_full()
+                            .max_h(px(320.))
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .children(rows),
+                    ),
+            )
+            .child(footer(style, Vec::new(), cancel, share))
+            .child(fit_height(SCREEN_SHARE_WIDTH));
+        card(style, "browser.screen-share", &self.focus)
+            .on_key_down(cx.listener(Self::key_down))
+            .w(px(SCREEN_SHARE_WIDTH))
+            .child(content)
+    }
+}
+
+/// The screen share picker over `window` for a page of `host`, with the window's other `tabs`; `done` gets the
+/// choice, `None` for Cancel or a sheet that could not open, once.
+pub(crate) fn screen_share_sheet(
+    window: &mut Window,
+    host: String,
+    tabs: Vec<crate::ui::window::tab_share::PickerTab>,
+    done: impl FnOnce(Option<crate::engine::DisplaySource>, &mut App) + 'static,
+    cx: &mut App,
+) {
+    let style = Style::new(is_dark(window));
+    let title = t("browser.screen_share.title").replace("%@", &host);
+    let done: Rc<RefCell<Option<Box<dyn FnOnce(Option<crate::engine::DisplaySource>, &mut App)>>>> =
+        Rc::new(RefCell::new(Some(Box::new(done))));
+    let kept = done.clone();
+    let opened = open(window, &title, SCREEN_SHARE_WIDTH, ScreenShareSheet::press, cx, move |popup, cx| {
+        cx.new(|cx| {
+            let focus = cx.focus_handle();
+            popup.focus(&focus, cx);
+            // The window closing another way answers Cancel.
+            cx.on_release(|this: &mut ScreenShareSheet, cx| {
+                if let Some(done) = this.done.take() {
+                    forget(&this.title());
+                    done(None, cx);
+                }
+            })
+            .detach();
+            ScreenShareSheet { style, host, tabs, chosen: None, focus, done: kept.borrow_mut().take() }
+        })
+    });
+    if !opened && let Some(done) = done.borrow_mut().take() {
+        done(None, cx);
+    }
+}

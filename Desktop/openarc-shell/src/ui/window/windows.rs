@@ -1000,7 +1000,9 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::PasswordSubmitted { page, .. }
         | PageEvent::PasswordFormFound { page, .. }
         | PageEvent::RenderProcessGone { page, .. }
-        | PageEvent::FullscreenChanged { page, .. } => Some(*page),
+        | PageEvent::FullscreenChanged { page, .. }
+        | PageEvent::DisplayMediaRequested { page, .. }
+        | PageEvent::TabShareChanged { page, .. } => Some(*page),
         PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } => Some(*opener),
         _ => None,
     }
@@ -1064,6 +1066,17 @@ fn route(event: PageEvent, cx: &mut App) {
     }
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
     let page = event_page(&event);
+    // A picker may only list tabs from the requesting page's own window. A closing or auxiliary page
+    // must never borrow the front window's tabs, including those of another profile.
+    if let PageEvent::DisplayMediaRequested { page, request, .. } = &event
+        && !windows
+            .entries
+            .iter()
+            .any(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).tabs_by_page.contains_key(page)))
+    {
+        windows.engine.answer_display_media(*page, *request, None);
+        return;
+    }
     // A small window's own page reports to it; what it opens becomes a tab of the front window, or shows in the
     // window that opened it where no browser window is (an installed site's app).
     if let Some(page) = page
@@ -2080,7 +2093,6 @@ impl BrowserWindow {
         for tab in gone {
             self.remove_peek(&tab, cx);
             self.unload_page(&tab);
-            self.tab_media.forget(&tab);
         }
         let space = self.session.selected_space().id.clone();
         if space != space_before

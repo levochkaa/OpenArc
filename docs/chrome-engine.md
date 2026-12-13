@@ -145,8 +145,11 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     local network, so macOS asks once for Local Network access (`NSLocalNetworkUsageDescription`, `NSBonjourServices`
     `_googlecast._tcp` in `Support/OpenArc-Info.plist`, as Chrome declares);
   - camera and microphone use reach the tab's capture indicator (`MediaStreamCaptureIndicator`);
-  - a page's `getDisplayMedia()` shows OpenArc's screen share picker over the page, and the page gets
-    the screen or window picked there (`requestScreenShareForOrigin:`);
+  - a page's `getDisplayMedia()` shows OpenArc's screen share picker over the page (screens, windows and the
+    window's other tabs), and the page gets the source picked there (`requestScreenShareForOrigin:`; a tab as its
+    `tabCaptureID`). The stream keeps how to change its source (`openarc/display_share.cc`, shared with the
+    embedding layer), so while a page shares a tab its delegate hears which (`chromePage:didShareTab:`) and
+    `shareTabInstead:` shares another tab in its place: the sidebar rows' Share This Tab Instead;
   - pages are never discarded (`patches/no-page-discards.patch`): a discard gives the tab new contents, and
     `chrome.tabs.discard` or Memory Saver closed OpenArc's tab;
   - downloads of OpenArc's profiles are reported to the page that started them, and Chrome's download and Save Page

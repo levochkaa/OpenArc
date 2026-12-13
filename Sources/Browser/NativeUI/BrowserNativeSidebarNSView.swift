@@ -1557,6 +1557,7 @@ final class BrowserNativeSidebarNSView: NSView {
             muted: state.snapshot.mutedTabIDs.contains(tab.id),
             audible: state.snapshot.audibleTabIDs.contains(tab.id),
             recording: state.snapshot.recordingTabIDs.contains(tab.id),
+            shareTabInstead: state.snapshot.shareTabInsteadTabIDs.contains(tab.id),
             peekPage: isApp ? nil : state.snapshot.peekPagesByTabID[tab.id],
             icon: state.snapshot.tabIcons[tab.id],
             developerHost: model.developerModeHost(forTabURLString: tab.urlString),
@@ -1564,6 +1565,7 @@ final class BrowserNativeSidebarNSView: NSView {
         )
         let muted = state.snapshot.mutedTabIDs.contains(tab.id)
         row.onToggleMute = { model.setTabMuted(!muted, id: tab.id) }
+        row.onShareTabInstead = { model.shareTabInstead(tabID: tab.id) }
         let previewID = model.recentPagesPreviewID(forTab: tab)
         row.showsUnreadDot = model.unreadMailCount(forTabID: tab.id) > 0
         row.onHoverChanged = { [weak self, weak row] hovered in

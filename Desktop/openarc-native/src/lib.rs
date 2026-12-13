@@ -39,6 +39,7 @@ pub mod pip;
 #[cfg(target_os = "macos")]
 pub mod plugins;
 pub mod processes;
+pub mod screen_share;
 pub mod settings;
 pub mod updates;
 #[cfg(target_os = "macos")]

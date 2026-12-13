@@ -1883,12 +1883,46 @@ impl BrowserWindow {
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
+        // While another tab is shared in a call, the row offers to be shared in its place: where the close button
+        // goes, and before it while the row is hovered, as AppKit's row (`window/tab_share.rs`).
+        let share_x = if close.is_some() { close_x - theme::CLOSE_BUTTON_SIZE - px(2.) } else { close_x };
+        let share = (!renaming_this && self.share_recipient_page(tab_id).is_some()).then(|| {
+            let share_tab = tab_id.to_owned();
+            let share_tip_id: SharedString = format!("browser.sidebar.share-tab-instead.{tab_id}").into();
+            let label = crate::ui::settings::strings::t("browser.screen_share.share_tab_instead");
+            let tip = self.button_tooltip(share_tip_id.clone(), TooltipContent::new(label.clone()), cx);
+            chrome_button_hovered(
+                share_tip_id.clone(),
+                "rectangle.on.rectangle",
+                ButtonStyle { scale, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
+                PressEffect::None,
+                true,
+                theme,
+                window,
+                cx,
+                tip,
+            )
+            .role(Role::Button)
+            .accessibility_id(format!("browser.sidebar.share-tab-instead.{tab_id}"))
+            .aria_label(label)
+            .child(tooltip::anchor(&self.tooltips.anchors, share_tip_id))
+            .absolute()
+            .left(pressed_x(share_x))
+            .top(pressed_y((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.share_tab_instead(&share_tab, window, cx);
+            }))
+        });
         // A tab with a Peek card, shown or put away, shows the card's site in a badge where its close button goes,
         // while that does not show.
-        let peek_badge =
-            (close.is_none() && !renaming_this).then(|| self.peek_page(tab_id).map(str::to_owned)).flatten();
-        // The title ends at the close button, 4 pt before the badge, or at the row's padding.
-        let trailing = if close.is_some() {
+        let peek_badge = (close.is_none() && share.is_none() && !renaming_this)
+            .then(|| self.peek_page(tab_id).map(str::to_owned))
+            .flatten();
+        // The title ends at Share This Tab Instead, the close button, 4 pt before the badge, or at the row's padding.
+        let trailing = if share.is_some() {
+            share_x
+        } else if close.is_some() {
             close_x
         } else if peek_badge.is_some() {
             close_x + PEEK_BADGE_INSET - px(4.)
@@ -2123,6 +2157,7 @@ impl BrowserWindow {
             )
         })
         .children(speaker)
+        .children(share)
         .children(close)
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
         .on_hover(cx.listener({

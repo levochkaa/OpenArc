@@ -96,6 +96,37 @@ impl BrowserWindow {
         self.schedule_save(cx);
     }
 
+    /// A Meet link from another app (`openarc_core::meet`): the shown Space's tab of the same meeting is selected,
+    /// else its Meet tab in no call loads the link, else the link opens as a new tab of the Space. False for other
+    /// links.
+    pub(super) fn open_meet_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let space = self.session.selected_space().id.clone();
+        let tabs = self.session.space_tabs(&space);
+        let described = tabs
+            .iter()
+            .map(|id| openarc_core::meet::CoreMeetTab {
+                url: self.session.tab(id).map(|tab| tab.url().to_owned()).unwrap_or_default(),
+                in_call: self.tab_media.capturing(id),
+            })
+            .collect();
+        match openarc_core::meet::meet_link_target(url.to_owned(), described) {
+            None => return false,
+            Some(openarc_core::meet::CoreMeetLinkTarget::Select { index }) => {
+                let Some(tab) = tabs.get(index as usize) else { return false };
+                self.select_tab(tab, window, cx);
+            }
+            Some(openarc_core::meet::CoreMeetLinkTarget::Load { index }) => {
+                let Some(tab) = tabs.get(index as usize) else { return false };
+                self.select_tab(tab, window, cx);
+                self.navigate_tab(tab, url, window, cx);
+                self.schedule_save(cx);
+            }
+            Some(openarc_core::meet::CoreMeetLinkTarget::NewTab) => self.open_link_in_new_tab(url, window, cx),
+        }
+        self.focus_page(window, cx);
+        true
+    }
+
     /// The title of a tab's Space when it is not the Space shown, which the tab's command bar row names where others
     /// say Switch to Tab (`BrowserCommandSuggestion.spaceTitle`).
     pub(super) fn other_space_title(&self, tab: &crate::session::Tab) -> Option<String> {
@@ -738,9 +769,10 @@ fn latest_results_page(history: &str) -> Option<i64> {
 
 /// A link from another app, a page handed over from another device or a clicked notification, as the Mac app's
 /// app controller opens one: a shared Space's link adds it; a plugin's `link.opening` may drop a web link or send it
-/// elsewhere; the first link rule that matches sends it to its Space or the small window; with Settings' small
-/// window for links from other apps on, a web link opens there; anything else opens as a new tab of the front
-/// window, which comes forward unless the app started with `--no-activate`.
+/// elsewhere; the first link rule that matches sends it to its Space or the small window; a Meet link opens in the
+/// front window's shown Space (`open_meet_link`); with Settings' small window for links from other apps on, a web
+/// link opens there; anything else opens as a new tab of the front window, which comes forward unless the app
+/// started with `--no-activate`.
 pub(crate) fn open_link_from_elsewhere(url: String, cx: &mut gpui::App) {
     route_link(url, BrowserWindow::front_window(cx), cx);
 }
@@ -801,6 +833,15 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
             return;
         }
         _ => {}
+    }
+    // A Meet link opens in the shown Space, in its tab of the meeting when there is one, rather than in the small
+    // window.
+    if web(&url)
+        && openarc_core::meet::is_meet_link(url.clone())
+        && front.update(cx, |this, window, cx| this.open_meet_link(&url, window, cx)).unwrap_or(false)
+    {
+        bring_forward(front, activate, cx);
+        return;
     }
     if small_window && web(&url) && prefs::flag(key::LITTLE_WINDOW, true) {
         crate::ui::small_window::open(Some(url), cx);

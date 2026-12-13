@@ -33,6 +33,7 @@ pub mod link_routing;
 pub mod mail_feed;
 pub mod max_chatgpt;
 pub mod max_text;
+pub mod meet;
 pub mod mobile_search;
 pub mod mobile_workspace;
 pub mod new_documents;

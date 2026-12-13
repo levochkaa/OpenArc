@@ -1604,8 +1604,9 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   app delegate (GPUI's or the Chrome engine's) hands web pages, files and OpenArc's own links to the shell
   (`oa_page_tools_handle_links`), which opens them as the Mac app does (`open_link_from_elsewhere`,
   `window/page_extras.rs`): a shared Space's link adds it, a plugin's `link.opening` may drop a web link or send it
-  elsewhere, the first link rule sends it to its Space or the small window, Settings' small window for links from
-  other apps (on by default) takes web links, and anything else opens as a new tab of the front window, which
+  elsewhere, the first link rule sends it to its Space or the small window, a Google Meet link opens in the front
+  window's shown Space as the Mac app's does (`open_meet_link`: its tab of the meeting, else its Meet tab in no call,
+  else a new tab), Settings' small window for links from other apps (on by default) takes web links, and anything else opens as a new tab of the front window, which
   comes forward unless the app started with `--no-activate`. Handoff and Notify Me's notifications take the same
   way. Steps `link-small-window` 0.2 % and `link-new-tab` 0.2 % (each in a run of its own: `open -g -a` with each
   copy, the setting written before launch). A link that starts the app opens too: the shell takes `GetURL` and

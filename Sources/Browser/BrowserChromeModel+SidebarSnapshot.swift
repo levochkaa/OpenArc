@@ -30,12 +30,14 @@ extension BrowserChromeModel {
         )
         snapshot.audibleTabIDs = audibleTabIDs
         snapshot.recordingTabIDs = recordingTabIDs
+        snapshot.shareTabInsteadTabIDs = shareTabInsteadTabIDs
         snapshot.peekPagesByTabID = peekPagesByTabID.filter { id, _ in tabs.contains { $0.id == id } }
         snapshot.miniPlayers = miniPlayerItems
         snapshot.tabIcons = Dictionary(
             tabs.compactMap { tab in
                 (tabIconsBySyncID[tab.syncID] ?? (BrowserEaselURL.isEasel(tab.pinnedURLString ?? tab.urlString)
-                        ? "scribble.variable" : nil)).map { (tab.id, $0) }
+                        ? "scribble.variable"
+                        : nil)).map { (tab.id, $0) }
             },
             uniquingKeysWith: { first, _ in first },
         )

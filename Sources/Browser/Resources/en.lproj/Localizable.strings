@@ -162,6 +162,7 @@
 "browser.screen_share.cancel" = "Cancel";
 "browser.screen_share.needs_permission" = "Turn on OpenArc under Screen & System Audio Recording to choose a window. You can still share the entire screen.";
 "browser.screen_share.open_settings" = "Open System Settings";
+"browser.screen_share.share_tab_instead" = "Share This Tab Instead";
 "browser.menu.customize_toolbar" = "Customize Toolbar…";
 "browser.toolbar.customize_hint" = "Drag items onto the toolbar to add them, along it to reorder, or off it to remove.";
 "browser.toolbar.restore_defaults" = "Restore Defaults";
