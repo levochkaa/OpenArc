@@ -3,7 +3,7 @@ mod launch;
 
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::os::windows::{
     ffi::OsStrExt,
@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use std::time::Duration;
 use windows_sys::Win32::{
-    Foundation::{ERROR_ACCESS_DENIED, HANDLE, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    Foundation::{
+        ERROR_ACCESS_DENIED, GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    },
     Networking::WinSock::WSAEACCES,
     Security::{
         Authorization::{
@@ -23,14 +25,14 @@ use windows_sys::Win32::{
         Isolation::DeriveAppContainerSidFromAppContainerName,
         PSID, SECURITY_ATTRIBUTES,
     },
-    Storage::FileSystem::CreateDirectoryW,
+    Storage::FileSystem::{CreateDirectoryW, FILE_TYPE_PIPE, GetFileType, WriteFile},
     System::{
         Com::CoCreateGuid,
         Threading::{CreateEventW, ResetEvent, SetEvent, WaitForSingleObject},
     },
 };
 
-use super::Isolation;
+use super::{Isolation, MEMORY_LIMIT, REPLY, check_reply};
 
 #[track_caller]
 fn check(result: i32) {
@@ -129,14 +131,15 @@ fn extra_event() -> OwnedHandle {
     unsafe { OwnedHandle::from_raw_handle(event) }
 }
 
-const REPLY: &[u8] = b"\nOPENARC-PROBE-OK\n";
-
 fn synthetic_child() {
     launch::require_container();
     let mut request = [0; 10];
     io::stdin().read_exact(&mut request).unwrap();
     let port = u16::from_le_bytes(request[..2].try_into().unwrap());
     let event = u64::from_le_bytes(request[2..].try_into().unwrap()) as HANDLE;
+    let mut value = [0; 8];
+    io::stdin().read_exact(&mut value).unwrap();
+    let reply = u64::from_le_bytes(value) as HANDLE;
     // SAFETY: the synthetic event must not have crossed the handle allowlist. An invalid handle is expected.
     unsafe { SetEvent(event) };
     for key in ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "PATH", "CARGO_MANIFEST_DIR"] {
@@ -153,7 +156,20 @@ fn synthetic_child() {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let error = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap_err();
     assert_eq!(error.raw_os_error(), Some(WSAEACCES), "expected WSAEACCES, got {error}");
-    io::stdout().write_all(REPLY).unwrap();
+    respond(reply);
+}
+
+fn respond(reply: HANDLE) {
+    // SAFETY: the writer is a synchronous pipe. Write one fixed result, with the buffer live until return.
+    let mut flags = 0;
+    let mut written = 0;
+    unsafe {
+        check(GetHandleInformation(reply, &mut flags));
+        assert_eq!(flags & HANDLE_FLAG_INHERIT, 0);
+        assert_eq!(GetFileType(reply), FILE_TYPE_PIPE);
+        check(WriteFile(reply, REPLY.as_ptr(), REPLY.len() as u32, &mut written, null_mut()));
+    }
+    assert_eq!(written as usize, REPLY.len());
 }
 
 #[test]
@@ -209,8 +225,7 @@ fn appcontainer() {
     request[2..].copy_from_slice(&(event.as_raw_handle() as u64).to_le_bytes());
     let rejected = launch::Suspended::create(&staged, &package);
     assert_eq!(rejected.run(&other, &request).unwrap_err(), "wrong package SID");
-    let transcript = launch::Suspended::create(&staged, &package).run(&package, &request).unwrap();
+    launch::Suspended::create(&staged, &package).run(&package, &request).unwrap();
     // SAFETY: the parent still owns its private event.
     assert_eq!(unsafe { WaitForSingleObject(event.as_raw_handle(), 0) }, WAIT_TIMEOUT);
-    assert!(transcript.windows(REPLY.len()).any(|line| line == REPLY), "{}", String::from_utf8_lossy(&transcript));
 }

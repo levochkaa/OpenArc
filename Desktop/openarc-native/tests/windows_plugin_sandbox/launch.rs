@@ -1,12 +1,14 @@
 //! Only the test executable can be staged. No caller-supplied command, environment or plugin.
 
-use std::io::{self, PipeReader, PipeWriter, Read, Write};
+use std::io::{self, PipeReader, PipeWriter, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::{
-    Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0},
+    Foundation::{
+        DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0,
+    },
     Security::{
         EqualSid, GetTokenInformation, SECURITY_CAPABILITIES, TOKEN_APPCONTAINER_INFORMATION, TOKEN_INFORMATION_CLASS,
         TOKEN_QUERY, TokenAppContainerSid, TokenCapabilities, TokenIsAppContainer, TokenIsLessPrivilegedAppContainer,
@@ -15,8 +17,9 @@ use windows_sys::Win32::{
         JobObjects::{
             CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
             JOB_OBJECT_LIMIT_PROCESS_MEMORY, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-            SetInformationJobObject,
+            QueryInformationJobObject, SetInformationJobObject,
         },
+        Pipes::{CreatePipe, PeekNamedPipe},
         SystemInformation::GetWindowsDirectoryW,
         Threading::{
             CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
@@ -33,7 +36,10 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{Isolation, Package, check, wide};
+use super::{Isolation, MEMORY_LIMIT, Package, check, check_reply, wide};
+
+const JOB_FLAGS: u32 =
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
 
 fn job() -> OwnedHandle {
     // SAFETY: a new unnamed job with default security. Only this process holds the handle.
@@ -41,10 +47,9 @@ fn job() -> OwnedHandle {
     assert!(!raw.is_null(), "{}", io::Error::last_os_error());
     let job = unsafe { OwnedHandle::from_raw_handle(raw) };
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-    limits.BasicLimitInformation.LimitFlags =
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    limits.BasicLimitInformation.LimitFlags = JOB_FLAGS;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
-    limits.ProcessMemoryLimit = 256 << 20;
+    limits.ProcessMemoryLimit = MEMORY_LIMIT;
     // SAFETY: the size and class describe the live limits structure.
     check(unsafe {
         SetInformationJobObject(
@@ -103,6 +108,40 @@ fn environment() -> Vec<u16> {
     let length = unsafe { GetWindowsDirectoryW(directory.as_mut_ptr(), directory.len() as u32) } as usize;
     assert!((1..directory.len()).contains(&length));
     "SystemRoot=".encode_utf16().chain(directory[..length].iter().copied()).chain([0, 0]).collect()
+}
+
+/// Create a synchronous pipe with no inheritable ends. Only the verified process gets a writer.
+/// The returned handle is in the target process, not the caller.
+fn reply_pipe(process: HANDLE) -> (PipeReader, HANDLE) {
+    let (mut read, mut write, mut remote) = (null_mut(), null_mut(), null_mut());
+    // SAFETY: CreatePipe fills both slots with new handles. Null security attributes disable inheritance.
+    unsafe {
+        check(CreatePipe(&mut read, &mut write, null(), 0));
+        let reader = PipeReader::from_raw_handle(read);
+        let writer = OwnedHandle::from_raw_handle(write);
+        check(DuplicateHandle(
+            GetCurrentProcess(),
+            writer.as_raw_handle(),
+            process,
+            &mut remote,
+            0,
+            0,
+            DUPLICATE_SAME_ACCESS,
+        ));
+        (reader, remote)
+    }
+}
+
+#[test]
+fn round_trip_with_local_reply_handle() {
+    // SAFETY: for this test alone the target is the current process. We own the duplicate.
+    let (reader, writer) = unsafe {
+        let (reader, raw) = reply_pipe(GetCurrentProcess());
+        (reader, OwnedHandle::from_raw_handle(raw))
+    };
+    super::respond(writer.as_raw_handle());
+    drop(writer);
+    check_reply(reader).unwrap();
 }
 
 pub(super) struct Suspended {
@@ -175,9 +214,19 @@ impl Suspended {
         let process = self.process.as_raw_handle();
         let mut in_job = 0;
         let mut child_policy = 0u32;
-        // SAFETY: valid handles and live output slots. We only query the token.
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        let mut size = 0;
+        // SAFETY: both handles and the output buffers for job and process policy stay live.
         unsafe {
             check(IsProcessInJob(process, self.job.as_raw_handle(), &mut in_job));
+            check(QueryInformationJobObject(
+                self.job.as_raw_handle(),
+                JobObjectExtendedLimitInformation,
+                (&raw mut limits).cast(),
+                size_of_val(&limits) as u32,
+                &mut size,
+            ));
+            assert_eq!(size as usize, size_of_val(&limits));
             check(GetProcessMitigationPolicy(
                 process,
                 ProcessChildProcessPolicy,
@@ -198,10 +247,13 @@ impl Suspended {
             child_policy,
             same_package: !actual.is_null() && unsafe { EqualSid(actual, expected.0) != 0 },
             in_job: in_job != 0,
+            limit_flags_match: limits.BasicLimitInformation.LimitFlags == JOB_FLAGS,
+            process_limit: limits.BasicLimitInformation.ActiveProcessLimit,
+            memory_limit: limits.ProcessMemoryLimit,
         }
     }
 
-    pub fn run(mut self, expected: &Package, request: &[u8; 10]) -> Result<Vec<u8>, &'static str> {
+    pub fn run(mut self, expected: &Package, request: &[u8; 10]) -> Result<(), &'static str> {
         if let Err(reason) = self.inspect(expected).check() {
             // Kill the rejected probe without sending it anything or letting it run.
             drop(self.job);
@@ -209,7 +261,9 @@ impl Suspended {
             assert_eq!(unsafe { WaitForSingleObject(self.process.as_raw_handle(), 10000) }, WAIT_OBJECT_0);
             return Err(reason);
         }
+        let (reply, remote) = reply_pipe(self.process.as_raw_handle());
         self.input.write_all(request).unwrap();
+        self.input.write_all(&(remote as u64).to_le_bytes()).unwrap();
         drop(self.input);
         let mut status = 0;
         // SAFETY: this is the sole resume site, after checking the actual suspended child's token and job.
@@ -218,11 +272,24 @@ impl Suspended {
             assert_eq!(WaitForSingleObject(self.process.as_raw_handle(), 10000), WAIT_OBJECT_0);
             check(GetExitCodeProcess(self.process.as_raw_handle(), &mut status));
         }
-        // Only this test process and its exited child owned pipe ends. Bound the libtest transcript.
-        let mut transcript = Vec::new();
-        self.output.take(4096).read_to_end(&mut transcript).unwrap();
-        assert_eq!(status, 0, "probe exit {status:#x}: {}", String::from_utf8_lossy(&transcript));
-        Ok(transcript)
+        // The reply writer died with the child. Never wait for EOF on the inherited diagnostics pipe.
+        if status != 0 {
+            let mut bytes = [0; 4096];
+            let mut count = 0;
+            // SAFETY: read at most the buffer length. Diagnostics are optional on a broken pipe.
+            unsafe {
+                PeekNamedPipe(
+                    self.output.as_raw_handle(),
+                    bytes.as_mut_ptr().cast(),
+                    bytes.len() as u32,
+                    &mut count,
+                    null_mut(),
+                    null_mut(),
+                );
+            }
+            panic!("probe exit {status:#x}: {}", String::from_utf8_lossy(&bytes[..count as usize]));
+        }
+        check_reply(reply)
     }
 }
 

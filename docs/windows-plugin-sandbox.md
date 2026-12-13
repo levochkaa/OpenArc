@@ -20,7 +20,8 @@ cargo test --offline --locked --manifest-path Desktop/Cargo.toml -p openarc-nati
 cargo test --offline --locked --manifest-path Desktop/Cargo.toml -p openarc-native --test windows_plugin_sandbox -- --ignored --exact probe::appcontainer --nocapture --test-threads=1
 ```
 
-Require both Windows manifest tests, the portable constraint test and one passing `probe::appcontainer`.
+Require both Windows manifest tests, both portable tests, the local pipe round trip, and one passing
+`probe::appcontainer`.
 Zero selected tests, an ignored probe, a timeout or an unavailable Windows API leave isolation unverified.
 Record the commit, Windows build, `rustc -vV`, architecture, native or emulated execution, exit codes and test
 output. Repeat on native x64 and ARM64. Check that no new `openarc-S-1-*` fixture or `probe.exe` process remains.
@@ -31,17 +32,20 @@ Dispose of the VM after collecting results.
 - The parent derives fresh package SIDs without registering a profile. Only the staged image and its public
   marker receive the test package's inherited read and execute grant. The parent verifies the private markers
   and connects to its listener first.
-- Creation requests a less privileged AppContainer (LPAC) with no capabilities, the child-process restriction,
-  and a private job limited to one process and 256 MiB, killed on last handle close. The environment contains
-  only `SystemRoot`. Two pipe ends are on the inheritance list. Standard output and error share one.
-- The primary thread stays suspended while the parent checks the token, exact SID, job membership and child
-  policy. A mismatched SID must close the job and terminate that process before IPC or resume. A new child
-  receives just a port and an event handle number through the input pipe. The extra inheritable event must
-  remain unsignalled.
-- The child can read its public marker but cannot write it. Reads and writes of synthetic profile, other package
-  and All Application Packages markers must return `ERROR_ACCESS_DENIED`. TCP connect must return `WSAEACCES`.
-  Missing files and refused or timed-out connections fail the test. The parent requires a success marker on
-  the return pipe and a zero exit status.
+- Creation requests a less privileged AppContainer (LPAC) with no capabilities, the child-process
+  restriction, and a private job limited to one process and 256 MiB, killed on last handle close. The
+  environment contains only `SystemRoot`. The inheritance list contains the input and diagnostic
+  handles. Standard output and error share the diagnostic handle.
+- The primary thread stays suspended while the parent checks the token, exact SID, job membership, and
+  child policy, and reads back the job flags, process count limit, and memory limit. A mismatched SID
+  must close the job and terminate the process before IPC or resume. Only after verification does the
+  parent duplicate a non-inheritable reply pipe writer into the child. The input carries its handle
+  value, a port, and an event handle number. The extra inheritable event must remain unsignalled.
+- The child can read its public marker but cannot write it. Reads and writes of synthetic profile,
+  other package, and All Application Packages markers must return `ERROR_ACCESS_DENIED`. TCP connect
+  must return `WSAEACCES`. Missing files and refused or timed-out connections fail the test. The
+  parent requires a zero exit status and exactly one complete reply followed by EOF on the dedicated
+  pipe. Diagnostics cannot satisfy this check.
 
 ## Before enabling a host
 
