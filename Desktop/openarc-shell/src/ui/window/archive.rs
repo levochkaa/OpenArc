@@ -9,7 +9,7 @@ use gpui::{
 };
 use openarc_core::{
     store::{CoreSessionStore, CoreStoreError, records::CoreTabArchiveCursor},
-    sync::model::CoreTabArchiveEntry,
+    sync::model::{CoreSpaceSnapshot, CoreTabArchiveEntry},
 };
 
 use super::{
@@ -325,7 +325,7 @@ impl ArchiveWindow {
         let entry = self.entries[index].clone();
         let Ok(browser) = self.owner.read(cx) else { return };
         let spaces = browser.session.spaces();
-        if spaces.iter().any(|space| Some(&space.id) == entry.tab.space_id.as_ref()) {
+        if !needs_destination(&entry, spaces) {
             self.restore_entry(entry, cx);
             return;
         }
@@ -469,6 +469,12 @@ fn archived_date(timestamp: f64) -> String {
     format!("{}, {time}", crate::ui::settings::short_date(timestamp))
 }
 
+/// A group restores its own Space or resolves the folder's destination in the session.
+/// Its representative tab is only for search and must never be restored on its own.
+fn needs_destination(entry: &CoreTabArchiveEntry, spaces: &[CoreSpaceSnapshot]) -> bool {
+    entry.group.is_none() && !spaces.iter().any(|space| Some(&space.id) == entry.tab.space_id.as_ref())
+}
+
 fn title(entry: &CoreTabArchiveEntry) -> &str {
     [entry.tab.user_title_override.as_deref(), entry.title.as_deref()]
         .into_iter()
@@ -560,7 +566,13 @@ impl ArchiveWindow {
             let row_id = SharedString::from(format!("browser.archive.entry.{id}"));
             let cells = [
                 ("title", title(entry).to_owned()),
-                ("url", entry.tab.url_string.clone()),
+                (
+                    "url",
+                    entry
+                        .group
+                        .as_ref()
+                        .map_or_else(|| entry.tab.url_string.clone(), super::library::archive_group_detail),
+                ),
                 ("date", archived_date(entry.archived_at)),
             ];
             row.id(row_id.clone())
@@ -694,7 +706,26 @@ impl Render for ArchiveWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::adjacent;
+    use super::{adjacent, needs_destination};
+
+    #[test]
+    fn only_individual_tabs_need_a_replacement_space() {
+        use openarc_core::sync::{archive::tab_archive_group_entry, model::CoreTabArchiveGroupKind};
+        let mut session = crate::session::Session::new(None);
+        session.open_page_tab("https://example.org/", true);
+        let mut entry = tab_archive_group_entry(
+            session.snapshot(),
+            CoreTabArchiveGroupKind::Space,
+            session.selected_space().id.clone(),
+            "archive".into(),
+            1.,
+        )
+        .unwrap();
+        assert!(!needs_destination(&entry, &[]));
+        entry.group = None;
+        assert!(needs_destination(&entry, &[]));
+        assert!(!needs_destination(&entry, session.spaces()));
+    }
 
     #[test]
     fn arrows_enter_the_table_from_either_end_and_stop_at_the_edges() {

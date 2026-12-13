@@ -370,7 +370,7 @@ fn archive_entry_matches(entry: &CoreTabArchiveEntry, filter: &str) -> bool {
 }
 
 /// A deleted Space's or folder's Archive row's second line, as the Mac app's `archiveGroupDetail`.
-fn archive_group_detail(group: &openarc_core::sync::model::CoreTabArchiveGroup) -> String {
+pub(super) fn archive_group_detail(group: &openarc_core::sync::model::CoreTabArchiveGroup) -> String {
     let kind = if group.kind == openarc_core::sync::model::CoreTabArchiveGroupKind::Space {
         crate::ui::settings::t("browser.archive.group.space")
     } else {
