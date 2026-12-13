@@ -546,7 +546,7 @@ uint8_t* oa_native_request_detailed(const char* method, const char* url, const c
 }
 
 /// The panel that asks the person to turn a plugin on: its title asks, the body lists what the plugin may do, and Leave
-/// Off (Escape) or Turn On (Return) answers. A non-activating panel over `view`'s window, as the AppKit interface's
+/// Off (Escape) or an explicit click on Turn On answers. A non-activating panel over `view`'s window, as the AppKit interface's
 /// `BrowserPluginConsentPanel`; `done` runs once with the answer.
 @interface OpenArcPluginConsentPanel : NSPanel
 @property(nonatomic, copy) void (^answer)(BOOL);
@@ -603,7 +603,6 @@ void oa_native_plugin_consent(void* view, const char* title, const char* body, c
                                              action:@selector(allow:)];
   leaveButton.bezelStyle = NSBezelStyleRounded;
   allowButton.bezelStyle = NSBezelStyleRounded;
-  allowButton.keyEquivalent = @"\r";
   leaveButton.keyEquivalent = @"\033";
   NSStackView* buttons = [NSStackView stackViewWithViews:@[ leaveButton, allowButton ]];
   buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;

@@ -344,7 +344,6 @@ final class BrowserPluginButton: NSButton {
         let allow = BrowserPluginButton(title: BrowserStrings.pluginConsentAllow) { [weak self] in self?.finish(true) }
         leave.bezelStyle = .rounded
         allow.bezelStyle = .rounded
-        allow.keyEquivalent = "\r"
         leave.keyEquivalent = "\u{1b}"
         let buttons = BrowserNativeControls.stack([leave, allow], orientation: .horizontal, spacing: 8)
         let stack = BrowserNativeControls.stack([body, buttons], orientation: .vertical, spacing: 14)
