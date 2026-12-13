@@ -630,7 +630,11 @@ pub(crate) fn string_picker(
 /// Redraws the open Settings window after a change it made.
 pub(crate) fn refresh(cx: &mut App) {
     if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
-        handle.update(cx, |_, _, cx| cx.notify()).ok();
+        // GPUI takes a window out of the app while a control or a sheet reply updates it.
+        // Notify the original window once it is back, even if another window now has focus.
+        cx.defer(move |cx| {
+            handle.update(cx, |_, _, cx| cx.notify()).ok();
+        });
     }
 }
 
