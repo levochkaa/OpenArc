@@ -4,6 +4,7 @@
 #import "Browser/SwiftBridge.h"
 #import "Browser/WebKit/BrowserWebKitEngineMain.h"
 #import <Cocoa/Cocoa.h>
+#include <dlfcn.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <string.h>
@@ -231,10 +232,24 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                              finish_original(app, @selector(finishLaunching));
                            }));
   Method attention = class_getInstanceMethod(NSApplication.class, @selector(requestUserAttention:));
-  method_setImplementation(attention, imp_implementationWithBlock(^NSInteger(id, NSRequestUserAttentionType) {
-                             fprintf(stderr, "parity-background: attention requested\n");
-                             return 0;
-                           }));
+  method_setImplementation(
+      attention, imp_implementationWithBlock(^NSInteger(NSApplication* app, NSRequestUserAttentionType type) {
+        // An inactive app gets a synchronous Dock request from AppKit as it attaches a sheet.
+        // Block every request. Only identify this one by its direct caller, never by an open sheet
+        // somewhere in the app. An unknown system version still gets the usual diagnostic.
+        Dl_info caller = {};
+        const char* appkit = class_getImageName(NSWindow.class);
+        if (parity_display && !front_allowed && type == NSCriticalRequest && NSThread.isMainThread &&
+            !app.isActive && appkit && dladdr(__builtin_return_address(0), &caller) &&
+            caller.dli_fname && strcmp(caller.dli_fname, appkit) == 0 && caller.dli_sname &&
+            strcmp(caller.dli_sname,
+                   "-[NSWindow _beginWindowBlockingModalSessionForSheet:service:completionHandler:isCritical:]") == 0) {
+          fprintf(stderr, "parity-background: blocked AppKit sheet attention request\n");
+        } else {
+          fprintf(stderr, "parity-background: attention requested\n");
+        }
+        return 0;
+      }));
   // AppKit's own activation requests, as the launch's open event makes (`_activateUsingEvent:…`), all go through
   // `_activateWithInfo:`: they are dropped there.
   Method activate_with_info = class_getInstanceMethod(NSApplication.class, NSSelectorFromString(@"_activateWithInfo:"));

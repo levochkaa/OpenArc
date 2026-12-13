@@ -1951,6 +1951,19 @@ def background_notes() -> list[str]:
     return notes
 
 
+def record_screen_events(result: dict, display_events: list[str], notes: list[str]) -> None:
+    """Keep intercepted AppKit sheet requests separate from actual window and activation problems."""
+    problems = list(display_events)
+    for note in notes:
+        if note in ("appkit: parity-background: blocked AppKit sheet attention request",
+                    "gpui: parity-background: blocked AppKit sheet attention request"):
+            result.setdefault("blocked_sheet_requests", []).append(note)
+        else:
+            problems.append(note)
+    if problems:
+        result["screen_problem"] = "; ".join(problems)[:500]
+
+
 def needs_front(step: dict) -> bool:
     """A step that brings a copy to the front, moves the real pointer or shows a menu over the screen: the pointer
     tier, `activate`, steps marked `front`, and the ones that open Settings, About or the Task Manager, whose AppKit
@@ -2191,9 +2204,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 give_front_back(person_front)
                 log(f"Step {step['name']} brought a copy to the front: given back")
                 results[-1]["front_problem"] = "a copy came to the front; given back"
-            seen = DISPLAY[0].take_events() + background_notes()
-            if seen:
-                results[-1]["screen_problem"] = "; ".join(seen)[:500]
+            record_screen_events(results[-1], DISPLAY[0].take_events(), background_notes())
             # A copy that changed the person's clipboard copied past its own pasteboard: the step fails and, unless
             # someone used the Mac meanwhile (whose copy it may have been), the run stops before another step does it.
             counted = clipboard_count()
@@ -6567,6 +6578,8 @@ def report(results: list[dict], out: Path) -> Path:
         block = [f"<h2>{name} — {html.escape(outcome(result))}</h2>"]
         if problems:
             block.append(f"<p class=problem>{problems}</p>")
+        if requests := result.get("blocked_sheet_requests"):
+            block.append("<pre>" + html.escape("\n".join(requests)) + "</pre>")
         motion = result.get("motion")
         if motion:
             facts = {k: v for k, v in motion.items() if k in ("appkit", "gpui")}

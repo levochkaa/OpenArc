@@ -120,6 +120,11 @@ number, as two windows can share a corner) and Settings' panes are pressed over 
 `ax presstoolbar`), as a click from cua-driver made a copy active for a moment. The pointer tier, and the context
 menus, which take the keyboard while open, still need `OPENARC_PARITY_ALLOW_FRONT=1`.
 
+When a test copy runs in the background on the test display, opening a sheet on an inactive app can cause
+AppKit to request Dock attention. The copy still blocks every request. It identifies this case only from the
+immediate caller in AppKit and records it under `blocked_sheet_requests` in the JSON and HTML reports.
+Unidentified callers, explicit app requests, and activation or display events still cause `screen_problem`.
+
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
 Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item
 instead and compares the windows after (`duplicate-tab`, which opens both menus with cua-driver's right click). AppKit's rows open their menu
