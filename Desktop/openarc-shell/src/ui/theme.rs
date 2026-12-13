@@ -184,6 +184,11 @@ impl Theme {
         if self.standard_sidebar { self.sidebar_chrome_foreground } else { self.command_bar_placeholder }
     }
 
+    /// The empty window can have a light command panel even with an incognito sidebar.
+    pub fn empty_window_prompt(&self) -> Option<Rgba> {
+        (self.standard_sidebar && !self.dark).then_some(self.sidebar_chrome_foreground)
+    }
+
     /// The field of a color role of `BrowserChromeColors`, by the name an interface theme gives it; none for a
     /// role the shell does not draw.
     fn role_mut(&mut self, role: &str) -> Option<&mut Rgba> {
@@ -699,6 +704,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_light_empty_window_has_a_readable_command_prompt() {
+        let light = Theme::for_appearance(WindowAppearance::Light, false, None);
+        assert!(contrast(light.command_bar_panel_tint, light.empty_window_prompt().unwrap()) >= 4.5);
+        let dark = Theme::for_appearance(WindowAppearance::Dark, false, None);
+        assert!(dark.empty_window_prompt().is_none());
+        let interface = openarc_core::chrome_theme::parse("Custom".into(), "{}".into()).unwrap();
+        let themed = Theme::for_appearance(WindowAppearance::Light, false, Some(&interface));
+        assert!(themed.empty_window_prompt().is_none());
     }
 
     #[test]

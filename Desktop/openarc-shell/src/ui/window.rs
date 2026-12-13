@@ -3072,11 +3072,13 @@ impl BrowserWindow {
         let bar = cx.new(|cx| CommandBar::new(mode, text, theme, cx));
         let position @ (_, _, width) = self.command_bar_place(&bar, anchor, window, cx);
         // The selected row takes the Space's color; without one it is blue.
-        let selection = self
-            .shown_space_theme()
-            .map_or(theme.command_bar_neutral_selection, |theme| space_theme::accent_fill(&theme));
+        let space = self.shown_space_theme();
+        let selection = space.as_ref().map_or(theme.command_bar_neutral_selection, space_theme::accent_fill);
         let incognito = self.is_incognito();
-        bar.update(cx, |bar, _| {
+        bar.update(cx, |bar, cx| {
+            if space.is_none() && self.session.shown_tab().is_none() && bar.mode == CommandBarMode::NewTab {
+                bar.use_empty_window_prompt(cx);
+            }
             bar.width = width;
             bar.compact = anchor.is_some();
             bar.selection = Some(selection);

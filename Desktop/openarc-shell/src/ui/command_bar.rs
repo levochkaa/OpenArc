@@ -465,6 +465,12 @@ impl CommandBar {
         }
     }
 
+    pub(super) fn use_empty_window_prompt(&mut self, cx: &mut Context<Self>) {
+        if let Some(color) = self.theme.empty_window_prompt() {
+            self.input.update(cx, |input, _| input.placeholder_color = color.into());
+        }
+    }
+
     pub fn field(&self, cx: &App) -> String {
         self.typed.as_deref().unwrap_or_else(|| self.input.read(cx).text()).to_owned()
     }
