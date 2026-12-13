@@ -42,6 +42,7 @@ final class BrowserSpaceDockNSView: BrowserNativeSurface {
     private var pressedIndex: Int?
     private var pressStart = NSPoint.zero
     private var dragX: CGFloat = 0
+    private var lastReveal: (id: String, frame: NSRect, width: CGFloat)?
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
@@ -67,6 +68,7 @@ final class BrowserSpaceDockNSView: BrowserNativeSurface {
             let x = min(max(dragX - itemSize / 2, origin), origin + contentWidth - itemSize)
             dragged.button.frame = NSRect(x: x, y: 0, width: itemSize, height: itemHeight)
         }
+        revealSelectedSpace()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -128,6 +130,21 @@ final class BrowserSpaceDockNSView: BrowserNativeSurface {
         return items.first { item in
             item.button.frame.insetBy(dx: -itemSpacing / 2, dy: 0).contains(local)
         }?.id
+    }
+
+    /// Keep manual scrolling until the selection or its layout changes.
+    private func revealSelectedSpace() {
+        guard draggedID == nil, let clip = superview as? NSClipView, clip.bounds.width > 0,
+              let selected = items.first(where: { $0.button.isSelected }) else { return }
+        let frame = selected.button.frame
+        let reveal = (selected.id, frame, clip.bounds.width)
+        if let lastReveal, lastReveal == reveal { return }
+        lastReveal = reveal
+        let left = max(frame.maxX - clip.bounds.width, 0)
+        let x = min(max(clip.bounds.minX, left), frame.minX)
+        guard x != clip.bounds.minX else { return }
+        clip.scroll(to: NSPoint(x: x, y: clip.bounds.minY))
+        enclosingScrollView?.reflectScrolledClipView(clip)
     }
 
     private func item(at point: NSPoint) -> Int? {

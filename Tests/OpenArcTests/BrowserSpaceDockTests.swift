@@ -40,6 +40,38 @@ import Testing
         #expect(!model.moveSpace(id: "missing", toIndex: 1))
     }
 
+    @Test func dockRevealsTheSelectedSpaceAndKeepsManualScrolling() {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 144, height: 32))
+        let dock = BrowserSpaceDockNSView()
+        dock.itemSize = 34
+        dock.itemSpacing = 0
+        dock.itemHeight = 32
+        dock.frame = NSRect(x: 0, y: 0, width: 6 * dock.itemSize, height: 32)
+        scroll.documentView = dock
+        dock.items = (0..<6).map { index in
+            let button = BrowserNativeChromeButton(symbol: "star", title: String(index)) {}
+            dock.addSubview(button)
+            return (id: String(index), button: button)
+        }
+        func select(_ index: Int) {
+            for (i, item) in dock.items.enumerated() {
+                item.button.isSelected = i == index
+            }
+            dock.needsLayout = true
+            dock.layoutSubtreeIfNeeded()
+        }
+        let clip = scroll.contentView
+        select(5)
+        #expect(clip.bounds.maxX == dock.bounds.maxX)
+        clip.scroll(to: .zero)
+        select(5)
+        #expect(clip.bounds.minX == 0)
+        select(4)
+        #expect(clip.bounds.maxX == dock.items[4].button.frame.maxX)
+        select(0)
+        #expect(clip.bounds.minX == 0)
+    }
+
     @Test func dockClicksSelectAndDragsReorder() throws {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 40),
