@@ -12,6 +12,7 @@ Needs `script/gpui_shell.sh linux-build` with the Chrome engine laid out, and `p
 
 from __future__ import annotations
 
+import secrets
 import shlex
 import subprocess
 import sys
@@ -56,16 +57,31 @@ class Linux(Driver):
     local_site = f"127.0.0.1:{PORT}"
 
     def __init__(self) -> None:
+        self.token = "parity-" + secrets.token_hex(16)
+        self.started = False
         self.home = ssh("echo $HOME").strip()
         self.downloads_folder = f"{self.home}/{DOWNLOADS}"
 
     # Whether the run loads the side panel's extension instead of the smoke test's (`side-panel` asked for).
     side_panel = False
 
+    def processes(self, action: str, *args) -> str:
+        # The host need not have a checkout of the scenario scripts.
+        source = (HERE / "linux_processes.py").read_text()
+        command = shlex.join(["python3", "-", action, self.token, *map(str, args)])
+        return ssh(f"{command} <<'PYTHON'\n{source}\nPYTHON")
+
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
-        ssh(f"pkill -f '^{REMOTE.replace('$HOME', '/home/[^/]*')}/linux/chrome-engine/' || true", check=False)
-        time.sleep(2)
+        self.processes("begin", DISPLAY, PORT, AUTH_PORT, CHAT_STUB_PORT)
+        self.started = True
+        try:
+            self.start_fixture()
+        except BaseException:
+            self.stop()
+            raise
+
+    def start_fixture(self) -> None:
         ssh(f"mkdir -p {DATA}/Session {REMOTE}/parity-pages {REMOTE}/parity-extension")
         subprocess.run(["rsync", "-a", "--delete", f"{FIXTURE}/", f"{HOST}:openarc-desktop/parity-data/Session/"],
                        check=True)
@@ -77,44 +93,39 @@ class Linux(Driver):
         # The chat starts signed out on the stand-in model; the assistant's release stays from run to run.
         chat = f"{DATA}/chat/Chat"
         subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{HOST}:openarc-desktop/chat_stub.py"], check=True)
-        ssh(f"rm -rf {chat}; mkdir -p {chat}/Agent; "
+        ssh(f"export OPENARC_TEST_RUN={self.token}; rm -rf {chat}; mkdir -p {chat}/Agent; "
             f"printf '%s' {shlex.quote(json.dumps(CHAT_MODELS))} > {chat}/Agent/models.json; "
             f"printf '%s' {shlex.quote(json.dumps(CHAT_SETTINGS))} > {chat}/Agent/settings.json; "
-            f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
             f"setsid -f python3 {REMOTE}/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
-        ssh(f"rm -rf {DATA}/Chrome {DATA}/keyrings {DATA}/system-open.log ~/{DOWNLOADS}; mkdir -p ~/{DOWNLOADS}; "
+        ssh(f"export OPENARC_TEST_RUN={self.token}; "
+            f"rm -rf {DATA}/Chrome {DATA}/keyrings {DATA}/system-open.log ~/{DOWNLOADS}; mkdir -p ~/{DOWNLOADS}; "
             f": > {CONTROL}; "
             f"rm -f {CONTROL}.out; "
             # Downloads go to the run's own folder, as Settings ▸ Downloads would send them.
             f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' ~/{DOWNLOADS} > {DATA}/Preferences; "
             # A fresh page server each run, answering before the shell asks it for anything.
-            f"pkill -f '^python3 -m http.server {PORT}'; (cd {REMOTE}/parity-pages && "
+            f"(cd {REMOTE}/parity-pages && "
             f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
             # The HTTP sign-in endpoint, beside it.
-            f"pkill -f '^python3 auth_server.py {AUTH_PORT}'; (cd {REMOTE}/parity-pages && "
+            f"(cd {REMOTE}/parity-pages && "
             f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
             f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
             f"sleep 0.2; done; "
             # A session bus and Secret Service of the run's own, with its keyring in the run's data.
-            f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'; "
-            f"pkill -x oo7-daemon; rm -f {BUS}; "
+            f"rm -f {BUS}; "
             f"setsid -f dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS} "
             f"--nofork >/dev/null 2>&1; sleep 0.5; "
             # The notifications the shell sends the desktop's notification server, which the bare session has none
             # of: the calls themselves are the evidence (system_notification).
-            f"pkill -f '^dbus-monitor --address unix:path={BUS}'; "
             f"setsid -f dbus-monitor --address unix:path={BUS} \"interface='org.freedesktop.Notifications'\" "
             f"> {DATA}/notifications.log 2>&1; "
             # Its login keyring is unlocked with a password of the run's, as a desktop session's sign-in would.
             f"printf 'parity\\n' | DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"setsid -f ~/.cargo/bin/oo7-daemon --login >{DATA}/oo7.log 2>&1; sleep 1; "
-            # Anchored, so pgrep does not find the shell running this command, whose line names Xvfb too.
-            f"pgrep -f '^Xvfb {DISPLAY}( |$)' >/dev/null || (setsid -f Xvfb {DISPLAY} -screen 0 1600x1000x24 >/dev/null 2>&1; sleep 1); "
             # An input method of the run's own on its display: ibus with its XIM bridge, on plain English keys until the
             # input method steps switch it to pinyin. GTK in Chrome talks to it over its own bus, GPUI through XIM.
-            f"pkill -f '^ibus-daemon --xim --panel=disable --replace --daemonize --address=unix:path={IBUS}'; "
             f"rm -f {IBUS}; DISPLAY={DISPLAY} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} "
-            f"ibus-daemon --xim --panel=disable --replace --daemonize --address=unix:path={IBUS}; sleep 2; "
+            f"ibus-daemon --xim --panel=disable --daemonize --address=unix:path={IBUS}; sleep 2; "
             f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng; "
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             f"GTK_IM_MODULE=ibus IBUS_ADDRESS=unix:path={IBUS} XMODIFIERS=@im=ibus "
@@ -127,7 +138,8 @@ class Linux(Driver):
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "
             f"OPENARC_MAX_OPENAI_URL={MAX_OPENAI_URL} "
-            f"setsid -f ./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "
+            f"setsid -f sh -c {shlex.quote((HERE / 'linux_session.sh').read_text())} sh "
+            f"./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "
             # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
             f"--load-extension={self.home}/openarc-desktop/"
             f"{'parity-side-panel' if self.side_panel else 'parity-extension'} "
@@ -137,12 +149,9 @@ class Linux(Driver):
         time.sleep(3)
 
     def stop(self) -> None:
-        ssh(f"pkill -f '^ibus-daemon --xim --panel=disable --replace --daemonize --address=unix:path={IBUS}'; "
-            f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
-            f"pkill -x oo7-daemon; pkill -f '^dbus-monitor --address unix:path={BUS}'; "
-            f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
-            f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
-            check=False)
+        if self.started:
+            self.processes("stop")
+            self.started = False
 
     def data_file(self, name: str) -> tuple[str, str]:
         path = f"{self.home}/openarc-desktop/parity-data/{name}"
@@ -154,7 +163,7 @@ class Linux(Driver):
 
     def close_app_window(self, title: str) -> None:
         # The app's own Chrome, started with its folder.
-        ssh("pkill -f -- '--web-app-bundle=' || true", check=False)
+        self.processes("web")
         time.sleep(2)
 
     def agent_command(self, arguments: str) -> list[str]:
@@ -268,7 +277,8 @@ class Linux(Driver):
         places ibus is told meanwhile go to a log (`ime_spot`)."""
         self.click_page(fx, fy)
         time.sleep(0.5)
-        ssh(f"pkill -f '^dbus-monitor --address unix:path={IBUS}'; "
+        self.processes("cursor")
+        ssh(f"export OPENARC_TEST_RUN={self.token}; "
             f"(setsid -f dbus-monitor --address unix:path={IBUS} \"member='SetCursorLocation'\" "
             f"\"member='SetCursorLocationRelative'\" > {IBUS_CURSOR_LOG} 2>&1); "
             f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine libpinyin", check=False)
@@ -288,7 +298,8 @@ class Linux(Driver):
     def ime_commit(self) -> None:
         x("xdotool key space")
         time.sleep(1)
-        ssh(f"pkill -f '^dbus-monitor --address unix:path={IBUS}'; "
+        self.processes("cursor")
+        ssh(f"export OPENARC_TEST_RUN={self.token}; "
             f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng", check=False)
 
     def system_dialog(self, title: str) -> bool:
@@ -347,10 +358,7 @@ class Linux(Driver):
         return problems
 
     def sandbox(self) -> list[str]:
-        # The engine's own renderers; the bracket keeps pgrep from finding this command.
-        renderers = ssh("for p in $(pgrep -f -- '/linux/chrome-engine/chrome .*--type=[r]enderer'); do "
-                        "printf '%s %s %s\\n' $p \"$(awk '/^Seccomp:/{print $2}' /proc/$p/status)\" "
-                        "\"$(tr '\\0' ' ' < /proc/$p/cmdline | grep -c -- --no-sandbox)\"; done", check=False)
+        renderers = self.processes("renderers")
         lines = [line.split() for line in renderers.splitlines() if line.strip()]
         if not lines:
             return ["no renderer runs"]

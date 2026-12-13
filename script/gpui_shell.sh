@@ -509,20 +509,26 @@ windows_build() {
 
 LINUX_DIR="\$HOME/$REMOTE_ROOT/linux"
 LINUX_DISPLAY="${OPENARC_LINUX_DISPLAY:-:91}"
-# The development shell's own session bus (linux-run).
-LINUX_BUS="/tmp/openarc-dev-bus"
-LINUX_BUS_CONFIG="/tmp/openarc-dev-bus.conf"
+# Inline the same process guard as linux_check.py on a host without the local script tree.
+linux_guard() {
+  printf "%s\n" "python3 - $* <<'OPENARC_GUARD'"
+  cat "$ROOT_DIR/script/gpui_shell/linux_processes.py"
+  printf '\nOPENARC_GUARD\n'
+}
 
 linux_build() {
+  ssh "$DESKTOP_HOST" "$(linux_guard idle)"
   sync_sources
   ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$PATH
     cd \$HOME/$REMOTE_ROOT/src/Desktop
     # The program and the shell's library, which the Chrome engine loads.
     nice cargo build -p openarc-desktop ${cargo_profile[*]:-}
     nice cargo build --manifest-path ../Core/Cargo.toml --locked -p openarc-plugin-host --target-dir target ${cargo_profile[*]:-}
-    pkill -x openarc || true
-    # The Chrome engine's running files can't be replaced. Anchored, so pkill matches no shell running this.
-    pkill -f \"^$LINUX_DIR/chrome-engine/\" || true
+    # A check can start during compilation. Verify again and reserve the layout before the first write.
+    $(linux_guard idle)
+    lock=\$HOME/$REMOTE_ROOT/.linux-check
+    (set -C; echo build > \"\$lock\") || { echo 'Linux layout became busy' >&2; exit 1; }
+    trap 'rm -f \"\$lock\"' EXIT
     mkdir -p $LINUX_DIR
     # What builds that also carried CEF laid out beside the program.
     (cd $LINUX_DIR && rm -rf libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 \
@@ -532,7 +538,6 @@ linux_build() {
     cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/
     # OpenArc's Ladybird engine (script/ladybird_linux.sh), once it is packaged: ladybird/ beside the program.
     if [ -x \$HOME/ladybird-linux/dist/bin/openarc-ladybird ]; then
-      pkill -f \"^$LINUX_DIR/ladybird/\" || true
       mkdir -p $LINUX_DIR/ladybird
       rsync -a --delete \$HOME/ladybird-linux/dist/ $LINUX_DIR/ladybird/
     fi
@@ -557,32 +562,36 @@ linux_build() {
 }
 
 linux_run() {
-  local display="$LINUX_DISPLAY" forwarded="" argument
+  local display="$LINUX_DISPLAY" forwarded="" argument quoted
   [[ " ${app_arguments[*]:-} " != *" --wslg "* ]] || display=":0"
   # Everything after -- but --wslg goes to the shell, such as --openarc-engine=chrome.
   for argument in ${app_arguments[@]+"${app_arguments[@]}"}; do
-    [[ "$argument" == --wslg ]] || forwarded+=" $argument"
+    [[ "$argument" != --wslg ]] || continue
+    printf -v quoted '%q' "$argument"
+    forwarded+=" $quoted"
   done
-  ssh "$DESKTOP_HOST" "pkill -x openarc || true
-    if [ '$display' != ':0' ] && ! pgrep -f '^Xvfb $display( |\$)' >/dev/null; then
-      # WSL mounts /tmp/.X11-unix read-only; Xvfb still listens on the abstract socket.
-      setsid -f Xvfb $display -screen 0 1600x1000x24 >/dev/null 2>&1
-      sleep 1
-    fi
-    cd $LINUX_DIR && rm -f openarc-shell.log
+  [[ "$display" =~ ^:[0-9]+$ ]] || { echo 'Expected a numeric X display' >&2; exit 2; }
+  ssh "$DESKTOP_HOST" "set -e
+    token=\$(
+$(linux_guard smoke run "$display")
+    )
+    export OPENARC_TEST_RUN=\$token
+    cd $LINUX_DIR
+    rm -f openarc-shell.log
+    bus=\$HOME/$REMOTE_ROOT/.\$token
     # A session bus of its own with no service folders: on the host's own bus Chrome asks the person's gnome-keyring
     # for its key, and its unlock prompt comes up on the laptop's screen through WSLg. Nothing starts on this one.
-    pkill -f '^dbus-daemon --config-file=$LINUX_BUS_CONFIG' || true
-    printf '%s\\n' '<busconfig><type>session</type><listen>unix:path=$LINUX_BUS</listen>' \
+    printf '%s\\n' \"<busconfig><type>session</type><listen>unix:path=\$bus</listen>\" \
       '<policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/><allow eavesdrop=\"true\"/>' \
-      '<allow own=\"*\"/></policy></busconfig>' > $LINUX_BUS_CONFIG
-    rm -f $LINUX_BUS
-    setsid -f dbus-daemon --config-file=$LINUX_BUS_CONFIG --nofork >/dev/null 2>&1
+      '<allow own=\"*\"/></policy></busconfig>' > \$bus.conf
+    setsid -f dbus-daemon --config-file=\$bus.conf --nofork >/dev/null 2>&1
     sleep 0.5
+    test -S \$bus || { echo 'Private session bus did not start. Run linux-stop.' >&2; exit 1; }
     # Mesa's device-select Vulkan layer waits on WSLg's Wayland socket forever while GPUI picks its GPU for an X
     # display; GPUI needs no device selection.
-    env DISPLAY=$display NODEVICE_SELECT=1 DBUS_SESSION_BUS_ADDRESS=unix:path=$LINUX_BUS \
-      OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
+    env DISPLAY=$display NODEVICE_SELECT=1 DBUS_SESSION_BUS_ADDRESS=unix:path=\$bus \
+      OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f sh -c '$(cat "$ROOT_DIR/script/gpui_shell/linux_session.sh")' \
+      sh ./openarc --no-activate \
       --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log $forwarded >/dev/null 2>&1
     echo started"
 }
@@ -596,17 +605,24 @@ case "$action" in
   linux-run) linux_run ;;
   linux-shot)
     # Xvfb: the whole virtual screen. WSLg (--wslg): only the shell's own windows, never the Windows desktop.
-    if [[ " ${app_arguments[*]:-} " == *" --wslg "* ]]; then
-      ssh "$DESKTOP_HOST" "window=\$(DISPLAY=:0 xdotool search --onlyvisible --pid \$(pgrep -xo openarc) 2>/dev/null | head -1)
+    display="$LINUX_DISPLAY"
+    [[ " ${app_arguments[*]:-} " != *" --wslg "* ]] || display=":0"
+    [[ "$display" =~ ^:[0-9]+$ ]] || { echo 'Expected a numeric X display' >&2; exit 2; }
+    ssh "$DESKTOP_HOST" "set -e
+      pid=\$(
+$(linux_guard smoke shot "$display")
+      )
+      export DISPLAY=$display
+      window=root
+      if [ '$display' = ':0' ]; then
+        window=\$(xdotool search --onlyvisible --pid \"\$pid\" 2>/dev/null | head -1)
         [ -n \"\$window\" ] || { echo 'no OpenArc window' >&2; exit 1; }
-        DISPLAY=:0 import -window \$window /tmp/openarc-linux-shot.png"
-    else
-      ssh "$DESKTOP_HOST" "DISPLAY=$LINUX_DISPLAY import -window root /tmp/openarc-linux-shot.png"
-    fi
+      fi
+      import -window \"\$window\" /tmp/openarc-linux-shot.png"
     scp -q "$DESKTOP_HOST:/tmp/openarc-linux-shot.png" "${app:-/tmp/openarc-linux-shot.png}"
     ;;
   linux-stop)
-    ssh "$DESKTOP_HOST" "pkill -x openarc || true; pkill -f '^dbus-daemon --config-file=$LINUX_BUS_CONFIG' || true"
+    ssh "$DESKTOP_HOST" "$(linux_guard smoke stop)"
     ;;
   windows-build) windows_build ;;
   windows-package)
