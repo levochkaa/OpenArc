@@ -901,7 +901,10 @@ impl Session {
         let parent = original
             .and_then(|folder| folder.parent_folder_id.clone())
             .filter(|parent| self.folders.iter().any(|folder| folder.id == *parent && folder.space_id == space_id));
-        let count = usize::from(group.kind == CoreTabArchiveGroupKind::Space) + group.folders.len() + group.tabs.len();
+        let count = usize::from(group.kind == CoreTabArchiveGroupKind::Space)
+            + group.folders.len()
+            + group.tabs.len()
+            + group.split_groups.as_ref().map_or(0, Vec::len);
         let plan = openarc_core::sync::archive::tab_archive_group_restore(
             group.clone(),
             (0..count).map(|_| new_id()).collect(),
@@ -932,8 +935,13 @@ impl Session {
             }
             self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
         }
+        if !plan.split_groups.is_empty() {
+            self.split_groups.get_or_insert_default().extend(plan.split_groups);
+        }
         if group.kind == CoreTabArchiveGroupKind::Space {
-            if let Some(tab) = self
+            if let Some(focused) = plan.focused_today_tab_id {
+                self.shown.insert(restored_space.clone(), focused);
+            } else if let Some(tab) = self
                 .tabs
                 .iter()
                 .find(|tab| tab.space_id() == restored_space && tab.record.placement == CoreTabPlacement::Temporary)
@@ -2910,6 +2918,36 @@ mod tests {
     }
 
     #[test]
+    fn undo_deleted_folder_restores_the_split_with_new_ids() {
+        let mut session = sample();
+        let folder = session.create_empty_folder("work");
+        session.tab_mut("a").unwrap().record.pinned_folder_id = Some(folder.clone());
+        session.open_in_split("b", "a").unwrap();
+        let original = session.split_group_of("a").unwrap();
+        let entry = openarc_core::sync::archive::tab_archive_group_entry(
+            session.snapshot(),
+            CoreTabArchiveGroupKind::Folder,
+            folder.clone(),
+            "entry".into(),
+            1.,
+        )
+        .unwrap();
+        for tab in session.folder_tabs(&folder) {
+            session.close_tab(&tab);
+        }
+        assert!(session.delete_folder(&folder));
+        session.record_deleted_group(entry.group.unwrap(), Some(entry.id));
+        let UndoStep::RestoreGroup { group, .. } = session.take_undo(false).unwrap().step else { panic!() };
+        let restored = session.restore_archive_group(&group, Some("home")).unwrap();
+        let tabs = session.folder_tabs(&restored);
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(session.split_panes(&tabs[0]), tabs);
+        let split = session.split_group_of(&tabs[0]).unwrap();
+        assert_ne!(split.id, original.id);
+        assert_eq!(split.focused_tab_id.as_ref(), Some(&tabs[1]));
+    }
+
+    #[test]
     fn a_deleted_folder_takes_its_pinned_tabs_and_comes_back_whole() {
         let mut session = sample();
         let folder = session.create_empty_folder("work");
@@ -2941,6 +2979,7 @@ mod tests {
         let mut session = sample();
         let folder = session.create_empty_folder("work");
         session.tab_mut("a").unwrap().record.pinned_folder_id = Some(folder);
+        session.open_in_split("c", "b").unwrap();
         let entry = openarc_core::sync::archive::tab_archive_group_entry(
             session.snapshot(),
             CoreTabArchiveGroupKind::Space,
@@ -2964,6 +3003,8 @@ mod tests {
         assert_eq!(session.space_tabs(&id).len(), 3);
         assert_eq!(session.shown_tab().unwrap().space_id(), id);
         assert_eq!(rows.temporary.len(), 2);
+        assert_eq!(session.split_panes(&rows.temporary[0]), rows.temporary);
+        assert_eq!(session.shown_tab().unwrap().id(), rows.temporary[1]);
         assert_eq!(session.tab("f").unwrap().space_id(), "home");
         assert_eq!(session.favorites(), vec!["f".to_owned()], "Favorites never left");
     }
