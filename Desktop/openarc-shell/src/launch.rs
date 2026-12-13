@@ -482,6 +482,12 @@ fn run_on_webkit(options: LaunchOptions) -> i32 {
         crate::engine::webkit::pump_on_gpui_loop(cx);
         // Ladybird starts beside WebKit on GPUI's loop when the settings pick it; Chromium needs a relaunch.
         let engine = startup.engines(Rc::new(webkit), EngineKind::WebKit, sender);
+        // This loop has no Chrome host to pause Ladybird's downloads on exit.
+        cx.on_app_quit(|_| {
+            crate::engine::switching::quit_side_engines();
+            std::future::ready(())
+        })
+        .detach();
         startup.open_first_window(engine, receiver, cx);
     });
     exit.get()
