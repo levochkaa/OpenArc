@@ -42,10 +42,14 @@ struct BrowserDockDownloadProgress: Equatable {
     private var isUpdateScheduled = false
     private var shown: BrowserDockDownloadProgress?
 
+    var progress: BrowserDockDownloadProgress {
+        BrowserDockDownloadProgress(items: histories.allObjects.flatMap(\.downloads))
+    }
+
     /// Count a profile once, even when several windows show it or it is hidden.
     func register(_ history: BrowserDownloadHistory) {
         histories.add(history)
-        update()
+        setNeedsUpdate()
     }
 
     /// Called when a window's downloads change; redraws at most a few times a second.
@@ -61,7 +65,7 @@ struct BrowserDockDownloadProgress: Equatable {
     }
 
     private func update() {
-        let progress = BrowserDockDownloadProgress(items: histories.allObjects.flatMap(\.downloads))
+        let progress = progress
         guard progress != shown else { return }
         shown = progress
         let tile = NSApp.dockTile

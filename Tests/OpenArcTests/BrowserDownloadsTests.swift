@@ -182,6 +182,37 @@ import Testing
     return f
 }
 
+@Test @MainActor func quitCountsEachTransferOnceEvenWhenNoWindowShowsItsProfile() {
+    let dock = BrowserDockDownloads()
+    let home = BrowserDownloadHistory(fileURL: nil)
+    let work = BrowserDownloadHistory(fileURL: nil)
+    let windows = (0..<2).map { _ in
+        BrowserDownloadsModel(history: home, historyForProfile: { $0 == "/profiles/Work" ? work : nil })
+    }
+    dock.register(home)
+    dock.register(work)
+    dock.register(work)
+    windows[0].apply(update("file", .inProgress, profile: "/profiles/Work"))
+
+    for visible in 0...windows.count {
+        if visible > 0 {
+            windows[visible - 1].selectProfile("/profiles/Work")
+        }
+        #expect(windows.filter(\.hasActiveDownloads).count == visible)
+        let count = dock.progress.activeCount
+        #expect(count == 1)
+        let policy = BrowserQuitWarningPolicy(warnsBeforeQuitting: false, openTabCount: 0, activeDownloadCount: count)
+        #expect(policy.warning == .downloads)
+    }
+
+    windows[0].apply(update("file", .inProgress))
+    #expect(dock.progress.activeCount == 2)
+    windows[0].apply(update("file", .completed, profile: "/profiles/Work"))
+    #expect(dock.progress.activeCount == 1)
+    windows[0].apply(update("file", .canceled))
+    #expect(dock.progress.activeCount == 0)
+}
+
 @Test @MainActor func delayedTabAndPeekDownloadsReachOnlyTheirOriginalProfile() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

@@ -186,6 +186,13 @@ impl Histories {
             .or_insert_with(|| Profile::load(self.root.as_deref(), name, &mut self.next))
     }
 
+    /// Quit cancels transfers even in a profile no window is showing.
+    pub fn has_active_downloads(&self) -> bool {
+        self.profiles.values().any(|profile| {
+            profile.items.iter().any(|item| item.state == CoreDownloadState::InProgress)
+        })
+    }
+
     pub fn rows(&mut self, name: &str) -> Vec<Row> {
         let profile = self.profile(name);
         profile.items.iter().map(|item| profile.row(item)).collect()
@@ -377,6 +384,23 @@ mod tests {
     fn send(store: &mut Histories, name: &str, mut event: Download, now: SystemTime) -> Row {
         let owner = store.identify(name, &mut event).unwrap();
         store.apply(&owner, &event, now)
+    }
+
+    #[test]
+    fn quit_checks_hidden_profiles_without_changing_the_visible_list() {
+        use openarc_core::quit_warning::{CoreQuitWarning, quit_warning};
+
+        let mut store = Histories::default();
+        let now = SystemTime::now();
+        send(&mut store, "Profile 1", update(DownloadState::InProgress), now);
+        assert!(store.rows("Default").is_empty());
+        let warning = |store: &Histories| quit_warning(false, 0, u64::from(store.has_active_downloads()));
+        assert_eq!(warning(&store), CoreQuitWarning::Downloads);
+        assert_eq!(store.rows("Profile 1").len(), 1);
+        assert!(store.rows("Default").is_empty());
+        send(&mut store, "Default", update(DownloadState::Complete), now);
+        assert_eq!(warning(&store), CoreQuitWarning::None);
+        assert!(store.rows("Default").is_empty());
     }
 
     #[test]

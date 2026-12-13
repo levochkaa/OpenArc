@@ -2682,7 +2682,7 @@ impl BrowserWindow {
         let warning = quit_warning(
             prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true),
             self.session.tabs().len() as u64,
-            u64::from(self.has_active_downloads() || windows::downloads_active(cx)),
+            u64::from(self.download_history.read(cx).has_active_downloads() || windows::downloads_active(cx)),
         );
         let (title, message) = match warning {
             CoreQuitWarning::None => {

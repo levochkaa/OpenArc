@@ -178,9 +178,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         return BrowserQuitWarningPolicy(
             warnsBeforeQuitting: userPreferencesStore.warnBeforeQuitting,
             openTabCount: allChromeModels.reduce(0) { $0 + $1.tabs.count },
-            activeDownloadCount: allChromeModels.reduce(0) { count, model in
-                count + model.downloadsModel.items.count(where: { !$0.state.isFinished })
-            },
+            activeDownloadCount: BrowserDockDownloads.shared.progress.activeCount,
         ).warning
     }
 

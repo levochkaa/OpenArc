@@ -1745,7 +1745,9 @@ pub(crate) fn handles(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
 
 /// The window handling Quit checks itself directly. Its handle cannot be read during its update.
 pub(crate) fn downloads_active(cx: &App) -> bool {
-    handles(cx).into_iter().any(|handle| handle.read(cx).is_ok_and(|view| view.has_active_downloads()))
+    handles(cx).into_iter().any(|handle| {
+        handle.read(cx).is_ok_and(|view| view.download_history.read(cx).has_active_downloads())
+    })
 }
 
 /// Draws every browser window again, as after a setting they read as they lay out changed. Deferred: a menu's action
