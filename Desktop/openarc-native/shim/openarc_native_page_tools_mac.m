@@ -213,11 +213,13 @@ static void OpenArcDeliverLink(NSString* url) {
   [OpenArcWaitingLinks addObject:[url copy]];
 }
 
-static void OpenArcOpenHandedOver(NSURL* url) {
+static BOOL OpenArcOpenHandedOver(NSURL* url) {
   NSString* scheme = url.scheme.lowercaseString;
-  if ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) {
-    OpenArcDeliverLink(url.absoluteString);
+  if (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"]) {
+    return NO;
   }
+  OpenArcDeliverLink(url.absoluteString);
+  return YES;
 }
 
 /// Whether the person chose a site for email links (`browser.settings.protocolHandlers`, `[{scheme, url, host}]`).
@@ -351,8 +353,7 @@ void oa_page_tools_capture_links(void) {
   IMP continueActivity = imp_implementationWithBlock(^BOOL(id self, NSApplication* app, NSUserActivity* activity,
                                                            id handler) {
     if ([activity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb] && activity.webpageURL) {
-      OpenArcOpenHandedOver(activity.webpageURL);
-      return YES;
+      return activity.webpageURL.host.length > 0 && OpenArcOpenHandedOver(activity.webpageURL);
     }
     return original ? original(self, continueSelector, app, activity, handler) : NO;
   });

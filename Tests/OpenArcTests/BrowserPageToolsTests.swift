@@ -242,6 +242,10 @@ import WebKit
         let other = NSUserActivity(activityType: "com.example.other")
         other.webpageURL = activity.webpageURL
         #expect(BrowserHandoff.handedOverURL(other) == nil)
+        for address in ["https:/missing-host", "http:without-host", "https:///path"] {
+            activity.webpageURL = URL(string: address)
+            #expect(BrowserHandoff.handedOverURL(activity) == nil)
+        }
     }
 
     // MARK: Siri and Shortcuts

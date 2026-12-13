@@ -45,9 +45,7 @@ import AppKit
 
     /// The page handed over from another device, when the activity is one.
     static func handedOverURL(_ activity: NSUserActivity) -> URL? {
-        guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL,
-              ["http", "https"].contains(url.scheme?.lowercased() ?? "")
-        else { return nil }
-        return url
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb else { return nil }
+        return offeredURL(urlString: activity.webpageURL?.absoluteString, isIncognito: false)
     }
 }
