@@ -7,6 +7,83 @@ import Testing
 // MARK: - BrowserNativeArchiveTests
 
 @Suite(.serialized) @MainActor struct BrowserNativeArchiveTests {
+    @Test(arguments: [false, true])
+    func restoreSmallWindowConsumesOnlyItsOwnLiveArchiveEntry(deleted: Bool) async throws {
+        try await withNativeArchive { f in
+            let url = "https://closed.example/small"
+            let revision = f.model.archiveRevision
+            f.driver.onLittleWindowClosed?(
+                .init(urlString: url, title: "Closed panel", sourceSpaceID: "work", profileCachePath: nil),
+                true,
+            )
+            try await nativeArchiveWait { f.model.archiveRevision > revision }
+            let entry = try #require(try f.store.loadArchivePage().entries.first { $0.tab.urlString == url })
+            if deleted {
+                #expect(await f.model.deleteArchivedTab(id: entry.id))
+            }
+            #expect(f.model.restoreLastClosedTab())
+            try await nativeArchiveWait { !f.model.undoManager.isTabTransitionPending }
+            #expect(f.driver.littleWindowURLs == (deleted ? [] : [url]))
+            #expect(try f.store.loadArchiveEntry(id: entry.id) == nil)
+            #expect(try f.store.loadArchivePage().entries.count == f.entries.count)
+        }
+    }
+
+    @Test(arguments: [false, true]) func aSmallWindowCanRetryWhenTheDatabaseOrPageFails(database: Bool) async throws {
+        try await withNativeArchive { f in
+            let url = "https://closed.example/retry"
+            if database {
+                try f
+                    .sql(
+                        "CREATE TRIGGER fail_remove BEFORE DELETE ON browser_tab_archive BEGIN SELECT RAISE(ABORT, 'injected'); END",
+                    )
+            }
+            f.driver.smallWindowCanOpen = database
+            f.driver.onLittleWindowClosed?(
+                .init(urlString: url, title: "Retry", sourceSpaceID: "work", profileCachePath: "Profile 2"),
+                true,
+            )
+            // Even an immediate Undo must wait for the insert before attempting to consume it.
+            #expect(f.model.restoreLastClosedTab())
+            try await nativeArchiveWait { !f.model.undoManager.isTabTransitionPending }
+            #expect(f.driver.littleWindowURLs.isEmpty)
+            let entry = try #require(try f.store.loadArchivePage().entries.first { $0.tab.urlString == url })
+            if database {
+                try f.sql("DROP TRIGGER fail_remove")
+            }
+            f.driver.smallWindowCanOpen = true
+            #expect(f.model.restoreLastClosedTab())
+            try await nativeArchiveWait { !f.model.undoManager.isTabTransitionPending }
+            #expect(f.driver.littleWindowURLs == [url])
+            #expect(f.driver.restoredSmallWindow?.profileCachePath == "Profile 2")
+            #expect(f.driver.restoredSmallWindow?.sourceSpaceID == "work")
+            #expect(try f.store.loadArchiveEntry(id: entry.id) == nil)
+        }
+    }
+
+    @Test func matchingAddressesDoNotShareAnUndoEntryOrOverrideASiteProfile() async throws {
+        try await withNativeArchive { f in
+            let url = "https://closed.example/same"
+            for title in ["Earlier", "Later"] {
+                let revision = f.model.archiveRevision
+                f.driver.onLittleWindowClosed?(
+                    .init(urlString: url, title: title, sourceSpaceID: "work", profileCachePath: "Profile 1"),
+                    true,
+                )
+                try await nativeArchiveWait { f.model.archiveRevision > revision }
+            }
+            #expect(f.model.restoreLastClosedTab())
+            try await nativeArchiveWait { !f.model.undoManager.isTabTransitionPending }
+            #expect(f.driver.restoredSmallWindow?.title == "Later")
+            f.driver.smallWindowProfileCachePath = { _ in "Profile 2" }
+            #expect(f.model.restoreLastClosedTab())
+            try await nativeArchiveWait { !f.model.undoManager.isTabTransitionPending }
+            #expect(f.driver.littleWindowURLs == [url])
+            let remaining = try f.store.loadArchivePage().entries.filter { $0.tab.urlString == url }
+            #expect(remaining.map(\.title) == ["Earlier"])
+        }
+    }
+
     @Test func aSmallWindowKeepsItsOriginalSpaceWhenTheSelectionChanges() async throws {
         try await withNativeArchive { f in
             let url = "https://closed.example/last"
@@ -15,7 +92,10 @@ import Testing
             f.model.createNewSpace()
             #expect(f.model.selectedSpaceID != original)
             let revision = f.model.archiveRevision
-            f.driver.onLittleWindowClosedByUser?(url, "Last page", original)
+            f.driver.onLittleWindowClosed?(
+                .init(urlString: url, title: "Last page", sourceSpaceID: original, profileCachePath: nil),
+                false,
+            )
             try await nativeArchiveWait { f.model.archiveRevision > revision }
             let entries = try f.store.loadArchivePage().entries
             let entry = try #require(entries.first { $0.tab.urlString == url })

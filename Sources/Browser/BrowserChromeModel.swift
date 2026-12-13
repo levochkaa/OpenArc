@@ -1421,8 +1421,8 @@ enum BrowserWindowMode: Equatable {
         tabDriver.onPeekClosedByUser = { [weak self] urlString, owner in
             self?.registerPeekReopenUndo(urlString: urlString, owner: owner)
         }
-        tabDriver.onLittleWindowClosedByUser = { [weak self] urlString, title, sourceSpaceID in
-            self?.archiveLittleWindowPage(urlString: urlString, title: title, sourceSpaceID: sourceSpaceID)
+        tabDriver.onLittleWindowClosed = { [weak self] closed, byUser in
+            self?.archiveLittleWindowPage(closed, byUser: byUser)
         }
         tabDriver.onOpenPeekInSplitView = { [weak self] urlString in
             guard let self, let url = URL(string: urlString), !openURLInSplitView(url) else { return }
@@ -8236,7 +8236,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     /// Undo for a closed Peek: Undo, or Restore Last Closed Tab, reopens it.
-    private func registerPeekReopenUndo(urlString: String, owner: BrowserPeekOwner?) {
+    private func registerPeekReopenUndo(urlString: String, owner: BrowserPeekOwner) {
         guard canRegisterTabUndo, !urlString.isEmpty, urlString != "about:blank" else { return }
         undoManager.registerTabAction(.init(name: BrowserStrings.peekCloseAction) { [weak self] completion in
             guard let self, canCreateTab else {
@@ -8245,10 +8245,6 @@ enum BrowserWindowMode: Equatable {
             }
             // Consume stale entries so that they cannot block the next Undo.
             defer { completion(.committed(inverse: nil)) }
-            guard let owner else {
-                tabDriver.showLittleWindow(withURLString: urlString)
-                return
-            }
             let id = owner.tabID
             guard tabs.contains(where: { $0.id == id }), !blocksTabInteraction(id),
                   !closedAppTabIDs.contains(id), !closedPinnedTabIDs.contains(id),
@@ -8594,25 +8590,88 @@ extension BrowserChromeModel {
 
     /// A closed small window's page goes to the Archive, as a closed tab's does, in the
     /// Space that opened the window. Incognito windows keep no Archive.
-    func archiveLittleWindowPage(urlString: String, title: String, sourceSpaceID: String?) {
-        guard canBrowseArchive, let store = sessionSnapshotStore as? BrowserSQLiteSessionStore,
-              let entry = coreSmallWindowArchiveEntry(
-                  entryId: UUID().uuidString,
-                  tabId: UUID().uuidString,
-                  url: urlString,
-                  title: title,
-                  spaceId: sourceSpaceID,
-                  archivedAt: dateProvider().timeIntervalSince1970,
-              )
-        else { return }
-        Task { @MainActor [weak self] in
+    private func archiveLittleWindowPage(_ closed: BrowserClosedSmallWindow, byUser: Bool) {
+        guard let entry = coreSmallWindowArchiveEntry(
+            entryId: UUID().uuidString, tabId: UUID().uuidString, url: closed.urlString, title: closed.title,
+            spaceId: closed.sourceSpaceID, archivedAt: dateProvider().timeIntervalSince1970,
+        ) else { return }
+        let archived = BrowserTabArchiveEntry(entry)
+        let registerUndo = byUser && canRegisterTabUndo && !isIncognito
+        guard canBrowseArchive, let store = sessionSnapshotStore as? BrowserSQLiteSessionStore else {
+            guard registerUndo, !(sessionSnapshotStore is BrowserSQLiteSessionStore) else { return }
+            undoManager.registerTabAction(.init(name: BrowserStrings.peekCloseAction) { [weak self] completion in
+                guard let self, canCreateTab, canReopenSmallWindow(closed),
+                      let finish = tabDriver.prepareLittleWindow(closed)
+                else {
+                    completion(.cancelled)
+                    return
+                }
+                finish(true)
+                completion(.committed(inverse: nil))
+            })
+            return
+        }
+        // Register immediately to preserve the order of closes. Once the write finishes the
+        // undo stack keeps only the ID and profile, never a second copy of the archived address.
+        let write = Task { @MainActor [weak self] in
             do {
-                try await store.archivePage(BrowserTabArchiveEntry(entry))
+                try await store.archivePage(archived)
                 self?.archiveRevision &+= 1
+                return true
             } catch {
                 self?.archiveError = BrowserStrings.archiveActionFailed
+                return false
             }
         }
+        guard registerUndo else { return }
+        undoManager.registerTabAction(.init(name: BrowserStrings.peekCloseAction) {
+            [weak self, id = archived.id, path = closed.profileCachePath] completion in
+            Task { @MainActor in
+                guard let self, await write.value else {
+                    completion(.committed(inverse: nil))
+                    return
+                }
+                await completion(self.restoreArchivedSmallWindow(id: id, path: path, in: store))
+            }
+        })
+    }
+
+    private func restoreArchivedSmallWindow(
+        id: String, path: String?, in store: BrowserSQLiteSessionStore,
+    ) async -> BrowserTabUndoManager.Outcome {
+        guard canBrowseArchive, canCreateTab, !isArchiveOperationInFlight else { return .cancelled }
+        isArchiveOperationInFlight = true
+        defer { isArchiveOperationInFlight = false }
+        let consumed = BrowserTabUndoManager.Outcome.committed(inverse: nil)
+        do {
+            // Clear, Delete and an explicit restore invalidate this action. Never reopen by URL alone.
+            guard let entry = try store.loadArchiveEntry(id: id), entry.group == nil else { return consumed }
+            let closed = BrowserClosedSmallWindow(
+                urlString: entry.tab.urlString, title: entry.title ?? "", sourceSpaceID: entry.tab.spaceID,
+                profileCachePath: path,
+            )
+            guard canReopenSmallWindow(closed) else { return consumed }
+            guard let finish = tabDriver.prepareLittleWindow(closed) else { return .cancelled }
+            var present = false
+            defer { finish(present) }
+            guard try await store.removeArchiveEntry(id: id) else { return consumed }
+            archiveRevision &+= 1
+            present = canCreateTab && canReopenSmallWindow(closed)
+            return consumed
+        } catch {
+            archiveError = BrowserStrings.archiveActionFailed
+        }
+        return .cancelled
+    }
+
+    private func canReopenSmallWindow(_ closed: BrowserClosedSmallWindow) -> Bool {
+        if let id = closed.sourceSpaceID, !spaces.contains(where: { $0.id == id }) { return false }
+        if let path = closed.profileCachePath, let directories = profileDirectories,
+           !directories.profiles().contains(where: { directories.cachePath($0.id) == path }) { return false }
+        if let selected = tabDriver.smallWindowProfileCachePath?(closed.urlString) {
+            return selected == closed.profileCachePath
+        }
+        return true
     }
 
     @discardableResult func deleteArchivedTab(id: String) async -> Bool {

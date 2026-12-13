@@ -7,6 +7,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 @class BrowserTabController;
 
+/// Present the prepared page only if its archive entry was successfully consumed.
+typedef void (^BrowserSmallWindowCompletion)(BOOL present);
+
 typedef NS_ENUM(NSInteger, BrowserTabEngineCreationState) {
   BrowserTabEngineCreationStateCreating,
   BrowserTabEngineCreationStateReady,
@@ -139,16 +142,18 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 - (void)browserTabController:(BrowserTabController *)controller
     didMoveSmallWindowURLString:(NSString *)urlString
              toProfileDirectory:(NSString *)directory;
-// The user closed a Peek card or small window, which Undo can reopen.
+// The user closed a Peek card, which Undo can reopen.
 - (void)browserTabController:(BrowserTabController *)controller
     didClosePeekWithURLString:(NSString *)urlString
-                   ownerTabID:(nullable NSString *)ownerTabID
+                   ownerTabID:(NSString *)ownerTabID
              profileCachePath:(nullable NSString *)profileCachePath;
-// The user closed a small window: its page goes to the Archive, as a closed tab's does.
+// Closed small windows go to the Archive. Only a manual close registers Undo.
 - (void)browserTabController:(BrowserTabController *)controller
     didCloseLittleWindowWithURLString:(NSString *)urlString
                                 title:(NSString *)title
-                        sourceSpaceID:(nullable NSString *)sourceSpaceID;
+                        sourceSpaceID:(nullable NSString *)sourceSpaceID
+                     profileCachePath:(nullable NSString *)profileCachePath
+                               byUser:(BOOL)byUser;
 // A Peek card's page joins the shown page in a Split View.
 - (void)browserTabController:(BrowserTabController *)controller
     openPeekURLStringInSplitView:(NSString *)urlString;
@@ -392,6 +397,9 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
                 profileCachePath:(nullable NSString *)profileCachePath;
 /// Opens the page in a small window of its own.
 - (void)showLittleWindowWithURLString:(NSString *)urlString;
+- (nullable BrowserSmallWindowCompletion)prepareLittleWindowWithURLString:(NSString *)urlString
+                          sourceSpaceID:(nullable NSString *)sourceSpaceID
+                       profileCachePath:(nullable NSString *)profileCachePath;
 /// Opens a web sign-in in a small window. Its end at `openarc-auth://` posts
 /// `BrowserSignInEvents.callback` and closes the window; closing it first
 /// posts `BrowserSignInEvents.windowDidClose`.

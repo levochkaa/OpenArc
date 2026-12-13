@@ -511,10 +511,16 @@ import Testing
         #expect(f.model.restoreLastClosedTab())
         #expect(f.driver.peekURLs == ["https://peek.example/a"])
 
-        f.driver.onPeekClosedByUser?("https://small.example", nil)
+        f.driver.onLittleWindowClosed?(
+            .init(urlString: "https://small.example", title: "", sourceSpaceID: nil, profileCachePath: nil),
+            true,
+        )
         #expect(f.model.restoreLastClosedTab())
         #expect(f.driver.littleWindowURLs == ["https://small.example"], "A small window reopens as one")
-        f.driver.onPeekClosedByUser?("about:blank", nil)
+        f.driver.onLittleWindowClosed?(
+            .init(urlString: "about:blank", title: "", sourceSpaceID: nil, profileCachePath: nil),
+            true,
+        )
         #expect(!f.model.canRestoreLastClosedTab, "An empty small window leaves nothing to reopen")
     }
 

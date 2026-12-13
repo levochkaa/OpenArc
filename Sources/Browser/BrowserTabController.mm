@@ -820,6 +820,10 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 - (BOOL)isPeekSessionStandalone:(int)sessionID;
 - (BOOL)isPeekSessionEditingAddress:(int)sessionID;
 - (void)presentPeekWithURLString:(NSString *)urlString standalone:(BOOL)standalone signIn:(BOOL)signIn;
+- (void)presentPeekWithURLString:(NSString *)urlString
+                     standalone:(BOOL)standalone
+                         signIn:(BOOL)signIn
+                      restoring:(nullable BrowserPeekSession *)restored;
 - (void)navigatePeekSession:(int)sessionID toURLString:(NSString *)urlString;
 - (BOOL)shouldPeekNavigationFromTabID:(NSString *)tabID toURLString:(NSString *)urlString;
 - (void)notifyCloseRequestForTabID:(NSString *)tabID
@@ -875,6 +879,7 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 @property(nonatomic) BOOL standalone;
 /// The Space that opened the small window, independent of later changes to the Open In menu.
 @property(nonatomic, copy, nullable) NSString *sourceSpaceID;
+@property(nonatomic) int preparedID;
 /// When a small window was last in front.
 @property(nonatomic, strong) NSDate *lastUsed;
 /// The tab a card was opened on. The card hides while another tab is shown and
@@ -4699,6 +4704,38 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self presentPeekWithURLString:urlString standalone:YES signIn:NO];
 }
 
+- (BrowserSmallWindowCompletion)prepareLittleWindowWithURLString:(NSString *)urlString
+                                                  sourceSpaceID:(NSString *)sourceSpaceID
+                                               profileCachePath:(NSString *)profileCachePath {
+  if (!BrowserPeekShowsEngine() || _usesEphemeralRequestContext) {
+    return nil;
+  }
+  // A deleted archive ID cannot be reused. Allocate the page first, without showing a
+  // window or sending a request for the archived address until the delete succeeds.
+  BrowserPeekSession *session = [[BrowserPeekSession alloc] init];
+  session.sourceSpaceID = sourceSpaceID;
+  session.profileCachePath = profileCachePath;
+  session.preparedID = ++_nextPeekSessionID;
+  BrowserPeekChromePageDelegate *delegate = [[BrowserPeekChromePageDelegate alloc] initWithController:self
+                                                                                          sessionID:session.preparedID];
+  session.chromeDelegate = delegate;
+  session.chromePage = [BrowserChromeEngineClass() pageWithURLString:@"about:blank"
+                                                         profilePath:profileCachePath
+                                                           ephemeral:NO
+                                                            delegate:delegate];
+  if (session.chromePage == nil) {
+    return nil;
+  }
+  return ^(BOOL present) {
+    if (present) {
+      [self presentPeekWithURLString:urlString standalone:YES signIn:NO restoring:session];
+    } else {
+      [delegate retire];
+      [session.chromePage close];
+    }
+  };
+}
+
 - (void)showSignInWindowWithURLString:(NSString *)urlString {
   if (!BrowserPeekShowsEngine()) {
     // Ladybird shows no small window: the provider's page opens in a tab, which its callback closes.
@@ -4751,11 +4788,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       NSString *title = session.chromePage.title ?: @"";
       [self closePeekSession:sessionID.intValue];
       id<BrowserTabControllerDelegate> delegate = self.delegate;
-      if ([delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:sourceSpaceID:)]) {
+      if ([delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:sourceSpaceID:profileCachePath:byUser:)]) {
         [delegate browserTabController:self
           didCloseLittleWindowWithURLString:urlString
                                       title:title
-                              sourceSpaceID:session.sourceSpaceID];
+                              sourceSpaceID:session.sourceSpaceID
+                           profileCachePath:session.profileCachePath
+                                     byUser:NO];
       }
     }
   }
@@ -4784,6 +4823,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 /// A window has one Peek card; each link from another app gets its own
 /// small window.
 - (void)presentPeekWithURLString:(NSString *)urlString standalone:(BOOL)standalone signIn:(BOOL)signIn {
+  [self presentPeekWithURLString:urlString standalone:standalone signIn:signIn restoring:nil];
+}
+
+- (void)presentPeekWithURLString:(NSString *)urlString
+                     standalone:(BOOL)standalone
+                         signIn:(BOOL)signIn
+                      restoring:(BrowserPeekSession *)restored {
   NSString *resolved = urlString.length > 0 ? [urlString copy] : @"about:blank";
   NSWindow *window = _hostView.window;
   if (!standalone) {
@@ -4807,22 +4853,24 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (_peekSessions == nil) {
     _peekSessions = [NSMutableDictionary dictionary];
   }
-  const int sessionID = ++_nextPeekSessionID;
-  BrowserPeekSession *session = [[BrowserPeekSession alloc] init];
+  const int sessionID = restored != nil ? restored.preparedID : ++_nextPeekSessionID;
+  BrowserPeekSession *session = restored ?: [[BrowserPeekSession alloc] init];
   session.urlString = resolved;
   session.initialURLString = resolved;
   session.standalone = standalone;
   session.signIn = signIn;
   session.lastUsed = NSDate.date;
   session.ownerTabID = standalone ? nil : _activeTabID;
-  auto activeRecord = _tabRecords.find(ToStdString(_activeTabID));
-  session.profileCachePath =
-      !signIn && activeRecord != _tabRecords.end() && activeRecord->second.profileCachePath != nil
-          ? activeRecord->second.profileCachePath
-          : _profileCachePath;
+  if (restored == nil) {
+    auto activeRecord = _tabRecords.find(ToStdString(_activeTabID));
+    session.profileCachePath =
+        !signIn && activeRecord != _tabRecords.end() && activeRecord->second.profileCachePath != nil
+            ? activeRecord->second.profileCachePath
+            : _profileCachePath;
+  }
   // A small window opens in the profile its site was last moved to.
   id<BrowserTabControllerDelegate> profileDelegate = self.delegate;
-  if (standalone && !signIn &&
+  if (restored == nil && standalone && !signIn &&
       [profileDelegate respondsToSelector:@selector(browserTabController:profileCachePathForSmallWindowURLString:)]) {
     NSString *remembered = [profileDelegate browserTabController:self profileCachePathForSmallWindowURLString:resolved];
     if (remembered.length > 0) {
@@ -4853,7 +4901,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     }
     return [delegate peekSpacesForBrowserTabController:strongSelf];
   };
-  if (standalone) {
+  if (restored == nil && standalone) {
     for (BrowserPeekSpace *space in session.panel.spacesProvider()) {
       if (space.isSelected) {
         session.sourceSpaceID = space.id;
@@ -4977,7 +5025,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     }
   };
 
-  [self startChromePeekPageForSession:session sessionID:sessionID urlString:resolved];
+  if (restored != nil) {
+    [session.chromePage loadWithUrlString:resolved];
+    [self attachPeekPageForSession:session];
+  } else {
+    [self startChromePeekPageForSession:session sessionID:sessionID urlString:resolved];
+  }
 }
 
 /// Hides the card or window at once and closes its page without a
@@ -5051,6 +5104,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   session.chromeDelegate = peekDelegate;
   session.chromePage = page;
+  [self attachPeekPageForSession:session];
+}
+
+- (void)attachPeekPageForSession:(BrowserPeekSession *)session {
+  id<BrowserChromePage> page = session.chromePage;
   NSView *hostView = session.panel.hostView;
   NSView *view = page.view;
   view.frame = hostView.bounds;
@@ -5113,17 +5171,19 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   id<BrowserTabControllerDelegate> delegate = self.delegate;
   if (standalone &&
-      [delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:sourceSpaceID:)]) {
+      [delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:sourceSpaceID:profileCachePath:byUser:)]) {
     [delegate browserTabController:self
         didCloseLittleWindowWithURLString:urlString
                                     title:title
-                            sourceSpaceID:session.sourceSpaceID];
+                            sourceSpaceID:session.sourceSpaceID
+                         profileCachePath:session.profileCachePath
+                                   byUser:YES];
   }
-  if ((standalone || session.ownerTabID != nil) &&
+  if (!standalone && session.ownerTabID != nil &&
       [delegate respondsToSelector:@selector(browserTabController:didClosePeekWithURLString:ownerTabID:profileCachePath:)]) {
     [delegate browserTabController:self
         didClosePeekWithURLString:urlString
-                       ownerTabID:standalone ? nil : session.ownerTabID
+                       ownerTabID:session.ownerTabID
                  profileCachePath:session.profileCachePath];
   }
 }

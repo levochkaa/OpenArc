@@ -35,8 +35,8 @@ import Foundation
     var onOpenPeekInSpace: ((String, String) -> Void)?
     var onOpenPeekInSplitView: ((String) -> Void)?
     var onPageContextCommand: ((BrowserPageContextCommand, String) -> Void)?
-    var onPeekClosedByUser: ((String, BrowserPeekOwner?) -> Void)?
-    var onLittleWindowClosedByUser: ((String, String, String?) -> Void)?
+    var onPeekClosedByUser: ((String, BrowserPeekOwner) -> Void)?
+    var onLittleWindowClosed: ((BrowserClosedSmallWindow, Bool) -> Void)?
     var onSitePermissionRequested: ((BrowserSitePermissionRequest) -> Void)?
     var onSitePermissionRequestDismissed: ((Int) -> Void)?
     var onPeekSitePermissionAnswered: ((Int, Bool?) -> Void)?
@@ -296,6 +296,13 @@ import Foundation
 
     func showNetworkInspectorForActiveTab() {
         controller.showNetworkInspectorForActiveTab()
+    }
+
+    func prepareLittleWindow(_ closed: BrowserClosedSmallWindow) -> ((Bool) -> Void)? {
+        controller.prepareLittleWindow(
+            withURLString: closed.urlString, sourceSpaceID: closed.sourceSpaceID,
+            profileCachePath: closed.profileCachePath,
+        )
     }
 
     func showLittleWindow(withURLString urlString: String) {
@@ -609,11 +616,11 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
     nonisolated func browserTabController(
         _: BrowserTabController,
         didClosePeekWithURLString urlString: String,
-        ownerTabID: String?,
+        ownerTabID: String,
         profileCachePath: String?,
     ) {
         MainActor.assumeIsolated {
-            let owner = ownerTabID.map { BrowserPeekOwner(tabID: $0, profileCachePath: profileCachePath) }
+            let owner = BrowserPeekOwner(tabID: ownerTabID, profileCachePath: profileCachePath)
             onPeekClosedByUser?(urlString, owner)
         }
     }
@@ -623,8 +630,14 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
         didCloseLittleWindowWithURLString urlString: String,
         title: String,
         sourceSpaceID: String?,
+        profileCachePath: String?,
+        byUser: Bool,
     ) {
-        MainActor.assumeIsolated { onLittleWindowClosedByUser?(urlString, title, sourceSpaceID) }
+        MainActor.assumeIsolated {
+            onLittleWindowClosed?(.init(
+                urlString: urlString, title: title, sourceSpaceID: sourceSpaceID, profileCachePath: profileCachePath,
+            ), byUser)
+        }
     }
 
     nonisolated func browserTabController(

@@ -74,8 +74,8 @@ import Foundation
     var onPageContextCommand: ((BrowserPageContextCommand, String) -> Void)?
     var profileCachePathForNewTabs: String?
     private(set) var createdTabProfilePaths = [String?]()
-    var onPeekClosedByUser: ((String, BrowserPeekOwner?) -> Void)?
-    var onLittleWindowClosedByUser: ((String, String, String?) -> Void)?
+    var onPeekClosedByUser: ((String, BrowserPeekOwner) -> Void)?
+    var onLittleWindowClosed: ((BrowserClosedSmallWindow, Bool) -> Void)?
     var onSitePermissionRequested: ((BrowserSitePermissionRequest) -> Void)?
     var onSitePermissionRequestDismissed: ((Int) -> Void)?
     var onPeekSitePermissionAnswered: ((Int, Bool?) -> Void)?
@@ -91,6 +91,8 @@ import Foundation
     private(set) var sitePermissionResolutions = [(id: Int, allowed: Bool?)]()
     private(set) var peekSitePermissionRequests = [BrowserSitePermissionRequest]()
     private(set) var peekURLs = [String]()
+    private(set) var restoredSmallWindow: BrowserClosedSmallWindow?
+    var smallWindowCanOpen = true
     private(set) var restoredPeekOwner: BrowserPeekOwner?
 
     private(set) var createdTabRequests = [CreatedTabRequest]()
@@ -476,6 +478,15 @@ import Foundation
 
     func showDevToolsForActiveTab() {
         devToolsCount += 1
+    }
+
+    func prepareLittleWindow(_ closed: BrowserClosedSmallWindow) -> ((Bool) -> Void)? {
+        guard smallWindowCanOpen else { return nil }
+        return { [self] present in
+            guard present else { return }
+            restoredSmallWindow = closed
+            showLittleWindow(withURLString: closed.urlString)
+        }
     }
 
     func showLittleWindow(withURLString urlString: String) {

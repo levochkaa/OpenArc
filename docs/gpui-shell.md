@@ -462,6 +462,10 @@ On macOS, ⌘L and ⌘T in a small window keep focus there. Escape and the close
 A private small window offers Open as Tab in its original private window, even if an ordinary window has since
 come to the front.
 
+With the Chrome engine on macOS, Restore Last Closed Tab reopens a small window in its original profile
+and Space and removes its own Archive entry by ID. In GPUI, Close Small Windows also records eligible
+pages for undo and leaves private and sign-in pages out of the Archive.
+
 In both interfaces, private command bars skip ordinary history, remote suggestions, online instant answers, and
 shared favicon lookups, while local calculations still work. Private tabs bypass the `tab.opening` plugin hook.
 For ordinary pages, the fallback favicon service receives only the registrable domain, without a subdomain,
