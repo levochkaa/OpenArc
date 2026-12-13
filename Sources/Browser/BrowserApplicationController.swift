@@ -4961,6 +4961,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         chromeModel.passwordStore = BrowserKeychainPasswordStore(profileID: profile.id)
         chromeModel.addressStore = BrowserKeychainAddressStore(profileID: profile.id)
         chromeModel.cardStore = BrowserKeychainCardStore(profileID: profile.id)
+        chromeModel.makeProfileMailBrowser = { BrowserHiddenPageBrowser(profileCachePath: $0) }
         chromeModel.mailPreviewFetcher = BrowserMailPreviewFetcher(
             browser: BrowserHiddenPageBrowser(profileCachePath: profileDirectoryURL.path),
         )

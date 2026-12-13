@@ -288,11 +288,11 @@ extension BrowserChromeModel {
             guard let path = profileDirectories?.cachePath(profile) else { return }
             switch source.inbox {
             case .gmail where profileMailFetchers[profile] == nil:
-                profileMailFetchers[profile] =
-                    BrowserMailPreviewFetcher(browser: BrowserHiddenPageBrowser(profileCachePath: path))
+                guard let browser = makeProfileMailBrowser?(path) else { return }
+                profileMailFetchers[profile] = BrowserMailPreviewFetcher(browser: browser)
             case .outlook where profileOutlookFetchers[profile] == nil:
-                profileOutlookFetchers[profile] =
-                    BrowserOutlookMailFetcher(browser: BrowserHiddenPageBrowser(profileCachePath: path))
+                guard let browser = makeProfileMailBrowser?(path) else { return }
+                profileOutlookFetchers[profile] = BrowserOutlookMailFetcher(browser: browser)
             default: break
             }
         }

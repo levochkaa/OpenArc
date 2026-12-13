@@ -183,6 +183,42 @@ private let feedText = #"""
     #expect(browser.closed.count == 2)
 }
 
+@Test @MainActor func mailPreviewsUseThePinnedTabsSpaceProfile() throws {
+    let fixture = SidebarDragFixture(pinned: ["inbox"])
+    let model = fixture.model
+    model.profileDirectories = BrowserSpaceProfileDirectories(
+        windowProfile: "Default",
+        profiles: { [] },
+        cachePath: { "/profiles/\($0)" },
+    )
+    let space = try #require(model.selectedSpaceID)
+    let syncID = try #require(model.tabs.first { $0.id == fixture.id("inbox") }?.syncID)
+    #expect(model.setProfile("Work", forSpaceID: space))
+    fixture.driver.flushPendingCreateEvents()
+    let id = try #require(model.tabs.first { $0.syncID == syncID }?.id)
+    let windowBrowser = FakeMailBrowser()
+    model.outlookMailFetcher = BrowserOutlookMailFetcher(browser: windowBrowser)
+    model.mailPreviewFetcher = BrowserMailPreviewFetcher(browser: windowBrowser)
+    model.userPreferencesStore.mailPreviewsEnabled = true
+    #expect(model.setPinnedURLString("https://outlook.live.com/mail/0/", forTabID: id))
+    model.refreshMailPreview(forTabID: id)
+    #expect(windowBrowser.opened.isEmpty)
+    #expect(model.mailSources[id] == nil)
+
+    var paths = [String]()
+    model.makeProfileMailBrowser = { path in
+        paths.append(path)
+        return FakeMailBrowser()
+    }
+    model.refreshMailPreview(forTabID: id)
+    #expect(model.profileOutlookFetchers["Work"] != nil)
+    #expect(model.setPinnedURLString("https://mail.google.com/mail/u/0/", forTabID: id))
+    model.refreshMailPreview(forTabID: id)
+    #expect(model.profileMailFetchers["Work"] != nil)
+    #expect(paths == ["/profiles/Work", "/profiles/Work"])
+    #expect(windowBrowser.opened.isEmpty)
+}
+
 @Test @MainActor func outlookPreviewsFollowThePinnedAccount() throws {
     let fixture = SidebarDragFixture(apps: ["mail"])
     let model = fixture.model

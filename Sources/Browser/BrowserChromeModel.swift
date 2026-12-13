@@ -480,6 +480,7 @@ enum BrowserWindowMode: Equatable {
     /// Each pinned Outlook tab's unread mail is read from its page, hidden (`BrowserOutlookMailFetcher`).
     var outlookMailFetcher: BrowserOutlookMailFetcher?
     var mailSources = [String: BrowserMailSource]()
+    var makeProfileMailBrowser: ((String) -> any BrowserMailFeedBrowsing)?
     var profileMailFetchers = [String: BrowserMailPreviewFetcher]()
     var profileOutlookFetchers = [String: BrowserOutlookMailFetcher]()
     var mailPreviews = [String: BrowserMailPreview]()
