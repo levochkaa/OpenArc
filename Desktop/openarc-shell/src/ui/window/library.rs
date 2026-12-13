@@ -74,6 +74,10 @@ pub enum LibrarySection {
 }
 
 impl LibrarySection {
+    fn available(spaceless: bool) -> &'static [Self] {
+        if spaceless { &[Self::Media, Self::Downloads] } else { &Self::ALL }
+    }
+
     pub const ALL: [LibrarySection; 7] = [
         LibrarySection::Media,
         LibrarySection::Downloads,
@@ -430,6 +434,9 @@ impl BrowserWindow {
     }
 
     pub(super) fn open_library(&mut self, section: LibrarySection, window: &mut Window, cx: &mut Context<Self>) {
+        if !LibrarySection::available(self.is_spaceless()).contains(&section) {
+            return;
+        }
         if self.library.section != Some(section) {
             self.library.search = None;
             self.library.filter = None;
@@ -730,7 +737,7 @@ impl BrowserWindow {
     ) -> AnyElement {
         let section = self.library.section.unwrap_or(self.library.last);
         let height_value = f32::from(height);
-        let sections = LibrarySection::ALL;
+        let sections = LibrarySection::available(self.is_spaceless());
         // A short window packs the column closer, down to the buttons' own height.
         let stride = SECTION_STRIDE.min((SECTION_SIZE.1 + 2.).max((height_value - 100.) / sections.len() as f32));
         let mut y = (height_value - sections.len() as f32 * stride) / 2.;
@@ -761,7 +768,7 @@ impl BrowserWindow {
             .child(
                 div().absolute().left(px(COLUMN_WIDTH)).top(px(0.)).w(px(1.)).h(height).bg(theme.library_column_edge),
             );
-        for candidate in sections {
+        for &candidate in sections {
             root =
                 root.child(self.render_library_section_button(candidate, candidate == section, y, theme, window, cx));
             y += stride;
@@ -2364,6 +2371,12 @@ fn render_empty_state(section: LibrarySection, width: f32, height: Pixels, theme
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_media_and_downloads_are_available_outside_spaces() {
+        assert_eq!(LibrarySection::available(true), &[LibrarySection::Media, LibrarySection::Downloads]);
+        assert_eq!(LibrarySection::available(false), &LibrarySection::ALL);
+    }
 
     #[test]
     fn a_swipe_back_closes_the_library_when_quick_or_past_half() {

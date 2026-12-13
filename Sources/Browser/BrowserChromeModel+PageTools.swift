@@ -469,7 +469,7 @@ extension BrowserChromeModel {
                 if boost.title == nil, !written.name.isEmpty {
                     boost.title = written.name
                 }
-                boost.isEnabled = true
+                boost.isEnabled = !boost.holdsScript
             }
             if !written.javaScript.isEmpty, let tabID = currentTab?.id {
                 evaluateJavaScript("location.reload(); undefined", inTabWithID: tabID) { _ in }

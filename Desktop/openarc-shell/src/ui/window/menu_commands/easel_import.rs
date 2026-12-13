@@ -13,6 +13,9 @@ gpui::actions!(openarc, [ImportEasel]);
 impl BrowserWindow {
     /// Import Easel…: an export chosen in a sheet; what came of it in an alert over the window.
     pub(crate) fn import_easel(&mut self, _: &ImportEasel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_spaceless() {
+            return;
+        }
         #[cfg(target_os = "macos")]
         let choice = {
             let Some(view) = crate::platform::native_view(window) else { return };

@@ -149,6 +149,15 @@ struct ShareDocument {
     has_script: bool,
 }
 
+/// The first choice drops the script. Escape and dialog errors choose Cancel, always last.
+fn boost_script_choice(button: usize) -> Option<bool> {
+    match button {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
 /// The question before adding (`shareAddDetail`).
 fn add_detail(content: &SharedContent, into: Option<&str>) -> String {
     let contents = contents(content.tab_count(), content.folder_count());
@@ -314,7 +323,7 @@ impl BrowserWindow {
 
     /// Share Space… or Share Folder…: asks, publishes, copies the link and offers to open it (`share(_:sourceID:…)`).
     pub(super) fn share(&mut self, kind: ShareKind, source_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if BUSY.load(Ordering::Relaxed) {
+        if self.is_spaceless() || BUSY.load(Ordering::Relaxed) {
             return;
         }
         let server = ShareServer::current();
@@ -365,6 +374,9 @@ impl BrowserWindow {
         cx.spawn_in(window, async move |this, cx| {
             let shared_on = previous.await;
             BUSY.store(false, Ordering::Relaxed);
+            if account::load_session().as_ref() != Some(&session) {
+                return;
+            }
             let Ok(answer) = this.update_in(cx, |_, window, cx| {
                 ask(
                     &tf("browser.share.confirm.title", &[&collection.title]),
@@ -390,6 +402,11 @@ impl BrowserWindow {
         let (title, json, host, has_script) = if kind == ShareKind::Easel {
             let mut store = self.easels.borrow_mut();
             let document = store.document(source_id)?;
+            if document.objects.iter().all(|object| {
+                matches!(&object.content, openarc_core::easels::CoreEaselContent::Text { text } if text.string.is_empty())
+            }) {
+                return None;
+            }
             let title = crate::easels::title(&document);
             let images = openarc_core::easels::easel_file_names(document.clone())
                 .into_iter()
@@ -450,6 +467,9 @@ impl BrowserWindow {
         cx.spawn_in(window, async move |this, cx| {
             let shared_on = previous.await;
             BUSY.store(false, Ordering::Relaxed);
+            if account::load_session().as_ref() != Some(&session) {
+                return;
+            }
             let Ok(answer) = this.update_in(cx, |_, window, cx| {
                 ask(
                     &tf("browser.share.confirm.title", &[&document.title]),
@@ -477,12 +497,21 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if account::load_session().as_ref() != Some(&session) {
+            return;
+        }
         BUSY.store(true, Ordering::Relaxed);
         let kind = body.get("kind").and_then(serde_json::Value::as_str).and_then(ShareKind::parse);
-        let published = cx.background_executor().spawn(async move { server.publish_json(body, &session) });
+        let published = {
+            let session = session.clone();
+            cx.background_executor().spawn(async move { server.publish_json(body, &session) })
+        };
         cx.spawn_in(window, async move |this, cx| {
             let result = published.await;
             BUSY.store(false, Ordering::Relaxed);
+            if account::load_session().as_ref() != Some(&session) {
+                return;
+            }
             let link = match result {
                 Ok(link) => link,
                 Err(error) => {
@@ -494,6 +523,9 @@ impl BrowserWindow {
                     return;
                 }
             };
+            if !openarc_core::share::is_web_address(&link.share_url) {
+                return;
+            }
             let Ok(answer) = this.update_in(cx, |_, window, cx| {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(link.share_url.clone()));
                 crate::ui::settings::accounts::shares_changed(cx);
@@ -527,7 +559,7 @@ impl BrowserWindow {
     /// `openarc://share/<id>`: reads the shared link and adds it after asking (`addShared(id:…)`): a Space, a folder
     /// or a Boost. An Easel's link opens its page.
     pub(crate) fn add_shared(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        if BUSY.load(Ordering::Relaxed) {
+        if self.is_spaceless() || BUSY.load(Ordering::Relaxed) {
             return;
         }
         BUSY.store(true, Ordering::Relaxed);
@@ -548,14 +580,15 @@ impl BrowserWindow {
                 }
                 Ok(content) if content.kind == ShareKind::Boost => this.confirm_adding_boost(content, window, cx),
                 Ok(content) if content.kind == ShareKind::Easel => {
-                    if let Some(url) = &content.page_url {
+                    if let Some(url) =
+                        content.page_url.as_deref().filter(|url| openarc_core::share::is_web_address(url))
+                    {
                         this.session.open_tab(url);
                         this.show_current_tab(window, cx);
                         this.schedule_save(cx);
                         cx.notify();
                     }
                 }
-                Ok(_) if this.is_spaceless() => tell(&t("browser.share.add.unavailable"), "", window, cx),
                 Ok(content) if content.kind == ShareKind::Quote || content.tab_count() == 0 => {
                     tell(&t("browser.share.removed.title"), &t("browser.share.removed.detail"), window, cx);
                 }
@@ -589,14 +622,12 @@ impl BrowserWindow {
                     cx,
                     &tf("browser.share.add.boost_script.title", &[&host]),
                     &tf("browser.share.add.boost_script.detail", &[&host]),
-                    &[&without, &cancel, &with],
+                    // Escape, closing the window or a failed dialog selects the last button.
+                    &[&without, &with, &cancel],
                 )
                 .await;
-                match chosen {
-                    0 => false,
-                    2 => true,
-                    _ => return,
-                }
+                let Some(keep) = boost_script_choice(chosen) else { return };
+                keep
             } else {
                 let Ok(answer) = this.update_in(cx, |_, window, cx| {
                     ask(
@@ -688,6 +719,16 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_deliberate_choice_keeps_shared_javascript() {
+        let actions = openarc_native::settings::AlertActions::cancel_last(3);
+        assert_eq!(boost_script_choice(0), Some(false));
+        assert_eq!(boost_script_choice(1), Some(true));
+        assert_eq!(boost_script_choice(actions.cancel), None);
+        assert_eq!(boost_script_choice(actions.resolve(None, 3)), None);
+        assert_eq!(boost_script_choice(actions.resolve(Some(99), 3)), None);
+    }
 
     #[test]
     fn the_questions_read_as_the_mac_app_words_them() {

@@ -30,6 +30,9 @@ impl BrowserWindow {
     /// The Easel a tab shows, if it shows one, by its address now (`easelID(forTabID:)`): a pinned Easel's tab taken
     /// to a web page shows that page, back on its pinned Easel once it goes home.
     pub(super) fn easel_of_tab(&self, tab: &str) -> Option<String> {
+        if self.is_spaceless() {
+            return None;
+        }
         easels::easel_id(self.session.tab(tab)?.url())
     }
 
@@ -45,6 +48,9 @@ impl BrowserWindow {
 
     /// New Easel: a pinned tab at the end of the current Space's pinned rows, shown, with its title ready to type.
     pub(super) fn new_easel(&mut self, _: &super::NewEasel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_spaceless() {
+            return;
+        }
         if self.command_bar.is_some() {
             self.dismiss_command_bar(window, cx);
         }
@@ -67,6 +73,9 @@ impl BrowserWindow {
 
     /// Selects the Easel's tab, or pins a new one for it in the current Space.
     pub(super) fn open_easel(&mut self, easel_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_spaceless() {
+            return;
+        }
         if self.easels.borrow_mut().document(easel_id).is_none() {
             return;
         }
@@ -89,6 +98,9 @@ impl BrowserWindow {
 
     /// Delete Easel: the drawing and every tab that shows it.
     pub(super) fn delete_easel(&mut self, easel_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_spaceless() {
+            return;
+        }
         for tab in self.easel_tabs(easel_id) {
             self.remove_easel_tab(&tab, window, cx);
         }

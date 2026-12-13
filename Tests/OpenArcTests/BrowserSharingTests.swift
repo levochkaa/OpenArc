@@ -223,6 +223,38 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         #expect(f.model.importSidebar(sidebar).spaceCount == 0, "The same Space is not added twice")
     }
 
+    @Test func documentLinksStayWithTheAccountThatConfirmedSharing() async throws {
+        let transport = FakeShareTransport()
+        var session = Self.session
+        let store = BrowserShareStore(transport: transport) { session }
+        let owner = try #require(store.owner)
+        for kind in [BrowserShareKind.easel, .boost] {
+            let document = BrowserShareDocument(kind: kind, sourceID: "D", title: "Trip", json: "{}")
+            let link = try await store.publish(.document(document), for: owner)
+            #expect(store.link(forSourceID: "D", kind: kind) == link)
+            transport.content = BrowserSharedContent(
+                id: link.id, kind: kind, title: link.title, icon: nil, colors: [], items: [],
+                updatedAt: link.updatedAt, pageURL: link.url,
+            )
+            let content = try await store.content(id: link.id)
+            #expect(content.kind == kind && content.pageURL == link.url)
+            try await store.remove(link)
+            #expect(store.links.isEmpty)
+            #expect(transport.deleted.last == link.id)
+            let deleted = transport.deleted
+            try await store.remove(link)
+            #expect(transport.deleted == deleted)
+        }
+        transport.listed = [transport.link(id: "OldLink001")]
+        await store.refresh()
+        #expect(store.links.count == 1)
+        session = BrowserAuthSession(accessToken: "next", userID: "other", userEmail: nil, deviceID: "d")
+        #expect(store.links.isEmpty && store.loadState == .idle)
+        let request = BrowserShareRequest.document(.init(kind: .easel, sourceID: "D", title: "Trip", json: "{}"))
+        await #expect(throws: BrowserShareError.signedOut) { try await store.publish(request, for: owner) }
+        #expect(transport.published.count == 2)
+    }
+
     @Test func theStorePublishesListsAndRemovesForTheSignedInAccount() async throws {
         let transport = FakeShareTransport()
         var session: BrowserAuthSession? = Self.session

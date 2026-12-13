@@ -19,6 +19,18 @@ import Foundation
 @MainActor final class BrowserShareStore: ObservableObject {
     // MARK: Internal
 
+    struct Owner: Equatable {
+        let userID: String
+        let deviceID: String
+        let serverURL: URL?
+
+        init(_ session: BrowserAuthSession) {
+            self.userID = session.userID
+            self.deviceID = session.deviceID
+            self.serverURL = session.serverURL
+        }
+    }
+
     enum LoadState: Equatable {
         case idle
         case loading
@@ -26,14 +38,21 @@ import Foundation
         case failed(String)
     }
 
-    /// Most recently shared first.
-    @Published private(set) var links = [BrowserSharedLink]()
-    @Published private(set) var loadState = LoadState.idle
+    @Published private var rows = [BrowserSharedLink]()
+    @Published private var state = LoadState.idle
+    private var listedOwner: Owner?
+    private var revision = 0
 
     // MARK: Private
 
     private let transport: (any BrowserShareTransport)?
     private let session: @MainActor () -> BrowserAuthSession?
+
+    /// Most recently shared first.
+    var links: [BrowserSharedLink] { listedOwner == owner ? rows : [] }
+    var loadState: LoadState { listedOwner == owner ? state : .idle }
+
+    var owner: Owner? { session().map(Owner.init) }
 
     /// Whether a link can be published now: a server and a signed-in account.
     var canPublish: Bool { transport != nil && session() != nil }
@@ -64,11 +83,18 @@ import Foundation
     }
 
     /// Publishes, or updates the link the same Space, folder or quote has.
-    func publish(_ request: BrowserShareRequest) async throws -> BrowserSharedLink {
+    func publish(_ request: BrowserShareRequest, for expected: Owner? = nil) async throws -> BrowserSharedLink {
         guard let transport, let session = session() else { throw BrowserShareError.signedOut }
+        let source = Owner(session)
+        guard expected == nil || expected == source else { throw BrowserShareError.signedOut }
         let link = try await transport.publishShare(request, authSession: session)
-        links.removeAll { $0.id == link.id }
-        links.insert(link, at: 0)
+        guard owner == source else { throw BrowserShareError.signedOut }
+        if listedOwner != source { reset() }
+        listedOwner = source
+        revision += 1
+        rows.removeAll { $0.id == link.id }
+        rows.insert(link, at: 0)
+        if state == .loading { state = .idle }
         return link
     }
 
@@ -77,27 +103,38 @@ import Foundation
             reset()
             return
         }
-        loadState = .loading
+        let source = Owner(session)
+        if listedOwner != source { reset() }
+        listedOwner = source
+        revision += 1
+        let request = revision
+        state = .loading
         do {
             let fetched = try await transport.listShares(authSession: session)
             // A sign-out or another account while loading drops the answer.
-            guard self.session()?.userID == session.userID else { return }
-            links = fetched
-            loadState = .loaded
+            guard owner == source, request == revision else { return }
+            rows = fetched
+            state = .loaded
         } catch {
-            loadState = .failed(Self.message(for: error))
+            guard owner == source, request == revision else { return }
+            state = .failed(Self.message(for: error))
         }
     }
 
     /// Stops sharing: the link stops working for everyone.
     func remove(_ link: BrowserSharedLink) async throws {
-        guard let transport, let session = session() else { throw BrowserShareError.signedOut }
+        guard let transport, let session = session(),
+              listedOwner == Owner(session) else { throw BrowserShareError.signedOut }
+        guard rows.contains(link) else { return }
         do {
             try await transport.deleteShare(id: link.id, authSession: session)
         } catch BrowserShareError.notFound {
             // Already gone, as from another Mac.
         }
-        links.removeAll { $0.id == link.id }
+        guard owner == Owner(session) else { return }
+        revision += 1
+        rows.removeAll { $0.id == link.id }
+        if state == .loading { state = .idle }
     }
 
     func content(id: String) async throws -> BrowserSharedContent {
@@ -107,8 +144,10 @@ import Foundation
 
     /// Forgets the list, as after signing out.
     func reset() {
-        guard !links.isEmpty || loadState != .idle else { return }
-        links = []
-        loadState = .idle
+        guard listedOwner != nil else { return }
+        revision += 1
+        listedOwner = nil
+        rows = []
+        state = .idle
     }
 }

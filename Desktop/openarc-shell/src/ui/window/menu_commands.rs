@@ -474,7 +474,7 @@ impl BrowserWindow {
         let Some(page) = self.shown_page_id() else { return };
         let Some(tab) = self.session.shown_tab() else { return };
         let (tab_id, url, title) = (tab.id().to_owned(), tab.url().to_owned(), tab.display_title());
-        let incognito = self.is_incognito();
+        let account = (!self.is_incognito()).then(crate::account::load_session).flatten();
         let browser = cx.entity().downgrade();
         let mut app = cx.to_async();
         self.engine.evaluate(
@@ -492,10 +492,10 @@ impl BrowserWindow {
                     return;
                 }
                 // Signed in, the quote is published and its link copied, as the Mac app does; else the page's link.
-                let account = (!incognito)
-                    .then(|| crate::share::ShareServer::current().zip(crate::account::load_session()))
-                    .flatten();
-                let Some((server, session)) = account else {
+                let Some((session, server)) = account
+                    .filter(|session| crate::account::load_session().as_ref() == Some(session))
+                    .and_then(|session| Some((session, crate::share::ShareServer::current()?)))
+                else {
                     app.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(fragment)));
                     return;
                 };
@@ -503,10 +503,19 @@ impl BrowserWindow {
                 let background = app.background_executor().clone();
                 app.spawn(async move |cx| {
                     let fallback = fragment.clone();
-                    let published = background
-                        .spawn(async move { server.publish_quote(&title, &quote, &fragment, &session) })
-                        .await;
-                    let link = published.map_or(fallback, |shared| shared.share_url);
+                    let publishing = {
+                        let session = session.clone();
+                        background.spawn(async move { server.publish_quote(&title, &quote, &fragment, &session) })
+                    };
+                    let published = publishing.await;
+                    if crate::account::load_session().as_ref() != Some(&session) {
+                        return;
+                    }
+                    let link = published
+                        .ok()
+                        .map(|shared| shared.share_url)
+                        .filter(|url| openarc_core::share::is_web_address(url))
+                        .unwrap_or(fallback);
                     cx.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(link)));
                 })
                 .detach();

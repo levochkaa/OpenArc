@@ -446,7 +446,7 @@ final class BrowserBoostEditorViewController: NSViewController {
         }
         model.updateBoost(target) { boost in
             edit(&boost)
-            boost.isEnabled = true
+            boost.isEnabled = !boost.holdsScript
         }
     }
 
@@ -1377,7 +1377,7 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
         guard css != model.boost(target).css else { return }
         model.updateBoost(target) { boost in
             boost.css = css
-            boost.isEnabled = true
+            boost.isEnabled = !boost.holdsScript
         }
     }
 
@@ -1386,7 +1386,7 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
         guard javaScript != model.boost(target).javaScript else { return }
         model.updateBoost(target) { boost in
             boost.javaScript = javaScript
-            boost.isEnabled = true
+            boost.isEnabled = !boost.holdsScript
         }
     }
 }

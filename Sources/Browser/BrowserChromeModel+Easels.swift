@@ -63,6 +63,7 @@ extension BrowserChromeModel {
 
     /// Delete Easel: the drawing and every tab that shows it.
     func deleteEasel(id: String) {
+        guard windowMode == .normal else { return }
         let urlString = BrowserEaselURL.urlString(forEaselID: id)
         for tab in tabs where tab.urlString == urlString || tab.pinnedURLString == urlString {
             closeTab(id: tab.id, forceClose: true, registersUndo: false, reason: .structuralRemoval)
@@ -219,7 +220,7 @@ extension BrowserChromeModel {
 extension BrowserChromeModel {
     /// Share View-Only Link…: the Easel as its link shares it, each picture made small enough to send first.
     func easelShareDocument(id: String) -> BrowserShareDocument? {
-        guard let document = easelStore.document(id: id), document.objects.contains(where: {
+        guard windowMode == .normal, let document = easelStore.document(id: id), document.objects.contains(where: {
             $0.content.text.map { !$0.string.isEmpty } ?? true
         })
         else { return nil }

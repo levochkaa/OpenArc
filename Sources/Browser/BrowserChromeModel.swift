@@ -4042,6 +4042,7 @@ enum BrowserWindowMode: Equatable {
     /// and Safari follow.
     @discardableResult func copySelectedTextAsQuoteLink() async -> Bool {
         guard let tab = selectedTab else { return false }
+        let owner = windowMode.isIncognito ? nil : shareStore?.owner
         let changeCount = pasteboard.changeCount
         let text = await tabDriver.requestActiveTabSelectedText() ?? ""
         // A late answer must not replace what was copied or selected since.
@@ -4049,7 +4050,7 @@ enum BrowserWindowMode: Equatable {
               let fragmentLink = BrowserQuoteLink.urlString(pageURLString: tab.urlString, quote: text)
         else { return false }
         var link = fragmentLink
-        if let shareStore, shareStore.canPublish, !windowMode.isIncognito {
+        if let owner, let shareStore, shareStore.canPublish, shareStore.owner == owner {
             let quote = BrowserShareQuote(
                 text: String(text.prefix(BrowserShareConversion.maximumQuoteLength)),
                 title: tab.displayTitle,
@@ -4059,11 +4060,12 @@ enum BrowserWindowMode: Equatable {
                 },
             )
             if let published = await Self.withTimeout(BrowserShareConversion.quotePublishTimeout, operation: {
-                try? await shareStore.publish(.quote(quote))
+                try? await shareStore.publish(.quote(quote), for: owner)
             }) ?? nil {
                 link = published.url.absoluteString
             }
-            guard selectedTabID == tab.id, pasteboard.changeCount == changeCount else { return false }
+            guard shareStore.owner == owner, selectedTabID == tab.id,
+                  pasteboard.changeCount == changeCount else { return false }
         }
         pasteboard.clearContents()
         pasteboard.setString(link, forType: .URL)

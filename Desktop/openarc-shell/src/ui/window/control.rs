@@ -649,6 +649,9 @@ impl BrowserWindow {
             // Export as Web Page… of the shown Easel into the folder `argument`, and Export All Easels… into the ZIP
             // `argument`, without their save panels.
             "easel-export" | "easel-export-all" => {
+                if self.is_spaceless() {
+                    return "error: no Easels folder".to_owned();
+                }
                 let Some(directory) = crate::easels::directory() else { return "error: no Easels folder".to_owned() };
                 let directory = directory.to_string_lossy().into_owned();
                 let fonts = crate::ui::easel_export::font_paths();

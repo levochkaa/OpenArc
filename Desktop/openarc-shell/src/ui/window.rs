@@ -794,10 +794,14 @@ impl BrowserWindow {
             notes,
             notes_state: Default::default(),
             easels: std::rc::Rc::new(std::cell::RefCell::new(crate::easels::EaselStore::new(
-                crate::easels::directory(),
+                if opening.incognito || opening.blank { None } else { crate::easels::directory() },
             ))),
             easels_state: Default::default(),
-            boosts: crate::boosts::shared(),
+            boosts: if opening.incognito {
+                std::rc::Rc::new(std::cell::RefCell::new(crate::boosts::BoostStore::with(Vec::new(), false)))
+            } else {
+                crate::boosts::shared()
+            },
             boosts_state: Default::default(),
             page_extras: Default::default(),
             max: Default::default(),
@@ -976,6 +980,9 @@ impl BrowserWindow {
             _events: events,
         };
         this.apply_opening(&opening);
+        if this.is_spaceless() {
+            this.library.last = library::LibrarySection::Downloads;
+        }
         this.start_tab_sleep(cx);
         this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());

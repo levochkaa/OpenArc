@@ -53,6 +53,7 @@ struct AccountModel {
     deleting: bool,
     last_error: Option<String>,
     shares: Shares,
+    shares_revision: u64,
     /// Bumped by each sign-in step, so a late answer of one superseded is dropped.
     generation: u64,
     /// A sign-in on a provider's page, while its small window shows.
@@ -545,11 +546,18 @@ fn load_shares(cx: &mut App) {
         return;
     }
     state.shares = Shares::Loading;
+    state.shares_revision += 1;
+    let revision = state.shares_revision;
+    let generation = state.generation;
     request(
         cx,
         move |server| server.shared_links(&session),
-        |answer, cx| {
-            model(cx).shares = match answer {
+        move |answer, cx| {
+            let state = model(cx);
+            if state.generation != generation || state.shares_revision != revision || state.shares != Shares::Loading {
+                return;
+            }
+            state.shares = match answer {
                 Ok(links) => Shares::Loaded(links),
                 Err(error) => Shares::Failed(message(&error)),
             };
@@ -812,6 +820,7 @@ fn error_note(error: String, colors: &Colors) -> AnyElement {
 
 /// The account's shared links: a note while they load, when there are none, or when they did not come.
 fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    let generation = model(cx).generation;
     match model(cx).shares.clone() {
         Shares::Idle | Shares::Loading => vec![note(t("browser.settings.shared_links.loading"), colors)],
         Shares::Failed(message) => {
@@ -840,7 +849,11 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                     t("browser.settings.shared_links.copy"),
                     true,
                     colors,
-                    move |_, _| openarc_native::settings::copy_text(&url),
+                    move |_, cx| {
+                        if model(cx).generation == generation {
+                            openarc_native::settings::copy_text(&url);
+                        }
+                    },
                 );
                 let stopped = link.clone();
                 let stop = controls::button(
@@ -848,11 +861,17 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                     t("browser.settings.shared_links.stop"),
                     true,
                     colors,
-                    move |_, cx| confirm_stop_sharing(&stopped, cx),
+                    move |_, cx| {
+                        if model(cx).generation == generation {
+                            confirm_stop_sharing(&stopped, cx);
+                        }
+                    },
                 );
                 let symbol = match link.kind.as_str() {
                     "space" => "square.stack",
                     "folder" => "folder",
+                    "easel" => "scribble.variable",
+                    "boost" => "paintbrush.pointed",
                     _ => "quote.opening",
                 };
                 let glyph = crate::ui::symbols::symbol(symbol, 13., crate::ui::symbols::Weight::Regular);
@@ -882,20 +901,28 @@ fn shared_link_detail(link: &SharedLink) -> String {
     let kind = match link.kind.as_str() {
         "space" => t("browser.share.kind.space"),
         "folder" => t("browser.share.kind.folder"),
+        "easel" => t("browser.share.kind.easel"),
+        "boost" => t("browser.share.kind.boost"),
         _ => t("browser.share.kind.quote"),
     };
-    let what = match (&link.excerpt, link.kind.as_str()) {
-        (Some(excerpt), "quote") => format!("“{excerpt}”"),
-        _ if link.item_count == 1 => t("browser.share.count.tab"),
-        _ => crate::ui::settings::strings::tf("browser.share.count.tabs", &[&link.item_count.to_string()]),
-    };
-    let mut parts = vec![kind, what];
+    let mut parts = vec![kind];
+    match link.kind.as_str() {
+        "quote" => parts.extend(link.excerpt.as_ref().map(|excerpt| format!("“{excerpt}”"))),
+        "boost" => parts.extend(link.excerpt.clone()),
+        "easel" => {}
+        _ => parts.push(if link.item_count == 1 {
+            t("browser.share.count.tab")
+        } else {
+            crate::ui::settings::strings::tf("browser.share.count.tabs", &[&link.item_count.to_string()])
+        }),
+    }
     parts.extend(link.updated_at.map(super::short_date));
     parts.join(" · ")
 }
 
 /// Stop Sharing asks first; the link then stops working for everyone (`confirmStopSharing`).
 fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
+    let generation = model(cx).generation;
     let link = link.clone();
     crate::ui::dialogs::alert_then_with_actions(
         cx,
@@ -904,7 +931,7 @@ fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
         &[&t("browser.settings.shared_links.stop"), &t("browser.share.cancel")],
         openarc_native::settings::AlertActions { cancel: 1, destructive: Some(0) },
         move |answer, cx| {
-            if answer == 0 {
+            if answer == 0 && model(cx).generation == generation {
                 stop_sharing(&link, cx);
             }
         },
@@ -914,6 +941,7 @@ fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
 /// Stops sharing the link on the server and drops it from the list.
 fn stop_sharing(link: &SharedLink, cx: &mut App) {
     let Some(session) = model(cx).session.clone() else { return };
+    let generation = model(cx).generation;
     let id = link.id.clone();
     let task = cx.background_executor().spawn(async move {
         crate::share::ShareServer::current()
@@ -923,10 +951,17 @@ fn stop_sharing(link: &SharedLink, cx: &mut App) {
     cx.spawn(async move |cx| {
         let removed = task.await;
         cx.update(|cx| {
+            if model(cx).generation != generation {
+                return;
+            }
             match removed {
                 Ok(()) => {
-                    if let Shares::Loaded(links) = &mut model(cx).shares {
-                        links.retain(|link| link.id != id);
+                    let state = model(cx);
+                    match &mut state.shares {
+                        Shares::Loaded(links) => links.retain(|link| link.id != id),
+                        // A list requested before the deletion may still include this link.
+                        Shares::Loading => state.shares = Shares::Idle,
+                        _ => {}
                     }
                 }
                 Err(error) => {
@@ -1248,6 +1283,24 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::*;
+
+    #[test]
+    fn document_links_name_their_kind_without_tab_counts() {
+        let mut link = SharedLink {
+            id: "AbCdEfGh12".into(),
+            kind: "easel".into(),
+            title: "Trip".into(),
+            share_url: String::new(),
+            item_count: 1,
+            source_id: "E".into(),
+            excerpt: None,
+            updated_at: None,
+        };
+        assert_eq!(shared_link_detail(&link), "Easel");
+        link.kind = "boost".into();
+        link.excerpt = Some("example.com".into());
+        assert_eq!(shared_link_detail(&link), "Boost · example.com");
+    }
 
     #[test]
     fn the_sync_line_reads_as_the_mac_apps_and_a_refused_step_leaves_it_syncing() {

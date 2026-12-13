@@ -30,7 +30,8 @@ struct BrowserBoostTarget: Equatable {
 extension BrowserChromeModel {
     /// The host whose Boost the current page edits; nil for pages that are not websites.
     var currentBoostHost: String? {
-        currentTab.flatMap { userPreferencesStore.boosts.editableHost(forURLString: $0.urlString) }
+        guard !isIncognito else { return nil }
+        return currentTab.flatMap { userPreferencesStore.boosts.editableHost(forURLString: $0.urlString) }
     }
 
     /// Incognito windows neither run nor edit Boosts.
@@ -45,7 +46,9 @@ extension BrowserChromeModel {
 
     /// A Boost is adding something to the current page.
     var currentSiteHasActiveBoost: Bool {
-        currentTab.map { !userPreferencesStore.boosts.applicableBoosts(forURLString: $0.urlString).isEmpty } ?? false
+        guard !isIncognito else { return false }
+        return currentTab
+            .map { !userPreferencesStore.boosts.applicableBoosts(forURLString: $0.urlString).isEmpty } ?? false
     }
 
     /// The Boost with `target`'s identity, or an empty one for its site that is not saved yet.
@@ -54,10 +57,12 @@ extension BrowserChromeModel {
     }
 
     func updateBoost(_ target: BrowserBoostTarget, _ change: (inout BrowserBoost) -> Void) {
+        guard !isIncognito else { return }
         userPreferencesStore.boosts.updateBoost(id: target.id, host: target.host, change)
     }
 
     func removeBoost(id: String) {
+        guard !isIncognito else { return }
         if boostZapSession?.boostID == id {
             stopZapping()
         }
@@ -66,7 +71,8 @@ extension BrowserChromeModel {
 
     /// The current page's Boosts: those of its site, or of the closest domain above it that has any.
     var currentSiteBoosts: [BrowserBoost] {
-        currentTab.map { userPreferencesStore.boosts.matchingBoosts(forURLString: $0.urlString) } ?? []
+        guard !isIncognito else { return [] }
+        return currentTab.map { userPreferencesStore.boosts.matchingBoosts(forURLString: $0.urlString) } ?? []
     }
 
     /// The current site's first Boost, or a new one for `host` when it has none.
@@ -106,7 +112,7 @@ extension BrowserChromeModel {
 
     /// Opens the editor on one Boost of the current site.
     func editBoost(id: String) {
-        guard let boost = userPreferencesStore.boosts.boost(id: id) else { return }
+        guard !isIncognito, let boost = userPreferencesStore.boosts.boost(id: id) else { return }
         onEditBoost?(BrowserBoostTarget(id: boost.syncID, host: boost.host))
     }
 
@@ -144,7 +150,7 @@ extension BrowserChromeModel {
     }
 
     func setBoostEnabled(id: String, _ isEnabled: Bool) {
-        guard let boost = userPreferencesStore.boosts.boost(id: id) else { return }
+        guard !isIncognito, let boost = userPreferencesStore.boosts.boost(id: id) else { return }
         updateBoost(BrowserBoostTarget(id: id, host: boost.host)) { $0.isEnabled = isEnabled }
     }
 
@@ -251,7 +257,7 @@ extension BrowserChromeModel {
         guard !selectors.isEmpty else { return }
         updateBoost(target) { boost in
             boost.zappedSelectors += selectors
-            boost.isEnabled = true
+            boost.isEnabled = !boost.holdsScript
         }
     }
 }
@@ -261,7 +267,8 @@ extension BrowserChromeModel {
 extension BrowserChromeModel {
     /// Share Boost…: the Boost as its link shares it.
     func boostShareDocument(id: String) -> BrowserShareDocument? {
-        guard let boost = userPreferencesStore.boosts.boost(id: id), boost.hasContent else { return nil }
+        guard windowMode == .normal, let boost = userPreferencesStore.boosts.boost(id: id),
+              boost.hasContent else { return nil }
         return BrowserShareDocument(
             kind: .boost,
             sourceID: id,
@@ -274,7 +281,7 @@ extension BrowserChromeModel {
 
     /// Adds a shared Boost as a new one, on, with its JavaScript only when `keepsJavaScript`. Returns its identity.
     @discardableResult func addSharedBoost(json: String, keepsJavaScript: Bool) -> String? {
-        guard !isIncognito,
+        guard windowMode == .normal,
               let core = coreBoostFromShare(
                   boostJson: json,
                   syncId: UUID().uuidString,
@@ -288,9 +295,10 @@ extension BrowserChromeModel {
 
     /// Shuffle: a random tint and another font for the Boost, as one change.
     func shuffleBoost(_ target: BrowserBoostTarget, seed: UInt64 = .random(in: .min ... .max)) {
+        guard !isIncognito else { return }
         updateBoost(target) { boost in
             var shuffled = BrowserBoost(coreBoostShuffled(boost: boost.core, seed: seed))
-            shuffled.isEnabled = true
+            shuffled.isEnabled = !boost.holdsScript
             boost = shuffled
         }
     }

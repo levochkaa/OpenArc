@@ -1146,6 +1146,7 @@ pub fn boost_from_share(boost_json: String, sync_id: String, keeps_java_script: 
         sync_id,
         host,
         is_enabled: true,
+        script_held: false,
         css: record.css,
         java_script: if keeps_java_script { record.java_script } else { String::new() },
         zapped_selectors: record.zapped_selectors,
@@ -1268,7 +1269,9 @@ fn hold_new_script(mut synced: CoreBoost, local: Option<&CoreBoost>) -> CoreBoos
     if is_blank(&synced.java_script) {
         return synced;
     }
-    let approved = local.is_some_and(|local| !local.holds_script() && same(&local.java_script, &synced.java_script));
+    let approved = local.is_some_and(|local| {
+        !local.holds_script() && local.host == synced.host && local.java_script == synced.java_script
+    });
     if !approved {
         synced.is_enabled = false;
         synced.script_held = true;
@@ -1472,6 +1475,15 @@ mod tests {
         let on = CoreBoost { is_enabled: true, ..merged[0].clone() };
         let merged = boost_sync_merged(vec![on], synced_state(&[("js", "b {}", "alert(2)", true)]));
         assert!(merged[0].is_enabled && !merged[0].script_held);
+    }
+
+    #[test]
+    fn script_approval_is_for_one_site_and_exact_script() {
+        let local = local_boost("js", "", "run()", true);
+        let moved = CoreBoost { host: "other.example".into(), ..local.clone() };
+        assert!(hold_new_script(moved, Some(&local)).holds_script());
+        let edited = CoreBoost { java_script: "other()".into(), ..local.clone() };
+        assert!(hold_new_script(edited, Some(&local)).holds_script());
     }
 
     #[test]
@@ -1926,6 +1938,7 @@ mod share_tests {
             sync_id: "B".into(),
             host: "example.com".into(),
             is_enabled: false,
+            script_held: false,
             css: "a { color: red }".into(),
             java_script: "console.log(1)".into(),
             zapped_selectors: vec!["#ad".into()],
@@ -1946,6 +1959,7 @@ mod share_tests {
         let shared = request["boost"].to_string();
         let kept = boost_from_share(shared.clone(), "N".into(), true).unwrap();
         assert_eq!((kept.sync_id.as_str(), kept.is_enabled, kept.java_script.as_str()), ("N", true, "console.log(1)"));
+        assert!(!kept.script_held);
         assert_eq!(kept.font_family.as_deref(), Some("Georgia"));
         assert_eq!(kept.zapped_selectors, vec!["#ad".to_owned()]);
         assert_eq!(boost_from_share(shared, "N".into(), false).unwrap().java_script, "");

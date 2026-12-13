@@ -2648,18 +2648,20 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             case .easel: "scribble.variable"
             case .boost: "paintbrush.pointed"
             }
-        let what: String =
+        let what: String? =
             switch link.kind {
-            case .quote: link.excerpt.map { "“\($0)”" } ?? BrowserStrings.shareKindQuote
-            case .easel: BrowserStrings.shareKindEasel
-            case .boost: [BrowserStrings.shareKindBoost, link.excerpt].compactMap(\.self).joined(separator: " · ")
+            case .quote: link.excerpt.map { "“\($0)”" }
+            case .easel: nil
+            case .boost: link.excerpt
             case .folder, .space: BrowserStrings.shareTabCount(link.itemCount)
             }
         let detail = [
             BrowserStrings.shareKindName(link.kind),
             what,
             link.updatedAt.formatted(date: .abbreviated, time: .omitted),
-        ].joined(separator: " · ")
+        ]
+            .compactMap(\.self)
+            .joined(separator: " · ")
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
         icon.setContentHuggingPriority(.required, for: .horizontal)
@@ -2667,6 +2669,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         let label = BrowserNativeControls.stack([icon, text], orientation: .horizontal, spacing: 10)
         label.alignment = .centerY
         let copy = BrowserActionButton(BrowserStrings.settingsSharedLinksCopy) {
+            guard store.links.contains(link) else { return }
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             pasteboard.setString(link.url.absoluteString, forType: .URL)

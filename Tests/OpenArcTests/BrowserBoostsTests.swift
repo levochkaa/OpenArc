@@ -1017,6 +1017,39 @@ private extension Bundle {
         #expect(model.boostShareDocument(id: "missing") == nil)
     }
 
+    @Test func shuffleKeepsImportedJavaScriptOffUntilExplicitlyEnabled() {
+        let (model, _) = makeBoostModel(urls: ["https://example.com/"])
+        let target = BrowserBoostTarget(id: "B", host: "example.com")
+        model.updateBoost(target) {
+            $0.javaScript = "run()"
+            $0.isEnabled = false
+            $0.scriptHeld = true
+        }
+        model.shuffleBoost(target, seed: 42)
+        #expect(model.boost(target).holdsScript)
+        #expect(!model.currentSiteHasActiveBoost)
+        model.setBoostEnabled(id: target.id, true)
+        #expect(!model.boost(target).holdsScript)
+        #expect(model.boost(target).isEnabled)
+    }
+
+    @Test func privateWindowsCannotPublishOrAddBoosts() throws {
+        let (model, _) = makeBoostModel(urls: ["https://example.com/"], windowMode: .incognito)
+        let target = BrowserBoostTarget(id: "B", host: "example.com")
+        model.userPreferencesStore.boosts.updateBoost(id: target.id, host: target.host) { $0.css = "a {}" }
+        let before = model.boost(target)
+        let request = try JSONSerialization
+            .jsonObject(with: Data(coreBoostShareRequest(boost: before.core).utf8)) as? [String: Any]
+        let payload = try #require(request?["boost"] as? [String: Any])
+        let json = try String(decoding: JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        #expect(model.boostShareDocument(id: "B") == nil)
+        #expect(model.addSharedBoost(json: json, keepsJavaScript: true) == nil)
+        model.shuffleBoost(target, seed: 42)
+        model.removeBoost(id: target.id)
+        #expect(model.boost(target) == before)
+        #expect(model.currentSiteBoosts.isEmpty)
+    }
+
     @Test func shuffleGivesANewTintAndAnotherFontAndKeepsTheRest() {
         let (model, _) = makeBoostModel(urls: ["https://example.com/"])
         let target = BrowserBoostTarget(id: "B", host: "example.com")

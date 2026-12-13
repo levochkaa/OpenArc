@@ -485,7 +485,7 @@ impl BoostEditor {
         }
         let mut boost = self.boost();
         edit(&mut boost);
-        boost.is_enabled = true;
+        boost.is_enabled = !boost.holds_script();
         cx.emit(BoostEditorEvent::Set(Some(boost)));
         cx.notify();
     }

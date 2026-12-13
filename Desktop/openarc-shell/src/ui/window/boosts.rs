@@ -207,7 +207,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
             if boost.title.is_none() && !written.name.is_empty() {
                 boost.title = Some(written.name.clone());
             }
-            boost.is_enabled = true;
+            boost.is_enabled = !boost.holds_script();
         });
         self.open_boost_editor(target, window, cx);
     }
@@ -458,11 +458,11 @@ pub(crate) trait BoostsHost: Sized + 'static {
         match event {
             BoostCodeEvent::Css(css) => self.update_boost(target, cx, |boost| {
                 boost.css = css;
-                boost.is_enabled = true;
+                boost.is_enabled = !boost.holds_script();
             }),
             BoostCodeEvent::JavaScript(java_script) => self.update_boost(target, cx, |boost| {
                 boost.java_script = java_script;
-                boost.is_enabled = true;
+                boost.is_enabled = !boost.holds_script();
             }),
             BoostCodeEvent::Close => {}
         }
@@ -717,7 +717,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
         }
         self.update_boost(target, cx, |boost| {
             boost.zapped_selectors.extend(selectors);
-            boost.is_enabled = true;
+            boost.is_enabled = !boost.holds_script();
         });
         self.refresh_boost_editor_soon(cx);
     }
@@ -751,7 +751,7 @@ impl BoostsHost for BrowserWindow {
     }
 
     fn boost_can_share(&self) -> bool {
-        true
+        !self.is_spaceless()
     }
 
     fn share_boost(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -775,6 +775,9 @@ impl BoostsHost for BrowserWindow {
     }
 
     fn boost_shown(&self) -> Option<(String, PageId, String)> {
+        if self.is_incognito() {
+            return None;
+        }
         let tab = self.session.shown_tab()?;
         Some((tab.id().to_owned(), self.pages.get(tab.id())?.page, tab.url().to_owned()))
     }
@@ -784,6 +787,9 @@ impl BoostsHost for BrowserWindow {
     }
 
     fn boost_pages(&self) -> (Vec<PageId>, Vec<String>) {
+        if self.is_incognito() {
+            return Default::default();
+        }
         self.pages.iter().filter_map(|(tab, live)| Some((live.page, self.session.tab(tab)?.url().to_owned()))).unzip()
     }
 }
@@ -798,7 +804,8 @@ impl BrowserWindow {
 
     /// Pages run their site's Boost as each document starts, from the app's Boosts.
     pub(super) fn install_boost_scripts(&self) {
-        let store = self.boosts.clone();
+        // The engine callback serves all windows and excludes private pages before consulting this store.
+        let store = boosts::shared();
         self.engine.set_document_scripts(Box::new(move |url| {
             store.try_borrow().map(|store| store.document_scripts(url)).unwrap_or_default()
         }));

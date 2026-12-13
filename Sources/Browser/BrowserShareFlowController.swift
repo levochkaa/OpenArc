@@ -35,8 +35,8 @@ import Foundation
         store: BrowserShareStore,
         window: NSWindow?,
     ) {
-        guard !isBusy else { return }
-        guard store.canPublish else {
+        guard model.windowMode == .normal, !isBusy else { return }
+        guard store.canPublish, let owner = store.owner else {
             ask(
                 BrowserStrings.shareSignInTitle,
                 detail: BrowserStrings.shareSignInDetail,
@@ -46,7 +46,7 @@ import Foundation
             return
         }
         if kind == .easel || kind == .boost {
-            shareDocument(kind, sourceID: sourceID, model: model, store: store, window: window)
+            shareDocument(kind, sourceID: sourceID, owner: owner, model: model, store: store, window: window)
             return
         }
         let collection = kind == .folder
@@ -63,6 +63,7 @@ import Foundation
             }
             guard let self else { return }
             isBusy = false
+            guard store.owner == owner else { return }
             let previous = store.link(forSourceID: collection.sourceID, kind: kind)
             ask(
                 BrowserStrings.shareConfirmTitle(collection.title),
@@ -76,6 +77,7 @@ import Foundation
             ) { [weak self] in
                 self?.publish(
                     kind == .folder ? .folder(collection) : .space(collection),
+                    owner: owner,
                     store: store,
                     model: model,
                     window: window,
@@ -86,7 +88,7 @@ import Foundation
 
     /// Reads a shared link and adds it after asking: a Space, a folder or a Boost. An Easel's link opens its page.
     func addShared(id: String, model: BrowserChromeModel, store: BrowserShareStore, window: NSWindow?) {
-        guard !isBusy else { return }
+        guard model.windowMode == .normal, !isBusy else { return }
         isBusy = true
         Task { [weak self] in
             let content: Result<BrowserSharedContent, Error>
@@ -101,7 +103,8 @@ import Foundation
             case .success(let content) where content.kind == .boost:
                 confirmAddingBoost(content, model: model, window: window)
             case .success(let content) where content.kind == .easel:
-                if let url = content.pageURL { model.openURLInNewTab(url) }
+                if let url = content.pageURL,
+                   BrowserShareConversion.isWebAddress(url.absoluteString) { model.openURLInNewTab(url) }
             default:
                 addSharedTabs(content, model: model, window: window)
             }
@@ -112,6 +115,7 @@ import Foundation
     private func shareDocument(
         _ kind: BrowserShareKind,
         sourceID: String,
+        owner: BrowserShareStore.Owner,
         model: BrowserChromeModel,
         store: BrowserShareStore,
         window: NSWindow?,
@@ -128,6 +132,7 @@ import Foundation
             }
             guard let self else { return }
             isBusy = false
+            guard store.owner == owner else { return }
             let previous = store.link(forSourceID: document.sourceID, kind: kind)
             ask(
                 BrowserStrings.shareConfirmTitle(document.title),
@@ -135,7 +140,7 @@ import Foundation
                 confirm: BrowserStrings.shareConfirmAction,
                 in: window,
             ) { [weak self] in
-                self?.publish(.document(document), store: store, model: model, window: window)
+                self?.publish(.document(document), owner: owner, store: store, model: model, window: window)
             }
         }
     }
@@ -167,13 +172,13 @@ import Foundation
     /// A shared Boost: added after asking, and a Boost with JavaScript asks whether to keep it.
     private func confirmAddingBoost(_ content: BrowserSharedContent, model: BrowserChromeModel, window: NSWindow?) {
         guard let json = content.boostJSON, !model.isIncognito,
-              let host = coreBoostFromShare(boostJson: json, syncId: "", keepsJavaScript: true)?.host
+              let preview = coreBoostFromShare(boostJson: json, syncId: "", keepsJavaScript: true)
         else {
             tell(BrowserStrings.shareAddBoostUnavailable, detail: nil, in: window)
             return
         }
-        let hasJavaScript = coreBoostFromShare(boostJson: json, syncId: "", keepsJavaScript: true)
-            .map { !$0.javaScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+        let host = preview.host
+        let hasJavaScript = !preview.javaScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let add = { [weak self, weak model] (keepsJavaScript: Bool) in
             guard let model else { return }
             guard model.addSharedBoost(json: json, keepsJavaScript: keepsJavaScript) != nil else {
@@ -192,14 +197,13 @@ import Foundation
             ) { add(false) }
             return
         }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.alertStyle = .warning
         alert.messageText = String(format: BrowserStrings.shareAddBoostScriptTitleFormat, host)
         alert.informativeText = String(format: BrowserStrings.shareAddBoostScriptDetailFormat, host)
         alert.addButton(withTitle: BrowserStrings.shareAddBoostWithoutScript)
-        alert.addButton(withTitle: BrowserStrings.shareCancel)
-        let withScript = alert.addButton(withTitle: BrowserStrings.shareAddBoostWithScript)
-        withScript.hasDestructiveAction = true
+        alert.addButton(withTitle: BrowserStrings.shareCancel, role: .cancel)
+        alert.addButton(withTitle: BrowserStrings.shareAddBoostWithScript, role: .destructive)
         present(alert, in: window) { response in
             switch response {
             case .alertFirstButtonReturn: add(false)
@@ -211,6 +215,7 @@ import Foundation
 
     private func publish(
         _ request: BrowserShareRequest,
+        owner: BrowserShareStore.Owner,
         store: BrowserShareStore,
         model: BrowserChromeModel,
         window: NSWindow?,
@@ -219,12 +224,13 @@ import Foundation
         Task { [weak self] in
             let result: Result<BrowserSharedLink, Error>
             do {
-                result = try await .success(store.publish(request))
+                result = try await .success(store.publish(request, for: owner))
             } catch {
                 result = .failure(error)
             }
             guard let self else { return }
             isBusy = false
+            guard store.owner == owner else { return }
             switch result {
             case .failure(let error) where Self.isUnsupportedKind(error, of: request):
                 tell(
