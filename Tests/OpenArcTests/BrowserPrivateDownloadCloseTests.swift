@@ -4,7 +4,7 @@ import Testing
 
 @MainActor struct BrowserPrivateDownloadCloseTests {
     @MainActor private final class Window {
-        let downloads = BrowserDownloadsModel()
+        let downloads: BrowserDownloadsModel
         let guardState = BrowserPrivateDownloadClose()
         var events = [String]()
         var prompts = 0
@@ -12,7 +12,8 @@ import Testing
         var prepared = true
         var response: (@MainActor (Bool) -> Void)?
 
-        init() {
+        init(sharingWith peer: Window? = nil) {
+            self.downloads = peer?.downloads.sharingHistory() ?? BrowserDownloadsModel()
             downloads.onCancel = { [weak self] id in self?.events.append("cancel \(id)") }
         }
 
@@ -46,6 +47,42 @@ import Testing
             response = nil
             respond(confirmed)
         }
+    }
+
+    @Test func closingTheSourceKeepsOneTransferInTheSurvivingWindow() throws {
+        let survivor = Window()
+        do {
+            let source = Window(sharingWith: survivor)
+            source.last = false
+            source.update("peek", .inProgress)
+            source.close()
+            #expect(source.events == ["prepare", "close"])
+            #expect(source.prompts == 0)
+        }
+        #expect(survivor.downloads.items.map(\.id) == ["peek"])
+        survivor.close()
+        try survivor.answer(false)
+        #expect(survivor.events.isEmpty)
+        survivor.close()
+        try survivor.answer(true)
+        #expect(survivor.events == ["prepare", "cancel peek", "close"])
+        #expect(Window().downloads.items.isEmpty)
+    }
+
+    @Test func aWindowOpenedDuringConfirmationInheritsOnlyThisSession() throws {
+        let first = Window()
+        first.update("peek", .inProgress)
+        first.close()
+        let next = Window(sharingWith: first)
+        first.last = false
+        try first.answer(true)
+        #expect(first.events == ["prepare", "close"])
+        #expect(next.downloads.hasActiveDownloads)
+        next.update("peek", .completed)
+        #expect(first.downloads.items.map(\.state) == [.completed])
+        next.close()
+        #expect(next.prompts == 0)
+        #expect(next.events == ["prepare", "close"])
     }
 
     @Test func escapeKeepsTheWindowAndAllowsAnotherAttempt() throws {

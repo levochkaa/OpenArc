@@ -918,19 +918,25 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
         currentSpeedBytesPerSecond: Int64,
         stateRawValue: String,
     ) {
-        DispatchQueue.main.async { [weak self] in
-            let state = BrowserDownloadState(rawValue: stateRawValue) ?? .interrupted
-            self?.onDownloadUpdated?(BrowserDownloadUpdate(
-                id: downloadID,
-                fileName: fileName,
-                urlString: urlString,
-                fullPath: fullPath,
-                receivedBytes: receivedBytes,
-                totalBytes: totalBytes,
-                currentSpeedBytesPerSecond: currentSpeedBytesPerSecond,
-                state: state,
-                profileCachePath: profileCachePath,
-            ))
+        // Both engines deliver on the main thread. A close between delivery and a queued
+        // callback must not lose the private session's first or last update.
+        let update = BrowserDownloadUpdate(
+            id: downloadID,
+            fileName: fileName,
+            urlString: urlString,
+            fullPath: fullPath,
+            receivedBytes: receivedBytes,
+            totalBytes: totalBytes,
+            currentSpeedBytesPerSecond: currentSpeedBytesPerSecond,
+            state: BrowserDownloadState(rawValue: stateRawValue) ?? .interrupted,
+            profileCachePath: profileCachePath,
+        )
+        MainActor.assumeIsolated {
+            if controller.usesEphemeralRequestContext {
+                onDownloadUpdated?(update)
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.onDownloadUpdated?(update) }
+            }
         }
     }
 }

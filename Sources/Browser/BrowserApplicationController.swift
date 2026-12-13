@@ -5272,6 +5272,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let ephemeralSessionStore = BrowserEphemeralSessionStore()
         // A blank window browses as its profile; an incognito one leaves nothing behind.
         let blankProfilePath = blank ? profileDirectoryCandidates.first?.path : nil
+        // Keep one in-memory history for the lifetime of the private windows. Each window still
+        // owns its own model, cancellation callback and close sheet.
+        let peer = incognitoWindowSessions.first { $0.chromeModel.isIncognito }
+        let downloads = blank
+            ? downloadsModel(for: sourceProfile, in: profileDirectoryCandidates.first)
+            : peer?.chromeModel.downloadsModel.sharingHistory() ?? downloadsModel(for: nil, in: nil)
         weak var windowReference: NSWindow?
         let chromeModel = BrowserChromeModel(
             tabDriver: blankProfilePath.map { BrowserTabControllerDriver(profileCachePath: $0) }
@@ -5284,8 +5290,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             historyStore: blank
                 ? BrowserChromiumHistoryStore(profileDirectoryCandidates: profileDirectoryCandidates)
                 : BrowserEmptyHistoryStore(),
-            // A blank window lists and keeps the profile's downloads; an incognito one only its own.
-            downloadsModel: downloadsModel(for: blank ? sourceProfile : nil, in: profileDirectoryCandidates.first),
+            downloadsModel: downloads,
             extensionManager: BrowserEmptyExtensionManager(),
             windowMode: blank ? .blank : .incognito,
             commandHandler: { [weak self] commandID, owner in

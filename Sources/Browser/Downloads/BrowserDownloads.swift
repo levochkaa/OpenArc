@@ -258,6 +258,10 @@ extension BrowserDownloadState {
         observeHistory()
     }
 
+    func sharingHistory() -> BrowserDownloadsModel {
+        BrowserDownloadsModel(history: windowHistory, historyForProfile: historyForProfile)
+    }
+
     @discardableResult func selectProfile(_ path: String?) -> Bool {
         let next = source(path)
         guard next !== history else { return false }
