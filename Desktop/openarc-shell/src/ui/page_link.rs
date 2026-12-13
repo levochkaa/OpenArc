@@ -1,6 +1,15 @@
-//! Copy URL and Copy URL as Markdown share the same address in a tab, Peek or a small window.
+//! The address shown and copied in Peek and small windows, and the links copied from tabs.
 
 use gpui::App;
+
+pub(super) fn panel_address(url: &str) -> String {
+    use openarc_core::web::display::{host_display_string, url_display_string, url_host};
+
+    if url.is_empty() || url == "about:blank" {
+        return String::new();
+    }
+    url_host(url).map(host_display_string).unwrap_or_else(|| url_display_string(url.to_owned()).unwrap_or_default())
+}
 
 fn text(url: &str, markdown_title: Option<&str>) -> Option<String> {
     if url.is_empty() || url == "about:blank" {
@@ -25,7 +34,15 @@ pub(super) fn copy(url: &str, markdown_title: Option<&str>, cx: &mut App) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::text;
+    use super::{panel_address, text};
+
+    #[test]
+    fn panel_titles_use_the_host_or_the_address_of_a_hostless_page() {
+        assert_eq!(panel_address("http://[::1]:47731/A.html"), "::1");
+        assert_eq!(panel_address("https://www.example.test:8443/path"), "example.test");
+        assert_eq!(panel_address("file:///tmp/A.html"), "file:///tmp/A.html");
+        assert_eq!(panel_address("about:blank"), "");
+    }
 
     #[test]
     fn both_formats_keep_the_query_and_fragment_but_drop_tracking() {

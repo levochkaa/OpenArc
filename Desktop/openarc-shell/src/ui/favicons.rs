@@ -92,10 +92,7 @@ pub fn recent_pages(host: &str, maximum: u32) -> Vec<(String, String)> {
         .suggestions(host.to_owned(), maximum, None)
         .into_iter()
         .filter(|suggestion| {
-            suggestion
-                .url_string
-                .split_once("://")
-                .and_then(|(_, rest)| rest.split(['/', '?', '#', ':']).next())
+            openarc_core::web::display::url_host(&suggestion.url_string)
                 .is_some_and(|page_host| page_host.eq_ignore_ascii_case(host))
         })
         .map(|suggestion| (suggestion.title, suggestion.url_string))

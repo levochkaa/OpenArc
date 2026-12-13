@@ -54,6 +54,15 @@ pub fn url_full_display_string(url: String) -> Option<String> {
     Some(components.string().unwrap_or_else(|| trimmed.to_owned()))
 }
 
+/// The host alone, for labels without a port. Keep IPv6 colons but omit URL brackets.
+pub fn url_host(url: &str) -> Option<String> {
+    let host = UrlComponents::parse(trimmed(url))?.url_host().filter(|host| !host.is_empty())?;
+    if let Some(address) = ipv6_address_host(&host) {
+        return Some(address.to_owned());
+    }
+    Some(host)
+}
+
 /// The host without a leading `www.`.
 #[uniffi::export(name = "core_host_display_string")]
 pub fn host_display_string(host: String) -> String {
@@ -73,4 +82,25 @@ fn should_display_port(port: i64, scheme: &str, host: &str) -> bool {
 fn ipv6_address_host(host: &str) -> Option<&str> {
     let unbracketed = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(host);
     is_ipv6_address(unbracketed).then_some(unbracketed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_labels_keep_ipv6_colons_and_omit_user_info_and_port() {
+        for (url, expected) in [
+            ("http://[::1]:47731/A.html", "::1"),
+            ("https://[2001:db8::1]/", "2001:db8::1"),
+            ("https://name:p:q@[::ffff:192.0.2.1]:8080/?v=:1", "::ffff:192.0.2.1"),
+            ("http://127.0.0.1:9000/", "127.0.0.1"),
+            ("https://user@www.example.test:8443/a", "www.example.test"),
+        ] {
+            assert_eq!(url_host(url).as_deref(), Some(expected));
+        }
+        assert_eq!(url_host("about:blank"), None);
+        assert_eq!(url_host("file:///tmp/example"), None);
+        assert_eq!(url_display_string("http://[::1]:47731/A.html".into()).as_deref(), Some("[::1]:47731"));
+    }
 }

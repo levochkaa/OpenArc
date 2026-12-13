@@ -346,10 +346,7 @@ fn beside(row: Bounds<Pixels>, preferred: gpui::Size<Pixels>, window: &Window, c
 }
 
 fn host(address: &str) -> Option<String> {
-    let rest = address.split_once("://")?.1;
-    let host = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
-    let host = host.split(':').next()?.to_lowercase();
-    (!host.is_empty()).then_some(host)
+    openarc_core::web::display::url_host(address).map(|host| host.to_lowercase())
 }
 
 #[derive(Clone, Debug)]
@@ -639,6 +636,7 @@ mod tests {
     fn a_pinned_address_names_its_host() {
         assert_eq!(host("https://Linear.app/team/issue/1").as_deref(), Some("linear.app"));
         assert_eq!(host("https://user@www.figma.com:443/file").as_deref(), Some("www.figma.com"));
+        assert_eq!(host("http://[::1]:47731/").as_deref(), Some("::1"));
         assert_eq!(host("about:blank"), None);
     }
 

@@ -91,9 +91,7 @@ impl BrowserWindow {
         #[cfg(not(target_os = "macos"))]
         {
             // The origin's host, as the Mac's sheet names it.
-            let after_scheme = origin.split_once("://").map_or(origin.as_str(), |(_, rest)| rest);
-            let host =
-                after_scheme.split(['/', ':']).next().filter(|host| !host.is_empty()).unwrap_or(&origin).to_owned();
+            let host = openarc_core::web::display::url_host(&origin).unwrap_or(origin);
             crate::ui::page_sheets::screen_share_sheet(
                 window,
                 host,

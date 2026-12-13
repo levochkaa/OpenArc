@@ -1048,17 +1048,6 @@ impl SmallWindow {
         cx.notify();
     }
 
-    /// The address as the pill shows it: the host, or the whole address of a page without one.
-    fn shown_address(&self) -> String {
-        if self.url.is_empty() || self.url == "about:blank" {
-            return String::new();
-        }
-        host(&self.url).map_or_else(
-            || openarc_core::web::display::url_display_string(self.url.clone()).unwrap_or_else(|| self.url.clone()),
-            openarc_core::web::display::host_display_string,
-        )
-    }
-
     fn render_open_in(&self, theme: &Theme, layout: &BarLayout, cx: &mut Context<Self>) -> gpui::AnyElement {
         let space = crate::ui::window::windows::front_space_title(cx);
         let secondary = theme.secondary_text;
@@ -1219,7 +1208,7 @@ impl SmallWindow {
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(theme.secondary_text)
                 .on_click(cx.listener(|this, _, window, cx| this.edit_address(window, cx)))
-                .child(SharedString::from(self.shown_address()))
+                .child(SharedString::from(page_link::panel_address(&self.url)))
                 .into_any_element()
         };
         div()
@@ -1358,15 +1347,6 @@ impl Render for SmallWindow {
     }
 }
 
-/// The host of an address with one, without its port.
-fn host(url: &str) -> Option<String> {
-    let (_, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-    let host = host.split(':').next()?;
-    (!host.is_empty()).then(|| host.to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1406,9 +1386,9 @@ mod tests {
     #[test]
     fn the_pill_shows_the_host() {
         assert_eq!(
-            host("http://openarc-parity.localhost:47731/green.html").as_deref(),
-            Some("openarc-parity.localhost")
+            page_link::panel_address("http://openarc-parity.localhost:47731/green.html"),
+            "openarc-parity.localhost"
         );
-        assert_eq!(host("about:blank"), None);
+        assert_eq!(page_link::panel_address("about:blank"), "");
     }
 }

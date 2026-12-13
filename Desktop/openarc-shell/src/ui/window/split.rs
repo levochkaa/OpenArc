@@ -243,17 +243,9 @@ pub fn evening_divider(index: usize, count: usize, fractions: Option<&[f64]>) ->
 
 /// A host as the pane bar shows it: without `www.`, or the whole address when it has none.
 fn bar_host(url: &str) -> String {
-    let host = url.split_once("://").map(|(_, rest)| {
-        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        // The host without its port, as `URL.host` gives it.
-        host.rsplit_once(':')
-            .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
-            .map_or(host, |(host, _)| host)
-    });
-    match host {
-        Some(host) if !host.is_empty() => host.strip_prefix("www.").unwrap_or(host).to_owned(),
-        _ => url.to_owned(),
-    }
+    openarc_core::web::display::url_host(url)
+        .map(openarc_core::web::display::host_display_string)
+        .unwrap_or_else(|| url.to_owned())
 }
 
 impl BrowserWindow {
@@ -1082,6 +1074,7 @@ mod tests {
         assert!((squeezed[0] * 990. - 220.).abs() < 1e-6, "{squeezed:?}");
         let even = evening_divider(0, 2, Some(&[0.3, 0.7])).unwrap();
         assert_eq!(even, vec![0.5, 0.5]);
+        assert_eq!(bar_host("http://[::1]:47731/A.html"), "::1");
         assert_eq!(bar_host("https://www.example.com/a"), "example.com");
         assert_eq!(bar_host("http://openarc-parity.localhost:47731/x"), "openarc-parity.localhost");
     }

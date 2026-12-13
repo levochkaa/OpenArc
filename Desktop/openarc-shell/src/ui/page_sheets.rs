@@ -1213,17 +1213,13 @@ impl ScreenShareSheet {
             ),
             index => {
                 let tab = &self.tabs[index - 1];
-                let host = tab
-                    .url
-                    .split_once("://")
-                    .map(|(_, rest)| rest.split(['/', ':']).next().unwrap_or_default().trim_start_matches("www."))
-                    .unwrap_or_default()
-                    .to_owned();
+                let host =
+                    openarc_core::web::display::url_host(&tab.url).map(openarc_core::web::display::host_display_string);
                 let icon = match crate::ui::favicons::icon(&tab.url) {
                     Some(image) => gpui::img(image).size(px(18.)).into_any_element(),
                     None => symbol_view("globe", 16., Weight::Regular, style.secondary).into_any_element(),
                 };
-                (tab.title.clone(), Some(host), icon)
+                (tab.title.clone(), host, icon)
             }
         };
         let (fill, text, secondary) = if chosen {

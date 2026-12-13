@@ -314,19 +314,10 @@ fn clock(seconds: f64, hours: bool) -> String {
 
 /// The site as the bar shows it: its host without `www.`.
 fn display_host(source_title: &str) -> String {
-    let mut host = source_title.trim().to_owned();
-    if let Some((scheme, rest)) = host.split_once("://")
-        && !scheme.is_empty()
-    {
-        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-        let authority = &rest[..end];
-        let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-        host = authority.split(':').next().unwrap_or(authority).to_owned();
-    }
-    if host.to_lowercase().starts_with("www.") {
-        host.drain(..4);
-    }
-    host
+    use openarc_core::web::display::{host_display_string, url_host};
+
+    let title = source_title.trim();
+    host_display_string(url_host(title).unwrap_or_else(|| title.to_owned()))
 }
 
 /// The video windows with controls, by the engine window's address.
@@ -1853,6 +1844,7 @@ mod tests {
 
     #[test]
     fn the_host_drops_www() {
+        assert_eq!(display_host("http://[::1]:47731/A.html"), "::1");
         assert_eq!(display_host("https://www.example.com/watch?v=1"), "example.com");
         assert_eq!(display_host("openarc-parity.localhost:47731"), "openarc-parity.localhost:47731");
         assert_eq!(display_host("www.video.org"), "video.org");

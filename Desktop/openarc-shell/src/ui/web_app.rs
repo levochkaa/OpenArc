@@ -748,7 +748,9 @@ impl WebApp {
         if !title.is_empty() {
             return title.to_owned();
         }
-        host(&page.url).map(openarc_core::web::display::host_display_string).unwrap_or_default()
+        openarc_core::web::display::url_host(&page.url)
+            .map(openarc_core::web::display::host_display_string)
+            .unwrap_or_default()
     }
 
     fn render_toolbar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -987,13 +989,4 @@ impl Render for WebApp {
                 deferred(anchored().position(point(x, top + find_bar::INSET)).child(bar.clone())).with_priority(1)
             }))
     }
-}
-
-/// The host of an address with one, without its port.
-fn host(url: &str) -> Option<String> {
-    let (_, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-    let host = host.split(':').next()?;
-    (!host.is_empty()).then(|| host.to_owned())
 }

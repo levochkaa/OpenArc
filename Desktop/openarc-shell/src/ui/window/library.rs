@@ -325,20 +325,12 @@ fn download_detail(download: &Download) -> String {
         return detail(download);
     }
     let kind = download_kind(&download.file_name);
-    let host = download
-        .url
-        .split_once("://")
-        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default())
-        .unwrap_or_default();
-    // Without its user and port.
-    let host = host.rsplit('@').next().unwrap_or_default();
-    let host = host.split(':').next().unwrap_or_default();
-    if host.is_empty() {
+    let Some(host) = openarc_core::web::display::url_host(&download.url) else {
         return kind.to_owned();
-    }
-    let site = openarc_core::web::domain::parse_host(host.to_owned())
+    };
+    let site = openarc_core::web::domain::parse_host(host.clone())
         .and_then(|parsed| parsed.registrable_domain)
-        .unwrap_or_else(|| host.strip_prefix("www.").unwrap_or(host).to_owned());
+        .unwrap_or_else(|| openarc_core::web::display::host_display_string(host));
     format!("{kind} from {site}")
 }
 
@@ -2317,6 +2309,7 @@ mod tests {
             download_detail(&download("Setup.dmg", "https://www.example.co.uk/x")),
             "Disk Image from example.co.uk"
         );
+        assert_eq!(download_detail(&download("notes.txt", "http://[::1]:47731/notes")), "Download from ::1");
         assert_eq!(download_detail(&download("notes.txt", "")), "Download");
         assert_eq!(download_kind("clip.MOV"), "Movie");
     }

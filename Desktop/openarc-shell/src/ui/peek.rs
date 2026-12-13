@@ -556,23 +556,6 @@ impl PeekPanel {
         cx.emit(PeekEvent::OpenInSplit(self.url.clone()));
     }
 
-    /// The bar's host: the address's host without `www.`, or the address of a page without one.
-    fn shown_host(&self) -> String {
-        if self.url.is_empty() || self.url == "about:blank" {
-            return String::new();
-        }
-        let host = self.url.split_once("://").and_then(|(_, rest)| {
-            let authority = rest.split(['/', '?', '#']).next()?;
-            let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-            let host = host.split(':').next()?;
-            (!host.is_empty()).then(|| host.to_owned())
-        });
-        host.map_or_else(
-            || openarc_core::web::display::url_display_string(self.url.clone()).unwrap_or_else(|| self.url.clone()),
-            openarc_core::web::display::host_display_string,
-        )
-    }
-
     /// A bar button at `x` of a card `scale` times its size.
     #[allow(clippy::too_many_arguments)]
     fn bar_button(
@@ -683,7 +666,7 @@ impl Render for PeekPanel {
         let reveal = if settled { 1. } else { progress.clamp(0., 1.) };
         // The window's own background, as the small window's bar shows it.
         let background = if theme.dark { gpui::rgba(0x1b1b1bff) } else { gpui::rgba(0xececebff) };
-        let host = self.shown_host();
+        let host = page_link::panel_address(&self.url);
         let close =
             self.bar_button("browser.peek.close", "xmark", "Close", 6., scale, &theme, |this, cx| this.close(cx), cx);
         let open = self.bar_button(
