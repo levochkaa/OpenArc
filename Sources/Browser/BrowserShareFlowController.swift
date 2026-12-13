@@ -17,14 +17,6 @@ import Foundation
         self.openAccountSettings = openAccountSettings
     }
 
-    /// A server from before Easel and Boost links refuses their kind.
-    static func isUnsupportedKind(_ error: Error, of request: BrowserShareRequest) -> Bool {
-        guard request.kind == .easel || request.kind == .boost,
-              case .rejected(let message) = error as? BrowserShareError
-        else { return false }
-        return message?.hasPrefix("kind") ?? false
-    }
-
     // MARK: Internal
 
     /// Publishes a Space or folder after asking, then copies its link.
@@ -232,7 +224,7 @@ import Foundation
             isBusy = false
             guard store.owner == owner else { return }
             switch result {
-            case .failure(let error) where Self.isUnsupportedKind(error, of: request):
+            case .failure(let error) where BrowserShareError.isUnsupportedKind(error, of: request):
                 tell(
                     request.kind == .easel
                         ? BrowserStrings.shareUnavailableEasel

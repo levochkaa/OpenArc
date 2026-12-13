@@ -1122,12 +1122,12 @@ private extension Bundle {
     @Test func anOldServerRefusingTheKindSaysSharingIsNotThereYet() {
         let document = BrowserShareDocument(kind: .easel, sourceID: "E", title: "Trip", json: "{}")
         let oldServer = BrowserShareError.rejected("kind: Invalid option")
-        #expect(BrowserShareFlowController.isUnsupportedKind(oldServer, of: .document(document)))
-        #expect(!BrowserShareFlowController.isUnsupportedKind(
+        #expect(BrowserShareError.isUnsupportedKind(oldServer, of: .document(document)))
+        #expect(!BrowserShareError.isUnsupportedKind(
             BrowserShareError.rejected("title: Required"),
             of: .document(document),
         ))
-        #expect(!BrowserShareFlowController.isUnsupportedKind(oldServer, of: .quote(BrowserShareQuote(
+        #expect(!BrowserShareError.isUnsupportedKind(oldServer, of: .quote(BrowserShareQuote(
             text: "Words",
             urlString: "https://example.com/",
         ))))

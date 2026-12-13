@@ -144,6 +144,14 @@ enum BrowserShareError: Error, Equatable {
     case tooManyRequests(String?)
     case rejected(String?)
     case server(statusCode: Int, message: String?)
+
+    /// A server from before Easel and Boost links refuses their kind.
+    static func isUnsupportedKind(_ error: Error, of request: BrowserShareRequest) -> Bool {
+        guard request.kind == .easel || request.kind == .boost,
+              case .rejected(let message) = error as? BrowserShareError
+        else { return false }
+        return message?.hasPrefix("kind") ?? false
+    }
 }
 
 // MARK: - BrowserShareTransport
