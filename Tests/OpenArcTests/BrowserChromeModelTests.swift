@@ -5,6 +5,43 @@ import Foundation
 import Testing
 
 @Test
+@MainActor func browserImportStaysWithItsOpeningWindowAndStopsWhenThatWindowCloses() {
+    func model(_ mode: BrowserWindowMode = .normal) -> BrowserChromeModel {
+        makeModel(
+            driver: FakeBrowserTabDriver(),
+            snapshotStore: InMemorySessionSnapshotStore(),
+            preferencesStore: InMemorySessionPreferencesStore(),
+            windowMode: mode,
+        )
+    }
+    let owner = model()
+    let other = model()
+    let importer = BrowserOnboardingWindowController(
+        preferences: owner.userPreferencesStore,
+        importOnly: true,
+        importOwner: owner,
+        profiles: [],
+    )
+    #expect(importer.importTarget(in: [owner, other]) === owner)
+    #expect(importer.importTarget(in: [other, owner]) === owner)
+    // A separate window of the same profile cannot take over, even while Settings retains the original model.
+    #expect(importer.importTarget(in: [other]) == nil)
+    importer.ownerDidClose(other)
+    #expect(importer.importTarget(in: [owner]) === owner)
+    importer.ownerDidClose(owner)
+    #expect(importer.importTarget(in: [owner, other]) == nil)
+
+    for unavailable in [nil, model(.incognito), model(.blank)] {
+        let welcome = BrowserOnboardingWindowController(
+            preferences: owner.userPreferencesStore,
+            importOwner: unavailable,
+            profiles: [],
+        )
+        #expect(welcome.importTarget(in: [owner, other] + [unavailable].compactMap(\.self)) == nil)
+    }
+}
+
+@Test
 @MainActor func restoreCreatesTabsInSavedOrderAndSelectsSavedIndex() {
     let driver = FakeBrowserTabDriver()
     let snapshotStore = InMemorySessionSnapshotStore(

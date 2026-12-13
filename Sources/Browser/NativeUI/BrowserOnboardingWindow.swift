@@ -79,6 +79,7 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
     var setAsDefault: () -> Void = {}
     var isDefaultBrowser: () -> Bool = { false }
     var setSpaceTheme: (BrowserSpaceTheme) -> Void = { _ in }
+    private(set) weak var importOwner: BrowserChromeModel?
 
     private var addSites: AddSites = { _, _ in }
     private var pendingTheme: BrowserSpaceTheme?
@@ -154,10 +155,12 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         preferences: BrowserUserPreferencesStore,
         importOnly: Bool = false,
         initialSource: BrowserBookmarkImportSource? = nil,
+        importOwner: BrowserChromeModel? = nil,
         profiles: [BrowserProfileImporter] = BrowserProfileImporter.detected(),
     ) {
         self.profiles = profiles
         self.preferences = preferences
+        self.importOwner = importOwner
         self.steps = importOnly ? [.importing] : Step.allCases.filter { $0 != .topSites }
         self.window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: Self.minimumContentHeight),
@@ -205,6 +208,26 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         case .behindOthers:
             window.orderBack(nil)
         }
+    }
+
+    /// Settings or an outstanding request can retain a closed model. Only the original, still open
+    /// browser window may receive the import, its suggested sites and the welcome's theme.
+    func importTarget(in models: [BrowserChromeModel]) -> BrowserChromeModel? {
+        guard let importOwner, importOwner.supportsSpaces,
+              models.contains(where: { $0 === importOwner }) else { return nil }
+        return importOwner
+    }
+
+    func dismissForNewOwner() {
+        guard isImportOnly, !isImportRunning else { return }
+        importOwner = nil
+        window.close()
+    }
+
+    func ownerDidClose(_ model: BrowserChromeModel) {
+        guard importOwner === model else { return }
+        importOwner = nil
+        if isImportOnly { window.close() }
     }
 
     func select(source: BrowserBookmarkImportSource) {

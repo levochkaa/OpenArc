@@ -252,10 +252,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         return activeProfileWindowSession?.chromeModel ?? profileWindowSessions.first?.chromeModel
     }
 
-    /// Where an import lands: the active profile window, or the first one, never
-    /// a small, incognito or web app window, which have no Spaces to import into.
+    /// Menu and welcome choose once, before the import window can become key. During first launch the
+    /// browser windows may still be hidden, in which case the first profile receives the import.
     private var importTargetModel: BrowserChromeModel? {
-        ([activeProfileWindowSession].compactMap(\.self) + profileWindowSessions)
+        ([activeProfileWindowSession ?? frontmostProfileWindowSession].compactMap(\.self) + profileWindowSessions)
             .first { $0.chromeModel.supportsSpaces }?
             .chromeModel
     }
@@ -760,6 +760,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         NSApp.removeWindowsItem(closedWindow)
         if let index = profileWindowSessions.firstIndex(where: { $0.window === closedWindow }) {
             let session = profileWindowSessions.remove(at: index)
+            onboardingController?.ownerDidClose(session.chromeModel)
             archiveWindowControllers.removeValue(forKey: ObjectIdentifier(session.chromeModel))?.close()
             if !isTerminationRequested {
                 session.chromeModel.handPagesToOtherWindows()
@@ -2039,36 +2040,57 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     /// Import from Another Browser: the welcome's import step on its own.
-    private func showImportFromBrowser(selecting source: BrowserBookmarkImportSource? = nil) {
-        if let controller = onboardingController, controller.isImportOnly {
-            if let source {
-                controller.select(source: source)
+    private func showImportFromBrowser(
+        selecting source: BrowserBookmarkImportSource? = nil,
+        owner: BrowserChromeModel? = nil,
+    ) {
+        guard let owner = owner ?? importTargetModel, owner.supportsSpaces,
+              profileWindowSessions.contains(where: { $0.chromeModel === owner })
+        else { return }
+        if let controller = onboardingController {
+            if controller.importOwner === owner {
+                if controller.isImportOnly, let source {
+                    controller.select(source: source)
+                }
+                controller.show()
+                return
             }
-            controller.show()
-            return
+            // A different profile starts with a fresh selection, never another window's files.
+            controller.dismissForNewOwner()
+            guard onboardingController == nil else { return }
         }
-        showOnboarding(importOnly: true, initialSource: source)
+        showOnboarding(importOnly: true, initialSource: source, owner: owner)
     }
 
     private func showOnboarding(
         importOnly: Bool = false,
         initialSource: BrowserBookmarkImportSource? = nil,
+        owner: BrowserChromeModel? = nil,
     ) {
+        if let onboardingController {
+            onboardingController.show()
+            return
+        }
         let controller = BrowserOnboardingWindowController(
             preferences: userPreferencesStore,
             importOnly: importOnly,
             initialSource: initialSource,
+            importOwner: owner ?? importTargetModel,
         )
-        controller.importItems = { [weak self, weak controller] items, profiles in
-            guard let model = self?.importTargetModel else { return "" }
-            return await model.importProfiles(profiles, items: items) { [weak model] sites in
-                controller?.offerTopSites(sites) { [weak model] favorites, pinned in
-                    model?.addSuggestedSites(favorites: favorites, pinned: pinned)
+        let destination = { [weak self, weak controller] () -> BrowserChromeModel? in
+            guard let self, let controller, onboardingController === controller else { return nil }
+            return controller.importTarget(in: profileWindowSessions.map(\.chromeModel))
+        }
+        controller.importItems = { [weak controller] items, profiles in
+            guard let model = destination() else { return BrowserStrings.onboardingImportResult([]) }
+            return await model.importProfiles(profiles, items: items) { sites in
+                controller?.offerTopSites(sites) { favorites, pinned in
+                    destination()?.addSuggestedSites(favorites: favorites, pinned: pinned)
                 }
             }
         }
-        controller.setSpaceTheme = { [weak self] theme in
-            guard let model = self?.importTargetModel, let space = model.selectedSpaceID else { return }
+        controller.setSpaceTheme = { theme in
+            guard let model = destination(), let space = model.selectedSpaceID else { return }
             model.setTheme(theme, forSpaceID: space)
         }
         controller.setAsDefault = { [weak self] in self?.setAsDefaultBrowser(nil) }
@@ -4434,7 +4456,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// What a page's context menu needs from the application.
     private func connectPageCommands(to model: BrowserChromeModel) {
         model.onSavePageRequest = { [weak self] in self?.saveCurrentPage(nil) }
-        model.onImportFromBrowser = { [weak self] source in self?.showImportFromBrowser(selecting: source) }
+        model.onImportFromBrowser = { [weak self, weak model] source in
+            guard let model else { return }
+            self?.showImportFromBrowser(selecting: source, owner: model)
+        }
         model.onOpenShortcutSettings = { [weak self] in self?.presentSettingsWindow(pane: .shortcuts) }
         model.onOpenLinkInIncognito = { [weak self] url in
             guard let self else { return }
