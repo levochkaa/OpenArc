@@ -450,6 +450,8 @@ has since selected another tab in the destination Space.
 In GPUI on macOS, Core Animation moves the live Peek card and its clip together using samples of
 the opening spring. On dismissal, the parent window drives the card and the page behind it from a
 single clock. Both account for the next display refresh.
+On macOS, GPUI uses a separate Core Animation layer for the shadow while the moving clip masks the Peek
+card. Restoring a card from a different tab keeps the page dimmed between cards.
 
 The command bar fills unused rows after open tabs with recent visits from the selected profile. Removing a
 history suggestion hides it until the next visit and leaves the engine's history intact. On macOS with the

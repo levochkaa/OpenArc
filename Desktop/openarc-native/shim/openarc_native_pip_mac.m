@@ -4,6 +4,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
 
 typedef struct oa_native_pip_state {
   bool visible;
@@ -251,6 +252,45 @@ static CGAffineTransform PeekTransform(NSView* host, const double* frame) {
                                (1 - scale) * (cy - ay) + (host.isFlipped ? dy : -dy));
 }
 
+// The moving clip cuts off the shadow drawn in Metal. Keep a stationary shadow below it in
+// the popup until the clip comes off and the card's own shadow shows again.
+static char kPeekShadow;
+
+static void UpdatePeekShadow(CALayer* layer, BOOL flipped, const double* frame) {
+  CALayer* shadow = objc_getAssociatedObject(layer, &kPeekShadow);
+  [shadow removeAnimationForKey:@"peek.shadow"];
+  BOOL visible = frame && frame[8] > 0 && frame[7] > 0 && layer.superlayer;
+  if (shadow && (!visible || shadow.superlayer != layer.superlayer)) {
+    [shadow removeFromSuperlayer];
+    objc_setAssociatedObject(layer, &kPeekShadow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    shadow = nil;
+  }
+  if (!visible) return;
+  if (!shadow) {
+    // An earlier frame may have left the host in its strip. The caller sets the
+    // new transform in this same transaction after the stationary path is placed.
+    layer.affineTransform = CGAffineTransformIdentity;
+    CGRect bounds = layer.bounds;
+    CGRect card = CGRectMake(CGRectGetMinX(bounds) + frame[0],
+                             flipped ? CGRectGetMinY(bounds) + frame[1] : CGRectGetMaxY(bounds) - frame[1] - frame[3],
+                             frame[2], frame[3]);
+    shadow = [CALayer layer];
+    shadow.frame = [layer convertRect:card toLayer:layer.superlayer];
+    // Closing scales both the corner and the opacity by the same reveal.
+    CGFloat radius = frame[7] / frame[8];
+    CGPathRef path = CGPathCreateWithRoundedRect(shadow.bounds, radius, radius, NULL);
+    shadow.shadowPath = path;
+    CGPathRelease(path);
+    shadow.shadowColor = NSColor.blackColor.CGColor;
+    shadow.shadowRadius = 24;
+    shadow.shadowOffset = CGSizeMake(0, layer.superlayer.geometryFlipped ? 8 : -8);
+    [layer.superlayer insertSublayer:shadow below:layer];
+    objc_setAssociatedObject(layer, &kPeekShadow, shadow, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
+  shadow.contentsScale = layer.contentsScale;
+  shadow.shadowOpacity = (float)(0.3 * frame[8]);
+}
+
 /// The frame is in points down from the top of the window. A null frame restores the steady layout.
 void oa_native_present_peek(void* view, const double* frame) {
   NSView* host = ((__bridge NSView*)view).superview;
@@ -260,6 +300,7 @@ void oa_native_present_peek(void* view, const double* frame) {
   }
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
+  UpdatePeekShadow(layer, host.isFlipped, frame);
   [layer removeAnimationForKey:@"peek.open"];
   [layer.mask removeAnimationForKey:@"peek.height"];
   [layer.mask removeAnimationForKey:@"peek.radius"];
@@ -314,6 +355,15 @@ bool oa_native_open_peek(void* view, const double (*frames)[9], size_t count, do
   AnimatePeek(layer, @"peek.open", @"transform", transforms, duration, start);
   AnimatePeek(layer.mask, @"peek.height", @"bounds.size.height", heights, duration, start);
   AnimatePeek(layer.mask, @"peek.radius", @"cornerRadius", radii, duration, start);
+  CALayer* shadow = objc_getAssociatedObject(layer, &kPeekShadow);
+  if (shadow && frames[count - 1][7] > 0) {
+    // The corner radius already tracks the clamped opening progress.
+    NSMutableArray* opacities = [NSMutableArray arrayWithCapacity:count];
+    for (size_t i = 0; i < count; i++) {
+      [opacities addObject:@(0.3 * frames[i][7] / frames[count - 1][7])];
+    }
+    AnimatePeek(shadow, @"peek.shadow", @"shadowOpacity", opacities, duration, start);
+  }
   [CATransaction commit];
   return true;
 }
