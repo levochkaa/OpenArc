@@ -2626,6 +2626,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_easel_file_names(RustBuffer document
 RustBuffer uniffi_openarc_core_fn_func_core_easel_id(RustBuffer url_string, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_IS_PICTURE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_IS_PICTURE_NAME
+int8_t uniffi_openarc_core_fn_func_core_easel_is_picture_name(RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NEW
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NEW
 RustBuffer uniffi_openarc_core_fn_func_core_easel_new(RustBuffer id, RustBuffer title_object_id, RustBuffer title, double now, RustBuffer default_title, RustCallStatus *_Nonnull out_status
@@ -6583,6 +6588,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_easel_file_names(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ID
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ID
 uint16_t uniffi_openarc_core_checksum_func_core_easel_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_IS_PICTURE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_IS_PICTURE_NAME
+uint16_t uniffi_openarc_core_checksum_func_core_easel_is_picture_name(void
     
 );
 #endif

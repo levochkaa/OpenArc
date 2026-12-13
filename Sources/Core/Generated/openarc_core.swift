@@ -48013,6 +48013,14 @@ public func coreEaselId(urlString: String?) -> String?  {
     )
 })
 }
+public func coreEaselIsPictureName(name: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_is_picture_name(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
 /**
  * A new Easel at `now` (seconds since 2001) holding only its title, `default_title` without one.
  */
@@ -54485,6 +54493,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_id() != 24594) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_is_picture_name() != 23324) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_new() != 52736) {
