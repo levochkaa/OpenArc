@@ -52,7 +52,7 @@ import AppKit
         let now = Date().timeIntervalSince1970
         let state = preferences.defaultBrowserPromptState
         let enabled = preferences.defaultBrowserPromptsEnabled
-        guard !isAsking, BrowserWindowPresentation.current.activatesApplication,
+        guard !isAsking, BrowserWindowPresentation.mayChangeSystemHandlers(),
               coreDefaultBrowserPromptDue(state: state, enabled: enabled, now: now),
               NSApp.isActive, let window = window(), window.isKeyWindow, window.isVisible, window.attachedSheet == nil
         else { return }

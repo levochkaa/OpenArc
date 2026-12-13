@@ -112,24 +112,14 @@ fn ask(url: &str, cx: &mut gpui::App) {
 /// Settings ▸ Links' email-links switch: OpenArc becomes, or stops being, the system's email app.
 pub fn set_email_app(on: bool) {
     // An isolated copy must never change the desktop's mail app.
-    if may_change_email_app(&crate::launch::args()) {
+    if crate::launch::may_change_system_handlers() {
         openarc_native::settings::set_email_app(on);
     }
-}
-
-fn may_change_email_app(args: &[String]) -> bool {
-    !args.iter().any(|arg| arg == "--no-activate")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn isolated_copies_never_change_the_system_email_app() {
-        assert!(!may_change_email_app(&["openarc".into(), "--no-activate".into()]));
-        assert!(may_change_email_app(&["openarc".into()]));
-    }
 
     #[test]
     fn external_email_links_need_the_mailto_scheme() {

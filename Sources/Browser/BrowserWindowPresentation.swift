@@ -23,6 +23,12 @@ enum BrowserWindowPresentation: Equatable {
         self == .frontAndActivate
     }
 
+    /// An isolated copy can change its own preferences without taking over the Mac's links or files.
+    static func mayChangeSystemHandlers(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        forLaunch(arguments: arguments).activatesApplication
+            && !arguments.dropFirst().contains { $0.hasPrefix("--runtime-suffix=") }
+    }
+
     static func forLaunch(arguments: [String]) -> Self {
         arguments.dropFirst().contains(backgroundArgument) ? .behindOthers : .frontAndActivate
     }

@@ -58,6 +58,23 @@ pub fn args() -> Vec<String> {
     openarc_chrome::process_args()
 }
 
+/// An isolated shell may update its own preferences, never the desktop's shared handlers.
+pub(crate) fn may_change_system_handlers() -> bool {
+    allows_system_handlers(&args())
+}
+
+fn allows_system_handlers(args: &[String]) -> bool {
+    !args.iter().any(|arg| arg == "--no-activate" || arg.starts_with("--runtime-suffix="))
+}
+
+#[test]
+fn isolated_launches_leave_system_handlers_alone() {
+    assert!(allows_system_handlers(&["openarc".into(), "file:///tmp/a.html".into()]));
+    for option in ["--no-activate", "--runtime-suffix=check"] {
+        assert!(!allows_system_handlers(&["openarc".into(), option.into()]));
+    }
+}
+
 /// OpenArc's data folder on Windows and Linux: `%LOCALAPPDATA%\OpenArc` on Windows, `$XDG_DATA_HOME/openarc`
 /// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does; a Windows build compiled with
 /// `OPENARC_APP_ID` (a test install beside a real one) uses that name instead of `OpenArc`.

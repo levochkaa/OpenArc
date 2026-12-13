@@ -5,6 +5,13 @@ import Foundation
 import Testing
 import UniformTypeIdentifiers
 
+@Test func isolatedLaunchesLeaveSystemHandlersAlone() {
+    #expect(BrowserWindowPresentation.mayChangeSystemHandlers(arguments: ["openarc", "file:///tmp/a.html"]))
+    for option in ["--no-activate", "--runtime-suffix=check"] {
+        #expect(!BrowserWindowPresentation.mayChangeSystemHandlers(arguments: ["openarc", option]))
+    }
+}
+
 @Test func defaultBrowserServiceIsDefaultOnlyWhenAllWebSchemesUseTheAppBundleIdentifier() {
     let service = BrowserDefaultBrowserService(
         bundleIdentifier: "com.example.Browser",

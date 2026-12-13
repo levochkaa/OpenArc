@@ -211,9 +211,18 @@ static void OpenArcSetWebHandler(NSURL* app) {
   }
 }
 
+static bool OpenArcMayChangeSystemHandlers(void) {
+  for (NSString* argument in NSProcessInfo.processInfo.arguments) {
+    if ([argument isEqualToString:@"--no-activate"] || [argument hasPrefix:@"--runtime-suffix="]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void oa_settings_set_default_browser(void) {
   @autoreleasepool {
-    if ([NSProcessInfo.processInfo.arguments containsObject:@"--no-activate"]) {
+    if (!OpenArcMayChangeSystemHandlers()) {
       return;
     }
     NSURL* app = NSBundle.mainBundle.bundleURL;
@@ -248,6 +257,9 @@ void oa_settings_set_default_browser(void) {
 /// Settings ▸ Links' opt-in: on, the app opens `mailto:` links; off, Mail takes them back if the app had them.
 void oa_settings_set_email_app(bool on) {
   @autoreleasepool {
+    if (!OpenArcMayChangeSystemHandlers()) {
+      return;
+    }
     NSWorkspace* workspace = NSWorkspace.sharedWorkspace;
     NSURL* app = NSBundle.mainBundle.bundleURL.URLByStandardizingPath;
     if (on) {
@@ -270,7 +282,7 @@ void oa_settings_set_email_app(bool on) {
 
 void oa_settings_set_default_browser_to(const char* bundle_identifier) {
   @autoreleasepool {
-    if ([NSProcessInfo.processInfo.arguments containsObject:@"--no-activate"] || !oa_settings_is_default_browser()) {
+    if (!OpenArcMayChangeSystemHandlers() || !oa_settings_is_default_browser()) {
       return;
     }
     NSURL* app = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:OpenArcString(bundle_identifier)];

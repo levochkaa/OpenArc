@@ -71,14 +71,14 @@ struct BrowserDefaultBrowserService {
     private static func setDefaultHandler(for scheme: String, bundleIdentifier: String) -> OSStatus {
         // A copy an automated check started with `--no-activate` never changes the owner's default browser;
         // Chromium's shell integration refuses the same way for the engines' own Make Default.
-        guard BrowserWindowPresentation.current.activatesApplication else {
+        guard BrowserWindowPresentation.mayChangeSystemHandlers() else {
             return OSStatus(permErr)
         }
         return LSSetDefaultHandlerForURLScheme(scheme as CFString, bundleIdentifier as CFString)
     }
 
     private static func setDefaultViewer(for contentType: UTType) {
-        guard BrowserWindowPresentation.current.activatesApplication else { return }
+        guard BrowserWindowPresentation.mayChangeSystemHandlers() else { return }
         NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: contentType) { _ in }
     }
 

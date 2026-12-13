@@ -563,7 +563,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 openAboutLink(target)
             } else if url.scheme?.lowercased() == "mailto" {
                 // No site takes email links any more: Mail does.
-                if let mail = NSWorkspace.shared.urlForApplication(
+                if BrowserWindowPresentation.mayChangeSystemHandlers(), let mail = NSWorkspace.shared.urlForApplication(
                     withBundleIdentifier: BrowserProtocolHandlers.mailBundleIdentifier,
                 ) {
                     NSWorkspace.shared.open(

@@ -46,7 +46,7 @@ pub fn welcome_finished() {
 
 /// A copy running behind other apps must never change the system's browser.
 pub fn make_default() {
-    if !crate::launch::args().iter().any(|arg| arg == "--no-activate") {
+    if crate::launch::may_change_system_handlers() {
         openarc_native::settings::set_default_browser();
     }
 }
@@ -114,7 +114,7 @@ async fn present(cx: &mut AsyncWindowContext, ask: CoreDefaultBrowserAsk, previo
             make_default();
         }
         CoreDefaultBrowserChange::SwitchBack => {
-            if openarc_native::settings::is_default_browser() {
+            if crate::launch::may_change_system_handlers() && openarc_native::settings::is_default_browser() {
                 #[cfg(target_os = "windows")]
                 make_default(); // Opens Default apps, where Windows lets the person choose.
                 #[cfg(not(target_os = "windows"))]

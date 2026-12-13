@@ -98,7 +98,7 @@ import AppKit
     /// OpenArc had them. A copy started for checks never changes the owner's handler.
     func setOpensEmailLinksFromOtherApps(_ on: Bool) {
         defaults.set(on, forKey: Self.emailLinksKey)
-        guard BrowserWindowPresentation.current.activatesApplication else { return }
+        guard BrowserWindowPresentation.mayChangeSystemHandlers() else { return }
         let workspace = NSWorkspace.shared
         guard let link = URL(string: "mailto:") else { return }
         let own = Bundle.main.bundleURL.standardizedFileURL

@@ -226,7 +226,7 @@ pub fn open_window(
     // The plugins that are on start with the browser's windows.
     crate::plugins::start(cx);
     onboarding::open_at_launch(is_new, cx);
-    if activate {
+    if activate && crate::launch::may_change_system_handlers() {
         default_browser_prompt::start(cx);
     }
     Ok(())
