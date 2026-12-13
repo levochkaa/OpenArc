@@ -837,9 +837,8 @@ impl WebApp {
         let toolbar_width = window.viewport_size().width - if full_screen { px(0.) } else { EDGE * 2. };
         let title_room = (toolbar_width - reserve * 2.).max(px(0.)).min(TITLE_MAX_WIDTH);
         let full_urls = openarc_native::defaults_bool(&full_urls_key(&self.configuration.identifier), false);
+        let title = SharedString::from(self.heading());
         let heading = div()
-            .id("browser.webapp.title")
-            .accessibility_id("browser.webapp.title")
             .absolute()
             .left(px(0.))
             .right(px(0.))
@@ -849,6 +848,10 @@ impl WebApp {
             .justify_center()
             .child(
                 div()
+                    .id("browser.webapp.title")
+                    .role(Role::Label)
+                    .accessibility_id("browser.webapp.title")
+                    .aria_value(title.clone())
                     .max_w(title_room)
                     .overflow_hidden()
                     .whitespace_nowrap()
@@ -856,7 +859,7 @@ impl WebApp {
                     .text_size(px(12.5))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.primary_text)
-                    .child(SharedString::from(self.heading())),
+                    .child(title),
             );
         div()
             .id("browser.webapp.toolbar")

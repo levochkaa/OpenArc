@@ -4384,6 +4384,8 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             # The title as each draws it: its text and frame.
             result[f"{copy.kind}_title"] = run([str(BIN / "ax"), "list", str(WEB_APPS[copy.kind]),
                                                 "browser.webapp.title"], check=False).stdout.strip()
+            if step["web_app"] == "open" and not result[f"{copy.kind}_title"]:
+                result.setdefault(f"{copy.kind}_problem", "missing accessible web app title")
             path = out / f"{name}.{copy.kind}.png"
             run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
             shots[copy.kind] = path
