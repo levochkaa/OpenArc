@@ -335,6 +335,40 @@ describe("App", () => {
     });
   });
 
+  it("skips newer stable releases without a Mac download", async () => {
+    const stable = releaseResponse.releases[0];
+    const installer = {
+      ...stable.assets[1],
+      name: "OpenArc-Windows-1.5.0-9-arm64-setup.exe",
+      platform: "windows",
+      contentType: "application/octet-stream",
+      downloadURL: "https://example.test/arm64-setup.exe",
+    };
+    mockFetchResponse({
+      releases: [
+        { ...stable, id: 500, name: "Windows installer", assets: [installer] },
+        {
+          ...stable,
+          id: 400,
+          name: "Linux archive",
+          assets: [{ ...installer, platform: "linux", name: "linux.tar.gz", downloadURL: "https://example.test/linux" }],
+        },
+        { ...stable, id: 300, name: "Checksums", assets: [stable.assets[0]] },
+        stable,
+      ],
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute(
+        "href",
+        stable.assets[1].downloadURL,
+      );
+    });
+    expect(screen.getByRole("link", { name: /download latest/i })).toHaveAttribute("href", stable.assets[1].downloadURL);
+  });
+
   it("keeps the download working when the releases API fails", async () => {
     mockFetchResponse({}, false);
 

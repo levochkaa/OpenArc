@@ -9,6 +9,7 @@ type ReleaseAsset = {
   size: number | null;
   downloadCount: number | null;
   downloadURL: string;
+  platform?: "macos" | "windows" | "linux";
   /** The edition an archive or disk image holds: chrome, the default, or another set of engines; cef in older releases. */
   edition?: "chrome" | "full" | "ladybird" | "webkit" | "cef" | null;
 };
@@ -148,8 +149,10 @@ function App() {
 
   // Betas are for people who opt in from the app; the page lists and downloads stable releases only.
   const stableReleases = useMemo(() => releases.filter((release) => release.channel === "stable"), [releases]);
-  // Without a stable release in the list, downloads go to GitHub's latest release, which skips pre-releases.
-  const latestDownloadUrl = getPrimaryMacOSAsset(stableReleases[0]?.assets ?? [])?.downloadURL ?? fallbackDownloadUrl;
+  // A newer stable release may contain only Windows or Linux installers.
+  const latestDownloadUrl =
+    stableReleases.map((release) => getPrimaryMacOSAsset(release.assets)).find((asset) => asset !== undefined)
+      ?.downloadURL ?? fallbackDownloadUrl;
   const hasReleases = stableReleases.length > 0;
   const mobileDevice = useMemo(() => appStoreDevice(navigator), []);
 
@@ -529,14 +532,18 @@ function getPrimaryMacOSAsset(assets: ReleaseAsset[]) {
     }
   });
 
-  return primaryAsset ?? assets[0];
+  return primaryAsset;
 }
 
 function macOSAssetScore(asset: ReleaseAsset) {
   const assetName = asset.name.toLowerCase();
   const contentType = asset.contentType.toLowerCase();
 
-  if (ancillaryAssetNamePattern.test(assetName)) {
+  if (
+    (asset.platform && asset.platform !== "macos") ||
+    /^openarc-(windows|linux)-/.test(assetName) ||
+    ancillaryAssetNamePattern.test(assetName)
+  ) {
     return 0;
   }
 
