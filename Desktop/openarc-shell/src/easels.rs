@@ -109,7 +109,7 @@ impl EaselStore {
             return Some(document.clone());
         }
         let data = std::fs::read(self.folder(id)?.join("easel.json")).ok()?;
-        let document = core::easel_document_read(Bytes(data))?;
+        let document = core::easel_document_read(Bytes(data)).filter(|document| document.id == id)?;
         self.documents.insert(id.to_owned(), document.clone());
         Some(document)
     }
@@ -151,7 +151,9 @@ impl EaselStore {
     /// Deletes the drawing and its pictures.
     pub fn delete(&mut self, id: &str) {
         self.documents.remove(id);
-        self.images.retain(|key, _| !key.starts_with(&format!("{id}/")));
+        let prefix = format!("{id}/");
+        self.images.retain(|key, _| !key.starts_with(&prefix));
+        self.written.retain(|key, _| !key.starts_with(&prefix));
         self.revision += 1;
         if let Some(folder) = self.folder(id) {
             let _ = std::fs::remove_dir_all(folder);
@@ -259,6 +261,9 @@ mod tests {
         assert_eq!(reopened.image_data(&picture, &document.id).as_deref(), Some(&vec![1, 2, 3]));
         assert_eq!(content_bottom(&all[0]), 230.);
         reopened.delete(&document.id);
+        assert!(reopened.document(&document.id).is_none());
+        assert!(reopened.image_data(&picture, &document.id).is_none());
+        assert!(reopened.all_documents().is_empty());
         assert!(!directory.join(&document.id).exists());
         let _ = std::fs::remove_dir_all(directory);
     }
@@ -283,5 +288,8 @@ mod tests {
         assert!(store.written_since("capture.png", "E", seen));
         assert!(!store.written_since("other.png", "E", seen));
         assert_eq!(store.image_data("capture.png", "E").as_deref(), Some(&vec![2]));
+        store.delete("E");
+        assert!(!store.written_since("capture.png", "E", seen));
+        assert!(store.image_data("capture.png", "E").is_none());
     }
 }

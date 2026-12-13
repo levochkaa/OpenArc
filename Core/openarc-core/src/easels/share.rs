@@ -75,9 +75,13 @@ pub fn easel_share_request(document: CoreEaselDocument, title: String, images: V
             return None;
         }
         total += image.data.0.len();
-        let mut name = share_name(file_name);
+        let base = share_name(file_name);
+        let mut name = base.clone();
+        let mut next = 1;
         while sent.iter().any(|(_, taken, _)| *taken == name) {
-            name = format!("{}-{name}", sent.len());
+            let prefix = format!("{next}-");
+            name = format!("{prefix}{}", &base[..base.len().min(100 - prefix.len())]);
+            next += 1;
         }
         let data = format!("data:{content_type};base64,{}", crate::base64::encode(&image.data.0));
         sent.push((file_name.to_owned(), name.clone(), json!({"name": name, "data": data})));
@@ -86,6 +90,12 @@ pub fn easel_share_request(document: CoreEaselDocument, title: String, images: V
     let objects: Vec<Value> = document
         .objects
         .iter()
+        // Exclude local cards before selecting their pictures for upload.
+        .filter(|object| match &object.content {
+            CoreEaselContent::Capture { capture } => crate::share::is_web_address(&capture.url_string),
+            CoreEaselContent::Link { link } => crate::share::is_web_address(&link.url_string),
+            _ => true,
+        })
         .take(2000)
         .map(|object| {
             let frame =
@@ -104,7 +114,7 @@ pub fn easel_share_request(document: CoreEaselDocument, title: String, images: V
                         "italic": format.italic,
                         "underline": format.underline,
                         "strikethrough": format.strikethrough,
-                        "link": format.link.as_deref().filter(|link| link.len() <= 4096),
+                        "link": format.link.as_deref().filter(|link| link.len() <= 4096).and_then(openarc_sync_protocol::easel::page::safe_href),
                     })).collect::<Vec<_>>(),
                 }),
                 CoreEaselContent::Shape { shape } => json!({
@@ -138,13 +148,6 @@ pub fn easel_share_request(document: CoreEaselDocument, title: String, images: V
                     "summary": link.summary.as_deref().map(|summary| summary.chars().take(1000).collect::<String>()),
                 }),
             }
-        })
-        // The server keeps captures and cards of web pages only.
-        .filter(|object| {
-            object
-                .get("url")
-                .and_then(Value::as_str)
-                .is_none_or(|url| url.starts_with("http://") || url.starts_with("https://"))
         })
         .collect();
     let images: Vec<Value> = sent.into_iter().map(|(_, _, value)| value).collect();
@@ -184,7 +187,7 @@ mod tests {
                     url_string: "file:///etc/hosts".into(),
                     title: "Local".into(),
                     summary: None,
-                    file_name: None,
+                    file_name: Some("local.png".into()),
                     video_url_string: None,
                     is_live: false,
                 },
@@ -198,6 +201,7 @@ mod tests {
             vec![
                 CoreEaselShareImage { name: "a b.png".into(), data: Bytes(png.clone()) },
                 CoreEaselShareImage { name: "big.png".into(), data: Bytes(big) },
+                CoreEaselShareImage { name: "local.png".into(), data: Bytes(png.clone()) },
             ],
         ))
         .unwrap();

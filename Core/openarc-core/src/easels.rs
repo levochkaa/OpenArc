@@ -428,6 +428,16 @@ fn text_format_json(format: &CoreEaselTextFormat) -> Json {
         .build()
 }
 
+/// Picture references are single file names on every platform.
+fn plain_file_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+}
+
+fn picture_name(value: &Value) -> json::Decoded<String> {
+    let name = json::string(value)?;
+    if plain_file_name(&name) { Ok(name) } else { json::error("invalid picture name") }
+}
+
 fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
     let (name, payload) = case(value)?;
     let keys = Keyed::of(payload)?;
@@ -454,13 +464,13 @@ fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
         },
         "image" => CoreEaselContent::Image {
             image: CoreEaselImage {
-                file_name: keys.decode("fileName", json::string)?,
+                file_name: keys.decode("fileName", picture_name)?,
                 alt_text: keys.decode_if_present("altText", json::string)?,
             },
         },
         "capture" => CoreEaselContent::Capture {
             capture: CoreEaselCapture {
-                file_name: keys.decode("fileName", json::string)?,
+                file_name: keys.decode("fileName", picture_name)?,
                 url_string: keys.decode("urlString", json::string)?,
                 title: keys.decode("title", json::string)?,
                 region: keys.decode("region", rect)?,
@@ -473,7 +483,7 @@ fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
                 url_string: keys.decode("urlString", json::string)?,
                 title: keys.decode("title", json::string)?,
                 summary: keys.decode_if_present("summary", json::string)?,
-                file_name: keys.decode_if_present("fileName", json::string)?,
+                file_name: keys.decode_if_present("fileName", picture_name)?,
                 video_url_string: keys.decode_if_present("videoURLString", json::string)?,
                 is_live: keys.decode_if_present("isLive", json::boolean)?.unwrap_or_default(),
             },
@@ -612,6 +622,14 @@ mod alt_text_tests {
         assert_eq!(easel_alt_text("  A red\n\tbarn  ".into()).as_deref(), Some("A red barn"));
         assert_eq!(easel_alt_text(" \n ".into()), None);
         assert_eq!(easel_alt_text("é".repeat(1200)).map(|text| text.chars().count()), Some(1000));
+    }
+
+    #[test]
+    fn stored_picture_references_stay_in_their_own_folder() {
+        for name in ["", ".", "..", "../other.png", "/other.png", r"..\other.png", "C:other.png"] {
+            assert!(picture_name(&Value::String(name.into())).is_err());
+        }
+        assert_eq!(picture_name(&Value::String("A barn.png".into())).unwrap(), "A barn.png");
     }
 
     #[test]

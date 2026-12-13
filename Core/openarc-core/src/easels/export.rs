@@ -86,11 +86,6 @@ impl Sink for Zip {
     }
 }
 
-/// A picture's file name kept as is when it is one plain name, as the store writes them.
-fn plain_file_name(name: &str) -> bool {
-    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0'])
-}
-
 /// A file name as a URL path segment.
 fn url_segment(name: &str) -> String {
     let mut encoded = String::with_capacity(name.len());
@@ -200,8 +195,11 @@ pub fn page_of(document: &CoreEaselDocument, title: &str, has_picture: &dyn Fn(&
 }
 
 fn read_document(easels: &Path, id: &str) -> Option<CoreEaselDocument> {
-    easel_id(Some(easel_url(id.to_owned())))?;
+    if easel_id(Some(easel_url(id.to_owned()))).as_deref() != Some(id) {
+        return None;
+    }
     easel_document_read(Bytes(std::fs::read(easels.join(id).join("easel.json")).ok()?))
+        .filter(|document| document.id == id)
 }
 
 /// One Easel's folder under `prefix` (empty, or ending in `/`): its page, document and pictures. `fonts` is where the
@@ -270,11 +268,8 @@ fn replace_folder(
     destination: &Path,
     write: impl FnOnce(&mut Folder) -> Result<(), CoreEaselExportError>,
 ) -> Result<(), CoreEaselExportError> {
-    let mut partial = destination.as_os_str().to_owned();
-    partial.push(".partial");
-    let partial = PathBuf::from(partial);
-    let _ = std::fs::remove_dir_all(&partial);
-    std::fs::create_dir_all(&partial)?;
+    let partial = destination.with_file_name(format!(".{}.partial", crate::chat::files::uuid()));
+    std::fs::create_dir(&partial)?;
     let mut folder = Folder(partial.clone());
     let result = write(&mut folder).and_then(|()| {
         if destination.is_dir() {
@@ -397,11 +392,10 @@ pub fn easel_export_all(
         .and_then(|stem| stem.to_str())
         .map(|stem| folder_name(stem, &strings.index_title, &mut HashSet::new()))
         .unwrap_or_else(|| strings.index_title.clone());
-    let mut partial = destination.as_os_str().to_owned();
-    partial.push(".partial");
-    let partial = PathBuf::from(partial);
+    let partial = destination.with_file_name(format!(".{}.partial", crate::chat::files::uuid()));
+    let output = std::fs::File::create_new(&partial)?;
     let result = (|| {
-        let mut zip = Zip(zip::ZipWriter::new(std::fs::File::create(&partial)?));
+        let mut zip = Zip(zip::ZipWriter::new(output));
         write_fonts(&mut zip, &fonts, &format!("{root}/"))?;
         let mut taken = HashSet::new();
         let mut entries = Vec::new();
@@ -486,6 +480,9 @@ mod tests {
         let root = scratch("page");
         let easels = store(&root);
         let destination = root.join("Trip");
+        let neighbor = root.join("Trip.partial");
+        std::fs::create_dir(&neighbor).unwrap();
+        std::fs::write(neighbor.join("unrelated"), b"keep").unwrap();
         std::fs::create_dir_all(&destination).unwrap();
         std::fs::write(destination.join("old.txt"), b"old").unwrap();
         let fonts = vec![root.join("fonts/Inter.ttf").to_string_lossy().into_owned()];
@@ -498,6 +495,7 @@ mod tests {
         )
         .unwrap();
         assert!(!destination.join("old.txt").exists());
+        assert_eq!(std::fs::read(neighbor.join("unrelated")).unwrap(), b"keep");
         let html = std::fs::read_to_string(destination.join("index.html")).unwrap();
         assert!(html.contains("<img src=\"images/p.png\" alt=\"A red barn\""));
         assert!(html.contains("url(\"fonts/Inter.ttf\")"));
@@ -523,6 +521,8 @@ mod tests {
         let root = scratch("all");
         let easels = store(&root);
         let destination = root.join("My Easels.zip");
+        let neighbor = root.join("My Easels.zip.partial");
+        std::fs::write(&neighbor, b"keep").unwrap();
         let count = easel_export_all(
             easels.to_string_lossy().into(),
             vec!["A".into(), "B".into(), "gone".into()],
@@ -533,6 +533,7 @@ mod tests {
         .unwrap();
         assert_eq!(count, 2);
         let mut archive = zip::ZipArchive::new(std::fs::File::open(&destination).unwrap()).unwrap();
+        assert_eq!(std::fs::read(neighbor).unwrap(), b"keep");
         let names: Vec<String> = archive.file_names().map(str::to_owned).collect();
         for name in [
             "My Easels/index.html",

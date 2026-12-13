@@ -551,7 +551,7 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
     func document(id: String) -> BrowserEaselDocument? {
         if let document = documents[id] { return document }
         guard let url = documentURL(id), let data = try? Data(contentsOf: url),
-              let document = coreEaselDocumentRead(data: data).map(BrowserEaselDocument.init)
+              let document = coreEaselDocumentRead(data: data).map(BrowserEaselDocument.init), document.id == id
         else { return nil }
         documents[id] = document
         return document
@@ -573,6 +573,7 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
 
     func delete(id: String) {
         documents.removeValue(forKey: id)
+        memoryImageData = memoryImageData.filter { !$0.key.hasPrefix(id + "/") }
         imagesByKey = imagesByKey.filter { !$0.key.hasPrefix(id + "/") }
         if let folder = folderURL(id) {
             try? FileManager.default.removeItem(at: folder)

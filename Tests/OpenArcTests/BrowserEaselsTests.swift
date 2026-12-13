@@ -1052,5 +1052,9 @@ import WebKit
         #expect((request["images"] as? [[String: Any]])?.count == 1)
         let objects = try #require(request["objects"] as? [[String: Any]])
         #expect(objects.last?["alt"] as? String == "A barn")
+        model.deleteEasel(id: "e")
+        #expect(model.easelShareDocument(id: "e") == nil)
+        #expect(store.imageData(named: name, easelID: "e") == nil)
+        #expect(store.allDocuments.isEmpty)
     }
 }
