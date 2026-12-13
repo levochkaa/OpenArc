@@ -3983,6 +3983,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_history_restore(RustBuffer input, Ru
 RustBuffer uniffi_openarc_core_fn_func_core_restored_folders(RustBuffer folders, RustBuffer space_ids, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_RESTORED_PINNED_URL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_RESTORED_PINNED_URL
+RustBuffer uniffi_openarc_core_fn_func_core_restored_pinned_url(RustBuffer placement, RustBuffer pinned_url, RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_RESTORED_SPACES
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_RESTORED_SPACES
 RustBuffer uniffi_openarc_core_fn_func_core_restored_spaces(RustBuffer spaces, RustCallStatus *_Nonnull out_status
@@ -8130,6 +8135,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_history_restore(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_RESTORED_FOLDERS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_RESTORED_FOLDERS
 uint16_t uniffi_openarc_core_checksum_func_core_restored_folders(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_RESTORED_PINNED_URL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_RESTORED_PINNED_URL
+uint16_t uniffi_openarc_core_checksum_func_core_restored_pinned_url(void
     
 );
 #endif

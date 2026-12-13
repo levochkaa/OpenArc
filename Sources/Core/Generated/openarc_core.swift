@@ -50399,6 +50399,20 @@ public func coreRestoredFolders(folders: [CoreSessionFolder], spaceIds: [String]
 })
 }
 /**
+ * Older Favorites can have no saved home. Inferring one from the current
+ * page on restore would enqueue a sync change before the first pull.
+ */
+public func coreRestoredPinnedUrl(placement: CoreTabPlacement, pinnedUrl: String?, url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_restored_pinned_url(
+        FfiConverterTypeCoreTabPlacement_lower(placement),
+        FfiConverterOptionString.lower(pinnedUrl),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
  * The Spaces a session keeps: trimmed IDs, each once, none empty.
  */
 public func coreRestoredSpaces(spaces: [CoreSessionSpace]) -> [CoreRestoredSpace]  {
@@ -54603,6 +54617,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_restored_folders() != 41086) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_restored_pinned_url() != 37673) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_restored_spaces() != 40497) {
