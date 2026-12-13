@@ -89,6 +89,8 @@ unsafe extern "C" {
     fn oa_native_prepare_peek(view: *mut c_void) -> bool;
     fn oa_native_present_peek(view: *mut c_void, frame: *const f64);
     fn oa_native_open_peek(view: *mut c_void, frames: *const [f64; 9], count: usize, duration: f64) -> bool;
+    fn oa_native_peek_page_fade(view: *mut c_void, alpha: *const f64, count: usize, duration: f64) -> *mut c_void;
+    fn oa_native_end_peek_page_fade(handle: *mut c_void);
     fn oa_native_make_key_window(view: *mut c_void);
 }
 
@@ -251,6 +253,26 @@ pub unsafe fn present_peek(view: *mut c_void, frame: Option<[f64; 9]>) {
 pub unsafe fn open_peek(view: *mut c_void, frames: &[[f64; 9]], duration: f64) -> bool {
     // SAFETY: Core Animation copies all samples before this call returns.
     unsafe { oa_native_open_peek(view, frames.as_ptr(), frames.len(), duration) }
+}
+
+/// Dropping this guard interrupts only this card's animation, even if the page has been reused.
+pub struct PeekPageFade(std::ptr::NonNull<c_void>);
+
+impl Drop for PeekPageFade {
+    fn drop(&mut self) {
+        // SAFETY: the shim retained this cancellation block for us. The guard stays on the UI thread.
+        unsafe { oa_native_end_peek_page_fade(self.0.as_ptr()) }
+    }
+}
+
+/// Start the fade on the page behind the opening card.
+///
+/// # Safety
+/// `view` must be the live page container on the main thread.
+pub unsafe fn peek_page_fade(view: *mut c_void, alpha: &[f64], duration: f64) -> Option<PeekPageFade> {
+    // SAFETY: Core Animation copies the samples synchronously. The block holds the layer weakly.
+    let handle = unsafe { oa_native_peek_page_fade(view, alpha.as_ptr(), alpha.len(), duration) };
+    std::ptr::NonNull::new(handle).map(PeekPageFade)
 }
 
 /// Makes the window of `view` the key window; a panel that does not activate leaves the app where it is.

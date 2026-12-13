@@ -70,11 +70,22 @@ struct CardState {
     closing: bool,
     /// 0 the page as it is, 1 stepped back and dimmed.
     back: Animated,
+    #[cfg(target_os = "macos")]
+    fade: Option<openarc_native::pip::PeekPageFade>,
 }
 
 impl CardState {
     fn new(source: PageId, directory: Option<String>, url: String) -> Self {
-        Self { source, directory, url, hidden: false, closing: false, back: Animated::new(0.) }
+        Self {
+            source,
+            directory,
+            url,
+            hidden: false,
+            closing: false,
+            back: Animated::new(0.),
+            #[cfg(target_os = "macos")]
+            fade: None,
+        }
     }
 
     /// A closed or handed-off page no longer owns a card, even if its row is still in the sidebar.
@@ -101,6 +112,8 @@ impl CardState {
 
     fn close(&mut self, phase: peek::ClosePhase) {
         self.closing = true;
+        #[cfg(target_os = "macos")]
+        self.fade.take();
         if let peek::ClosePhase::Animating(start) = phase
             && !self.hidden
         {
@@ -117,6 +130,8 @@ impl CardState {
             return false;
         }
         self.hidden = hidden;
+        #[cfg(target_os = "macos")]
+        self.fade.take();
         self.back.jump(if hidden { 0. } else { 1. });
         true
     }
@@ -143,6 +158,19 @@ pub(super) fn page_fade(
     native: bool,
 ) -> (f32, Option<(Point<Pixels>, f32, f32)>) {
     if native { (behind.map_or(1., |(_, _, opacity)| opacity), None) } else { (1., behind) }
+}
+
+/// Sample the same spring used to shrink the page. Both animations begin when the card's layers commit.
+#[cfg(any(target_os = "macos", test))]
+fn opening_page_opacity() -> Vec<f64> {
+    let curve = peek::CARD_CLOSES;
+    let steps = (curve.duration() * 240.).ceil() as u32;
+    (0..=steps)
+        .map(|step| {
+            let t = curve.duration() * f64::from(step) / f64::from(steps);
+            1. - (1. - f64::from(peek::PAGE_OPACITY)) * curve.value(t)
+        })
+        .collect()
 }
 
 impl BrowserWindow {
@@ -357,6 +385,25 @@ impl BrowserWindow {
         match event {
             PeekEvent::Opening(start) => {
                 if shown {
+                    // A direct switch between two cards already has a dimmed page.
+                    #[cfg(target_os = "macos")]
+                    if start.is_some()
+                        && !card.state.closing
+                        && card.state.back.value() == 0.
+                        && !crate::ui::motion::reduce_motion()
+                        && !self.pane_pages.contains(&card.state.source)
+                        && let Some(page) = self.pages.get(tab)
+                    {
+                        let opacity = opening_page_opacity();
+                        // SAFETY: the tab still owns this live page on the main thread.
+                        card.state.fade = unsafe {
+                            openarc_native::pip::peek_page_fade(
+                                page.surface.parent(),
+                                &opacity,
+                                peek::CARD_CLOSES.duration(),
+                            )
+                        };
+                    }
                     card.state.back.set(1., peek::CARD_CLOSES);
                     if let Some(start) = start {
                         card.state.back.value_at(start);
@@ -487,6 +534,19 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_fade_matches_the_retreat_at_every_sample() {
+        let opacity = opening_page_opacity();
+        assert!(opacity.len() > 2);
+        assert_eq!(opacity[0], 1.);
+        assert_eq!(*opacity.last().unwrap(), f64::from(peek::PAGE_OPACITY));
+        for (index, alpha) in opacity.iter().enumerate() {
+            let elapsed = index as f64 / (opacity.len() - 1) as f64 * peek::CARD_CLOSES.duration();
+            let back = peek::CARD_CLOSES.value(elapsed) as f32;
+            assert!((*alpha as f32 - (1. - (1. - peek::PAGE_OPACITY) * back)).abs() < 0.00001);
+        }
+    }
 
     #[test]
     fn the_page_fades_once_and_returns_opaque() {

@@ -334,6 +334,29 @@ static void AnimatePeek(CALayer* layer, NSString* key, NSString* path, NSArray* 
   [layer addAnimation:animation forKey:key];
 }
 
+// GPUI still sets the model opacity as it lays out the page. Let the compositor
+// interpolate the visible opacity even when a renderer delays the next GPUI draw.
+void* oa_native_peek_page_fade(void* view, const double* alpha, size_t count, double duration) {
+  CALayer* layer = ((__bridge NSView*)view).layer;
+  if (!layer || count < 2 || duration <= 0) return NULL;
+  NSMutableArray* opacity = [NSMutableArray arrayWithCapacity:count];
+  for (size_t i = 0; i < count; i++) [opacity addObject:@(alpha[i])];
+  NSString* key = @"peek.page.opacity";
+  AnimatePeek(layer, key, @"opacity", opacity, duration);
+  __weak CALayer* page = layer;
+  CAAnimation* opening = [layer animationForKey:key];
+  void (^cancel)(void) = ^{
+    CALayer* target = page;
+    if ([target animationForKey:key] == opening) [target removeAnimationForKey:key];
+  };
+  return (__bridge_retained void*)[cancel copy];
+}
+
+void oa_native_end_peek_page_fade(void* handle) {
+  void (^cancel)(void) = (__bridge_transfer void (^)(void))handle;
+  cancel();
+}
+
 /// Keep the card and its clip moving between GPUI draws while the new page paints.
 bool oa_native_open_peek(void* view, const double (*frames)[9], size_t count, double duration) {
   NSView* host = ((__bridge NSView*)view).superview;

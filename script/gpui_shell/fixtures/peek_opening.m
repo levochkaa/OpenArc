@@ -5,6 +5,8 @@
 
 extern bool oa_native_open_peek(void* view, const double (*frames)[9], size_t count, double duration);
 extern void oa_native_present_peek(void* view, const double* frame);
+extern void* oa_native_peek_page_fade(void* view, const double* alpha, size_t count, double duration);
+extern void oa_native_end_peek_page_fade(void* handle);
 
 static void CheckOpening(CALayer* layer, NSString* key) {
   CAKeyframeAnimation* animation = (CAKeyframeAnimation*)[layer animationForKey:key];
@@ -30,6 +32,17 @@ int main(void) {
     CheckOpening(host.layer.mask, @"peek.height");
     CheckOpening(host.layer.mask, @"peek.radius");
     CheckOpening(root.sublayers.firstObject, @"peek.shadow");
+    const double alpha[] = {1, 0.3};
+    void* page = (__bridge void*)host;
+    assert(!oa_native_peek_page_fade(page, alpha, 1, 0.3));
+    void* first = oa_native_peek_page_fade(page, alpha, 2, 0.3);
+    void* replacement = oa_native_peek_page_fade(page, alpha, 2, 0.3);
+    assert(first && replacement);
+    oa_native_end_peek_page_fade(first);
+    CheckOpening(host.layer, @"peek.page.opacity");
+    oa_native_end_peek_page_fade(replacement);
+    assert(![host.layer animationForKey:@"peek.page.opacity"]);
+    CheckOpening(host.layer, @"peek.open");
     oa_native_present_peek((__bridge void*)overlay, NULL);
     assert(!host.layer.mask && ![host.layer animationForKey:@"peek.open"] && root.sublayers.count == 1);
     [CATransaction commit];
