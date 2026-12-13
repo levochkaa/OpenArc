@@ -91,6 +91,9 @@ import Testing
     let icon = try #require(URL(string: "https://example.com/favicon.ico"))
     cache.store(NSImage(size: NSSize(width: 16, height: 16)), for: icon)
     let shown = BrowserFaviconNSView(cache: cache)
+    let host = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+    host.contentView?.addSubview(shown)
+    defer { withExtendedLifetime(host) {} }
     shown.update(url: icon, pageURLString: "https://example.com/article")
 
     let unloaded = try #require(makeFaviconTab(urlString: "https://example.com/article").faviconURL)
@@ -180,8 +183,11 @@ private func makeFaviconTab(
 /// A sidebar row shows the plain square until the page's icon arrives, then the icon
 /// itself, untinted.
 @MainActor @Test func anArrivingIconReplacesTheSquare() throws {
-    let cache = BrowserFaviconCache()
+    let cache = BrowserFaviconCache { _ in nil }
     let view = BrowserFaviconNSView(cache: cache)
+    let host = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+    host.contentView?.addSubview(view)
+    defer { withExtendedLifetime(host) {} }
     view.fallback = .square
     let url = try #require(URL(string: "https://docs.example/static/icon.svg"))
     view.update(url: url, pageURLString: "https://docs.example/")

@@ -258,6 +258,43 @@ import Testing
         #expect(handle.trackingAreas.first?.options.contains(.inVisibleRect) == true)
     }
 
+    @Test func privateWindowsAndChildPanelsDoNotReadOrLoadRegularIcons() async throws {
+        let window = BrowserMainWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        window.allowsSharedFavicons = false
+        let panel = BrowserFaviconPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        panel.allowsSharedFavicons = window.allowsSharedFavicons
+        let cache = BrowserFaviconCache(dataLoader: { _ in
+            Issue.record("The private page reached the icon loader")
+            return nil
+        })
+        var lookedUp = [String]()
+        cache.pageIconProvider = { page in
+            lookedUp.append(page)
+            return nil
+        }
+        let view = BrowserFaviconNSView(cache: cache)
+        let page = "https://fixture.example.com/private?query=example"
+        let url = try #require(BrowserFaviconCache.pageIconURL(forPageURLString: page))
+        let original = NSImage(size: NSSize(width: 16, height: 16))
+        let icon = try #require(URL(string: "https://fixture.example.com/icon"))
+        cache.store(original, for: icon)
+        view.update(url: url, pageURLString: page)
+        for host in [window as NSWindow, panel] {
+            let content = try #require(host.contentView)
+            content.addSubview(view)
+            view.update(url: url, pageURLString: page)
+            try await Task.sleep(for: .milliseconds(10))
+            view.update(url: icon, pageURLString: page)
+            #expect(view.image !== original)
+            view.removeFromSuperview()
+        }
+        #expect(lookedUp.isEmpty)
+        #expect(cache.image(for: url) == nil)
+        window.allowsSharedFavicons = true
+        window.contentView?.addSubview(view)
+        #expect(view.image === original)
+    }
+
     @Test func faviconReuseIgnoresCacheUpdatesForPreviousURL() async throws {
         let cache = BrowserFaviconCache(dataLoader: { _ in nil })
         let firstURL = try #require(URL(string: "https://first.example/icon.png"))
@@ -265,6 +302,9 @@ import Testing
         let first = NSImage(size: NSSize(width: 16, height: 16))
         let second = NSImage(size: NSSize(width: 16, height: 16))
         let view = BrowserFaviconNSView(cache: cache)
+        let host = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        host.contentView?.addSubview(view)
+        defer { withExtendedLifetime(host) {} }
         cache.store(first, for: firstURL)
         view.update(url: firstURL, pageURLString: "https://first.example")
         #expect(view.image === first)

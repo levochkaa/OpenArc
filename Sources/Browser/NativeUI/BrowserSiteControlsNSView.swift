@@ -687,7 +687,7 @@ final class BrowserSiteControlsNSView: NSView {
         return pageLinkDrag.begin(
             urlString: tab.urlString,
             title: tab.title,
-            favicon: BrowserFaviconCache.shared.image(for: tab.faviconURL),
+            favicon: model.isIncognito ? nil : BrowserFaviconCache.shared.image(for: tab.faviconURL),
             from: urlButton,
         ) { [weak urlButton] in urlButton?.resetInteraction() }
     }

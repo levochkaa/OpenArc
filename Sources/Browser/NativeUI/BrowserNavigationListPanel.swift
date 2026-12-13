@@ -22,7 +22,7 @@ private enum BrowserNavigationListLayout {
 
 /// The pages behind a back or forward button: a black card that points at the
 /// button. It closes on a choice, a click anywhere else, Escape or the app leaving.
-@MainActor final class BrowserNavigationListPanel: NSPanel {
+@MainActor final class BrowserNavigationListPanel: NSPanel, BrowserFaviconWindow {
     // MARK: Private
 
     private static var current: BrowserNavigationListPanel?
@@ -31,10 +31,18 @@ private enum BrowserNavigationListLayout {
 
     override var canBecomeKey: Bool { false }
 
+    let allowsSharedFavicons: Bool
+
     private var monitors = [Any]()
     private var resignObserver: NSObjectProtocol?
 
-    private init(entries: [BrowserNavigationEntry], arrowOffset: CGFloat, onChoose: @escaping (Int) -> Void) {
+    private init(
+        entries: [BrowserNavigationEntry],
+        arrowOffset: CGFloat,
+        owner: NSWindow,
+        onChoose: @escaping (Int) -> Void,
+    ) {
+        self.allowsSharedFavicons = (owner as? BrowserFaviconWindow)?.allowsSharedFavicons ?? false
         let height = BrowserNavigationListLayout.padding * 2
             + CGFloat(entries.count) * BrowserNavigationListLayout.rowHeight
             + BrowserNavigationListLayout.arrowHeight
@@ -70,7 +78,12 @@ private enum BrowserNavigationListLayout {
         let width = BrowserNavigationListLayout.width
         let visible = window.screen?.visibleFrame ?? window.frame
         let x = min(max(frame.midX - width / 2, visible.minX + 8), visible.maxX - width - 8)
-        let panel = BrowserNavigationListPanel(entries: shown, arrowOffset: frame.midX - x, onChoose: onChoose)
+        let panel = BrowserNavigationListPanel(
+            entries: shown,
+            arrowOffset: frame.midX - x,
+            owner: window,
+            onChoose: onChoose,
+        )
         panel.setFrameTopLeftPoint(NSPoint(x: x, y: frame.minY - BrowserNavigationListLayout.anchorGap))
         window.addChildWindow(panel, ordered: .above)
         panel.startDismissMonitors()

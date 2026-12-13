@@ -141,12 +141,13 @@ struct BrowserScreenShareSource: Equatable {
     private func makePanel() -> NSPanel {
         let width: CGFloat = 660
         let height: CGFloat = 500
-        let panel = NSPanel(
+        let panel = BrowserFaviconPanel(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
             styleMask: [.titled],
             backing: .buffered,
             defer: true,
         )
+        panel.allowsSharedFavicons = (window as? BrowserFaviconWindow)?.allowsSharedFavicons ?? false
         panel.isReleasedWhenClosed = false
         guard let content = panel.contentView else { return panel }
         let host = URLComponents(string: origin)?.host ?? origin

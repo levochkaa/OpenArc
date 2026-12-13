@@ -5608,6 +5608,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             backing: .buffered,
             defer: false,
         )
+        window.allowsSharedFavicons = !chromeModel.isIncognito
         windowReference = window
         NSApp.addWindowsItem(
             window,

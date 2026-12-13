@@ -97,7 +97,7 @@ struct BrowserFolderPreviewItem: Equatable {
             return
         }
         dismiss()
-        let panel = BrowserFolderPreviewPanel(items: items, name: name(folderID))
+        let panel = BrowserFolderPreviewPanel(items: items, name: name(folderID), owner: window)
         panel.onSelect = { [weak self] id in
             self?.dismiss()
             self?.onSelect(id)
@@ -169,7 +169,7 @@ struct BrowserFolderPreviewItem: Equatable {
 // MARK: - BrowserFolderPreviewPanel
 
 /// The preview's floating list. Its search field takes the keyboard while it shows.
-final class BrowserFolderPreviewPanel: NSPanel, NSSearchFieldDelegate {
+final class BrowserFolderPreviewPanel: NSPanel, NSSearchFieldDelegate, BrowserFaviconWindow {
     // MARK: Internal
 
     static let width: CGFloat = 280
@@ -181,6 +181,8 @@ final class BrowserFolderPreviewPanel: NSPanel, NSSearchFieldDelegate {
     static let cornerRadius: CGFloat = 10
 
     override var canBecomeKey: Bool { true }
+
+    let allowsSharedFavicons: Bool
 
     let searchField = NSSearchField()
     private(set) var visibleItems: [BrowserFolderPreviewItem]
@@ -207,7 +209,8 @@ final class BrowserFolderPreviewPanel: NSPanel, NSSearchFieldDelegate {
 
     private var rowHeight: CGFloat { Self.rowHeight(for: items) }
 
-    init(items: [BrowserFolderPreviewItem], name: String? = nil) {
+    init(items: [BrowserFolderPreviewItem], name: String? = nil, owner: NSWindow? = nil) {
+        self.allowsSharedFavicons = (owner as? BrowserFaviconWindow)?.allowsSharedFavicons ?? false
         self.items = items
         self.visibleItems = items
         super.init(

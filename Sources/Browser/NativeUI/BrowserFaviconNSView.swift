@@ -3,6 +3,22 @@
 import AppKit
 import Combine
 
+// MARK: - BrowserFaviconWindow
+
+/// The shared cache consults regular history and can ask an external service for an icon.
+@MainActor protocol BrowserFaviconWindow: AnyObject {
+    var allowsSharedFavicons: Bool { get }
+}
+
+// MARK: - BrowserFaviconPanel
+
+/// A panel can start drawing before AppKit attaches it to its parent.
+final class BrowserFaviconPanel: NSPanel, BrowserFaviconWindow {
+    var allowsSharedFavicons = false
+}
+
+// MARK: - BrowserFaviconNSView
+
 final class BrowserFaviconNSView: NSImageView {
     /// What stands in for a page without an icon.
     enum Fallback {
@@ -30,14 +46,19 @@ final class BrowserFaviconNSView: NSImageView {
         didSet { if fallback != oldValue { refreshImage() } }
     }
 
-    // MARK: Private
-
     private let cache: BrowserFaviconCache
     private var url: URL?
     private var pageURLString: String?
     /// Favicons arriving for other pages ask once per run loop pass.
     private var cacheRefresh: BrowserCoalescedRefresh?
     private var loadTask: Task<Void, Never>?
+
+    // MARK: Private
+
+    private var allowsIcons: Bool {
+        guard let window else { return false }
+        return (window as? BrowserFaviconWindow)?.allowsSharedFavicons ?? true
+    }
 
     init(cache: BrowserFaviconCache = .shared) {
         self.cache = cache
@@ -52,15 +73,26 @@ final class BrowserFaviconNSView: NSImageView {
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
     isolated deinit { loadTask?.cancel() }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refreshImage()
+        loadIcon()
+    }
+
     func update(url: URL?, pageURLString: String?) {
         let changed = self.url != url || self.pageURLString != pageURLString
         self.url = url
         self.pageURLString = pageURLString
         refreshImage()
-        guard changed else { return }
+        if changed { loadIcon() }
+    }
+
+    private func loadIcon() {
         loadTask?.cancel()
-        guard BrowserFaviconFallbackStyle.style(forPageURLString: pageURLString) != .chromiumWebUI else { return }
+        guard allowsIcons, let url,
+              BrowserFaviconFallbackStyle.style(forPageURLString: pageURLString) != .chromiumWebUI else { return }
         loadTask = Task { [weak self, cache] in
+            guard !Task.isCancelled, self?.allowsIcons == true else { return }
             await cache.loadImageIfNeeded(from: url)
             guard !Task.isCancelled else { return }
             self?.refreshImage()
@@ -75,7 +107,7 @@ final class BrowserFaviconNSView: NSImageView {
             )
         } else if BrowserFaviconFallbackStyle.style(forPageURLString: pageURLString) == .chromiumWebUI {
             show(NSImage(named: "ChromiumWebUIFavicon"), tint: nil)
-        } else if let cached = cache.image(for: url) {
+        } else if allowsIcons, let cached = cache.image(for: url) {
             if let url, let pageURLString {
                 cache.noteShown(url, forPage: pageURLString)
             }

@@ -2828,7 +2828,7 @@ final class BrowserNativeSidebarNSView: NSView {
     }
 
     private func makeOutsidePreviewPanel() -> NSPanel {
-        let panel = NSPanel(
+        let panel = BrowserFaviconPanel(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
@@ -2841,6 +2841,7 @@ final class BrowserNativeSidebarNSView: NSView {
         panel.level = .popUpMenu
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+        panel.allowsSharedFavicons = !state.model.isIncognito
         panel.contentView = BrowserDragOutsidePreview()
         outsidePreviewPanel = panel
         return panel

@@ -42,7 +42,7 @@ final class BrowserWindowContentContainerView: NSView {
 
 // MARK: - BrowserMainWindow
 
-final class BrowserMainWindow: NSWindow {
+final class BrowserMainWindow: NSWindow, BrowserFaviconWindow {
     // MARK: Internal
 
     override var undoManager: UndoManager? {
@@ -78,6 +78,7 @@ final class BrowserMainWindow: NSWindow {
     }
 
     var browserUndoManager: UndoManager?
+    var allowsSharedFavicons = true
 
     /// The Chrome engine's hidden window rides along as a child; assistive apps never see it.
     override func addChildWindow(_ childWindow: NSWindow, ordered place: NSWindow.OrderingMode) {
