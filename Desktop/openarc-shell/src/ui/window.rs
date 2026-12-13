@@ -589,9 +589,11 @@ pub struct BrowserWindow {
     split_area: Option<gpui::Bounds<Pixels>>,
     pane_pages: Vec<PageId>,
     pending_split_anchor: Option<String>,
+    /// The page opened from a pair of empty panes and the other pane waiting for a click.
+    vacant_split: Option<split::VacantSplit>,
     /// Where Add Split View on a side puts the page the command bar opens: before or after the shown one, and how a
     /// new Split View lies.
-    pending_split_place: Option<(crate::session::SplitInsertion, openarc_core::sync::model::CoreTabSplitOrientation)>,
+    pending_split_place: Option<split::SplitPlace>,
     /// The sidebar tabs held now (the held one, or the tabs picked with it): let go outside the window, they go to
     /// another window or a new one.
     tab_drag: Option<Vec<TabId>>,
@@ -884,6 +886,7 @@ impl BrowserWindow {
             split_area: None,
             pane_pages: Vec::new(),
             pending_split_anchor: None,
+            vacant_split: None,
             pending_split_place: None,
             tab_drag: None,
             tab_before_drag: None,
@@ -1076,6 +1079,11 @@ impl BrowserWindow {
 
     /// Shows the selected tab's page, creating it the first time, and hides the one shown before.
     fn show_current_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(vacant) = &self.vacant_split
+            && (self.session.shown_tab().is_none_or(|tab| tab.id() != vacant.anchor) || self.shown_split().is_some())
+        {
+            self.vacant_split = None;
+        }
         self.select_download_profile(cx);
         self.publish_active_profile(window);
         let leaving = self.shown_page.and_then(|page| self.tabs_by_page.get(&page).cloned());
@@ -2714,6 +2722,9 @@ impl BrowserWindow {
     fn space_selected(&mut self, previous: String, window: &mut Window, cx: &mut Context<Self>) {
         let selected = self.session.selected_space().id.clone();
         if selected != previous {
+            if self.pending_split_place.is_some() || self.pending_split_anchor.is_some() {
+                self.dismiss_command_bar(window, cx);
+            }
             let index = self.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
             self.space_pager.set_after(index as f32, Curve::SPACE_SELECT, SPACE_SLIDE_DELAY);
             let from = self.session.spaces.iter().find(|space| space.id == previous).and_then(space_theme::theme);
@@ -3012,7 +3023,7 @@ impl BrowserWindow {
                 let suggestions = this.suggestions_here(&mode, query, cx);
                 bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
                 this.update_instant_answer(bar, query, cx);
-                this.place_compact_command_bar(window, cx);
+                this.reposition_command_bar_popup(window, cx);
                 this.fit_command_bar_popup(cx);
                 this.load_remote_suggestions(query.clone(), cx);
             }
@@ -3076,13 +3087,37 @@ impl BrowserWindow {
             );
         }
         let viewport = window.viewport_size();
+        if let Some(place) = self.pending_split_place
+            && let Some(index) = place.pair_index
+        {
+            let (left, width) = self.page_frame_at_rest(viewport.width);
+            let top = self.page_top();
+            let gap = theme::CONTENT_EDGE_INSET;
+            let panes = split::pane_frames(
+                width.into(),
+                (viewport.height - top - gap).into(),
+                gap.into(),
+                2,
+                place.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical,
+                None,
+            );
+            let pane = &panes[index];
+            let width =
+                theme::COMMAND_BAR_WIDTH.min((px(pane.size.width) - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
+            let x = left + px(pane.origin.x) + (px(pane.size.width) - width) / 2.;
+            let y = top + px(pane.origin.y) + command_bar::top_inset(px(pane.size.height)).max(px(split::PANE_BAR));
+            return (x, y.min((viewport.height - bar.read(cx).height()).max(px(0.))), width);
+        }
         let width = theme::COMMAND_BAR_WIDTH.min((viewport.width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
         ((viewport.width - width) / 2., command_bar::top_inset(viewport.height), width)
     }
 
-    /// The bar opened from an address follows its text's width as it is typed, and its pop-up window with it.
-    fn place_compact_command_bar(&self, window: &Window, cx: &mut Context<Self>) {
-        let Some(open) = self.command_bar.as_ref().filter(|open| open.anchor.is_some()) else { return };
+    /// Follow the address width or keep the suggestions in view when typing in the bottom pane.
+    fn reposition_command_bar_popup(&self, window: &Window, cx: &mut Context<Self>) {
+        let Some(open) = self.command_bar.as_ref() else { return };
+        if open.anchor.is_none() && self.pending_split_place.is_none_or(|place| place.pair_index.is_none()) {
+            return;
+        }
         let Some(popup) = open.popup else { return };
         let (x, y, width) = self.command_bar_place(&open.bar, open.anchor, window, cx);
         open.bar.update(cx, |bar, _| bar.width = width);
@@ -3573,9 +3608,14 @@ impl BrowserWindow {
         if !choosing_pane {
             self.close_library(cx);
         }
-        if !matches!(suggestion, Suggestion::Open { .. } | Suggestion::SwitchToTab { .. }) {
-            self.pending_split_place = None;
-        }
+        let anchor = self.pending_split_anchor.take();
+        let place = self.pending_split_place.take();
+        let other_pane = match suggestion {
+            Suggestion::Open { .. } | Suggestion::SwitchToTab { .. } => {
+                place.and_then(|place| Some((place.other_pane?, place.orientation)))
+            }
+            _ => None,
+        };
         match suggestion {
             Suggestion::Open { url, .. } => match mode {
                 CommandBarMode::Location(tab) => {
@@ -3585,17 +3625,13 @@ impl BrowserWindow {
                 CommandBarMode::NewTab => {
                     // At the top of Today, as AppKit's command bar places it (`placesAtTop`); beside a split's tab
                     // where Add Split View asked.
-                    let opened = if self.pending_split_anchor.is_some() {
-                        self.session.open_tab(&url)
-                    } else {
-                        self.session.open_tab_at_top(&url)
-                    };
+                    let opened =
+                        if anchor.is_some() { self.session.open_tab(&url) } else { self.session.open_tab_at_top(&url) };
                     // Add Split View: the page joins the tab it was asked beside, on the side asked for.
-                    let place = self.pending_split_place.take();
-                    if let Some(anchor) = self.pending_split_anchor.take() {
+                    if let Some(anchor) = anchor {
                         match place {
-                            Some((insertion, orientation)) => {
-                                self.session.open_in_split_at_now(&opened, &anchor, insertion, orientation);
+                            Some(place) => {
+                                self.session.open_in_split_at_now(&opened, &anchor, place.insertion, place.orientation);
                             }
                             None => {
                                 self.session.open_in_split(&opened, &anchor);
@@ -3606,16 +3642,13 @@ impl BrowserWindow {
                 }
             },
             Suggestion::Note { note, .. } => {
-                self.pending_split_anchor = None;
                 self.open_note(&note, window, cx);
             }
             Suggestion::Ask { prompt } => {
-                self.pending_split_anchor = None;
                 self.show_chat(true, Some(&prompt), window, cx);
             }
             Suggestion::Command { plugin, command, .. } if plugin.is_empty() => {
                 // The app's own command, as its menu item does it, once the bar is gone.
-                self.pending_split_anchor = None;
                 if let Some(action) = super::shortcut_overrides::action(&command) {
                     self.focus_page(window, cx);
                     window.dispatch_action(action, cx);
@@ -3623,20 +3656,18 @@ impl BrowserWindow {
                 }
             }
             Suggestion::Command { plugin, command, .. } => {
-                self.pending_split_anchor = None;
                 crate::plugins::run_from_window(&plugin, &command, None, cx);
             }
             Suggestion::Named { action, .. } => {
-                self.pending_split_anchor = None;
                 self.focus_page(window, cx);
                 self.perform_named_action(action, window, cx);
                 return;
             }
-            Suggestion::SwitchToTab { tab, .. } => match self.pending_split_anchor.take() {
+            Suggestion::SwitchToTab { tab, .. } => match anchor {
                 Some(anchor) if self.session.can_open_in_split(&tab, &anchor) => {
-                    match self.pending_split_place.take() {
-                        Some((insertion, orientation)) => {
-                            self.session.open_in_split_at_now(&tab, &anchor, insertion, orientation);
+                    match place {
+                        Some(place) => {
+                            self.session.open_in_split_at_now(&tab, &anchor, place.insertion, place.orientation);
                         }
                         None => {
                             self.session.open_in_split(&tab, &anchor);
@@ -3645,10 +3676,15 @@ impl BrowserWindow {
                     self.show_current_tab(window, cx);
                 }
                 _ => {
-                    self.pending_split_place = None;
                     self.select_tab(&tab, window, cx);
                 }
             },
+        }
+        if let Some((insertion, orientation)) = other_pane
+            && let Some(tab) = self.session.shown_tab()
+            && self.shown_split().is_none()
+        {
+            self.vacant_split = Some(split::VacantSplit { anchor: tab.id().to_owned(), insertion, orientation });
         }
         self.focus_page(window, cx);
         self.schedule_save(cx);

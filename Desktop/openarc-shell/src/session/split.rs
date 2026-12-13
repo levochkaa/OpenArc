@@ -9,13 +9,7 @@ use openarc_core::{
 
 use super::{Session, TabId, new_id, split_tab};
 
-/// Where a new pane joins a split, beside its anchor pane.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SplitInsertion {
-    End,
-    Before,
-    After,
-}
+pub use openarc_core::split_view::CoreSplitInsertion as SplitInsertion;
 
 impl Session {
     fn groups(&self) -> Vec<CoreTabSplitGroup> {
@@ -320,6 +314,32 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::super::tests::sample;
+
+    #[test]
+    fn an_empty_split_saves_only_chosen_pages_and_keeps_the_first_on_its_side() {
+        use super::{CoreTabSplitOrientation::*, Session, SplitInsertion::*};
+        use openarc_core::split_view::split_prompt;
+        for orientation in [Vertical, Horizontal] {
+            for side in [Before, After] {
+                let mut session = Session::new(None);
+                let prompt = split_prompt(0, 0, side, true).unwrap();
+                assert!(session.snapshot().tabs.is_empty());
+                let first = session.open_tab_at_top("https://first.example/");
+                let single = session.snapshot();
+                assert_eq!(single.tabs.len(), 1);
+                assert!(single.split_groups.unwrap_or_default().is_empty());
+                let second = session.open_tab("https://second.example/");
+                session.open_in_split_at_now(&second, &first, prompt.other_pane.unwrap(), orientation).unwrap();
+                let group = session.split_group_of(&first).unwrap();
+                assert_eq!(group.orientation, orientation);
+                assert_eq!(group.tab_ids[prompt.placeholder_index as usize], first);
+                assert_eq!(group.focused_tab_id.as_deref(), Some(second.as_str()));
+                let restored = Session::new(Some(session.snapshot()));
+                assert_eq!(restored.split_panes(&first), group.tab_ids);
+                assert_eq!(restored.tabs().len(), 2);
+            }
+        }
+    }
 
     #[test]
     fn small_window_split_survives_restore_and_rejects_a_full_group() {

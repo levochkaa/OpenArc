@@ -40,6 +40,7 @@ impl BrowserWindow {
             || self.find_bar.is_some()
             || self.is_page_fullscreen()
             || self.library.section.is_some()
+            || self.vacant_split.is_some()
             || self.expanded_split_pane.is_some() && self.expanded_split_pane == self.shown_tab_id()
     }
 
@@ -64,6 +65,8 @@ impl BrowserWindow {
             self.engine.exit_fullscreen(page);
         } else if self.library.section.is_some() {
             self.close_library(cx);
+        } else if self.vacant_split.is_some() {
+            self.vacant_split = None;
         } else if self.can_exit() {
             self.expanded_split_pane = None;
             self.show_current_tab(window, cx);

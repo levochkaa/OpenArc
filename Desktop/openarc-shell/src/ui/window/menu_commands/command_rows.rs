@@ -92,6 +92,16 @@ impl BrowserWindow {
     /// bar and the agents' `commands`: the shell has an action for it and the window's state allows it (Stop Loading
     /// while the page loads, Go Back with a page behind).
     pub(crate) fn can_do_command(&self, id: &str, state: &MenuState) -> bool {
+        use crate::session::SplitInsertion;
+        let insertion = match id {
+            "addTopSplit" | "addLeftSplit" => Some(SplitInsertion::Before),
+            "addBottomSplit" | "addRightSplit" => Some(SplitInsertion::After),
+            "addSplitView" => Some(SplitInsertion::End),
+            _ => None,
+        };
+        if let Some(insertion) = insertion {
+            return shortcut_overrides::action(id).is_some() && self.split_prompt(insertion).is_some();
+        }
         let shown = self.session.shown_tab();
         let zoom = self.shown_page().map(|page| crate::ui::zoom::percent(self.engine.zoom_level(page)));
         let space = &self.session.selected_space().id;
@@ -278,7 +288,6 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "muteAllTabs" => unmuted_tab,
         "unmuteAllTabs" => muted_tab,
         "showMobileTabs" => true,
-        "addTopSplit" | "addBottomSplit" | "addLeftSplit" | "addRightSplit" => state.can_add_split,
         id if id.starts_with("goToSidebarItem") => {
             id["goToSidebarItem".len()..].parse::<usize>().is_ok_and(|place| sidebar_items >= place)
         }
@@ -311,7 +320,6 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "captureArea" => state.can_capture_area,
         "tidyTodayTabs" => extra.can_tidy_tabs,
         "selectNextSpace" | "selectPreviousSpace" => state.spaces.len() > 1,
-        "addSplitView" => state.can_add_split,
         "closeSplitPane"
         | "separateTabFromSplit"
         | "separateSplitView"

@@ -8,9 +8,11 @@ use gpui::{
     AnyElement, Bounds, Context, FontWeight, MouseButton, Pixels, Role, SharedString, Window, div, point, prelude::*,
     px, size, svg,
 };
+use openarc_core::split_view::{CoreSplitPrompt, split_prompt};
 use openarc_core::sync::model::{CoreTabSplitGroup, CoreTabSplitOrientation};
 
 use super::{BrowserWindow, PageCommand};
+use crate::session::SplitInsertion;
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button},
     motion::{Animated, Curve},
@@ -21,6 +23,26 @@ use crate::ui::{
 pub const PANE_BAR: f32 = 32.;
 /// The empty pane Add Split View shows while its command bar asks for the page (`placeholderTabID`).
 pub const PLACEHOLDER: &str = "openarc.split.placeholder";
+const EMPTY_ANCHOR: &str = "openarc.split.empty-anchor";
+
+fn is_placeholder(tab: &str) -> bool {
+    matches!(tab, PLACEHOLDER | EMPTY_ANCHOR)
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SplitPlace {
+    pub insertion: SplitInsertion,
+    pub orientation: CoreTabSplitOrientation,
+    pub other_pane: Option<SplitInsertion>,
+    pub pair_index: Option<usize>,
+}
+
+pub(super) struct VacantSplit {
+    pub anchor: String,
+    pub insertion: SplitInsertion,
+    pub orientation: CoreTabSplitOrientation,
+}
+
 const MINIMUM_PANE: f32 = 220.;
 const EQUAL_SNAP: f32 = 14.;
 const FOCUS_RING: f32 = 2.;
@@ -248,6 +270,33 @@ fn bar_host(url: &str) -> String {
         .unwrap_or_else(|| url.to_owned())
 }
 
+/// Add the command bar's pane to a copy of the live layout. No placeholder enters the session.
+fn preview_split(
+    group: Option<CoreTabSplitGroup>,
+    shown: Option<&str>,
+    insertion: SplitInsertion,
+    orientation: CoreTabSplitOrientation,
+    placeholder: &str,
+) -> Option<CoreTabSplitGroup> {
+    let mut group = group.unwrap_or_else(|| CoreTabSplitGroup {
+        id: PLACEHOLDER.to_owned(),
+        tab_ids: shown.into_iter().map(str::to_owned).collect(),
+        orientation,
+        fractions: None,
+        focused_tab_id: None,
+        title: None,
+        system_image_name: None,
+    });
+    let focused = shown.and_then(|tab| group.tab_ids.iter().position(|id| id == tab)).unwrap_or_default();
+    let prompt = split_prompt(group.tab_ids.len() as u32, focused as u32, insertion, shown.is_none())?;
+    if prompt.other_pane.is_some() {
+        group.tab_ids.push(EMPTY_ANCHOR.to_owned());
+    }
+    group.tab_ids.insert(prompt.placeholder_index as usize, placeholder.to_owned());
+    group.fractions = None;
+    Some(group)
+}
+
 impl BrowserWindow {
     /// Where a tab dragged from the sidebar would join the page at `position`, as the AppKit bars'
     /// `pageDropTarget`: a page not split takes it on the half nearer the pointer, or on the edge it is near; a
@@ -284,7 +333,7 @@ impl BrowserWindow {
             .unwrap_or(PageDropEdge::Trailing);
         let Some(edge) = page_drop_edge(at, pane).or(split.is_none().then_some(nearer)) else {
             // The middle of a split's pane: the tab takes its place.
-            if anchor == PLACEHOLDER || !self.session.can_replace_split_pane(&anchor, dragged) {
+            if is_placeholder(&anchor) || !self.session.can_replace_split_pane(&anchor, dragged) {
                 return None;
             }
             return Some(PageDrop {
@@ -300,7 +349,7 @@ impl BrowserWindow {
             });
         };
         if split.as_ref().is_some_and(|group| group.orientation != edge.orientation())
-            || anchor == PLACEHOLDER
+            || is_placeholder(&anchor)
             || !self.session.can_open_in_split(dragged, &anchor)
         {
             return None;
@@ -388,12 +437,22 @@ impl BrowserWindow {
         )
     }
 
+    /// Read the live selection even when the menu still describes the previous Space.
+    pub(super) fn split_prompt(&self, insertion: SplitInsertion) -> Option<CoreSplitPrompt> {
+        let shown = self.session.shown_tab();
+        let panes = shown.map(|tab| self.session.split_panes(tab.id())).unwrap_or_default();
+        let focused = shown.and_then(|tab| panes.iter().position(|id| id == tab.id())).unwrap_or_default();
+        split_prompt(panes.len() as u32, focused as u32, insertion, !self.is_spaceless() && self.space_draft.is_none())
+    }
+
     /// Add Split View: the command bar asks for the page that joins the shown tab.
     pub(super) fn add_split_view(&mut self, _: &super::AddSplitView, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
-        if self.session.split_panes(&shown).len() >= openarc_core::split_view::MAXIMUM_PANES {
+        if self.split_prompt(SplitInsertion::End).is_none() {
             return;
         }
+        self.vacant_split = None;
+        self.pending_split_place = None;
         self.pending_split_anchor = Some(shown);
         window.dispatch_action(Box::new(super::NewTab), cx);
     }
@@ -497,39 +556,36 @@ impl BrowserWindow {
     /// Bottom, Left or Right puts it before or after the shown page, a new split taking that orientation, as the
     /// page chosen will go (`open_in_split_at_now`).
     pub(super) fn displayed_split(&self) -> Option<CoreTabSplitGroup> {
-        let adding = self.pending_split_anchor.is_some() && self.command_bar.is_some();
-        let mut group = self.live_split();
-        if adding {
-            let shown = self.session.shown_tab()?.id().to_owned();
-            // The orientation stays the Split View's, even with only the shown pane of it left to show.
-            let left = group.or_else(|| {
-                self.shown_split().map(|group| CoreTabSplitGroup { tab_ids: vec![shown.clone()], ..group })
-            });
-            let place = self.pending_split_place;
-            let mut grown = left.unwrap_or_else(|| CoreTabSplitGroup {
-                id: PLACEHOLDER.to_owned(),
-                tab_ids: vec![shown.clone()],
-                orientation: place.map_or(CoreTabSplitOrientation::Horizontal, |(_, orientation)| orientation),
-                fractions: None,
-                focused_tab_id: None,
-                title: None,
-                system_image_name: None,
-            });
-            let at = grown.tab_ids.iter().position(|id| *id == shown).unwrap_or(grown.tab_ids.len().saturating_sub(1));
-            match place.map(|(insertion, _)| insertion) {
-                Some(crate::session::SplitInsertion::Before) => grown.tab_ids.insert(at, PLACEHOLDER.to_owned()),
-                Some(crate::session::SplitInsertion::After) => grown.tab_ids.insert(at + 1, PLACEHOLDER.to_owned()),
-                _ => grown.tab_ids.push(PLACEHOLDER.to_owned()),
+        let group = self.live_split();
+        if !self.opens_new_tab() || (self.pending_split_anchor.is_none() && self.pending_split_place.is_none()) {
+            if let Some(vacant) = &self.vacant_split
+                && group.is_none()
+                && self.session.shown_tab().is_some_and(|tab| tab.id() == vacant.anchor)
+            {
+                return preview_split(None, Some(&vacant.anchor), vacant.insertion, vacant.orientation, EMPTY_ANCHOR);
             }
-            grown.fractions = None;
-            group = Some(grown);
+            return group;
         }
-        group
+        let shown = self.session.shown_tab().map(|tab| tab.id());
+        if shown != self.pending_split_anchor.as_deref() {
+            return group;
+        }
+        let insertion = self.pending_split_place.map_or(SplitInsertion::End, |place| place.insertion);
+        let orientation =
+            self.pending_split_place.map_or(CoreTabSplitOrientation::Horizontal, |place| place.orientation);
+        if self.split_prompt(insertion).is_none() {
+            return group;
+        }
+        // With a pinned sibling unloaded the remaining pane keeps the group's orientation.
+        let orientation = self.shown_split().map_or(orientation, |split| split.orientation);
+        preview_split(group, shown, insertion, orientation, PLACEHOLDER)
     }
 
     /// Fullscreen pages and expanded panes use the single page layout, including for captures.
     pub(super) fn visible_split(&self) -> Option<CoreTabSplitGroup> {
-        if self.is_page_fullscreen() || self.expanded_split_pane.as_deref() == Some(self.session.shown_tab()?.id()) {
+        if self.is_page_fullscreen()
+            || self.session.shown_tab().is_some_and(|tab| self.expanded_split_pane.as_deref() == Some(tab.id()))
+        {
             return None;
         }
         self.displayed_split()
@@ -594,7 +650,7 @@ impl BrowserWindow {
                 let size = gpui::size(px(frame.size.width), px((frame.size.height - bar_height).max(0.)));
                 self.note_element(tab_id, size, cx).or_else(|| self.easel_element(tab_id, size, cx))
             });
-            let placeholder = tab_id == PLACEHOLDER;
+            let placeholder = is_placeholder(tab_id);
             let bar = if placeholder {
                 div()
                     .absolute()
@@ -693,43 +749,46 @@ impl BrowserWindow {
                                 .border_color(theme.split_focused_pane_border),
                         )
                         // Keep the grip above the developer buttons' hit areas.
-                        .when(frames.len() > 1, |pane| {
-                            let grip_tab = focus_tab.clone();
-                            let dragging = self.pane_drag.is_some();
-                            pane.child(
-                                div()
-                                    .id(SharedString::from(format!("browser.split.pane-bar.grip.{grip_tab}")))
-                                    .role(Role::Splitter)
-                                    .accessibility_id(format!("browser.split.pane-bar.grip.{grip_tab}"))
-                                    .aria_label("Move Pane")
-                                    .absolute()
-                                    .left(px(((frame.size.width - 56.) / 2.).round()))
-                                    .top(px(0.))
-                                    .w(px(56.))
-                                    .h(px(if bar_height == super::developer_toolbar::HEIGHT { 6. } else { 8. }))
-                                    .cursor(if dragging {
-                                        gpui::CursorStyle::ClosedHand
-                                    } else {
-                                        gpui::CursorStyle::OpenHand
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(div().w(px(24.)).h(px(2.)).rounded(px(1.)).bg(if dragging {
-                                        theme.primary_text
-                                    } else {
-                                        theme.secondary_text
-                                    }))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _, _, cx| {
-                                            this.pane_drag = Some((grip_tab.clone(), None));
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                        })
+                        .when(
+                            frames.len() > 1 && !group.tab_ids.iter().any(|id| id == EMPTY_ANCHOR),
+                            |pane| {
+                                let grip_tab = focus_tab.clone();
+                                let dragging = self.pane_drag.is_some();
+                                pane.child(
+                                    div()
+                                        .id(SharedString::from(format!("browser.split.pane-bar.grip.{grip_tab}")))
+                                        .role(Role::Splitter)
+                                        .accessibility_id(format!("browser.split.pane-bar.grip.{grip_tab}"))
+                                        .aria_label("Move Pane")
+                                        .absolute()
+                                        .left(px(((frame.size.width - 56.) / 2.).round()))
+                                        .top(px(0.))
+                                        .w(px(56.))
+                                        .h(px(if bar_height == super::developer_toolbar::HEIGHT { 6. } else { 8. }))
+                                        .cursor(if dragging {
+                                            gpui::CursorStyle::ClosedHand
+                                        } else {
+                                            gpui::CursorStyle::OpenHand
+                                        })
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(div().w(px(24.)).h(px(2.)).rounded(px(1.)).bg(if dragging {
+                                            theme.primary_text
+                                        } else {
+                                            theme.secondary_text
+                                        }))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.pane_drag = Some((grip_tab.clone(), None));
+                                                cx.stop_propagation();
+                                                cx.notify();
+                                            }),
+                                        ),
+                                )
+                            },
+                        )
                     })
                     .when(drop_target, |pane| {
                         let accent: gpui::Rgba = theme::accent_color().into();
@@ -746,7 +805,12 @@ impl BrowserWindow {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, window, cx| {
-                            if focus_tab != PLACEHOLDER
+                            if focus_tab == EMPTY_ANCHOR
+                                && let Some(vacant) = &this.vacant_split
+                            {
+                                window.prevent_default();
+                                this.add_split_at(vacant.insertion, vacant.orientation, window, cx);
+                            } else if !is_placeholder(&focus_tab)
                                 && this.session.shown_tab().is_none_or(|tab| tab.id() != focus_tab)
                             {
                                 window.prevent_default();
@@ -1045,6 +1109,29 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn directional_prompt_in_an_empty_space_has_two_distinct_placeholders() {
+        use CoreTabSplitOrientation::*;
+        use SplitInsertion::*;
+        for orientation in [Horizontal, Vertical] {
+            assert!(preview_split(None, None, End, orientation, PLACEHOLDER).is_none());
+            for (direction, ids) in [(Before, [PLACEHOLDER, EMPTY_ANCHOR]), (After, [EMPTY_ANCHOR, PLACEHOLDER])] {
+                let preview = preview_split(None, None, direction, orientation, PLACEHOLDER).unwrap();
+                assert_eq!(preview.orientation, orientation);
+                assert_eq!(preview.tab_ids, ids);
+                assert!(preview.tab_ids.iter().all(|id| is_placeholder(id)));
+                let other = split_prompt(0, 0, direction, true).unwrap().other_pane.unwrap();
+                let idle = preview_split(None, Some("page"), other, orientation, EMPTY_ANCHOR).unwrap();
+                let picking = preview_split(None, Some("page"), other, orientation, PLACEHOLDER).unwrap();
+                let first = ids.iter().position(|id| *id == PLACEHOLDER).unwrap();
+                assert_eq!(idle.tab_ids[first], "page");
+                assert_eq!(idle.tab_ids[1 - first], EMPTY_ANCHOR);
+                assert_eq!(picking.tab_ids[first], "page");
+                assert_eq!(picking.tab_ids[1 - first], PLACEHOLDER);
+            }
+        }
+    }
 
     #[test]
     fn a_page_takes_a_dropped_tab_on_the_edge_it_is_near() {

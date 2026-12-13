@@ -75,19 +75,22 @@ impl BrowserWindow {
 
     /// Add Split View on a side: the command bar asks for the page, which goes before or after the shown one, a new
     /// Split View laid out as `orientation` (an existing one keeps its own), as `presentSplitViewCommandBar`.
-    fn add_split_at(
+    pub(super) fn add_split_at(
         &mut self,
         insertion: SplitInsertion,
         orientation: CoreTabSplitOrientation,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
-        if self.session.split_panes(&shown).len() >= openarc_core::split_view::MAXIMUM_PANES {
-            return;
-        }
-        self.pending_split_anchor = Some(shown);
-        self.pending_split_place = Some((insertion, orientation));
+        let Some(prompt) = self.split_prompt(insertion) else { return };
+        let pair = self.vacant_split.take().is_some() || prompt.other_pane.is_some();
+        self.pending_split_anchor = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        self.pending_split_place = Some(super::split::SplitPlace {
+            insertion,
+            orientation,
+            other_pane: prompt.other_pane,
+            pair_index: pair.then_some(prompt.placeholder_index as usize),
+        });
         window.dispatch_action(Box::new(super::NewTab), cx);
     }
 
