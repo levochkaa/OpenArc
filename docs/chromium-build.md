@@ -131,6 +131,11 @@ be the same in both, and a file in only one (the per-architecture snapshot) is c
 only and says why. `OPENARC_CHROME_ENGINE_ARCHS=universal` makes a missing or mismatched x86_64 package an error (a
 release), `=arm64` skips it.
 
+Two packages from the same Chromium version can expose different page APIs. The Mac build checks each architecture
+for `securityLevel`. A warning means the address bar and Site Control Center cannot display the HTTPS verdict with
+that build. Rebuild the engine layer on the Linux host and run `./script/chrome_engine.sh pull`, or set
+`OPENARC_CHROME_ENGINE_EXPORT` to a current export.
+
 The x86_64 build takes as long as the arm64 one: a full build is a few hours on the host with `NINJA_JOBS=16`, a layer
 change minutes plus the ThinLTO link. Its out dir adds about 15 GB.
 

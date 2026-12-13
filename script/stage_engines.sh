@@ -80,6 +80,7 @@ stage_chrome_engine() {
     echo "warning: the Chrome engine at $source is Chromium ${engine_version:-unknown}, the repository pins" \
       "$pinned_version; ./script/chrome_engine.sh builds the pinned one"
   fi
+  openarc_check_chrome_security "$source"
   mkdir -p "$APP_FRAMEWORKS_DIR" "$APP_RESOURCES_DIR"
   # A clone on APFS: the framework is several hundred megabytes.
   cp -cR "$source" "$CHROME_ENGINE_DEST" 2>/dev/null || ditto "$source" "$CHROME_ENGINE_DEST"

@@ -15,6 +15,33 @@ OPENARC_CHROMIUM_CREDITS_PATH="Contents/Resources/ChromiumCredits.html"
 OPENARC_LEGACY_CEF_FRAMEWORK_PATH="Contents/Frameworks/Chromium Embedded Framework.framework"
 OPENARC_LEGACY_CEF_CREDITS_PATH="Contents/Resources/CEFCredits.html"
 
+# A framework can match Chromium/VERSION but predate OpenArc's TLS callback. Check each slice without loading
+# the framework. The absence of the selector rules out the getter; its presence is not a runtime TLS test.
+openarc_check_chrome_security() {
+  local binary="$1/Versions/Current/OpenArc Framework" version archs arch found
+  # BrowserEngineChoice also accepts a version directory without the Current link.
+  if [[ ! -e "$1/Versions/Current" && ! -L "$1/Versions/Current" ]]; then
+    for version in "$1"/Versions/*; do
+      binary="$version/OpenArc Framework"
+    done
+  fi
+  if ! archs="$(xcrun lipo -archs "$binary" 2>/dev/null)" || [[ -z "$archs" ]]; then
+    echo "note: cannot inspect Chrome engine architectures at $1"
+    return
+  fi
+  for arch in $archs; do
+    if ! found="$(xcrun otool -arch "$arch" -v -s __TEXT __objc_methname "$binary" 2>/dev/null |
+      LC_ALL=C awk '$1 ~ /^[[:xdigit:]]+$/ { seen = 1; if ($2 == "securityLevel") found = 1 }
+                    END { if (seen) print (found ? "yes" : "no") }')" || [[ -z "$found" ]]; then
+      echo "note: cannot inspect Chrome engine selectors for $arch at $1"
+    elif [[ "$found" == no ]]; then
+      echo "warning: the $arch Chrome engine at $1 lacks securityLevel. The address bar and Site Control Center" \
+        "cannot report HTTPS security. Run ./script/chrome_engine.sh pull with a current host package or set" \
+        "OPENARC_CHROME_ENGINE_EXPORT to a current export."
+    fi
+  done
+}
+
 # Removes the Chrome engine and Chromium's credits. The bundle then runs on Ladybird when it carries it, else on
 # WebKit (docs/webkit-engine.md).
 openarc_remove_chromium() {
