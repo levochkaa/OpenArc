@@ -1017,6 +1017,60 @@ private extension Bundle {
         #expect(model.boostShareDocument(id: "missing") == nil)
     }
 
+    @Test func undoRestoresColorsWithoutRevertingLaterScriptEditsOrResurrectingDeletedBoosts() {
+        let (model, _) = makeBoostModel(urls: ["https://example.com/"])
+        let target = BrowserBoostTarget(id: "B", host: "example.com")
+        model.updateBoost(target) {
+            $0.javaScript = "first()"
+            $0.isEnabled = false
+        }
+        let editor = BrowserBoostEditorViewController(model: model, target: target)
+        _ = editor.view
+        editor.shuffle()
+        editor.undo()
+        #expect(model.boost(target).colors == nil)
+        #expect(!model.boost(target).isEnabled)
+        model.setBoostEnabled(id: target.id, true)
+        editor.shuffle()
+        model.updateBoost(target) { $0.javaScript = "second()" }
+        model.setBoostEnabled(id: target.id, false)
+        editor.undo()
+        #expect(model.boost(target).colors == nil)
+        #expect(model.boost(target).javaScript == "second()")
+        #expect(!model.boost(target).isEnabled)
+        editor.shuffle()
+        let other = BrowserBoost(host: target.host, syncID: "C")
+        model.userPreferencesStore.boosts = [other]
+        editor.undo()
+        #expect(model.userPreferencesStore.boosts == [other])
+        model.userPreferencesStore.boosts = []
+        editor.shuffle()
+        editor.undo()
+        #expect(model.userPreferencesStore.boosts.isEmpty)
+    }
+
+    @Test func editorUndoKeepsTheSyncedScriptBlockedAfterItsSiteOrCodeChanges() throws {
+        for (host, script) in [
+            ("example.com", "first()"),
+            ("news.example.com", "second()"),
+            ("news.example.com", "first()"),
+        ] {
+            let (model, _) = makeBoostModel(urls: ["https://news.example.com/"])
+            let target = BrowserBoostTarget(id: "B", host: "news.example.com")
+            model.updateBoost(target) { $0.javaScript = "first()" }
+            let editor = BrowserBoostEditorViewController(model: model, target: target)
+            _ = editor.view
+            editor.shuffle()
+            var incoming = BrowserBoost(host: host, isEnabled: false, javaScript: script, syncID: target.id)
+            incoming.scriptHeld = true
+            model.userPreferencesStore.boosts = [incoming]
+            editor.undo()
+            let result = try #require(model.userPreferencesStore.boosts.boost(id: target.id))
+            #expect(result == incoming)
+            #expect(result.holdsScript && result.activeJavaScript.isEmpty)
+        }
+    }
+
     @Test func shuffleKeepsImportedJavaScriptOffUntilExplicitlyEnabled() {
         let (model, _) = makeBoostModel(urls: ["https://example.com/"])
         let target = BrowserBoostTarget(id: "B", host: "example.com")

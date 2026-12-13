@@ -91,7 +91,7 @@ final class BrowserBoostEditorViewController: NSViewController {
     }
 
     /// Changes this editor can take back, newest last.
-    private(set) var undoStack = [BrowserBoost?]()
+    private(set) var undoStack = [(previous: BrowserBoost?, edited: BrowserBoost?)]()
     private(set) var showsAdvancedColors = false
 
     // MARK: Private
@@ -306,8 +306,20 @@ final class BrowserBoostEditorViewController: NSViewController {
 
     /// Takes back the last change.
     func undo() {
-        guard let previous = undoStack.popLast() else { return }
-        restore(previous)
+        guard let step = undoStack.popLast() else { return }
+        let current = model.userPreferencesStore.boosts.boost(id: target.id)
+        let restored = coreBoostUndo(
+            id: target.id,
+            host: target.host,
+            previous: step.previous?.core,
+            edited: step.edited?.core,
+            current: current?.core,
+        ).map(BrowserBoost.init)
+        if restored == current {
+            refresh()
+        } else {
+            restore(restored)
+        }
     }
 
     /// Shows or hides the contrast, brightness and saturation sliders.
@@ -323,6 +335,7 @@ final class BrowserBoostEditorViewController: NSViewController {
     func shuffle() {
         recordUndo()
         model.shuffleBoost(target)
+        recordEditedBoost()
         refresh()
     }
 
@@ -448,6 +461,7 @@ final class BrowserBoostEditorViewController: NSViewController {
             edit(&boost)
             boost.isEnabled = !boost.holdsScript
         }
+        recordEditedBoost()
     }
 
     private func changeColors(_ edit: (inout BrowserBoostColors) -> Void) {
@@ -469,7 +483,13 @@ final class BrowserBoostEditorViewController: NSViewController {
     }
 
     private func recordUndo() {
-        undoStack.append(model.userPreferencesStore.boosts.boost(id: target.id))
+        let previous = model.userPreferencesStore.boosts.boost(id: target.id)
+        undoStack.append((previous, previous))
+    }
+
+    private func recordEditedBoost() {
+        guard !undoStack.isEmpty else { return }
+        undoStack[undoStack.count - 1].edited = model.userPreferencesStore.boosts.boost(id: target.id)
     }
 
     private func restore(_ boost: BrowserBoost?) {
@@ -543,6 +563,7 @@ final class BrowserBoostEditorViewController: NSViewController {
                 guard let self else { return }
                 recordUndo()
                 model.renameBoost(target, title: title)
+                recordEditedBoost()
             }
     }
 

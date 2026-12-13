@@ -194,6 +194,22 @@ impl BoostStore {
         self.set(boosts, self.enabled, urls)
     }
 
+    /// Check the current Boost when the window receives the editor's undo event.
+    pub fn undo(
+        &mut self,
+        target: &BoostTarget,
+        previous: Option<CoreBoost>,
+        edited: Option<CoreBoost>,
+        urls: &[String],
+    ) -> Vec<CoreBoostRefresh> {
+        let current = self.boost(&target.id).cloned();
+        let restored = core::boost_undo(target.id.clone(), target.host.clone(), previous, edited, current.clone());
+        if restored == current {
+            return vec![CoreBoostRefresh::None; urls.len()];
+        }
+        self.restore(target, restored, urls)
+    }
+
     /// Puts the Boost back as it was: `None` removes it.
     pub fn restore(
         &mut self,
@@ -342,6 +358,57 @@ mod tests {
         assert_eq!(target, BoostTarget::of(&boost));
         assert!(store.boost_or_new(&target).holds_script());
         assert!(store.document_scripts(url).is_empty());
+    }
+
+    #[test]
+    fn undo_keeps_script_edits_and_does_not_restore_a_deleted_boost() {
+        let mut saved = new_boost("example.com");
+        saved.java_script = "first()".into();
+        saved.is_enabled = false;
+        let target = BoostTarget::of(&saved);
+        let edited = CoreBoost { is_enabled: true, css: "p {}".into(), ..saved.clone() };
+        let mut store = BoostStore::with(vec![edited.clone()], true);
+        store.undo(&target, Some(saved.clone()), Some(edited.clone()), &[]);
+        assert_eq!(store.boost(&target.id), Some(&saved));
+        let live = CoreBoost { java_script: "next()".into(), is_enabled: false, ..edited.clone() };
+        store.replace_synced(vec![live.clone()], &[]);
+        store.undo(&target, Some(saved.clone()), Some(edited.clone()), &[]);
+        assert_eq!(store.boost(&target.id).unwrap().java_script, "next()");
+        assert!(!store.boost(&target.id).unwrap().is_enabled);
+        let other = CoreBoost { sync_id: "other".into(), ..new_boost("example.com") };
+        store.replace_synced(vec![other.clone()], &[]);
+        store.undo(&target, Some(saved.clone()), Some(edited), &[]);
+        assert_eq!(store.boosts(), &[other]);
+        store.replace_synced(vec![], &[]);
+        store.undo(&target, Some(saved.clone()), None, &[]);
+        assert_eq!(store.boost(&target.id), Some(&saved));
+    }
+
+    #[test]
+    fn undo_keeps_synced_scripts_blocked_when_the_site_or_code_changed() {
+        let mut previous = new_boost("news.example.com");
+        previous.java_script = "first()".into();
+        let target = BoostTarget::of(&previous);
+        let urls = vec!["https://news.example.com/".into()];
+        for (host, script) in
+            [("example.com", "first()"), ("news.example.com", "second()"), ("news.example.com", "first()")]
+        {
+            let mut store = BoostStore::with(vec![previous.clone()], true);
+            let incoming = CoreBoost {
+                host: host.into(),
+                java_script: script.into(),
+                is_enabled: false,
+                script_held: true,
+                ..previous.clone()
+            };
+            store.replace_synced(vec![incoming.clone()], &urls);
+            assert_eq!(
+                store.undo(&target, Some(previous.clone()), Some(previous.clone()), &urls),
+                vec![CoreBoostRefresh::None]
+            );
+            assert_eq!(store.boost(&target.id), Some(&incoming));
+            assert!(store.document_scripts(&urls[0]).is_empty());
+        }
     }
 
     #[test]

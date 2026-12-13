@@ -230,6 +230,10 @@ pub(crate) trait BoostsHost: Sized + 'static {
                 }
                 let title = typed.trim().to_owned();
                 this.update_boost(&target, cx, |boost| boost.title = (!title.is_empty()).then_some(title));
+                if let Some(editor) = this.boosts_state().editor.as_ref().filter(|editor| editor.target.id == target.id)
+                {
+                    editor.view.update(cx, |editor, _| editor.did_rename());
+                }
             })
             .ok();
         })
@@ -322,7 +326,13 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let Some(target) = self.boosts_state().editor.as_ref().map(|editor| editor.target.clone()) else { return };
         let zapping = self.boosts_state().zap.as_ref().is_some_and(|zap| zap.target.id == target.id);
         match event {
-            BoostEditorEvent::Set(boost) => self.set_boost(&target, boost, cx),
+            BoostEditorEvent::Set(boost) => self.set_boost(&target, Some(boost), cx),
+            BoostEditorEvent::Undo(previous, edited) => {
+                let (pages, urls) = self.boost_pages();
+                let refreshes = self.boosts_store().borrow_mut().undo(&target, previous, edited, &urls);
+                self.apply_boost_refreshes(&pages, refreshes);
+                self.boost_store_changed(cx);
+            }
             BoostEditorEvent::Close => self.close_boost_editor(cx),
             BoostEditorEvent::Escape => {
                 if zapping {

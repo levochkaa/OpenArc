@@ -365,8 +365,9 @@ fn wheel_image(tint: Option<&CoreBoostTint>, palette: &Palette, scale: f32) -> O
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BoostEditorEvent {
-    /// The editor's Boost as it is now; `None` takes it away.
-    Set(Option<CoreBoost>),
+    /// The editor's Boost as it is now.
+    Set(CoreBoost),
+    Undo(Option<CoreBoost>, Option<CoreBoost>),
     Close,
     /// Escape: zapping ends first, then the editor closes.
     Escape,
@@ -416,7 +417,7 @@ pub struct BoostEditor {
     store: Rc<RefCell<BoostStore>>,
     focus_handle: FocusHandle,
     /// Changes this editor can take back, newest last.
-    undo: Vec<Option<CoreBoost>>,
+    undo: Vec<(Option<CoreBoost>, Option<CoreBoost>)>,
     advanced: bool,
     /// Set by the window: the code panel shows, the site's page zaps, and the page shown is the Boost's own.
     pub code_open: bool,
@@ -486,7 +487,10 @@ impl BoostEditor {
         let mut boost = self.boost();
         edit(&mut boost);
         boost.is_enabled = !boost.holds_script();
-        cx.emit(BoostEditorEvent::Set(Some(boost)));
+        if let Some((_, edited)) = self.undo.last_mut() {
+            *edited = (!boost.is_empty()).then(|| boost.clone());
+        }
+        cx.emit(BoostEditorEvent::Set(boost));
         cx.notify();
     }
 
@@ -499,19 +503,26 @@ impl BoostEditor {
     }
 
     fn record_undo(&mut self) {
-        self.undo.push(self.store.borrow().boost(&self.target.id).cloned());
+        let previous = self.store.borrow().boost(&self.target.id).cloned();
+        self.undo.push((previous.clone(), previous));
     }
 
     /// Takes back the last change.
     pub fn undo(&mut self, cx: &mut Context<Self>) {
-        let Some(previous) = self.undo.pop() else { return };
-        cx.emit(BoostEditorEvent::Set(previous));
+        let Some((previous, edited)) = self.undo.pop() else { return };
+        cx.emit(BoostEditorEvent::Undo(previous, edited));
         cx.notify();
     }
 
     /// Renaming records an undo step, as the AppKit editor's does.
     pub fn will_rename(&mut self) {
         self.record_undo();
+    }
+
+    pub fn did_rename(&mut self) {
+        if let Some((_, edited)) = self.undo.last_mut() {
+            *edited = self.store.borrow().boost(&self.target.id).cloned();
+        }
     }
 
     fn begin_continuous(&mut self) {

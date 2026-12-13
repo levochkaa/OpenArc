@@ -273,7 +273,7 @@ impl CoreBoost {
     }
 
     /// Nothing worth keeping: no content and no name of its own.
-    fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         !self.has_content() && self.title.is_none()
     }
 
@@ -1279,6 +1279,43 @@ fn hold_new_script(mut synced: CoreBoost, local: Option<&CoreBoost>) -> CoreBoos
     synced
 }
 
+/// Undo an editor change on its own site. A reset may have removed the Boost locally. When sync removed it
+/// instead, or another script now awaits permission, discard the stale snapshot. Preserve later edits to code
+/// and a later decision to turn the Boost off while undoing a style change.
+#[uniffi::export(name = "core_boost_undo")]
+pub fn boost_undo(
+    id: String,
+    host: String,
+    previous: Option<CoreBoost>,
+    edited: Option<CoreBoost>,
+    current: Option<CoreBoost>,
+) -> Option<CoreBoost> {
+    if [&previous, &edited, &current].into_iter().flatten().any(|boost| boost.sync_id != id || boost.host != host) {
+        return current;
+    }
+    let Some(live) = current else { return if edited.is_none() { previous } else { None } };
+    let Some(edited) = edited else { return Some(live) };
+    if live.holds_script()
+        && previous.as_ref().is_none_or(|old| !old.holds_script() || old.java_script != live.java_script)
+    {
+        return Some(live);
+    }
+    if live.java_script == edited.java_script
+        && live.holds_script() == edited.holds_script()
+        && live.is_enabled == edited.is_enabled
+    {
+        return previous;
+    }
+    // The editor created this Boost. Keep code entered in the code panel after that first style change.
+    let Some(mut result) = previous else {
+        return Some(CoreBoost { colors: None, font_family: None, text_case: None, text_zoom: None, ..live });
+    };
+    result.script_held = live.holds_script();
+    result.java_script = live.java_script;
+    result.is_enabled &= live.is_enabled;
+    Some(result)
+}
+
 /// This device's boosts as sync carries them: the ones it can sync, without those waiting for their script to be
 /// turned on here, which came from sync and are off here only.
 #[uniffi::export(name = "core_boost_local_sync_entries")]
@@ -1484,6 +1521,41 @@ mod tests {
         assert!(hold_new_script(moved, Some(&local)).holds_script());
         let edited = CoreBoost { java_script: "other()".into(), ..local.clone() };
         assert!(hold_new_script(edited, Some(&local)).holds_script());
+    }
+
+    #[test]
+    fn undo_does_not_reuse_permission_after_sync_changes_a_boost() {
+        let saved = local_boost("js", "", "/*é*/", true);
+        let undo = |before: Option<CoreBoost>, after: Option<CoreBoost>, current: Option<CoreBoost>| {
+            boost_undo(saved.sync_id.clone(), saved.host.clone(), before, after, current)
+        };
+        let edited = CoreBoost { css: "p {}".into(), ..saved.clone() };
+        let restore = |current| undo(Some(saved.clone()), Some(edited.clone()), current);
+        let changed = |current| hold_new_script(current, Some(&saved));
+        for remote in [
+            changed(CoreBoost { host: "test".into(), ..saved.clone() }),
+            changed(CoreBoost { java_script: "/*e\u{301}*/".into(), ..saved.clone() }),
+            hold_new_script(saved.clone(), None),
+            CoreBoost { sync_id: "other".into(), ..saved.clone() },
+        ] {
+            assert_eq!(restore(Some(remote.clone())), Some(remote));
+        }
+        assert_eq!(restore(None), None);
+        assert_eq!(undo(Some(saved.clone()), None, None), Some(saved.clone()));
+        assert_eq!(restore(Some(edited.clone())), Some(saved.clone()));
+        let off = CoreBoost { is_enabled: false, ..saved.clone() };
+        let disabled = CoreBoost { is_enabled: false, ..edited.clone() };
+        assert_eq!(restore(Some(disabled)), Some(off.clone()));
+        assert_eq!(undo(Some(off.clone()), Some(edited.clone()), Some(edited.clone())), Some(off));
+        let new_code = CoreBoost { java_script: "new()".into(), ..edited.clone() };
+        assert_eq!(restore(Some(new_code)), Some(CoreBoost { java_script: "new()".into(), ..saved.clone() }));
+        let empty = CoreBoost { java_script: String::new(), ..edited.clone() };
+        assert!(restore(Some(empty)).unwrap().active_java_script().is_empty());
+        let style = CoreBoost { font_family: Some("Georgia".into()), ..local_boost("js", "", "", true) };
+        let live = CoreBoost { font_family: style.font_family.clone(), ..saved.clone() };
+        assert_eq!(undo(None, Some(style), Some(live)), Some(saved.clone()));
+        let held = hold_new_script(edited.clone(), None);
+        assert_eq!(undo(None, Some(edited), Some(held.clone())), Some(held));
     }
 
     #[test]
