@@ -242,8 +242,7 @@ pub(crate) fn replaces(binding: &KeyBinding, keys: &[StandardKey]) -> bool {
                 return false;
             };
             let mac = CoreShortcut { key_equivalent: (*key).to_owned(), modifiers: *modifiers };
-            super::shortcut_overrides::action(command)
-                .is_some_and(|action| action.partial_eq(binding.action()))
+            super::shortcut_overrides::action(command).is_some_and(|action| action.partial_eq(binding.action()))
                 && super::shortcut_overrides::keystroke(&mac)
                     .and_then(|text| Keystroke::parse(super::keys(text)).ok())
                     .is_some_and(|mac| same_keystroke(&mac, keystroke))

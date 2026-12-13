@@ -27,9 +27,9 @@ pub mod motion;
 pub mod note_editor;
 pub mod onboarding;
 mod page_link;
-mod page_shortcuts;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod page_sheets;
+mod page_shortcuts;
 pub mod password_prompt;
 pub mod peek;
 pub mod permission_prompt;
@@ -41,10 +41,10 @@ pub mod settings;
 pub(crate) mod shortcut_overrides;
 pub(crate) mod shortcut_text;
 pub(crate) mod site_notifications;
-pub(crate) mod standard_keys;
 pub mod small_window;
 mod small_window_source;
 pub mod space_theme;
+pub(crate) mod standard_keys;
 pub mod symbols;
 pub(crate) mod sync;
 pub mod tab_switcher;
@@ -224,11 +224,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(menu);
     page.extend(standard.iter().map(|key| (key.binding.clone(), key.keep)));
     cx.bind_keys(
-        standard
-            .iter()
-            .filter(|key| key.keep != Keep::PageOnly)
-            .map(|key| key.binding.clone())
-            .collect::<Vec<_>>(),
+        standard.iter().filter(|key| key.keep != Keep::PageOnly).map(|key| key.binding.clone()).collect::<Vec<_>>(),
     );
     // After the menus' keys: a binding of no context ranks with the deepest context's, the later one first, so ⌘B,
     // which shows the chat elsewhere, sets bold in a note and an Easel's text as Format ▸ Bold does in the Mac app's.

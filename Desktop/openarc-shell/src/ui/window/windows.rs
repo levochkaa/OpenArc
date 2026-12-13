@@ -1894,24 +1894,23 @@ pub(crate) fn watch_ad_blocker_exemptions(cx: &mut App) {
                 continue;
             }
             exempting = true;
-            let pages = cx
-                .update(|cx| {
-                    let mut pages = Vec::new();
-                    for handle in handles(cx) {
-                        let Ok(view) = handle.read(cx) else { continue };
-                        for tab in view.session.tabs() {
-                            let profile = view
-                                .session
-                                .space_profile(tab.space_id())
-                                .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
-                            pages.push(openarc_core::content_blocking::profiles::CoreProfilePage {
-                                profile,
-                                url: tab.url().to_owned(),
-                            });
-                        }
+            let pages = cx.update(|cx| {
+                let mut pages = Vec::new();
+                for handle in handles(cx) {
+                    let Ok(view) = handle.read(cx) else { continue };
+                    for tab in view.session.tabs() {
+                        let profile = view
+                            .session
+                            .space_profile(tab.space_id())
+                            .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
+                        pages.push(openarc_core::content_blocking::profiles::CoreProfilePage {
+                            profile,
+                            url: tab.url().to_owned(),
+                        });
                     }
-                    pages
-                });
+                }
+                pages
+            });
             crate::content_blocking::set_exempt_hosts(openarc_core::content_blocking::profiles::exempt_hosts(
                 pages, off,
             ));
