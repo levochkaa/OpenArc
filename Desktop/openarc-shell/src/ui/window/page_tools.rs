@@ -292,7 +292,11 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         let done = answer_to(window, cx, move |this: &mut Self, answer, _, cx| {
             let article = answer.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
             let field = |name: &str| {
-                article.as_ref().and_then(|article| article.get(name)).and_then(|value| value.as_str()).map(str::to_owned)
+                article
+                    .as_ref()
+                    .and_then(|article| article.get(name))
+                    .and_then(|value| value.as_str())
+                    .map(str::to_owned)
             };
             let (title, text) = (field("title"), field("text").unwrap_or_default());
             let engine = this.tools_engine();
