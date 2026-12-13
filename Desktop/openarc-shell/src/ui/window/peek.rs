@@ -88,6 +88,13 @@ impl CardState {
         !self.hidden && !self.closing && self.directory == session.space_profile(&session.selected_space().id)
     }
 
+    fn close(&mut self, phase: peek::ClosePhase) {
+        self.closing = true;
+        if phase == peek::ClosePhase::Animating && !self.hidden {
+            self.back.set(0., peek::CARD_OPENS);
+        }
+    }
+
     /// Switching tabs skips both springs, even if the card was still opening.
     fn set_hidden(&mut self, hidden: bool) -> bool {
         if self.hidden == hidden || (!hidden && self.closing) {
@@ -301,10 +308,7 @@ impl BrowserWindow {
                     card.state.back.set(1., peek::CARD_CLOSES);
                 }
             }
-            PeekEvent::Closing => {
-                card.state.closing = true;
-                card.state.back.set(0., peek::CARD_OPENS);
-            }
+            PeekEvent::Closing(phase) => card.state.close(phase),
             PeekEvent::Closed => {
                 self.session.record_peek_closed(tab, &card.state.url);
                 self.remove_peek(tab, cx);
@@ -415,6 +419,31 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dismissing_a_card_locks_it_before_the_picture_but_keeps_the_page_dimmed() {
+        let mut card = CardState::new(1, None, "https://example.org/card".into());
+        card.back.jump(1.);
+        card.close(peek::ClosePhase::Requested);
+        assert!(card.closing);
+        assert_eq!(card.back.target(), 1.);
+        assert!(!card.back.is_running());
+
+        card.close(peek::ClosePhase::Animating);
+        assert_eq!(card.back.target(), 0.);
+    }
+
+    #[test]
+    fn a_picture_arriving_after_a_tab_switch_does_not_animate_the_new_page() {
+        let mut card = CardState::new(1, None, "https://example.org/card".into());
+        card.back.jump(1.);
+        card.close(peek::ClosePhase::Requested);
+        assert!(card.set_hidden(true));
+        card.close(peek::ClosePhase::Animating);
+        assert!(!card.set_hidden(false));
+        assert!(!card.back.is_running());
+        assert_eq!(card.back.value(), 0.);
+    }
 
     #[test]
     fn switching_spaces_keeps_each_card_and_skips_the_opening_spring() {

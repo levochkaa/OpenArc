@@ -67,13 +67,19 @@ pub fn card_frame(area: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
+/// Dismissal blocks new actions immediately. The springs wait for the page's picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClosePhase {
+    Requested,
+    Animating,
+}
+
 /// What the card asks of its window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeekEvent {
     /// The card started springing out: the page behind steps back.
     Opening,
-    /// The card started closing: the page behind comes forward again.
-    Closing,
+    Closing(ClosePhase),
     /// The card is gone.
     Closed,
     /// Open as Tab, with the card's address.
@@ -362,7 +368,7 @@ impl PeekPanel {
             // (`BrowserPeekChromePageDelegate`), without a picture of the page to shrink.
             PageEvent::RenderProcessGone { page, .. } if self.owns_page(page) && !self.closing => {
                 self.closing = true;
-                cx.emit(PeekEvent::Closing);
+                cx.emit(PeekEvent::Closing(ClosePhase::Requested));
                 if self.hidden || crate::ui::motion::reduce_motion() {
                     self.finish(cx);
                 } else {
@@ -488,7 +494,7 @@ impl PeekPanel {
         }
         self.closing = true;
         self.permissions.clear(cx);
-        cx.emit(PeekEvent::Closing);
+        cx.emit(PeekEvent::Closing(ClosePhase::Requested));
         if self.hidden || crate::ui::motion::reduce_motion() {
             self.finish(cx);
             return;
@@ -519,6 +525,7 @@ impl PeekPanel {
 
     fn start_closing(&mut self, cx: &mut Context<Self>) {
         self.progress.set(0., CARD_CLOSES);
+        cx.emit(PeekEvent::Closing(ClosePhase::Animating));
         cx.notify();
         let duration = std::time::Duration::from_secs_f64(CARD_CLOSES.duration());
         self._closed = Some(cx.spawn(async move |this, cx| {
