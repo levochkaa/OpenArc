@@ -4741,6 +4741,80 @@ def peek_page_height(image: Image.Image, color: str) -> int:
     return sum(all(abs(a - b) <= 40 for a, b in zip(column.getpixel((0, y)), expected)) for y in range(image.height))
 
 
+def peek_document(files: list[Path], times: list[float], color: str) -> dict:
+    """Independent diagnostics, not a readiness test. Find the card in the settled frame on either sidebar layout."""
+    if not files or len(files) != len(times) or not times[0] < 0 < times[-1]:
+        return {"unavailable": "missing frames around input"}
+    final = load(files[-1])
+    w, h = final.size
+    target = PEEK_COLORS[color]
+
+    def close(rgb, expected):
+        return all(abs(a - b) <= 4 for a, b in zip(rgb, expected))
+
+    def longest(flags):
+        spans = (m.span() for m in re.finditer(b"\x01+", bytes(flags)))
+        return max(spans, key=lambda p: p[1] - p[0], default=(0, 0))
+
+    # The link targets have flat backgrounds and a single word in the middle. Stay below the settled label.
+    row = final.crop((0, h * 3 // 4, w, h * 3 // 4 + 1))
+    left, right = longest(close(row.getpixel((x, 0)), target) for x in range(w))
+    mid, radius = (left + right) // 2, max(45, (right - left) // 5)
+    if h < 80 or right - left <= 2 * radius or right - left < w // 4:
+        return {"unavailable": "no settled Peek page or too small to sample"}
+
+    # A fade over a neutral surface preserves the dominant channel. Require both margins to agree,
+    # then look for the white letters against this frame's fill, even when both are still faint.
+    channel, word = (1, 63) if color == "green" else (2, 47)
+    ratio = (target[3 - channel] - target[0]) / (target[channel] - target[0])
+    tint = partial = full = label = None
+    for path, t in zip(files, times):
+        with Image.open(path) as image:
+            if image.size != (w, h):
+                return {"unavailable": "frame size changed"}
+            if t <= 0 or (full is not None and label is not None):
+                continue
+            patch = image.crop((mid - radius, 0, mid + radius + 1, h)).convert("RGB")
+        pixels = patch.load()
+        rows = []
+        for y in range(h):
+            rgb = pixels[0, y]
+            tint_level = rgb[channel] - rgb[0]
+            if (tint_level >= 8 and abs(rgb[3 - channel] - rgb[0] - ratio * tint_level) <= 5
+                    and close(rgb, pixels[2 * radius, y])):
+                rows.append(y)
+        if len(rows) < 8:
+            continue
+        fill = pixels[0, rows[len(rows) // 2]]
+        top, bottom = longest(close(pixels[0, y], fill) and close(pixels[2 * radius, y], fill) for y in range(h))
+        if bottom - top < 8:
+            continue
+        if tint is None:
+            tint = t
+        if close(fill, target):
+            if full is None:
+                full = t
+        elif full is None and partial is None:
+            partial = t
+        if label is not None:
+            continue
+        # Outside the visible document the bar, mask and owner can also contain bright text.
+        band = patch.crop((0, top, patch.width, bottom))
+        red, green, _ = band.split()
+        ink = ImageChops.darker(red.point(lambda v: 255 if v > fill[0] + 5 else 0),
+                                green.point(lambda v: 255 if v > fill[1] + 5 else 0))
+        if box := ink.getbbox():
+            x0, y0, x1, y1 = box
+            width, height = x1 - x0, y1 - y0
+            # The 48 pt words measure 63 and 47 px at the recorder's half scale. Allow for the opening transform.
+            if (0.8 * word <= width <= 1.3 * word and 5 <= height <= 25 and abs(x0 + x1 - patch.width) <= 6
+                    and 0.1 < ink.histogram()[255] / (width * height) < 0.9):
+                label = t
+    return {k: round(v, 2) if v is not None else None for k, v in (
+        ("tint_ms", tint), ("partial_ms", partial), ("full_ms", full), ("label_ms", label),
+        ("label_minus_full_ms", label - full if label is not None and full is not None else None))}
+
+
 def check_peek_closing(motion: dict, files: list[Path], before: int, blue: bool) -> None:
     """A later window list cannot tell whether the recording actually captured the card going away."""
     # The card and then the link filling peek-second.html or peek.html, sampled as in check_peek_card.
@@ -6246,7 +6320,9 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
     strips: dict[str, list[Image.Image]] = {}
     summary: dict = {}
     for copy in copies:
-        files = sorted((frames_dir / str(copy.window)).glob("*.png"), key=lambda f: float(f.stem))
+        # Preview sidecars next to saved frames have no timestamp of their own.
+        files = sorted((frames_dir / str(copy.window)).glob("*[0-9].png" if peek else "*.png"),
+                       key=lambda f: float(f.stem))
         if len(files) < 2 or (peek and copy.kind not in sent):
             summary[copy.kind] = {"frames": len(files)}
             if peek:
@@ -6311,6 +6387,8 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
             if color := peek.get("card_color"):
                 opening = peek["peek"] == "shift_click" or peek.get("reopen", False)
                 check_peek_transition(facts, opening, times, heights, copy.peek_page_heights.get(color))
+                if opening:
+                    facts["document"] = peek_document(files, times, color)
                 if opening and "problem" not in facts:
                     copy.peek_page_heights.setdefault(color, heights[-1])
         # Frames every ~33 ms from the input on, for the strip.
@@ -6320,6 +6398,10 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                 picks.append(Image.open(f).convert("RGB").resize((256, 164), Image.LANCZOS))
                 next_time = t + 33
         strips[copy.kind] = picks
+    app, gpui = (summary.get(kind, {}).get("document", {}) for kind in ("appkit", "gpui"))
+    if app and gpui:
+        summary["document_delta_ms"] = {k: round(gpui[k] - v, 2) if v is not None and gpui.get(k) is not None else None
+                                         for k, v in app.items() if k.endswith("_ms")}
     curves = {kind: curve for kind, curve in curves.items() if curve}
     if curves:
         plot_curves(curves, out / f"{name}.curve.png", name)

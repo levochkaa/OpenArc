@@ -208,6 +208,80 @@ class PeekMotionTests(unittest.TestCase):
                                        peek=STEPS["peek-zoomed"])["gpui"]
         self.assertEqual(motion["zoom"]["reached_ms"], 11)
 
+    def test_document_timing_separates_fill_from_letters_on_either_sidebar_layout(self):
+        for color, step, word in [("green", "peek-open", 63), ("blue", "peek-second-open", 47)]:
+            rgb = runner.PEEK_COLORS[color]
+            faint = tuple((c + 27) // 2 for c in rgb)
+            for copy, center in zip(self.copies, [220, 420]):
+                folder = self.out / str(copy.window)
+                folder.mkdir(exist_ok=True)
+                for time, fill, letters in [(90, None, False), (110, faint, copy.gpui), (120, rgb, copy.gpui),
+                                            (140, rgb, True)]:
+                    frame = Image.new("RGB", (640, 410), "black")
+                    frame.paste("white", (10, 100, 75, 116))  # Outside the document.
+                    if fill:
+                        frame.paste(fill, (center - 160, 160 if time < 140 else 30, center + 160, 400))
+                    if letters:
+                        for x in range(center - word // 2, center + word // 2, 6):
+                            frame.paste("white", (x, 200, x + 3, 216))
+                    frame.save(folder / f"{time}.png")
+            motion = runner.analyse_motion(step, self.out, self.copies, {"appkit": 100, "gpui": 100},
+                                           self.out, peek=STEPS[step])
+            for copy in self.copies:
+                facts = motion[copy.kind]
+                self.assertNotIn("problem", facts)
+                self.assertEqual(facts["page"]["changes_ms_px"][0], (20, 240))
+                self.assertEqual(facts["document"], dict(tint_ms=10, partial_ms=10, full_ms=20,
+                                                         label_ms=10 if copy.gpui else 40,
+                                                         label_minus_full_ms=-10 if copy.gpui else 20))
+            self.assertEqual(motion["document_delta_ms"]["label_ms"], -30)
+
+    def test_document_timing_does_not_invent_a_fade_or_text(self):
+        files = [self.out / f"{i}.png" for i in range(3)]
+        image = Image.new("RGB", (400, 280), runner.PEEK_COLORS["blue"])
+        Image.new("RGB", image.size, runner.PEEK_COLORS["green"]).save(files[0])
+        image.save(files[2])
+        image.paste("white", (174, 140, 226, 160))  # A solid block is not the word.
+        image.save(files[1])
+
+        def measure():
+            return runner.peek_document(files, [-10, 10, 20], "blue")
+
+        self.assertEqual(measure(), dict(tint_ms=10, partial_ms=None, full_ms=10, label_ms=None,
+                                         label_minus_full_ms=None))
+        Image.new("RGB", (399, 280)).save(files[1])
+        self.assertIn("unavailable", measure())
+        for f in files:
+            Image.new("RGB", (32, 20), runner.PEEK_COLORS["blue"]).save(f)
+        self.assertIn("unavailable", measure())
+
+    @unittest.skipUnless(os.getenv("OPENARC_PEEK_LATE_LABEL_RECORDING"), "set a recording with late GPUI Blue text")
+    def test_recorded_opening_with_late_blue_text(self):
+        root = Path(os.environ["OPENARC_PEEK_LATE_LABEL_RECORDING"])
+        results = {s["name"]: s for s in json.loads((root / "results.json").read_text())}
+        for name in ("peek-open", "peek-second-open"):
+            result = results[name]
+            frames = root / "frames" / name
+            sent = result["sent_ms"]
+            for copy in self.copies:
+                # The two captures are sequential. Match by input time, never by the window number.
+                windows = []
+                for folder in frames.iterdir():
+                    stamps = [float(f.stem) for f in folder.glob("*[0-9].png")]
+                    if stamps and min(stamps) < sent[copy.kind] < max(stamps):
+                        windows.append(int(folder.name))
+                self.assertEqual(len(windows), 1)
+                copy.window = windows[0]
+            motion = runner.analyse_motion(name, frames, self.copies, sent, self.out, peek=STEPS[name])
+            for copy in self.copies:
+                facts = motion[copy.kind]
+                for key, value in result["motion"][copy.kind].items():
+                    if key != "document":
+                        self.assertEqual(json.loads(json.dumps(facts[key])), value)
+                self.assertIsNotNone(facts["document"]["label_ms"])
+        self.assertLess(motion["appkit"]["document"]["label_minus_full_ms"], 0)
+        self.assertGreater(motion["gpui"]["document"]["label_minus_full_ms"], 0)
+
     def test_repeated_open_and_tab_restore_have_different_motion(self):
         for opening, heights in [(True, [0, 200, 200]), (True, [200, 120, 200]),
                                  (False, [0, 120, 200]), (False, [0, 200, 0, 200])]:
