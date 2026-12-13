@@ -1310,6 +1310,8 @@ fn archive_group(value: &Value) -> Decoded<CoreTabArchiveGroup> {
         space_index: keys.decode_if_present("spaceIndex", integer)?.and_then(|index| u32::try_from(index).ok()),
         folders: keys.decode("folders", |value| array(value, folder_snapshot))?,
         tabs: keys.decode("tabs", |value| array(value, tab_snapshot))?,
+        // Keep the recorded fractions byte-stable for the receipt and an in-memory Undo.
+        split_groups: keys.decode_if_present("splitGroups", |value| array(value, split_group_fields))?,
     })
 }
 
@@ -1328,6 +1330,10 @@ fn archive_group_json(group: &CoreTabArchiveGroup) -> Json {
         .put_some("spaceIndex", group.space_index.map(|index| Json::Int(i64::from(index))))
         .put("folders", Json::Array(group.folders.iter().map(folder_snapshot_json).collect()))
         .put("tabs", Json::Array(group.tabs.iter().map(tab_snapshot_json).collect()))
+        .put_some(
+            "splitGroups",
+            group.split_groups.as_ref().map(|groups| Json::Array(groups.iter().map(split_group_json).collect())),
+        )
         .build()
 }
 
@@ -1357,6 +1363,10 @@ pub fn archive_entry(entry: &CoreTabArchiveEntry) -> Json {
 
 /// A malformed orientation, fraction or label drops alone; the id and members must be there.
 pub fn split_group(value: &Value) -> Decoded<CoreTabSplitGroup> {
+    split_group_fields(value).map(archive::normalized_group)
+}
+
+fn split_group_fields(value: &Value) -> Decoded<CoreTabSplitGroup> {
     let keys = Keyed::of(value)?;
     let tab_ids = keys.decode("tabIDs", strings)?;
     let id = keys.decode("id", string)?;
@@ -1364,7 +1374,7 @@ pub fn split_group(value: &Value) -> Decoded<CoreTabSplitGroup> {
         Some("vertical") => CoreTabSplitOrientation::Vertical,
         _ => CoreTabSplitOrientation::Horizontal,
     };
-    Ok(archive::normalized_group(CoreTabSplitGroup {
+    Ok(CoreTabSplitGroup {
         id,
         tab_ids,
         orientation,
@@ -1372,7 +1382,7 @@ pub fn split_group(value: &Value) -> Decoded<CoreTabSplitGroup> {
         focused_tab_id: keys.lenient("focusedTabID", string),
         title: keys.lenient("title", string),
         system_image_name: keys.lenient("systemImageName", string),
-    }))
+    })
 }
 
 pub fn split_group_json(group: &CoreTabSplitGroup) -> Json {

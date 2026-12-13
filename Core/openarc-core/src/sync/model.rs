@@ -788,6 +788,9 @@ pub struct CoreTabArchiveGroup {
     pub folders: Vec<CoreFolderSnapshot>,
     /// Its tabs in session order: pinned ones with their folders and ranks, and a Space's Today tabs.
     pub tabs: Vec<CoreTabSnapshot>,
+    /// Local Split Views wholly inside the deleted container. Absent in older entries.
+    #[uniffi(default = None)]
+    pub split_groups: Option<Vec<CoreTabSplitGroup>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

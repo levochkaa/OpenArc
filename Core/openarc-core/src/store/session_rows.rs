@@ -295,7 +295,7 @@ pub fn same_tab(left: &CoreTabSnapshot, right: &CoreTabSnapshot) -> bool {
         && number(left.last_activity_timestamp, right.last_activity_timestamp)
 }
 
-fn same_group(left: &CoreTabSplitGroup, right: &CoreTabSplitGroup) -> bool {
+pub(super) fn same_group(left: &CoreTabSplitGroup, right: &CoreTabSplitGroup) -> bool {
     same(&left.id, &right.id)
         && left.tab_ids.len() == right.tab_ids.len()
         && left.tab_ids.iter().zip(&right.tab_ids).all(|(left, right)| same(left, right))

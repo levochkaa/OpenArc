@@ -289,6 +289,62 @@ fn pinned(id: &str, folder: &str, rank: f64) -> CoreTabSnapshot {
 }
 
 #[test]
+fn archived_splits_are_local_to_the_deleted_container() {
+    let mut before = session();
+    before.pinned_tab_folders = Some(vec![folder("f", None, 1.)]);
+    before.tabs.extend([pinned("x", "f", 1.), pinned("y", "f", 2.)]);
+    let folder_entry = |snapshot| {
+        archive::tab_archive_group_entry(snapshot, CoreTabArchiveGroupKind::Folder, "f".into(), "entry".into(), 2.)
+            .unwrap()
+    };
+    let legacy = folder_entry(before.clone());
+    // A group without splits still has the digest stored by versions without split recovery.
+    assert_eq!(
+        archive::fingerprint(&legacy).unwrap(),
+        [
+            0x3a, 0xc0, 0x60, 0x7f, 0x90, 0x84, 0xdd, 0x09, 0x9c, 0x94, 0xe9, 0xa3, 0xe2, 0x6d, 0x20, 0x00, 0x19, 0xeb,
+            0x92, 0xfa, 0x60, 0xa6, 0xaa, 0xcd, 0x87, 0x7d, 0xe6, 0x49, 0x6b, 0x44, 0xe3, 0x39,
+        ]
+    );
+    assert!(legacy.group.unwrap().split_groups.is_none());
+    let mut split = before.split_groups.as_ref().unwrap()[0].clone();
+    split.id = "pair".into();
+    split.tab_ids = vec!["y".into(), "x".into()];
+    split.focused_tab_id = Some("x".into());
+    let mut partial = split.clone();
+    partial.tab_ids.push("a".into());
+    partial.title = Some("Other Space".into());
+    let mut mixed = before.clone();
+    mixed.split_groups = Some(vec![partial]);
+    assert!(folder_entry(mixed).group.unwrap().split_groups.is_none());
+    before.split_groups.as_mut().unwrap().push(split);
+    let entry = folder_entry(before);
+    let json = codec::archive_entry(&entry).write(crate::sync::json::Format::DEFAULT).unwrap();
+    let value = crate::sync::json::parse(&json).unwrap();
+    assert_eq!(value["group"]["splitGroups"].as_array().unwrap().len(), 1);
+    assert_eq!(value["group"]["splitGroups"][0]["tabIDs"], serde_json::json!(["y", "x"]));
+    let mut decoded = codec::archive_entry_value(&value).unwrap();
+    assert_eq!(archive::fingerprint(&entry), archive::fingerprint(&decoded));
+    let restore = |id: &str| {
+        archive::tab_archive_group_restore(
+            entry.group.clone().unwrap(),
+            vec!["F".into(), "X".into(), "Y".into(), id.into()],
+            Some("s".into()),
+            None,
+            3.,
+        )
+    };
+    assert!(restore("pair").is_none());
+    assert!(restore("X").is_none());
+    let plan = restore("PAIR").unwrap();
+    assert_eq!(plan.split_groups[0].tab_ids, ["Y", "X"]);
+    assert_eq!(plan.split_groups[0].focused_tab_id.as_deref(), Some("X"));
+    let group = decoded.group.as_mut().unwrap();
+    group.split_groups.as_mut().unwrap()[0].tab_ids[0] = "a".into();
+    assert!(archive::validate(&decoded).is_err());
+}
+
+#[test]
 fn a_deleted_folder_is_one_archive_entry_that_comes_back_whole() {
     let path = temporary("group");
     let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
@@ -411,6 +467,98 @@ fn a_deleted_space_keeps_its_today_tabs_but_not_its_favorites() {
     let decoded = crate::sync::codec::archive_entry_value(&crate::sync::json::parse(&json).unwrap()).unwrap();
     assert_eq!(decoded.group.unwrap().space.unwrap().title, "Work");
     assert_eq!(decoded.closed_by, Some(CoreTabArchiveCloseKind::DeletedContainer));
+}
+
+#[test]
+fn archived_space_splits_survive_reopening_and_restore_atomically() {
+    let path = temporary("archive-splits");
+    let open = || CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    let store = open();
+    let owner = CoreSyncOwner { base_url: "https://sync.example".into(), user_id: "user".into() };
+    store.bind_sync_owner(owner).unwrap();
+    store.connection().execute("UPDATE browser_sync_state SET new_mutation_version=4 WHERE id=1", []).unwrap();
+    let mut before = session();
+    let split = &mut before.split_groups.as_mut().unwrap()[0];
+    split.title = Some("Private split label".into());
+    split.system_image_name = Some("local-icon".into());
+    let mut home = before.spaces.as_ref().unwrap()[0].clone();
+    home.id = "home".into();
+    before.spaces.as_mut().unwrap().push(home.clone());
+    let mut after = session();
+    after.spaces = Some(vec![home]);
+    for (tab, id) in after.tabs.iter_mut().zip(["c", "d"]) {
+        tab.id = Some(id.into());
+        tab.space_id = Some("home".into());
+    }
+    let other = &mut after.split_groups.as_mut().unwrap()[0];
+    other.id = "other".into();
+    other.tab_ids = vec!["c".into(), "d".into()];
+    other.focused_tab_id = None;
+    before.tabs.extend(after.tabs.clone());
+    before.split_groups.as_mut().unwrap().push(other.clone());
+    store.write_session_batch(vec![local(before.clone())]).unwrap();
+    let entry =
+        archive::tab_archive_group_entry(before, CoreTabArchiveGroupKind::Space, "s".into(), "entry".into(), 2.)
+            .unwrap();
+    let mut delete = local(after.clone());
+    delete.archive_action = Some(CoreTabArchiveAction::Insert { entry: entry.clone() });
+    store.write_session_batch(vec![delete]).unwrap();
+    drop(store);
+
+    let store = open();
+    let stored = store.load_archive_entry("entry".into()).unwrap().unwrap();
+    assert_eq!(archive::fingerprint(&stored), archive::fingerprint(&entry));
+    let plan = archive::tab_archive_group_restore(
+        stored.group.unwrap(),
+        vec!["S".into(), "A".into(), "B".into(), "G".into()],
+        None,
+        None,
+        3.,
+    )
+    .unwrap();
+    assert_eq!(plan.focused_today_tab_id.as_deref(), Some("B"));
+    let mut restore = local(after);
+    restore.archive_action = Some(CoreTabArchiveAction::Restore { archive_id: "entry".into(), tab_id: "A".into() });
+    restore.snapshot.spaces.as_mut().unwrap().push(plan.space.unwrap());
+    restore.snapshot.tabs.extend(plan.tabs);
+    assert_eq!(store.write_session_batch(vec![restore.clone()]), Err(CoreStoreError::InvalidArchiveTransition));
+    restore.snapshot.split_groups.as_mut().unwrap().extend(plan.split_groups);
+    let mut wrong = restore.clone();
+    wrong.snapshot.split_groups.as_mut().unwrap()[1].tab_ids.reverse();
+    assert_eq!(store.write_session_batch(vec![wrong]), Err(CoreStoreError::InvalidArchiveTransition));
+    let mut collision = restore.clone();
+    collision.snapshot.split_groups.as_mut().unwrap()[1].id = "other".into();
+    assert_eq!(store.write_session_batch(vec![collision]), Err(CoreStoreError::InvalidArchiveTransition));
+    assert!(store.load_archive_entry("entry".into()).unwrap().is_some());
+    store.write_session_batch(vec![restore]).unwrap();
+    drop(store);
+
+    let store = open();
+    assert!(store.load_archive_entry("entry".into()).unwrap().is_none());
+    let snapshot = store.load_snapshot().unwrap().unwrap();
+    assert_eq!(snapshot.spaces.unwrap()[1].selected_tab_index, Some(1));
+    let saved = snapshot.split_groups.unwrap();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0].id, "other");
+    let split = &saved[1];
+    assert_eq!(split.id, "G");
+    assert_eq!(split.tab_ids, ["A", "B"]);
+    assert_eq!(split.focused_tab_id.as_deref(), Some("B"));
+    assert_eq!(split.orientation, CoreTabSplitOrientation::Vertical);
+    assert_eq!(split.fractions, Some(vec![0.25, 0.75]));
+    assert_eq!(split.title.as_deref(), Some("Private split label"));
+    assert_eq!(split.system_image_name.as_deref(), Some("local-icon"));
+    let (queued, leaked): (i64, i64) = store
+        .connection()
+        .query_row(
+            "SELECT count(*), count(*) FILTER (WHERE instr(payload, 'Private split label') > 0
+            OR instr(payload, 'local-icon') > 0 OR instr(payload, 'splitGroups') > 0) FROM browser_sync_outbox",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert!(queued > 0);
+    assert_eq!(leaked, 0);
 }
 
 #[test]

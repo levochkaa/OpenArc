@@ -1,9 +1,11 @@
 //! The local tab archive's records: an entry's rules and the digest its receipt keeps, and the rules of
 //! Split View groups.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sha2::{Digest, Sha256};
+
+use crate::split_view::{self, CoreSplitTab};
 
 use super::codec;
 use super::json::Format;
@@ -33,6 +35,7 @@ pub fn validate(entry: &CoreTabArchiveEntry) -> Result<(), InvalidEntry> {
         });
         if group.tabs.is_empty()
             || !tabs_valid
+            || !valid_splits(group)
             || group.folders.iter().any(|folder| folder.id.is_empty())
             || (group.kind == CoreTabArchiveGroupKind::Space) != group.space.is_some()
             || (group.kind == CoreTabArchiveGroupKind::Folder && group.folders.is_empty())
@@ -74,6 +77,45 @@ fn folder_subtree<'a>(folders: &'a [CoreFolderSnapshot], folder_id: &str) -> Vec
             folders.iter().filter(|folder| !same(&folder.id, folder_id) && ids.iter().any(|id| same(id, &folder.id))),
         )
         .collect()
+}
+
+/// Apply the same container and membership rules as the sidebar. Never copy a partial group's
+/// title, icon or focus into the archive of a different container.
+fn contained_splits(groups: &[CoreTabSplitGroup], tabs: &[CoreTabSnapshot]) -> Vec<CoreTabSplitGroup> {
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let members: Vec<_> = tabs
+        .iter()
+        .filter_map(|tab| {
+            let id = tab.id.clone()?;
+            Some(CoreSplitTab {
+                id: id.clone(),
+                sync_id: id,
+                space_id: tab.space_id.clone().unwrap_or_else(|| DEFAULT_SPACE_ID.into()),
+                placement: tab.placement,
+                pinned_folder_id: tab.pinned_folder_id.clone(),
+            })
+        })
+        .collect();
+    // validated keeps the original order, but can shorten a split when a member is missing.
+    let mut originals = groups.iter();
+    split_view::validated(groups, &members)
+        .into_iter()
+        .filter(|split| {
+            !split.id.is_empty()
+                && originals.find(|old| old.id == split.id).is_some_and(|old| old.tab_ids == split.tab_ids)
+        })
+        .collect()
+}
+
+fn valid_splits(group: &CoreTabArchiveGroup) -> bool {
+    let splits = group.split_groups.as_deref().unwrap_or_default();
+    let kept = contained_splits(splits, &group.tabs);
+    kept.len() == splits.len()
+        && kept.iter().zip(splits).all(|(valid, split)| {
+            valid.focused_tab_id == split.focused_tab_id && valid.fractions.is_some() == split.fractions.is_some()
+        })
 }
 
 /// Delete Space or Delete Folder: the entry that keeps what goes, made from the session before it goes. The
@@ -136,6 +178,8 @@ pub fn tab_archive_group_entry(
         })
         .cloned()
         .collect();
+    let splits = contained_splits(snapshot.split_groups.as_deref().unwrap_or_default(), &tabs);
+    let split_groups = (!splits.is_empty()).then_some(splits);
     let first = tabs.first();
     let tab = CoreTabSnapshot {
         id: Some(entry_id.clone()),
@@ -158,7 +202,16 @@ pub fn tab_archive_group_entry(
         archived_at,
         title: Some(title.clone()),
         closed_by: Some(CoreTabArchiveCloseKind::DeletedContainer),
-        group: Some(CoreTabArchiveGroup { kind, title, system_image_name: icon, space, space_index, folders, tabs }),
+        group: Some(CoreTabArchiveGroup {
+            kind,
+            title,
+            system_image_name: icon,
+            space,
+            space_index,
+            folders,
+            tabs,
+            split_groups,
+        }),
     })
 }
 
@@ -168,11 +221,14 @@ pub struct CoreTabArchiveGroupRestore {
     pub space: Option<CoreSpaceSnapshot>,
     pub folders: Vec<CoreFolderSnapshot>,
     pub tabs: Vec<CoreTabSnapshot>,
+    pub split_groups: Vec<CoreTabSplitGroup>,
+    /// When the first Today row is a split, show its remembered pane on opening the restored Space.
+    pub focused_today_tab_id: Option<String>,
 }
 
 /// Restore or Undo of a deleted Space or folder. `fresh_ids` gives new ids in order: the Space's (a Space only),
-/// then one per folder, then one per tab. A Space comes back as itself; a folder comes back in `space_id`, inside
-/// `parent_folder_id` when that is given, else at the Space's top level. Folders and tabs keep their order, ranks
+/// then one per folder, one per tab and one per split. A Space comes back as itself. A folder comes back in
+/// `space_id`, inside `parent_folder_id` if given, else at the top level. Folders and tabs keep their order, ranks
 /// and titles; Today tabs come back as just used, so they are not archived again at once. `None` without enough
 /// ids, or for a folder without a Space to go to.
 #[uniffi::export(name = "core_tab_archive_group_restore")]
@@ -184,7 +240,10 @@ pub fn tab_archive_group_restore(
     now: f64,
 ) -> Option<CoreTabArchiveGroupRestore> {
     let space_count = usize::from(group.kind == CoreTabArchiveGroupKind::Space);
-    if fresh_ids.len() < space_count + group.folders.len() + group.tabs.len() || fresh_ids.iter().any(String::is_empty)
+    let splits = group.split_groups.as_deref().unwrap_or_default();
+    if fresh_ids.len() < space_count + group.folders.len() + group.tabs.len() + splits.len()
+        || fresh_ids.iter().any(String::is_empty)
+        || !valid_splits(&group)
     {
         return None;
     }
@@ -196,6 +255,7 @@ pub fn tab_archive_group_restore(
         .map(|space| &space.id)
         .chain(group.folders.iter().map(|folder| &folder.id))
         .chain(group.tabs.iter().filter_map(|tab| tab.id.as_ref()))
+        .chain(splits.iter().map(|split| &split.id))
     {
         used.insert(canonical(id));
     }
@@ -203,7 +263,7 @@ pub fn tab_archive_group_restore(
         return None;
     }
     let mut ids = fresh_ids.into_iter();
-    let (space, space_id) = match group.kind {
+    let (mut space, space_id) = match group.kind {
         CoreTabArchiveGroupKind::Space => {
             let space = group.space.clone()?;
             let id = ids.next()?;
@@ -229,7 +289,7 @@ pub fn tab_archive_group_restore(
             ..folder.clone()
         })
         .collect();
-    let tabs = group
+    let tabs: Vec<_> = group
         .tabs
         .iter()
         .map(|tab| {
@@ -244,7 +304,38 @@ pub fn tab_archive_group_restore(
             }
         })
         .collect();
-    Some(CoreTabArchiveGroupRestore { space, folders, tabs })
+    let tab_ids: HashMap<_, _> = group
+        .tabs
+        .iter()
+        .zip(&tabs)
+        .filter_map(|(old, new)| Some((canonical(old.id.as_deref()?), new.id.as_ref()?)))
+        .collect();
+    let remap = |old: &String| tab_ids.get(&canonical(old)).map(|id| (*id).clone());
+    let mut split_groups = Vec::with_capacity(splits.len());
+    for split in splits {
+        split_groups.push(CoreTabSplitGroup {
+            id: ids.next()?,
+            tab_ids: split.tab_ids.iter().map(remap).collect::<Option<_>>()?,
+            focused_tab_id: split.focused_tab_id.as_ref().and_then(remap),
+            ..split.clone()
+        });
+    }
+    let focused_today_tab_id = tabs
+        .iter()
+        .find(|tab| tab.placement == CoreTabPlacement::Temporary)
+        .and_then(|tab| tab.id.as_ref())
+        .and_then(|first| split_groups.iter().find(|split| split.tab_ids.contains(first)))
+        .and_then(|split| split.focused_tab_id.clone());
+    if let (Some(space), Some(focused)) = (&mut space, &focused_today_tab_id) {
+        // The first save precedes the live selection. Session indices count pinned rows before Today.
+        let pinned = tabs.iter().filter(|tab| tab.placement == CoreTabPlacement::SpacePinned).count();
+        space.selected_tab_index = tabs
+            .iter()
+            .filter(|tab| tab.placement == CoreTabPlacement::Temporary)
+            .position(|tab| tab.id.as_ref() == Some(focused))
+            .map(|index| (pinned + index) as i64);
+    }
+    Some(CoreTabArchiveGroupRestore { space, folders, tabs, split_groups, focused_today_tab_id })
 }
 
 /// How an entry came to the Archive, for its filter: an entry from before this was kept reads as closed by hand.

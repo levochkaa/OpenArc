@@ -947,6 +947,23 @@ fn group_restore_matches(
         }
         ids.push(id.clone());
     }
+    let all_splits = snapshot.split_groups.as_deref().unwrap_or_default();
+    let split_count = group.split_groups.as_ref().map_or(0, Vec::len);
+    let Some(split_start) = all_splits.len().checked_sub(split_count) else { return false };
+    let (existing, splits) = all_splits.split_at(split_start);
+    for split in splits {
+        // The session writer keeps the first group claiming an id or pane. A collision would
+        // silently discard part of the restore after the receipt had been consumed.
+        if previous.split_groups.iter().flatten().any(|old| same(&old.id, &split.id))
+            || existing.iter().any(|other| {
+                same(&other.id, &split.id)
+                    || other.tab_ids.iter().any(|id| split.tab_ids.iter().any(|member| same(id, member)))
+            })
+        {
+            return false;
+        }
+        ids.push(split.id.clone());
+    }
     let now = tabs
         .iter()
         .find(|tab| tab.placement == CoreTabPlacement::Temporary)
@@ -969,4 +986,5 @@ fn group_restore_matches(
             && expected.color_name == space.color_name
     }) && plan.folders.iter().zip(folders).all(|(expected, actual)| session_rows::same_folder(expected, actual))
         && plan.tabs.iter().zip(tabs).all(|(expected, actual)| session_rows::same_tab(expected, actual))
+        && plan.split_groups.iter().zip(splits).all(|(expected, actual)| session_rows::same_group(expected, actual))
 }
