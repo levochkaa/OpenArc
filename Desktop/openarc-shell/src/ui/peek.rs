@@ -80,6 +80,9 @@ pub enum PeekEvent {
     /// The card started springing out: the page behind steps back.
     Opening(Option<std::time::Instant>),
     Closing(ClosePhase),
+    /// The live card presented a closing frame. Its page behind uses the same sample.
+    #[cfg(target_os = "macos")]
+    ClosingFrame(std::time::Instant),
     /// The card is gone.
     Closed,
     /// Open as Tab, with the card's address.
@@ -724,7 +727,8 @@ impl Focusable for PeekPanel {
 impl Render for PeekPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_window(window);
-        let progress = self.progress.value();
+        let now = std::time::Instant::now();
+        let progress = self.progress.value_at(now);
         let moving = self.progress.is_running();
         if moving {
             window.request_animation_frame();
@@ -742,6 +746,9 @@ impl Render for PeekPanel {
             let frame = layer_frame(card, movement, progress, self.closing, settled);
             // SAFETY: present_live prepared the live card's root layer on this thread.
             unsafe { openarc_native::pip::present_peek(view, frame) };
+            if self._closed.is_some() && !self.hidden {
+                cx.emit(PeekEvent::ClosingFrame(now));
+            }
         }
         let Motion { scale, dy, mask } = if self.common_layer { resting } else { movement };
         let shown = Bounds::new(
