@@ -63,6 +63,8 @@ struct BrowserSettingsIcon {
         "sidebar-position": .init("sidebar.left", .systemIndigo),
         "recent-pages-previews": .init("rectangle.stack.fill", .systemBlue),
         "mail-previews": .init("envelope.fill", .systemBlue),
+        "calendar-previews": .init("calendar", .systemBlue),
+        "meeting-reminder": .init("bell", .systemBlue),
         "folder-previews": .init("folder.fill", .systemBlue),
         "warn-before-quitting": .init("exclamationmark.triangle.fill", .systemOrange),
         "confirm-profile-moves": .init("person.2.fill", .systemTeal),

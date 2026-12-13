@@ -883,11 +883,12 @@ final class BrowserNativeSidebarNSView: NSView {
     func askForCalendarFeed(tabID: String) {
         let model = state.model
         guard let tab = model.tabs.first(where: { $0.id == tabID }) else { return }
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
-        field.stringValue = model.calendarFeedURLString(forTab: tab) ?? ""
-        field.placeholderString = "https://calendar.google.com/calendar/ical/…/basic.ics"
+        let field = BrowserAlert.textField(
+            value: model.calendarFeedURLString(forTab: tab) ?? "",
+            placeholder: "https://calendar.google.com/calendar/ical/…/basic.ics",
+        )
         field.setAccessibilityIdentifier("browser.calendar.feed-field")
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.calendarFeedPrompt
         alert.informativeText = BrowserStrings.calendarFeedPromptDetail
         alert.accessoryView = field

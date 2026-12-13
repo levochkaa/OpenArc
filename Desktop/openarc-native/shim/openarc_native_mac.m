@@ -1687,9 +1687,8 @@ char* oa_native_prompt(const char* title, const char* value) {
 /// `oa_native_prompt` with `message` under the title, as an alert's informative text.
 char* oa_native_prompt_explained(const char* title, const char* message, const char* value) {
   @autoreleasepool {
-    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 320, 24)];
-    field.stringValue = [NSString stringWithUTF8String:value];
-    NSAlert* alert = [[NSAlert alloc] init];
+    NSTextField* field = [OAAlert textFieldWithValue:[NSString stringWithUTF8String:value] placeholder:@""];
+    OAAlert* alert = [[OAAlert alloc] init];
     alert.messageText = [NSString stringWithUTF8String:title];
     alert.informativeText = [NSString stringWithUTF8String:message];
     alert.accessoryView = field;

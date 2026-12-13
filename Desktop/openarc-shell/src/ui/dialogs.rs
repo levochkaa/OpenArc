@@ -46,16 +46,7 @@ pub async fn prompt_explained(cx: &mut AsyncWindowContext, title: &str, message:
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let request = imp::Request {
-            title: title.to_owned(),
-            message: message.to_owned(),
-            field: Some((value.to_owned(), String::new())),
-            buttons: vec!["OK".to_owned(), "Cancel".to_owned()],
-            cancel: Some(1),
-            ..imp::Request::default()
-        };
-        let answer = imp::ask(cx, request).await;
-        (answer.button == Some(0)).then(|| answer.text.trim().to_owned())
+        name_prompt_explained(cx, title, message, value, "", "OK").await.map(|text| text.trim().to_owned())
     }
 }
 

@@ -171,6 +171,8 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
         "sidebar-position" => ("sidebar.left", Indigo),
         "recent-pages-previews" => ("rectangle.stack.fill", Blue),
         "mail-previews" => ("envelope.fill", Blue),
+        "calendar-previews" => ("calendar", Blue),
+        "meeting-reminder" => ("bell", Blue),
         "folder-previews" => ("folder.fill", Blue),
         "warn-before-quitting" => ("exclamationmark.triangle.fill", Orange),
         "confirm-profile-moves" => ("person.2.fill", Teal),
