@@ -182,6 +182,17 @@ pub(crate) fn bindings(overridden: &[String], cx: &gpui::App) -> Vec<StandardKey
         .collect()
 }
 
+/// Native pages get Escape first. A reassigned command must also lose its fallback here.
+fn page_escape(exit: bool, stop: bool) -> Option<Box<dyn Action>> {
+    use super::window::{Exit, ExitOrStop, StopLoading};
+    match (exit, stop) {
+        (true, true) => Some(Box::new(ExitOrStop)),
+        (true, false) => Some(Box::new(Exit)),
+        (false, true) => Some(Box::new(StopLoading)),
+        (false, false) => None,
+    }
+}
+
 /// The keys [`bindings`] binds: each one's keystroke as GPUI writes it, its action and how pages see it.
 fn specs(overridden: &[String]) -> Vec<(String, Box<dyn Action>, Keep)> {
     if !applies() {
@@ -211,6 +222,10 @@ fn specs(overridden: &[String]) -> Vec<(String, Box<dyn Action>, Keep)> {
     }
     for (command, key, modifiers, keep) in EXTRA {
         let action: Box<dyn Action> = match command {
+            Some("stopLoading") if *key == ESCAPE => {
+                let Some(action) = page_escape(kept("exit"), kept("stopLoading")) else { continue };
+                action
+            }
             Some(command) => match super::shortcut_overrides::action(command).filter(|_| kept(command)) {
                 Some(action) => action,
                 None => continue,
@@ -257,6 +272,15 @@ fn same_keystroke(left: &Keystroke, right: &Keystroke) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unhandled_page_escape_respects_both_shortcut_overrides() {
+        use super::super::window::{Exit, ExitOrStop, StopLoading};
+        assert!(page_escape(true, true).unwrap().as_any().is::<ExitOrStop>());
+        assert!(page_escape(true, false).unwrap().as_any().is::<Exit>());
+        assert!(page_escape(false, true).unwrap().as_any().is::<StopLoading>());
+        assert!(page_escape(false, false).is_none());
+    }
 
     #[test]
     fn every_command_named_is_in_the_list() {

@@ -44,6 +44,7 @@ actions!(
         CopyUrl,
         CopyUrlAsMarkdown,
         StopLoading,
+        ExitOrStop,
         NextTab,
         PreviousTab,
         ClearToday,
@@ -2574,6 +2575,13 @@ impl BrowserWindow {
         self.page_command(PageCommand::Stop);
     }
 
+    /// Escape returned by a native page. A menu click or Ctrl+. always means Stop Loading.
+    fn exit_or_stop(&mut self, _: &ExitOrStop, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.perform_exit(window, cx) {
+            self.page_command(PageCommand::Stop);
+        }
+    }
+
     fn next_tab(&mut self, _: &NextTab, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.session.tab_at_offset(1) {
             self.select_tab(&tab, window, cx);
@@ -4602,6 +4610,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::copy_url))
             .on_action(cx.listener(Self::copy_url_as_markdown))
             .on_action(cx.listener(Self::stop_loading))
+            .on_action(cx.listener(Self::exit_or_stop))
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::go_to_sidebar_item))
             .on_action(cx.listener(|this, action: &FocusSplitPane, window, cx| {
