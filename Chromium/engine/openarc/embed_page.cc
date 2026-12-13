@@ -1098,22 +1098,22 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (!manager || managers_.count(manager)) {
       return;
     }
-    managers_.emplace(manager, profile->IsOffTheRecord());
+    const auto& original = profile->GetOriginalProfile()->GetPath();
+    const auto owner = managers_.emplace(manager, Owner{profile->IsOffTheRecord(), original.BaseName().AsUTF8Unsafe()});
     manager->AddObserver(this);
-    ApplyDirectory(manager);
+    ApplyDirectory(manager, owner.first->second.profile);
   }
 
-  // The shell's download folder (Settings ▸ Downloads): Chrome's own download and Save Page folders follow it in
-  // every profile.
+  // Older shells supply just one directory. New shells ask us to refresh every manager's own folder.
   void SetDirectory(const base::FilePath& directory) {
     directory_ = directory;
-    for (const auto& [manager, off_the_record] : managers_) {
-      ApplyDirectory(manager);
+    for (const auto& [manager, owner] : managers_) {
+      ApplyDirectory(manager, owner.profile);
     }
   }
 
   void Cancel(uint32_t identifier) {
-    for (const auto& [manager, off_the_record] : managers_) {
+    for (const auto& [manager, owner] : managers_) {
       if (download::DownloadItem* item = manager->GetDownload(identifier)) {
         item->Cancel(/*user_cancel=*/true);
         return;
@@ -1131,7 +1131,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (owner == managers_.end()) {
       return;
     }
-    if (owner->second) {
+    if (owner->second.off_the_record) {
       // A private transfer must never become an unscoped event when the source page closes.
       Page* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
       if (!page) {
@@ -1162,20 +1162,36 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
  private:
   void Report(download::DownloadItem* item);
 
-  void ApplyDirectory(content::DownloadManager* manager) {
-    DownloadPrefs* prefs = directory_.empty() ? nullptr : DownloadPrefs::FromDownloadManager(manager);
+  void ApplyDirectory(content::DownloadManager* manager, const std::string& profile) {
+    base::FilePath directory = directory_;
+    if (auto resolve = MoreEvents().download_directory) {
+      directory.clear();
+      resolve(profile.c_str(), &directory, [](void* result, const char* path) {
+        if (path && *path) {
+          *static_cast<base::FilePath*>(result) = base::FilePath::FromUTF8Unsafe(path);
+        }
+      });
+      if (!directory.IsAbsolute()) {
+        return;
+      }
+    }
+    DownloadPrefs* prefs = directory.empty() ? nullptr : DownloadPrefs::FromDownloadManager(manager);
     if (!prefs) {
       return;
     }
-    if (prefs->DownloadPath() != directory_) {
-      prefs->SetDownloadPath(directory_);
+    if (prefs->DownloadPath() != directory) {
+      prefs->SetDownloadPath(directory);
     }
-    if (prefs->SaveFilePath() != directory_) {
-      prefs->SetSaveFilePath(directory_);
+    if (prefs->SaveFilePath() != directory) {
+      prefs->SetSaveFilePath(directory);
     }
   }
 
-  std::map<raw_ptr<content::DownloadManager>, bool> managers_;  // Off the record.
+  struct Owner {
+    bool off_the_record;
+    std::string profile;
+  };
+  std::map<raw_ptr<content::DownloadManager>, Owner> managers_;
   std::map<raw_ptr<download::DownloadItem>, oa_chrome_page_id> private_sources_;
   base::FilePath directory_;
 };

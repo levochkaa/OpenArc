@@ -62,6 +62,9 @@ struct Events {
     page_dialog_closed: extern "C" fn(*mut c_void, PageId, u64),
 }
 
+type FolderReply = extern "C" fn(*mut c_void, *const c_char);
+type FolderResolver = fn(&str) -> std::path::PathBuf;
+
 /// Version 11's events and later ones, which the engine copies up to `size`.
 #[repr(C)]
 struct MoreEvents {
@@ -77,6 +80,7 @@ struct MoreEvents {
     security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, c_int),
     display_media_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char),
     tab_share_changed: extern "C" fn(*mut c_void, PageId, PageId),
+    download_directory: extern "C" fn(*const c_char, *mut c_void, FolderReply),
 }
 
 /// Version 12's `oa_chrome_pip_state`.
@@ -711,6 +715,7 @@ fn more_events(version: u32, context: *mut c_void) -> MoreEvents {
         security_changed,
         display_media_requested,
         tab_share_changed,
+        download_directory,
     }
 }
 
@@ -935,7 +940,27 @@ pub fn remove_extension(profile_path: &str, extension_id: &str) -> bool {
     (api().extension_remove)(profile.as_ptr(), id.as_ptr())
 }
 
-/// Downloads and Save Page go to this folder in every profile.
+thread_local! {
+    static FOLDER_RESOLVER: std::cell::Cell<Option<FolderResolver>> = const { std::cell::Cell::new(None) };
+}
+
+/// Install before opening any pages. Private managers request their original profile's folder.
+pub fn set_download_directory_resolver(resolve: FolderResolver) {
+    FOLDER_RESOLVER.set(Some(resolve));
+}
+
+extern "C" fn download_directory(profile: *const c_char, result: *mut c_void, reply: FolderReply) {
+    let profile = text(profile);
+    let path = FOLDER_RESOLVER
+        .get()
+        .filter(|_| !profile.is_empty())
+        .map(|resolve| resolve(&profile))
+        .and_then(|path| CString::new(path.to_str()?).ok())
+        .unwrap_or_default();
+    reply(result, path.as_ptr());
+}
+
+/// Refresh every profile. Older engines use this directory for all downloads and saved pages.
 pub fn set_download_directory(path: &str) {
     let path = CString::new(path).unwrap_or_default();
     (api().set_download_directory)(path.as_ptr());
@@ -1144,7 +1169,7 @@ mod tests {
         // Counts include the aligned version or size word and the event context.
         let word = size_of::<usize>();
         for (version, calls, events) in
-            [(8, 40, 0), (9, 41, 0), (10, 42, 0), (11, 45, 6), (12, 48, 7), (13, 48, 7), (14, 51, 10), (15, 51, 10)]
+            [(8, 40, 0), (9, 41, 0), (10, 42, 0), (11, 45, 6), (12, 48, 7), (13, 48, 7), (14, 51, 11), (15, 51, 11)]
         {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1156,6 +1181,35 @@ mod tests {
         assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);
+        assert_eq!(offset_of!(MoreEvents, download_directory), 10 * word);
+    }
+
+    #[test]
+    fn each_download_manager_asks_for_its_own_folder() {
+        extern "C" fn copy(result: *mut c_void, path: *const c_char) {
+            // SAFETY: each call below passes a live String for the duration of the synchronous reply.
+            unsafe { *result.cast::<String>() = text(path) };
+        }
+
+        let resolve = more_events(14, std::ptr::null_mut()).download_directory;
+        let saved = FOLDER_RESOLVER.take();
+        set_download_directory_resolver(|profile| match profile {
+            "Default" => "/home/test/Harbor".into(),
+            "Profile 1" => "/home/test/Сад".into(),
+            _ => "/invalid\0folder".into(),
+        });
+        for (profile, expected) in [
+            (c"Profile 1", "/home/test/Сад"),
+            (c"Default", "/home/test/Harbor"),
+            (c"Profile 1", "/home/test/Сад"),
+            (c"", ""),
+            (c"bad", ""),
+        ] {
+            let mut result = String::from("no reply");
+            resolve(profile.as_ptr(), std::ptr::from_mut(&mut result).cast(), copy);
+            assert_eq!(result, expected);
+        }
+        FOLDER_RESOLVER.set(saved);
     }
 
     #[test]

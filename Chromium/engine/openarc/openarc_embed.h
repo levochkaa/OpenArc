@@ -270,6 +270,9 @@ typedef struct oa_chrome_more_events {
   /// tab (it stopped, or shares a screen or a window). The shell offers Share This Tab Instead on its other tabs
   /// meanwhile (page_share_tab_instead).
   void (*tab_share_changed)(void* context, oa_chrome_page_id page, oa_chrome_page_id shared);
+  /// Resolve a profile directory name (for example "Default") on the UI thread. The shell must call
+  /// reply(result, path) synchronously. The UTF-8 path lives only for the duration of the reply.
+  void (*download_directory)(const char* profile, void* result, void (*reply)(void* result, const char* path));
 } oa_chrome_more_events;
 
 typedef struct oa_chrome_api {

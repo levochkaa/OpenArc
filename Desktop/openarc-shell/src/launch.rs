@@ -421,6 +421,7 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     let application = gpui_platform::attached_linux_application(quit);
     let (sender, receiver) = async_channel::unbounded();
     let engine_sender = sender.clone();
+    openarc_chrome::embed::set_download_directory_resolver(|profile| ui::downloads::folder_of(profile).0);
     openarc_chrome::embed::set_events(move |event| {
         sender.try_send(EmbeddedChromeEngine::event(event)).ok();
     });
@@ -451,7 +452,15 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
 /// tells its engine.
 #[cfg(not(target_os = "macos"))]
 fn follow_download_folder() {
-    let apply = || {
+    use ui::settings::prefs::{key, text};
+    let previous = std::cell::RefCell::new(None);
+    let apply = move || {
+        let current = (text(key::PROFILE_SETTINGS), text(key::DOWNLOAD_DIRECTORY), text(key::ACTIVE_PROFILE));
+        if previous.borrow().as_ref() == Some(&current) {
+            return;
+        }
+        previous.replace(Some(current));
+        // A legacy engine still needs the active folder. Current engines query the resolver for each manager.
         let (folder, _) = ui::downloads::folder();
         openarc_chrome::embed::set_download_directory(&folder.to_string_lossy());
     };
