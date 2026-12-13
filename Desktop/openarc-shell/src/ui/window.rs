@@ -3037,12 +3037,20 @@ impl BrowserWindow {
                 let mode = bar.read(cx).mode.clone();
                 this.command_bar_field = bar.read(cx).field(cx);
                 this.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
-                let suggestions = this.suggestions_here(&mode, query, cx);
-                bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
-                this.update_instant_answer(bar, query, cx);
+                if let Some(rows) = bar.read(cx).site_rows(query, !this.is_incognito()) {
+                    // Scoped text stays local until Return. Cancel any work for the original keyword.
+                    this.remote_task = None;
+                    this.remote_suggestions = None;
+                    this.update_instant_answer(bar, "", cx);
+                    bar.update(cx, |bar, cx| bar.set_suggestions(rows, cx));
+                } else {
+                    let suggestions = this.suggestions_here(&mode, query, cx);
+                    bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
+                    this.update_instant_answer(bar, query, cx);
+                    this.load_remote_suggestions(query.clone(), cx);
+                }
                 this.reposition_command_bar_popup(window, cx);
                 this.fit_command_bar_popup(cx);
-                this.load_remote_suggestions(query.clone(), cx);
             }
             CommandBarEvent::OpenAnswer(url) => this.open_instant_answer(url.clone(), window, cx),
             CommandBarEvent::RemovedSuggestion(suggestion) => {
@@ -3596,6 +3604,9 @@ impl BrowserWindow {
     fn refresh_command_bar_suggestions(&mut self, cx: &mut Context<Self>) {
         let Some(open) = &self.command_bar else { return };
         let bar = open.bar.clone();
+        if bar.read(cx).searching_site() {
+            return;
+        }
         let mode = bar.read(cx).mode.clone();
         let query = bar.read(cx).query(cx);
         self.command_bar_field = bar.read(cx).field(cx);

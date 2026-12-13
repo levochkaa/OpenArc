@@ -83,6 +83,17 @@ pub fn recent_searches(maximum: u32) -> Vec<String> {
     store.recent_searches(crate::ui::settings::prefs::search_engine(), maximum)
 }
 
+/// Searches in the command bar's current site, recent first. Private windows never ask for these.
+pub(super) fn recent_site_results(prefix: String, maximum: u32) -> Vec<(String, String)> {
+    let Some(store) = STORE.get() else { return Vec::new() };
+    store.prepare_search_index();
+    store
+        .recent_suggestions_with_prefix(prefix, maximum)
+        .into_iter()
+        .map(|page| (page.title, page.url_string))
+        .collect()
+}
+
 /// The latest pages visited on `host`, as title and address, for a pinned tab's recent pages
 /// (`BrowserChromeModel.recentSuggestions(onHost:)`).
 pub fn recent_pages(host: &str, maximum: u32) -> Vec<(String, String)> {

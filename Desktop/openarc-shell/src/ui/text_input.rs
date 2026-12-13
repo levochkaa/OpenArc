@@ -138,6 +138,14 @@ impl TextInput {
         }
     }
 
+    pub(super) fn has_marked_text(&self) -> bool {
+        self.marked_range.is_some()
+    }
+
+    pub(super) fn set_placeholder(&mut self, placeholder: String) {
+        self.placeholder = placeholder.into();
+    }
+
     pub fn text(&self) -> &str {
         &self.content
     }

@@ -2,6 +2,8 @@
 //! page on macOS, whose pages are composited beneath GPUI, and as a pop-up window the browser window owns where a
 //! page is a child window that covers anything drawn under it (Windows, Linux).
 
+mod site_search;
+
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, Role, Subscription, Window,
     actions, div, prelude::*, px, svg,
@@ -30,6 +32,7 @@ actions!(
     command_bar,
     [
         DismissCommandBar,
+        AcceptCommandBarTab,
         SelectPreviousSuggestion,
         SelectNextSuggestion,
         SelectPreviousGroup,
@@ -71,6 +74,7 @@ pub const MAXIMUM_VISIBLE_SUGGESTIONS: usize = 5;
 pub fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("escape", DismissCommandBar, Some(KEY_CONTEXT)),
+        KeyBinding::new("tab", AcceptCommandBarTab, Some(KEY_CONTEXT)),
         // Shift-Return on a search opens its top results (Instant Links).
         KeyBinding::new("shift-enter", ConfirmWithInstantLinks, Some(KEY_CONTEXT)),
         KeyBinding::new("up", SelectPreviousSuggestion, Some(KEY_CONTEXT)),
@@ -171,6 +175,7 @@ pub enum CommandBarEvent {
 pub struct CommandBar {
     pub mode: CommandBarMode,
     input: Entity<TextInput>,
+    site: site_search::SiteSearch,
     suggestions: Vec<Suggestion>,
     selected: usize,
     /// The panel's width, which the window sets from the room it has.
@@ -333,6 +338,7 @@ impl CommandBar {
         Self {
             mode,
             input,
+            site: site_search::SiteSearch::new(super::settings::site_searches()),
             suggestions: Vec::new(),
             selected: 0,
             width: theme::COMMAND_BAR_WIDTH,
@@ -483,6 +489,135 @@ impl CommandBar {
     }
 
     /// Types `text` into the field in place of what it holds, as an agent's `commandbar` does.
+    pub(super) fn site_rows(&self, query: &str, allow_history: bool) -> Option<Vec<Suggestion>> {
+        self.site.rows(query, allow_history, favicons::recent_site_results)
+    }
+
+    pub(super) fn searching_site(&self) -> bool {
+        self.site.active().is_some()
+    }
+
+    fn placeholder(&self) -> String {
+        if self.searching_site() {
+            super::settings::t("browser.command_bar.site_search.placeholder")
+        } else {
+            "Search or Enter URL...".to_owned()
+        }
+    }
+
+    fn change_scope(&mut self, text: &str, cx: &mut Context<Self>) {
+        let placeholder = self.placeholder();
+        self.input.update(cx, |input, _| input.set_placeholder(placeholder));
+        self.set_query(text, cx);
+        cx.notify();
+    }
+
+    fn accept_tab(&mut self, cx: &mut Context<Self>) {
+        if self.input.read(cx).has_marked_text() {
+            cx.propagate();
+            return;
+        }
+        let typed = self.field(cx);
+        if self.site.begin(typed) {
+            self.change_scope("", cx);
+        } else if self.typed.is_some() {
+            // With no site offer Tab takes the preview and keeps the field focused.
+            let shown = self.input.read(cx).text().to_owned();
+            self.set_query(&shown, cx);
+        }
+    }
+
+    fn site_color(&self) -> gpui::Rgba {
+        self.site
+            .active()
+            .and_then(|site| site.color_hex.as_ref())
+            .filter(|hex| hex.len() == 6)
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+            .map(gpui::rgb)
+            .unwrap_or_else(|| theme::accent_color().into())
+    }
+
+    /// The site's chip on the left or its offer and Tab key on the right, with the room they take in the field.
+    fn site_accessory(&self, window: &Window, cx: &App) -> (Option<gpui::AnyElement>, Pixels, Pixels) {
+        use crate::ui::settings::{controls::text_width, tf};
+        use gpui::FontWeight;
+        use openarc_core::site_search::display_name;
+        let height = self.field_height();
+        let room = (self.width - FIELD_LEADING * 2. - SYMBOL_WIDTH - ROW_CONTENT_SPACING - px(32.)).max(px(0.));
+        if let Some(site) = self.site.active() {
+            let name = display_name(&site.name, &site.keyword);
+            let font = if self.compact { 11. } else { 13. };
+            let h = px(if self.compact { 20. } else { 24. });
+            let width = (text_width(&name, font, FontWeight::SEMIBOLD, window).ceil() + px(20.))
+                .min((room - px(6.)).max(px(0.)));
+            let chip = div()
+                .id("browser.command.site-search")
+                .role(Role::Label)
+                .accessibility_id("browser.command.site-search")
+                .aria_label(tf("browser.command_bar.site_search.scope", &[&name]))
+                .absolute()
+                .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING)
+                .top((height - h) / 2.)
+                .w(width)
+                .h(h)
+                .rounded(h / 2.)
+                .bg(self.site_color())
+                .text_color(gpui::white())
+                .text_size(px(font))
+                .font_weight(FontWeight::SEMIBOLD)
+                .flex()
+                .justify_center()
+                .items_center()
+                .child(div().max_w((width - px(16.)).max(px(0.))).truncate().child(name));
+            return (Some(chip.into_any_element()), width + px(6.), px(0.));
+        }
+        if let Some(site) = self.site.candidate(&self.field(cx)) {
+            let name = display_name(&site.name, &site.keyword);
+            let offer = tf("browser.command_bar.site_search.offer", &[&name]);
+            let key = text_width("Tab", 11., FontWeight::SEMIBOLD, window).ceil() + px(12.);
+            let width = (text_width(&offer, 13., FontWeight::MEDIUM, window).ceil() + px(4.))
+                .min(self.width / 3.)
+                .min((room - key - px(6.) - ROW_CONTENT_SPACING).max(px(0.)));
+            let hint = div()
+                .id("browser.command.site-search-hint")
+                .role(Role::Label)
+                .accessibility_id("browser.command.site-search-hint")
+                .aria_label(offer.clone())
+                .absolute()
+                .right(FIELD_LEADING)
+                .top((height - px(20.)) / 2.)
+                .h(px(20.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_color(self.theme.secondary_text)
+                .child(
+                    div()
+                        .w(width)
+                        .text_right()
+                        .truncate()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(offer),
+                )
+                .child(
+                    div()
+                        .w(key)
+                        .h(px(20.))
+                        .flex()
+                        .justify_center()
+                        .items_center()
+                        .rounded(px(5.))
+                        .bg(self.theme.command_bar_panel_border)
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Tab"),
+                );
+            return (Some(hint.into_any_element()), px(0.), width + px(6.) + key + ROW_CONTENT_SPACING);
+        }
+        (None, px(0.), px(0.))
+    }
+
     pub fn set_query(&mut self, text: &str, cx: &mut Context<Self>) {
         self.typed = None;
         self.chosen = false;
@@ -522,9 +657,13 @@ impl CommandBar {
     /// `BrowserCommandBarTextWidthMeasurer` measures it.
     pub fn text_width(&self, window: &Window, cx: &App) -> Pixels {
         let text = self.input.read(cx).text();
-        let text = if text.is_empty() { "Search or Enter URL..." } else { text };
+        let placeholder = self.placeholder();
+        let text = if text.is_empty() { &placeholder } else { text };
+        let (_, leading, trailing) = self.site_accessory(window, cx);
         crate::ui::settings::controls::text_width(text, f32::from(COMPACT_FONT_SIZE), gpui::FontWeight::MEDIUM, window)
             .ceil()
+            + leading
+            + trailing
     }
 
     /// Whether the row can leave the suggestions: a visited page can, open tabs, bookmarks, searches and commands
@@ -755,7 +894,7 @@ impl CommandBar {
             .h(ROW_HEIGHT)
             .flex_none()
             .rounded(px(6.))
-            .when(selected, |row| row.bg(self.selection))
+            .when(selected, |row| row.bg(if self.searching_site() { self.site_color() } else { self.selection }))
             .when(!selected, |row| row.hover(|style| style.bg(theme.command_bar_suggestion_selected)))
             .group(group.clone())
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1307,6 +1446,7 @@ impl Render for CommandBar {
         let magnifier = symbol(field_symbol, symbol_size, Weight::Semibold);
         let field_height = self.field_height();
         let query_id = if self.compact { "browser.command.current-page-query" } else { "browser.command.query" };
+        let (site_accessory, site_leading, site_trailing) = self.site_accessory(window, cx);
         let rows_empty = self.suggestions.is_empty();
         let answer = self.render_answer(window, cx);
         let rows: Vec<_> = self
@@ -1346,7 +1486,15 @@ impl Render for CommandBar {
             }))
             // Shift-Delete over a selected visited page takes it out of the suggestions, before the field deletes.
             .capture_action(cx.listener(|this, _: &text_input::Backspace, window, cx| {
+                if this.input.read(cx).has_marked_text() {
+                    return;
+                }
                 if window.modifiers().shift && !this.answer_selected() && this.remove(this.selected, cx) {
+                    cx.stop_propagation();
+                } else if this.input.read(cx).text().is_empty()
+                    && let Some(trigger) = this.site.end(true)
+                {
+                    this.change_scope(&trigger, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -1354,14 +1502,25 @@ impl Render for CommandBar {
             .on_action(cx.listener(|this, _: &SelectNextSuggestion, _, cx| this.select(1, cx)))
             .on_action(cx.listener(|this, _: &SelectPreviousGroup, _, cx| this.select_group(false, cx)))
             .on_action(cx.listener(|this, _: &SelectNextGroup, _, cx| this.select_group(true, cx)))
+            .on_action(cx.listener(|this, _: &AcceptCommandBarTab, _, cx| this.accept_tab(cx)))
             .on_action(cx.listener(|this, _: &ConfirmWithInstantLinks, _, cx| {
-                if this.answer_selected() {
+                if this.searching_site() {
+                    this.confirm(cx);
+                } else if this.answer_selected() {
                     this.activate_answer(cx);
                 } else if let Some(suggestion) = this.suggestions.get(this.selected).cloned() {
                     cx.emit(CommandBarEvent::ConfirmedWithInstantLinks(suggestion));
                 }
             }))
-            .on_action(cx.listener(|_, _: &DismissCommandBar, _, cx| cx.emit(CommandBarEvent::Dismissed)))
+            .on_action(cx.listener(|this, _: &DismissCommandBar, _, cx| {
+                if this.input.read(cx).has_marked_text() {
+                    cx.propagate();
+                } else if let Some(text) = this.site.end(false) {
+                    this.change_scope(&text, cx);
+                } else {
+                    cx.emit(CommandBarEvent::Dismissed);
+                }
+            }))
             .flex()
             .flex_col()
             .bg(theme.command_bar_panel_tint)
@@ -1426,7 +1585,7 @@ impl Render for CommandBar {
                                     .absolute()
                                     .size_full(),
                             )
-                            .when(self.search_menu, |magnifier| {
+                            .when(self.search_menu && !self.searching_site(), |magnifier| {
                                 magnifier
                                     // Its tooltip names the menu, as AppKit's magnifier's `toolTip` does: the system's
                                     // on the Mac.
@@ -1473,16 +1632,17 @@ impl Render for CommandBar {
                                     }))
                             })
                     })
+                    .children(site_accessory)
                     .child(
                         div()
                             .id(query_id)
                             .role(Role::TextInput)
                             .accessibility_id(query_id)
-                            .aria_label("Search or Enter URL...")
+                            .aria_label(self.placeholder())
                             .aria_value(self.input.read(cx).text().to_owned())
                             .absolute()
-                            .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING)
-                            .right(FIELD_LEADING)
+                            .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING + site_leading)
+                            .right(FIELD_LEADING + site_trailing)
                             .top((field_height - px(28.)) / 2.)
                             .h(px(28.))
                             .flex()

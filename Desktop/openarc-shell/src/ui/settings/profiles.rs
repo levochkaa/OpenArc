@@ -573,7 +573,7 @@ fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElemen
 }
 
 /// The stored site searches, or the built-in ones when none are stored.
-fn site_searches() -> Vec<CoreSiteSearch> {
+pub(crate) fn site_searches() -> Vec<CoreSiteSearch> {
     prefs::data(key::SITE_SEARCHES)
         .and_then(|data| openarc_core::preferences::site_searches_read(data.into()))
         .map(|searches| searches.into_iter().map(openarc_core::site_search::with_current_default_color).collect())

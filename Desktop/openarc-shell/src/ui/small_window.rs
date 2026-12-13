@@ -196,7 +196,10 @@ pub fn launch(cx: &mut App) {
             };
             match event {
                 CommandBarEvent::QueryChanged(query) => {
-                    let suggestions = crate::ui::window::windows::front_suggestions(query, bar.read(cx), &source, cx);
+                    let suggestions =
+                        bar.read(cx).site_rows(query, source.allows_profile_selection()).unwrap_or_else(|| {
+                            crate::ui::window::windows::front_suggestions(query, bar.read(cx), &source, cx)
+                        });
                     let height = bar.update(cx, |bar, cx| {
                         bar.set_suggestions(suggestions, cx);
                         bar.height()
