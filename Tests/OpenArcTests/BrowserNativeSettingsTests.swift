@@ -56,6 +56,40 @@ import Testing
 
     // MARK: Internal
 
+    @Test func adBlockerChoiceUsesOnlyTheRequestedProfile() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let profile = fixture.profiles.createProfile()
+        let blocker = BrowserExtension(
+            id: "cjpalhdlnbpafiamejdnhcphjbkeiagm",
+            name: "Blocker",
+            version: "1",
+            isEnabled: false,
+        )
+        let manager = FakeBrowserExtensionManager(extensions: [blocker])
+        let current = BrowserProfile.defaultProfile
+        let controller = BrowserSettingsViewController(
+            model: fixture.model,
+            profileStore: fixture.profiles,
+            currentProfileID: current.id,
+            accountStore: nil,
+            pane: .profiles,
+            extensionManagerForProfile: { $0.id == profile.id ? manager : nil },
+            openProfile: { _ in },
+            openURL: { _ in },
+        )
+        let prefix = "browser.settings.profile.ad-blocker."
+        #expect(find(prefix + current.id, in: controller.view) == nil)
+        let picker = try #require(find(prefix + profile.id, in: controller.view) as? BrowserActionPopUpButton)
+        picker.onChange(1)
+        #expect(manager.extensions.first?.isEnabled == true)
+        #expect(fixture.model.userPreferencesStore.adBlockerOffProfiles == [profile.directoryName])
+        let refreshed = try #require(find(prefix + profile.id, in: controller.view) as? BrowserActionPopUpButton)
+        refreshed.onChange(0)
+        #expect(manager.extensions.first?.isEnabled == false)
+        #expect(fixture.model.userPreferencesStore.adBlockerOffProfiles.isEmpty)
+    }
+
     @Test func openProfileCannotBeDeletedEvenIfItOpensAfterSettingsRenders() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanup() }

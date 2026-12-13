@@ -4572,6 +4572,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
                         $0.profile.id == profile.id || $0.chromeModel.spaceProfilesByID.values.contains(profile.id)
                     } && !NSApp.windows.contains { ($0 as? BrowserPeekPanel)?.profileCachePath == path }
                 },
+                extensionManagerForProfile: { profile in
+                    guard BrowserUsesChromium() != 0 else { return nil }
+                    return BrowserChromiumExtensionManager(
+                        profileDirectoryURL: profileStore.profileDirectoryURL(for: profile),
+                    )
+                },
                 openProfile: { [weak self] profile in self?.openProfile(profile) },
                 openURL: { [weak self] url in self?.openBrowserInternalPage(url) },
             )

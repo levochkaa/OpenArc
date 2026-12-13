@@ -453,6 +453,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private let accountStore: BrowserAccountStore?
     private let pane: BrowserSettingsPane
     private let canDeleteProfile: (BrowserProfile) -> Bool
+    private let extensionManagerForProfile: (BrowserProfile) -> (any BrowserExtensionManaging)?
     private let openProfile: (BrowserProfile) -> Void
     private let openURL: (URL) -> Void
     private let defaultBrowserService = BrowserDefaultBrowserService()
@@ -543,6 +544,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         accountStore: BrowserAccountStore?,
         pane: BrowserSettingsPane,
         canDeleteProfile: @escaping (BrowserProfile) -> Bool = { _ in true },
+        extensionManagerForProfile: @escaping (BrowserProfile) -> (any BrowserExtensionManaging)? = { _ in nil },
         passwordStoreForProfile: @escaping (BrowserProfile.ID) -> BrowserPasswordStoring? = {
             BrowserKeychainPasswordStore(profileID: $0)
         },
@@ -558,6 +560,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         self.accountStore = accountStore
         self.pane = pane
         self.canDeleteProfile = canDeleteProfile
+        self.extensionManagerForProfile = extensionManagerForProfile
         self.passwordStoreForProfile = passwordStoreForProfile
         self.authenticate = authenticate
         self.passwordsProfileID = currentProfileID
@@ -3118,10 +3121,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private func adBlockerState(_ profile: BrowserProfile)
         -> (extensions: [BrowserExtension], core: [CoreProfileExtension], count: Int, builtInOn: Bool)
     {
-        guard BrowserUsesChromium() != 0 else { return ([], [], 0, false) }
-        let manager = BrowserChromiumExtensionManager(
-            profileDirectoryURL: profileStore.profileDirectoryURL(for: profile),
-        )
+        guard let manager = extensionManagerForProfile(profile) else { return ([], [], 0, false) }
         let extensions = manager.installedExtensions().filter { coreIsAdBlockingExtension(id: $0.id) }
         let core = extensions.map { CoreProfileExtension(id: $0.id, enabled: $0.isEnabled) }
         let builtInOn = preferences.contentBlocking.blocksAds
@@ -3161,11 +3161,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         for profile: BrowserProfile,
         extensions: [CoreProfileExtension],
     ) {
-        guard BrowserUsesChromium() != 0 else { return }
+        guard let manager = extensionManagerForProfile(profile) else { return }
         let change = coreProfileAdBlockerChoose(choice: choice, extensions: extensions)
-        let manager = BrowserChromiumExtensionManager(
-            profileDirectoryURL: profileStore.profileDirectoryURL(for: profile),
-        )
         guard change.enable.allSatisfy({ manager.setExtension(id: $0, isEnabled: true) }) else {
             refreshProfiles()
             return
