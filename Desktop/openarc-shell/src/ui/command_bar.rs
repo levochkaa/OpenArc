@@ -252,6 +252,11 @@ pub fn row_id(suggestion: &Suggestion) -> String {
     format!("{kind}|{command}|{title}|{url}|{tab}")
 }
 
+/// Resolve both row actions against the current results after an asynchronous refresh.
+fn current_row(rows: &[Suggestion], identity: &str) -> Option<usize> {
+    rows.iter().position(|row| row_id(row) == identity)
+}
+
 /// Only these rows may ask the icon service for a missing favicon.
 fn page_icon_url(suggestion: &Suggestion) -> Option<&str> {
     match suggestion {
@@ -909,13 +914,14 @@ impl CommandBar {
             .group(group.clone())
             .on_click(cx.listener(move |this, _, _, cx| {
                 // A remote refresh may have moved or removed the pressed row.
-                let Some(current) = this.suggestions.iter().position(|row| row_id(row) == identity) else { return };
+                let Some(current) = current_row(&this.suggestions, &identity) else { return };
                 this.selected = current;
                 this.answer_selected = false;
                 this.confirm(cx);
             }))
             // A visited page's ×, at the row's end on the selected row and under the pointer.
             .when(removable, |row| {
+                let identity = row_id(suggestion);
                 let ink = if selected { white } else { theme.command_bar_row_icon };
                 row.child(
                     div()
@@ -939,7 +945,9 @@ impl CommandBar {
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.remove(index, cx);
+                            if let Some(current) = current_row(&this.suggestions, &identity) {
+                                this.remove(current, cx);
+                            }
                         })),
                 )
             })
@@ -1860,7 +1868,21 @@ mod reveal_tests {
 
 #[cfg(test)]
 mod row_id_tests {
-    use super::{OpenKind, Suggestion, row_id};
+    use super::{OpenKind, Suggestion, current_row, row_id};
+
+    #[test]
+    fn a_refresh_does_not_redirect_a_press_to_another_history_row() {
+        let visit = |url: &str| Suggestion::Open {
+            url: url.into(),
+            title: "Same title".into(),
+            kind: OpenKind::History,
+            detail: None,
+        };
+        let pressed = row_id(&visit("https://first.test/"));
+        let rows = [visit("https://second.test/"), visit("https://first.test/")];
+        assert_eq!(current_row(&rows, &pressed), Some(1));
+        assert_eq!(current_row(&rows[..1], &pressed), None);
+    }
 
     #[test]
     fn rows_are_named_by_kind_command_title_address_and_tab() {
