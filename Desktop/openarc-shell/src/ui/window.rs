@@ -300,6 +300,7 @@ impl Render for DraggedTab {
 }
 
 pub(crate) mod agent;
+mod archive;
 pub(crate) mod area_capture;
 #[cfg(target_os = "macos")]
 mod automation;
@@ -555,6 +556,7 @@ pub struct BrowserWindow {
     library_tray: library_tray::LibraryTray,
     /// The Library in the sidebar's place (`window/library.rs`).
     library: library::LibraryState,
+    archive_window: Option<WindowHandle<archive::ArchiveWindow>>,
     /// The +'s menu while it shows, and its glyph turning into a cross (`window/create.rs`).
     create_menu: Option<gpui::WindowHandle<crate::ui::floating_menu::FloatingMenu>>,
     create_glyph: Animated,
@@ -854,6 +856,7 @@ impl BrowserWindow {
             library_glyph: Default::default(),
             library_tray: Default::default(),
             library: Default::default(),
+            archive_window: None,
             create_menu: None,
             create_glyph: Animated::new(0.),
             space_draft: None,

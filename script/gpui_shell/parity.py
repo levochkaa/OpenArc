@@ -1377,10 +1377,12 @@ SCENARIO: list[dict] = [
     {"name": "favorite-rename", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True,
      "choose": "Rename…", "settle": 1.0, "pointer": True},
     {"name": "favorite-renamed", "alert_text": "Sea", "settle": 1.0, "pointer": True},
+    {"name": "archive-window", "menubar_item": "Archive > View Archive…", "archive_sheet": False, "settle": 1.0},
     # Archive ▸ Clear Archive… asks first in the alert card, the Archive's symbol in its tile, the red button showing
     # Return and Cancel showing Esc; Escape answers Cancel.
     {"name": "alert-clear-archive", "menubar_item": "Archive > Clear Archive…", "archive_sheet": True, "settle": 1.2},
     {"name": "alert-clear-archive-cancelled", "keys": ["escape"], "archive_sheet": False, "settle": 1.0},
+    {"name": "archive-window-closed", "keys": ["cmd", "w"], "post": True, "archive_closed": True, "settle": 1.0},
     # Sidebar drags with the real pointer, captured while held and after: a Today tab over the top quarter of a pinned
     # row shows the insertion line with its ring above it and lands there pinned (resting on a row's middle makes a
     # Split View in AppKit); another over a folder's row lights the folder and goes in at its top.
@@ -2762,19 +2764,24 @@ def pointer_sequence_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> d
     return result
 
 
-def archive_sheet(copy: Copy, path: Path, expected: bool) -> str | None:
-    """Check the confirmation itself. AppKit attaches it to Archive, GPUI to the browser."""
+def archive_sheet(copy: Copy, path: Path, expected: bool | None) -> str | None:
+    """Capture the sheet or the Archive it leaves open. None checks that only the browser remains."""
     windows = [w for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
                if w.get("is_on_screen") and w.get("title") != "OpenArc Engine Host"]
-    parent = next((w for w in windows if (w["window_id"] == copy.window if copy.gpui
-                                          else w.get("title", "").startswith("Archive — "))), None)
-    if not parent:
-        return "archive window missing"
+    if not any(w["window_id"] == copy.window for w in windows):
+        return "browser window missing"
+    archives = [w for w in windows if w["window_id"] != copy.window and (w.get("title") or "").startswith("Archive — ")]
+    if len(archives) != int(expected is not None):
+        return f"expected {int(expected is not None)} archive windows, found {len(archives)}"
     panels = [w for w in windows if w["window_id"] != copy.window and not w.get("title")
               and w["bounds"]["width"] > 120 and w["bounds"]["height"] > 60]
-    if len(panels) != int(expected):
-        return f"expected {int(expected)} archive confirmations, found {len(panels)}"
+    if len(panels) != int(bool(expected)):
+        return f"expected {int(bool(expected))} archive confirmations, found {len(panels)}"
+    if expected is None:
+        return None
+    parent = archives[0]
     if not expected:
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{parent['window_id']}", str(path)])
         return None
     panel = panels[0]
     # The AppKit sheet's AX children are in the Archive window's accessibility tree.
@@ -3236,11 +3243,11 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     shots = {}
     for copy in copies:
         path = out / f"{name}.{copy.kind}.png"
-        if "archive_sheet" in step:
-            problem = archive_sheet(copy, path, step["archive_sheet"])
+        if "archive_sheet" in step or step.get("archive_closed"):
+            problem = archive_sheet(copy, path, step.get("archive_sheet"))
             if problem:
                 result[f"{copy.kind}_sheet_problem"] = problem
-            elif step["archive_sheet"]:
+            elif "archive_sheet" in step:
                 shots[copy.kind] = path
                 continue
         shots[copy.kind] = capture_step_window(step, copy, path)

@@ -1404,8 +1404,9 @@ impl BrowserWindow {
                 }),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.restore_archived(&restored, window, cx);
-                this.close_library(cx);
+                if this.restore_archived(&restored, window, cx) {
+                    this.close_library(cx);
+                }
             }));
         div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
     }
@@ -1484,21 +1485,27 @@ impl BrowserWindow {
     }
 
     /// Restore: the page comes back as a new tab, shown, and leaves the Archive in the same write.
-    fn restore_archived(&mut self, entry: &CoreTabArchiveEntry, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn restore_archived(
+        &mut self,
+        entry: &CoreTabArchiveEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let previous = self.session.selected_space().id.clone();
-        let Some(storage) = self.storage.as_deref() else { return };
+        let Some(storage) = self.storage.as_deref() else { return false };
         let result = self.session.restore_persisted(storage, &entry.id, |draft| draft.restore_archived_tab(&entry.tab));
         super::windows::archive_edited(cx);
         match result {
             Ok(Some(_)) => {}
-            Ok(None) => return,
+            Ok(None) => return false,
             Err(error) => {
                 log::error!("restoring the archived tab failed: {error:#}");
-                return;
+                return false;
             }
         }
         self.space_selected(previous, window, cx);
         cx.notify();
+        true
     }
 
     /// An archived tab's menu: Restore and Delete, as the AppKit Library's.

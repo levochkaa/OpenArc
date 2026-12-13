@@ -1719,6 +1719,11 @@ pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::Core
     }
 }
 
+/// A repeated Clear in another browser must not raise a second window over the question.
+pub(super) fn archive_prompt_pending(cx: &App) -> bool {
+    cx.global::<Windows>().clearing_archive.strong_count() > 0
+}
+
 /// All regular windows share one archive. The pending task owns the token until it answers
 /// or is dropped, including when the requesting window closes.
 pub(super) fn begin_clear_archive(cx: &mut App) -> Option<Rc<()>> {
@@ -1745,6 +1750,7 @@ pub(crate) fn archive_did_change(cx: &mut App) {
         handle
             .update(cx, |view, _, cx| {
                 view.library.archive_revision += 1;
+                view.refresh_archive(cx);
                 cx.notify();
             })
             .ok();
