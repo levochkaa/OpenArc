@@ -274,6 +274,8 @@ pub struct SettingsWindow {
     pub(crate) recording: Option<String>,
     pub(crate) shortcut_message: Option<String>,
     pub(crate) profile_message: Option<String>,
+    /// Read once per visit for presentation only. Deletion always reads the sessions again.
+    saved_space_profiles: Option<Vec<String>>,
     /// The profile whose sign-ins Passwords lists, by folder; the window's at first.
     passwords_profile: Option<String>,
     /// The profile whose search engine, new-documents app and download folder Profiles shows, by folder; the active
@@ -293,6 +295,9 @@ impl SettingsWindow {
         window.set_window_title(&pane.title());
         let subscriptions = vec![
             cx.observe_window_activation(window, |view, window, cx| {
+                if window.is_window_active() {
+                    view.saved_space_profiles = None;
+                }
                 // Sign-ins kept in a browser window meanwhile show as Settings comes forward.
                 if view.pane == Pane::Passwords && window.is_window_active() {
                     passwords::refresh(view, cx);
@@ -313,6 +318,7 @@ impl SettingsWindow {
             recording: None,
             shortcut_message: None,
             profile_message: None,
+            saved_space_profiles: None,
             passwords_profile: None,
             settings_profile: None,
             passwords_unlocked: false,
@@ -327,6 +333,10 @@ impl SettingsWindow {
     }
 
     fn show(&mut self, pane: Pane, window: &mut Window, cx: &mut Context<Self>) {
+        if pane == Pane::Profiles {
+            self.saved_space_profiles = None;
+            cx.notify();
+        }
         if self.pane == pane {
             // Passwords shown again reads its sign-ins again.
             if pane == Pane::Passwords {

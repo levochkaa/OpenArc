@@ -12,12 +12,23 @@ use openarc_core::profiles::{CoreProfile, CoreProfileStore, display_name};
 pub const WINDOW_PROFILE: &str = "Default";
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
+static SESSION_ROOT: OnceLock<PathBuf> = OnceLock::new();
 /// The profiles as last read: the app menus ask on every change of the window, too often for the disk.
 static PROFILES: Mutex<Option<Vec<CoreProfile>>> = Mutex::new(None);
 
 /// The user data folder, once at launch.
-pub fn set_root(root: PathBuf) {
+pub fn set_root(root: PathBuf, session: Option<PathBuf>) {
     let _ = ROOT.set(root);
+    if let Some(session) = session {
+        let _ = SESSION_ROOT.set(session);
+    }
+}
+
+/// Even a closed window can have a Space assigned to another profile on disk.
+pub fn saved_space_profiles() -> Vec<String> {
+    let Some(root) = SESSION_ROOT.get() else { return Vec::new() };
+    let directories = profiles().into_iter().map(|profile| profile.directory_name).collect();
+    openarc_core::profiles::saved_space_profiles(root.to_string_lossy().into_owned(), directories)
 }
 
 /// The user data folder the profiles are in, once set.

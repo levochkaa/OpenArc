@@ -46,7 +46,8 @@ pub(super) fn render(
             refresh(cx);
         },
     );
-    let unused = unused_profiles(cx);
+    let saved = view.saved_space_profiles.get_or_insert_with(crate::profiles::saved_space_profiles);
+    let unused = available_profiles(crate::profiles::profiles(), saved, |directory| profile_in_use(directory, cx));
     let mut sections = vec![
         controls::text(t("browser.settings.profiles.intro"), 13., FontWeight::NORMAL, colors.secondary)
             .into_any_element(),
@@ -230,18 +231,25 @@ fn profile_store() -> Option<std::sync::Arc<CoreProfileStore>> {
     crate::profiles::root().map(|root| CoreProfileStore::new(root.to_string_lossy().into_owned()))
 }
 
-/// The profiles no Space of an open window uses, but Default and the window's own: Delete Unused Profiles takes
-/// them (`core_unused_profiles`).
+fn profile_in_use(directory: &str, cx: &App) -> bool {
+    backing_up(cx) == Some(directory) || crate::ui::window::windows::profile_in_use(directory, cx)
+}
+
+/// Read again at every destructive action, including the answer to the confirmation.
 fn unused_profiles(cx: &App) -> Vec<openarc_core::profiles::CoreProfile> {
-    let profiles = crate::profiles::profiles();
+    crate::profiles::refresh();
+    available_profiles(crate::profiles::profiles(), &crate::profiles::saved_space_profiles(), |directory| {
+        profile_in_use(directory, cx)
+    })
+}
+
+fn available_profiles(
+    profiles: Vec<openarc_core::profiles::CoreProfile>,
+    saved: &[String],
+    in_use: impl Fn(&str) -> bool,
+) -> Vec<openarc_core::profiles::CoreProfile> {
     let directories: Vec<String> = profiles.iter().map(|profile| profile.directory_name.clone()).collect();
-    let used: Vec<String> = directories
-        .iter()
-        .filter(|directory| {
-            backing_up(cx) == Some(directory.as_str()) || crate::ui::window::windows::profile_in_use(directory, cx)
-        })
-        .cloned()
-        .collect();
+    let used: Vec<String> = directories.iter().filter(|name| saved.contains(*name) || in_use(name)).cloned().collect();
     let unused = openarc_core::profiles::unused_profiles(directories, used, crate::profiles::WINDOW_PROFILE.to_owned());
     profiles.into_iter().filter(|profile| unused.contains(&profile.directory_name)).collect()
 }
@@ -1044,4 +1052,20 @@ fn address_rows(colors: &Colors) -> Vec<AnyElement> {
 
 fn card_rows(colors: &Colors) -> Vec<AnyElement> {
     field_rows("cards", "browser.card.none_saved", openarc_core::autofill::card_summary, colors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::available_profiles;
+    use openarc_core::profiles::CoreProfile;
+
+    #[test]
+    fn confirmation_protects_profiles_taken_by_saved_or_live_spaces_since_the_prompt() {
+        let profiles = ["Default", "Profile 1", "Profile 2", "Profile 3", "Profile 4"]
+            .map(|name| CoreProfile { directory_name: name.into(), name: name.into() });
+        let asked = available_profiles(profiles.to_vec(), &[], |name| name == "Profile 4");
+        let still = available_profiles(profiles.to_vec(), &["Profile 1".into()], |name| name == "Profile 2");
+        let deleting: Vec<_> = asked.into_iter().filter(|profile| still.contains(profile)).collect();
+        assert_eq!(deleting, [profiles[3].clone()]);
+    }
 }

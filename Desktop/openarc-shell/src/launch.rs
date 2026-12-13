@@ -125,7 +125,7 @@ impl Startup {
             PathBuf::from(&options.profile.root_cache)
         };
         ui::favicons::set_profile(user_data.join("Default"));
-        crate::profiles::set_root(user_data.clone());
+        crate::profiles::set_root(user_data.clone(), options.session_directory.clone());
         if let Some(session) = &options.session_directory {
             // Windows and Linux keep the preferences beside the session; macOS keeps them in the app's defaults.
             if let Some(data) = session.parent() {
