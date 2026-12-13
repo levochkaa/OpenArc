@@ -2840,7 +2840,7 @@ impl BrowserWindow {
         let mut dragged_icon = None;
         let dock_hover = theme.row_hover;
         let space_keys = crate::ui::settings::shortcuts::space_shortcuts();
-        for (id, is_selected, icon, title) in spaces {
+        for (index, (id, is_selected, icon, title)) in spaces.into_iter().enumerate() {
             let tip_id: SharedString = format!("browser.sidebar.select-space.{id}").into();
             // Each Space's Go to Space shortcut (⌃1 to ⌃4 for the first four by default), as the Mac app's dock.
             // The button's accessibility label is its Space's title, as the Mac app's.
