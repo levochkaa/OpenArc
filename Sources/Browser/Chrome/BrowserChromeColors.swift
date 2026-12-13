@@ -404,6 +404,11 @@ enum BrowserChromeColors {
     static let alertFieldFill = fixed(light: rgb(255, 255, 255), dark: rgba(255, 255, 255, 0.15))
     static let alertFieldBorder = fixed(light: rgb(219, 219, 219), dark: rgba(255, 255, 255, 0.3))
 
+    /// The selected New Tab row and the empty address both sit on a tint. A theme keeps its own colors.
+    static func sidebarPrompt(_ fallback: NSColor, hasSpaceTheme: Bool) -> NSColor {
+        hasSpaceTheme || BrowserChromeTheme.current.name != nil ? fallback : sidebarChromeForeground
+    }
+
     /// Incognito keeps a dark slate behind the sidebar and toolbar, even in a light window.
     @MainActor static func chromeAppearance(incognito: Bool, palette: BrowserSpaceTheme.Palette?) -> NSAppearance? {
         if incognito { return NSAppearance(named: .darkAqua) }

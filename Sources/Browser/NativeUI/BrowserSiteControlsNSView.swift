@@ -1167,14 +1167,16 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
             self.isDangerous = isDangerous
             needsLayout = true
         }
+        label.textColor = isPlaceholder
+            ? BrowserChromeColors.sidebarPrompt(
+                BrowserChromeColors.commandBarPlaceholder,
+                hasSpaceTheme: enclosingSpaceThemePalette != nil,
+            )
+            : BrowserChromeColors.currentURLText
         if self.isPlaceholder != isPlaceholder {
             let slides = !isToolbar && window != nil && !isHiddenOrHasHiddenAncestor && !label.stringValue.isEmpty
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             self.isPlaceholder = isPlaceholder
-            label.textColor = isPlaceholder
-                ? BrowserChromeColors.commandBarPlaceholder
-                : BrowserChromeColors
-                    .currentURLText
             if slides {
                 slidePlaceholder(in: isPlaceholder)
             } else {

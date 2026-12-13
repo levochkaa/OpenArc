@@ -1146,9 +1146,11 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         )
         // The editor keeps the title's font, so a folder's name stays semibold.
         renameField.font = titleLabel.font
-        titleLabel.textColor = kind == .space || kind == .newTab
-            ? BrowserChromeColors.sidebarDimText
-            : enclosingSpaceThemePalette?.title.nsColor ?? BrowserChromeColors.sidebarRowText
+        if kind != .newTab {
+            titleLabel.textColor = kind == .space
+                ? BrowserChromeColors.sidebarDimText
+                : enclosingSpaceThemePalette?.title.nsColor ?? BrowserChromeColors.sidebarRowText
+        }
         setAccessibilityLabel(title)
         if self.resetID != resetID || isResizing && !self.isResizing {
             resetInteraction()
@@ -1171,6 +1173,14 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     }
 
     private func refreshAppearance() {
+        if kind == .newTab {
+            titleLabel.textColor = selected
+                ? BrowserChromeColors.sidebarPrompt(
+                    BrowserChromeColors.sidebarDimText,
+                    hasSpaceTheme: enclosingSpaceThemePalette != nil,
+                )
+                : BrowserChromeColors.sidebarDimText
+        }
         titleLabel.isHidden = kind == .appTab || (kind == .split && splitName == nil) || isRenaming
         renameField.isHidden = !isRenaming
         folderIcon.isHidden = kind != .folder

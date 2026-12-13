@@ -685,6 +685,60 @@ import Testing
         }
     }
 
+    @Test func emptySidebarPromptsHaveEnoughContrastOnTheirFills() throws {
+        let row = BrowserNativeSidebarRowNSView(frame: .zero)
+        row.updateNewTab(isPresented: true, isResizing: false, descriptor: BrowserCommands.newTab)
+        let address = BrowserNativeURLButton(frame: .zero)
+        address.update(title: BrowserStrings.commandBarPlaceholder, isPlaceholder: true)
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let label = try #require(descendants(address).compactMap { $0 as? NSTextField }.first {
+            $0.stringValue == BrowserStrings.commandBarPlaceholder
+        })
+        let selectedInk = try #require(row.titleLabel.textColor)
+        let promptInk = try #require(label.textColor)
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try #require(NSAppearance(named: name))
+            func resolved(_ color: NSColor) throws -> NSColor {
+                var result: NSColor?
+                appearance.performAsCurrentDrawingAppearance { result = color.usingColorSpace(.sRGB) }
+                return try #require(result)
+            }
+            func blend(_ color: NSColor, over base: NSColor) throws -> NSColor {
+                let ink = try resolved(color)
+                let alpha = ink.alphaComponent
+                return NSColor(
+                    srgbRed: alpha * ink.redComponent + (1 - alpha) * base.redComponent,
+                    green: alpha * ink.greenComponent + (1 - alpha) * base.greenComponent,
+                    blue: alpha * ink.blueComponent + (1 - alpha) * base.blueComponent,
+                    alpha: 1,
+                )
+            }
+            func luminance(_ color: NSColor) -> Double {
+                coreThemeColorLuminance(color: CoreThemeColor(
+                    red: color.redComponent, green: color.greenComponent, blue: color.blueComponent,
+                ))
+            }
+            var backgrounds = [BrowserChromeColors.solidBackground]
+            if name == .darkAqua { backgrounds.append(BrowserChromeColors.incognitoBackground) }
+            for base in backgrounds {
+                for (ink, fill) in [
+                    (selectedInk, BrowserChromeColors.rowSelected),
+                    (promptInk, BrowserChromeColors.currentURLRow),
+                    (promptInk, BrowserChromeColors.currentURLRowHover),
+                ] {
+                    let background = try blend(fill, over: resolved(base))
+                    let a = try luminance(blend(ink, over: background))
+                    let b = luminance(background)
+                    #expect((max(a, b) + 0.05) / (min(a, b) + 0.05) >= 4.5)
+                }
+            }
+        }
+        row.showSelected(false)
+        #expect(row.titleLabel.textColor == BrowserChromeColors.sidebarDimText)
+        address.update(title: "example.test")
+        #expect(label.textColor == BrowserChromeColors.currentURLText)
+    }
+
     @Test func newTabGlyphsMatchTheOriginalCenteredRowWithoutShowingAWindow() throws {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 240, height: 36),
