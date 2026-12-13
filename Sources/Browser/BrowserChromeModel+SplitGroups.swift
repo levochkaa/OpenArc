@@ -42,7 +42,9 @@ extension BrowserChromeModel {
         guard let group = splitGroup(containingTabID: tabID) else { return false }
         let panes = splitPaneTabIDs(of: group)
         guard panes.count == group.tabSyncIDs.count, panes.allSatisfy({ canDuplicateTab(id: $0) }) else { return false }
-        let index = temporaryTabs.lastIndex { panes.contains($0.id) }.map { $0 + 1 } ?? 0
+        let today = temporaryTabs
+        let index = today.lastIndex { panes.contains($0.id) }.map { $0 + 1 } ?? 0
+        let next = today.dropFirst(index).first.map { BrowserSidebarItemID.tab($0.id) }
         var copies = [Tab]()
         changingTabRowsTogether {
             for id in panes {
@@ -59,7 +61,12 @@ extension BrowserChromeModel {
                 }
                 copies.append(copy)
             }
-            moveTabs(withIDs: Set(copies.map(\.id)), toPlacement: .temporary, atSectionIndex: index)
+            if let first = copies.first {
+                commitSidebarDrop(
+                    payload: .init(primary: .tab(first.id), tabIDs: Set(copies.map(\.id))),
+                    destination: .init(container: .temporary(first.spaceID), beforeItem: next),
+                )
+            }
             let focused = group.focusedTabSyncID.flatMap { group.tabSyncIDs.firstIndex(of: $0) } ?? 0
             splitGroups.append(SplitGroup(
                 id: UUID().uuidString, tabSyncIDs: copies.map(\.syncID),
