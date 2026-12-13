@@ -328,7 +328,7 @@ mod tests {
 
     /// A made-up profile folder shaped like the browser's own (`tests/fixtures/arc-profile`).
     fn fixture() -> CoreImportLocations {
-        let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/arc-profile");
+        let home = crate::manifest_dir().join("tests/fixtures/arc-profile");
         CoreImportLocations {
             application_support: home.join("Library/Application Support").to_string_lossy().into_owned(),
             home: home.to_string_lossy().into_owned(),
@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn the_fixture_cookie_opens_with_the_stand_in_keychain_entry() {
-        let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/arc-profile");
+        let home = crate::manifest_dir().join("tests/fixtures/arc-profile");
         let password = std::fs::read(home.join(".openarc-test-keychain/Arc Safe Storage")).unwrap();
         let key = crate::import::import_chromium_key(password);
         let profile = home.join("Library/Application Support/Arc/User Data/Default");

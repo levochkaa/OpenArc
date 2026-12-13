@@ -1086,7 +1086,7 @@ mod tests {
     /// The prompts are the Mac app's: each reads the same as its Swift source, line breaks apart.
     #[test]
     fn prompts_match_the_mac_app() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Sources/Browser");
+        let root = crate::manifest_dir().join("../../Sources/Browser");
         let read = |path: &str| std::fs::read_to_string(root.join(path)).ok();
         let (Some(tasks), Some(boost), Some(tools), Some(watches)) = (
             read("Intelligence/BrowserMaxTasks.swift"),

@@ -59,16 +59,24 @@ fn materialize(case: &Value, home: &Path) {
     for (path, entry) in case["sql"].as_object().unwrap() {
         let file = home.join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let connection = rusqlite::Connection::open(&file).unwrap();
+        // SQLite normalizes Windows directories ending in a dot, even with a verbatim path.
+        // Populate the database at the root, then move it into the recorded profile using std.
+        let staged = home.join("fixture.sqlite");
+        let connection = rusqlite::Connection::open(&staged).unwrap();
         connection.execute_batch(entry["script"].as_str().unwrap()).unwrap();
         connection.close().unwrap();
+        fs::rename(staged, &file).unwrap();
         set_mtime(&file, entry);
     }
 }
 
 fn relative(path: &str, home: &Path) -> String {
     let home = home.to_string_lossy();
-    path.strip_prefix(home.as_ref()).map_or_else(|| path.to_owned(), |rest| format!("~{rest}"))
+    let Some(rest) = path.strip_prefix(home.as_ref()) else { return path.to_owned() };
+    // Only the fixture's filesystem paths use the recording platform's separators.
+    #[cfg(windows)]
+    let rest = rest.replace('\\', "/");
+    format!("~{rest}")
 }
 
 fn items(list: Option<Vec<CoreBookmarkImportItem>>) -> Value {
@@ -256,6 +264,12 @@ fn check(path: &Path) -> (usize, Vec<String>) {
     let cases = fixture["cases"].as_array().unwrap();
     let expected = fixture["expected"].as_array().unwrap();
     let scratch = std::env::temp_dir().join(format!("openarc-import-fixture-{}", std::process::id()));
+    // Use a verbatim Windows path so creating the recorded Firefox directory "x." preserves its final dot.
+    #[cfg(windows)]
+    let scratch = {
+        fs::create_dir_all(&scratch).unwrap();
+        fs::canonicalize(scratch).unwrap()
+    };
     // A recording of this device's own browsers names the home it read, and nothing is written.
     let real = fixture.get("home").and_then(Value::as_str).map(PathBuf::from);
     let mut failures = Vec::new();
