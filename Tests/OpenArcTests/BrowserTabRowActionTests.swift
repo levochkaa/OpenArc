@@ -645,6 +645,22 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct BrowserZoomCommandTests {
+    @Test func aChangeInAnotherWindowUpdatesZoomCommandsWithoutReselectingTheTab() {
+        let f = SidebarDragFixture(temporary: ["x", "y"])
+        let id = f.id("x")
+        f.model.selectTab(id: id)
+        #expect(!f.model.canResetZoom)
+        f.driver.zoomLevelsByTabID[id] = log(1.1) / log(1.2)
+        #expect(f.model.canResetZoom)
+        f.model.resetZoom()
+        #expect(f.driver.zoomLevelsByTabID[id] == 0)
+        f.driver.zoomLevelsByTabID[id] = log(5) / log(1.2)
+        #expect(!f.model.canZoomIn)
+        f.driver.zoomLevelsByTabID[id] = log(0.25) / log(1.2)
+        #expect(!f.model.canZoomOut)
+        #expect(f.model.selectedTabID == id)
+    }
+
     @Test func zoomFollowsTheSelectedTabAndUsesTheZoomKeys() {
         let f = SidebarDragFixture(temporary: ["x", "y"])
         f.model.selectTab(id: f.id("x"))

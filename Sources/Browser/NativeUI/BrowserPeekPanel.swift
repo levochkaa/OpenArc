@@ -81,7 +81,8 @@ private final class BrowserPeekCardView: NSVisualEffectView {
     @objc var canGoBack = false
     @objc var canGoForward = false
 
-    /// Sets the page's zoom level, Chromium's log base 1.2 of the scale.
+    /// The engine page's zoom level, Chromium's log base 1.2 of the scale.
+    @objc var onReadZoomLevel: (() -> Double)?
     @objc var onSetZoomLevel: ((Double) -> Void)?
     @objc var onStopFinding: (() -> Void)?
     /// Find in the card's page, over its top trailing corner as in a tab.
@@ -171,11 +172,10 @@ private final class BrowserPeekCardView: NSVisualEffectView {
     /// The bar New Tab shows over the small window's page, if any.
     private(set) var searchBar: BrowserCommandBarNSView?
 
-    /// The page's zoom in percent, one of the browser's steps.
-    private(set) var zoomPercent = 100
-
     /// The small window's Space picker, over the top right, as Open in's chevron shows it.
     private(set) var spacePicker: BrowserPeekSpacePicker?
+
+    private var requestedZoomPercent = 100
 
     /// Where Copy Link writes; tests give the panel a private pasteboard.
     private let pasteboard: NSPasteboard
@@ -209,6 +209,12 @@ private final class BrowserPeekCardView: NSVisualEffectView {
     private var isHandingAddressToSearch = false
     /// The address the field held when it took the keyboard.
     private var untouchedEditingAddress: String?
+
+    /// The page's zoom in percent, one of the browser's steps.
+    var zoomPercent: Int {
+        guard let level = onReadZoomLevel?() else { return requestedZoomPercent }
+        return BrowserChromeModel.zoomPercent(forLevel: level) ?? requestedZoomPercent
+    }
 
     /// The engine keeps a loading page from taking the keys meanwhile.
     @objc var isEditingAddress: Bool { hostLabel.currentEditor() != nil }
@@ -901,14 +907,15 @@ private final class BrowserPeekCardView: NSVisualEffectView {
     func zoom(step: Int) {
         guard let onSetZoomLevel else { return }
         let steps = BrowserChromeModel.zoomPercentages
+        let current = zoomPercent
         let next: Int? =
             switch step {
             case 0: 100
-            case 1...: steps.first { $0 > zoomPercent }
-            default: steps.last { $0 < zoomPercent }
+            case 1...: steps.first { $0 > current }
+            default: steps.last { $0 < current }
             }
         guard let next else { return }
-        zoomPercent = next
+        requestedZoomPercent = next
         onSetZoomLevel(log(Double(next) / 100) / log(1.2))
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         copiedToast.isDark = dark

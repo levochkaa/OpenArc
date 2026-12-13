@@ -4996,6 +4996,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       }
     }
   };
+  session.panel.onReadZoomLevel = ^double {
+    BrowserTabController *strongSelf = weakSelf;
+    BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
+    id<BrowserChromePage> page = shown.chromePage;
+    return page != nil ? page.zoomLevel : NAN;
+  };
   session.panel.onSetZoomLevel = ^(double level) {
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;

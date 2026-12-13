@@ -323,6 +323,23 @@ import Testing
         #expect(commands == [0, 1, 2, 3], "The engine's numbering")
     }
 
+    @Test func theCardReadsTheSitesCurrentZoomForMenuValidationAndStepping() {
+        let panel = BrowserPeekPanel.presentStandalone()
+        defer { panel.dismiss() }
+        var level = log(1.1) / log(1.2)
+        panel.onReadZoomLevel = { level }
+        panel.onSetZoomLevel = { level = $0 }
+        #expect(panel.zoomPercent == 110)
+        panel.zoom(step: 1)
+        #expect(abs(level - log(1.25) / log(1.2)) < 0.0001)
+        level = 0
+        #expect(panel.zoomPercent == 100)
+        level = log(1.5) / log(1.2)
+        panel.zoom(step: 0)
+        #expect(level == 0)
+        #expect(panel.zoomPercent == 100)
+    }
+
     @Test func theSmallWindowZoomsItsPageInStepsWithANote() {
         let panel = BrowserPeekPanel.presentStandalone()
         defer { panel.dismiss() }

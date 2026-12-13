@@ -1080,9 +1080,15 @@ enum BrowserWindowMode: Equatable {
 
     var canShowDeveloperTools: Bool { canCreateTab && selectedTabID != nil && !isWebApp }
 
-    var canZoomIn: Bool { canCreateTab && selectedTabID != nil && zoomPercent < (Self.zoomPercentages.last ?? 100) }
-    var canZoomOut: Bool { canCreateTab && selectedTabID != nil && zoomPercent > (Self.zoomPercentages.first ?? 100) }
-    var canResetZoom: Bool { canCreateTab && selectedTabID != nil && zoomPercent != 100 }
+    var canZoomIn: Bool {
+        canCreateTab && selectedTabID != nil && currentZoomPercent < (Self.zoomPercentages.last ?? 100)
+    }
+
+    var canZoomOut: Bool {
+        canCreateTab && selectedTabID != nil && currentZoomPercent > (Self.zoomPercentages.first ?? 100)
+    }
+
+    var canResetZoom: Bool { canCreateTab && selectedTabID != nil && currentZoomPercent != 100 }
 
     /// The selected web page's HTML, as Chromium's view-source page.
     var canViewSource: Bool {
@@ -1183,6 +1189,13 @@ enum BrowserWindowMode: Equatable {
     /// offers it whenever a tab can open, so its state needs no look at the clipboard.
     var canPasteURLAsNewTab: Bool {
         canCreateTab
+    }
+
+    /// A Peek card or another window can change the site's zoom without a tab selection.
+    private var currentZoomPercent: Int {
+        guard let selectedTabID,
+              let level = tabDriver.zoomLevel(forTabWithID: selectedTabID) else { return zoomPercent }
+        return Self.zoomPercent(forLevel: level) ?? zoomPercent
     }
 
     /// The command bar searches the selected Space, including before any of its tabs has loaded.
@@ -1580,6 +1593,12 @@ enum BrowserWindowMode: Equatable {
         )
         page.faviconURL = suggestion.faviconURL
         return page
+    }
+
+    nonisolated static func zoomPercent(forLevel level: Double) -> Int? {
+        guard level.isFinite else { return nil }
+        let exact = 100 * pow(1.2, level)
+        return zoomPercentages.min { abs(Double($0) - exact) < abs(Double($1) - exact) }
     }
 
     private nonisolated static func warmTabIDs(
@@ -4503,8 +4522,7 @@ enum BrowserWindowMode: Equatable {
     /// selected page instead of being remembered per tab.
     func refreshZoomFromEngine() {
         let level = selectedTabID.flatMap { tabDriver.zoomLevel(forTabWithID: $0) } ?? 0
-        let exact = 100 * pow(1.2, level)
-        let percent = Self.zoomPercentages.min { abs(Double($0) - exact) < abs(Double($1) - exact) } ?? 100
+        let percent = Self.zoomPercent(forLevel: level) ?? 100
         if zoomPercent != percent {
             zoomPercent = percent
         }
