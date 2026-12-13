@@ -1248,6 +1248,16 @@ pub(crate) fn add_small_window(
     add_page_owner(id, move |page, cx| view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)), events, cx);
 }
 
+/// A profile change detaches the old page before the engine reports its closure. Retire its dialogs
+/// in the original listener, which no longer receives events routed by page ownership.
+pub(crate) fn retire_small_window_page(view: EntityId, page: PageId, cx: &App) {
+    if let Some(entry) =
+        cx.try_global::<Windows>().and_then(|windows| windows.small.iter().find(|entry| entry.id == view))
+    {
+        entry.events.try_send(PageEvent::Closed(page)).ok();
+    }
+}
+
 pub(crate) fn remove_small_window(view: EntityId, cx: &mut App) {
     remove_page_owner(view, cx);
 }

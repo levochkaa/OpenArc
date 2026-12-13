@@ -114,6 +114,14 @@ import Testing
         #expect(pasteboard.changeCount == count)
     }
 
+    @Test func changingAPanelsProfileUsesTheSharedAlertAndAnExplicitCancelKey() {
+        let alert = BrowserPeekPanel.profileChangeAlert(name: "Work")
+        #expect(alert.messageText == BrowserStrings.smallWindowProfileChangeTitle("Work"))
+        #expect(alert.buttons.map(\.keyEquivalent) == ["\r", "\u{1b}"])
+        #expect(alert.showsSuppressionButton)
+        #expect(alert.suppressionButton?.title == BrowserStrings.profileMoveDontAsk)
+    }
+
     @Test func theProfileButtonFitsBetweenAddressAndOpenInOnlyWithMultipleProfiles() {
         let panel = BrowserPeekPanel.presentStandalone()
         defer { panel.dismiss() }

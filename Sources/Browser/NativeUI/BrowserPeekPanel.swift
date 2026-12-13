@@ -484,6 +484,18 @@ import Combine
         present(over: window, page: nil)
     }
 
+    static func profileChangeAlert(name: String) -> BrowserAlert {
+        let alert = BrowserAlert()
+        alert.alertStyle = .warning
+        alert.messageText = BrowserStrings.smallWindowProfileChangeTitle(name)
+        alert.informativeText = BrowserStrings.smallWindowProfileChangeMessage
+        alert.addButton(withTitle: BrowserStrings.profileMoveSpaceConfirm)
+        alert.addButton(withTitle: BrowserStrings.profileMoveCancel, role: .cancel)
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = BrowserStrings.profileMoveDontAsk
+        return alert
+    }
+
     /// Typed text becomes a URL or a search with the chosen search engine.
     func resolvedURLString(for input: String) -> String? {
         let engine = searchProfile?.searchEngine ?? BrowserUserPreferencesStore().searchEngine
@@ -912,14 +924,7 @@ import Combine
             onChangeProfile?(profile)
             return
         }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = BrowserStrings.smallWindowProfileChangeTitle(profile.name)
-        alert.informativeText = BrowserStrings.smallWindowProfileChangeMessage
-        alert.addButton(withTitle: BrowserStrings.profileMoveSpaceConfirm)
-        alert.addButton(withTitle: BrowserStrings.profileMoveCancel)
-        alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = BrowserStrings.profileMoveDontAsk
+        let alert = Self.profileChangeAlert(name: profile.name)
         alert.beginSheetModal(for: self) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self, currentURLString == address,
                   profilesProvider?().contains(where: { $0.cachePath == profile.cachePath }) == true else { return }

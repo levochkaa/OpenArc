@@ -4768,7 +4768,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   session.ownerTabID = standalone ? nil : _activeTabID;
   auto activeRecord = _tabRecords.find(ToStdString(_activeTabID));
   session.profileCachePath =
-      activeRecord != _tabRecords.end() && activeRecord->second.profileCachePath != nil
+      !signIn && activeRecord != _tabRecords.end() && activeRecord->second.profileCachePath != nil
           ? activeRecord->second.profileCachePath
           : _profileCachePath;
   // A small window opens in the profile its site was last moved to.
@@ -4994,7 +4994,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   if (session.chromePage != nil) {
+    [self cancelSitePermissionsForTabID:PeekSitePermissionTabID(sessionID)];
     [(BrowserPeekChromePageDelegate *)session.chromeDelegate retire];
+    session.panel.title = @"";
     [session.chromePage.view removeFromSuperview];
     [session.chromePage close];
   }

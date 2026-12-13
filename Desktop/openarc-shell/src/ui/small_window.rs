@@ -539,7 +539,11 @@ impl SmallWindow {
             self.page = previous;
             return;
         }
+        self.permissions.clear(cx);
+        self.title.clear();
+        window.set_window_title("");
         if let Some((page, surface)) = previous {
+            crate::ui::window::windows::retire_small_window_page(cx.entity_id(), page, cx);
             surface.release();
             self.engine.close(page);
         }

@@ -4158,7 +4158,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             alert.informativeText = BrowserStrings.settingsQuitWarningMessage
         }
         alert.addButton(withTitle: BrowserStrings.settingsQuitWarningQuit)
-        alert.addButton(withTitle: BrowserStrings.settingsQuitWarningCancel)
+        alert.addButton(withTitle: BrowserStrings.settingsQuitWarningCancel, role: .cancel)
 
         let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard let self else {
