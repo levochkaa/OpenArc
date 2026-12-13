@@ -880,7 +880,8 @@ import Testing
         let open = try #require(bar.suggestions.first { $0.namedAction?.kind == .openFolder })
         bar.submitSuggestion(id: open.id)
         #expect(f.model.selectedSpaceID == "t")
-        #expect(f.model.pinnedTabFolders.allSatisfy(\.isExpanded))
+        let allFoldersExpanded = f.model.pinnedTabFolders.allSatisfy(\.isExpanded)
+        #expect(allFoldersExpanded)
     }
 
     @Test func namedActionsIncludeAvailableSettingsAndFocusTheChosenSpace() throws {
