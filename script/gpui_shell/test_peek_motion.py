@@ -255,6 +255,19 @@ class PeekMotionTests(unittest.TestCase):
             Image.new("RGB", (32, 20), runner.PEEK_COLORS["blue"]).save(f)
         self.assertIn("unavailable", measure())
 
+    def test_renderer_replacement_does_not_fade_the_page_under_readable_text(self):
+        def check(partial, label, full):
+            return runner.peek_document_problem(dict(partial_ms=partial, label_ms=label, full_ms=full))
+
+        self.assertIsNone(check(None, 121.26, 87.93))
+        self.assertIsNone(check(75, 84, 100))
+        self.assertIsNone(check(75, 200, 100))
+        self.assertIn("fade", check(75.89, 92.56, 242.56))
+        self.assertIn("fade", check(81.16, 97.83, 264.5))
+        self.assertIn("missing", check(80, None, 100))
+        self.assertIn("missing", check(80, 100, None))
+        self.assertIn("unavailable", runner.peek_document_problem({"unavailable": "frame size changed"}))
+
     @unittest.skipUnless(os.getenv("OPENARC_PEEK_LATE_LABEL_RECORDING"), "set a recording with late GPUI Blue text")
     def test_recorded_opening_with_late_blue_text(self):
         root = Path(os.environ["OPENARC_PEEK_LATE_LABEL_RECORDING"])

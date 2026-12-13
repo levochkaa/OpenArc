@@ -9,6 +9,7 @@
 
 #import "openarc/chrome_page.h"
 
+#import <QuartzCore/QuartzCore.h>
 #include <objc/runtime.h>
 
 #include <algorithm>
@@ -1661,6 +1662,16 @@ void CancelDownload(NSString* downloadID) {
   }
   NSView* page = contents->GetNativeView().GetNativeNSView();
   [page removeFromSuperview];
+  // Chromium removes the outgoing renderer view on a later run-loop turn.
+  // Its layer-hosting WebContents view otherwise cross-fades the new frame
+  // with the old one, even when the old page was just the initial blank.
+  CALayer* layer = page.layer;
+  if (layer && !layer.actions[@"sublayers"]) {
+    NSMutableDictionary* actions =
+        [NSMutableDictionary dictionaryWithDictionary:layer.actions ?: @{}];
+    actions[@"sublayers"] = [NSNull null];
+    layer.actions = actions;
+  }
   page.frame = _container.bounds;
   page.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [_container addSubview:page];

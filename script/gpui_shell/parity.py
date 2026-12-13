@@ -4815,6 +4815,18 @@ def peek_document(files: list[Path], times: list[float], color: str) -> dict:
         ("label_minus_full_ms", label - full if label is not None and full is not None else None))}
 
 
+def peek_document_problem(document: dict) -> str | None:
+    """Once a label is visible, the renderer swap must not keep blending its page with the old frame."""
+    if reason := document.get("unavailable"):
+        return f"Peek document unavailable: {reason}"
+    partial, label, full = (document.get(k) for k in ("partial_ms", "label_ms", "full_ms"))
+    if label is None or full is None:
+        return "missing Peek page label or settled background"
+    if partial is not None and (delay := full - max(partial, label)) > 16:
+        return f"Peek page fade continued for {delay:.1f} ms after the label appeared"
+    return None
+
+
 def check_peek_closing(motion: dict, files: list[Path], before: int, blue: bool) -> None:
     """A later window list cannot tell whether the recording actually captured the card going away."""
     # The card and then the link filling peek-second.html or peek.html, sampled as in check_peek_card.
@@ -4997,7 +5009,11 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     result.setdefault("input", {"shift_click": "mouseReleased", "press": "AXPress",
                                 "keys": "AX key or menu"}[step["peek"]])
     for copy in copies:
-        if problem := result["motion"][copy.kind].get("problem"):
+        facts = result["motion"][copy.kind]
+        problem = facts.get("problem")
+        if not problem and ENGINE == "chrome" and step["peek"] == "shift_click" and step.get("card_color"):
+            problem = peek_document_problem(facts.get("document", {}))
+        if problem:
             result.setdefault(f"{copy.kind}_problem", problem)
             log(f"{name} {copy.kind}: {problem}")
     time.sleep(step.get("settle", 1.0))
