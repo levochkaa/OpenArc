@@ -767,7 +767,7 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         body.spacing = 28
         let add = primary(BrowserStrings.onboardingTopSitesAdd) { [weak self] in
             guard let self else { return }
-            func chosen(_ sites: [CoreTopSite]) -> [(title: String, urlString: String)] {
+            @MainActor func chosen(_ sites: [CoreTopSite]) -> [(title: String, urlString: String)] {
                 sites.filter { !self.declinedSites.contains($0.urlString) }.map { ($0.title, $0.urlString) }
             }
             addSites(chosen(offeredSites.favorites), chosen(offeredSites.pinned))
