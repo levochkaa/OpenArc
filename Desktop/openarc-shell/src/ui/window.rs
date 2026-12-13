@@ -3893,6 +3893,7 @@ impl BrowserWindow {
         let height = window_height - self.page_top() - self.content_edge();
         // Behind a Peek card the page steps back about its middle, its view scaled by the compositor.
         let behind = self.peek_page_behind(width, height);
+        let (page_alpha, dimmed) = peek::page_fade(behind, cfg!(target_os = "macos"));
         // A page not split moves aside for a tab held over it, clipped as it goes.
         let aside = self.page_aside.clip(width, height);
         // A page whose renderer went away shows the crash page in its place; GPUI hides the view it does not paint.
@@ -3911,6 +3912,9 @@ impl BrowserWindow {
         let native_corners = aside.is_none() && !fills;
         let page = live.map(|live| {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
+            // The card moves on its native layer. Fade the page on its layer too, instead of
+            // waiting for a second Metal frame to cover it. Reset a returning page to full opacity.
+            live.surface.set_alpha(page_alpha);
             live.surface.set_scale(scale, cx);
             live.surface.set_offset(point(shift, px(0.)) + inset, cx);
             live.surface.set_corner_radii(
@@ -4009,8 +4013,8 @@ impl BrowserWindow {
                                 ),
                             },
                         })
-                        // Stepped back, the page dims over its frame's background and keeps its rounded corners.
-                        .children(behind.map(|(inset, scale, opacity)| {
+                        // Where the page stays opaque, paint the dimming over it instead.
+                        .children(dimmed.map(|(inset, scale, opacity)| {
                             let dim = gpui::Rgba { a: 1. - opacity, ..theme.content_background };
                             div()
                                 .absolute()

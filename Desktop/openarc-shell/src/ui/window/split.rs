@@ -649,6 +649,9 @@ impl BrowserWindow {
             // A pane whose renderer went away shows the crash page under its bar.
             let crashed = self.sad_tab_element(tab_id, theme, cx);
             let page = self.pages.get(tab_id).filter(|_| crashed.is_none() && !self.shows_editor(tab_id)).map(|live| {
+                // Open in Split can reuse the page before it has drawn a frame without its Peek card.
+                live.surface.set_alpha(1.);
+                live.surface.set_scale(1., cx);
                 live.surface.set_offset(point(px(0.), px(0.)), cx);
                 live.surface.set_corner_radii(pane_page_corners(beside, page_width, page_height), cx);
                 live.surface.element()

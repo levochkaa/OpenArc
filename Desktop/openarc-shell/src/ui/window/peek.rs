@@ -1,6 +1,6 @@
 //! Peek over the window (`ui/peek.rs` draws the card): a Shift-clicked link of the window's page opens in a card over
 //! it. The page behind steps back and dims as the AppKit interface's does: the compositor scales its view about its
-//! middle (`PageSurface::set_scale`), and the window paints the dimming and its corners over it. Showing another tab
+//! middle (`PageSurface::set_scale`), and on macOS the view itself fades with it. Showing another tab
 //! puts the card away with its page; showing the tab again brings it back in place.
 
 use std::collections::HashMap;
@@ -124,6 +124,14 @@ impl Card {
                 .ok();
         });
     }
+}
+
+/// Only one layer fades a page. A native view that returns without a card must also restore its opacity.
+pub(super) fn page_fade(
+    behind: Option<(Point<Pixels>, f32, f32)>,
+    native: bool,
+) -> (f32, Option<(Point<Pixels>, f32, f32)>) {
+    if native { (behind.map_or(1., |(_, _, opacity)| opacity), None) } else { (1., behind) }
 }
 
 impl BrowserWindow {
@@ -429,6 +437,17 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_fades_once_and_returns_opaque() {
+        for opacity in [peek::PAGE_OPACITY, 0.5, 1.] {
+            let behind = Some((point(px(2.), px(1.)), peek::PAGE_SCALE, opacity));
+            assert_eq!(page_fade(behind, true), (opacity, None));
+            assert_eq!(page_fade(behind, false), (1., behind));
+        }
+        assert_eq!(page_fade(None, true), (1., None));
+        assert_eq!(page_fade(None, false), (1., None));
+    }
 
     #[test]
     fn dismissing_a_card_locks_it_before_the_picture_but_keeps_the_page_dimmed() {
