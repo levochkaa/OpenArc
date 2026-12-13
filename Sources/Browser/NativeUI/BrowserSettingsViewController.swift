@@ -2395,7 +2395,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             field.stringValue = preferences.tabSleepExceptions.joined(separator: ", ")
         }
         field.target = commit
-        field.action = #selector(BrowserSettingsFieldAction.perform)
+        field.action = #selector(BrowserSettingsFieldAction.commitEditing)
         objc_setAssociatedObject(field, &BrowserSettingsFieldAction.key, commit, .OBJC_ASSOCIATION_RETAIN)
         return row(
             BrowserStrings.settingsTabSleepExceptions,
@@ -3692,5 +3692,5 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         self.action = action
     }
 
-    @objc func perform() { action() }
+    @objc func commitEditing() { action() }
 }
