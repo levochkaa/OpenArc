@@ -107,11 +107,11 @@ async fn present(cx: &mut AsyncWindowContext, ask: CoreDefaultBrowserAsk, previo
     let answer = core::answered(ask, chosen.and_then(|index| index.try_into().ok()), now());
     match answer.change {
         CoreDefaultBrowserChange::StartTrial => {
-            if openarc_native::settings::is_default_browser() {
+            if !crate::launch::may_change_system_handlers() || openarc_native::settings::is_default_browser() {
                 return;
             }
             prefs::set_text(PREVIOUS, openarc_native::settings::current_default_browser().as_deref());
-            make_default();
+            openarc_native::settings::start_default_browser_trial();
         }
         CoreDefaultBrowserChange::SwitchBack => {
             if crate::launch::may_change_system_handlers() && openarc_native::settings::is_default_browser() {

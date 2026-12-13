@@ -93,7 +93,7 @@ import UniformTypeIdentifiers
     )
     let previous = service.currentDefaultBrowser
     #expect(previous == "example.previous")
-    #expect(service.setAsDefaultBrowser())
+    #expect(service.setDefaultBrowser(service.bundleIdentifier))
     #expect(service.isDefaultBrowser)
     let closed = coreDefaultBrowserPromptAnswered(ask: .keepAsDefault, button: nil, now: 1)
     #expect(closed.change == .unchanged)
@@ -105,7 +105,7 @@ import UniformTypeIdentifiers
     }
     #expect(requests == ["example.browser", "example.browser", "example.previous", "example.previous"])
     #expect(service.currentDefaultBrowser == previous)
-    #expect(viewers == ["public.html", "public.xhtml"])
+    #expect(viewers.isEmpty)
 }
 
 @Test func defaultBrowserReminderUsesTheSameKeysAcrossInterfaces() throws {

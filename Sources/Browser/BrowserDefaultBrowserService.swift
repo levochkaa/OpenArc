@@ -88,7 +88,7 @@ struct BrowserDefaultBrowserService {
         return true
     }
 
-    /// Makes `browser` the default browser again; macOS confirms it with the person.
+    /// A trial remembers the previous web schemes only. Leave the saved page viewers alone in both directions.
     @discardableResult func setDefaultBrowser(_ browser: String) -> Bool {
         var didSetEveryScheme = true
 

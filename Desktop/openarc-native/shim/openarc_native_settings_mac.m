@@ -220,12 +220,16 @@ static bool OpenArcMayChangeSystemHandlers(void) {
   return true;
 }
 
-void oa_settings_set_default_browser(void) {
+void oa_settings_set_default_browser(bool include_saved_pages) {
   @autoreleasepool {
     if (!OpenArcMayChangeSystemHandlers()) {
       return;
     }
     NSURL* app = NSBundle.mainBundle.bundleURL;
+    if (!include_saved_pages) {
+      OpenArcSetWebHandler(app);
+      return;
+    }
     NSWorkspace* workspace = NSWorkspace.sharedWorkspace;
     dispatch_group_t pending = dispatch_group_create();
     for (NSString* scheme in @[ @"http", @"https" ]) {

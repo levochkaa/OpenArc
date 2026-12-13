@@ -113,7 +113,7 @@ import AppKit
         case .startTrial:
             guard !service.isDefaultBrowser else { return }
             preferences.defaultBrowserPromptPrevious = service.currentDefaultBrowser
-            service.setAsDefaultBrowser()
+            service.setDefaultBrowser(service.bundleIdentifier)
         case .switchBack:
             if let previous, service.isDefaultBrowser {
                 service.setDefaultBrowser(previous)

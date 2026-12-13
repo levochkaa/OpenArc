@@ -2509,7 +2509,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   and `.since`, the AppKit interface's keys); a day later, over a browser window with the keyboard, an alert asks
   "Try OpenArc as your default browser for a week?" (Try for a Week, Not Now), and a week into the trial "Keep
   OpenArc as your default browser?" (Keep, Switch Back). Switch Back requires a single previous handler for both
-  web schemes on macOS or all four web associations on Linux. Windows offers Default Apps… instead. Closing either
+  web schemes on macOS or all four web associations on Linux. The macOS trial leaves saved pages with their current
+  viewers. Windows offers Default Apps… instead. Closing either
   question leaves the system settings alone. The core records the question as done before it appears. Settings ▸
   Accounts ▸ Default Browser ▸ "Ask again if OpenArc isn't the default" turns reminders off.
 - About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free

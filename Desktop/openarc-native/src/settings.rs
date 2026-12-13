@@ -33,7 +33,7 @@ mod ffi {
         );
         pub fn oa_settings_date_time(seconds_since_1970: f64) -> *mut c_char;
         pub fn oa_settings_is_default_browser() -> bool;
-        pub fn oa_settings_set_default_browser();
+        pub fn oa_settings_set_default_browser(include_saved_pages: bool);
         pub fn oa_settings_set_email_app(on: bool);
         pub fn oa_settings_current_default_browser() -> *mut c_char;
         pub fn oa_settings_set_default_browser_to(bundle_identifier: *const c_char);
@@ -332,14 +332,25 @@ pub fn is_default_browser() -> bool {
 /// Asks the system to make the app the default browser; macOS confirms it with the person.
 pub fn set_default_browser() {
     #[cfg(target_os = "macos")]
-    // SAFETY: no arguments; AppKit on the main thread.
+    // SAFETY: AppKit on the main thread.
     unsafe {
-        ffi::oa_settings_set_default_browser()
+        ffi::oa_settings_set_default_browser(true)
     };
     #[cfg(windows)]
     crate::default_browser_windows::make_default();
     #[cfg(target_os = "linux")]
     crate::default_browser_linux::make_default();
+}
+
+/// On macOS the trial can restore only the web schemes, so leave saved pages with their own viewers.
+pub fn start_default_browser_trial() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    unsafe {
+        ffi::oa_settings_set_default_browser(false)
+    };
+    #[cfg(not(target_os = "macos"))]
+    set_default_browser();
 }
 
 /// Settings ▸ Links' opt-in: on, OpenArc becomes the system's handler of `mailto:` links (Windows: its Default apps
