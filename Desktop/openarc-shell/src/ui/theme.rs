@@ -435,7 +435,7 @@ impl Theme {
             row_hover: rgba8(0, 0, 0, 0.06),
             row_selected: rgba8(0, 0, 0, 0.11),
             sidebar_row_text: rgba8(0, 0, 0, 1.),
-            sidebar_dim_text: rgba8(0, 0, 0, 0.45),
+            sidebar_dim_text: rgba8(0, 0, 0, 0.56),
             sidebar_folder_stroke: rgba8(40, 40, 40, 1.),
             sidebar_folder_back: rgba8(150, 150, 150, 1.),
             sidebar_folder_fill: rgba8(255, 255, 255, 1.),
@@ -649,6 +649,22 @@ impl Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn light_sidebar_labels_are_legible_at_rest_and_on_hover() {
+        let theme = Theme::light();
+        let luminance = |color: Rgba| {
+            openarc_core::space_theme::luminance(openarc_core::import::sidebar::CoreThemeColor {
+                red: color.r.into(),
+                green: color.g.into(),
+                blue: color.b.into(),
+            })
+        };
+        for background in [theme.solid_background, theme.solid_background.blend(theme.row_hover)] {
+            let ink = background.blend(theme.sidebar_dim_text);
+            assert!((luminance(background) + 0.05) / (luminance(ink) + 0.05) >= 4.5);
+        }
+    }
 
     #[test]
     fn incognito_chrome_keeps_dark_foregrounds_on_slate_in_both_appearances() {

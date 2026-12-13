@@ -20,7 +20,7 @@ enum BrowserChromeColors {
     static let rowHover = themed("rowHover", light: rgba(0, 0, 0, 0.06), dark: rgba(255, 255, 255, 0.1))
     static let rowSelected = themed("rowSelected", light: rgba(0, 0, 0, 0.11), dark: rgba(255, 255, 255, 0.2))
     static let sidebarRowText = themed("sidebarRowText", light: rgb(0, 0, 0), dark: rgb(217, 217, 217))
-    static let sidebarDimText = themed("sidebarDimText", light: rgba(0, 0, 0, 0.45), dark: rgba(255, 255, 255, 0.45))
+    static let sidebarDimText = themed("sidebarDimText", light: rgba(0, 0, 0, 0.56), dark: rgba(255, 255, 255, 0.45))
     static let sidebarFolderStroke = themed("sidebarFolderStroke", light: rgb(40, 40, 40), dark: rgb(240, 240, 240))
     static let sidebarFolderBack = themed("sidebarFolderBack", light: rgb(150, 150, 150), dark: rgb(150, 150, 150))
     static let sidebarFolderFill = themed("sidebarFolderFill", light: rgb(255, 255, 255), dark: rgb(0, 0, 0))
