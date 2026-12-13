@@ -15,6 +15,7 @@ import Testing
         temporary: [String] = ["x", "y"],
         apps: [String] = [],
         folders: [BrowserPinnedTabFolderSessionSnapshot] = [],
+        historyStore: BrowserHistorySearching = BrowserEmptyHistoryStore(),
         downloadsModel: BrowserDownloadsModel? = nil,
         windowMode: BrowserWindowMode = .normal,
     ) {
@@ -56,6 +57,7 @@ import Testing
             commandBarSuggestionProvider: FakeSuggestionProvider(),
             userPreferencesStore: prefs,
             shortcutStore: BrowserShortcutStore(userDefaults: defaults),
+            historyStore: historyStore,
             downloadsModel: downloadsModel,
             extensionManager: FakeBrowserExtensionManager(),
             windowMode: windowMode,

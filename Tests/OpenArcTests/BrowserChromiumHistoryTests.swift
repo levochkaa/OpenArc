@@ -151,6 +151,44 @@ import Testing
     try favicons.close()
 }
 
+@Test @MainActor func aSpaceSearchesAndRemovesOnlyItsOwnHistory() throws {
+    let home = try ChromiumHistoryHarness()
+    defer { home.cleanup() }
+    let work = try ChromiumHistoryHarness()
+    defer { work.cleanup() }
+    let page = "https://scopeprobe.example/one"
+    for (fixture, title) in [(home, "Personal"), (work, "Work")] {
+        try fixture.insertHistory(urlString: page, title: title, visitCount: 3, typedCount: 1, lastVisitTime: 5)
+    }
+
+    let primary = BrowserChromiumHistoryStore(profileDirectoryCandidates: [home.profileDirectoryURL])
+    let f = SidebarDragFixture(pinned: [], historyStore: primary)
+    f.model.profileDirectories = BrowserSpaceProfileDirectories(
+        windowProfile: "Default",
+        profiles: { [] },
+        cachePath: { $0 == "Profile 1" ? work.profileDirectoryURL.path : nil },
+    )
+    f.model.selectTab(id: f.id("x"))
+    f.model.setProfile("Profile 1", forSpaceID: "s")
+    f.driver.flushPendingCreateEvents()
+    let bar = f.model.commandBarModel
+    bar.present(initialQuery: "scopeprobe")
+    let row = try #require(bar.suggestions.first { $0.kind == .history && $0.resolvedURLString == page })
+    #expect(row.displayText == "Work")
+    #expect(bar.removeSuggestion(id: row.id))
+    bar.dismiss()
+    #expect(f.model.recentSuggestions(onHost: "scopeprobe.example", maximumCount: 3).isEmpty)
+
+    let workTab = f.id("x")
+    f.model.selectSpace(id: "t")
+    f.driver.emitUpdate(id: workTab, title: "Background", urlString: "https://scopeprobe.example/background")
+    let personal = f.model.recentSuggestions(onHost: "scopeprobe.example", maximumCount: 3)
+    #expect(personal.map(\.displayText) == ["Personal"])
+    f.model.selectSpace(id: "s")
+    let updated = f.model.recentSuggestions(onHost: "scopeprobe.example", maximumCount: 3)
+    #expect(updated.map(\.resolvedURLString) == ["https://scopeprobe.example/background"])
+}
+
 // MARK: - ChromiumHistoryHarness
 
 private struct ChromiumHistoryHarness {

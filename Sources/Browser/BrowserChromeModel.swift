@@ -506,7 +506,10 @@ enum BrowserWindowMode: Equatable {
     @Published private(set) var spaceProfilesByID = [String: String]()
     /// The application's profiles and where they keep their data.
     var profileDirectories: BrowserSpaceProfileDirectories? {
-        didSet { selectDownloadProfile() }
+        didSet {
+            historyByPath.removeAll()
+            selectDownloadProfile()
+        }
     }
 
     /// Space themes by Space ID. Local.
@@ -763,6 +766,8 @@ enum BrowserWindowMode: Equatable {
     private let newTabURLString: String?
     private let commandBarSuggestionProvider: BrowserSuggestionProviding
     private let navigationResolver: BrowserNavigationResolver
+    private var historyByPath = [String: BrowserHistorySearching]()
+
     private let historyStore: BrowserHistorySearching
     private let extensionSidePanelDriver: (any BrowserExtensionSidePanelDriving)?
     private let extensionActionPopupDriver: (any BrowserExtensionActionPopupDriving)?
@@ -1173,6 +1178,11 @@ enum BrowserWindowMode: Equatable {
     /// offers it whenever a tab can open, so its state needs no look at the clipboard.
     var canPasteURLAsNewTab: Bool {
         canCreateTab
+    }
+
+    /// The command bar searches the selected Space, including before any of its tabs has loaded.
+    private var commandHistory: BrowserHistorySearching {
+        history(forSpaceID: selectedSpaceID)
     }
 
     private var canAdmitLocalAutomaticArchive: Bool {
@@ -2030,7 +2040,7 @@ enum BrowserWindowMode: Equatable {
 
     /// Visited pages for agents: the best matches of `query`, or the latest when it is empty.
     func historyPages(matching query: String, maximumCount: Int) -> [BrowserSearchDocument] {
-        isIncognito ? [] : historyStore.pages(matching: query, maximumCount: maximumCount)
+        isIncognito ? [] : commandHistory.pages(matching: query, maximumCount: maximumCount)
     }
 
     func executeDevTools(
@@ -3594,7 +3604,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     func presentCommandBar() {
-        historyStore.prepareSearchIndex()
+        commandHistory.prepareSearchIndex()
         guard canCreateTab else {
             return
         }
@@ -4332,7 +4342,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     func recentSuggestions(onHost host: String, maximumCount: Int) -> [BrowserCommandSuggestion] {
-        historyStore.suggestions(for: host, maximumCount: maximumCount)
+        commandHistory.suggestions(for: host, maximumCount: maximumCount)
             .filter { URLComponents(string: $0.resolvedURLString)?.host?.lowercased() == host }
     }
 
@@ -4510,7 +4520,7 @@ enum BrowserWindowMode: Equatable {
     /// field focused.
     @discardableResult func openNewLittleWindow() -> Bool {
         guard canOpenLittleWindow else { return false }
-        historyStore.prepareSearchIndex()
+        commandHistory.prepareSearchIndex()
         if onPresentLittleWindowLauncher?() != true {
             tabDriver.showNewLittleWindow()
         }
@@ -5633,7 +5643,7 @@ enum BrowserWindowMode: Equatable {
     /// each once: the text of its results pages in the history.
     func recentSearches(maximumCount: Int) -> [String] {
         guard !isIncognito else { return [] }
-        return historyStore.recentSearches(engine: navigationResolver.searchEngine, maximumCount: maximumCount)
+        return commandHistory.recentSearches(engine: navigationResolver.searchEngine, maximumCount: maximumCount)
     }
 
     /// Saves shortly after a change that shows at once: the save reads and rewrites the
@@ -5669,6 +5679,32 @@ enum BrowserWindowMode: Equatable {
         }
 
         return closeTab(id: id)
+    }
+
+    private func history(forSpaceID spaceID: String?) -> BrowserHistorySearching {
+        guard let directory = spaceID.flatMap({ spaceProfilesByID[$0] }),
+              directory != profileDirectories?.windowProfile else { return history(forProfilePath: nil) }
+        guard let path = profileDirectories?.cachePath(directory) else { return BrowserEmptyHistoryStore() }
+        return history(forProfilePath: path)
+    }
+
+    private func history(forProfilePath path: String?) -> BrowserHistorySearching {
+        guard !isIncognito else { return BrowserEmptyHistoryStore() }
+        guard let path else { return historyStore }
+        if let stored = historyByPath[path] { return stored }
+        let candidates = BrowserChromiumProfileDirectoryResolver.profileDirectoryCandidates(
+            profileDirectoryURL: URL(fileURLWithPath: path, isDirectory: true),
+        )
+        let store = BrowserChromiumHistoryStore(profileDirectoryCandidates: candidates)
+        historyByPath[path] = store
+        return store
+    }
+
+    /// A background page can update after a Space change. A stored nil belongs to the window, as for a Favorite.
+    private func visitHistory(at index: Int) -> BrowserHistorySearching {
+        let tab = tabs[index]
+        if let path = engineProfilePathsByID[tab.id] { return history(forProfilePath: path) }
+        return history(forSpaceID: tab.placement == .app ? nil : tab.spaceID)
     }
 
     private func pastedNavigation() -> BrowserNavigationResolver.Resolution? {
@@ -6177,7 +6213,7 @@ enum BrowserWindowMode: Equatable {
             },
             siteRecentPagesProvider: { [weak self] site, maximumCount in
                 site.resultsURLPrefix.map {
-                    self?.historyStore.recentSuggestions(withURLPrefix: $0, maximumCount: maximumCount) ?? []
+                    self?.commandHistory.recentSuggestions(withURLPrefix: $0, maximumCount: maximumCount) ?? []
                 } ?? []
             },
             instantAnswerProvider: forLittleWindow ? nil : BrowserInstantAnswerService.shared,
@@ -6214,7 +6250,7 @@ enum BrowserWindowMode: Equatable {
         }
         if !isIncognito {
             model.removeSuggestionHandler = { [weak self] suggestion in
-                self?.historyStore.removePage(urlString: suggestion.resolvedURLString)
+                self?.commandHistory.removePage(urlString: suggestion.resolvedURLString)
             }
         }
         return model
@@ -7562,7 +7598,7 @@ enum BrowserWindowMode: Equatable {
                 .first
                 .map { prefix in prefix.firstIndex(of: "?").map { String(prefix[...$0]) } ?? prefix }
                 .flatMap { $0.isEmpty ? nil : $0 }
-            pages += historyStore.suggestions(
+            pages += commandHistory.suggestions(
                 for: trimmedQuery,
                 maximumCount: maximumCount - pages.count,
                 excludingURLPrefix: resultsPrefix,
@@ -7733,7 +7769,7 @@ enum BrowserWindowMode: Equatable {
         // The page on screen is already here, so its visit is not offered either.
         var urls = Set(recentTabs.map(\.resolvedURLString))
         if let current = selectedTab?.urlString { urls.insert(current) }
-        let history = historyStore.recentSuggestions(maximumCount: maximumCount + 1)
+        let history = commandHistory.recentSuggestions(maximumCount: maximumCount + 1)
             .filter { !urls.contains($0.resolvedURLString) }
         return Array((recentTabs + history).prefix(maximumCount))
     }
@@ -7747,7 +7783,7 @@ enum BrowserWindowMode: Equatable {
             .prefix(maximumCount)
             .map { Self.pageSuggestion(forTabSuggestion: commandBarSuggestion(forTab: $0)) }
         let urls = Set(recentTabs.map(\.resolvedURLString))
-        let history = historyStore.recentSuggestions(maximumCount: maximumCount)
+        let history = commandHistory.recentSuggestions(maximumCount: maximumCount)
             .filter { !urls.contains($0.resolvedURLString) }
         return Array((recentTabs + history).prefix(maximumCount))
     }
@@ -9118,7 +9154,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         if windowMode != .incognito, didChangeTitle || didChangePersistentURL,
            !BrowserNoteURL.isNoteURLString(tabs[index].urlString)
         {
-            historyStore.noteVisit(title: tabs[index].displayTitle, urlString: tabs[index].urlString)
+            visitHistory(at: index).noteVisit(title: tabs[index].displayTitle, urlString: tabs[index].urlString)
         }
 
         updateWindowTitle()
