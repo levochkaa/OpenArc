@@ -344,7 +344,9 @@ impl BrowserWindow {
         let page = self
             .session
             .shown_tab()
-            .filter(|tab| offers_activity(self.is_spaceless(), self.pages.contains_key(tab.id()), self.shown_page_is_web()))
+            .filter(|tab| {
+                offers_activity(self.is_spaceless(), self.pages.contains_key(tab.id()), self.shown_page_is_web())
+            })
             .map(|tab| (tab.url().to_owned(), tab.display_title(), tab.id().to_owned()));
         let state = (page, window.is_window_active());
         if self.page_extras.handoff.as_ref() == Some(&state) {
