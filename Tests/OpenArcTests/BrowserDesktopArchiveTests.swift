@@ -316,7 +316,9 @@ import Testing
         BrowserContainerDeletion.deleteSpace(id: "source", model: f.model, in: nil, presenter: { alert, reply in
             prompts += 1
             #expect(alert.messageText == BrowserStrings.deleteContainerTitle("Source"))
+            #expect(alert.symbolName == "trash")
             #expect(alert.buttons.first?.hasDestructiveAction == true)
+            #expect(alert.buttons.last?.keyEquivalent == "\u{1B}")
             reply(.alertSecondButtonReturn)
         })
         #expect(prompts == 1)

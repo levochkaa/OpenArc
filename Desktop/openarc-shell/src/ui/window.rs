@@ -2192,7 +2192,7 @@ impl BrowserWindow {
                 cancel: &t("browser.action.cancel"),
                 suppression: None,
             };
-            if !crate::ui::dialogs::confirm(cx, &question).await.0 {
+            if !crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0 {
                 return;
             }
             this.update_in(cx, |this, window, cx| {

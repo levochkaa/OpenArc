@@ -5,7 +5,7 @@ import AppKit
 /// Delete Space and Delete Folder from their menus: a Space or folder with tabs asks first, then goes to the
 /// Archive with them, and Undo brings it back.
 @MainActor enum BrowserContainerDeletion {
-    typealias Presenter = @MainActor (NSAlert, @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> Void
+    typealias Presenter = @MainActor (BrowserAlert, @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> Void
 
     static func deleteSpace(
         id spaceID: String,
@@ -58,12 +58,12 @@ import AppKit
             delete()
             return
         }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
+        alert.symbolName = "trash"
         alert.messageText = BrowserStrings.deleteContainerTitle(name)
         alert.informativeText = message
-        let confirm = alert.addButton(withTitle: BrowserStrings.deleteContainerConfirm)
-        confirm.hasDestructiveAction = true
-        alert.addButton(withTitle: BrowserStrings.cancelAction)
+        alert.addButton(withTitle: BrowserStrings.deleteContainerConfirm, role: .destructive)
+        alert.addButton(withTitle: BrowserStrings.cancelAction, role: .cancel)
         let finish: @MainActor (NSApplication.ModalResponse) -> Void = { response in
             if response == .alertFirstButtonReturn { delete() }
         }
