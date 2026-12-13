@@ -828,6 +828,7 @@ pub struct MenuEntry {
     header: bool,
     share_file: *const std::ffi::c_char,
     share_service: *const std::ffi::c_char,
+    alternate: bool,
 }
 
 /// A menu item's shortcut keys, as the shim takes them.
@@ -858,6 +859,8 @@ pub struct MenuItem {
     /// Makes it a sharing service (its name, from [`file_share_services`]) for the file at this path, with the
     /// service's image. Chosen, it shares there and then.
     pub share_file: Option<(String, String)>,
+    /// Makes it the item before it while Option (Alt) is held, as `NSMenuItem.isAlternate` shows one.
+    pub alternate: bool,
 }
 
 impl MenuItem {
@@ -881,6 +884,12 @@ impl MenuItem {
 
     pub fn symbol(mut self, name: &str) -> Self {
         self.symbol = Some(name.to_owned());
+        self
+    }
+
+    /// Shown in place of the item before it while Option (Alt) is held.
+    pub fn alternate(mut self) -> Self {
+        self.alternate = true;
         self
     }
 
@@ -932,6 +941,7 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
             header: item.header,
             share_file: pointer(share_file),
             share_service: pointer(share_service),
+            alternate: item.alternate,
         })
         .collect();
     // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.

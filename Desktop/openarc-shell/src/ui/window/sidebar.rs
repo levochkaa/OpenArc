@@ -4693,6 +4693,7 @@ enum FolderMenuAction {
     Duplicate,
     MoveTo(String),
     CopyAllLinks,
+    CopyAllLinksAsMarkdown,
     ChangeIcon,
     FolderIcon,
     Rename,
@@ -4718,6 +4719,8 @@ impl BrowserWindow {
             (MenuItem::new("New Nested Folder…", true), FolderMenuAction::NewNested),
             (MenuItem::new(format!("Turn “{}” into Space", folder.title), true), FolderMenuAction::TurnIntoSpace),
             (MenuItem::new("Copy All Links", true), FolderMenuAction::CopyAllLinks),
+            // With Option (Alt) held: the same links as a Markdown list.
+            (MenuItem::new("Copy All Links as Markdown", true).alternate(), FolderMenuAction::CopyAllLinksAsMarkdown),
             (MenuItem::new("Share Folder…", true), FolderMenuAction::Share),
             (MenuItem::separator(), FolderMenuAction::None),
             (MenuItem::new("Change Icon…", true), FolderMenuAction::ChangeIcon),
@@ -4762,6 +4765,22 @@ impl BrowserWindow {
                             .collect();
                         if !links.is_empty() {
                             cx.write_to_clipboard(gpui::ClipboardItem::new_string(links.join("\n")));
+                        }
+                    }
+                    FolderMenuAction::CopyAllLinksAsMarkdown => {
+                        let links = this
+                            .session
+                            .folder_tabs(&folder_id)
+                            .iter()
+                            .filter_map(|id| this.session.tab(id))
+                            .map(|tab| openarc_core::web::links::CoreTitledLink {
+                                title: tab.display_title(),
+                                url_string: tab.url().to_owned(),
+                            })
+                            .collect();
+                        let list = openarc_core::web::links::markdown_link_list(links);
+                        if !list.is_empty() {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(list));
                         }
                     }
                     FolderMenuAction::ChangeIcon => {

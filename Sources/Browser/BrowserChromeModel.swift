@@ -4009,6 +4009,20 @@ enum BrowserWindowMode: Equatable {
         return pasteboard.setString(links.joined(separator: "\n"), forType: .string)
     }
 
+    /// Copy All Links as Markdown: the same tabs as a Markdown list of `[title](url)` links.
+    @discardableResult func copyAllLinksAsMarkdown(inFolderID folderID: String) -> Bool {
+        let snapshot = sidebarSnapshot
+        guard let folder = snapshot.pinnedTabFolder(withID: folderID) else { return false }
+        let links = BrowserSidebarTabTree(snapshot: snapshot)
+            .tabIDs(in: .pinned(folder.spaceID, folderID: folderID))
+            .compactMap { id in tabs.first { $0.id == id } }
+            .map { CoreTitledLink(title: $0.displayTitle, urlString: $0.urlString) }
+        let list = coreMarkdownLinkList(links: links)
+        guard !list.isEmpty else { return false }
+        pasteboard.clearContents()
+        return pasteboard.setString(list, forType: .string)
+    }
+
     @discardableResult func copyTabLink(forTabID tabID: String) -> Bool {
         guard
             let urlString = tabURLString(forTabID: tabID),

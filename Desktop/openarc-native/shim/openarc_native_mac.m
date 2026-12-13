@@ -698,7 +698,7 @@ uint8_t* oa_native_fetch_page(const char* url, const char* user_agent, const cha
 /// separator. `key` and `modifiers` (1 command, 2 shift, 4 option, 8 control) show its shortcut, `symbol` names an SF
 /// Symbol for its image, `share_url` makes it a submenu of the sharing services for that address, `header` makes it
 /// a section header, and `share_file` with `share_service` makes it that sharing service for the file at that path,
-/// with the service's image.
+/// with the service's image. `alternate` shows it in place of the item before it while Option is held.
 typedef struct oa_native_menu_item {
   const char* title;
   int32_t depth;
@@ -712,6 +712,7 @@ typedef struct oa_native_menu_item {
   bool header;
   const char* share_file;
   const char* share_service;
+  bool alternate;
 } oa_native_menu_item;
 
 @interface OpenArcShellMenuTarget : NSObject
@@ -808,6 +809,10 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
       if (item.modifiers & 2) flags |= NSEventModifierFlagShift;
       if (item.modifiers & 4) flags |= NSEventModifierFlagOption;
       if (item.modifiers & 8) flags |= NSEventModifierFlagControl;
+      if (item.alternate) {
+        flags |= NSEventModifierFlagOption;
+        entry.alternate = YES;
+      }
       entry.keyEquivalentModifierMask = flags;
       entry.target = target;
       entry.tag = index;

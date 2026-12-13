@@ -1453,6 +1453,7 @@ final class BrowserNativeSidebarNSView: NSView {
                         }
                         : nil,
                     onCopyAllLinks: { _ = model.copyAllLinks(inFolderID: folder.id) },
+                    onCopyAllLinksAsMarkdown: { _ = model.copyAllLinksAsMarkdown(inFolderID: folder.id) },
                     onShare: model.onShareFolder.map { share in { share(folder.id) } },
                     onDuplicate: { [weak state] in
                         state?.withSidebarAnimation { _ = model.duplicateFolder(id: folder.id) }

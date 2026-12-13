@@ -84,6 +84,8 @@ import AppKit
         onRename: @escaping () -> Void,
         onChangeIcon: @escaping (String) -> Void,
         onEditTheme: (() -> Void)? = nil,
+        showsHeader: Bool? = nil,
+        onToggleHeader: (() -> Void)? = nil,
         profiles: [BrowserProfile] = [],
         selectedProfile: String? = nil,
         onSetProfile: ((String) -> Void)? = nil,
@@ -103,6 +105,13 @@ import AppKit
         add(BrowserStrings.spaceRenameAction, to: menu, action: onRename)
         if let onEditTheme {
             add(BrowserStrings.spaceEditThemeAction, to: menu, action: onEditTheme)
+        }
+        if let showsHeader, let onToggleHeader {
+            add(
+                showsHeader ? BrowserStrings.spaceHideHeaderAction : BrowserStrings.spaceShowHeaderAction,
+                to: menu,
+                action: onToggleHeader,
+            )
         }
         if let onSetProfile, !profiles.isEmpty {
             let submenu = submenu(BrowserStrings.spaceSetProfileAction, in: menu)
@@ -155,6 +164,7 @@ import AppKit
         onNewNested: (() -> Void)? = nil,
         onTurnIntoSpace: (() -> Void)? = nil,
         onCopyAllLinks: (() -> Void)? = nil,
+        onCopyAllLinksAsMarkdown: (() -> Void)? = nil,
         onShare: (() -> Void)? = nil,
         onDuplicate: (() -> Void)? = nil,
         moveTargets: [BrowserChromeModel.Space] = [],
@@ -174,6 +184,16 @@ import AppKit
         }
         if let onCopyAllLinks {
             add(BrowserStrings.pinnedTabFolderCopyAllLinksAction, to: menu, action: onCopyAllLinks)
+            // With Option held, the item copies them as Markdown links.
+            if let onCopyAllLinksAsMarkdown {
+                let markdown = add(
+                    BrowserStrings.pinnedTabFolderCopyAllLinksAsMarkdownAction,
+                    to: menu,
+                    action: onCopyAllLinksAsMarkdown,
+                )
+                markdown.keyEquivalentModifierMask = .option
+                markdown.isAlternate = true
+            }
         }
         if let onShare {
             add(BrowserStrings.shareFolderAction, to: menu, action: onShare)

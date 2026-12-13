@@ -30,6 +30,8 @@ struct Entry {
     index: usize,
     item: MenuItem,
     children: Rc<Vec<Entry>>,
+    /// The item shown in its place while Alt is held ([`MenuItem::alternate`]).
+    alternate: Option<Rc<Entry>>,
 }
 
 impl Entry {
@@ -66,7 +68,14 @@ fn tree(items: &[MenuItem]) -> Vec<Entry> {
             if item.share.is_some() || item.share_file.is_some() {
                 continue;
             }
-            entries.push(Entry { index: *next - 1, item: item.clone(), children: Rc::default() });
+            let entry = Entry { index: *next - 1, item: item.clone(), children: Rc::default(), alternate: None };
+            if item.alternate {
+                if let Some(last) = entries.last_mut().filter(|last| !last.is_separator()) {
+                    last.alternate = Some(Rc::new(entry));
+                }
+                continue;
+            }
+            entries.push(entry);
         }
         tidy(entries)
     }
@@ -280,9 +289,17 @@ pub(crate) struct MenuPanel {
     opened: Instant,
     /// The window's top left on the screen.
     origin: Point<Pixels>,
+    /// Whether Alt is held, which shows each row's alternate in its place.
+    alt_held: bool,
 }
 
 impl MenuPanel {
+    /// The row at `position` as it shows now: its alternate while Alt is held.
+    fn shown(&self, position: usize) -> Option<&Entry> {
+        let entry = self.entries.get(position)?;
+        Some(entry.alternate.as_deref().filter(|_| self.alt_held).unwrap_or(entry))
+    }
+
     /// The entry's top within the window.
     fn top_of(&self, position: usize) -> f32 {
         1. + self.style.padding + self.entries[..position].iter().map(|entry| self.style.height_of(entry)).sum::<f32>()
@@ -357,7 +374,7 @@ impl MenuPanel {
     }
 
     fn choose(&mut self, position: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entry) = self.entries.get(position) else { return };
+        let Some(entry) = self.shown(position) else { return };
         if !entry.selectable() {
             return;
         }
@@ -470,7 +487,8 @@ impl Render for MenuPanel {
         let style = self.style;
         let has_check = self.entries.iter().any(|entry| entry.item.checked);
         let leading = if has_check { style.check_column } else { style.text_inset };
-        let rows = self.entries.iter().enumerate().map(|(position, entry)| {
+        let rows = (0..self.entries.len()).filter_map(|position| self.shown(position).map(|entry| (position, entry)));
+        let rows = rows.map(|(position, entry)| {
             let height = px(style.height_of(entry));
             if entry.is_separator() {
                 return div()
@@ -564,6 +582,12 @@ impl Render for MenuPanel {
             .id("menu")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
+            .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, _, cx| {
+                if this.alt_held != event.modifiers.alt {
+                    this.alt_held = event.modifiers.alt;
+                    cx.notify();
+                }
+            }))
             .size_full()
             .overflow_y_scroll()
             .bg(style.background)
@@ -593,7 +617,8 @@ fn open_panel(
     let has_check = entries.iter().any(|entry| entry.item.checked);
     let leading = if has_check { style.check_column } else { style.text_inset };
     let mut widest = 0f32;
-    for entry in entries.iter().filter(|entry| !entry.is_separator()) {
+    let alternates = entries.iter().filter_map(|entry| entry.alternate.as_deref());
+    for entry in entries.iter().chain(alternates).filter(|entry| !entry.is_separator()) {
         let title = entry.item.title.as_deref().unwrap_or_default();
         let (size, weight) = if entry.item.header {
             (style.shortcut_size, FontWeight::SEMIBOLD)
@@ -655,6 +680,7 @@ fn open_panel(
     };
     let owner = root.owner;
     let listed = root.clone();
+    let alt_held = window.modifiers().alt;
     let relative = origin - root.owner_origin;
     let opened = cx.open_window(options, move |popup, cx| {
         crate::platform::own_popup(popup, owner, relative.x, relative.y);
@@ -693,6 +719,7 @@ fn open_panel(
                 pressed: None,
                 opened: Instant::now(),
                 origin,
+                alt_held,
             };
             if focus && parent.is_some() {
                 panel.move_highlight(true);
@@ -792,6 +819,20 @@ mod tests {
         assert_eq!(titles(&entries[1].children), ["Work", "Home"]);
         assert_eq!(entries[1].children[1].index, 3);
         assert_eq!(entries[3].index, 5);
+    }
+
+    #[test]
+    fn an_alternate_rides_on_the_item_before_it() {
+        let items = vec![
+            MenuItem::new("Copy All Links", true),
+            MenuItem::new("Copy All Links as Markdown", true).alternate(),
+            MenuItem::new("Share Folder…", true),
+        ];
+        let entries = tree(&items);
+        assert_eq!(titles(&entries), ["Copy All Links", "Share Folder…"]);
+        let alternate = entries[0].alternate.as_ref().expect("the alternate");
+        assert_eq!(alternate.item.title.as_deref(), Some("Copy All Links as Markdown"));
+        assert_eq!(alternate.index, 1);
     }
 
     #[test]

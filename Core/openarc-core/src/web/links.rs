@@ -218,5 +218,44 @@ pub fn markdown_link(title: String, url_string: String) -> String {
     format!("[{label}]({destination})")
 }
 
+/// A page for [`markdown_link_list`]: its title and address.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreTitledLink {
+    pub title: String,
+    pub url_string: String,
+}
+
+/// Copy All Links as Markdown: a Markdown list of the pages' links, one per line, in their order; pages without an
+/// address are left out.
+#[uniffi::export(name = "core_markdown_link_list")]
+pub fn markdown_link_list(links: Vec<CoreTitledLink>) -> String {
+    links
+        .into_iter()
+        .filter(|link| !link.url_string.is_empty())
+        .map(|link| format!("- {}", markdown_link(link.title, link.url_string)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[cfg(test)]
 mod fixture_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_link_list_lists_each_page_on_its_own_line() {
+        let link = |title: &str, url: &str| CoreTitledLink { title: title.to_owned(), url_string: url.to_owned() };
+        let list = markdown_link_list(vec![
+            link("Docs [draft]", "https://example.com/a b"),
+            link("", "https://example.com/"),
+            link("Blank", ""),
+        ]);
+        assert_eq!(
+            list,
+            "- [Docs \\[draft\\]](https://example.com/a%20b)\n- [https://example.com/](https://example.com/)"
+        );
+        assert_eq!(markdown_link_list(Vec::new()), "");
+    }
+}

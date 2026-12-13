@@ -1121,6 +1121,7 @@
 "browser.card.none_saved" = "No saved cards";
 "browser.pinned_tab_folder.new_nested" = "New Nested Folder…";
 "browser.pinned_tab_folder.copy_all_links" = "Copy All Links";
+"browser.pinned_tab_folder.copy_all_links_markdown" = "Copy All Links as Markdown";
 "browser.pinned_tab_folder.turn_into_space" = "Turn “%@” into Space";
 "browser.js_dialog.ok" = "OK";
 "browser.js_dialog.cancel" = "Cancel";

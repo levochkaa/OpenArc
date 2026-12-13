@@ -2644,6 +2644,11 @@ enum BrowserStrings {
         "browser.pinned_tab_folder.copy_all_links",
         comment: "Folder context menu item; copies the address of every tab in the folder, one per line.",
     )
+
+    static let pinnedTabFolderCopyAllLinksAsMarkdownAction = NSLocalizedString(
+        "browser.pinned_tab_folder.copy_all_links_markdown",
+        comment: "Folder menu title, shown with Option held, that copies the folder's links as a Markdown list.",
+    )
     static let pinnedTabFolderNewNestedAction = NSLocalizedString(
         "browser.pinned_tab_folder.new_nested",
         comment: "Folder menu.",
