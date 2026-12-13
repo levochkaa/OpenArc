@@ -242,8 +242,7 @@ fn unused_profiles(cx: &App) -> Vec<openarc_core::profiles::CoreProfile> {
         })
         .cloned()
         .collect();
-    let unused =
-        openarc_core::profiles::unused_profiles(directories, used, crate::profiles::WINDOW_PROFILE.to_owned());
+    let unused = openarc_core::profiles::unused_profiles(directories, used, crate::profiles::WINDOW_PROFILE.to_owned());
     profiles.into_iter().filter(|profile| unused.contains(&profile.directory_name)).collect()
 }
 
@@ -281,11 +280,7 @@ fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
         .detach();
 }
 
-fn profile_rows(
-    colors: &Colors,
-    unused: &[openarc_core::profiles::CoreProfile],
-    can_back_up: bool,
-) -> Vec<AnyElement> {
+fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile], can_back_up: bool) -> Vec<AnyElement> {
     let icon = symbols::symbol("person.crop.circle", 13., Weight::Regular);
     crate::profiles::profiles()
         .into_iter()
@@ -380,9 +375,7 @@ fn profile_rows(
                         refresh(cx);
                     },
                 )
-                .when(can_delete, |button| {
-                    button.text_color(controls::SystemColor::Red.rgba(colors.dark))
-                }),
+                .when(can_delete, |button| button.text_color(controls::SystemColor::Red.rgba(colors.dark))),
             );
             controls::row(label, actions).into_any_element()
         })

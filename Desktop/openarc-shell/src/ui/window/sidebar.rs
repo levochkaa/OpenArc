@@ -468,7 +468,8 @@ impl BrowserWindow {
                     if phase != gpui::DispatchPhase::Capture || !bounds.contains(&event.position) {
                         return;
                     }
-                    let taken = browser.update(cx, |this, cx| this.sidebar_scrolled(event, window, cx)).unwrap_or(false);
+                    let taken =
+                        browser.update(cx, |this, cx| this.sidebar_scrolled(event, window, cx)).unwrap_or(false);
                     if taken {
                         cx.stop_propagation();
                     }
@@ -2739,17 +2740,20 @@ impl BrowserWindow {
             let select = id.clone();
             let press = id.clone();
             let is_held = held.as_ref().is_some_and(|drag| drag.index == index);
-            let slot =
-                div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full().flex().justify_center()
-                    // The left button on an icon may start a drag that moves its Space.
-                    .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                        if event.button == MouseButton::Left {
-                            this.space_drag_released = false;
-                            this.press_space_icon(&press, index, event.position.x);
-                            cx.notify();
-                        }
-                    }))
-                    .child(
+            let slot = div()
+                .w(theme::SIDEBAR_DOCK_ITEM_WIDTH)
+                .h_full()
+                .flex()
+                .justify_center()
+                // The left button on an icon may start a drag that moves its Space.
+                .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    if event.button == MouseButton::Left {
+                        this.space_drag_released = false;
+                        this.press_space_icon(&press, index, event.position.x);
+                        cx.notify();
+                    }
+                }))
+                .child(
                     chrome_button_hovered(
                         tip_id.clone(),
                         &icon,
@@ -2829,7 +2833,9 @@ impl BrowserWindow {
                         window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
                             if phase == gpui::DispatchPhase::Capture {
                                 let held = event.pressed_button == Some(MouseButton::Left);
-                                moved.update(cx, |this, cx| this.space_icon_moved(event.position.x, held, count, cx)).ok();
+                                moved
+                                    .update(cx, |this, cx| this.space_icon_moved(event.position.x, held, count, cx))
+                                    .ok();
                             }
                         });
                         let released = browser.clone();
