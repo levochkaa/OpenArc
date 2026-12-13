@@ -554,6 +554,7 @@ class Pages:
     def __init__(self):
         handler = functools.partial(Quiet, directory=str(HERE / "pages"))
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
+        self.server.frame_events = []
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     @staticmethod
@@ -706,6 +707,11 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self) -> None:
+        if self.path.startswith(("/frame-click/", "/v1/shares/FrameTest")):
+            self.server.frame_events.append(self.path)
+            self.send_response(204 if self.path.startswith("/frame-click/") else 404)
+            self.end_headers()
+            return
         if self.path in ("/address-blue.html", "/address-orange.html"):
             # Give each pane its own marker. Comparing the two shells alone misses a lost key in both.
             page = self.path.removeprefix("/address-")
@@ -2011,6 +2017,9 @@ def bundle_uuids(app: Path) -> dict[str, dict[str, str]]:
 
 
 def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) -> list[dict]:
+    check_frames = any(step.get("share_frames") for step in steps)
+    if check_frames and (ENGINE != "chrome" or any(s["name"] not in ("window", "share-frames") for s in steps)):
+        raise ValueError("run share-frames on its own with the Chrome engine")
     POINTER_RUN[0] = pointer
     appkit, gpui = Copy("appkit"), Copy("gpui")
     copies = (appkit, gpui)
@@ -2109,7 +2118,10 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         # The person's clipboard's change count, checked after each step: the copies never touch the clipboard.
         clipboard = clipboard_count()
         for copy in copies:
-            copy.launch()
+            if check_frames:
+                copy.launch(env={"OPENARC_SYNC_BASE_URL": f"http://127.0.0.1:{PORT}"})
+            else:
+                copy.launch()
             copy.find_window()
         log(f"AppKit pid {appkit.pid} window {appkit.window}; GPUI pid {gpui.pid} window {gpui.window}")
         # Pages load, icons arrive and the windows settle at their size; GPUI builds its accessibility tree on the
@@ -2150,7 +2162,9 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             if str(WORK) not in path:
                 person_front = pid
             try:
-                if ("easel_nudge" in step and results and results[-1]["name"] == "easel-fixture-all"
+                if step.get("share_frames"):
+                    results.append(share_frames_step(copies, pages, out))
+                elif ("easel_nudge" in step and results and results[-1]["name"] == "easel-fixture-all"
                         and "skipped" not in results[-1]):
                     results.append(easel_nudge_step(step, copies, out))
                 else:
@@ -5945,6 +5959,39 @@ SCENARIO.append({"name": "sync", "sync": True, "settle": 2.0})
 # (`share-links`), and each adds the folder back from its `openarc://share/<id>` link (`share-add`, then the window
 # with it, `share`). The copied links go to each copy's own pasteboard, never the person's clipboard.
 SCENARIO.append({"name": "share", "share": True, "settle": 1.5, "pointer": True})
+SCENARIO.append({"name": "share-frames", "share_frames": True, "by_name": True})
+
+
+def share_frames_step(copies: tuple[Copy, Copy], pages: Pages, out: Path) -> dict:
+    """Each child must receive its click. None may read a share, even when it targets the main frame."""
+    result = {"name": "share-frames", "differs": 0.0}
+    url = pages.url("share-frames.html")
+    events = pages.server.frame_events
+    for copy in copies:
+        opened = agent_command(copy, "open", url)
+        try:
+            opened.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            opened.kill()
+            opened.communicate()
+            raise
+        if opened.returncode or not wait_until(lambda: page_origin(copy, url), 10):
+            raise RuntimeError(f"{copy.kind} did not open the frame fixture")
+        time.sleep(0.6)
+        origin = page_origin(copy, url)
+        copy.capture(out / f"share-frames.{copy.kind}.png")
+        start = len(events)
+        for row in range(3):
+            run(["node", str(HERE / "cdp.mjs"), str(copy.debugging_port()), url, "click", "180", str(50 + 100 * row)])
+            if not wait_until(lambda: f"/frame-click/{row}" in events[start:], 3):
+                break
+        time.sleep(1)
+        seen = events[start:]
+        result[copy.kind + "_events"] = seen
+        if seen != [f"/frame-click/{i}" for i in range(3)] or not origin or page_origin(copy, url) != origin:
+            result[copy.kind + "_problem"] = f"expected three trusted clicks, no share reads and the original document, got {seen}"
+            result["differs"] = 1.0
+    return result
 
 
 def settings_window(copy: Copy) -> dict | None:

@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shared links in frames</title>
+<style>
+body { margin: 0; font: 20px/100px system-ui; }
+iframe, a { display: block; width: 420px; height: 100px; border: 0; text-align: center; }
+a { color: white; background: #214bac; }
+</style>
+<body>
+<script>
+const row = new URL(location).searchParams.get("row");
+if (row === null) {
+    for (let i = 0; i < 3; ++i) {
+        const frame = document.createElement("iframe");
+        const url = new URL(location);
+        if (i === 2) url.hostname = "127.0.0.1";
+        url.searchParams.set("row", i);
+        frame.src = url;
+        document.body.append(frame);
+    }
+} else {
+    const link = document.createElement("a");
+    link.href = "openarc://share/FrameTest" + row;
+    link.target = row === "0" ? "_self" : "_top";
+    link.textContent = (row === "2" ? "Cross-origin" : "Same origin") + " → " + link.target;
+    link.onclick = event => {
+        if (event.isTrusted) fetch("/frame-click/" + row, { cache: "no-store", keepalive: true });
+    };
+    document.body.append(link);
+}
+</script>

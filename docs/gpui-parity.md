@@ -13,6 +13,10 @@ Linux. Record unsupported cases and missing hardware separately from passing che
 Each run writes `binaries.json` after refreshing the GPUI library. Compare the Mach-O UUIDs by architecture before
 comparing runs, because the GPUI copy can use a different library than the one originally packaged with the app.
 
+Run `script/gpui_shell/parity.py run share-frames` by itself with the Chrome engine. Both isolated copies use the
+local server. Each must deliver three trusted clicks, keep the original page open, and make no request for a shared
+link. The cases cover a child targeting itself, and same-origin and cross-origin frames targeting the top page.
+
 `script/gpui_shell/parity.py` runs both interfaces side by side and compares them:
 
 ```sh
