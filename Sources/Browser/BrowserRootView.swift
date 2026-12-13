@@ -436,7 +436,13 @@ final class BrowserRootView: NSView {
             guard let self else { return false }
             return content.frame.contains(convert(point, from: nil))
         }
-        navigationButtons.onSpace = { [weak model] offset in model?.selectAdjacentSpace(offset: offset) }
+        navigationButtons.onSpace = { [weak model] offset in
+            if offset > 0 {
+                model?.selectNextSpace()
+            } else if offset < 0 {
+                model?.selectPreviousSpace()
+            }
+        }
         navigationButtons.onHistory = { [weak model] forward in
             if forward {
                 model?.goForward()
