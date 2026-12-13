@@ -1637,7 +1637,7 @@ impl Render for SmallWindow {
             .children(self.find_bar.as_ref().map(|(bar, _)| {
                 div().absolute().top(BAR_HEIGHT + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
             }))
-            .children(self.link_status.render(
+            .children(self.link_status.render_panel(
                 px(0.),
                 window.viewport_size().width,
                 window.viewport_size().height,

@@ -1013,7 +1013,7 @@ impl Render for PeekPanel {
                     .children(zoom_note.filter(|_| settled)),
             )
             .when(settled && !self.hidden, |root| {
-                root.children(self.link_status.render(card.left(), card.size.width, card.bottom(), window))
+                root.children(self.link_status.render_panel(card.left(), card.size.width, card.bottom(), window))
             })
     }
 }

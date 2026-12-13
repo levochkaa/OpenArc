@@ -17,9 +17,13 @@ use crate::{
     },
 };
 
-const HEIGHT: f32 = 22.;
-/// From the page's bottom leading corner.
-const INSET: f32 = 6.;
+struct Pill {
+    height: f32,
+    inset: f32,
+}
+
+const PAGE: Pill = Pill { height: 22., inset: 6. };
+const PANEL: Pill = Pill { height: 24., inset: 10.5 };
 const FONT_SIZE: f32 = 11.;
 /// The label's frame inside the pill, and the label's own 2 pt inset around its text.
 const LABEL_INSET_X: f32 = 10.;
@@ -86,7 +90,7 @@ impl BrowserWindow {
 
     /// The pill over the page area starting at `left`, `width` wide.
     pub(super) fn render_link_status(&self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
-        self.link_status.render(left, width, window.viewport_size().height - theme::CONTENT_EDGE_INSET, window)
+        self.link_status.render(left, width, window.viewport_size().height - theme::CONTENT_EDGE_INSET, window, PAGE)
     }
 }
 
@@ -138,12 +142,23 @@ impl LinkStatus {
         }
     }
 
-    pub(in crate::ui) fn render(
+    pub(in crate::ui) fn render_panel(
         &self,
         left: Pixels,
         width: Pixels,
         bottom: Pixels,
         window: &mut Window,
+    ) -> Option<AnyElement> {
+        self.render(left, width, bottom, window, PANEL)
+    }
+
+    fn render(
+        &self,
+        left: Pixels,
+        width: Pixels,
+        bottom: Pixels,
+        window: &mut Window,
+        Pill { height, inset }: Pill,
     ) -> Option<AnyElement> {
         let opacity = self.opacity.as_ref()?;
         let value = opacity.value();
@@ -174,36 +189,36 @@ impl LinkStatus {
                     page_right: f64::from(f32::from(left + width)),
                     page_bottom: f64::from(f32::from(bottom)),
                     width: f64::from(pill_width),
-                    height: f64::from(HEIGHT),
-                    inset: f64::from(INSET),
+                    height: f64::from(height),
+                    inset: f64::from(inset),
                 },
                 f64::from(f32::from(pointer.x)),
                 f64::from(f32::from(pointer.y)),
             )
         });
-        let x = if trailing { left + width - px(INSET + pill_width) } else { left + px(INSET) };
+        let x = if trailing { left + width - px(inset + pill_width) } else { left + px(inset) };
         Some(
             div()
                 .absolute()
                 .left(x)
-                .top(bottom - px(HEIGHT + INSET))
+                .top(bottom - px(height + inset))
                 .w(px(pill_width))
-                .h(px(HEIGHT))
+                .h(px(height))
                 .opacity(value)
                 // The fill lies inside the line's middle, as AppKit strokes the filled path.
-                .child(div().absolute().inset(px(0.5)).rounded(px(HEIGHT / 2. - 0.5)).bg(gpui::Rgba {
+                .child(div().absolute().inset(px(0.5)).rounded(px(height / 2. - 0.5)).bg(gpui::Rgba {
                     r: 0.,
                     g: 0.,
                     b: 0.,
                     a: 0.85,
                 }))
-                .child(div().absolute().inset_0().rounded(px(HEIGHT / 2.)).border_1().border_color(white(0.15)))
+                .child(div().absolute().inset_0().rounded(px(height / 2.)).border_1().border_color(white(0.15)))
                 .child(
                     div()
                         .absolute()
                         .left(px(LABEL_INSET_X + TEXT_INSET))
                         .right(px(LABEL_INSET_X + TEXT_INSET))
-                        .top(px(LABEL_INSET_Y))
+                        .top(px(LABEL_INSET_Y + (height - PAGE.height) / 2.))
                         .h(px((FONT_SIZE * 1.193).ceil()))
                         .font_family(theme::ui_font_family())
                         .text_size(px(FONT_SIZE))
