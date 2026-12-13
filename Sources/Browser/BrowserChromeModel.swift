@@ -3998,6 +3998,15 @@ enum BrowserWindowMode: Equatable {
         }
     }
 
+    func forgetPageMedia(id: String) {
+        handleMediaStateChange(tabID: id, state: nil)
+        pictureInPictureTabIDs.remove(id)
+        capturingTabIDs.remove(id)
+        if tabSharesByCapturerID[id] != nil || tabSharesByCapturerID.values.contains(id) {
+            tabSharesByCapturerID = tabSharesByCapturerID.filter { $0.key != id && $0.value != id }
+        }
+    }
+
     func canShareTabInEngine(_ tab: Tab) -> Bool {
         tabDriver.canShareTab(withID: tab.id, unloadedURLString: hasNoPage(tab.id) ? tab.urlString : nil)
     }
@@ -8515,15 +8524,6 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             id: id, forceClose: true, requestsEngineClose: true, registersUndo: false,
             undoActionName: BrowserStrings.tabArchiveAction, preferredFallback: favorite,
         )
-    }
-
-    func forgetPageMedia(id: String) {
-        handleMediaStateChange(tabID: id, state: nil)
-        pictureInPictureTabIDs.remove(id)
-        capturingTabIDs.remove(id)
-        if tabSharesByCapturerID[id] != nil || tabSharesByCapturerID.values.contains(id) {
-            tabSharesByCapturerID = tabSharesByCapturerID.filter { $0.key != id && $0.value != id }
-        }
     }
 
     func handleClosedTab(id: String) {
