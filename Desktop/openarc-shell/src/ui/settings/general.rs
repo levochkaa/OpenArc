@@ -312,6 +312,8 @@ fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
 /// A switch per plugin in the config folder, then each plugin's own settings while it is on, or where to put
 /// plugins (`crate::plugins`). Turning one on asks the person to approve what it may do.
 fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    // Linux probes the bundled host on reload. Its folder watcher refreshes Settings, outside render.
+    #[cfg(not(target_os = "linux"))]
     crate::plugins::reload(cx);
     let mut rows = Vec::new();
     for (name, manifest, problem) in crate::plugins::listed(cx) {

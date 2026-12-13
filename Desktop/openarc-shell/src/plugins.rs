@@ -1,7 +1,7 @@
 //! Plugins (docs/plugins.md): `<config>/plugins/<name>/plugin.json` and a JavaScript main, as the Mac app's
 //! `BrowserPlugins` runs them. A plugin starts only after the person approved what its manifest asks for, and again
 //! after any change to that; its main runs in `openarc-plugin-host`, confined by the sandbox the core gives for this
-//! system (macOS's Seatbelt; Linux and Windows have none yet, so their plugins stay off with the core's reason), and
+//! system (Seatbelt on macOS, seccomp on Linux, unavailable on Windows), and
 //! the core checks every request against the manifest before the shell does anything. The registry (`plugins.json`:
 //! on, approved, values) and each plugin's `storage.json` are the Mac app's, beside the engine's profiles, so a
 //! person's approvals carry between the interfaces.
@@ -149,6 +149,12 @@ fn data_folder() -> PathBuf {
 }
 
 /// `openarc-plugin-host`, beside the app's other tools (`Contents/Resources/bin` on the Mac).
+#[cfg(target_os = "linux")]
+fn host_binary() -> Option<PathBuf> {
+    plugins::linux_host()
+}
+
+#[cfg(not(target_os = "linux"))]
 fn host_binary() -> Option<PathBuf> {
     let executable = std::env::current_exe().ok()?;
     let directory = executable.parent()?;
@@ -245,10 +251,22 @@ impl Plugins {
     }
 
     fn should_run_on(&self, entry: &Entry, platform: CorePluginPlatform) -> bool {
+        self.can_start(entry, platform)
+            && (platform != CorePluginPlatform::Linux
+                || entry.manifest.as_ref().is_some_and(|manifest| manifest.main.is_none())
+                || self.hosts.get(&entry.name).is_some_and(|host| host.is_running()))
+    }
+
+    fn can_start(&self, entry: &Entry, platform: CorePluginPlatform) -> bool {
         let (Some(manifest), Some(record)) = (&entry.manifest, self.registry.get(&entry.name)) else { return false };
         record.enabled
             && record.approved.as_deref() == Some(manifest.approval_key.as_str())
-            && plugins::sandbox(platform).unavailable_reason().is_none()
+            // read_folder probes Linux once per reload, including for plugins without a main.
+            && if platform == CorePluginPlatform::Linux {
+                cfg!(target_os = "linux") && entry.problem.is_none()
+            } else {
+                plugins::sandbox(platform).unavailable_reason().is_none()
+            }
     }
 
     /// The plugins whose additions show: on and approved.
@@ -293,6 +311,7 @@ impl Plugins {
 
     fn read_folder() -> Vec<Entry> {
         let folder = folder();
+        let sandbox_problem = std::cell::OnceCell::new();
         Self::folder_signature()
             .into_iter()
             .take(MAX_PLUGINS)
@@ -312,7 +331,9 @@ impl Plugins {
                         name,
                         folder: path,
                         manifest: Some(manifest),
-                        problem: plugins::sandbox(platform()).unavailable_reason(),
+                        problem: sandbox_problem
+                            .get_or_init(|| plugins::sandbox(platform()).unavailable_reason())
+                            .clone(),
                     },
                     Err(problem) => Entry { name, folder: path, manifest: None, problem: Some(problem) },
                 }
@@ -365,10 +386,11 @@ pub fn reload(cx: &mut App) {
         for entry in plugins.entries.clone() {
             let was = previous.iter().find(|old| old.name == entry.name).and_then(|old| old.manifest.clone());
             let running = plugins.hosts.contains_key(&entry.name);
-            if running && (was != entry.manifest || !plugins.should_run(&entry)) {
+            let can_start = plugins.can_start(&entry, platform());
+            if running && (was != entry.manifest || !can_start) {
                 to_stop.push(entry.name.clone());
             }
-            if plugins.should_run(&entry) && (!running || was != entry.manifest) {
+            if can_start && (!running || was != entry.manifest) {
                 to_start.push(entry.name.clone());
             }
             // A problem a host left stays until it starts again.
@@ -393,6 +415,12 @@ pub fn reload(cx: &mut App) {
     for name in to_start {
         start_host(&name, cx);
     }
+    refresh_additions(cx);
+    #[cfg(target_os = "linux")]
+    crate::ui::settings::refresh(cx);
+}
+
+fn refresh_additions(cx: &mut App) {
     let active = cx.global::<Plugins>().active();
     if active != cx.global::<Plugins>().shown {
         cx.update_global::<Plugins, _>(|plugins, _| plugins.shown = active);
@@ -460,6 +488,10 @@ fn start_host(name: &str, cx: &mut App) {
     let Some(main) = entry.manifest.as_ref().and_then(|manifest| manifest.main.clone()) else { return };
     let started = (|| {
         let host = host_binary().ok_or_else(|| "openarc-plugin-host isn't in this build".to_owned())?;
+        // Linux opens the folder itself with O_NOFOLLOW. Do not resolve an untrusted symlink here.
+        #[cfg(target_os = "linux")]
+        let folder = std::path::absolute(&entry.folder).map_err(|error| error.to_string())?;
+        #[cfg(not(target_os = "linux"))]
         let folder = entry.folder.canonicalize().unwrap_or_else(|_| entry.folder.clone());
         let request = plugins::CorePluginLaunchRequest {
             host: host.to_string_lossy().into_owned(),
@@ -504,6 +536,11 @@ fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut Ap
         return;
     }
     match event {
+        #[cfg(target_os = "linux")]
+        host::Event::Confined => {
+            refresh_additions(cx);
+            crate::ui::settings::refresh(cx);
+        }
         host::Event::Log { level, text } => {
             cx.update_global::<Plugins, _>(|plugins, _| plugins.log(name, format!("{level}: {text}")));
         }
@@ -514,6 +551,11 @@ fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut Ap
                 plugins.set_problem(name, Some(format!("its host stopped (status {status})")));
             });
             sync_deciders(cx);
+            #[cfg(target_os = "linux")]
+            {
+                refresh_additions(cx);
+                crate::ui::settings::refresh(cx);
+            }
         }
         host::Event::Request { id, method, params } => {
             if host.is_running() {
@@ -616,6 +658,10 @@ pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
     if let Some(host) = cx.update(|cx| cx.global::<Plugins>().hosts.get(name).cloned()) {
         host.wait_until_ready(Duration::from_secs(5), cx).await;
     }
+    #[cfg(target_os = "linux")]
+    if !cx.update(|cx| is_enabled(name, cx)) {
+        return Err(format!("{name} could not start in the Linux sandbox."));
+    }
     Ok(())
 }
 
@@ -628,7 +674,7 @@ pub fn disable(name: &str, cx: &mut App) {
     reload(cx);
 }
 
-/// Asks the person in the consent panel, over the front browser window.
+/// Asks the person in the consent panel, over the front window.
 async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
     let (sender, answer) = async_channel::bounded::<bool>(1);
     let title = crate::ui::settings::tf("browser.plugins.consent.title", &[&manifest.title]);
@@ -651,7 +697,22 @@ async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
             };
             true
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            use crate::ui::settings::t;
+            // Dismissal, no window and the default button all leave the plugin off.
+            crate::ui::dialogs::alert_then(
+                cx,
+                &title,
+                &lines.join("\n"),
+                &[&t("browser.plugins.consent.cancel"), &t("browser.plugins.consent.allow")],
+                move |choice, _| {
+                    sender.try_send(choice == 1).ok();
+                },
+            );
+            true
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             let _ = (cx, &title, &lines, sender);
             false
@@ -1251,8 +1312,17 @@ mod host {
     /// What a host tells the main thread. Windows starts no host yet.
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(super) enum Event {
-        Request { id: Value, method: String, params: String },
-        Log { level: String, text: String },
+        #[cfg(target_os = "linux")]
+        Confined,
+        Request {
+            id: Value,
+            method: String,
+            params: String,
+        },
+        Log {
+            level: String,
+            text: String,
+        },
         Exit(i32),
     }
 
@@ -1260,6 +1330,8 @@ mod host {
     struct Shared {
         next_call: u64,
         waiting: HashMap<u64, async_channel::Sender<Result<Value, String>>>,
+        #[cfg(target_os = "linux")]
+        confined: bool,
         ready: bool,
         closed: bool,
         ready_waiters: Vec<async_channel::Sender<bool>>,
@@ -1271,6 +1343,23 @@ mod host {
         #[cfg(unix)]
         writer: Mutex<std::os::unix::net::UnixStream>,
         pid: u32,
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    fn linux_handshake(reader: &mut impl std::io::Read) -> bool {
+        const EXPECTED: &[u8] = b"openarc-seccomp-v1\n";
+        let mut greeting = [0; EXPECTED.len()];
+        reader.read_exact(&mut greeting).is_ok() && greeting == EXPECTED
+    }
+
+    #[test]
+    fn linux_rejects_a_missing_partial_or_old_handshake() {
+        for input in ["", "openarc-seccomp-v1", "openarc-seccomp-v0\n", r#"{"ready":true}"#] {
+            assert!(!linux_handshake(&mut input.as_bytes()));
+        }
+        let mut messages = b"openarc-seccomp-v1\n{}\n".as_slice();
+        assert!(linux_handshake(&mut messages));
+        assert_eq!(messages, b"{}\n");
     }
 
     impl Host {
@@ -1292,6 +1381,8 @@ mod host {
             let channel = theirs.as_raw_fd();
             let mut command = Command::new(argv.first().ok_or("No host to start.")?);
             command.args(&argv[1..]).env_clear().env("LANG", "en_US.UTF-8").stdin(Stdio::null());
+            #[cfg(target_os = "linux")]
+            command.current_dir("/").stdout(Stdio::null()).stderr(Stdio::null());
             // SAFETY: only async-signal-safe calls between fork and exec. The copy `dup` makes carries no
             // close-on-exec flag, so descriptor 3 reaches the host; every other descriptor of ours closes on exec.
             unsafe {
@@ -1318,7 +1409,20 @@ mod host {
                 .spawn(move || {
                     let mut lines = BufReader::new(reader);
                     let mut line = Vec::new();
+                    #[cfg(target_os = "linux")]
+                    let connected = lines.get_ref().set_read_timeout(Some(Duration::from_secs(5))).is_ok()
+                        && linux_handshake(&mut lines)
+                        && lines.get_ref().set_read_timeout(None).is_ok();
+                    #[cfg(target_os = "linux")]
+                    if connected {
+                        thread_shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).confined = true;
+                        events.try_send(Event::Confined).ok();
+                    }
                     loop {
+                        #[cfg(target_os = "linux")]
+                        if !connected {
+                            break;
+                        }
                         line.clear();
                         match lines.read_until(b'\n', &mut line) {
                             Ok(0) | Err(_) => break,
@@ -1353,7 +1457,12 @@ mod host {
         }
 
         pub(super) fn is_running(&self) -> bool {
-            !self.lock().closed
+            let shared = self.lock();
+            #[cfg(target_os = "linux")]
+            if !shared.confined {
+                return false;
+            }
+            !shared.closed
         }
 
         fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
@@ -1571,6 +1680,11 @@ mod tests {
             assert!(!plugins.should_run_on(&entry, platform));
         }
         assert!(plugins.should_run_on(&entry, CorePluginPlatform::Mac));
+        // Even a theme without a main stays off after a failed probe.
+        let mut theme = entry.clone();
+        theme.manifest.as_mut().unwrap().main = None;
+        theme.problem = Some("sandbox unavailable".into());
+        assert!(!plugins.should_run_on(&theme, CorePluginPlatform::Linux));
         // Reading the same record on another platform leaves the approval intact.
         assert_eq!(plugins.registry[&name].approved.as_ref(), Some(&approval));
         plugins.registry.get_mut(&name).unwrap().approved = Some("previous".into());

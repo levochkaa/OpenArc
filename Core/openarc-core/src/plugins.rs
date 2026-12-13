@@ -739,7 +739,12 @@ impl PluginSandbox for SeatbeltSandbox {
     }
 }
 
-/// Linux and Windows, for now: plugins don't run there until a sandbox confines the host as Seatbelt does.
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::linux_host;
+
+/// Platforms without a sandbox never start the plugin host.
 pub struct UnsupportedSandbox(pub &'static str);
 
 impl UnsupportedSandbox {
@@ -761,6 +766,9 @@ impl PluginSandbox for UnsupportedSandbox {
 pub fn sandbox(platform: CorePluginPlatform) -> Box<dyn PluginSandbox> {
     match platform {
         CorePluginPlatform::Mac => Box::new(SeatbeltSandbox),
+        #[cfg(target_os = "linux")]
+        CorePluginPlatform::Linux => Box::new(linux::LinuxSandbox),
+        #[cfg(not(target_os = "linux"))]
         CorePluginPlatform::Linux => Box::new(UnsupportedSandbox("Linux")),
         CorePluginPlatform::Windows => Box::new(UnsupportedSandbox("Windows")),
     }
@@ -905,9 +913,14 @@ mod tests {
         assert!(!SEATBELT_PROFILE.contains("/c/plugins"));
         assert_eq!(sandbox(CorePluginPlatform::Mac).unavailable_reason(), None);
         for platform in [CorePluginPlatform::Linux, CorePluginPlatform::Windows] {
-            let reason = sandbox(platform).unavailable_reason().unwrap();
-            assert!(reason.contains(&format!("{platform:?}")));
-            assert_eq!(launch_command(platform, request.clone()).unwrap_err().to_string(), reason);
+            let error = launch_command(platform, request.clone()).unwrap_err().to_string();
+            if let Some(reason) = sandbox(platform).unavailable_reason() {
+                assert!(reason.contains(&format!("{platform:?}")));
+                assert_eq!(error, reason);
+            } else {
+                assert_eq!(platform, CorePluginPlatform::Linux);
+                assert!(error.contains("bundled Linux plugin host"));
+            }
         }
     }
 }
