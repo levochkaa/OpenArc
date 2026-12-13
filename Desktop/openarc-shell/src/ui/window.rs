@@ -230,6 +230,15 @@ pub(super) fn dispatch_reserved_key(id: u32, window: &mut Window, cx: &mut App) 
     }
 }
 
+/// A queued callback from a different address must not displace the current page's warning.
+fn record_security(stored: &mut Option<(String, i32)>, current: &str, url: String, level: Option<i32>) -> bool {
+    if url != current {
+        return false;
+    }
+    *stored = level.map(|level| (url, level));
+    true
+}
+
 struct LivePage {
     page: PageId,
     surface: PageSurface,
@@ -1826,6 +1835,12 @@ impl BrowserWindow {
                 if let Some(tab) = tab_of(&page) {
                     let showed_editor = self.shows_editor(&tab);
                     self.session.set_url(&tab, &url);
+                    // Even a reload at the same address needs a verdict for the new document.
+                    if let Some(live) = self.pages.get_mut(&tab)
+                        && live.page == page
+                    {
+                        live.security = None;
+                    }
                     // Back to a note or an Easel, or on from one: its editor takes the page's place, or leaves it.
                     if showed_editor != self.shows_editor(&tab) {
                         let visible = self.shown_page == Some(page) || self.pane_pages.contains(&page);
@@ -2074,10 +2089,11 @@ impl BrowserWindow {
             }
             PageEvent::SecurityChanged { page, url, level } => {
                 if let Some(tab) = tab_of(&page)
+                    && let Some(current) = self.session.tab(&tab)
                     && let Some(live) = self.pages.get_mut(&tab)
                     && live.page == page
+                    && record_security(&mut live.security, current.url(), url, level)
                 {
-                    live.security = level.map(|level| (url, level));
                     if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
                         self.refresh_site_controls(window, cx);
                     }
@@ -5239,6 +5255,26 @@ pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement 
     gpui::canvas(|_, _, _| {}, move |bounds, _, window, _| paint_corner_paths(bounds, backgrounds.map(Some), window))
         .absolute()
         .inset_0()
+}
+
+#[cfg(test)]
+mod security_tests {
+    use super::record_security;
+    use openarc_core::web::security::{ENGINE_SECURITY_DANGEROUS, ENGINE_SECURITY_SECURE};
+
+    #[test]
+    fn a_late_security_report_cannot_replace_the_warning_for_another_address() {
+        let old = "https://site.example/original";
+        let current = "https://site.example/away";
+        let mut stored = None;
+        assert!(record_security(&mut stored, current, current.into(), Some(ENGINE_SECURITY_DANGEROUS)));
+        for level in [Some(ENGINE_SECURITY_SECURE), None] {
+            assert!(!record_security(&mut stored, current, old.into(), level));
+            assert_eq!(stored, Some((current.into(), ENGINE_SECURITY_DANGEROUS)));
+        }
+        assert!(record_security(&mut stored, current, current.into(), None));
+        assert_eq!(stored, None);
+    }
 }
 
 #[cfg(test)]
