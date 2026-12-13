@@ -135,7 +135,7 @@ SYNC_PATHS=(project.yml Desktop ThirdParty/gpui Core Sources/Shared Sources/Brow
   Support/ChatAgent/extensions/openarc-chat.ts
   Sources/Browser/BrowserPageHistory.h Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
   Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/OpenArcJSONViewer.js
-  Sources/Browser/Resources/en.lproj/Localizable.strings
+  Sources/Browser/Resources/en.lproj/Localizable.strings Sources/Browser/Resources/Credits.html
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
   Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
   Sources/Browser/Resources/filter-list-easylist-cookie.txt)
@@ -504,6 +504,7 @@ windows_build() {
     cp target/$WINDOWS_TARGET/$profile/openarc.exe '$WINDOWS_DIR/'
     # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/'
+    cp ../Sources/Browser/Resources/Credits.html '$WINDOWS_DIR/'
     # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=win or win-arm64) and the
     # shell library it loads. Without it the program runs the shell on WebView2 alone.
     engine=$WINDOWS_ENGINE
@@ -513,6 +514,7 @@ windows_build() {
       cp target/$WINDOWS_TARGET/$profile/openarc_desktop.dll '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/chrome-engine/'
+      cp ../Sources/Browser/Resources/Credits.html '$WINDOWS_DIR/chrome-engine/'
     else
       echo \"no Chrome engine in \$engine: the layout runs on WebView2 alone\" >&2
     fi
@@ -554,6 +556,7 @@ linux_build() {
     cp --remove-destination target/$profile/openarc target/$profile/openarc-plugin-host $LINUX_DIR/
     # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/
+    cp ../Sources/Browser/Resources/Credits.html $LINUX_DIR/
     # OpenArc's Ladybird engine (script/ladybird_linux.sh), once it is packaged: ladybird/ beside the program.
     if [ -x \$HOME/ladybird-linux/dist/bin/openarc-ladybird ]; then
       mkdir -p $LINUX_DIR/ladybird
@@ -568,6 +571,7 @@ linux_build() {
       cp --remove-destination target/$profile/libopenarc_desktop.so $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/chrome-engine/
+      cp ../Sources/Browser/Resources/Credits.html $LINUX_DIR/chrome-engine/
       # Chrome's sandbox: its own user-namespace one where the kernel allows unprivileged user namespaces, else
       # the setuid helper, which only root can make so.
       helper=$LINUX_DIR/chrome-engine/chrome-sandbox
