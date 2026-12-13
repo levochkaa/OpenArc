@@ -220,6 +220,7 @@ impl WebKitEngine {
             }
             WebKit::PermissionWithdrawn { page, prompt } => PageEvent::PermissionWithdrawn { page, prompt },
             WebKit::DownloadUpdated(download) => PageEvent::DownloadUpdated(Download {
+                profile_path: None,
                 page: download.page,
                 id: download.id,
                 file_name: download.file_name,

@@ -47,6 +47,8 @@ impl DownloadState {
 pub struct Download {
     /// The page that started it, 0 for none of the shell's.
     pub page: PageId,
+    /// A regular profile confirmed by Chrome's download manager. None conveys no privacy information.
+    pub profile_path: Option<String>,
     pub id: u32,
     pub file_name: String,
     pub url: String,

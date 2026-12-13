@@ -402,6 +402,7 @@ extern "C" fn download_updated(
     state: c_int,
 ) {
     sink(context)(PageEvent::DownloadUpdated(Download {
+        profile_path: None,
         page,
         id,
         file_name: text(file_name),

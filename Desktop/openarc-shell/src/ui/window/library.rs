@@ -2298,6 +2298,7 @@ mod tests {
     #[test]
     fn finished_downloads_name_their_kind_and_site() {
         let download = |file_name: &str, url: &str| Download {
+            profile_path: None,
             page: Default::default(),
             id: 1,
             file_name: file_name.to_owned(),

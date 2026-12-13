@@ -748,6 +748,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
                 _ => DownloadState::InProgress,
             };
             host.event(PageEvent::DownloadUpdated(Download {
+                profile_path: None,
                 page,
                 id: (number("id") as u32) | DOWNLOAD_TAG,
                 file_name: text("name"),

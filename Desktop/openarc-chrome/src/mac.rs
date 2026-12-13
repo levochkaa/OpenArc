@@ -62,8 +62,19 @@ pub fn set_document_scripts(provider: impl Fn(PageId, &str, &str, bool) -> Vec<S
     DOCUMENT_SCRIPTS.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
 }
 
-type DownloadUpdated =
-    extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
+type DownloadUpdated = extern "C" fn(
+    *mut c_void,
+    PageId,
+    u32,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    i64,
+    i64,
+    i64,
+    c_int,
+    *const c_char,
+);
 
 unsafe extern "C" {
     fn oa_chrome_set_callbacks(callbacks: *const Callbacks);
@@ -347,9 +358,11 @@ extern "C" fn download_updated(
     total_bytes: i64,
     bytes_per_second: i64,
     state: c_int,
+    profile_path: *const c_char,
 ) {
     sink(context)(PageEvent::DownloadUpdated(crate::Download {
         page,
+        profile_path: (!profile_path.is_null()).then(|| text(profile_path)),
         id,
         file_name: text(file_name),
         url: text(url),

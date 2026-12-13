@@ -33,7 +33,7 @@ typedef struct oa_chrome_callbacks {
   void (*password_form_found)(void* context, oa_page_id page, const char* frame, const char* url);
   void (*download_updated)(void* context, oa_page_id page, uint32_t download, const char* file_name, const char* url,
                            const char* path, int64_t received_bytes, int64_t total_bytes, int64_t bytes_per_second,
-                           int state);
+                           int state, const char* profile_path);
   /// What the page plays: `playing` while a player of it plays, `video` when one has a picture, `title` the
   /// Media Session's or empty.
   void (*media_changed)(void* context, oa_page_id page, bool audible, bool playing, bool paused, bool video,
@@ -423,6 +423,10 @@ static void AddDocumentScript(void* list, const char* script) {
 }
 
 - (void)chromePage:(id)page didUpdateDownload:(NSDictionary<NSString*, id>*)info {
+  ReportDownload(self.pageID, info);
+}
+
+static void ReportDownload(oa_page_id page, NSDictionary<NSString*, id>* info) {
   if (!g_callbacks.download_updated) {
     return;
   }
@@ -442,9 +446,10 @@ static void AddDocumentScript(void* list, const char* script) {
             : [state isEqualToString:@"canceled"]    ? 2
             : [state isEqualToString:@"interrupted"] ? 3
                                                      : 0;
-  g_callbacks.download_updated(g_callbacks.context, self.pageID, download_id, Text(info[@"fileName"]),
+  g_callbacks.download_updated(g_callbacks.context, page, download_id, Text(info[@"fileName"]),
                                Text(info[@"url"]), Text(info[@"fullPath"]), [info[@"receivedBytes"] longLongValue],
-                               [info[@"totalBytes"] longLongValue], [info[@"currentSpeed"] longLongValue], raw);
+                               [info[@"totalBytes"] longLongValue], [info[@"currentSpeed"] longLongValue], raw,
+                               info[@"profilePath"] ? Text(info[@"profilePath"]) : nullptr);
 }
 
 - (BOOL)chromePage:(id)page
@@ -896,6 +901,15 @@ int oa_chrome_main(int argc,
   InstallRequestFilter();
   InstallSchemePages();
   return g_main(argc, argv, ^{
+    [NSNotificationCenter.defaultCenter addObserverForName:@"OpenArcChromeProfileDownload"
+                                                   object:nil
+                                                    queue:nil
+                                               usingBlock:^(NSNotification* note) {
+                                                 NSString* path = note.userInfo[@"profilePath"];
+                                                 if (path.length && [path isEqual:note.object]) {
+                                                   ReportDownload(0, note.userInfo);
+                                                 }
+                                               }];
     FollowDownloadDirectory(Engine());
     ready(ready_context);
   });

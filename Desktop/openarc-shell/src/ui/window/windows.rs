@@ -1055,6 +1055,12 @@ fn route(event: PageEvent, cx: &mut App) {
         }
         return;
     }
+    if let PageEvent::DownloadUpdated(download) = &event
+        && download.profile_path.is_some()
+        && owner_of(download.page, windows, cx).is_none()
+    {
+        return super::download_history::detached(download.clone(), cx);
+    }
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
     let page = event_page(&event);
     // A small window's own page reports to it; what it opens becomes a tab of the front window, or shows in the

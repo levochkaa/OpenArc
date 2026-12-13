@@ -378,6 +378,7 @@ mod tests {
         assert_eq!(byte_string(1_070_000_000), "1.07 GB");
         assert_eq!(byte_string(3_000_000_000), "3 GB");
         let download = Download {
+            profile_path: None,
             page: 1,
             id: 1,
             file_name: "file.txt".into(),

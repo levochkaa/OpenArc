@@ -76,6 +76,7 @@ impl Profile {
         let source = self.sources[&item.id];
         Row {
             download: Download {
+                profile_path: None,
                 page: source.page,
                 id: source.row,
                 file_name: item.file_name.clone(),
@@ -150,6 +151,12 @@ impl Histories {
         let mut running = Origin::New;
         let mut finished = Origin::New;
         for (name, profile) in &self.profiles {
+            if download.page == 0
+                && let Some(path) = &download.profile_path
+                && self.manager_profile(path) != Some(name.as_str())
+            {
+                continue;
+            }
             for (key, source) in &profile.sources {
                 if source.engine != Some(download.id) {
                     continue;
@@ -160,12 +167,14 @@ impl Histories {
                     }
                     continue;
                 }
-                // Without a page, prefer an active transfer. Two managers can reuse both the number
-                // and the URL. Never save an ambiguous event to whichever profile happens to be in front.
-                let Some(item) = profile.items.iter().find(|item| item.id == *key && item.url_string == download.url)
-                else {
+                // The number identifies an active transfer within its manager even after a redirect.
+                // Without a manager two profiles can reuse both the number and the URL.
+                let Some(item) = profile.items.iter().find(|item| item.id == *key) else { continue };
+                if item.url_string != download.url
+                    && !(download.profile_path.is_some() && item.state == CoreDownloadState::InProgress)
+                {
                     continue;
-                };
+                }
                 let candidate = if item.state == CoreDownloadState::InProgress {
                     &mut running
                 } else if download.state != DownloadState::InProgress {
@@ -217,15 +226,30 @@ impl Histories {
         row
     }
 
+    // An off-the-record history has no root. A manager path must name one direct child of our root.
+    fn manager_profile<'a>(&self, path: &'a str) -> Option<&'a str> {
+        let name = Path::new(path).file_name()?.to_str()?;
+        (self.root.as_ref()?.join(name).as_os_str() == path).then_some(name)
+    }
+
     pub fn identify(&mut self, fallback: &str, download: &mut Download) -> Option<String> {
+        let manager = match download.profile_path.as_deref() {
+            Some(path) => Some(self.manager_profile(path)?),
+            None => None,
+        };
         match self.source(download) {
             Origin::Known(name, row) => {
+                if manager.is_some_and(|owner| owner != name) {
+                    return None;
+                }
                 download.id = row;
                 return Some(name.to_owned());
             }
             Origin::Ambiguous => return None,
+            Origin::New if download.page == 0 && manager.is_none() => return None,
             Origin::New => {}
         }
+        let fallback = manager.unwrap_or(fallback);
         self.profile(fallback);
         self.next += 1;
         let source = Source { row: self.next, engine: Some(download.id), page: download.page };
@@ -287,6 +311,7 @@ mod tests {
 
     fn update(state: DownloadState) -> Download {
         Download {
+            profile_path: None,
             id: 7,
             page: 42,
             file_name: "a.zip".into(),
@@ -402,6 +427,56 @@ mod tests {
         assert_eq!(send(&mut store, "Profile 1", event, now).id, first.id);
         assert_eq!(store.rows("Profile 1")[0].state, DownloadState::InProgress);
         assert_eq!(store.rows("Default")[0].state, DownloadState::Complete);
+    }
+
+    #[test]
+    fn a_redirect_after_tab_close_finishes_the_same_transfer() {
+        let root = Root::new();
+        let mut store = root.launch();
+        let now = SystemTime::now();
+        let mut event = update(DownloadState::InProgress);
+        event.profile_path = Some(root.0.join("Profile 1").to_string_lossy().into_owned());
+        let running = send(&mut store, "Default", event.clone(), now);
+        event.page = 0;
+        event.url.push_str("?final");
+        event.state = DownloadState::Complete;
+        assert_eq!(send(&mut store, "Default", event, now).id, running.id);
+        assert_eq!(store.rows("Profile 1").len(), 1);
+        assert!(!root.0.join("Default").exists());
+    }
+
+    #[test]
+    fn unknown_downloads_need_an_owner_before_the_first_update() {
+        let root = Root::new();
+        let mut event = update(DownloadState::Complete);
+        event.page = 0;
+        assert!(root.launch().identify("Default", &mut event).is_none());
+        assert!(Histories::default().identify("Default", &mut event).is_none());
+        assert!(!root.0.exists());
+    }
+
+    #[test]
+    fn detached_chrome_downloads_stay_with_their_manager_even_when_numbers_and_urls_match() {
+        let root = Root::new();
+        let mut store = root.launch();
+        let now = SystemTime::now();
+        let home = send(&mut store, "Default", update(DownloadState::InProgress), now);
+        let mut detached = update(DownloadState::InProgress);
+        detached.page = 0;
+        detached.profile_path = Some(root.0.join("Profile 1").to_string_lossy().into_owned());
+        let work = send(&mut store, "Default", detached.clone(), now);
+        assert_ne!(home.id, work.id);
+        detached.state = DownloadState::Complete;
+        assert_eq!(send(&mut store, "Default", detached.clone(), now).id, work.id);
+        assert_eq!(root.read("Profile 1").len(), 1);
+        assert_eq!(store.rows("Default")[0].state, DownloadState::InProgress);
+        assert!(!root.0.join("Default").exists());
+        detached.page = home.page;
+        assert!(store.identify("Default", &mut detached).is_none());
+        detached.page = 0;
+        assert!(Histories::default().identify("Default", &mut detached).is_none());
+        detached.profile_path = Some("/outside/Profile 1".into());
+        assert!(store.identify("Default", &mut detached).is_none());
     }
 
     #[test]

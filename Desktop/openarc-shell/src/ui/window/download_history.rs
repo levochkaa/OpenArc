@@ -16,6 +16,29 @@ struct Change {
 }
 impl EventEmitter<Change> for Histories {}
 
+fn record(store: &mut Histories, profile: String, download: &Download, cx: &mut Context<Histories>) {
+    let row = store.apply(&profile, download, std::time::SystemTime::now());
+    let progress = (row.state == DownloadState::InProgress).then_some(row);
+    cx.emit(Change { profile, progress });
+}
+
+/// A regular Chrome download whose tab is gone needs no destination window.
+pub(super) fn detached(mut download: Download, cx: &mut App) {
+    let Some(history) = cx.try_global::<Shared>().map(|shared| shared.0.clone()) else { return };
+    let Some(path) = download.profile_path.as_deref() else { return };
+    let Some(owner) = crate::profiles::profiles()
+        .into_iter()
+        .find(|profile| crate::profiles::directory(&profile.directory_name).as_deref() == Some(path))
+    else {
+        return;
+    };
+    history.update(cx, |store, cx| {
+        if let Some(profile) = store.identify(&owner.directory_name, &mut download) {
+            record(store, profile, &download, cx);
+        }
+    });
+}
+
 impl BrowserWindow {
     pub(super) fn download_history(private: bool, cx: &mut Context<Self>) -> Entity<Histories> {
         let history = if private {
@@ -89,11 +112,7 @@ impl BrowserWindow {
         let visible = profile == self.download_profile;
         self.note_download_update(&download, visible, cx);
         self.max_download_updated(&mut download, cx);
-        self.download_history.update(cx, |store, cx| {
-            let row = store.apply(&profile, &download, std::time::SystemTime::now());
-            let progress = (row.state == DownloadState::InProgress).then_some(row);
-            cx.emit(Change { profile, progress });
-        });
+        self.download_history.update(cx, |store, cx| record(store, profile, &download, cx));
     }
 
     pub(super) fn remove_downloads(&self, row: Option<u32>, cx: &mut Context<Self>) {
