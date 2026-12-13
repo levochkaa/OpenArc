@@ -627,7 +627,7 @@ impl SiteControls {
             children.push(
                 div()
                     .id("browser.site-control.security")
-                    .role(gpui::Role::Button)
+                    .role(if secure || dangerous { gpui::Role::Button } else { gpui::Role::Label })
                     .accessibility_id("browser.site-control.security")
                     .aria_label(text)
                     .absolute()

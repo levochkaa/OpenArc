@@ -75,7 +75,7 @@ final class BrowserSiteControlCenterViewController: NSViewController {
     private var boostRows = [BrowserSiteBoostRowView]()
     private let manage = BrowserActionButton(BrowserStrings.extensionsManageAction, action: {})
     private let divider = BrowserNativeSurface()
-    private let security = BrowserNativeSurface()
+    private let security = BrowserNativePressableView()
     private let securityIcon = NSImageView()
     private let securityLabel = BrowserNativeControls.label("", size: 12, weight: .medium, color: .secondaryLabelColor)
     private let more = BrowserSiteControlButton(symbol: "ellipsis", lightness: 0.21)
@@ -86,7 +86,6 @@ final class BrowserSiteControlCenterViewController: NSViewController {
     private var siteSettingsURLString = ""
     /// Model changes refresh the panel once per run loop pass.
     private var coalescedRefresh: BrowserCoalescedRefresh?
-    private var canShowCertificate = false
 
     private let pageActions: [PageAction] = [
         PageAction(
@@ -205,9 +204,7 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         security.cornerRadius = 8
         security.addSubview(securityIcon)
         security.addSubview(securityLabel)
-        // A secure connection's chip shows its certificate.
-        security.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(showCertificate)))
-        security.setAccessibilityRole(.button)
+        security.onClick = { [weak self] _ in self?.onAction(.showCertificate) }
         securityIcon.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
         more.cornerRadius = BrowserChromeLayout.siteControlItemHeight / 2
         more.tooltipTitle = BrowserStrings.siteControlMore
@@ -384,7 +381,8 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         securityLabel.frame = NSRect(x: 27, y: (itemHeight - 16) / 2, width: labelWidth, height: 16)
         security.setAccessibilityLabel(securityLabel.stringValue)
         // A certificate the page was shown despite its error opens in the panel too.
-        canShowCertificate = secure || dangerous
+        security.isInteractionEnabled = secure || dangerous
+        security.setAccessibilityRole(security.isInteractionEnabled ? .button : .staticText)
         more.frame = NSRect(x: width - padding - itemHeight, y: y, width: itemHeight, height: itemHeight)
         more.isInteractionEnabled = tab != nil
         y += itemHeight + padding - 1
@@ -397,11 +395,6 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         if didResize {
             onContentSizeChange(size)
         }
-    }
-
-    @objc private func showCertificate() {
-        guard canShowCertificate else { return }
-        onAction(.showCertificate)
     }
 
     private func settingRows(for rows: [BrowserSiteSettingRow], urlString: String) -> [BrowserSiteSettingRowView] {
