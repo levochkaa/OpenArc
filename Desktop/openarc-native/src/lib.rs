@@ -19,6 +19,8 @@ mod file_previews;
 #[cfg(windows)]
 mod files_windows;
 #[cfg(windows)]
+pub use files_windows::single_link_file;
+#[cfg(windows)]
 #[path = "jump_list_windows.rs"]
 pub mod jump_list;
 #[cfg(windows)]

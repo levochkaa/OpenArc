@@ -95,6 +95,8 @@ pub(crate) fn checked_entry(path: &Path, _root: &fs::Metadata, directory: bool) 
         ensure!(metadata.uid() == _root.uid(), "different session owner");
         ensure!(directory || metadata.nlink() == 1, "linked session file");
     }
+    #[cfg(windows)]
+    ensure!(directory || openarc_native::single_link_file(path)?, "linked session file");
     Ok(true)
 }
 
@@ -205,6 +207,24 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn a_hard_link_cannot_share_the_primary_session() {
+        let root = temporary();
+        let folder = root.join("Profile 1");
+        fs::create_dir(&folder).unwrap();
+        let primary = root.join(DATABASE_FILE_NAME);
+        drop(ProfileStorage::open(&root).unwrap());
+        let untouched = fs::read(&primary).unwrap();
+        let database = folder.join(DATABASE_FILE_NAME);
+        fs::hard_link(&primary, &database).unwrap();
+        assert!(checked_entry(&database, &root.metadata().unwrap(), false).is_err());
+        assert!(ProfileStorage::open_profile(&root, "Profile 1").is_err());
+        assert_eq!(fs::read(&primary).unwrap(), untouched);
+        fs::remove_file(&database).unwrap();
+        assert!(checked_entry(&primary, &root.metadata().unwrap(), false).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_link_cannot_redirect_a_session_or_pending_restore() {
@@ -227,9 +247,6 @@ mod tests {
             fs::remove_file(link).unwrap();
         }
         let database = folder.join(DATABASE_FILE_NAME);
-        fs::hard_link(&primary, &database).unwrap();
-        assert!(ProfileStorage::open_profile(&root, "Profile 1").is_err());
-        fs::remove_file(&database).unwrap();
         let points = folder.join("Restore Points");
         fs::create_dir(&points).unwrap();
         let target = "2026-12-13-12-00-00.sqlite";
