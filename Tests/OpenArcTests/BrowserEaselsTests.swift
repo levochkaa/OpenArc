@@ -844,7 +844,7 @@ import WebKit
         #expect(export.pixelsHigh == Int(ceil((document.contentBottom + 40) * 0.8)))
     }
 
-    @Test func aPinchZoomsTheCanvasButNotPastItsWidth() throws {
+    @Test func aPinchZoomsTheCanvasButNotPastItsWidth() async throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("easels-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -877,10 +877,7 @@ import WebKit
             to: SetWindowLocation.self,
         )
         func pinch(_ phase: Int64, _ magnification: Double) throws {
-            guard let event = CGEvent(source: nil) else {
-                Issue.record("No event")
-                return
-            }
+            let event = try #require(CGEvent(source: nil), "No event")
             event.type = try #require(CGEventType(rawValue: 29))
             try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)
             try event.setDoubleValueField(#require(CGEventField(rawValue: 113)), value: magnification)
@@ -901,10 +898,11 @@ import WebKit
             try pinch(2, -0.1)
         }
         try pinch(4, 0)
-        // Past the smallest size it gives a little, then springs back.
+        // Let AppKit commit the gesture's animation before checking the spring back to the minimum.
+        // A nested run loop can keep the enclosing Core Animation transaction open.
         let deadline = Date().addingTimeInterval(2)
         while scroll.magnification < 0.999, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            try await Task.sleep(for: .milliseconds(20))
         }
         #expect(abs(scroll.magnification - 1) < 0.001, "The canvas never stays narrower than the view")
     }
