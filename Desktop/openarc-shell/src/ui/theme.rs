@@ -1,7 +1,7 @@
 //! The chrome's colors and sizes: the AppKit interface's `BrowserChromeColors` value for value (generated from it;
 //! keep both in step), and the sizes of `BrowserChromeLayout`.
 
-use gpui::{Pixels, Rgba, Window, WindowAppearance, px};
+use gpui::{FontWeight, Pixels, Rgba, SharedString, Window, WindowAppearance, px};
 
 /// Sidebar width: the default and the least (`BrowserChromeModel.defaultSidebarWidth`).
 pub const SIDEBAR_WIDTH: Pixels = px(228.);
@@ -655,6 +655,24 @@ pub fn choose_ui_font(_cx: &gpui::App) {
 /// The system's accent color, as the AppKit controls take it (`NSColor.controlAccentColor`): macOS's default blue.
 pub fn accent_color() -> gpui::Hsla {
     gpui::rgb(0x0a84ff).into()
+}
+
+/// How many lines `text` wraps to at `width`, in the system font of this size and weight.
+pub(super) fn text_lines(text: &str, size: f32, weight: FontWeight, width: f32, window: &mut Window) -> usize {
+    let font = gpui::Font { weight, ..gpui::font(ui_font_family()) };
+    let run = gpui::TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_text(SharedString::from(text.to_owned()), px(size), &[run], Some(px(width)), None)
+        .map(|lines| lines.iter().map(|line| line.wrap_boundaries().len() + 1).sum())
+        .unwrap_or(1)
 }
 
 /// The interface font: the system's own on each platform.

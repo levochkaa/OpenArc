@@ -1003,7 +1003,7 @@ impl BrowserWindow {
             // The panel inside the card, 8 pt in; the name sits on its bottom left, the mark just above it.
             let panel = side - 16.;
             let text_width = panel - 17.;
-            let lines = text_lines(title, 14., FontWeight::BOLD, text_width, window).clamp(1, 3);
+            let lines = theme::text_lines(title, 14., FontWeight::BOLD, text_width, window).clamp(1, 3);
             let text_height = (line(14.) * lines as f32).ceil();
             let title_top = 8. + panel - 10. - f32::from(text_height);
             let inset = side * (1. - s) / 2.;
@@ -2119,24 +2119,6 @@ fn card_button(
 }
 
 /// The width of a line of the interface font.
-/// How many lines `text` wraps to at `width`, in the system font of this size and weight.
-fn text_lines(text: &str, size: f32, weight: FontWeight, width: f32, window: &mut Window) -> usize {
-    let font = gpui::Font { weight, ..gpui::font(theme::ui_font_family()) };
-    let run = gpui::TextRun {
-        len: text.len(),
-        font,
-        color: gpui::black(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    window
-        .text_system()
-        .shape_text(SharedString::from(text.to_owned()), px(size), &[run], Some(px(width)), None)
-        .map(|lines| lines.iter().map(|line| line.wrap_boundaries().len() + 1).sum())
-        .unwrap_or(1)
-}
-
 fn text_width(text: &str, size: f32, weight: FontWeight, window: &mut Window) -> f32 {
     let text: SharedString = text.to_owned().into();
     let font = gpui::Font { weight, ..gpui::font(theme::ui_font_family()) };

@@ -23,8 +23,15 @@ gpui::actions!(openarc, [ImportFromBrowser]);
 
 const WIDTH: f32 = 820.;
 const MINIMUM_HEIGHT: f32 = 560.;
-/// The import's result line and the gap above it, which the import step grows by once it ran.
-const RESULT_ROW: f32 = 40.;
+const RESULT_WIDTH: f32 = 680.;
+const RESULT_FONT_SIZE: f32 = 13.;
+const RESULT_WEIGHT: FontWeight = FontWeight::MEDIUM;
+const IMPORT_GAP: f32 = 24.;
+
+fn result_height(lines: usize) -> f32 {
+    IMPORT_GAP + lines.max(1) as f32 * super::settings::controls::line_height(RESULT_FONT_SIZE)
+}
+
 fn rgb(hex: u32) -> Rgba {
     Rgba {
         r: ((hex >> 16) & 0xff) as f32 / 255.,
@@ -320,8 +327,11 @@ impl Onboarding {
     fn fit(&self, window: &mut Window) {
         let mut height =
             Self::height_for(self.step(), &self.profiles, self.selected.map(|index| &self.profiles[index]));
-        if self.step() == Step::Import && matches!(self.import, ImportState::Finished(_)) {
-            height += RESULT_ROW;
+        if self.step() == Step::Import
+            && let ImportState::Finished(result) = &self.import
+        {
+            let lines = theme::text_lines(result, RESULT_FONT_SIZE, RESULT_WEIGHT, RESULT_WIDTH, window);
+            height += result_height(lines);
         }
         let mut bounds = window.bounds();
         if (f32::from(bounds.size.height) - height).abs() > 0.5 {
@@ -691,7 +701,7 @@ impl Onboarding {
             row = row.child(self.browser_tile(index, cx));
         }
         rows = rows.child(row);
-        let mut body = div().flex().flex_col().gap(px(24.)).child(rows);
+        let mut body = div().flex().flex_col().gap(px(IMPORT_GAP)).child(rows);
         let selected = self.selected.map(|index| self.profiles[index].clone());
         if let Some(found) = &selected {
             if found.source.engine() == CoreImportEngine::Safari {
@@ -826,10 +836,10 @@ impl Onboarding {
             }
             ImportState::Finished(result) => {
                 let nothing = *result == t("browser.onboarding.import_nothing_done");
-                body = body.child(div().max_w(px(680.)).child(label(
+                body = body.child(div().w(px(RESULT_WIDTH)).child(label(
                     result.clone(),
-                    13.,
-                    FontWeight::MEDIUM,
+                    RESULT_FONT_SIZE,
+                    RESULT_WEIGHT,
                     palette::INK,
                 )));
                 let next = button(
@@ -1013,7 +1023,7 @@ impl Onboarding {
                     this.site_target = result.target;
                     this.offer_top_sites(result.sites);
                     this.import = ImportState::Finished(result.line);
-                    // The result line takes a row of its own above the buttons.
+                    // The full report can wrap across several lines above the buttons.
                     this.fit(window);
                     cx.notify();
                 })
@@ -1583,4 +1593,16 @@ fn sidebar_picture(left: bool, selected: bool, title: String) -> gpui::Div {
         if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
         palette::INK,
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_report_reserves_all_wrapped_lines_above_the_actions() {
+        let line = super::super::settings::controls::line_height(RESULT_FONT_SIZE);
+        assert_eq!(result_height(1), IMPORT_GAP + line);
+        assert_eq!(result_height(4) - result_height(1), 3. * line);
+    }
 }
