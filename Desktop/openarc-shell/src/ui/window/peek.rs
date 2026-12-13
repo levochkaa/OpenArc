@@ -157,6 +157,32 @@ impl BrowserWindow {
         card.panel.update(cx, |panel, _, cx| panel.zoom(step, cx)).is_ok()
     }
 
+    pub(super) fn restore_peek(
+        &mut self,
+        tab: &str,
+        source: PageId,
+        url: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Switching directly between two cards keeps the page behind them dimmed. Capture the
+        // presentation before selecting the new owner hides the old card and resets its animation.
+        #[cfg(target_os = "macos")]
+        let back = self.shown_peek().map(|card| card.state.back.value());
+        self.select_tab(tab, window, cx);
+        self.open_peek(source, url, window, cx);
+        #[cfg(target_os = "macos")]
+        if let Some(back) = back
+            && let Some(card) = self.peek.get_mut(tab)
+            && card.state.source == source
+            && !card.state.hidden
+            && !card.state.closing
+        {
+            card.state.back.jump(back);
+            card.state.back.set(1., peek::CARD_CLOSES);
+        }
+    }
+
     /// The click and the focus change in a split can arrive in either order. A late click from a page
     /// already put away must never load its address over the tab that replaced it.
     pub(super) fn open_peek(&mut self, source: PageId, url: String, window: &mut Window, cx: &mut Context<Self>) {
