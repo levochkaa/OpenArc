@@ -8,7 +8,6 @@ use openarc_core::shortcuts::CoreShortcut;
 
 use super::{settings, small_window, window};
 
-pub(super) const JOIN_MEETING_KEYS: &str = if cfg!(target_os = "macos") { "ctrl-cmd-j" } else { "ctrl-alt-j" };
 const COMMAND: u64 = 1 << 20;
 const SHIFT: u64 = 1 << 17;
 const OPTION: u64 = 1 << 19;
@@ -249,6 +248,11 @@ mod tests {
     fn join_meeting_has_the_key_listed_in_settings() {
         let (_, _, _, key, modifiers) =
             settings::shortcut_catalog::COMMANDS.iter().copied().find(|entry| entry.0 == "joinMeeting").unwrap();
-        assert_eq!(keystroke(&shortcut(key, modifiers)).as_deref(), Some(JOIN_MEETING_KEYS));
+        let shortcut = settings::shortcuts::command_default("joinMeeting", key, modifiers);
+        let expected = if cfg!(target_os = "macos") { "ctrl-cmd-j" } else { "ctrl-alt-j" };
+        let stroke = gpui::Keystroke::parse(expected).unwrap();
+        let keys = keystroke(&shortcut).unwrap();
+        assert_eq!(gpui::Keystroke::parse(super::super::keys(keys)).unwrap(), stroke);
+        assert!(action("joinMeeting").unwrap().as_any().is::<window::JoinMeeting>());
     }
 }

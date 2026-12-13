@@ -596,6 +596,7 @@ mod tests {
             ("savePage", "Ctrl+S"),
             ("toggleSidebar", "Ctrl+Shift+S"),
             ("viewDownloads", "Ctrl+J"),
+            ("joinMeeting", "Ctrl+Alt+J"),
             ("javaScriptConsole", "Ctrl+Shift+J"),
             ("toggleReader", "F9"),
         ] {
@@ -656,7 +657,12 @@ mod tests {
         };
         let rows = defaults();
         let shortcuts = table(Vec::new());
-        for (key, command) in [("ctrl-j", "viewDownloads"), ("ctrl-s", "savePage"), ("ctrl-2", "goToSidebarItem2")] {
+        for (key, command) in [
+            ("ctrl-j", "viewDownloads"),
+            ("ctrl-alt-j", "joinMeeting"),
+            ("ctrl-s", "savePage"),
+            ("ctrl-2", "goToSidebarItem2"),
+        ] {
             let index = rows.iter().position(|row| row.command == command).unwrap();
             assert_eq!(shortcuts.conflict(recorded(key), None), CoreShortcutConflict::Command { index: index as u32 });
             assert_eq!(openarc_core::shortcuts::shortcut_override(recorded(key), rows[index].shortcut.clone()), None);

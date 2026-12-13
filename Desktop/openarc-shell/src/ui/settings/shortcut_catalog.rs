@@ -34,7 +34,7 @@ pub const COMMANDS: &[(&str, &str, &str, &str, u64)] = &[
     ("toggleChat", "browser.menu.show_chat", "", "b", 1048576),
     ("editSpaceTheme", "browser.space.edit_theme_action", "", "", 0),
     ("togglePictureInPicture", "browser.menu.open_picture_in_picture", "", "", 0),
-    ("joinMeeting", "browser.calendar.join_meeting", "", "j", if cfg!(target_os = "macos") { 1310720 } else { 786432 }),
+    ("joinMeeting", "browser.calendar.join_meeting", "", "j", 1310720),
     ("muteAllTabs", "browser.menu.mute_all_tabs", "", "", 0),
     ("unmuteAllTabs", "browser.menu.unmute_all_tabs", "", "", 0),
     ("javaScriptConsole", "browser.menu.javascript_console", "", "j", 1572864),

@@ -49,6 +49,7 @@ const DEFAULTS: &[(&str, &str, u64, Keep)] = &[
     ("openHistory", "h", COMMAND, Keep::Unhandled),
     ("highlightSelection", "h", COMMAND | SHIFT, Keep::Unhandled),
     ("viewDownloads", "j", COMMAND, Keep::Unhandled),
+    ("joinMeeting", "j", COMMAND | OPTION, Keep::Unhandled),
     ("jumpToSelection", "", 0, Keep::Unhandled),
     ("viewSource", "u", COMMAND, Keep::Unhandled),
     ("developerTools", "i", COMMAND | SHIFT, Keep::Unhandled),
@@ -280,6 +281,7 @@ mod tests {
         assert_eq!(default_shortcut("viewDownloads", "j", COMMAND | SHIFT), shortcut("j", COMMAND));
         assert_eq!(default_shortcut("newTab", "t", COMMAND), shortcut("t", COMMAND));
         assert_eq!(for_mac_shortcut("J", COMMAND | SHIFT), shortcut("j", COMMAND));
+        assert_eq!(for_mac_shortcut("J", COMMAND | CONTROL), shortcut("j", COMMAND | OPTION));
         assert_eq!(for_mac_shortcut("s", COMMAND), shortcut("s", COMMAND | SHIFT));
         assert_eq!(for_mac_shortcut("f", COMMAND | CONTROL), shortcut(F11, 0));
         assert_eq!(for_mac_shortcut("[", COMMAND), shortcut("[", COMMAND));
