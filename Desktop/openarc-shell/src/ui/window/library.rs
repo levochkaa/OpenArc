@@ -74,7 +74,7 @@ pub enum LibrarySection {
 }
 
 impl LibrarySection {
-    fn available(spaceless: bool) -> &'static [Self] {
+    pub(super) fn available(spaceless: bool) -> &'static [Self] {
         if spaceless { &[Self::Media, Self::Downloads] } else { &Self::ALL }
     }
 

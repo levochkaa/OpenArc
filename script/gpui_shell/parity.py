@@ -1796,8 +1796,8 @@ SCENARIO: list[dict] = [
      "settle": 1.5},
     # The editor's title menu: Rename, Reset All Edits, Shuffle, Share Boost… and Delete.
     {"name": "boost-title-menu", "menu": "browser.boost-editor.title", "menu_press": True, "pointer": True},
-    # View ▸ View Boosts: the Library's Boosts, the new one on its site's tile with its switch.
-    {"name": "boost-library", "menubar_press": "View > View Boosts", "gpui_action": "openarc::ViewBoosts",
+    # Window ▸ View Boosts…: the Library's Boosts, the new one on its site's tile with its switch.
+    {"name": "boost-library", "menubar_press": "Window > View Boosts…", "gpui_action": "openarc::ViewBoosts",
      "capture": "window", "settle": 1.5},
     # Its switch turns the Boost off: the row says so and the page shows the site's own look.
     {"name": "boost-switch", "press": "browser.library.row-switch.boost.", "settle": 1.5},
@@ -1807,7 +1807,7 @@ SCENARIO: list[dict] = [
     {"name": "boost-two-open", "keys": ["cmd", "l"], "settle": 0.8},
     {"name": "boost-two", "type": "boosts.openarc-parity.localhost:47731/boost-colors.html\n", "settle": 2.5},
     # The Library lists each Boost of the site on its own row, beside the one made above.
-    {"name": "boost-two-library", "menubar_press": "View > View Boosts", "gpui_action": "openarc::ViewBoosts",
+    {"name": "boost-two-library", "menubar_press": "Window > View Boosts…", "gpui_action": "openarc::ViewBoosts",
      "capture": "window", "settle": 1.5},
     # The second one's switch turns it off and leaves the first on: the box is round again, the colors stay.
     {"name": "boost-two-switch", "press": "browser.library.row-switch.boost.PARITY-BOOST-SQUARE", "settle": 1.5},

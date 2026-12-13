@@ -9,7 +9,7 @@ use std::{cell::RefCell, collections::HashMap};
 
 use gpui::{App, Context, EntityId, Window, actions};
 
-use super::BrowserWindow;
+use super::{BrowserWindow, library::LibrarySection};
 use crate::ui::settings::strings::t;
 
 pub(crate) mod command_rows;
@@ -127,6 +127,8 @@ pub struct MenuExtras {
     pub selected_space: Option<usize>,
     /// The Library shows, which Window ▸ Open Library… closes as Close Library.
     pub library_open: bool,
+    pub can_view_easels: bool,
+    pub can_view_boosts: bool,
     /// The window profile's extensions that are on, by ID and name.
     pub extensions: Vec<(String, String)>,
     /// The shown page is an AMO add-on's, which View ▸ Add Add-on to WebKit Pages installs.
@@ -230,6 +232,7 @@ impl BrowserWindow {
             .filter(|extension| extension.enabled)
             .map(|extension| (extension.id.clone(), extension.name.clone()))
             .collect();
+        let sections = LibrarySection::available(self.is_spaceless());
         MenuExtras {
             default_browser: is_default_browser(),
             can_restore_closed: self.last_closed_this_launch(cx.entity_id()).is_some()
@@ -262,6 +265,8 @@ impl BrowserWindow {
                 .is_some_and(|view| unsafe { openarc_native::commands::window_floating(view) }),
             selected_space: self.session.spaces().iter().position(|candidate| candidate.id == space),
             library_open: self.library.section.is_some(),
+            can_view_easels: sections.contains(&LibrarySection::Easels),
+            can_view_boosts: sections.contains(&LibrarySection::Boosts),
             extensions,
             webkit_addon_page: cfg!(target_os = "macos") && self.webkit_addon_slug().is_some(),
             webkit_addons: if cfg!(target_os = "macos") { self.webkit_addon_items() } else { Vec::new() },

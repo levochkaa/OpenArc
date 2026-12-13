@@ -452,7 +452,6 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 })),
                 MenuItem::action(if state.site_has_boost { "Edit Boost" } else { "New Boost" }, EditBoost)
                     .disabled(!state.can_edit_boost),
-                MenuItem::action("View Boosts", ViewBoosts),
                 MenuItem::separator(),
                 MenuItem::submenu(
                     Menu::new("Developer").items(
@@ -576,20 +575,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 ])
                 .collect::<Vec<_>>(),
         ),
-        Menu::new("Window").items([
-            MenuItem::action("Stay On Top", commands::ToggleStayOnTop).checked(extra.stay_on_top),
-            // AppKit adds Minimize All and Zoom All as their Option alternates.
-            MenuItem::os_action("Minimize Window", MinimizeWindow, OsAction::Minimize),
-            MenuItem::os_action("Zoom", ZoomWindow, OsAction::Zoom),
-            MenuItem::separator(),
-            MenuItem::action("View Easels…", ViewEasels),
-            MenuItem::separator(),
-            MenuItem::action(if extra.library_open { "Close Library" } else { "Open Library…" }, ViewLibrary),
-            MenuItem::action("View Downloads…", ViewDownloads),
-            MenuItem::action("View Media…", ViewMedia),
-            MenuItem::separator(),
-            MenuItem::os_action("Bring All to Front", BringAllToFront, OsAction::BringAllToFront),
-        ]),
+        window_menu(extra),
         Menu::new("Help").items([
             MenuItem::action("Welcome to OpenArc…", commands::ShowWelcome),
             MenuItem::action("Getting Started", commands::GettingStarted),
@@ -612,6 +598,25 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
     ]
 }
 
+fn window_menu(extra: &super::window::menu_commands::MenuExtras) -> Menu {
+    use super::{settings::strings::t, window::menu_commands as commands};
+    let library = if extra.library_open { "browser.menu.close_library" } else { "browser.menu.open_library" };
+    Menu::new("Window").items([
+        MenuItem::action("Stay On Top", commands::ToggleStayOnTop).checked(extra.stay_on_top),
+        // AppKit adds Minimize All and Zoom All as their Option alternates.
+        MenuItem::os_action("Minimize Window", MinimizeWindow, OsAction::Minimize),
+        MenuItem::os_action("Zoom", ZoomWindow, OsAction::Zoom),
+        MenuItem::separator(),
+        MenuItem::action(t(library), ViewLibrary),
+        MenuItem::action(t("browser.menu.view_downloads_ellipsis"), ViewDownloads),
+        MenuItem::action(t("browser.menu.view_easels"), ViewEasels).disabled(!extra.can_view_easels),
+        MenuItem::action(t("browser.menu.view_media"), ViewMedia),
+        MenuItem::action(t("browser.menu.view_boosts_ellipsis"), ViewBoosts).disabled(!extra.can_view_boosts),
+        MenuItem::separator(),
+        MenuItem::os_action("Bring All to Front", BringAllToFront, OsAction::BringAllToFront),
+    ])
+}
+
 /// Sets the menus again for the last state, as after the shortcuts changed.
 pub fn refresh(cx: &gpui::App) {
     let state = LAST.with(|last| last.borrow().clone());
@@ -622,6 +627,34 @@ pub fn refresh(cx: &gpui::App) {
 mod tests {
     use super::*;
     use crate::ui::zoom::{ZoomIn, ZoomOut, ZoomToActualSize};
+
+    #[test]
+    fn window_groups_the_available_library_commands_in_order() {
+        for open in [false, true] {
+            for restricted in [false, true] {
+                let mut state = MenuState::default();
+                state.extra.library_open = open;
+                state.extra.can_view_easels = !restricted;
+                state.extra.can_view_boosts = !restricted;
+                let menu = window_menu(&state.extra);
+                let expected: [(&str, &dyn Action, bool); 5] = [
+                    (if open { "Close Library" } else { "Open Library…" }, &ViewLibrary, false),
+                    ("View Downloads…", &ViewDownloads, false),
+                    ("View Easels…", &ViewEasels, restricted),
+                    ("View Media…", &ViewMedia, false),
+                    ("View Boosts…", &ViewBoosts, restricted),
+                ];
+                let group = menu.items.split(|item| matches!(item, MenuItem::Separator)).nth(1).unwrap();
+                assert_eq!(group.len(), expected.len());
+                for (item, (title, command, unavailable)) in group.iter().zip(expected) {
+                    let MenuItem::Action { name, action, disabled, .. } = item else { panic!("expected {title}") };
+                    assert_eq!(name.as_ref(), title);
+                    assert!(action.partial_eq(command), "{title}");
+                    assert_eq!(*disabled, unavailable, "{title}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn menu_bindings_leave_the_zoom_keys_reserved_for_pages() {

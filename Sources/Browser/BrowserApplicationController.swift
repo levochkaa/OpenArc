@@ -2772,10 +2772,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             descriptor: shortcutStore.descriptor(for: .editBoost),
             action: #selector(editBoost(_:)),
         ))
-        viewMenu.addItem(makeMenuItem(
-            descriptor: shortcutStore.descriptor(for: .viewBoosts),
-            action: #selector(viewBoosts(_:)),
-        ))
         // Groups: Cast | Developer | Enter Full Screen.
         viewMenu.addItem(.separator())
         addDeveloperMenu(to: viewMenu)
@@ -3016,9 +3012,19 @@ NSMenuDelegate, NSUserInterfaceValidations {
             descriptor: shortcutStore.descriptor(for: .viewDownloads),
             action: #selector(viewDownloads(_:)),
         ))
+        items.append(makeMenuItem(
+            descriptor: shortcutStore.descriptor(for: .viewEasels),
+            action: #selector(viewEasels(_:)),
+        ))
         items.append(BrowserNativeMenuItem(BrowserStrings.menuViewMedia) { [weak self] in
             self?.activeChromeModel?.openLibrary(section: .media)
         })
+        let boosts = makeMenuItem(
+            descriptor: shortcutStore.descriptor(for: .viewBoosts),
+            action: #selector(viewBoosts(_:)),
+        )
+        boosts.title = BrowserStrings.menuViewBoostsEllipsis
+        items.append(boosts)
         for (offset, item) in items.enumerated() {
             menu.insertItem(item, at: index + offset)
         }
@@ -3385,8 +3391,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         menubar.addItem(editMenuItem)
         menubar.addItem(viewMenuItem)
         menubar.addItem(historyMenuItem)
-        // An installed site's window has no Easels.
-        addWindowMenu(to: menubar, app: app, includesEasels: false)
+        // An installed site's window has no Library.
+        addWindowMenu(to: menubar, app: app)
         app.mainMenu = menubar
 
         let appMenu = NSMenu()
@@ -3625,7 +3631,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     /// The system Window menu: Minimize, Zoom and Bring All to Front. As the
     /// app's windows menu, AppKit adds the window list and tiling items.
-    private func addWindowMenu(to menubar: NSMenu, app: NSApplication, includesEasels: Bool = true) {
+    private func addWindowMenu(to menubar: NSMenu, app: NSApplication) {
         let windowMenuItem = NSMenuItem()
         windowMenuItem.title = BrowserStrings.menuWindow
         let windowMenu = NSMenu(title: BrowserStrings.menuWindow)
@@ -3643,13 +3649,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             target: windowCommandTarget,
         ))
         windowMenu.addItem(.separator())
-        if includesEasels {
-            windowMenu.addItem(makeMenuItem(
-                descriptor: shortcutStore.descriptor(for: .viewEasels),
-                action: #selector(viewEasels(_:)),
-            ))
-            windowMenu.addItem(.separator())
-        }
         windowMenu.addItem(makeStandardMenuItem(
             title: BrowserStrings.menuBringAllToFront,
             action: #selector(NSApplication.arrangeInFront(_:)),

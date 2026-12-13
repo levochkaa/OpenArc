@@ -1277,6 +1277,7 @@
 "browser.menu.boost_this_site" = "New Boost";
 "browser.menu.edit_boost" = "Edit Boost";
 "browser.menu.view_boosts" = "View Boosts";
+"browser.menu.view_boosts_ellipsis" = "View Boosts…";
 "browser.boost.new_menu" = "New Boost";
 "browser.boost.default_title" = "My Boost";
 "browser.boost_editor.title" = "Boost";

@@ -871,7 +871,7 @@ impl BrowserWindow {
         self.open_boost_editor(target, window, cx);
     }
 
-    /// View ▸ View Boosts: the Library's Boosts.
+    /// Window ▸ View Boosts…: the Library's Boosts.
     pub(super) fn view_boosts(&mut self, _: &super::ViewBoosts, window: &mut Window, cx: &mut Context<Self>) {
         self.open_library(super::library::LibrarySection::Boosts, window, cx);
         cx.notify();

@@ -4722,7 +4722,11 @@ enum BrowserStrings {
     )
     static let menuViewBoosts = NSLocalizedString(
         "browser.menu.view_boosts",
-        comment: "Command and menu: open the Library's Boosts.",
+        comment: "Command bar and shortcuts: open the Library's Boosts.",
+    )
+    static let menuViewBoostsEllipsis = NSLocalizedString(
+        "browser.menu.view_boosts_ellipsis",
+        comment: "Window menu: open the Library's Boosts.",
     )
     static let boostNewMenu = NSLocalizedString(
         "browser.boost.new_menu",
