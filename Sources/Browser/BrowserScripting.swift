@@ -83,16 +83,13 @@ extension BrowserChromeModel: BrowserScriptModel {
     var scriptAllowsJavaScript: Bool { userPreferencesStore.allowsJavaScriptFromAppleEvents }
 
     func scriptOpen(url: URL?, spaceID: String?) -> String? {
-        if let url {
-            if let spaceID {
-                openURL(url, inSpaceWithID: spaceID)
-            } else {
-                openURLInNewTab(url)
-            }
-        } else {
-            createNewTab()
+        if let spaceID {
+            guard canCreateTab, supportsSpaces, spaces.contains(where: { $0.id == spaceID }) else { return nil }
+            selectSpace(id: spaceID)
+            guard selectedSpaceID == spaceID else { return nil }
         }
-        return selectedTabID
+        if let url { return openURLInNewTab(url) }
+        return createNewTab()
     }
 
     func scriptNavigate(id: String, url: String) {

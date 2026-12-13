@@ -1803,7 +1803,7 @@ enum BrowserWindowMode: Equatable {
         tabDriver.prepareForEngineShutdown()
     }
 
-    func createNewTab() {
+    @discardableResult func createNewTab() -> String? {
         createTab(withURLString: newTabURLString ?? Self.defaultNewTabURLString, placesAtTop: true)
     }
 

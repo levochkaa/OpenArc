@@ -3624,3 +3624,51 @@ private enum BrowserChromeModelTestError: Error {
     let page = BrowserChromeModel.Tab(id: "b", syncID: "b", spaceID: "s", title: "", urlString: "https://example.com/")
     #expect(page.displayTitle == "example.com")
 }
+
+// MARK: - BrowserScriptCreationTests
+
+@MainActor struct BrowserScriptCreationTests {
+    @Test func aDeclinedTabCannotRetargetTheScriptToAnExistingPage() {
+        let f = SidebarDragFixture()
+        let original = f.id("x")
+        f.model.selectTab(id: original)
+        let navigation = f.driver.targetedNavigationRequests
+        let active = f.driver.activeTabNavigationURLStrings
+        let previous = BrowserChromeModel.decideTabOpening
+        defer { BrowserChromeModel.decideTabOpening = previous }
+        BrowserChromeModel.decideTabOpening = { _ in CorePluginDecision(kind: "cancel", url: nil) }
+        let before = f.model.tabs.map(\.id)
+        let window = BrowserScriptWindow()
+        let made = BrowserScriptTab()
+        made.URL = "https://declined.example/"
+        made.open(window: window, model: f.model)
+        #expect(made.id.isEmpty)
+        made.URL = "https://unrelated.example/"
+        #expect(f.driver.targetedNavigationRequests == navigation)
+        #expect(f.driver.activeTabNavigationURLStrings == active)
+        #expect(f.model.scriptOpen(url: nil, spaceID: nil) == nil)
+        #expect(f.model.tabs.map(\.id) == before)
+        #expect(f.model.selectedTabID == original)
+    }
+
+    @Test(arguments: [false, true]) func aDeletedSpaceCannotTargetTheCurrentTab(blank: Bool) throws {
+        let f = SidebarDragFixture()
+        let before = f.model.tabs.map(\.id)
+        let url = try #require(URL(string: "https://closed-space.example/"))
+        let opened = f.model.scriptOpen(url: blank ? nil : url, spaceID: "missing")
+        #expect(opened == nil)
+        #expect(f.model.tabs.map(\.id) == before)
+    }
+
+    @Test(arguments: [false, true]) func aCreatedTabUsesTheRequestedSpaceAndReturnsItsOwnID(blank: Bool) throws {
+        let f = SidebarDragFixture()
+        let before = Set(f.model.tabs.map(\.id))
+        let url = try #require(URL(string: "https://script.example/"))
+        let id = try #require(f.model.scriptOpen(url: blank ? nil : url, spaceID: "t"))
+        f.driver.flushPendingCreateEvents()
+        #expect(!before.contains(id))
+        #expect(f.model.selectedTabID == id)
+        #expect(f.model.scriptTab(id: id)?.spaceID == "t")
+        #expect(f.model.selectedSpaceID == "t")
+    }
+}
