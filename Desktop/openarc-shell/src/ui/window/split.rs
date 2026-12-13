@@ -700,7 +700,7 @@ impl BrowserWindow {
                                 .border(px(FOCUS_RING))
                                 .border_color(theme.split_focused_pane_border),
                         )
-                        // The grip that drags the pane, 24 × 2 at the top's middle, in a 56 × 8 hit area.
+                        // Keep the grip above the developer buttons' hit areas.
                         .when(frames.len() > 1, |pane| {
                             let grip_tab = focus_tab.clone();
                             let dragging = self.pane_drag.is_some();
@@ -714,7 +714,7 @@ impl BrowserWindow {
                                     .left(px(((frame.size.width - 56.) / 2.).round()))
                                     .top(px(0.))
                                     .w(px(56.))
-                                    .h(px(8.))
+                                    .h(px(if bar_height == super::developer_toolbar::HEIGHT { 6. } else { 8. }))
                                     .cursor(if dragging {
                                         gpui::CursorStyle::ClosedHand
                                     } else {
@@ -937,7 +937,10 @@ impl BrowserWindow {
             .w(width)
             .h(px(PANE_BAR));
         let mut x = px(4.);
-        for (id, symbol_name, label, enabled) in buttons {
+        let navigation_end = x + px(28.) * if focused { 3. } else { 2. };
+        let trailing = width - px(36.);
+        let show_navigation = navigation_end + px(4. + 50.) <= trailing;
+        for (id, symbol_name, label, enabled) in buttons.into_iter().filter(|_| show_navigation) {
             let action = if symbol_name == "chevron.left" { PageCommand::Back } else { PageCommand::Forward };
             let pane = tab_id.to_owned();
             bar = bar.child(
@@ -952,7 +955,7 @@ impl BrowserWindow {
             );
             x += px(28.);
         }
-        if focused {
+        if focused && show_navigation {
             let pane = tab_id.to_owned();
             let loading = tab.loading;
             let id = format!("browser.split.pane-bar.reload.{tab_id}");
@@ -991,17 +994,25 @@ impl BrowserWindow {
                 .on_click(cx.listener(move |this, _, window, cx| this.close_tab_id(&close_tab, window, cx))),
         );
         // The site in the middle, between the buttons on either side.
+        let leading = if show_navigation { navigation_end + px(4.) } else { x };
+        // Keep a wide pane's host centered on the pane. Narrow ones use the full gap between buttons.
+        let centered = leading >= px(36.) && width - leading * 2. >= px(50.);
+        let available = if centered { width - leading * 2. } else { trailing - leading };
+        if available < px(18.) {
+            return bar.into_any_element();
+        }
         let link = symbol("link", 11., Weight::Semibold);
         let copy_url = tab.url().to_owned();
         let host_id = format!("browser.split.pane-bar.copy-url.{tab_id}");
         bar.child(
-            div().absolute().left(px(0.)).w(width).top(y).h(px(28.)).flex().justify_center().child(
+            div().absolute().left(leading).w(available).top(y).h(px(28.)).flex().justify_center().child(
                 div()
                     .id(SharedString::from(host_id.clone()))
                     .role(Role::Button)
                     .accessibility_id(host_id)
                     .aria_label("Copy URL")
-                    .max_w((width - px(4. + 28. * 3. + 4.) * 2.).max(px(0.)))
+                    .max_w(available)
+                    .overflow_hidden()
                     .h(px(28.))
                     .flex()
                     .items_center()

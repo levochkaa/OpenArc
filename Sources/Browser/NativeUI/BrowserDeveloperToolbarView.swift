@@ -136,7 +136,11 @@ final class BrowserDeveloperToolbarView: NSView {
         super.layout()
         let size = BrowserChromeLayout.chromeButtonSize
         let barHeight = Self.height
-        siteButton.frame = NSRect(x: 11, y: (barHeight - 24) / 2, width: 24, height: 24)
+        // The top-leading pane can also host the three window controls.
+        let compact = bounds.width < 104
+        let siteX: CGFloat = compact ? 0 : 11
+        siteButton.isHidden = bounds.width < 24
+        siteButton.frame = NSRect(x: siteX, y: (barHeight - 24) / 2, width: 24, height: 24)
         var x = bounds.width - 8
         // Leave room for the address on narrow panes. Keep Copy URL until the last group goes.
         let visibleGroups = visibleGroupCount
@@ -157,7 +161,9 @@ final class BrowserDeveloperToolbarView: NSView {
                 x -= 9
             }
         }
-        address.frame = NSRect(x: 38, y: (barHeight - 17) / 2, width: max(x - 46, 0), height: 17)
+        let start = siteButton.isHidden ? 0 : siteButton.frame.maxX + (compact ? 1 : 3)
+        let end = compact ? bounds.width : x - 8
+        address.frame = NSRect(x: start, y: (barHeight - 17) / 2, width: max(end - start, 0), height: 17)
     }
 
     override func mouseDown(with event: NSEvent) {

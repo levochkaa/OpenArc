@@ -77,6 +77,9 @@ impl BrowserWindow {
                 return;
             }
             self.focus_split_pane(tab, window, cx);
+            if self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+                return;
+            }
         }
         match tool {
             Tool::Copy => self.copy_shown_link(cx),
@@ -164,10 +167,13 @@ impl BrowserWindow {
             .top(px(6.))
             .on_click(cx.listener(move |this, _, window, cx| this.developer_action(&target, tool, window, cx)))
         };
-        let mut x = f32::from(frame.size.width) - if pane { 32. } else { 8. };
+        let mut x = f32::from(frame.size.width) - if pane { BUTTON + 4. } else { 8. };
         if pane {
             bar = bar.child(button(Tool::Close, x, window, cx));
             x -= 8.;
+        }
+        if x < 9. + BUTTON {
+            return bar.into_any_element();
         }
         for (index, group) in GROUPS[..visible_groups(x)].iter().enumerate().rev() {
             for &tool in group.iter().rev() {
@@ -182,14 +188,15 @@ impl BrowserWindow {
             }
         }
         use openarc_core::web::security::CorePageSecurity;
-        let (site_symbol, site_label) = match self.tab_security(tab) {
+        let security = self.tab_security(tab);
+        let (site_symbol, site_label) = match security {
             CorePageSecurity::Secure => ("lock.fill", "browser.site_control.secure"),
             CorePageSecurity::Dangerous => ("lock.slash.fill", "browser.site_control.not_secure"),
             CorePageSecurity::NotSecure => ("info.circle", "browser.site_control.not_secure"),
             CorePageSecurity::None => ("info.circle", "browser.site_control_center.action"),
         };
         let mut site_style = ButtonStyle::chrome(&theme);
-        if site_symbol == "lock.slash.fill" {
+        if security == CorePageSecurity::Dangerous {
             site_style.foreground = theme::system_red(true);
         }
         let target = tab.to_owned();
@@ -241,6 +248,19 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_group_leaves_space_for_the_site_and_address_at_one_pixel_per_point() {
+        for width in 156..=1200 {
+            for inset in [8., BUTTON + 12.] {
+                let right = width as f32 - inset;
+                let groups = &GROUPS[..visible_groups(right)];
+                let buttons = groups.iter().map(|group| group.len()).sum::<usize>();
+                let left = right - buttons as f32 * BUTTON - groups.len().saturating_sub(1) as f32 * GAP;
+                assert!(left - 46. >= 50., "width {width}, inset {inset}");
+            }
+        }
+    }
 
     #[test]
     fn narrow_panes_keep_copy_and_make_room_for_close() {

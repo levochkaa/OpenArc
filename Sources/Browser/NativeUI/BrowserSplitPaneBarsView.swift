@@ -484,22 +484,28 @@ final class BrowserSplitPaneBarView: NSView {
         backButton.frame = NSRect(x: inset, y: y, width: size, height: size)
         forwardButton.frame = backButton.frame.offsetBy(dx: size, dy: 0)
         reloadButton.frame = forwardButton.frame.offsetBy(dx: size, dy: 0)
-        let trailingInset = developerToolbar == nil ? inset : 4
-        closeButton.frame = NSRect(x: bounds.width - trailingInset - size, y: y, width: size, height: size)
+        closeButton.frame = NSRect(x: bounds.width - 4 - size, y: y, width: size, height: size)
         if let developerToolbar {
             let left = showsWindowControls ? inset : 0
             developerToolbar.frame = CGRect(
                 x: left, y: 0, width: max(0, closeButton.frame.minX - left), height: bounds.height,
             )
         }
-        let leading = (reloadButton.isHidden ? forwardButton.frame.maxX : reloadButton.frame.maxX) + 4
         let trailing = closeButton.frame.minX - 4
-        let symmetric = max(leading, bounds.width - trailing)
-        let available = max(bounds.width - symmetric * 2, 0)
+        // Hide navigation as a group if it would cover the host or Close.
+        let navigationEnd = isFocused ? reloadButton.frame.maxX : forwardButton.frame.maxX
+        let hideNavigation = developerToolbar != nil || navigationEnd + 4 + 50 > trailing
+        backButton.isHidden = hideNavigation
+        forwardButton.isHidden = hideNavigation
+        reloadButton.isHidden = hideNavigation || !isFocused
+        let leading = hideNavigation ? inset : navigationEnd + 4
+        let available = max(trailing - leading, 0)
         let textWidth = ceil(hostLabel.fittingSize.width) + 4
         let iconWidth: CGFloat = 14
         let width = min(textWidth + iconWidth + 4, available)
-        hostButton.frame = NSRect(x: ((bounds.width - width) / 2).rounded(), y: y, width: width, height: size)
+        let hostX = max(leading, min(((bounds.width - width) / 2).rounded(), trailing - width))
+        hostButton.frame = NSRect(x: hostX, y: y, width: width, height: size)
+        hostButton.isHidden = developerToolbar != nil || width < iconWidth + 4
         linkIcon.frame = NSRect(x: 0, y: (size - iconWidth) / 2, width: iconWidth, height: iconWidth)
         hostLabel.frame = NSRect(
             x: iconWidth + 4,
@@ -512,7 +518,7 @@ final class BrowserSplitPaneBarView: NSView {
             x: ((bounds.width - gripHit.width) / 2).rounded(),
             y: 0,
             width: gripHit.width,
-            height: gripHit.height,
+            height: developerToolbar == nil ? gripHit.height : min(gripHit.height, y),
         )
     }
 
@@ -549,6 +555,7 @@ final class BrowserSplitPaneBarView: NSView {
     }
 
     func setDeveloperToolbar(_ enabled: Bool, tabID: String, model: BrowserChromeModel) {
+        let changed = enabled != (developerToolbar != nil)
         if enabled, developerToolbar == nil {
             let toolbar = BrowserDeveloperToolbarView(model: model, paneID: tabID)
             addSubview(toolbar, positioned: .below, relativeTo: grip)
@@ -557,16 +564,8 @@ final class BrowserSplitPaneBarView: NSView {
             developerToolbar?.removeFromSuperview()
             developerToolbar = nil
         }
-        if let developerToolbar {
-            developerToolbar.refresh()
-            needsDisplay = true
-        }
-        if backButton.isHidden != enabled {
-            backButton.isHidden = enabled
-            forwardButton.isHidden = enabled
-            hostButton.isHidden = enabled
-            needsDisplay = true
-        }
+        developerToolbar?.refresh()
+        if changed || enabled { needsDisplay = true }
     }
 
     func update(tab: BrowserChromeModel.Tab, focused: Bool, ringed: Bool = true, canReorder: Bool = true) {

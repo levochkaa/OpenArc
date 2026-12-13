@@ -264,6 +264,55 @@ import Testing
         #expect(bars.pageFrame(forTabID: x)?.minY == 32)
     }
 
+    @Test func developerAddressAndSecurityComeFromTheSamePaneAtEveryWidth() throws {
+        let f = SidebarDragFixture()
+        let x = f.id("x")
+        let y = f.id("y")
+        let url = "https://x.example/" + String(repeating: "long-path/", count: 60)
+        f.model.selectTab(id: x)
+        f.model.toggleDeveloperMode()
+        #expect(f.model.openInSplitView(tabID: y))
+        f.driver.onTabUpdated?(x, nil, url, nil)
+        f.driver.onSecurityLevelChanged?(x, url, 5)
+        f.driver.onSecurityLevelChanged?(y, "https://y.example", 3)
+        f.driver.onSecurityLevelChanged?(x, "https://x.example", 3)
+        let bar = BrowserSplitPaneBarView()
+        bar.setDeveloperToolbar(true, tabID: x, model: f.model)
+        let tab = try #require(f.model.tabs.first { $0.id == x })
+        bar.update(tab: tab, focused: false)
+        let tools = try #require(bar.developerToolbar)
+        let address = try #require(tools.subviews.compactMap { $0 as? NSTextField }.first)
+        let site = try #require(tools.subviews.first {
+            $0.accessibilityIdentifier() == "browser.developer-toolbar.\(x).site"
+        } as? NSButton)
+        #expect(f.model.selectedTabID == y)
+        #expect(address.stringValue == url)
+        #expect(address.lineBreakMode == .byTruncatingTail)
+        #expect(site.accessibilityLabel() == BrowserStrings.siteControlNotSecure)
+        #expect(site.contentTintColor == .systemRed)
+        #expect(site.imageScaling == .scaleProportionallyDown)
+        for controls in [false, true] {
+            bar.showsWindowControls = controls
+            for width: CGFloat in [496, 220, 156, 496] {
+                bar.frame.size = CGSize(width: width, height: BrowserDeveloperToolbarView.height)
+                bar.layoutSubtreeIfNeeded()
+                let buttons = tools.subviews.compactMap { $0 as? BrowserNativeChromeButton }.filter { !$0.isHidden }
+                #expect(address.frame.width > 0)
+                #expect(site.frame.maxX <= address.frame.minX)
+                #expect(tools.frame.maxX <= bar.closeButton.frame.minX)
+                for button in buttons {
+                    #expect(address.frame.maxX <= button.frame.minX)
+                    #expect(tools.bounds.contains(button.frame))
+                }
+                if !controls {
+                    #expect(buttons.count == (width == 496 ? 8 : width == 220 ? 1 : 0))
+                }
+            }
+        }
+        site.performClick(nil)
+        #expect(f.model.selectedTabID == x)
+    }
+
     @Test func mediaPermissionFollowsItsDeveloperPaneWhenTheDividerMoves() throws {
         let f = SidebarDragFixture()
         let x = f.id("x")
