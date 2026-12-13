@@ -778,6 +778,7 @@ private final class BrowserPeekCardView: NSVisualEffectView {
 
     /// Puts the card away while another tab is shown, keeping its page.
     @objc func hideForOtherTab() {
+        updateLinkStatus(nil)
         permissionPrompt.isHidden = true
         stopWatchingParent()
         restorePageBehind()
@@ -938,6 +939,7 @@ private final class BrowserPeekCardView: NSVisualEffectView {
     /// The page's status text, usually the address of the link under the pointer;
     /// nil or empty hides it.
     @objc(updateLinkStatus:) func updateLinkStatus(_ status: String?) {
+        guard status == nil || isStandalone || parent != nil else { return }
         let status = status?.isEmpty == false ? status : nil
         let page = hostView.frame
         let inset = Self.linkStatusInset

@@ -247,6 +247,29 @@ import Testing
         #expect(extensions.accessibilityIdentifier() == "browser.peek.extensions")
     }
 
+    @Test func switchingAwayCancelsAPendingLinkAndIgnoresLateHoverEvents() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let panel = BrowserPeekPanel.present(over: window)
+        defer { panel.dismiss() }
+
+        panel.updateLinkStatus("https://example.org/first")
+        let first = panel.linkStatus.frame
+        #expect(first.width > 0)
+        panel.hideForOtherTab()
+        panel.updateLinkStatus("https://example.org/a-much-longer-link")
+        #expect(panel.linkStatus.frame == first)
+        panel.showAgain(over: window, page: nil)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(panel.linkStatus.isHidden)
+    }
+
     @Test func theSmallWindowShowsTheLinkUnderThePointer() {
         let panel = BrowserPeekPanel.presentStandalone()
         defer { panel.dismiss() }
