@@ -4,6 +4,10 @@ A video moved to Picture in Picture plays in Chromium's own window, which draws 
 controls over it in a clear panel of its own, through an override of Chromium's window
 (`Chromium/chromium_src/chrome/browser/ui/views/overlay`). WebKit pages use the system's Picture in Picture and keep its controls.
 
+The manual Picture in Picture command can open a paused video. Automatic Picture in Picture on a tab switch still
+requires a playing video. GPUI releases the controls when Chromium hides its video window. Chromium can reuse that
+window without keeping the shell running after the last browser window closes.
+
 ## The window
 
 - **Top bar.** Back to Tab (the arrow at the left), the site's icon and host without `www.` in the middle, which also
@@ -72,5 +76,7 @@ area in DIPs (`pip_frames`) and its moves (`pip_set_frame`). The shell's control
 the Mac's, over `ui/pip_native.rs` in place of `openarc_native::pip`: no child windows move with another there, so
 the controls' pop-up follows the video window each frame (`openarc_native::overlay::follow`), owned by it on Windows
 so it stays over it without taking the activation. An engine before version 12, or a shell that takes no state,
-keeps Chrome's own controls. On Linux the controls' clear background needs a compositing manager; without one (a
-bare Xvfb) X draws it black.
+keeps Chrome's own controls.
+
+On X11 without a compositing manager, GPUI uses XShape to keep the video visible between controls. Each button and
+the playback time have an opaque background. Reopen Picture in Picture after switching compositors.

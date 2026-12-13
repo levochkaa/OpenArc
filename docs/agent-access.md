@@ -15,6 +15,9 @@ An agent's commands carry its session: `OPENARC_SESSION`, else its coding agent'
 
 The first time a program connects, OpenArc asks the person: "Let “Claude Code in Terminal” use OpenArc?" with Allow, Allow Once and Don't Allow, naming the agent and the app it runs in as the pill below does. Allow is remembered by the agent and its app's bundle id and listed in Settings > Advanced > Agents, each with Forget; Allow Once lasts while that process runs, and Don't Allow refuses that process until it exits. Requests wait for the answer; one left unanswered for 2 minutes is refused and asked again next time. The question doesn't bring OpenArc forward in a copy started with `--no-activate`. Let agents in without asking skips it, as `script/smoke_test.sh` presets (`BrowserAgentGate`).
 
+Return and Escape decline new requests. To grant access, choose Allow or Allow Once explicitly. On macOS, using a
+saved login also requires an explicit choice.
+
 While an agent clicks, types or otherwise acts in a page, that window shows a pill at the top of the page naming it, such as "Claude Code in Terminal is using OpenArc", with the app's icon and Stop. It fades 4 seconds after the last action; reading pages and listing tabs don't show it. Stop turns Settings > Let agents control OpenArc off, which closes the socket and every agent's connection until the person turns it on again. The name comes from the processes between the socket's client (`LOCAL_PEERPID`) and launchd: the first known coding agent among them (`Core/openarc-core/src/agent/caller.rs`) and the outermost app bundle, skipping the `openarc` tool itself, which lives in OpenArc's bundle (`BrowserAgentCaller`, `BrowserAgentPresenceView`).
 
 Every action (`click`, `fill`, `type`, `press`, `choose`, `check`, `upload`, `hover`, `scroll`) waits for the page to settle, then answers with what it changed, so an agent goes on without another snapshot:
