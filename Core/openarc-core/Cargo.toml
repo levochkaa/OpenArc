@@ -44,6 +44,7 @@ thiserror = "2.0.17"
 unicode_names2 = "2.0.0"
 unicode-segmentation = "1.12.0"
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
+url = "2.5.9"
 zip = { version = "2.4.2", default-features = false, features = ["deflate-flate2", "flate2"] }
 
 [features]

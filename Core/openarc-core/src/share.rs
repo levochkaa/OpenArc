@@ -2,6 +2,11 @@
 //! back as the tree OpenArc adds, `openarc://share/<id>` links, and the icons and colors a shared page
 //! draws. The platform publishes and reads links on the server, and draws icons as PNGs.
 
+mod split;
+pub use split::{
+    CoreShareSplitTab, CoreSharedPane, CoreSharedSplit, import_split, read_split, split_request, split_snapshot,
+};
+
 use crate::bytes::Bytes;
 use unicode_segmentation::UnicodeSegmentation;
 

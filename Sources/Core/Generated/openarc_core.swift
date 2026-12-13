@@ -20071,6 +20071,184 @@ public func FfiConverterTypeCoreShareLimits_lift(_ buf: RustBuffer) throws -> Co
 }
 
 
+public struct CoreShareSplitTab: Equatable, Hashable {
+    public var id: String
+    public var url: String
+    public var title: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, url: String, title: String?) {
+        self.id = id
+        self.url = url
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreShareSplitTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShareSplitTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShareSplitTab {
+        return
+            try CoreShareSplitTab(
+                id: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreShareSplitTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShareSplitTab_lift(_ buf: RustBuffer) throws -> CoreShareSplitTab {
+    return try FfiConverterTypeCoreShareSplitTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShareSplitTab_lower(_ value: CoreShareSplitTab) -> RustBuffer {
+    return FfiConverterTypeCoreShareSplitTab.lower(value)
+}
+
+
+public struct CoreSharedPane: Equatable, Hashable {
+    public var url: String
+    public var title: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(url: String, title: String?) {
+        self.url = url
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSharedPane: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSharedPane: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSharedPane {
+        return
+            try CoreSharedPane(
+                url: FfiConverterString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSharedPane, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSharedPane_lift(_ buf: RustBuffer) throws -> CoreSharedPane {
+    return try FfiConverterTypeCoreSharedPane.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSharedPane_lower(_ value: CoreSharedPane) -> RustBuffer {
+    return FfiConverterTypeCoreSharedPane.lower(value)
+}
+
+
+public struct CoreSharedSplit: Equatable, Hashable {
+    public var title: String
+    public var orientation: CoreTabSplitOrientation
+    public var focusedIndex: UInt32
+    public var fractions: [Double]
+    public var panes: [CoreSharedPane]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, orientation: CoreTabSplitOrientation, focusedIndex: UInt32, fractions: [Double], panes: [CoreSharedPane]) {
+        self.title = title
+        self.orientation = orientation
+        self.focusedIndex = focusedIndex
+        self.fractions = fractions
+        self.panes = panes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSharedSplit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSharedSplit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSharedSplit {
+        return
+            try CoreSharedSplit(
+                title: FfiConverterString.read(from: &buf), 
+                orientation: FfiConverterTypeCoreTabSplitOrientation.read(from: &buf), 
+                focusedIndex: FfiConverterUInt32.read(from: &buf), 
+                fractions: FfiConverterSequenceDouble.read(from: &buf), 
+                panes: FfiConverterSequenceTypeCoreSharedPane.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSharedSplit, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterTypeCoreTabSplitOrientation.write(value.orientation, into: &buf)
+        FfiConverterUInt32.write(value.focusedIndex, into: &buf)
+        FfiConverterSequenceDouble.write(value.fractions, into: &buf)
+        FfiConverterSequenceTypeCoreSharedPane.write(value.panes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSharedSplit_lift(_ buf: RustBuffer) throws -> CoreSharedSplit {
+    return try FfiConverterTypeCoreSharedSplit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSharedSplit_lower(_ value: CoreSharedSplit) -> RustBuffer {
+    return FfiConverterTypeCoreSharedSplit.lower(value)
+}
+
+
 /**
  * A key equivalent and its modifier flags' raw value.
  */
@@ -40010,6 +40188,30 @@ fileprivate struct FfiConverterOptionTypeCoreSessionSnapshot: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSharedSplit: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSharedSplit?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSharedSplit.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSharedSplit.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreShortcut: FfiConverterRustBuffer {
     typealias SwiftType = CoreShortcut?
 
@@ -44278,6 +44480,56 @@ fileprivate struct FfiConverterSequenceTypeCoreShareItem: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreShareItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreShareSplitTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreShareSplitTab]
+
+    public static func write(_ value: [CoreShareSplitTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreShareSplitTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreShareSplitTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreShareSplitTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreShareSplitTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSharedPane: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSharedPane]
+
+    public static func write(_ value: [CoreSharedPane], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSharedPane.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSharedPane] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSharedPane]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSharedPane.read(from: &buf))
         }
         return seq
     }
@@ -51235,6 +51487,52 @@ public func coreShareSharedIcon(systemImageName: String) -> String?  {
     )
 })
 }
+public func coreShareImportSplit(split: CoreSharedSplit, groupId: String, tabIds: [String]) -> CoreTabSplitGroup?  {
+    return try!  FfiConverterOptionTypeCoreTabSplitGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_import_split(
+        FfiConverterTypeCoreSharedSplit_lower(split),
+        FfiConverterString.lower(groupId),
+        FfiConverterSequenceString.lower(tabIds),uniffiCallStatus
+    )
+})
+}
+/**
+ * Read the public response. Server envelope metadata is never used to reconstruct the group.
+ */
+public func coreShareReadSplit(json: String) -> CoreSharedSplit?  {
+    return try!  FfiConverterOptionTypeCoreSharedSplit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_read_split(
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+/**
+ * Build the wire payload from an allowlist, never from a serialized session.
+ */
+public func coreShareSplitRequest(sourceId: String, split: CoreSharedSplit) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_split_request(
+        FfiConverterString.lower(sourceId),
+        FfiConverterTypeCoreSharedSplit_lower(split),uniffiCallStatus
+    )
+})
+}
+/**
+ * Resolve by ID, even for an unselected group. A missing member invalidates the whole snapshot.
+ */
+public func coreShareSplitSnapshot(group: CoreTabSplitGroup, tabs: [CoreShareSplitTab], fallbackTitle: String) -> CoreSharedSplit?  {
+    return try!  FfiConverterOptionTypeCoreSharedSplit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_split_snapshot(
+        FfiConverterTypeCoreTabSplitGroup_lower(group),
+        FfiConverterSequenceTypeCoreShareSplitTab.lower(tabs),
+        FfiConverterString.lower(fallbackTitle),uniffiCallStatus
+    )
+})
+}
 /**
  * Whether a plain Escape bound to Exit runs Exit: over a page the website takes the first press and a second one
  * within half a second runs Exit; a text field keeps its Escape; elsewhere Exit runs at once. `since_previous` is
@@ -55398,6 +55696,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_share_shared_icon() != 15856) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_import_split() != 13985) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_read_split() != 2270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_split_request() != 62189) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_split_snapshot() != 4393) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_escape_runs_exit() != 555) {
