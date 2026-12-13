@@ -183,10 +183,14 @@ pub(crate) fn tab_folder_fixes(folders: &[CoreFolderPlace], tabs: &[Listed]) -> 
         .enumerate()
         .filter_map(|(index, listed)| {
             let tab = &listed.tab;
-            let pinned_url = if tab.placement == CoreTabPlacement::Temporary {
-                None
-            } else {
-                effective_pinned_url(tab.placement, listed.pinned_url.clone(), listed.url.clone())
+            let pinned_url = match tab.placement {
+                CoreTabPlacement::Temporary => None,
+                // Older Favorites can have no saved home. Inferring one from the current
+                // page here would enqueue a sync change before the first pull.
+                CoreTabPlacement::App => crate::pinned_url::normalized_pinned_url(listed.pinned_url.clone()),
+                CoreTabPlacement::SpacePinned => {
+                    effective_pinned_url(tab.placement, listed.pinned_url.clone(), listed.url.clone())
+                }
             };
             let pinned_folder_id = tab.pinned_folder_id.clone().filter(|folder| {
                 tab.placement == CoreTabPlacement::SpacePinned
@@ -325,8 +329,8 @@ mod tests {
         }
     }
 
-    /// The Swift model's restored Spaces and folders for made-up sessions, with Favorite homes corrected
-    /// to follow the same URL rules as pinned rows. The harness gives "Space N", "default.icon" and
+    /// The Swift model's restored Spaces and folders for made-up sessions.
+    /// The harness gives "Space N", "default.icon" and
     /// "Untitled Folder" as defaults.
     #[test]
     fn sessions_match_the_swift_model() {
@@ -335,13 +339,19 @@ mod tests {
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
         let fixture: Value = serde_json::from_str(&compressed).unwrap();
         let mut failures = Vec::new();
-        for (number, (case, want)) in fixture["cases"]["cases"]
-            .as_array()
-            .unwrap()
+        let cases = fixture["cases"]["cases"].as_array().unwrap();
+        let expected = fixture["expected"].as_array().unwrap();
+        assert_eq!(cases.len(), expected.len());
+        // The Swift fixture predates Favorite homes. A saved home now follows
+        // the same normalization as the fixture's pinned tabs with that input.
+        let homes: std::collections::HashMap<_, _> = cases
             .iter()
-            .zip(fixture["expected"].as_array().unwrap())
-            .enumerate()
-        {
+            .zip(expected)
+            .flat_map(|(case, want)| case["tabs"].as_array().unwrap().iter().zip(want["tabs"].as_array().unwrap()))
+            .filter(|(tab, _)| tab["placement"] == "spacePinned")
+            .filter_map(|(tab, want)| Some((tab["pinned"].as_str()?, &want["pinned"])))
+            .collect();
+        for (number, (case, want)) in cases.iter().zip(expected).enumerate() {
             let saved: Vec<CoreSessionSpace> = case["spaces"]
                 .as_array()
                 .map(|spaces| {
@@ -444,6 +454,15 @@ mod tests {
                     ids
                 })
                 .collect();
+            let mut want = want.clone();
+            for (index, tab) in case["tabs"].as_array().unwrap().iter().enumerate() {
+                if tab["placement"] == "app"
+                    && let Some(home) = tab["pinned"].as_str()
+                {
+                    assert!(want["tabs"][index]["pinned"].is_null());
+                    want["tabs"][index]["pinned"] = homes[home].clone();
+                }
+            }
             let got = json!({
                 "descendants": descendants,
                 "spaces": spaces,
