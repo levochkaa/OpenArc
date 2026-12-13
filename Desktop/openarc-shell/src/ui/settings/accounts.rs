@@ -103,11 +103,9 @@ fn message(error: &AccountError) -> String {
     }
 }
 
-/// Reads the saved session at launch and hands it to sync, as the Mac app's account store does when it is made, and
-/// takes the address a provider's page ends a web sign-in at, and a shared page's Add to OpenArc link.
+/// Reads the saved session at launch and hands it to sync.
 pub(crate) fn load_account(cx: &mut App) {
     model(cx);
-    take_handed_over_links(cx);
     // Closing the provider's window ends the sign-in, as the person's refusal there does.
     cx.on_window_closed(|cx, closed| {
         let Some(state) = cx.try_global::<AccountModel>() else { return };

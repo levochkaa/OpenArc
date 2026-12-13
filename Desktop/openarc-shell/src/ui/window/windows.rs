@@ -208,10 +208,11 @@ pub(crate) fn open_first(
     start(engine, storage.clone(), events, activate, cx);
     open_profile_first(session, cx)?;
     restore_additional(cx);
+    // Pages can hand off links even without a sync server or an account.
+    crate::protocol_handlers::start(cx);
+    crate::ui::settings::accounts::take_handed_over_links(cx);
     crate::ui::sync::start(storage.as_ref(), cx);
     crate::ui::favicons::start_service(cx);
-    // Pages' registerProtocolHandler calls and the links their chosen sites open.
-    crate::protocol_handlers::start(cx);
     // A Shift-clicked link, which opens in Peek over its page's window unless Peek is off (the Chrome engine on
     // Windows and Linux; the Mac's layer decides on its own below).
     #[cfg(not(target_os = "macos"))]
@@ -231,9 +232,6 @@ pub(crate) fn open_first(
             }
         })
         .detach();
-        // Sign-in callbacks and share links from launch on; the account's session comes later from the credential
-        // store.
-        crate::ui::settings::accounts::take_handed_over_links(cx);
     }
     // An Option-Command-clicked link the person sends to a small window (macOS, the Chrome engine).
     #[cfg(target_os = "macos")]
