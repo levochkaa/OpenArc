@@ -2291,19 +2291,19 @@ class SmokeTest:
             raise CheckFailed(f"the plugin heard no tab events: {events}", details)
         count = events["result"]["count"]
 
-        def run(command: str) -> dict:
+        def run_plugin(command: str) -> dict:
             return self.instance.cli("plugins", "run", "example", command).get("result", {})
 
-        secret = run("secret")
+        secret = run_plugin("secret")
         details["secret"] = secret
         if secret.get("value") != "smoke-secret" or secret.get("after") is not None:
             raise CheckFailed(f"the Keychain secret didn't round-trip: {secret}", details)
-        fetched = run("fetch")
+        fetched = run_plugin("fetch")
         details["fetch"] = fetched
         if fetched.get("status") != 200 or not fetched.get("title") or "refused" not in str(fetched.get("refused")):
             raise CheckFailed(f"net.fetch didn't reach the allowed host and refuse the other: {fetched}", details)
 
-        arranged = run("arrange")
+        arranged = run_plugin("arrange")
         details["arrange"] = arranged
 
         # Ladybird reports a new tab's address once its page starts loading, a moment after the tab is there.
@@ -2321,7 +2321,7 @@ class SmokeTest:
 
         moving = self.open_tab("plugin-navigation", self.server.url("two.html?nav-a"))
         self.instance.cli("navigate", "--tab", moving, self.server.url("index.html?nav-b"))
-        heard = wait_until(lambda: (lambda value: value if "nav-b" in str(value) else None)(run("seen").get("lastNavigation")),
+        heard = wait_until(lambda: (lambda value: value if "nav-b" in str(value) else None)(run_plugin("seen").get("lastNavigation")),
                            10, 0.5)
         details["navigation_event"] = heard
         self.instance.cli("close", moving)
@@ -2390,7 +2390,7 @@ class SmokeTest:
                     time.sleep(1.5)
                 else:
                     self.cua.call("press_key", {"pid": pid, "window_id": window_id, "key": "escape"})
-            after_menu = run("hello").get("count")
+            after_menu = run_plugin("hello").get("count")
             give_front_back(menu_started, "plugins: the tab's context menu")
             details["count_after_menu"] = [count, after_menu]
             if not menu_item or after_menu != count + 2:
@@ -2428,7 +2428,7 @@ class SmokeTest:
                         self.cua.press(pid, settings["window_id"], close[0])
                     except RuntimeError:
                         pass
-            greeting = run("hello").get("greeting")
+            greeting = run_plugin("hello").get("greeting")
             give_front_back(settings_started, "plugins: Settings")
             details["settings_greeting"] = greeting
             if not field or greeting != "Ahoy from Settings":
