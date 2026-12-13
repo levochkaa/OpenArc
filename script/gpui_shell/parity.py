@@ -4442,7 +4442,7 @@ PEEK_STEPS: list[dict] = [
     # Restore from another tab with a card of its own. Only the closed card gets a new window.
     {"name": "peek-before-restore", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek",
      "record": 1.0, "settle": 1.0, "card_color": "green"},
-    {"name": "peek-restore-owner", "peek": "keys", "keys": ["cmd", "shift", "t"], "post_gpui": True,
+    {"name": "peek-restore-owner", "peek": "keys", "keys": ["cmd", "shift", "t"], "physical": True,
      "record": 1.0, "settle": 1.5, "card_color": "blue", "reopen": True},
     {"name": "peek-restored-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0,
      "no_card": True},
@@ -4450,9 +4450,9 @@ PEEK_STEPS: list[dict] = [
     {"name": "peek-first-again", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek", "record": 1.0,
      "settle": 1.5, "card_color": "green"},
     # Zoom and find in the card's page, as in a tab: the recording's last frame shows the card with them.
-    {"name": "peek-zoomed", "peek": "keys", "keys": ["cmd", "="], "post_gpui": True, "record": 0.6,
+    {"name": "peek-zoomed", "peek": "keys", "keys": ["cmd", "="], "physical": True, "record": 0.6,
      "settle": 0.5, "zoom": (100, 110)},
-    {"name": "peek-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "post_gpui": True, "record": 0.6,
+    {"name": "peek-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "physical": True, "record": 0.6,
      "settle": 5.5, "zoom": (110, 100)},
     # AppKit's card takes ⌘F only as the key window of the app in front, so its find bar stays unchecked here; its
     # Escape then closes the card, which peek-closed does in GPUI.
@@ -4474,7 +4474,7 @@ PEEK_STEPS: list[dict] = [
      "settle": 5.5, "pointer": True, "zoom": (125, 100)},
     {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0, "no_card": True},
     # The native page now has the keyboard. Restore must still reach its browser window.
-    {"name": "peek-restore-from-page", "peek": "keys", "keys": ["cmd", "shift", "t"], "post_gpui": True,
+    {"name": "peek-restore-from-page", "peek": "keys", "keys": ["cmd", "shift", "t"], "physical": True,
      "record": 1.0, "settle": 1.5, "card_color": "green", "reopen": True},
     {"name": "peek-from-page-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0,
      "no_card": True},
@@ -4814,9 +4814,10 @@ def peek_input(step: dict, copy: Copy, result: dict) -> float:
         if problem := act(step, copy, sent):
             raise RuntimeError(problem)
         return sent[copy.kind]
-    if step.get("separate_zoom"):
+    if step.get("physical") or step.get("separate_zoom"):
         # Pressing a menu item directly would skip the event's target window.
         moment = float(run([str(BIN / "ax"), "keycode", str(copy.pid), "+".join(step["keys"])]).stdout.split()[0])
+        result["input"] = "keycode"
         note_own_input()
         return moment
     return copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
@@ -4919,9 +4920,8 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result[f"{copy.kind}_problem"] = str(error)
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, peek=step)
     result["sent_ms"] = sent
-    result["input"] = {"shift_click": "mouseReleased", "press": "AXPress", "keys": "AX key or menu"}[step["peek"]]
-    if step.get("separate_zoom") and step["peek"] == "keys":
-        result["input"] = "keycode"
+    result.setdefault("input", {"shift_click": "mouseReleased", "press": "AXPress",
+                                "keys": "AX key or menu"}[step["peek"]])
     for copy in copies:
         if problem := result["motion"][copy.kind].get("problem"):
             result.setdefault(f"{copy.kind}_problem", problem)

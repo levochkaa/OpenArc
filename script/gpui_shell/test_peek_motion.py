@@ -107,6 +107,19 @@ class PeekInputTests(unittest.TestCase):
                 with self.subTest(stamp=stamp), self.assertRaises(RuntimeError):
                     runner.wait_for_peek_frame(stamp)
 
+    def test_background_zoom_and_restore_use_the_same_key_event_in_both_apps(self):
+        for name, chord in (("peek-zoomed", "cmd+="), ("peek-zoom-reset", "cmd+0"),
+                            ("peek-restore-owner", "cmd+shift+t"), ("peek-restore-from-page", "cmd+shift+t")):
+            for kind in ("appkit", "gpui"):
+                copy = Mock(kind=kind, gpui=kind == "gpui", pid=123)
+                with self.subTest(name=name, kind=kind), patch.object(
+                        runner, "run", return_value=SimpleNamespace(stdout="2060.5")) as post:
+                    result = {}
+                    self.assertEqual(runner.peek_input(STEPS[name], copy, result), 2060.5)
+                    post.assert_called_once_with([str(runner.BIN / "ax"), "keycode", "123", chord])
+                    self.assertEqual(result["input"], "keycode")
+                    copy.keys.assert_not_called()
+
     def test_recording_timer_starts_after_input(self):
         calls = []
         first = runner.time.clock_gettime_ns(runner.time.CLOCK_UPTIME_RAW) / 1e6
@@ -118,7 +131,7 @@ class PeekInputTests(unittest.TestCase):
             recorder.stdout.readline.side_effect = lambda: calls.append("frame") or f"START {first}"
             recorder.communicate.side_effect = lambda line, timeout: calls.append(line) or ("", "")
             recorder.returncode = 0
-            self.assertEqual(runner.record_peek(STEPS["peek-zoomed"], copy, Path("."), {}), 5000)
+            self.assertEqual(runner.record_peek(STEPS["peek-closed"], copy, Path("."), {}), 5000)
             self.assertIn("--after-input", launch.call_args.args[0])
             self.assertEqual(calls, ["frame", "key", "\n"])
 
