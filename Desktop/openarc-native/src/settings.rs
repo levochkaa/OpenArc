@@ -203,8 +203,7 @@ pub fn set_defaults_string(key: &str, value: Option<&str>) {
     file::set(key, value.map(|value| file::Value::Text(value.to_owned())));
 }
 
-/// macOS: the dictionary of strings the preferences hold under `key` (the Mac app's `browser.settings.siteEngines`),
-/// as pairs; empty elsewhere and for none.
+/// A dictionary of strings such as `browser.settings.siteEngines`, empty for a missing key.
 pub fn defaults_string_map(key: &str) -> Vec<(String, String)> {
     #[cfg(target_os = "macos")]
     {
@@ -217,13 +216,10 @@ pub fn defaults_string_map(key: &str) -> Vec<(String, String)> {
             .collect()
     }
     #[cfg(not(target_os = "macos"))]
-    {
-        let _ = key;
-        Vec::new()
-    }
+    file::string_map(file::get(key))
 }
 
-/// macOS: stores `pairs` as a dictionary of strings under `key`; none removes the key.
+/// Stores `pairs` as a dictionary of strings under `key`; no pairs removes the key.
 pub fn set_defaults_string_map(key: &str, pairs: &[(String, String)]) {
     #[cfg(target_os = "macos")]
     {
@@ -233,7 +229,7 @@ pub fn set_defaults_string_map(key: &str, pairs: &[(String, String)]) {
         unsafe { ffi::oa_settings_set_string_map(c(key).as_ptr(), c(&lines).as_ptr()) }
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (key, pairs);
+    file::set(key, file::map_value(pairs));
 }
 
 /// Removes whatever the preferences hold under `key`, so its setting goes back to its default.
@@ -1031,6 +1027,16 @@ pub(crate) mod file {
         Data(Vec<u8>),
     }
 
+    // Alternate keys and values in the existing escaped list format. Older versions preserve the list.
+    pub(super) fn map_value(pairs: &[(String, String)]) -> Option<Value> {
+        (!pairs.is_empty()).then(|| Value::Texts(pairs.iter().flat_map(|(k, v)| [k.clone(), v.clone()]).collect()))
+    }
+
+    pub(super) fn string_map(value: Option<Value>) -> Vec<(String, String)> {
+        let Some(Value::Texts(entries)) = value else { return Vec::new() };
+        entries.chunks_exact(2).map(|pair| (pair[0].clone(), pair[1].clone())).collect()
+    }
+
     struct Store {
         path: Option<PathBuf>,
         values: BTreeMap<String, Value>,
@@ -1155,7 +1161,22 @@ pub(crate) mod file {
 
 #[cfg(all(test, not(target_os = "macos")))]
 mod tests {
-    use super::file::{Value, format, parse};
+    use super::file::{Value, format, map_value, parse, string_map};
+
+    #[test]
+    fn site_rules_survive_a_preferences_rewrite() {
+        let key = "browser.settings.siteEngines";
+        let rules = vec![
+            ("https://site.example:8443".into(), "webkit".into()),
+            ("http://site.example".into(), "chromium".into()),
+            ("escaped\\key".into(), "a\\b\n\t\u{1f}".into()),
+        ];
+        let values = [(key.to_owned(), map_value(&rules).unwrap())].into();
+        assert_eq!(string_map(parse(&format(&values)).remove(key)), rules);
+        assert_eq!(map_value(&[]), None);
+        assert!(string_map(Some(Value::Texts(vec!["orphan".into()]))).is_empty());
+        assert!(string_map(Some(Value::Flag(true))).is_empty());
+    }
 
     #[test]
     fn keeps_every_kind_of_value() {
