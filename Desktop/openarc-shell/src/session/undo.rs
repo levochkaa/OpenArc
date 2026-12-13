@@ -292,7 +292,12 @@ impl Session {
     }
 
     pub fn small_window_closed_last(&self) -> bool {
-        matches!(self.undo.undo.last().map(|entry| &entry.step), Some(UndoStep::ReopenSmallWindow { .. }))
+        self.closed_panel().is_some()
+    }
+
+    pub fn closed_panel(&self) -> Option<(&str, &str)> {
+        let UndoStep::ReopenSmallWindow { archive_id, profile } = &self.undo.undo.last()?.step else { return None };
+        Some((archive_id, profile))
     }
 
     /// The closes until `end_undo_batch` are one step named `name`, as Clear's.

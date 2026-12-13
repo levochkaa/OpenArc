@@ -1909,6 +1909,7 @@ pub(super) fn archive_edited(cx: &mut App) {
 
 /// The Undo stack belongs to the browser that opened this panel, never the front window.
 pub(crate) fn small_window_closed(source: &SmallWindowSource, id: String, profile: String, cx: &mut App) {
+    super::menu_commands::note_closed_panel(&id);
     if let SmallWindowSource::Browser { owner, storage: Some(storage), .. } = source
         && let Some(handle) = browser_handle(*owner, cx)
     {

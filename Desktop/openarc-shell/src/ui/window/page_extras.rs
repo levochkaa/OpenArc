@@ -277,7 +277,11 @@ impl BrowserWindow {
     /// Opens a closed tab again where it was, and shows it.
     pub(super) fn reopen_closed_tab(&mut self, action: &ReopenClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(storage) = self.storage.clone() else { return };
-        let Some(entry) = storage.archived("", 200).into_iter().find(|entry| entry.id == action.0) else { return };
+        let entry = match storage.core_store() {
+            Some(store) => store.load_archive_entry(action.0.clone()).ok().flatten(),
+            None => storage.archived("", 200).into_iter().find(|entry| entry.id == action.0),
+        };
+        let Some(entry) = entry else { return };
         if let Some(group) = &entry.group {
             self.restore_container(group, Some(&entry.id), window, cx);
             return;

@@ -3688,7 +3688,8 @@ SMALL_GAPS_STEPS: list[dict] = [
     # A small window closed goes to the Archive: the Library's Archived Tabs list its page.
     {"name": "small-window-archive", "windows": "small", "url": "openarc-parity.localhost:47731/teal.html",
      "settle": 2.5},
-    {"name": "small-window-archive-closed", "windows": "close", "settle": 1.5},
+    # With just one panel, Close Small Windows must have the same effect as closing it individually.
+    {"name": "small-window-archive-closed", "windows": "close", "gpui_close_all": True, "settle": 1.5},
     # Restore must reopen the panel, leaving the tab in the browser window alone.
     {"name": "small-window-restore", "windows": "new", "menu_path": "File > Restore Last Closed Tab",
      "gpui_action": "openarc::RestoreLastClosedTab", "settle": 2.5},
@@ -3952,6 +3953,15 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             left = browser_windows(copy)
             if left and copy.window not in [w["window_id"] for w in left]:
                 copy.window = left[0]["window_id"]
+        elif step.get("gpui_close_all") and copy.gpui:
+            if len(windows) != 2 or copy.window not in [w["window_id"] for w in windows]:
+                result["gpui_problem"] = "expected the original browser and one small window"
+                continue
+            answer = copy.control("action openarc::CloseSmallWindows")
+            if answer != "ok":
+                result["gpui_problem"] = answer
+            elif not wait_until(lambda: [w["window_id"] for w in browser_windows(copy)] == [copy.window], 10, 0.3):
+                result["gpui_problem"] = "Close Small Windows did not leave just the original browser"
         elif step["windows"] == "close" and newest and len(windows) > 1:
             # The close button pressed over accessibility: a click there from cua-driver made the copy active for
             # a moment. `oldest` closes the oldest window instead of the newest.

@@ -9,8 +9,8 @@ use gpui::{Context, Focusable as _, InteractiveElement as _, Window};
 
 use super::BrowserWindow;
 use crate::{
-    session::UndoStep,
-    ui::{settings::strings::t, text_services},
+    session::{Session, UndoStep},
+    ui::{settings::strings::t, small_window::PanelRestore, text_services},
 };
 
 thread_local! {
@@ -175,30 +175,25 @@ impl BrowserWindow {
         }
     }
 
-    /// Restore Last Closed Tab can retry a panel if creation or removal failed. Ordinary
-    /// Undo still consumes a stale action, so a missing profile never blocks older edits.
-    pub(super) fn restore_last_closed_panel(&mut self, cx: &mut Context<Self>) {
-        let Some(entry) = self.session.take_undo(false) else { return };
-        if let UndoStep::ReopenSmallWindow { archive_id, profile } = &entry.step
-            && self.restore_panel(archive_id, profile, cx)
-        {
-            self.session.finish_undo(false, &entry, None);
-        } else {
-            self.session.retry_container_undo(false, entry);
-        }
+    /// False means that this step expired and the command can try an earlier close.
+    pub(super) fn restore_last_closed_panel(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((id, profile)) = self.session.closed_panel() else { return true };
+        let result = self.restore_panel(id, profile, cx);
+        let handled = finish_panel_restore(&mut self.session, result);
         cx.notify();
+        handled
     }
 
-    fn restore_panel(&self, id: &str, profile: &str, cx: &mut Context<Self>) -> bool {
-        let Some(store) = self.archive_store() else { return false };
+    fn restore_panel(&self, id: &str, profile: &str, cx: &mut Context<Self>) -> PanelRestore {
+        let Some(store) = self.archive_store() else { return PanelRestore::Stale };
         let entry = match store.load_archive_entry(id.to_owned()) {
             Ok(Some(entry)) => entry,
-            Ok(None) => return true, // Archive or Clear consumed it.
-            Err(_) => return false,
+            Ok(None) => return PanelRestore::Stale, // Archive or Clear consumed it.
+            Err(_) => return PanelRestore::Retry,
         };
-        let Some(space_id) = entry.tab.space_id else { return false };
+        let Some(space_id) = entry.tab.space_id else { return PanelRestore::Stale };
         if entry.group.is_some() || !self.session.spaces().iter().any(|space| space.id == space_id) {
-            return false;
+            return PanelRestore::Stale;
         }
         let source = crate::ui::small_window_source::SmallWindowSource::Browser {
             owner: cx.entity_id(),
@@ -213,5 +208,32 @@ impl BrowserWindow {
     pub(super) fn undo_actions(root: gpui::Stateful<gpui::Div>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         root.on_action(cx.listener(|this, _: &text_services::Undo, window, cx| this.browser_undo(false, window, cx)))
             .on_action(cx.listener(|this, _: &text_services::Redo, window, cx| this.browser_undo(true, window, cx)))
+    }
+}
+
+fn finish_panel_restore(session: &mut Session, result: PanelRestore) -> bool {
+    if result != PanelRestore::Retry
+        && let Some(entry) = session.take_undo(false)
+    {
+        session.finish_undo(false, &entry, None);
+    }
+    result != PanelRestore::Stale
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_expired_panel_yields_to_an_earlier_close_but_a_failed_write_can_retry() {
+        let mut session = Session::new(None);
+        session.record_small_window_closed("first".into(), "Default".into());
+        session.record_small_window_closed("second".into(), "Profile 1".into());
+        assert!(finish_panel_restore(&mut session, PanelRestore::Retry));
+        assert_eq!(session.closed_panel(), Some(("second", "Profile 1")));
+        assert!(!finish_panel_restore(&mut session, PanelRestore::Stale));
+        assert_eq!(session.closed_panel(), Some(("first", "Default")));
+        assert!(finish_panel_restore(&mut session, PanelRestore::Opened));
+        assert!(session.undo_name(false).is_none());
     }
 }

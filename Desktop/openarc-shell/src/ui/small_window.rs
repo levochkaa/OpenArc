@@ -297,7 +297,14 @@ pub fn show_all(cx: &mut App) {
 /// Close Small Windows: every small window closes, with its page.
 pub fn close_all(cx: &mut App) {
     for handle in handles(cx) {
-        handle.update(cx, |view, window, cx| view.close(window, cx)).ok();
+        // Removing the GPUI window skips the platform's close callback. Archive the page once, just as
+        // when closing its window individually. Sign-in, private and handed-over pages stay out.
+        handle
+            .update(cx, |view, window, cx| {
+                view.finish_close(cx);
+                window.remove_window();
+            })
+            .ok();
     }
 }
 
@@ -318,12 +325,21 @@ pub fn uses_profile(directory: &str, cx: &App) -> bool {
         .any(|handle| handle.read(cx).is_ok_and(|view| view.profile == directory))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelRestore {
+    Opened,
+    Stale,
+    Retry,
+}
+
 /// Reopen on the original profile only. If the page could not be created, or another
 /// restore won the archive entry, discard just the new window without archiving again.
-pub(crate) fn reopen_from_archive(source: SmallWindowSource, url: String, id: &str, cx: &mut App) -> bool {
-    let SmallWindowSource::Browser { owner, profile, storage: Some(storage), .. } = &source else { return false };
+pub(crate) fn reopen_from_archive(source: SmallWindowSource, url: String, id: &str, cx: &mut App) -> PanelRestore {
+    let SmallWindowSource::Browser { owner, profile, storage: Some(storage), .. } = &source else {
+        return PanelRestore::Stale;
+    };
     if !crate::engine::switching::opens_small_windows() {
-        return false;
+        return PanelRestore::Stale;
     }
     let profiles = crate::profiles::profiles().into_iter().map(|p| p.directory_name).collect();
     if source.initial_profile(&url, prefs::text(prefs::key::SITE_PROFILES), profiles) != *profile
@@ -336,19 +352,19 @@ pub(crate) fn reopen_from_archive(source: SmallWindowSource, url: String, id: &s
             })
         })
     {
-        return false;
+        return PanelRestore::Stale;
     }
-    let Some(handle) = open_from(Some(url), source.clone(), cx) else { return false };
+    let Some(handle) = open_from(Some(url), source.clone(), cx) else { return PanelRestore::Retry };
     let restored = handle
         .update(cx, |view, window, cx| {
-            if view.page.is_none() || view.profile != *profile || !storage.remove_archived(id) {
-                view.close(window, cx);
-                return false;
+            if view.page.is_some() && view.profile == *profile && storage.remove_archived(id) {
+                return PanelRestore::Opened;
             }
-            true
+            view.close(window, cx);
+            if view.profile != *profile { PanelRestore::Stale } else { PanelRestore::Retry }
         })
-        .unwrap_or(false);
-    if restored {
+        .unwrap_or(PanelRestore::Retry);
+    if restored == PanelRestore::Opened {
         cx.defer(crate::ui::window::windows::archive_did_change);
     }
     restored
@@ -1268,7 +1284,11 @@ impl SmallWindow {
         if self.page.is_some() && !self.handed_over {
             match self.source.archive_page(&self.url, &self.title) {
                 Ok(Some(id)) => {
-                    crate::ui::window::windows::small_window_closed(&self.source, id, self.profile.clone(), cx)
+                    // Updating the owner and its Library can read the list of small windows again.
+                    // Let this window release its page and finish updating first.
+                    let source = self.source.clone();
+                    let profile = self.profile.clone();
+                    cx.defer(move |cx| crate::ui::window::windows::small_window_closed(&source, id, profile, cx));
                 }
                 Ok(None) => {}
                 Err(error) => log::error!("archiving the small window's page failed: {error:#}"),

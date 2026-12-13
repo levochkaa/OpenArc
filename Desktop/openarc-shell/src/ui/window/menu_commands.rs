@@ -279,12 +279,7 @@ impl BrowserWindow {
         {
             return entry;
         }
-        let entry = self
-            .storage
-            .as_ref()
-            .and_then(|storage| storage.archived("", 1).into_iter().next())
-            .filter(|entry| entry.archived_at >= launch_time())
-            .map(|entry| entry.id);
+        let entry = self.storage.as_ref().and_then(|storage| last_tab_id(|limit| storage.archived("", limit)));
         LAST_CLOSED.with(|cache| cache.borrow_mut().insert(window_id, (revision, entry.clone())));
         entry
     }
@@ -301,9 +296,10 @@ impl BrowserWindow {
 
     fn restore_last_closed_tab(&mut self, _: &RestoreLastClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         // Explicitly restoring a panel must not undo typing in the browser page that gained focus.
-        if self.session.small_window_closed_last() {
-            self.restore_last_closed_panel(cx);
-            return;
+        while self.session.small_window_closed_last() {
+            if self.restore_last_closed_panel(cx) {
+                return;
+            }
         }
         // Undo, when the latest step closed tabs, as the Mac app's: the tab comes back where it was.
         if matches!(
@@ -769,10 +765,35 @@ pub(super) fn pasted_navigation(cx: &App) -> Option<String> {
 }
 
 thread_local! {
+    /// Only for this launch. Even when Undo expires, a panel must not fall back to an ordinary tab.
+    static PANEL_IDS: RefCell<std::collections::HashSet<String>> = RefCell::default();
     /// Each window's newest closed tab of this run, by the Archive revision it was read at.
     static LAST_CLOSED: RefCell<HashMap<EntityId, (u64, Option<String>)>> = RefCell::new(HashMap::new());
     /// Whether the app is the default browser, and when that was asked.
     static DEFAULT_BROWSER: std::cell::Cell<Option<(std::time::Instant, bool)>> = const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn note_closed_panel(id: &str) {
+    PANEL_IDS.with(|ids| ids.borrow_mut().insert(id.to_owned()));
+}
+
+fn last_tab_id(load: impl Fn(usize) -> Vec<openarc_core::sync::model::CoreTabArchiveEntry>) -> Option<String> {
+    let newest = load(1).into_iter().next()?;
+    if newest.archived_at < launch_time() {
+        return None;
+    }
+    PANEL_IDS.with(|ids| {
+        let ids = ids.borrow();
+        if !ids.contains(&newest.id) {
+            return Some(newest.id);
+        }
+        // The first real tab can be at most one row past the panels. Read in pages, not one query per panel.
+        load(ids.len() + 1)
+            .into_iter()
+            .find(|entry| !ids.contains(&entry.id))
+            .filter(|entry| entry.archived_at >= launch_time())
+            .map(|entry| entry.id)
+    })
 }
 
 /// Whether the app is the default browser, asked of the system at most every 2 s, as the menus ask on every change.
@@ -887,6 +908,29 @@ fn save_page_base_name(title: &str, url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_skipped_panel_never_reappears_as_a_tab_or_hides_an_older_tab_at_the_same_url() {
+        let entry = |id: &str, time| {
+            openarc_core::sync::archive::small_window_archive_entry(
+                id.into(),
+                format!("tab-{id}"),
+                "https://example.test/same".into(),
+                None,
+                Some("space".into()),
+                time,
+            )
+            .unwrap()
+        };
+        let now = launch_time();
+        note_closed_panel("panel");
+        let latest = |time| {
+            last_tab_id(|limit| vec![entry("panel", now + 1.), entry("older", time)].into_iter().take(limit).collect())
+        };
+        assert_eq!(latest(now).as_deref(), Some("older"));
+        assert_eq!(latest(now - 1.), None);
+        PANEL_IDS.with(|ids| ids.borrow_mut().remove("panel"));
+    }
 
     #[test]
     fn a_quote_links_to_its_text() {
