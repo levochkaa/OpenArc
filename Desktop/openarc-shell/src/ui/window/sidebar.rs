@@ -1594,13 +1594,32 @@ impl BrowserWindow {
             // list's height, so it never makes the rows taller than they are.
             .child(
                 div()
+                    .id(SharedString::from(format!("browser.sidebar.space-background.{}", space.id)))
                     .absolute()
                     .left(px(0.))
                     .top(px(0.))
                     .w_full()
                     .h(total)
                     .min_h_full()
-                    .child(window_drag::area(BarPress::Drag)),
+                    // A double click there opens a new tab, as New Tab does; the first press still moves the window.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                            if event.click_count == 2 && this.command_bar.is_none() {
+                                cx.stop_propagation();
+                                this.new_tab(&NewTab, window, cx);
+                            }
+                        }),
+                    )
+                    // A right click there opens the Space's menu, as on its title row.
+                    .on_mouse_down(MouseButton::Right, {
+                        let menu_space = space.id.clone();
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_space_menu(&menu_space, event.position, window, cx);
+                        })
+                    })
+                    .child(window_drag::area(BarPress::DragNotDoubleClick)),
             )
             .child(div().relative().w(width).h(total).children(drop_band).children(placed).children(drop_line))
             .children(self.render_landing(theme, window));

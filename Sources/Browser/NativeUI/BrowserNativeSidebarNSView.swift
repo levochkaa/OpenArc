@@ -431,6 +431,7 @@ final class BrowserNativeSidebarNSView: NSView {
                 }
                 page.document.onEmptyClick = { [weak state] in state?.dismissRenamingIfNeeded() }
                 page.document.permitsWindowDrag = { [weak state] in state?.isDraggingSidebarItem == false }
+                page.document.onEmptyDoubleClick = { [weak state] in state?.openNewTabFromEmptySpace() }
                 pages[space.id] = page
                 pagesContainer.addSubview(page)
             }
@@ -2683,11 +2684,17 @@ private final class BrowserNativeSidebarBackground: NSView {
     override var isFlipped: Bool { true }
 
     var onEmptyClick: () -> Void = {}
+    /// A second click in place: a Space's list opens a new tab; the window does not zoom from here.
+    var onEmptyDoubleClick: (() -> Void)?
     var permitsWindowDrag: () -> Bool = { true }
     var menuProvider: (() -> NSMenu)?
 
     override func menu(for _: NSEvent) -> NSMenu? { menuProvider?() }
     override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2, let onEmptyDoubleClick {
+            onEmptyDoubleClick()
+            return
+        }
         onEmptyClick()
         if permitsWindowDrag() {
             window?.performDrag(with: event)

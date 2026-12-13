@@ -712,7 +712,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   monitor holds a press on the page there until the pointer has moved 3 pt, then moves the window from the press, or
   hands the page the click. Pointer steps `window-move-header`, `-margin`, `-top-margin`, `-sidebar`, `-dock`,
   `-page-top`, `-toolbar`, `-bookmarks-bar` move both windows to the same frame, `-page` and `-page-top-bars` (bars
-  above the page) neither, and `window-zoom-header`, `-margin` zoom both while `-sidebar` zooms neither. The shell
+  above the page) neither, and `window-zoom-header`, `-margin` zoom both while `-sidebar` zooms neither: a double
+  click on a Space's empty list opens a new tab (the command bar) in both, the first press still moving the window
+  (AppKit's `BrowserNativeSidebarBackground` takes the second press; the shell's layer leaves it to the list,
+  `BarPress::DragNotDoubleClick`, so on Windows and Linux too). The shell
   reads System Settings' choice as the app's defaults read it and zooms for everything but Minimize and Do Nothing,
   Fill included, as the AppKit window does (GPUI's own handler filled the screen; unit test of the mapping;
   `window-zoom-fill`, pointer, sets Fill in each copy's own domain, never the person's: both zoom to the same

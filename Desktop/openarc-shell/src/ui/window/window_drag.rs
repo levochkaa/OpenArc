@@ -23,6 +23,9 @@ pub(super) enum BarPress {
     Drag,
     /// That, and a double click zooms or minimizes the window as System Settings asks.
     DragOrDoubleClick,
+    /// It moves the window, and leaves a double click's second press to the elements around it (a Space's list
+    /// opens a new tab).
+    DragNotDoubleClick,
 }
 
 /// A layer filling its parent, to go before the parent's other children so they lie over it.
@@ -45,10 +48,10 @@ pub(super) fn area_except(press: BarPress, except: Option<Bounds<Pixels>>) -> im
                     return;
                 }
                 // The system moves the window from the press, as the pointer moves.
-                if press == BarPress::DragOrDoubleClick && event.click_count == 2 {
-                    bar_double_click(window);
-                } else {
-                    window.start_window_move();
+                match press {
+                    BarPress::DragOrDoubleClick if event.click_count == 2 => bar_double_click(window),
+                    BarPress::DragNotDoubleClick if event.click_count == 2 => {}
+                    _ => window.start_window_move(),
                 }
             });
         },

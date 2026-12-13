@@ -580,6 +580,12 @@ import QuartzCore
         model.toggleCommandBar()
     }
 
+    /// A double click on the sidebar's empty space: a new tab, as New Tab does, unless the bar already shows.
+    func openNewTabFromEmptySpace() {
+        guard !model.commandBarModel.isPresented else { return }
+        toggleCommandBar()
+    }
+
     /// A click on a tab's row. The core decides the pick: Command adds or removes the tab, Shift adds the rows
     /// from the anchor, a plain click starts over and shows the tab.
     func handleSidebarTabSelection(

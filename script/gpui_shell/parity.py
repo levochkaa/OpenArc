@@ -4373,6 +4373,7 @@ WINDOW_MOVE_STEPS: list[dict] = [
     {"name": "window-zoom-margin", "window_move": [1275, 400], "double_click": True, "pointer": True},
     {"name": "window-zoom-sidebar", "window_move": [120, 650], "double_click": True, "moves": False,
      "pointer": True},
+    {"name": "window-zoom-sidebar-closed", "keys": ["escape"], "settle": 1.0, "pointer": True},
 ]
 SCENARIO.extend(WINDOW_MOVE_STEPS)
 
