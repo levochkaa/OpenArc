@@ -1789,6 +1789,51 @@ enum BrowserStrings {
         comment: "Easel import result: the export could not be read.",
     )
 
+    static let onboardingTopSitesTitle = NSLocalizedString(
+        "browser.onboarding.top_sites_title",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingTopSitesSubtitle = NSLocalizedString(
+        "browser.onboarding.top_sites_subtitle",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingTopSitesFavorites = NSLocalizedString(
+        "browser.onboarding.top_sites_favorites",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingTopSitesPinned = NSLocalizedString(
+        "browser.onboarding.top_sites_pinned",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingTopSitesAdd = NSLocalizedString(
+        "browser.onboarding.top_sites_add",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingBlockerTitle = NSLocalizedString(
+        "browser.onboarding.blocker_title",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingBlockerSubtitle = NSLocalizedString(
+        "browser.onboarding.blocker_subtitle",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingThemeTitle = NSLocalizedString(
+        "browser.onboarding.theme_title",
+        comment: "First-run welcome window.",
+    )
+
+    static let onboardingThemeSubtitle = NSLocalizedString(
+        "browser.onboarding.theme_subtitle",
+        comment: "First-run welcome window.",
+    )
+
     static let onboardingLookTitle = NSLocalizedString(
         "browser.onboarding.look_title",
         comment: "First-run welcome window.",

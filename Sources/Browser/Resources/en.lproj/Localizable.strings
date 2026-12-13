@@ -104,6 +104,15 @@
 "browser.agent.signin_deny" = "Don't Allow";
 "browser.command_bar.switch_to_tab" = "Switch to Tab";
 "browser.command_bar.remove_suggestion" = "Remove from Suggestions";
+"browser.onboarding.top_sites_title" = "Choose sites for your sidebar";
+"browser.onboarding.top_sites_subtitle" = "From your imported history. Favorites appear in every Space. Pinned tabs stay in this one.";
+"browser.onboarding.top_sites_favorites" = "Favorites";
+"browser.onboarding.top_sites_pinned" = "Pinned tabs";
+"browser.onboarding.top_sites_add" = "Add to Sidebar";
+"browser.onboarding.blocker_title" = "Choose what to block";
+"browser.onboarding.blocker_subtitle" = "Change these later in Settings.";
+"browser.onboarding.theme_title" = "Pick a color for your Space";
+"browser.onboarding.theme_subtitle" = "This color applies to the sidebar and window frame. Change it later in Edit Theme.";
 "browser.onboarding.welcome_title" = "The browser you loved, still open.";
 "browser.onboarding.welcome_subtitle" = "Bring your Spaces, pinned tabs and sign-ins over, set the sidebar your way, and keep browsing.";
 "browser.onboarding.get_started" = "Set Up OpenArc";

@@ -152,6 +152,61 @@ impl Session {
         counts
     }
 
+    pub fn available_favorites(&self) -> usize {
+        FAVORITE_CAPACITY.saturating_sub(self.tabs.iter().filter(|tab| tab.is_favorite()).count())
+    }
+
+    /// The welcome's suggested sites (title, address) after an import: `favorites` as Favorites up to the window's
+    /// capacity and `pinned` as pinned tabs after the selected Space's, each dormant until first shown and none twice.
+    /// Returns how many of each it added.
+    pub fn add_suggested_sites(
+        &mut self,
+        favorites: &[(String, String)],
+        pinned: &[(String, String)],
+    ) -> (usize, usize) {
+        let node = |(title, url): &(String, String)| CoreImportedSidebarNode::Tab {
+            title: None,
+            saved_title: Some(title.clone()),
+            url_string: url.clone(),
+        };
+        let at = now();
+        let space = self.selected_space.clone();
+        let mut known: std::collections::HashSet<_> = self
+            .tabs
+            .iter()
+            .filter(|tab| tab.is_favorite() || tab.is_pinned())
+            .map(|tab| comparable(tab.record.pinned_url_string.as_deref().unwrap_or(tab.url())))
+            .collect();
+        let available = self.available_favorites();
+        let mut added_favorites = 0;
+        for site in favorites {
+            let url = comparable(&site.1);
+            if added_favorites >= available || !known.insert(url) {
+                continue;
+            }
+            let tab = dormant_tab(&node(site), &space, None, CoreTabPlacement::App, at);
+            let index = self.tabs.iter().rposition(Tab::is_favorite).map_or(0, |index| index + 1);
+            self.unloaded.insert(tab.id().to_owned());
+            self.tabs.insert(index, tab);
+            added_favorites += 1;
+        }
+        let nodes: Vec<_> = pinned.iter().filter(|site| known.insert(comparable(&site.1))).map(node).collect();
+        if nodes.is_empty() {
+            return (added_favorites, 0);
+        }
+        let mut planned = Vec::new();
+        let mut counts = SidebarImportCounts::default();
+        let added = self.add_dormant_nodes(&nodes, &space, None, at, &|_| false, &mut planned, &mut counts);
+        let root = container(&space, None);
+        let tree = self.tree();
+        let mut items = tree.items(root.clone());
+        items.retain(|item| !added.contains(item));
+        items.extend(added);
+        tree.set_items(root, items);
+        self.apply_ranks(&tree);
+        (added_favorites, counts.pinned_tabs)
+    }
+
     /// A folder from another browser or a shared link, at the top of `space_id`'s pinned rows with its tabs dormant
     /// (`BrowserChromeModel.addImportedFolder`). Returns the folder's ID; `None` for a tab or a Space not here.
     pub fn add_imported_folder(
@@ -366,6 +421,35 @@ mod tests {
             favorites: (0..10).map(|index| tab(&format!("https://f{index}.example/"), None)).collect(),
             profile_names: Default::default(),
         }
+    }
+
+    #[test]
+    fn suggested_sites_become_favorites_and_pinned_tabs_once() {
+        let mut session = Session::new(None);
+        let site = |name: &str| (name.to_owned(), format!("https://{name}.example.com/"));
+        let favorites = [site("mail"), site("calendar")];
+        let pinned = [site("news"), site("mail"), site("docs"), site("news")];
+        assert_eq!(session.add_suggested_sites(&favorites, &pinned), (2, 2));
+        let favorite_urls: Vec<String> = session
+            .favorites()
+            .iter()
+            .map(|id| session.tab(id).map(|tab| tab.url().to_owned()).unwrap_or_default())
+            .collect();
+        assert!(favorite_urls.ends_with(&[favorites[0].1.clone(), favorites[1].1.clone()]));
+        let space = session.selected_space().id.clone();
+        let pinned_rows: Vec<String> = session
+            .rows(&space)
+            .pinned
+            .iter()
+            .filter_map(|row| match row {
+                crate::session::SidebarRow::Tab { id, .. } => session.tab(id).map(|tab| tab.url().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(pinned_rows.ends_with(&[pinned[0].1.clone(), pinned[2].1.clone()]));
+        assert_eq!(session.add_suggested_sites(&[site("docs")], &[]), (0, 0));
+        // Asked again, nothing comes twice.
+        assert_eq!(session.add_suggested_sites(&favorites, &pinned), (0, 0));
     }
 
     #[test]

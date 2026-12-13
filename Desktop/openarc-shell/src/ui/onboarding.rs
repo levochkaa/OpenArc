@@ -25,7 +25,6 @@ const WIDTH: f32 = 820.;
 const MINIMUM_HEIGHT: f32 = 560.;
 /// The import's result line and the gap above it, which the import step grows by once it ran.
 const RESULT_ROW: f32 = 40.;
-
 fn rgb(hex: u32) -> Rgba {
     Rgba {
         r: ((hex >> 16) & 0xff) as f32 / 255.,
@@ -51,6 +50,12 @@ mod palette {
 enum Step {
     Welcome,
     Import,
+    /// After an import with history: its most visited sites offered as Favorites and pinned tabs.
+    TopSites,
+    /// The built-in blocker: ads, trackers and cookie banners, each kept blocked or let through.
+    Blocker,
+    /// A color for the Space the window shows.
+    Theme,
     Look,
     DefaultBrowser,
     Done,
@@ -209,6 +214,11 @@ struct Onboarding {
     /// The ZIP Safari exported, once chosen: Safari keeps its data out of other apps' reach.
     safari_archive: Option<std::path::PathBuf>,
     import: ImportState,
+    /// The sites the history just imported offers, and the addresses the person unchecked among them.
+    top_sites: openarc_core::top_sites::CoreTopSiteSuggestions,
+    declined_sites: Vec<String>,
+    site_target: Option<WindowHandle<super::window::BrowserWindow>>,
+    pending_theme: Option<openarc_core::space_theme::CoreSpaceTheme>,
     pictures: std::collections::HashMap<String, Option<Arc<gpui::Image>>>,
     /// The step left for the one shown, fading out under it (0.25 s) as AppKit's step views cross-fade.
     leaving: Option<usize>,
@@ -229,7 +239,15 @@ impl Onboarding {
             steps: if import_only {
                 vec![Step::Import]
             } else {
-                vec![Step::Welcome, Step::Import, Step::Look, Step::DefaultBrowser, Step::Done]
+                vec![
+                    Step::Welcome,
+                    Step::Import,
+                    Step::Blocker,
+                    Step::Theme,
+                    Step::Look,
+                    Step::DefaultBrowser,
+                    Step::Done,
+                ]
             },
             index: 0,
             profiles,
@@ -238,6 +256,10 @@ impl Onboarding {
             skipped_profiles: Vec::new(),
             safari_archive: None,
             import: ImportState::Choosing,
+            top_sites: Default::default(),
+            declined_sites: Vec::new(),
+            site_target: None,
+            pending_theme: None,
             pictures: Default::default(),
             leaving: None,
             fade: crate::ui::motion::Animated::new(1.),
@@ -500,6 +522,9 @@ impl Onboarding {
         match self.step() {
             Step::Welcome => self.welcome(window, cx),
             Step::Import => self.import_step(window, cx),
+            Step::TopSites => self.top_sites_step(window, cx),
+            Step::Blocker => self.blocker_step(window, cx),
+            Step::Theme => self.theme_step(window, cx),
             Step::Look => self.look(window, cx),
             Step::DefaultBrowser => self.default_browser(window, cx),
             Step::Done => self.done(window, cx),
@@ -969,7 +994,9 @@ impl Onboarding {
             let result = super::settings::import::run(request, cx).await;
             cx.update_window(handle, |_, window, cx| {
                 this.update(cx, |this, cx| {
-                    this.import = ImportState::Finished(result);
+                    this.site_target = result.target;
+                    this.offer_top_sites(result.sites);
+                    this.import = ImportState::Finished(result.line);
                     // The result line takes a row of its own above the buttons.
                     this.fit(window);
                     cx.notify();
@@ -978,6 +1005,255 @@ impl Onboarding {
             .ok();
         })
         .detach();
+    }
+
+    /// The sites most visited in the history just imported, offered in a step of their own after the import when
+    /// there are any and the step is not there yet.
+    fn offer_top_sites(&mut self, sites: openarc_core::top_sites::CoreTopSiteSuggestions) {
+        self.top_sites = sites;
+        self.declined_sites.clear();
+        let offered = !self.top_sites.favorites.is_empty() || !self.top_sites.pinned.is_empty();
+        let present = self.steps.contains(&Step::TopSites);
+        if offered && !present {
+            let after = self.steps.iter().position(|step| *step == Step::Import).map_or(self.steps.len(), |at| at + 1);
+            self.steps.insert(after, Step::TopSites);
+        } else if !offered && present {
+            self.steps.retain(|step| *step != Step::TopSites);
+        }
+    }
+
+    /// The offer: a column of Favorites and one of pinned tabs, each site checked until the person unchecks it.
+    fn top_sites_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let active = window.is_window_active();
+        let column = |title: String,
+                      kind: &str,
+                      sites: &[openarc_core::top_sites::CoreTopSite],
+                      this: &Self,
+                      cx: &mut Context<Self>| {
+            let mut column = div().flex().flex_col().w(px(330.)).gap(px(10.)).child(label(
+                title,
+                13.,
+                FontWeight::SEMIBOLD,
+                palette::INK,
+            ));
+            for site in sites {
+                let url = site.url_string.clone();
+                let on = !this.declined_sites.contains(&url);
+                let host = site.host.clone();
+                column = column.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.))
+                        .min_w_0()
+                        .child(
+                            checkbox(
+                                format!("browser.onboarding.{kind}.{host}"),
+                                site.title.clone(),
+                                on,
+                                true,
+                                active,
+                                cx.listener(move |this, _, _, cx| {
+                                    if let Some(at) = this.declined_sites.iter().position(|declined| *declined == url) {
+                                        this.declined_sites.remove(at);
+                                    } else {
+                                        this.declined_sites.push(url.clone());
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .flex_shrink(1.)
+                            .min_w_0(),
+                        )
+                        .child(div().flex_none().max_w(px(155.)).truncate().child(label(
+                            host,
+                            12.,
+                            FontWeight::NORMAL,
+                            palette::MUTED,
+                        ))),
+                );
+            }
+            column
+        };
+        let favorites = self.top_sites.favorites.clone();
+        let pinned = self.top_sites.pinned.clone();
+        let mut body = div().flex().flex_row().gap(px(28.));
+        if !favorites.is_empty() {
+            body = body.child(column(t("browser.onboarding.top_sites_favorites"), "favorite", &favorites, self, cx));
+        }
+        if !pinned.is_empty() {
+            body = body.child(column(t("browser.onboarding.top_sites_pinned"), "pinned", &pinned, self, cx));
+        }
+        let chosen = favorites.iter().chain(&pinned).any(|site| !self.declined_sites.contains(&site.url_string));
+        let skip = button(
+            t("browser.onboarding.skip"),
+            ButtonStyle::Quiet,
+            true,
+            cx.listener(|this, _, window, cx| this.advance(window, cx)),
+        );
+        let add = button(
+            t("browser.onboarding.top_sites_add"),
+            ButtonStyle::Primary,
+            chosen,
+            cx.listener(|this, _, window, cx| {
+                let pick = |sites: &[openarc_core::top_sites::CoreTopSite]| -> Vec<(String, String)> {
+                    sites
+                        .iter()
+                        .filter(|site| !this.declined_sites.contains(&site.url_string))
+                        .map(|site| (site.title.clone(), site.url_string.clone()))
+                        .collect()
+                };
+                let (favorites, pinned) = (pick(&this.top_sites.favorites), pick(&this.top_sites.pinned));
+                if let Some(target) = this.site_target {
+                    crate::ui::window::windows::add_suggested_sites(target, &favorites, &pinned, cx);
+                }
+                this.advance(window, cx);
+            }),
+        );
+        self.paper_step(
+            t("browser.onboarding.top_sites_title"),
+            Some(t("browser.onboarding.top_sites_subtitle")),
+            Some(body.into_any_element()),
+            None,
+            vec![skip.into_any_element(), add.into_any_element()],
+        )
+    }
+
+    /// The blocker built in: its three lists, on unless the person turned one off, each changed at once as Settings ▸
+    /// General ▸ Privacy changes it.
+    fn blocker_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let active = window.is_window_active();
+        let settings = crate::content_blocking::stored_settings();
+        let toggle = |id: &str,
+                      title: &str,
+                      on: bool,
+                      change: fn(&mut openarc_core::content_blocking::blocker::CoreContentBlockingSettings, bool),
+                      cx: &mut Context<Self>| {
+            checkbox(
+                format!("browser.onboarding.{id}"),
+                t(title),
+                on,
+                true,
+                active,
+                cx.listener(move |_, _, _, cx| {
+                    let mut settings = crate::content_blocking::stored_settings();
+                    change(&mut settings, !on);
+                    let data = openarc_core::preferences::content_blocking_settings_write(settings);
+                    prefs::set_data(prefs::key::CONTENT_BLOCKING, Some(&data));
+                    crate::content_blocking::reload_settings();
+                    cx.notify();
+                }),
+            )
+        };
+        let boxes = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(toggle(
+                "block-ads",
+                "browser.settings.privacy.block_ads",
+                settings.blocks_ads,
+                |settings, on| settings.blocks_ads = on,
+                cx,
+            ))
+            .child(toggle(
+                "block-trackers",
+                "browser.settings.privacy.block_trackers",
+                settings.blocks_trackers,
+                |settings, on| settings.blocks_trackers = on,
+                cx,
+            ))
+            .child(toggle(
+                "block-cookie-banners",
+                "browser.settings.privacy.block_cookie_banners",
+                settings.blocks_cookie_banners,
+                |settings, on| settings.blocks_cookie_banners = on,
+                cx,
+            ));
+        let next = button(
+            t("browser.onboarding.continue"),
+            ButtonStyle::Primary,
+            true,
+            cx.listener(|this, _, window, cx| this.advance(window, cx)),
+        );
+        self.paper_step(
+            t("browser.onboarding.blocker_title"),
+            Some(t("browser.onboarding.blocker_subtitle")),
+            Some(boxes.into_any_element()),
+            None,
+            vec![next.into_any_element()],
+        )
+    }
+
+    /// The theme editor's first swatches, applied to the selected Space only on Continue.
+    fn theme_step(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let swatches = openarc_core::space_theme::presets().into_iter().next().unwrap_or_default();
+        let chosen = self.pending_theme.as_ref();
+        let mut row = div().flex().flex_row().gap(px(14.));
+        for (index, swatch) in swatches.into_iter().enumerate() {
+            let theme = openarc_core::space_theme::preset(swatch.key.clone(), swatch.color_count as i64, swatch.wheel);
+            let selected = chosen.is_some_and(|chosen| chosen.colors.first() == theme.colors.first());
+            let color = swatch.key.clone();
+            let fill = Rgba { r: color.red as f32, g: color.green as f32, b: color.blue as f32, a: 1. };
+            let title = crate::ui::theme_editor::spoken_name(&color);
+            row = row.child(
+                div()
+                    .id(("browser.onboarding.theme", index))
+                    .role(Role::RadioButton)
+                    .accessibility_id(SharedString::from(format!("browser.onboarding.theme.{index}")))
+                    .aria_label(SharedString::from(title))
+                    .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
+                    .relative()
+                    .size(px(44.))
+                    .rounded_full()
+                    .bg(fill)
+                    .border_1()
+                    .border_color(with_alpha(rgb(palette::INK), 0.12))
+                    .cursor_pointer()
+                    // The choice's 2 pt blue ring, 3 pt off the swatch, as a selected tile's.
+                    .when(selected, |swatch| {
+                        swatch.child(
+                            div()
+                                .absolute()
+                                .left(px(-5.))
+                                .top(px(-5.))
+                                .size(px(54.))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(rgb(palette::BRAND_BLUE)),
+                        )
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pending_theme = Some(theme.clone());
+                        cx.notify();
+                    })),
+            );
+        }
+        let skip = button(
+            t("browser.onboarding.skip"),
+            ButtonStyle::Quiet,
+            true,
+            cx.listener(|this, _, window, cx| this.advance(window, cx)),
+        );
+        let next = button(
+            t("browser.onboarding.continue"),
+            ButtonStyle::Primary,
+            chosen.is_some(),
+            cx.listener(|this, _, window, cx| {
+                if let Some(theme) = &this.pending_theme {
+                    crate::ui::window::windows::set_selected_space_theme(theme, cx);
+                    this.advance(window, cx);
+                }
+            }),
+        );
+        self.paper_step(
+            t("browser.onboarding.theme_title"),
+            Some(t("browser.onboarding.theme_subtitle")),
+            Some(div().pt(px(5.)).pl(px(5.)).child(row).into_any_element()),
+            None,
+            vec![skip.into_any_element(), next.into_any_element()],
+        )
     }
 
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

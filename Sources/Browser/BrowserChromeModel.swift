@@ -2001,6 +2001,7 @@ enum BrowserWindowMode: Equatable {
     func importProfiles(
         _ chosen: [BrowserProfileImporter],
         items requested: Set<BrowserOnboardingImportItem>,
+        offerSites: ((CoreTopSiteSuggestions) -> Void)? = nil,
     ) async -> String {
         guard let first = chosen.first,
               chosen.allSatisfy({ $0.source == first.source && $0.locations.home == first.locations.home })
@@ -2076,6 +2077,19 @@ enum BrowserWindowMode: Equatable {
             let documents = await Task.detached(priority: .userInitiated) { chosen.flatMap { $0.history() } }.value
             if !documents.isEmpty {
                 historyStore.importDocuments(documents)
+                if let offerSites, canImportSidebar {
+                    let kept = tabs.filter { $0.placement == .app || $0.placement == .spacePinned }
+                        .map { $0.pinnedURLString ?? $0.urlString }
+                    let available = UInt32(max(0, Self.appTabCapacity - appTabs.count))
+                    let sites = await Task.detached(priority: .userInitiated) {
+                        coreImportedTopSites(
+                            documents: documents.map(\.core),
+                            excludedUrls: kept,
+                            availableFavorites: available,
+                        )
+                    }.value
+                    offerSites(sites)
+                }
                 parts.append(BrowserStrings.onboardingImportCount(
                     documents.count,
                     BrowserStrings.onboardingItemHistory,
@@ -2324,6 +2338,54 @@ enum BrowserWindowMode: Equatable {
             persistCurrentSessionIfAllowed()
         }
         return result
+    }
+
+    /// The welcome's suggested sites (title, address) after an import: the first as Favorites up to the window's
+    /// capacity, the second as pinned tabs after the selected Space's, each dormant until first shown and none twice.
+    /// Returns how many of each it added.
+    @discardableResult func addSuggestedSites(
+        favorites: [(title: String, urlString: String)],
+        pinned: [(title: String, urlString: String)],
+    ) -> (favorites: Int, pinned: Int) {
+        guard canImportSidebar, let spaceID = selectedSpaceID ?? spaces.first?.id else { return (0, 0) }
+        let now = dateProvider()
+        let node = { (site: (title: String, urlString: String)) in
+            BrowserImportedSidebar.Node.tab(title: nil, savedTitle: site.title, urlString: site.urlString)
+        }
+        var addedFavorites = 0
+        var known = Set(tabs.filter { $0.placement == .app || $0.placement == .spacePinned }
+            .map { comparablePinnedURLString($0.pinnedURLString ?? $0.urlString) })
+        if supportsAppTabs {
+            for site in favorites where appTabs.count < Self.appTabCapacity {
+                guard known.insert(comparablePinnedURLString(site.urlString)).inserted,
+                      let tab = dormantTab(node(site), spaceID: spaceID, folderID: nil, placement: .app, at: now)
+                else { continue }
+                tabs.insert(tab, at: tabs.lastIndex { $0.placement == .app }.map { $0 + 1 } ?? 0)
+                closedAppTabIDs.insert(tab.id)
+                addedFavorites += 1
+            }
+        }
+        let nodes = pinned.filter { known.insert(comparablePinnedURLString($0.urlString)).inserted }.map(node)
+        var result = BrowserSidebarImportResult()
+        if !nodes.isEmpty {
+            var folderChildren = [String: [BrowserSidebarItemID]]()
+            let added = addDormantPinnedNodes(
+                nodes,
+                spaceID: spaceID,
+                folderID: nil,
+                at: now,
+                folderChildren: &folderChildren,
+                result: &result,
+            )
+            var tree = BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot())
+            // The snapshot already lists the new rows at the end.
+            tree.children[.pinned(spaceID)] = tree.items(in: .pinned(spaceID)).filter { !added.contains($0) } + added
+            applyPinnedTree(tree)
+        }
+        if addedFavorites > 0 || result.pinnedTabCount > 0 {
+            persistCurrentSessionIfAllowed()
+        }
+        return (addedFavorites, result.pinnedTabCount)
     }
 
     /// Adds a shared folder at the top of a Space's pinned tabs, closed, with

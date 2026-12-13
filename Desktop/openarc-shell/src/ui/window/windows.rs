@@ -1537,11 +1537,63 @@ pub(crate) fn front_spaces(cx: &App) -> (Vec<openarc_core::sync::model::CoreSpac
 /// A missing window during a Settings update must not make a profile eligible for deletion.
 pub(crate) fn profile_in_use(directory: &str, cx: &App) -> bool {
     let windows = browser_windows(cx);
-    windows.is_empty() || crate::ui::small_window::uses_profile(directory, cx) || windows.into_iter().any(|handle| {
-        handle.read(cx).map_or(true, |view| {
-            view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
+    windows.is_empty()
+        || crate::ui::small_window::uses_profile(directory, cx)
+        || windows.into_iter().any(|handle| {
+            handle.read(cx).map_or(true, |view| {
+                view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
+            })
         })
-    })
+}
+
+/// Only a normal profile window can receive imported sites or a Space theme.
+fn onboarding_window(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    agent_windows(cx).into_iter().find(|handle| handle.read(cx).is_ok_and(|view| !view.is_spaceless()))
+}
+
+/// Gives the Space the front window shows `theme`, saved at once, as the theme editor's commit does.
+pub(crate) fn set_selected_space_theme(theme: &openarc_core::space_theme::CoreSpaceTheme, cx: &mut App) {
+    let Some(front) = onboarding_window(cx) else { return };
+    front
+        .update(cx, |view, _, cx| {
+            let space = view.session.selected_space().id.clone();
+            if view.session.set_space_theme(&space, theme) {
+                view.schedule_save(cx);
+                cx.notify();
+            }
+        })
+        .ok();
+}
+
+/// The addresses the front window keeps as Favorites and pinned tabs, which the welcome's offer leaves out.
+pub(crate) fn suggestion_target(cx: &App) -> Option<(WindowHandle<BrowserWindow>, Vec<String>, u32)> {
+    let handle = onboarding_window(cx)?;
+    let view = handle.read(cx).ok()?;
+    let urls = view
+        .session
+        .tabs()
+        .iter()
+        .filter(|tab| tab.is_favorite() || tab.is_pinned())
+        .map(|tab| tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned()))
+        .collect();
+    Some((handle, urls, view.session.available_favorites() as u32))
+}
+
+/// The welcome's chosen sites as Favorites and pinned tabs of the front window's selected Space, saved at once.
+pub(crate) fn add_suggested_sites(
+    front: WindowHandle<BrowserWindow>,
+    favorites: &[(String, String)],
+    pinned: &[(String, String)],
+    cx: &mut App,
+) {
+    front
+        .update(cx, |view, _, cx| {
+            if view.session.add_suggested_sites(favorites, pinned) != (0, 0) {
+                view.schedule_save(cx);
+                cx.notify();
+            }
+        })
+        .ok();
 }
 
 /// Archives expired Today tabs in the window that keeps the profile's session, after Settings changed their time.

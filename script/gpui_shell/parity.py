@@ -984,6 +984,10 @@ def other_browsers(support: Path) -> None:
         for index, page in enumerate(("gray.html", "peek.html"), start=1):
             db.execute("INSERT INTO history_items VALUES (?, ?, ?, ?, 2)",
                        (index, page.split(".")[0].capitalize(), Pages.url(page), seconds - index))
+        # Only this final import offers sites. Its loopback pages are ineligible.
+        for index in range(1, 10):
+            db.execute("INSERT INTO history_items VALUES (?, ?, ?, ?, ?)",
+                       (index + 2, f"Site {index}", f"https://site{index}.test/", seconds - index, 20 - index))
     older(support / "Orion", 4 * hour)
 
 
@@ -5435,9 +5439,10 @@ SCENARIO.append({"name": "task-manager", "about": True, "window_width": 620, "me
                  "settle": 3.0})
 # The first-run welcome: both copies start again with --show-onboarding (their defaults mark it done), and each step
 # after the first presses the step's first button (Skip, Continue, Not Now), as AppKit's all carry one identifier.
+# After the imports the history's top sites come (`top-sites`, Skip), then the blocker and the Space's color.
 ONBOARDING_STEPS: list[dict] = [
     {"name": f"onboarding-{step}", "onboarding": step, "settle": 1.5}
-    for step in ("welcome", "import", "look", "default", "done")
+    for step in ("welcome", "import", "top-sites", "blocker", "theme", "look", "default", "done")
 ]
 # The import runs from the fixture home's browser (`import_home`), passwords and sign-ins unticked: the copies'
 # keychain stays out of it. Its result line shows on the step, and its Spaces in the sidebar after the welcome.
@@ -5559,6 +5564,11 @@ def onboarding_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if window is None:
             result[f"{copy.kind}_problem"] = "no welcome window"
             continue
+        if step["onboarding"] == "top-sites":
+            favorites = copy.elements("browser.onboarding.favorite.")
+            pins = copy.elements("browser.onboarding.pinned.")
+            if not favorites or not pins or len(favorites) + len(pins) != 9:
+                result[f"{copy.kind}_problem"] = f"expected 9 suggested sites, got {len(favorites)} + {len(pins)}"
         # A step that grows the window animates to its height.
         time.sleep(0.5)
         window = onboarding_window(copy) or window

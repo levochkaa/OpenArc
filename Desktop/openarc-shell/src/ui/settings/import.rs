@@ -105,7 +105,7 @@ pub(super) fn import_fixture(id: &str, home: &str, sealed: Option<ChromiumKeys>,
     let request = Request { found, skipped: Vec::new(), items };
     CHECK_RESULT.with(|result| *result.borrow_mut() = None);
     cx.spawn(async move |cx| {
-        let line = run_in(request, locations, keys, cx).await;
+        let line = run_in(request, locations, keys, cx).await.line;
         CHECK_RESULT.with(|result| *result.borrow_mut() = Some(line));
     })
     .detach();
@@ -159,8 +159,16 @@ struct Read {
     primary_password: bool,
 }
 
+/// The import summary and the sites this import offers in the window that received it.
+#[derive(Default)]
+pub struct ImportResult {
+    pub line: String,
+    pub target: Option<gpui::WindowHandle<crate::ui::window::BrowserWindow>>,
+    pub sites: openarc_core::top_sites::CoreTopSiteSuggestions,
+}
+
 /// Runs the import and reports it in one line, as the welcome shows it.
-pub async fn run(request: Request, cx: &mut AsyncApp) -> String {
+pub async fn run(request: Request, cx: &mut AsyncApp) -> ImportResult {
     let home = std::env::var("OPENARC_IMPORT_HOME").ok().filter(|home| !home.is_empty());
     let keys = match home.as_deref() {
         Some(path) => {
@@ -187,9 +195,11 @@ async fn run_in(
     locations: CoreImportLocations,
     access: Keys<ChromiumKeys>,
     cx: &mut AsyncApp,
-) -> String {
+) -> ImportResult {
     let chosen = request.chosen();
-    let Some(first) = chosen.first().cloned() else { return t("browser.onboarding.import_nothing_done") };
+    let Some(first) = chosen.first().cloned() else {
+        return ImportResult { line: t("browser.onboarding.import_nothing_done"), ..Default::default() };
+    };
     let source = request.found.source;
     let folder = |profile: &CoreImportProfile| folder_name(&profile.directory);
     let main = chosen.iter().find(|profile| folder(profile) == "Default").cloned().unwrap_or(first);
@@ -278,9 +288,23 @@ async fn run_in(
             parts.push(count_part(count, "browser.onboarding.item_site_searches"));
         }
     }
+    let mut result = ImportResult::default();
     if history && !read.history.is_empty() {
         let count = read.history.len();
-        crate::ui::favicons::import_history(read.history);
+        let target = cx.update(|cx| crate::ui::window::windows::suggestion_target(cx));
+        let documents = read.history;
+        if let Some((window, kept, available)) = target {
+            result.target = Some(window);
+            result.sites = cx
+                .background_executor()
+                .spawn(async move {
+                    crate::ui::favicons::import_history(documents.clone());
+                    openarc_core::top_sites::imported_top_sites(documents, kept, available)
+                })
+                .await;
+        } else {
+            crate::ui::favicons::import_history(documents);
+        }
         parts.push(count_part(count, "browser.onboarding.item_history"));
     }
     if passwords && can_save && !read.logins.is_empty() {
@@ -325,7 +349,8 @@ async fn run_in(
     if read.app_bound > 0 {
         parts.push(tf("browser.onboarding.import_app_bound", &[source.browser_name(), &read.app_bound.to_string()]));
     }
-    if parts.is_empty() { t("browser.onboarding.import_nothing_done") } else { parts.join(" · ") }
+    result.line = if parts.is_empty() { t("browser.onboarding.import_nothing_done") } else { parts.join(" · ") };
+    result
 }
 
 /// Keeps imported sign-ins where Settings ▸ Passwords and the password prompt read them: the window profile's

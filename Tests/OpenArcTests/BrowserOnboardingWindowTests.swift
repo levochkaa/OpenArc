@@ -26,7 +26,7 @@ import Testing
             preferences: BrowserUserPreferencesStore(userDefaults: defaults),
         )
         let views = controller.stepViewsForTesting()
-        #expect(views.count == 5)
+        #expect(views.count == 7)
         let directory = ProcessInfo.processInfo.environment["OPENARC_ONBOARDING_SNAPSHOTS"].map {
             URL(fileURLWithPath: $0, isDirectory: true)
         }
@@ -44,6 +44,28 @@ import Testing
                     .write(to: directory.appendingPathComponent("step-\(index).png"))
             }
         }
+    }
+
+    @Test func onlyTheCurrentImportOffersSitesAndKeepsTheImportWindowMode() throws {
+        let defaults = try #require(UserDefaults(suiteName: "BrowserOnboardingWindowTests.\(UUID().uuidString)"))
+        let controller = BrowserOnboardingWindowController(
+            preferences: BrowserUserPreferencesStore(userDefaults: defaults),
+            importOnly: true,
+            profiles: [],
+        )
+        let sites = coreImportedTopSites(
+            documents: [BrowserSearchDocument(title: "News", urlString: "https://news.test/", visitCount: 5).core],
+            excludedUrls: [],
+            availableFavorites: 0,
+        )
+        controller.offerTopSites(sites) { _, _ in }
+        controller.offerTopSites(sites) { _, _ in }
+        #expect(controller.isImportOnly)
+        #expect(controller.stepViewsForTesting().count == 2)
+        #expect(sites.favorites.isEmpty)
+        #expect(sites.pinned.map(\.host) == ["news.test"])
+        controller.offerTopSites(CoreTopSiteSuggestions(favorites: [], pinned: [])) { _, _ in }
+        #expect(controller.stepViewsForTesting().count == 1)
     }
 
     /// A launch with `--no-activate` shows the welcome behind other apps' windows, without the keyboard.

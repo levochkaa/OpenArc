@@ -184,7 +184,7 @@ fn swatch_image(colors: &[CoreThemeColor]) -> Arc<RenderImage> {
 }
 
 /// A color's plain name, as a screen reader says it: "Light Blue".
-fn spoken_name(color: &CoreThemeColor) -> String {
+pub(crate) fn spoken_name(color: &CoreThemeColor) -> String {
     let name = core_theme::color_name(color.clone());
     let base = match name.hue {
         CoreThemeHueName::White => "White",

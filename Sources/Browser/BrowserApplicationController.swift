@@ -1895,8 +1895,17 @@ NSMenuDelegate, NSUserInterfaceValidations {
             importOnly: importOnly,
             initialSource: initialSource,
         )
-        controller.importItems = { [weak self] items, profiles in
-            await self?.importTargetModel?.importProfiles(profiles, items: items) ?? ""
+        controller.importItems = { [weak self, weak controller] items, profiles in
+            guard let model = self?.importTargetModel else { return "" }
+            return await model.importProfiles(profiles, items: items) { [weak model] sites in
+                controller?.offerTopSites(sites) { [weak model] favorites, pinned in
+                    model?.addSuggestedSites(favorites: favorites, pinned: pinned)
+                }
+            }
+        }
+        controller.setSpaceTheme = { [weak self] theme in
+            guard let model = self?.importTargetModel, let space = model.selectedSpaceID else { return }
+            model.setTheme(theme, forSpaceID: space)
         }
         controller.setAsDefault = { [weak self] in self?.setAsDefaultBrowser(nil) }
         controller.isDefaultBrowser = { [weak self] in self?.defaultBrowserService.isDefaultBrowser ?? false }

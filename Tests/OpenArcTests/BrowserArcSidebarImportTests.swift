@@ -105,6 +105,29 @@ import Testing
         #expect(f.model.selectedTabID == f.model.tabs.first { $0.syncID == mail.syncID }?.id)
     }
 
+    @Test func suggestedSitesBecomeDormantFavoritesAndPinnedTabsOnce() throws {
+        let f = SidebarDragFixture(temporary: ["x"])
+        let space = try #require(f.model.selectedSpaceID)
+        let createdBefore = f.driver.createdTabRequests.count
+        let favorites = [
+            (title: "Mail", urlString: "https://mail.example/"),
+            (title: "Docs", urlString: "https://docs.example/"),
+        ]
+        let pinned = [
+            (title: "News", urlString: "https://news.example/"),
+            (title: "Mail", urlString: "https://mail.example/"),
+            (title: "Duplicate", urlString: "https://news.example/"),
+        ]
+        let added = f.model.addSuggestedSites(favorites: favorites, pinned: pinned)
+        #expect(added.favorites == 2 && added.pinned == 1, "A site offered twice comes once")
+        #expect(f.model.appTabs.suffix(2).map(\.urlString) == ["https://mail.example/", "https://docs.example/"])
+        let news = f.model.tabs.filter { $0.spaceID == space && $0.placement == .spacePinned }
+        #expect(news.map(\.urlString).last == "https://news.example/")
+        #expect(f.driver.createdTabRequests.count == createdBefore, "Suggested tabs stay dormant until selected")
+        let again = f.model.addSuggestedSites(favorites: favorites, pinned: pinned)
+        #expect(again.favorites == 0 && again.pinned == 0)
+    }
+
     @Test func importFromDiskReportsTheResultThenThatItIsAlreadyImported() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

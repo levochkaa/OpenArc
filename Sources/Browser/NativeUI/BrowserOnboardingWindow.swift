@@ -53,7 +53,14 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
 
     typealias Item = BrowserOnboardingImportItem
 
-    private enum Step: CaseIterable { case welcome, importing, look, defaultBrowser, done }
+    typealias AddSites = (
+        _ favorites: [(title: String, urlString: String)],
+        _ pinned: [(title: String, urlString: String)],
+    ) -> Void
+
+    private enum Step: CaseIterable {
+        case welcome, importing, topSites, blocker, theme, look, defaultBrowser, done
+    }
 
     private enum ImportState {
         case choosing
@@ -71,13 +78,21 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
     var importItems: (_ items: Set<Item>, _ profiles: [BrowserProfileImporter]) async -> String = { _, _ in "" }
     var setAsDefault: () -> Void = {}
     var isDefaultBrowser: () -> Bool = { false }
+    var setSpaceTheme: (BrowserSpaceTheme) -> Void = { _ in }
+
+    private var addSites: AddSites = { _, _ in }
+    private var pendingTheme: BrowserSpaceTheme?
 
     private let preferences: BrowserUserPreferencesStore
-    /// The whole welcome, or only the import step for Import from Another Browser.
-    private let steps: [Step]
+    /// The whole welcome, or only the import step for Import from Another Browser; an import with history adds the
+    /// offer of its top sites after it.
+    private var steps: [Step]
+    private var offeredSites = CoreTopSiteSuggestions(favorites: [], pinned: [])
+    /// The offered sites' addresses the person unticked.
+    private var declinedSites = Set<String>()
     private let window: NSWindow
     private let content = NSView()
-    private let profiles = BrowserProfileImporter.detected()
+    private let profiles: [BrowserProfileImporter]
     private var stepIndex = 0
     private var selectedProfile: BrowserProfileImporter?
     private var checks = [Item: NSButton]()
@@ -99,7 +114,7 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
     private var spaceTitlesBySource = [BrowserBookmarkImportSource: [String: [String]]]()
 
     /// Whether this window shows only the import step (opened from the menu or Settings).
-    var isImportOnly: Bool { steps == [.importing] }
+    var isImportOnly: Bool { steps.first == .importing }
 
     /// Whether the window is on screen and key, for tests.
     var windowStateForTesting: (isVisible: Bool, isKey: Bool) {
@@ -139,9 +154,11 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         preferences: BrowserUserPreferencesStore,
         importOnly: Bool = false,
         initialSource: BrowserBookmarkImportSource? = nil,
+        profiles: [BrowserProfileImporter] = BrowserProfileImporter.detected(),
     ) {
+        self.profiles = profiles
         self.preferences = preferences
-        self.steps = importOnly ? [.importing] : Step.allCases
+        self.steps = importOnly ? [.importing] : Step.allCases.filter { $0 != .topSites }
         self.window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: Self.minimumContentHeight),
             styleMask: [.titled, .closable, .fullSizeContentView],
@@ -211,6 +228,20 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         }
     }
 
+    /// The sites the imported history visits most, in a step of their own after the import when there are any.
+    func offerTopSites(_ sites: CoreTopSiteSuggestions, add: @escaping AddSites) {
+        offeredSites = sites
+        addSites = add
+        declinedSites = []
+        let offered = !offeredSites.favorites.isEmpty || !offeredSites.pinned.isEmpty
+        if offered, !steps.contains(.topSites) {
+            let after = steps.firstIndex(of: .importing).map { $0 + 1 } ?? steps.count
+            steps.insert(.topSites, at: after)
+        } else if !offered {
+            steps.removeAll { $0 == .topSites }
+        }
+    }
+
     private func advance() {
         if stepIndex + 1 < steps.count {
             stepIndex += 1
@@ -262,6 +293,9 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         switch step {
         case .welcome: welcomeStep()
         case .importing: importStep()
+        case .topSites: topSitesStep()
+        case .blocker: blockerStep()
+        case .theme: themeStep()
         case .look: lookStep()
         case .defaultBrowser: defaultBrowserStep()
         case .done: doneStep()
@@ -692,10 +726,158 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         render()
         Task { [weak self] in
             guard let self else { return }
+            offerTopSites(CoreTopSiteSuggestions(favorites: [], pinned: [])) { _, _ in }
             let result = await importItems(chosen, importers)
             importState = .finished(result)
             render()
         }
+    }
+
+    /// The offer: a column of Favorites and one of pinned tabs, each site ticked until the person unticks it.
+    private func topSitesStep() -> NSView {
+        func column(_ title: String, kind: String, sites: [CoreTopSite]) -> NSView {
+            let heading = text(title, size: 13, weight: .semibold, color: Palette.ink, width: 330)
+            let rows: [NSView] = sites.map { site in
+                let check = siteCheckbox(site)
+                check.setAccessibilityIdentifier("browser.onboarding.\(kind).\(site.host)")
+                return check
+            }
+            let stack = NSStackView(views: [heading] + rows)
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 10
+            stack.widthAnchor.constraint(equalToConstant: 330).isActive = true
+            return stack
+        }
+        var columns = [NSView]()
+        if !offeredSites.favorites.isEmpty {
+            columns.append(column(
+                BrowserStrings.onboardingTopSitesFavorites,
+                kind: "favorite",
+                sites: offeredSites.favorites,
+            ))
+        }
+        if !offeredSites.pinned.isEmpty {
+            columns.append(column(BrowserStrings.onboardingTopSitesPinned, kind: "pinned", sites: offeredSites.pinned))
+        }
+        let body = NSStackView(views: columns)
+        body.orientation = .horizontal
+        body.alignment = .top
+        body.spacing = 28
+        let add = primary(BrowserStrings.onboardingTopSitesAdd) { [weak self] in
+            guard let self else { return }
+            func chosen(_ sites: [CoreTopSite]) -> [(title: String, urlString: String)] {
+                sites.filter { !self.declinedSites.contains($0.urlString) }.map { ($0.title, $0.urlString) }
+            }
+            addSites(chosen(offeredSites.favorites), chosen(offeredSites.pinned))
+            advance()
+        }
+        add.isEnabled = (offeredSites.favorites + offeredSites.pinned)
+            .contains { !declinedSites.contains($0.urlString) }
+        return paperStep(
+            title: BrowserStrings.onboardingTopSitesTitle,
+            subtitle: BrowserStrings.onboardingTopSitesSubtitle,
+            body: body,
+            actions: [quiet(BrowserStrings.onboardingSkip) { [weak self] in self?.advance() }, add],
+        )
+    }
+
+    /// A site's checkbox: its title in the ink, its host muted after it.
+    private func siteCheckbox(_ site: CoreTopSite) -> NSButton {
+        let check = NSButton(checkboxWithTitle: site.title, target: self, action: #selector(toggleSite(_:)))
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let font = NSFont.systemFont(ofSize: 13)
+        let label = NSMutableAttributedString(string: site.title, attributes: [
+            .foregroundColor: Palette.ink, .font: font, .paragraphStyle: paragraph,
+        ])
+        label.append(NSAttributedString(string: "  " + site.host, attributes: [
+            .foregroundColor: Palette.muted, .font: NSFont.systemFont(ofSize: 12), .paragraphStyle: paragraph,
+        ]))
+        check.attributedTitle = label
+        check.identifier = NSUserInterfaceItemIdentifier(site.urlString)
+        check.state = declinedSites.contains(site.urlString) ? .off : .on
+        check.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        check.widthAnchor.constraint(lessThanOrEqualToConstant: 330).isActive = true
+        return check
+    }
+
+    @objc private func toggleSite(_ sender: NSButton) {
+        guard let url = sender.identifier?.rawValue else { return }
+        if sender.state == .on { declinedSites.remove(url) } else { declinedSites.insert(url) }
+        render()
+    }
+
+    /// The blocker built in: its three lists, on unless the person turned one off, each changed at once as Settings
+    /// changes it.
+    private func blockerStep() -> NSView {
+        let blocking = preferences.contentBlocking
+        let boxes = [
+            checkbox(BrowserStrings.settingsBlockAds, isOn: blocking.blocksAds, action: #selector(toggleBlockAds(_:))),
+            checkbox(
+                BrowserStrings.settingsBlockTrackers,
+                isOn: blocking.blocksTrackers,
+                action: #selector(toggleBlockTrackers(_:)),
+            ),
+            checkbox(
+                BrowserStrings.settingsBlockCookieBanners,
+                isOn: blocking.blocksCookieBanners,
+                action: #selector(toggleBlockCookieBanners(_:)),
+            ),
+        ]
+        for (box, id) in zip(boxes, ["block-ads", "block-trackers", "block-cookie-banners"]) {
+            box.setAccessibilityIdentifier("browser.onboarding.\(id)")
+        }
+        let body = NSStackView(views: boxes)
+        body.orientation = .vertical
+        body.alignment = .leading
+        body.spacing = 10
+        return paperStep(
+            title: BrowserStrings.onboardingBlockerTitle,
+            subtitle: BrowserStrings.onboardingBlockerSubtitle,
+            body: body,
+            actions: [primary(BrowserStrings.onboardingContinue) { [weak self] in self?.advance() }],
+        )
+    }
+
+    @objc private func toggleBlockAds(_ sender: NSButton) { preferences.contentBlocking.blocksAds = sender.state == .on
+    }
+
+    @objc private func toggleBlockTrackers(_ sender: NSButton) {
+        preferences.contentBlocking.blocksTrackers = sender.state == .on
+    }
+
+    @objc private func toggleBlockCookieBanners(_ sender: NSButton) {
+        preferences.contentBlocking.blocksCookieBanners = sender.state == .on
+    }
+
+    /// The theme editor's first swatches, applied to the selected Space on Continue.
+    private func themeStep() -> NSView {
+        let chosen = pendingTheme?.colors.first
+        let swatches = (BrowserSpaceThemePresets.pages.first ?? []).enumerated().map { index, swatch in
+            let view = BrowserOnboardingSwatch(color: swatch.key, isSelected: chosen == swatch.theme.colors.first)
+            view.setAccessibilityIdentifier("browser.onboarding.theme.\(index)")
+            view.onPick = { [weak self] in
+                self?.pendingTheme = swatch.theme
+                self?.render()
+            }
+            return view
+        }
+        // 4 pt between the 54 pt frames: 14 pt between the circles.
+        let row = NSStackView(views: swatches)
+        row.spacing = 4
+        let next = primary(BrowserStrings.onboardingContinue) { [weak self] in
+            guard let self, let pendingTheme else { return }
+            setSpaceTheme(pendingTheme)
+            advance()
+        }
+        next.isEnabled = chosen != nil
+        return paperStep(
+            title: BrowserStrings.onboardingThemeTitle,
+            subtitle: BrowserStrings.onboardingThemeSubtitle,
+            body: row,
+            actions: [quiet(BrowserStrings.onboardingSkip) { [weak self] in self?.advance() }, next],
+        )
     }
 
     private func lookStep() -> NSView {
@@ -1330,6 +1512,65 @@ final class BrowserOnboardingTileFlow: NSView {
                 height: size.height,
             )
         }
+    }
+}
+
+// MARK: - BrowserOnboardingSwatch
+
+/// A theme color to pick: a 44 pt circle, with the 2 pt blue ring of a choice 3 pt off it when picked.
+final class BrowserOnboardingSwatch: NSView {
+    override var acceptsFirstResponder: Bool { true }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+
+    var onPick: () -> Void = {}
+
+    private let color: BrowserSpaceTheme.Color
+    private let isSelected: Bool
+
+    init(color: BrowserSpaceTheme.Color, isSelected: Bool) {
+        self.color = color
+        self.isSelected = isSelected
+        super.init(frame: NSRect(x: 0, y: 0, width: 54, height: 54))
+        widthAnchor.constraint(equalToConstant: 54).isActive = true
+        heightAnchor.constraint(equalToConstant: 54).isActive = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioButton)
+        setAccessibilityLabel(color.spokenName)
+        setAccessibilityValue(isSelected ? 1 : 0)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_: NSRect) {
+        let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 5, dy: 5))
+        color.nsColor.setFill()
+        circle.fill()
+        BrowserOnboardingPalette.ink.withAlphaComponent(0.12).setStroke()
+        circle.lineWidth = 1
+        circle.stroke()
+        guard isSelected else { return }
+        let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
+        ring.lineWidth = 2
+        BrowserOnboardingPalette.brandBlue.setStroke()
+        ring.stroke()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " " { onPick() } else { super.keyDown(with: event) }
+    }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(ovalIn: bounds).fill()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onPick() }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onPick()
+        return true
     }
 }
 
