@@ -1735,6 +1735,36 @@ char* oa_native_link_prompt(const char* title, const char* value, const char* pl
   }
 }
 
+/// Settings actions never replace an existing sheet or fall back to another window.
+bool oa_native_can_present_sheet(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  return window.isVisible && !window.attachedSheet;
+}
+
+void oa_native_profile_name_sheet(void* view, const char* title, const char* value, const char* confirm,
+                                  const char* cancel, void (*done)(void*, const char*), void* context) {
+  NSView* owner = (__bridge NSView*)view;
+  if (!oa_native_can_present_sheet(view)) {
+    done(context, NULL);
+    return;
+  }
+  NSString* name = [NSString stringWithUTF8String:value];
+  NSTextField* field = [OAAlert textFieldWithValue:name placeholder:name];
+  OAAlert* alert = [[OAAlert alloc] init];
+  alert.messageText = [NSString stringWithUTF8String:title];
+  alert.accessoryView = field;
+  [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
+  [alert addCancelButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+  alert.window.initialFirstResponder = field;
+  __weak NSWindow* window = owner.window;
+  __weak NSView* weakOwner = owner;
+  [alert beginSheetModalForWindow:window
+                completionHandler:^(NSModalResponse response) {
+                  BOOL accepted = response == NSAlertFirstButtonReturn && window.isVisible && weakOwner.window == window;
+                  done(context, accepted ? field.stringValue.UTF8String : NULL);
+                }];
+}
+
 /// Asks for a name in a modal alert with `confirm` and Cancel, the field showing `placeholder` while empty: the text as
 /// typed, "" when left empty, or NULL when cancelled. The caller frees it with `oa_native_free`.
 char* oa_native_name_prompt(const char* title, const char* value, const char* placeholder, const char* confirm) {

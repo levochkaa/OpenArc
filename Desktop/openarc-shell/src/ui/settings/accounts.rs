@@ -948,6 +948,9 @@ fn confirm_account_action(
     buttons: [gpui::PromptButton; 2],
     confirm: impl FnOnce(&mut App) + 'static,
 ) {
+    if !crate::ui::dialogs::can_prompt(window) {
+        return;
+    }
     let generation = model(cx).generation;
     let answer = window.prompt(gpui::PromptLevel::Warning, title, Some(detail), &buttons, cx);
     cx.spawn(async move |cx| {

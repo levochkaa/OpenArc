@@ -227,6 +227,16 @@ mod ffi {
         pub fn oa_native_set_view_alpha(view: *mut c_void, alpha: f64);
         pub fn oa_native_put_away_child_window(child: *mut c_void);
         pub fn oa_native_bring_back_child_window(parent: *mut c_void, child: *mut c_void);
+        pub fn oa_native_can_present_sheet(view: *mut c_void) -> bool;
+        pub fn oa_native_profile_name_sheet(
+            view: *mut c_void,
+            title: *const std::ffi::c_char,
+            value: *const std::ffi::c_char,
+            confirm: *const std::ffi::c_char,
+            cancel: *const std::ffi::c_char,
+            done: extern "C" fn(*mut c_void, *const std::ffi::c_char),
+            context: *mut c_void,
+        );
         pub fn oa_native_name_prompt(
             title: *const std::ffi::c_char,
             value: *const std::ffi::c_char,
@@ -1288,6 +1298,54 @@ pub fn name_prompt(title: &str, value: &str, placeholder: &str, confirm: &str) -
     {
         let _ = (title, value, placeholder, confirm);
         None
+    }
+}
+
+/// Whether Settings can present a sheet now without displacing another one.
+///
+/// # Safety
+/// `view` must be a live NSView on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn can_present_sheet(view: *mut std::ffi::c_void) -> bool {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_can_present_sheet(view) }
+}
+
+/// Answers with the text as typed or None if the sheet or its window went away.
+///
+/// # Safety
+/// `view` must be a live NSView on the main thread for the duration of this call.
+#[cfg(target_os = "macos")]
+pub unsafe fn profile_name_sheet(
+    view: *mut std::ffi::c_void,
+    title: &str,
+    value: &str,
+    confirm: &str,
+    cancel: &str,
+    done: impl FnOnce(Option<String>) + 'static,
+) {
+    use std::ffi::{CStr, CString, c_char, c_void};
+    type Reply = Box<dyn FnOnce(Option<String>)>;
+    extern "C" fn finish(context: *mut c_void, text: *const c_char) {
+        // SAFETY: the shim returns the box once and lends a NUL-terminated string through the callback.
+        let done = unsafe { Box::from_raw(context.cast::<Reply>()) };
+        done((!text.is_null()).then(|| unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()));
+    }
+    let [Ok(title), Ok(value), Ok(confirm), Ok(cancel)] = [title, value, confirm, cancel].map(CString::new) else {
+        return done(None);
+    };
+    let reply: Reply = Box::new(done);
+    // SAFETY: the caller vouches for the view. The shim copies the strings and calls finish exactly once.
+    unsafe {
+        ffi::oa_native_profile_name_sheet(
+            view,
+            title.as_ptr(),
+            value.as_ptr(),
+            confirm.as_ptr(),
+            cancel.as_ptr(),
+            finish,
+            Box::into_raw(Box::new(reply)).cast(),
+        );
     }
 }
 

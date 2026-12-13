@@ -154,15 +154,59 @@ pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, butt
     alert_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len())).await
 }
 
-/// The first button is the safe default. Escape, closing the window and a missing answer also cancel.
-pub async fn confirm_deletion(
+/// Settings must not replace GPUI's single pending prompt or start a modal loop over another sheet.
+pub fn can_prompt(window: &gpui::Window) -> bool {
+    if window.has_active_prompt() {
+        return false;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: the window owns its view through this update on the main thread.
+        crate::platform::native_view(window).is_some_and(|view| unsafe { openarc_native::can_present_sheet(view) })
+    }
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+/// Rename on the originating Settings window, even if a different window is now key.
+pub async fn profile_name_prompt(
     cx: &mut AsyncWindowContext,
     title: &str,
-    message: &str,
+    value: &str,
+    confirm: &str,
     cancel: &str,
-    delete: &str,
-) -> bool {
-    alert_with_actions(cx, title, message, &[cancel, delete], AlertActions::CANCEL_THEN_DELETE).await == 1
+) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let (sender, receiver) = async_channel::bounded(1);
+        cx.update(|window, _| {
+            if window.has_active_prompt() {
+                return None;
+            }
+            let view = crate::platform::native_view(window)?;
+            // SAFETY: the shim copies the strings and only borrows this window's view during the call.
+            unsafe {
+                openarc_native::profile_name_sheet(view, title, value, confirm, cancel, move |answer| {
+                    sender.try_send(answer).ok();
+                });
+            }
+            Some(())
+        })
+        .ok()??;
+        receiver.recv().await.ok().flatten()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let request = imp::Request {
+            title: title.to_owned(),
+            field: Some((value.to_owned(), value.to_owned())),
+            buttons: vec![confirm.to_owned(), cancel.to_owned()],
+            cancel: Some(1),
+            ..imp::Request::default()
+        };
+        let answer = imp::ask(cx, request).await;
+        (answer.button == Some(0)).then_some(answer.text)
+    }
 }
 
 #[cfg(target_os = "macos")]

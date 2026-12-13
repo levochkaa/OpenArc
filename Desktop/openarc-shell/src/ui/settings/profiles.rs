@@ -254,23 +254,40 @@ fn available_profiles(
     profiles.into_iter().filter(|profile| unused.contains(&profile.directory_name)).collect()
 }
 
+fn current_settings(cx: &App) -> Option<gpui::WindowId> {
+    cx.try_global::<super::OpenWindow>().and_then(|open| open.0).map(|handle| handle.window_id())
+}
+
+/// A reply belongs only to the Settings window that asked. A replacement window has a different ID.
+fn profile_reply<T, Id: Eq>(owner: Id, current: Option<Id>, reply: Option<T>) -> Option<T> {
+    reply.filter(|_| current.as_ref() == Some(&owner))
+}
+
 /// Asks before deleting every unused profile, naming them, as the Mac app does.
 fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
+    if !crate::ui::dialogs::can_prompt(window) {
+        return;
+    }
     let unused = unused_profiles(cx);
     if unused.is_empty() {
         return;
     }
     let names: Vec<String> = unused.iter().map(crate::profiles::name).collect();
     let message = tf("browser.settings.profiles.delete_unused_prompt.message", &[&names.join(", ")]);
+    let title = t("browser.settings.profiles.delete_unused_prompt.title");
+    let buttons = [
+        gpui::PromptButton::cancel(t("browser.action.cancel")),
+        gpui::PromptButton::destructive(t("browser.settings.profiles.delete")),
+    ];
+    let owner = window.window_handle().window_id();
+    let answer = window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &buttons, cx);
     window
         .spawn(cx, async move |cx| {
-            let delete = t("browser.settings.profiles.delete");
-            let cancel = t("browser.action.cancel");
-            let title = t("browser.settings.profiles.delete_unused_prompt.title");
-            if !crate::ui::dialogs::confirm_deletion(cx, &title, &message, &cancel, &delete).await {
-                return;
-            }
+            let reply = answer.await.ok();
             cx.update(|_, cx| {
+                if profile_reply(owner, current_settings(cx), reply) != Some(1) {
+                    return;
+                }
                 // Asked again at the answer: a Space may have taken one of them meanwhile.
                 let still = unused_profiles(cx);
                 if let Some(store) = profile_store() {
@@ -414,25 +431,30 @@ fn profile_rows(
                 true,
                 colors,
                 move |window, cx| {
+                    if !crate::ui::dialogs::can_prompt(window) {
+                        return;
+                    }
+                    let owner = window.window_handle().window_id();
                     let (directory, current_name, shown) = renamed.clone();
                     window
                         .spawn(cx, async move |cx| {
-                            let Some(name) = crate::ui::dialogs::name_prompt(
+                            let reply = crate::ui::dialogs::profile_name_prompt(
                                 cx,
                                 &t("browser.settings.profiles.rename_prompt.title"),
                                 &shown,
-                                &shown,
                                 &t("browser.settings.profiles.rename_prompt.confirm"),
+                                &t("browser.action.cancel"),
                             )
-                            .await
-                            else {
-                                return;
-                            };
-                            if let Some(store) = profile_store() {
-                                store.rename_profile(directory, current_name, name);
-                                crate::profiles::refresh();
-                            }
-                            cx.update(|_, cx| refresh(cx)).ok();
+                            .await;
+                            cx.update(|_, cx| {
+                                let Some(name) = profile_reply(owner, current_settings(cx), reply) else { return };
+                                if let Some(store) = profile_store() {
+                                    store.rename_profile(directory, current_name, name);
+                                    crate::profiles::refresh();
+                                }
+                                refresh(cx);
+                            })
+                            .ok();
                         })
                         .detach();
                 },
@@ -1056,8 +1078,40 @@ fn card_rows(colors: &Colors) -> Vec<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::available_profiles;
-    use openarc_core::profiles::CoreProfile;
+    use super::{available_profiles, profile_reply};
+    use openarc_core::profiles::{CoreProfile, CoreProfileStore};
+
+    #[test]
+    fn deletion_requires_the_second_button_from_the_original_settings_window() {
+        for answer in [None, Some(0), Some(1), Some(2)] {
+            let accepted = |window| profile_reply(7, window, answer) == Some(1);
+            assert_eq!(accepted(Some(7)), answer == Some(1));
+            assert!(!accepted(None));
+            assert!(!accepted(Some(8)));
+        }
+    }
+
+    #[test]
+    fn profile_name_is_written_only_for_a_valid_reply_to_the_original_window() {
+        let root = std::env::temp_dir().join(format!("openarc-rename-{}", crate::session::new_id()));
+        std::fs::create_dir(&root).unwrap();
+        let store = CoreProfileStore::new(root.to_string_lossy().into_owned());
+        let profile = store.create_profile(Some("Before".into()));
+        let rename = |current, answer: Option<&str>| {
+            profile_reply(7, current, answer).is_some_and(|name| {
+                store.rename_profile(profile.directory_name.clone(), profile.name.clone(), name.to_owned())
+            })
+        };
+        assert!(!rename(Some(7), None));
+        assert!(!rename(Some(7), Some("")));
+        assert!(!rename(Some(7), Some("  ")));
+        assert!(!rename(None, Some("Closed")));
+        assert!(!rename(Some(8), Some("Replacement")));
+        assert_eq!(store.profile(profile.directory_name.clone()), Some(profile.clone()));
+        assert!(rename(Some(7), Some("  After  ")));
+        assert_eq!(store.profile(profile.directory_name).unwrap().name, "After");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn confirmation_protects_profiles_taken_by_saved_or_live_spaces_since_the_prompt() {
