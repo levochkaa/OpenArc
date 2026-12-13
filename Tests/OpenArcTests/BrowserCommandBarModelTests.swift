@@ -548,6 +548,7 @@ private let defaultAISuggestionTitle = BrowserStrings.commandBarAskAI(BrowserAIS
             let action = CoreNamedAction(
                 kind: .goToSpace, target: target, argument: nil, title: "Focus on Work",
                 label: "Focus on", chipIcon: "briefcase", name: "Work", detail: nil, namesTarget: true,
+                preferredCommandId: coreSpaceShortcutCommand(spaceId: target),
             )
             var row = BrowserCommandSuggestion(
                 kind: .command, displayText: action.title,
@@ -564,10 +565,12 @@ private let defaultAISuggestionTitle = BrowserStrings.commandBarAskAI(BrowserAIS
     model.present()
     model.query = "wo"
     let old = try #require(model.suggestions.first { $0.namedAction != nil })
+    #expect(model.selectedSuggestion?.kind == .search)
     model.query = "work"
     let current = try #require(model.suggestions.first { $0.namedAction != nil })
     #expect(old.id != current.id)
-    #expect(model.selectedSuggestion?.kind == .search)
+    #expect(model.selectedSuggestion?.id == current.id)
+    #expect(model.suggestions.dropFirst().first?.kind == .search)
     model.submitSuggestion(id: old.id)
     #expect(model.isPresented)
     #expect(performed.isEmpty)

@@ -100,7 +100,7 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
             kind: kind.core,
             displayText: displayText,
             resolvedUrl: resolvedURLString,
-            commandId: commandID?.rawValue,
+            commandId: commandID?.rawValue ?? namedAction?.preferredCommandId,
             tabIds: tabIDs,
             isAction: isAction,
             completionText: completionText,

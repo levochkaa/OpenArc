@@ -1028,9 +1028,37 @@ import Testing
         #expect(pane.namedAction?.target == BrowserSettingsPane.advanced.rawValue)
         bar.query = "other"
         let focus = try #require(bar.suggestions.first { $0.namedAction?.kind == .goToSpace })
+        #expect(bar.selectedSuggestion?.id == focus.id)
         #expect(focus.namedAction?.chipIcon == "book")
         bar.submitSuggestion(id: focus.id)
         #expect(f.model.selectedSpaceID == "t")
+    }
+
+    @Test func aSpaceNamePinsOnlyATemporaryTabInThatSpace() throws {
+        let f = SidebarDragFixture(apps: ["favorite"])
+        f.model.setTitle("ZetaProbe3", forSpaceID: "s")
+        f.model.selectTab(id: f.id("x"))
+        f.model.presentCommandBar()
+        let bar = f.model.commandBarModel
+        bar.query = "zet"
+        let row = try #require(bar.selectedSuggestion)
+        let pin = try #require(row.namedAction)
+        #expect(pin.kind == .pinTab)
+        #expect(pin.target == "s")
+        #expect(row.shortcut == f.model.shortcutStore.descriptor(for: .togglePinTab).shortcut)
+        #expect(bar.suggestions.dropFirst().first?.kind == .search)
+        bar.submitSelection()
+        #expect(f.model.currentTab?.placement == .spacePinned)
+        f.model.performNamedAction(pin)
+        #expect(f.model.currentTab?.placement == .spacePinned)
+        f.model.presentCommandBar()
+        bar.query = "zetaprobe3"
+        #expect(bar.selectedSuggestion?.kind == .search)
+        let actions = bar.suggestions.compactMap { $0.namedAction?.kind }
+        #expect(actions == [.moveToToday])
+        bar.dismiss()
+        f.model.selectTab(id: f.id("favorite"))
+        #expect(f.model.namedActionSuggestions(for: "zet", maximumCount: 6).isEmpty)
     }
 
     @Test func splitCommandsAppearInTheCommandBarOnlyWhenTheyApply() {

@@ -52,12 +52,19 @@ extension BrowserChromeModel {
         guard maximumCount > 0 else { return [] }
         return coreCommandBarNamedActions(query: query, context: namedActionContext, maximum: UInt32(maximumCount))
             .enumerated()
-            .map { index, action in
+            .compactMap { index, action -> BrowserCommandSuggestion? in
+                var shortcut: BrowserKeyboardShortcut?
+                if action.kind == .pinTab {
+                    guard canPinTab(in: action.target) else { return nil }
+                    let assigned = shortcutStore.descriptor(for: .togglePinTab).shortcut
+                    shortcut = assigned.isAssigned ? assigned : nil
+                }
                 var suggestion = BrowserCommandSuggestion(
                     kind: .command,
                     displayText: action.title,
                     detailText: action.detail,
                     resolvedURLString: coreCommandBarNamedActionRow(index: UInt32(index)),
+                    shortcut: shortcut,
                 )
                 suggestion.isAction = true
                 suggestion.namedAction = action
@@ -66,11 +73,20 @@ extension BrowserChromeModel {
             }
     }
 
+    /// Pin Tab is a toggle. A stale row must never unpin a tab or pin it in a different Space.
+    private func canPinTab(in spaceID: String) -> Bool {
+        supportsSpaces && selectedSpaceID == spaceID && currentTab?.placement == .temporary
+            && isCommandBarActionAvailable(.togglePinTab)
+    }
+
     /// Does what a named action's row says.
     func performNamedAction(_ action: CoreNamedAction) {
         switch action.kind {
         case .goToSpace:
             selectSpace(id: action.target)
+        case .pinTab:
+            guard canPinTab(in: action.target) else { return }
+            togglePinSelectedTab()
         case .moveToToday:
             moveSelectedTab(to: .temporary(action.target))
         case .moveToPinned:
@@ -158,7 +174,7 @@ extension BrowserChromeModel {
         switch kind {
         case .goToSpace: "arrow.right"
         case .moveToToday: "safari"
-        case .moveToPinned, .pinToFolder: "pin"
+        case .moveToPinned, .pinTab, .pinToFolder: "pin"
         case .openFolder: "folder"
         case .extensionCommand, .runExtension: "puzzlepiece.extension"
         case .undo: "arrow.uturn.backward"
