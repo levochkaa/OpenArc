@@ -624,6 +624,31 @@ import Testing
         #expect(row.titleLabel.cell?.wraps == false)
     }
 
+    @Test func mediaButtonsLeaveRoomForLongDeveloperTitlesAndAddresses() throws {
+        let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 180, height: 36))
+        var value = tab()
+        value.title = String(repeating: "A long title ", count: 20)
+        let host = String(repeating: "subdomain.", count: 10) + "example.test:50406"
+        row.update(
+            tab: value, selected: true, isResizing: false, closeDescriptor: BrowserCommands.archiveTab,
+            audible: true, recording: true, shareTabInstead: true, developerHost: host,
+        )
+        let event = try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 1,
+            windowNumber: 0, context: nil, eventNumber: 1, clickCount: 0, pressure: 0,
+        ))
+        row.mouseEntered(with: event)
+        row.layoutSubtreeIfNeeded()
+        #expect(!row.muteButton.isHidden && !row.shareTabButton.isHidden && !row.closeButton.isHidden)
+        #expect(row.recordingDot.frame.maxX <= row.muteButton.frame.minX)
+        #expect(row.shareTabButton.frame.maxX <= row.closeButton.frame.minX)
+        for label in [row.titleLabel, row.captionLabel] {
+            #expect(!label.isHidden && label.frame.width > 0)
+            #expect(label.frame.minX >= row.muteButton.frame.maxX)
+            #expect(label.frame.maxX <= row.shareTabButton.frame.minX)
+        }
+    }
+
     @Test func newTabGlyphsMatchTheOriginalCenteredRowWithoutShowingAWindow() throws {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 240, height: 36),
