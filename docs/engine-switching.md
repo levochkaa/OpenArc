@@ -203,6 +203,11 @@ What the system's web view lacks or does otherwise there, and why:
   and `windows_check.py` check them so).
 - Linux runs on X11 (XWayland under Wayland), as the rest of the shell.
 
+On macOS, the engine that loads a page handles phishing and malware warnings in both AppKit and GPUI. A site
+rule or manual engine change reloads the page without carrying over the previous engine's verdict. Chromium
+uses [Safe Browsing](chrome-engine.md#safe-browsing). WebKit uses its own fraudulent website warnings. This
+build of Ladybird has no equivalent warning.
+
 ## Limits
 
 - Each engine keeps its own cookies and storage (Chromium's profile, WebKit's data store, Ladybird's profile), so sites may ask to sign in again after a switch.

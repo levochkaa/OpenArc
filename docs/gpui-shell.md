@@ -419,6 +419,14 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | Quit: pages close, the engine's loop ends, no helper left | done | done (closing the window) | done |
 | Context menus, dialogs, panels over pages | the system's menus (`NSMenu`); alerts are OpenArc's cards as sheets (`OAAlert`, as `BrowserAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus); alerts in OpenArc's card look | the shell's pop-ups (GNOME look); alerts in OpenArc's card look |
 
+With the Chrome engine on macOS, clicking the address opens the editor at the left sidebar, right sidebar or
+top toolbar field. New Tab, ⌘T and Add Split View open the command bar in the center of the window. Each pane
+in Split View uses its own Developer Mode and connection indicator.
+
+On Windows x64 and on Linux x64 under Xvfb, the system web view alongside Chromium displayed the
+test article and highlighted both search matches with `--openarc-engine=webkit`. The Windows ARM64 shell and
+Chromium were cross-compiled and have not been tested on ARM64 hardware.
+
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
 bar over the page; typed text resolves through the core; Return opens the page in a new tab; titles and loading
 state reach the sidebar; clicking a row switches tabs and pages; typing into a page's field reaches the page; the

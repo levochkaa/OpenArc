@@ -321,6 +321,11 @@ output files.
 shell arguments or tracing. The compiled engine contains the key. If the default file is absent, builds continue
 without a built-in key. An invalid, shared, or explicitly selected but missing file stops the build.
 
+Chromium schedules the first update of an empty Safe Browsing database 60–300 seconds after startup. During
+that interval, a new profile can open test pages without a warning. Wait for a successful update and nonempty
+phishing and malware lists, then navigate to each test page again. On macOS, both AppKit and GPUI displayed
+warnings after the update. A GPUI restart with the same profile blocked both test pages before the next update.
+
 Test each packaged engine with the phishing and malware pages at
 [Safe Browsing tests](https://testsafebrowsing.appspot.com/). A configured key alone does not confirm that the browser warns. On
 macOS, both WebKit implementations enable `isFraudulentWebsiteWarningEnabled` independently of the Chrome engine.
