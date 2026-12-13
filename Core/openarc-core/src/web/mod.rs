@@ -12,6 +12,7 @@ mod ip;
 pub mod links;
 pub mod navigation;
 pub mod search_engine;
+pub mod security;
 pub mod tracking;
 
 pub mod owner;

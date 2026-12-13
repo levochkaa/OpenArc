@@ -83,6 +83,8 @@ enum BrowserPageTranslationState: Int {
     var onStatusChanged: ((String, String) -> Void)? { get set }
     var onNavigationStateChanged: ((String, Bool, Bool) -> Void)? { get set }
     var onLoadingStateChanged: ((String, Bool) -> Void)? { get set }
+    /// A page's security level as its engine sees it (security_state::SecurityLevel numbers), -1 where it can't say.
+    var onSecurityLevelChanged: ((String, String, Int) -> Void)? { get set }
     var onFindResultChanged: ((String, Int, Int, Bool) -> Void)? { get set }
     var onDownloadUpdated: ((BrowserDownloadUpdate) -> Void)? { get set }
     /// A visible split pane received focus, for example from a click.

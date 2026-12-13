@@ -1189,6 +1189,8 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
     }
     chrome(@"print", @"browser.context.print");
     if (allowsLinkTargets) {
+      // Chrome's Cast dialog, which plays the page on a device nearby.
+      chrome(@"cast", @"browser.context.cast");
       app(@"translatePage", TranslateMenuTitle());
     }
   } else if (hasSelection && !isEditable) {
@@ -2239,12 +2241,31 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     urlString = [BrowserChromeEngineInternalURLs displayURLStringFor:urlString];
   }
   [self handleAddressChange:urlString forTabID:tabID];
+  [self reportSecurityLevelOfPage:(id<BrowserPeerPage>)page forTabID:tabID];
+}
+
+- (void)webKitPageDidChangeSecurityState:(id)page {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  if (tabID != nil) {
+    [self reportSecurityLevelOfPage:(id<BrowserPeerPage>)page forTabID:tabID];
+  }
+}
+
+/// The page's security level as its engine sees it, -1 where the engine can't say (Ladybird, an older Chrome engine):
+/// no lock until the engine confirms a secure connection.
+- (void)reportSecurityLevelOfPage:(id<BrowserPeerPage>)page forTabID:(NSString *)tabID {
+  NSInteger level = [(id)page respondsToSelector:@selector(securityLevel)] ? page.securityLevel : -1;
+  [self.delegate browserTabController:self
+      didUpdateSecurityLevelForTabWithID:tabID
+                               urlString:page.urlString ?: @""
+                                   level:level];
 }
 
 - (void)webKitPageDidChangeLoading:(BrowserWebKitPage *)page {
   NSString *tabID = [self tabIDForWebKitPage:page];
   if (tabID != nil) {
     [self handleLoadingStateChangeForTabID:tabID isLoading:page.isLoading];
+    [self reportSecurityLevelOfPage:(id<BrowserPeerPage>)page forTabID:tabID];
     // Whether Back skips the first blank page changes with each commit, which the engine's own back state misses.
     [self reportNavigationStateForTabID:tabID];
     if (!page.isLoading) {

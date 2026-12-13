@@ -34,6 +34,7 @@ pub struct Download {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Created(PageId),
+    SecurityChanged { page: PageId, url: String, level: i32 },
     AddressChanged(PageId, String),
     TitleChanged(PageId, String),
     FaviconChanged(PageId, String),
@@ -81,6 +82,7 @@ struct Callbacks {
     document_scripts: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, bool, AddText, *mut c_void),
     content_rule_lists: extern "C" fn(*mut c_void, PageId, *const c_char, AddText, *mut c_void),
     internal_page: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void) -> c_int,
+    security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, c_int),
 }
 
 type Done = extern "C" fn(*mut c_void, *const c_char);
@@ -202,6 +204,9 @@ fn c_string(value: &str) -> CString {
 
 extern "C" fn page_created(context: *mut c_void, page: PageId) {
     sink(context)(PageEvent::Created(page));
+}
+extern "C" fn security_changed(context: *mut c_void, page: PageId, url: *const c_char, level: c_int) {
+    sink(context)(PageEvent::SecurityChanged { page, url: text(url), level });
 }
 extern "C" fn address_changed(context: *mut c_void, page: PageId, url: *const c_char) {
     sink(context)(PageEvent::AddressChanged(page, text(url)));
@@ -372,6 +377,7 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         document_scripts,
         content_rule_lists,
         internal_page,
+        security_changed,
     };
     // SAFETY: the layer copies the table; the sink stays leaked for the process.
     unsafe { oa_webkit_set_callbacks(&callbacks) }

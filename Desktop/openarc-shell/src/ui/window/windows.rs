@@ -990,6 +990,7 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::MediaChanged { page, .. }
         | PageEvent::PictureInPictureChanged { page, .. }
         | PageEvent::StatusChanged(page, _)
+        | PageEvent::SecurityChanged { page, .. }
         | PageEvent::CaptureChanged { page, .. }
         | PageEvent::FindResult { page, .. }
         | PageEvent::DialogRequested { page, .. }
@@ -2137,7 +2138,9 @@ impl BrowserWindow {
                 self.engine.set_hidden(page, hidden);
                 self.tabs_by_page.insert(page, tab.to_owned());
                 super::page_menu::note_tab_page(page);
-                self.pages.insert(tab.to_owned(), LivePage::new(page, surface, window, cx));
+                let mut moved = LivePage::new(page, surface, window, cx);
+                moved.security = live.security.clone();
+                self.pages.insert(tab.to_owned(), moved);
                 self.moved_pages.remove(tab);
                 self.session.set_loading(tab, loading, can_go_back, can_go_forward);
                 // The surface the page left goes only now that the page sits in its new one.

@@ -116,6 +116,13 @@ pub enum PageEvent {
     },
     /// The link under the pointer, empty once it leaves one (5-Second Previews); engines that do not tell send none.
     StatusChanged(PageId, String),
+    /// The page's connection as Chromium's security_state::SecurityLevel numbers it (0 none, 3 secure, 5 dangerous,
+    /// 6 warning); `None` where the engine can't say, so the shell leaves the lock hidden.
+    SecurityChanged {
+        page: PageId,
+        url: String,
+        level: Option<i32>,
+    },
     /// A video of the page went into Picture in Picture or came out.
     PictureInPictureChanged {
         page: PageId,
@@ -318,6 +325,7 @@ impl PageEvent {
                 Self::MediaChanged { page: map(page), audible, playing, paused, video, title }
             }
             Self::StatusChanged(page, url) => Self::StatusChanged(map(page), url),
+            Self::SecurityChanged { page, url, level } => Self::SecurityChanged { page: map(page), url, level },
             Self::PictureInPictureChanged { page, active } => Self::PictureInPictureChanged { page: map(page), active },
             Self::CaptureChanged { page, video, audio } => Self::CaptureChanged { page: map(page), video, audio },
             Self::FindResult { page, matches, active, final_update } => {
@@ -737,6 +745,7 @@ impl ChromeEngine {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }
             }
             Chrome::StatusChanged(page, url) => PageEvent::StatusChanged(page, url),
+            Chrome::SecurityChanged { page, url, level } => PageEvent::SecurityChanged { page, url, level },
             Chrome::RenderProcessGone { page, status } => PageEvent::RenderProcessGone { page, status },
             Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
             Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
@@ -1010,6 +1019,7 @@ impl EmbeddedChromeEngine {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }
             }
             Chrome::StatusChanged(page, url) => PageEvent::StatusChanged(page, url),
+            Chrome::SecurityChanged { page, url, level } => PageEvent::SecurityChanged { page, url, level },
             Chrome::RenderProcessGone { page, status } => PageEvent::RenderProcessGone { page, status },
             Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
             Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },

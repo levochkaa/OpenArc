@@ -119,6 +119,7 @@ import Testing
     defer { fixture.cleanup() }
     let url = "https://meet.example/room"
     try fixture.show(url)
+    try fixture.driver.onSecurityLevelChanged?(#require(fixture.model.selectedTabID), url, 3)
     fixture.model.setSiteSetting(.camera, value: .allow, forURLString: url)
     fixture.driver.siteSettingsByURL[url] = [.location: .block]
 
@@ -175,6 +176,35 @@ import Testing
     controller.refresh()
     #expect(security.accessibilityLabel() == BrowserStrings.siteControlNotSecure)
     #expect(siteControlView("browser.site-control.setting.camera", in: view)?.isHidden ?? true)
+}
+
+@MainActor @Test func aSecureVerdictBelongsOnlyToTheAddressThatReceivedIt() throws {
+    let fixture = try SiteControlFixture()
+    defer { fixture.cleanup() }
+    let id = try #require(fixture.model.selectedTabID)
+    let controller = BrowserSiteControlCenterViewController(model: fixture.model)
+    let chip = try #require(siteControlView("browser.site-control.security", in: controller.view))
+    try fixture.show("https://valid.example/")
+    controller.refresh()
+    #expect(chip.isHidden)
+    fixture.driver.onSecurityLevelChanged?(id, "https://valid.example/", 3)
+    controller.refresh()
+    #expect(!chip.isHidden && chip.accessibilityLabel() == BrowserStrings.siteControlSecure)
+    try fixture.show("https://invalid.example/")
+    controller.refresh()
+    #expect(chip.isHidden)
+    fixture.driver.onSecurityLevelChanged?(id, "https://valid.example/", 3)
+    controller.refresh()
+    #expect(chip.isHidden, "A late callback from the preceding page cannot bless the new address")
+    fixture.driver.onSecurityLevelChanged?(id, "https://invalid.example/", 5)
+    controller.refresh()
+    #expect(!chip.isHidden && chip.accessibilityLabel() == BrowserStrings.siteControlNotSecure)
+    #expect(fixture.model.currentTab?.security == .dangerous)
+    fixture.driver.onSecurityLevelChanged?(id, "https://invalid.example/", 6)
+    #expect(fixture.model.currentTab?.security == .notSecure)
+    fixture.driver.onSecurityLevelChanged?(id, "https://invalid.example/", -1)
+    controller.refresh()
+    #expect(chip.isHidden)
 }
 
 @MainActor private func siteControlView(prefix: String, in view: NSView) -> NSView? {

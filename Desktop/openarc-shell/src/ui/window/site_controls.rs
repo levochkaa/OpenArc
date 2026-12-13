@@ -13,6 +13,7 @@ use gpui::{
     prelude::*, px, size, svg,
 };
 use openarc_core::site_controls::{self as rules, SiteSettingKind, SiteSettingValue, SiteSettingsInput};
+use openarc_core::web::security::CorePageSecurity;
 
 use super::{
     BrowserWindow,
@@ -150,8 +151,8 @@ pub(crate) struct Snapshot {
     pub(crate) tiles: Vec<Tile>,
     pub(crate) boosts: Vec<BoostRow>,
     pub(crate) settings: Vec<(SiteSettingKind, SiteSettingValue)>,
-    /// Whether the page came over HTTPS; none for a page that is not on the web.
-    pub(crate) secure: Option<bool>,
+    /// The engine's verdict for the displayed address.
+    pub(crate) security: CorePageSecurity,
     pub(crate) can_open_more: bool,
     pub(crate) dark: bool,
 }
@@ -614,12 +615,15 @@ impl SiteControls {
                 .into_any_element(),
         );
         y += 1. + SPACING / 2.;
-        if let Some(secure) = snapshot.secure {
+        if snapshot.security != CorePageSecurity::None {
+            let secure = snapshot.security == CorePageSecurity::Secure;
+            let dangerous = snapshot.security == CorePageSecurity::Dangerous;
             let text = if secure { "Secure" } else { "Not Secure" };
             // The label's frame: its text and the 2 pt inset of a text cell on each side.
             let text_width = if secure { 45. } else { 69. };
-            let icon_color: Hsla =
-                if secure { secondary_label(dark) } else { Rgba { r: 1., g: 0.624, b: 0.039, a: 1. }.into() };
+            // A certificate error in the system's red; plain http stays gray.
+            let red: Hsla = theme::system_red(dark).into();
+            let icon_color: Hsla = if dangerous { red } else { secondary_label(dark) };
             children.push(
                 div()
                     .id("browser.site-control.security")
@@ -642,7 +646,13 @@ impl SiteControls {
                             .bg(chip_fill(dark)),
                     )
                     .child(div().absolute().left(px(9.)).top(px((ITEM - 14.) / 2.)).child(centered_glyph(
-                        if secure { "lock.fill" } else { "lock.open" },
+                        if secure {
+                            "lock.fill"
+                        } else if dangerous {
+                            "lock.slash.fill"
+                        } else {
+                            "lock.open"
+                        },
                         11.,
                         Weight::Semibold,
                         icon_color,
@@ -658,10 +668,11 @@ impl SiteControls {
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(secondary_label(dark))
+                            .text_color(if dangerous { red } else { secondary_label(dark) })
                             .child(text),
                     )
-                    .when(secure, |chip| {
+                    // A certificate the page was shown despite its error opens in the panel too.
+                    .when(secure || dangerous, |chip| {
                         chip.on_click(cx.listener(|_, _, _, cx| cx.emit(SiteControlsEvent::Certificate)))
                     })
                     .into_any_element(),
@@ -1507,14 +1518,14 @@ impl SiteControlsHost for BrowserWindow {
                 enabled: boost.is_enabled,
             })
             .collect();
-        let scheme = url.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase());
+        let security = tab.map_or(CorePageSecurity::None, |tab| self.tab_security(tab.id()));
         Snapshot {
             enabled,
             lit,
             tiles,
             boosts,
             settings: site_setting_rows(self.engine.as_ref(), self.shown_page(), &url),
-            secure: web.then(|| scheme.as_deref() == Some("https")),
+            security,
             can_open_more: tab.is_some(),
             dark: Theme::for_window(window).dark,
         }

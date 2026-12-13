@@ -44,6 +44,7 @@ typedef struct oa_webkit_callbacks {
   // The page of an internal address (`openarc://`, `chrome://`): its HTML handed to `add`, and its status code; 0
   // when the shell took the address itself (the passwords page's Open Settings).
   int (*internal_page)(void* context, const char* url, void (*add)(void* list, const char* html), void* list);
+  void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
 } oa_webkit_callbacks;
 
 /// The shell's prompts and downloads carry these bits, so it tells WebKit's apart from other engines'.
@@ -419,7 +420,7 @@ API_AVAILABLE(macos(15.4))
 
 static NSArray<NSString*>* ObservedKeys(void) {
   return @[ @"title", @"URL", @"loading", @"canGoBack", @"canGoForward", @"cameraCaptureState",
-            @"microphoneCaptureState" ];
+            @"microphoneCaptureState", @"hasOnlySecureContent", @"serverTrust" ];
 }
 
 static void AddText(void* list, const char* text) {
@@ -643,9 +644,23 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
                                   webView.cameraCaptureState == WKMediaCaptureStateActive,
                                   webView.microphoneCaptureState == WKMediaCaptureStateActive);
     }
-  } else if (g_callbacks.loading_changed) {
+  } else if (([keyPath isEqualToString:@"loading"] || [keyPath isEqualToString:@"canGoBack"] ||
+              [keyPath isEqualToString:@"canGoForward"]) && g_callbacks.loading_changed) {
     g_callbacks.loading_changed(g_callbacks.context, self.pageID, webView.isLoading, webView.canGoBack,
                                 webView.canGoForward);
+  }
+  if (g_callbacks.security_changed && ([keyPath isEqualToString:@"URL"] || [keyPath isEqualToString:@"loading"] ||
+                                       [keyPath isEqualToString:@"hasOnlySecureContent"] ||
+                                       [keyPath isEqualToString:@"serverTrust"])) {
+    // As BrowserWebKitPage.securityLevel: serverTrust belongs to the committed page, never to a pending address.
+    NSString* scheme = webView.URL.scheme.lowercaseString;
+    int level = 0;
+    if ([scheme isEqualToString:@"https"] && !webView.isLoading && webView.serverTrust) {
+      level = webView.hasOnlySecureContent ? 3 : 6;
+    } else if ([scheme isEqualToString:@"http"]) {
+      level = 6;
+    }
+    g_callbacks.security_changed(g_callbacks.context, self.pageID, Text(webView.URL.absoluteString), level);
   }
 }
 

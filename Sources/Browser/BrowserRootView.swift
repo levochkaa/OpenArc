@@ -282,6 +282,7 @@ final class BrowserRootView: NSView {
         library.isHidden = true
         addSubview(linkStatus)
         addSubview(developerToolbar, positioned: .below, relativeTo: content)
+        developerToolbar.onShowSiteInfo = { [weak self] in self?.openExtensions() }
         addSubview(captureToast)
         addSubview(agentPresence)
         addSubview(passwordPrompt)

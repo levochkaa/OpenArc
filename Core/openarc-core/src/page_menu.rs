@@ -238,6 +238,8 @@ pub fn page_menu(
         }
         menu.engine("print", "browser.context.print");
         if allows_link_targets {
+            // The engine's Cast dialog, which plays the page on a device nearby.
+            menu.engine("cast", "browser.context.cast");
             menu.items.push(PageMenuItem::App {
                 command: "translatePage".to_owned(),
                 title: PageMenuTitle {
@@ -372,6 +374,7 @@ mod tests {
                 "-",
                 "savePage",
                 "chrome:print",
+                "chrome:cast",
                 "translatePage",
                 "-",
                 "viewSource",

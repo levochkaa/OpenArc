@@ -404,14 +404,14 @@ impl SiteControlsHost for WebApp {
                 enabled: boost.is_enabled,
             })
             .collect();
-        let scheme = url.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase());
+        let level = self.shown().and_then(|page| page.security_level);
         Snapshot {
             enabled,
             lit,
             tiles,
             boosts,
             settings: panel::site_setting_rows(self.engine.as_ref(), self.site_page(), &url),
-            secure: web.then(|| scheme.as_deref() == Some("https")),
+            security: openarc_core::web::security::page_security(url, level),
             can_open_more: self.site_page().is_some(),
             dark: Theme::for_window(window).dark,
         }

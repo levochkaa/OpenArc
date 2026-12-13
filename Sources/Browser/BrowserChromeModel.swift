@@ -1396,6 +1396,15 @@ enum BrowserWindowMode: Equatable {
         tabDriver.onLoadingStateChanged = { [weak self] tabID, isLoading in
             self?.handleLoadingStateChange(id: tabID, isLoading: isLoading)
         }
+        tabDriver.onSecurityLevelChanged = { [weak self] tabID, url, level in
+            // A queued verdict can arrive after the user has entered a different address.
+            guard let self,
+                  let index = tabs.firstIndex(where: { $0.id == tabID && $0.urlString == url }) else { return }
+            let securityLevel = level >= 0 ? level : nil
+            if tabs[index].securityLevel != securityLevel {
+                updateTab(at: index) { $0.securityLevel = securityLevel }
+            }
+        }
         tabDriver.onFindResultChanged = { [weak self] tabID, matchCount, activeMatchOrdinal, finalUpdate in
             self?.handleFindResult(
                 id: tabID,

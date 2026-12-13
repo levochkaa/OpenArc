@@ -27,7 +27,7 @@ use crate::{
         theme::{self, Theme},
         window::{
             CloseTab, CloseWindow, CopyUrl, FindInPage, GoBack, GoForward, Quit, Reload, StopLoading,
-            boosts::BoostsHost as _, page_tools::PageToolsHost as _,
+            boosts::BoostsHost as _, page_tools::PageToolsHost as _, site_controls::SiteControlsHost as _,
         },
         window_controls,
     },
@@ -250,6 +250,7 @@ struct Page {
     url: String,
     title: String,
     can_go_back: bool,
+    security_level: Option<i32>,
     loading_since: Option<std::time::Instant>,
 }
 
@@ -356,6 +357,7 @@ impl WebApp {
             url: url.to_owned(),
             title: String::new(),
             can_go_back: false,
+            security_level: None,
             loading_since: None,
         });
     }
@@ -375,9 +377,17 @@ impl WebApp {
             PageEvent::AddressChanged(page, url) => {
                 if let Some(page) = self.page_mut(page) {
                     page.url = url;
+                    page.security_level = None;
                 }
+                self.refresh_site_panel(window, cx);
                 // The editor of another site's Boost goes.
                 self.sync_boost_editor(window, cx);
+            }
+            PageEvent::SecurityChanged { page, url, level } => {
+                if let Some(page) = self.page_mut(page).filter(|page| page.url == url) {
+                    page.security_level = level;
+                    self.refresh_site_panel(window, cx);
+                }
             }
             PageEvent::TitleChanged(page, title) => {
                 if let Some(page) = self.page_mut(page) {

@@ -19,6 +19,7 @@ import Foundation
     var onStatusChanged: ((String, String) -> Void)?
     var onNavigationStateChanged: ((String, Bool, Bool) -> Void)?
     var onLoadingStateChanged: ((String, Bool) -> Void)?
+    var onSecurityLevelChanged: ((String, String, Int) -> Void)?
     var onFindResultChanged: ((String, Int, Int, Bool) -> Void)?
     var onDownloadUpdated: ((BrowserDownloadUpdate) -> Void)?
     var onTabFocused: ((String) -> Void)?
@@ -544,6 +545,7 @@ import Foundation
         onStatusChanged = nil
         onNavigationStateChanged = nil
         onLoadingStateChanged = nil
+        onSecurityLevelChanged = nil
         onFindResultChanged = nil
         onDownloadUpdated = nil
         onTabFocused = nil
@@ -856,6 +858,17 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
     ) {
         DispatchQueue.main.async { [weak self] in
             self?.onLoadingStateChanged?(tabID, isLoading)
+        }
+    }
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
+        didUpdateSecurityLevelForTabWithID tabID: String,
+        urlString: String,
+        level: Int,
+    ) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onSecurityLevelChanged?(tabID, urlString, level)
         }
     }
 

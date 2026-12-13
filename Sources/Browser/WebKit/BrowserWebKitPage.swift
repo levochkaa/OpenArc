@@ -27,6 +27,8 @@ import WebKit
     /// so); true when the delegate took it.
     @objc optional func webKitPage(_ page: BrowserWebKitPage, peeksLinkToURLString urlString: String) -> Bool
     func webKitPageDidRequestClose(_ page: BrowserWebKitPage)
+    /// `securityLevel` may have changed: the page loaded insecure content.
+    @objc optional func webKitPageDidChangeSecurityState(_ page: BrowserWebKitPage)
     func webKitPage(
         _ page: BrowserWebKitPage,
         didChangeMediaAudible audible: Bool,
@@ -169,6 +171,20 @@ import WebKit
         guard let trust = webView.serverTrust,
               let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate] else { return [] }
         return chain.map { SecCertificateCopyData($0) as Data }
+    }
+
+    /// The page's connection in Chromium's security_state::SecurityLevel numbers, as the Chrome engine reports it:
+    /// 3 https with only secure content, 6 plain http or https with insecure content, 0 anything else. WebKit loads
+    /// no page whose certificate fails, so it never reports a certificate error (5).
+    @objc var securityLevel: Int {
+        switch webView.url?.scheme?.lowercased() {
+        case "https":
+            // The trust object belongs to the last committed page, not necessarily the pending URL.
+            guard !webView.isLoading, webView.serverTrust != nil else { return 0 }
+            return webView.hasOnlySecureContent ? 3 : 6
+        case "http": return 6
+        default: return 0
+        }
     }
 
     /// Whether the page keeps no website data.
@@ -935,6 +951,12 @@ import WebKit
                         $0.delegate?.webKitPageDidChangeLoading($0)
                     }
                 }
+            },
+            webView.observe(\.serverTrust, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self.map { $0.delegate?.webKitPageDidChangeSecurityState?($0) } }
+            },
+            webView.observe(\.hasOnlySecureContent, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self.map { $0.delegate?.webKitPageDidChangeSecurityState?($0) } }
             },
             webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated { self.map { $0.delegate?.webKitPageDidChangeNavigationState($0) } }

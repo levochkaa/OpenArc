@@ -225,6 +225,8 @@ fn reserve_engine_shortcuts(engine: &dyn PageEngine) -> Vec<Box<dyn gpui::Action
 struct LivePage {
     page: PageId,
     surface: PageSurface,
+    /// Scoped to the engine page and the exact address whose connection the engine checked.
+    security: Option<(String, i32)>,
     /// Linux: gives the page the keyboard when the window focuses its slot. A native view does that itself
     /// on macOS and Windows.
     _focus: Option<Subscription>,
@@ -248,7 +250,7 @@ impl LivePage {
                 });
             })
         });
-        Self { page, surface, _focus: focus }
+        Self { page, surface, security: None, _focus: focus }
     }
 }
 
@@ -1656,6 +1658,18 @@ impl BrowserWindow {
         )
     }
 
+    /// A typed address can change before the new page loads. Never reuse the old page's lock.
+    pub(super) fn tab_security(&self, tab: &str) -> openarc_core::web::security::CorePageSecurity {
+        let url = self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default();
+        let level = self
+            .pages
+            .get(tab)
+            .and_then(|live| live.security.as_ref())
+            .filter(|(address, _)| address == &url)
+            .map(|(_, level)| *level);
+        openarc_core::web::security::page_security(url, level)
+    }
+
     fn handle_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         log::debug!("page event {event:?}");
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
@@ -1894,6 +1908,18 @@ impl BrowserWindow {
                     && self.shown_split().is_some_and(|group| group.tab_ids.contains(&tab))
                 {
                     self.focus_split_pane(&tab, window, cx);
+                }
+            }
+            PageEvent::SecurityChanged { page, url, level } => {
+                if let Some(tab) = tab_of(&page)
+                    && let Some(live) = self.pages.get_mut(&tab)
+                    && live.page == page
+                {
+                    live.security = level.map(|level| (url, level));
+                    if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
+                        self.refresh_site_controls(window, cx);
+                    }
+                    cx.notify();
                 }
             }
             PageEvent::StatusChanged(page, url) => {

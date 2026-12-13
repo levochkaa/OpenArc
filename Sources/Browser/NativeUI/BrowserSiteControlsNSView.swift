@@ -310,7 +310,11 @@ final class BrowserSiteControlsNSView: NSView {
             } else {
                 mode == .sidebar ? BrowserStrings.commandBarPlaceholder : BrowserStrings.newTabTitle
             }
-        urlButton.update(title: display, isPlaceholder: tab == nil && mode == .sidebar)
+        urlButton.update(
+            title: display,
+            isPlaceholder: tab == nil && mode == .sidebar,
+            isDangerous: tab?.security == .dangerous,
+        )
         urlButton.isInteractionEnabled = tab != nil && !isSidebarResizing
         urlButton.tooltipTitle = mode == .sidebar
             ? tab.map { BrowserURLDisplayFormatter.fullDisplayString(for: $0.urlString) } ?? BrowserStrings.newTabTitle
@@ -922,7 +926,10 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
     )
     private let textMask = CAGradientLayer()
     private let placeholderIcon = NSImageView()
+    /// A red crossed lock before the address of a page with a certificate error or another danger.
+    private let dangerIcon = NSImageView()
     private var isPlaceholder = false
+    private var isDangerous = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -937,6 +944,12 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
         placeholderIcon.contentTintColor = BrowserChromeColors.sidebarDimText
         placeholderIcon.isHidden = true
         textContainer.addSubview(placeholderIcon)
+        dangerIcon.image = NSImage(systemSymbolName: "lock.slash.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+        dangerIcon.imageScaling = .scaleNone
+        dangerIcon.contentTintColor = .systemRed
+        dangerIcon.isHidden = true
+        textContainer.addSubview(dangerIcon)
         textContainer.wantsLayer = true
         // The magnifier slides out past the row's leading edge.
         textContainer.layer?.masksToBounds = true
@@ -957,9 +970,16 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
         super.layout()
         textContainer.frame = bounds
         // The sidebar's address runs to the fade; the toolbar's is centered and truncated.
-        let leading = isPlaceholder
-            ? BrowserChromeLayout.sidebarAddressPlaceholderTextLeading
-            : BrowserChromeLayout.sidebarCurrentURLTextLeading
+        let showsDanger = isDangerous && !isPlaceholder
+        // Leave space on both sides of a centered long URL so the lock cannot overlap its first glyph.
+        let leading =
+            if showsDanger && isToolbar {
+                CGFloat(22)
+            } else if isPlaceholder || showsDanger {
+                BrowserChromeLayout.sidebarAddressPlaceholderTextLeading
+            } else {
+                BrowserChromeLayout.sidebarCurrentURLTextLeading
+            }
         let iconSize = placeholderIcon.image?.size ?? .zero
         placeholderIcon.frame = NSRect(
             x: BrowserChromeLayout.sidebarAddressPlaceholderIconCenterX - iconSize.width / 2,
@@ -973,6 +993,23 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
             width: max(bounds.width - leading - (isToolbar ? leading : 0), 0),
             height: 17,
         )
+        dangerIcon.isHidden = !showsDanger
+        if showsDanger {
+            let dangerSize = dangerIcon.image?.size ?? .zero
+            // The sidebar's lock sits where the search prompt's magnifier does; the toolbar's leads its centered text.
+            let centerX = isToolbar
+                ? max(
+                    (bounds.width - min(ceil(label.attributedStringValue.size().width), label.frame.width)) / 2 - 10,
+                    10,
+                )
+                : BrowserChromeLayout.sidebarAddressPlaceholderIconCenterX
+            dangerIcon.frame = NSRect(
+                x: centerX - dangerSize.width / 2,
+                y: (bounds.height - dangerSize.height) / 2,
+                width: dangerSize.width,
+                height: dangerSize.height,
+            )
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -997,7 +1034,11 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
     }
 
     /// A placeholder shows the search prompt after a magnifier in a fainter color.
-    func update(title: String, isPlaceholder: Bool = false) {
+    func update(title: String, isPlaceholder: Bool = false, isDangerous: Bool = false) {
+        if self.isDangerous != isDangerous {
+            self.isDangerous = isDangerous
+            needsLayout = true
+        }
         if self.isPlaceholder != isPlaceholder {
             let slides = !isToolbar && window != nil && !isHiddenOrHasHiddenAncestor && !label.stringValue.isEmpty
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -1013,8 +1054,13 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
             }
             needsLayout = true
         }
+        if label.stringValue != title, isToolbar, isDangerous {
+            needsLayout = true
+        }
         label.stringValue = title
-        setAccessibilityLabel(title)
+        setAccessibilityLabel(isDangerous && !isPlaceholder
+            ? "\(BrowserStrings.siteControlNotSecure), \(title)"
+            : title)
         label.alignment = isToolbar ? .center : .left
         label.lineBreakMode = isToolbar ? .byTruncatingMiddle : .byClipping
     }

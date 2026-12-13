@@ -48,6 +48,12 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
        didUpdateLoadingStateForTabWithID:(NSString *)tabID
                                isLoading:(BOOL)isLoading;
 
+/// The page's security level (security_state::SecurityLevel numbers), -1 where its engine can't say.
+- (void)browserTabController:(BrowserTabController *)controller
+    didUpdateSecurityLevelForTabWithID:(NSString *)tabID
+                             urlString:(NSString *)urlString
+                                 level:(NSInteger)level;
+
 - (void)browserTabController:(BrowserTabController *)controller
     didUpdateFindResultForTabWithID:(NSString *)tabID
                          matchCount:(NSInteger)matchCount

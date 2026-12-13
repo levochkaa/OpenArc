@@ -251,6 +251,12 @@ impl BrowserWindow {
             })
             .unwrap_or_default();
         let placeholder = url.is_empty();
+        // A certificate error or another danger: a red crossed lock where the search prompt's magnifier sits, and the
+        // address after it where the prompt starts.
+        let dangerous = !placeholder
+            && shown.is_some_and(|tab| {
+                self.tab_security(tab.id()) == openarc_core::web::security::CorePageSecurity::Dangerous
+            });
         // The row's tooltip names the page's whole address (`BrowserNativeURLButton.tooltipTitle`).
         let url_tip = shown.map(|tab| {
             TooltipContent::new(
@@ -277,7 +283,8 @@ impl BrowserWindow {
             (shift * (1. - slide), -shift * slide, 1. - slide)
         };
         // A label draws its text 2 pt inside its frame.
-        let leading = if placeholder { px(32.) } else { theme::CURRENT_URL_TEXT_LEADING } + px(2.);
+        let leading = if placeholder || dangerous { px(32.) } else { theme::CURRENT_URL_TEXT_LEADING } + px(2.);
+        let danger = symbol("lock.slash.fill", 11., Weight::Semibold);
         let magnifier = symbol("magnifyingglass", 12.5, Weight::Regular);
         let action = |id: &'static str,
                       symbol_name: &str,
@@ -464,7 +471,13 @@ impl BrowserWindow {
             .id("browser.sidebar.url")
             .role(Role::Button)
             .accessibility_id("browser.sidebar.url")
-            .aria_label(if placeholder { "Search or Enter URL..." } else { url.as_str() }.to_owned())
+            .aria_label(if placeholder {
+                "Search or Enter URL...".to_owned()
+            } else if dangerous {
+                format!("Not Secure, {url}")
+            } else {
+                url.clone()
+            })
             .group("address-row")
             .relative()
             .flex_none()
@@ -504,6 +517,18 @@ impl BrowserWindow {
                         .w(magnifier.size.width)
                         .h(magnifier.size.height)
                         .text_color(theme.sidebar_dim_text),
+                )
+            })
+            .when(dangerous, |row| {
+                row.child(
+                    svg()
+                        .path(danger.path.clone())
+                        .absolute()
+                        .left(px(18.) - danger.size.width / 2.)
+                        .top((theme::row_height() - danger.size.height) / 2.)
+                        .w(danger.size.width)
+                        .h(danger.size.height)
+                        .text_color(theme::system_red(theme.dark)),
                 )
             })
             // The address fades out over 16 pt before the masked end of the row (3 pt, or the actions' width): the

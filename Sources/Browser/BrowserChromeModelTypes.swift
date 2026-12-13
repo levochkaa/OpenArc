@@ -27,7 +27,12 @@ extension BrowserChromeModel {
         var spaceID: String
         var title: String
         var userTitleOverride: String?
-        var urlString: String
+        var urlString: String {
+            didSet {
+                if oldValue != urlString { securityLevel = nil }
+            }
+        }
+
         var pinnedURLString: String?
         var faviconURLString: String?
         var placement = BrowserTabPlacement.temporary
@@ -37,6 +42,8 @@ extension BrowserChromeModel {
         var canGoBack = false
         var canGoForward = false
         var isLoading = false
+        /// The engine's verdict for this address (security_state::SecurityLevel), nil while it is unknown.
+        var securityLevel: Int?
         var creationState = BrowserTabCreationState.creating
         var hasPendingLocalNavigation = false
 
@@ -88,6 +95,11 @@ extension BrowserChromeModel {
 
         var pageURL: URL? {
             URL(string: urlString)
+        }
+
+        /// What the lock beside the address says about the page's connection.
+        var security: CorePageSecurity {
+            corePageSecurity(url: urlString, engineLevel: securityLevel.map(Int32.init))
         }
 
         var canResetToPinnedURL: Bool {

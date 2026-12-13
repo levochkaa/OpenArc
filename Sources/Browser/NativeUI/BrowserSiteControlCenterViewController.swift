@@ -86,7 +86,7 @@ final class BrowserSiteControlCenterViewController: NSViewController {
     private var siteSettingsURLString = ""
     /// Model changes refresh the panel once per run loop pass.
     private var coalescedRefresh: BrowserCoalescedRefresh?
-    private var isSecure = false
+    private var canShowCertificate = false
 
     private let pageActions: [PageAction] = [
         PageAction(
@@ -365,15 +365,17 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         y += spacing / 2
         divider.frame = NSRect(x: padding, y: y, width: content, height: 1)
         y += 1 + spacing / 2
-        let scheme = tab.flatMap { URLComponents(string: $0.urlString)?.scheme?.lowercased() }
-        let isWeb = scheme == "https" || scheme == "http"
-        security.isHidden = !isWeb
-        let secure = scheme == "https"
+        // The engine's view of the connection: a certificate error or other danger in red, plain http in gray.
+        let pageSecurity = tab?.security ?? .none
+        security.isHidden = pageSecurity == .none
+        let secure = pageSecurity == .secure
+        let dangerous = pageSecurity == .dangerous
         securityIcon.image = NSImage(
-            systemSymbolName: secure ? "lock.fill" : "lock.open",
+            systemSymbolName: secure ? "lock.fill" : dangerous ? "lock.slash.fill" : "lock.open",
             accessibilityDescription: nil,
         )
-        securityIcon.contentTintColor = secure ? .secondaryLabelColor : .systemOrange
+        securityIcon.contentTintColor = dangerous ? .systemRed : .secondaryLabelColor
+        securityLabel.textColor = dangerous ? .systemRed : .secondaryLabelColor
         securityLabel.stringValue = secure ? BrowserStrings.siteControlSecure : BrowserStrings.siteControlNotSecure
         // The fitting size counts the cell's inset around the text; the intrinsic width alone cut its last letter.
         let labelWidth = ceil(securityLabel.fittingSize.width)
@@ -381,7 +383,8 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         securityIcon.frame = NSRect(x: 9, y: (itemHeight - 14) / 2, width: 14, height: 14)
         securityLabel.frame = NSRect(x: 27, y: (itemHeight - 16) / 2, width: labelWidth, height: 16)
         security.setAccessibilityLabel(securityLabel.stringValue)
-        isSecure = secure
+        // A certificate the page was shown despite its error opens in the panel too.
+        canShowCertificate = secure || dangerous
         more.frame = NSRect(x: width - padding - itemHeight, y: y, width: itemHeight, height: itemHeight)
         more.isInteractionEnabled = tab != nil
         y += itemHeight + padding - 1
@@ -397,7 +400,7 @@ final class BrowserSiteControlCenterViewController: NSViewController {
     }
 
     @objc private func showCertificate() {
-        guard isSecure else { return }
+        guard canShowCertificate else { return }
         onAction(.showCertificate)
     }
 

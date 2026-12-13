@@ -132,6 +132,11 @@ pub const WINDOW_CONTROLS_TRAILING_SPACING: Pixels = px(6.);
 pub const COMMAND_BAR_WIDTH: Pixels = px(763.);
 pub const FIND_BAR_RADIUS: Pixels = px(5.);
 
+/// The system's red (`NSColor.systemRed`) in light and dark appearances: a certificate error's lock and label.
+pub fn system_red(dark: bool) -> Rgba {
+    if dark { rgba8(255, 69, 58, 1.) } else { rgba8(255, 59, 48, 1.) }
+}
+
 fn rgba8(red: u8, green: u8, blue: u8, alpha: f32) -> Rgba {
     Rgba { r: red as f32 / 255., g: green as f32 / 255., b: blue as f32 / 255., a: alpha }
 }

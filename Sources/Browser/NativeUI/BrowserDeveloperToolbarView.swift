@@ -11,8 +11,14 @@ final class BrowserDeveloperToolbarView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// Opens the site control center, from the site button before the address.
+    var onShowSiteInfo: () -> Void = {}
+
     private let model: BrowserChromeModel
-    private let lock = NSImageView()
+    /// The page's connection before its address, which opens the site control center: a lock on a secure page, a
+    /// red crossed lock on a page with a certificate error, an info mark otherwise.
+    private let siteButton = NSButton()
+    private var siteSymbol = ""
     private let address = NSTextField(labelWithString: "")
     private let actions: [[BrowserNativeChromeButton]]
     private var separators = [NSView]()
@@ -64,10 +70,13 @@ final class BrowserDeveloperToolbarView: NSView {
         }
         wantsLayer = true
         appearance = NSAppearance(named: .darkAqua)
-        lock.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-        lock.contentTintColor = .white
-        addSubview(lock)
+        siteButton.isBordered = false
+        siteButton.imagePosition = .imageOnly
+        siteButton.imageScaling = .scaleNone
+        siteButton.target = self
+        siteButton.action = #selector(showSiteInfo)
+        siteButton.setAccessibilityIdentifier("browser.developer-toolbar.site")
+        addSubview(siteButton)
         address.font = .monospacedSystemFont(ofSize: 13, weight: .medium)
         address.textColor = .white
         address.lineBreakMode = .byTruncatingTail
@@ -119,7 +128,7 @@ final class BrowserDeveloperToolbarView: NSView {
         super.layout()
         let size = BrowserChromeLayout.chromeButtonSize
         let barHeight = Self.height
-        lock.frame = NSRect(x: 16, y: (barHeight - 16) / 2, width: 14, height: 16)
+        siteButton.frame = NSRect(x: 11, y: (barHeight - 24) / 2, width: 24, height: 24)
         var x = bounds.width - 8
         var separatorIndex = separators.count - 1
         for (index, group) in actions.enumerated().reversed() {
@@ -142,7 +151,27 @@ final class BrowserDeveloperToolbarView: NSView {
         if address.stringValue != urlString {
             address.stringValue = urlString
         }
-        lock.isHidden = !urlString.hasPrefix("https://")
+        let security = model.currentTab?.security ?? .none
+        let symbol =
+            switch security {
+            case .secure: "lock.fill"
+            case .dangerous: "lock.slash.fill"
+            case .none, .notSecure: "info"
+            }
+        if symbol != siteSymbol {
+            siteSymbol = symbol
+            siteButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 13, weight: symbol == "info" ? .bold : .medium))
+        }
+        siteButton.contentTintColor = security == .dangerous ? .systemRed : .white
+        siteButton.setAccessibilityLabel(
+            security == .secure
+                ? BrowserStrings.siteControlSecure
+                : security == .none ? BrowserStrings.siteControlCenterAction : BrowserStrings.siteControlNotSecure,
+        )
+        siteButton.isEnabled = model.currentTab != nil
         needsDisplay = true
     }
+
+    @objc private func showSiteInfo() { onShowSiteInfo() }
 }

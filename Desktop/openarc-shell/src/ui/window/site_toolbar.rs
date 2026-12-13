@@ -8,6 +8,7 @@
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, Pixels, Role, Window, WindowControlArea, div, point, prelude::*, px,
+    svg,
 };
 use openarc_core::toolbar::{toolbar_items, toolbar_spans, toolbar_standard, toolbar_symbol};
 
@@ -435,12 +436,18 @@ impl BrowserWindow {
             None => t("browser.tab.new"),
         };
         let has_tab = tab.is_some();
+        let dangerous = tab
+            .is_some_and(|tab| self.tab_security(tab.id()) == openarc_core::web::security::CorePageSecurity::Dangerous);
         let leading = theme::CURRENT_URL_TEXT_LEADING;
         div()
             .id("browser.site-toolbar.url")
             .role(Role::Button)
             .accessibility_id("browser.site-toolbar.url")
-            .aria_label(text.clone())
+            .aria_label(if dangerous {
+                format!("{}, {text}", t("browser.site_control.not_secure"))
+            } else {
+                text.clone()
+            })
             .absolute()
             .left(x)
             .top(px(0.))
@@ -473,13 +480,31 @@ impl BrowserWindow {
                     .h(px(17.))
                     .flex()
                     .justify_center()
+                    .items_center()
                     .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis_middle()
-                    .text_size(px(13.))
-                    .line_height(px(17.))
-                    .text_color(theme.current_url_text)
-                    .child(text),
+                    .when(dangerous, |row| {
+                        let lock = symbol("lock.slash.fill", 11., Weight::Semibold);
+                        row.child(
+                            svg()
+                                .path(lock.path)
+                                .flex_none()
+                                .w(lock.size.width)
+                                .h(lock.size.height)
+                                .mr(px(4.))
+                                .text_color(theme::system_red(theme.dark)),
+                        )
+                    })
+                    .child(
+                        div()
+                            .min_w(px(0.))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis_middle()
+                            .text_size(px(13.))
+                            .line_height(px(17.))
+                            .text_color(theme.current_url_text)
+                            .child(text),
+                    ),
             )
             .into_any_element()
     }

@@ -56,6 +56,7 @@ import Foundation
     var tabToShowAfterClosing: ((String) -> String?)?
     var onNavigationStateChanged: ((String, Bool, Bool) -> Void)?
     var onLoadingStateChanged: ((String, Bool) -> Void)?
+    var onSecurityLevelChanged: ((String, String, Int) -> Void)?
     var onFindResultChanged: ((String, Int, Int, Bool) -> Void)?
     var onDownloadUpdated: ((BrowserDownloadUpdate) -> Void)?
     var onTabFocused: ((String) -> Void)?

@@ -193,6 +193,9 @@ impl WebKitEngine {
         vec![match event {
             WebKit::Created(page) => PageEvent::Created(page),
             WebKit::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
+            WebKit::SecurityChanged { page, url, level } => {
+                PageEvent::SecurityChanged { page, url, level: Some(level) }
+            }
             WebKit::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
             WebKit::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),
             WebKit::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
