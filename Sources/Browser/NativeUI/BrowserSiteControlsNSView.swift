@@ -206,9 +206,9 @@ final class BrowserSiteControlsNSView: NSView {
         translateButton.onAction = { [weak model] in _ = model?.translateCurrentPage() }
         translateButton.menuProvider = { [weak self] in self?.translationMenu() ?? NSMenu() }
         chatButton.onAction = { [weak model] in model?.toggleChatPanel() }
-        backButton.setAccessibilityIdentifier("browser.site.back")
-        forwardButton.setAccessibilityIdentifier("browser.site.forward")
-        reloadButton.setAccessibilityIdentifier("browser.site.reload")
+        if mode == .toolbar {
+            Self.identifyNavigationButtons(back: backButton, forward: forwardButton, reload: reloadButton)
+        }
         // With Command, or the middle button, the step opens in a new tab.
         backButton.onAction = { [weak model] in
             if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
@@ -340,6 +340,16 @@ final class BrowserSiteControlsNSView: NSView {
             layoutToolbarItems()
         }
         publishURLFrame()
+    }
+
+    static func identifyNavigationButtons(
+        back: BrowserNativeChromeButton,
+        forward: BrowserNativeChromeButton,
+        reload: BrowserNativeChromeButton,
+    ) {
+        back.setAccessibilityIdentifier("browser.site.back")
+        forward.setAccessibilityIdentifier("browser.site.forward")
+        reload.setAccessibilityIdentifier("browser.site.reload")
     }
 
     static func addTranslationItems(to menu: NSMenu, model: BrowserChromeModel) {

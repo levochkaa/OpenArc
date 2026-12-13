@@ -9,6 +9,16 @@ import Testing
 @MainActor struct BrowserNativeSiteControlsTests {
     // MARK: Internal
 
+    @Test func navigationIdentifiersBelongOnlyToTheBarWithTheButtons() {
+        let model = makeModel()
+        let sidebarURL = BrowserSiteControlsNSView(model: model, mode: .sidebar)
+        let toolbar = BrowserSiteControlsNSView(model: model, mode: .toolbar)
+        for id in ["browser.site.back", "browser.site.forward", "browser.site.reload"] {
+            #expect(!sidebarURL.subviews.contains { $0.accessibilityIdentifier() == id })
+            #expect(toolbar.subviews.count { $0.accessibilityIdentifier() == id } == 1)
+        }
+    }
+
     @Test func theToolbarFollowsItsConfiguration() throws {
         let model = makeModel()
         let preferences = model.userPreferencesStore

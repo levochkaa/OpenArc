@@ -94,6 +94,7 @@ final class BrowserNativeSidebarHeaderNSView: NSView {
         profileIcon.contentTintColor = BrowserChromeColors.secondaryText
         toggle.onAction = { [weak self] in self?.onToggleSidebar() }
         toggle.setAccessibilityIdentifier("browser.sidebar.toggle")
+        BrowserSiteControlsNSView.identifyNavigationButtons(back: back, forward: forward, reload: reload)
         back.onAction = { [weak model] in model?.goBack() }
         forward.onAction = { [weak model] in model?.goForward() }
         back.onSecondaryClick = { [weak model, weak back] in
