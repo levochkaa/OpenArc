@@ -238,6 +238,7 @@ do_build() {
   export CARGO_PROFILE_RELEASE_DEBUG=0
   # The program and the shell's library, which the Chrome engine loads.
   nice cargo build --release --locked -p openarc-desktop --target-dir "$TARGET"
+  nice cargo build --release --locked --manifest-path ../Core/Cargo.toml -p openarc-plugin-host --target-dir "$TARGET"
 }
 
 do_stage() {
@@ -247,6 +248,7 @@ do_stage() {
   # The program, which starts the Chrome engine (or runs the shell on WebKitGTK without it), and the blocker's lists
   # and the credits beside it.
   install -m 755 "$TARGET/release/openarc" "$APP/openarc"
+  install -m 755 "$TARGET/release/openarc-plugin-host" "$APP/openarc-plugin-host"
   cp "$SRC"/Sources/Browser/Resources/filter-list-*.txt "$SRC/Sources/Browser/Resources/Credits.html" "$APP/"
   if [[ "$with_chrome" == 1 ]]; then
     mkdir -p "$APP/chrome-engine"

@@ -242,6 +242,10 @@ build() {
     run_cargo build -p openarc-desktop --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
   else
     run_cargo build -p openarc-desktop --bin openarc ${cargo_profile[@]+"${cargo_profile[@]}"}
+    if [[ "$(uname)" == Linux ]]; then
+      run_cargo build --manifest-path ../Core/Cargo.toml --locked -p openarc-plugin-host --target-dir target \
+        ${cargo_profile[@]+"${cargo_profile[@]}"}
+    fi
   fi
 }
 
@@ -515,6 +519,7 @@ linux_build() {
     cd \$HOME/$REMOTE_ROOT/src/Desktop
     # The program and the shell's library, which the Chrome engine loads.
     nice cargo build -p openarc-desktop ${cargo_profile[*]:-}
+    nice cargo build --manifest-path ../Core/Cargo.toml --locked -p openarc-plugin-host --target-dir target ${cargo_profile[*]:-}
     pkill -x openarc || true
     # The Chrome engine's running files can't be replaced. Anchored, so pkill matches no shell running this.
     pkill -f \"^$LINUX_DIR/chrome-engine/\" || true
@@ -522,7 +527,7 @@ linux_build() {
     # What builds that also carried CEF laid out beside the program.
     (cd $LINUX_DIR && rm -rf libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 \
       vk_swiftshader_icd.json icudtl.dat chrome-sandbox ./*.pak ./*.bin locales)
-    cp --remove-destination target/$profile/openarc $LINUX_DIR/
+    cp --remove-destination target/$profile/openarc target/$profile/openarc-plugin-host $LINUX_DIR/
     # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/
     # OpenArc's Ladybird engine (script/ladybird_linux.sh), once it is packaged: ladybird/ beside the program.
