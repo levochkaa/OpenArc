@@ -1337,8 +1337,8 @@ SCENARIO: list[dict] = [
     {"name": "favorite-renamed", "alert_text": "Sea", "settle": 1.0, "pointer": True},
     # Archive ▸ Clear Archive… asks first in the alert card, the Archive's symbol in its tile, the red button showing
     # Return and Cancel showing Esc; Escape answers Cancel.
-    {"name": "alert-clear-archive", "menubar_item": "Archive > Clear Archive…", "settle": 1.2},
-    {"name": "alert-clear-archive-cancelled", "keys": ["escape"], "settle": 1.0},
+    {"name": "alert-clear-archive", "menubar_item": "Archive > Clear Archive…", "archive_sheet": True, "settle": 1.2},
+    {"name": "alert-clear-archive-cancelled", "keys": ["escape"], "archive_sheet": False, "settle": 1.0},
     # Sidebar drags with the real pointer, captured while held and after: a Today tab over the top quarter of a pinned
     # row shows the insertion line with its ring above it and lands there pinned (resting on a row's middle makes a
     # Split View in AppKit); another over a folder's row lights the folder and goes in at its top.
@@ -2711,6 +2711,38 @@ def pointer_sequence_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> d
     return result
 
 
+def archive_sheet(copy: Copy, path: Path, expected: bool) -> str | None:
+    """Check the confirmation itself. AppKit attaches it to Archive, GPUI to the browser."""
+    windows = [w for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
+               if w.get("is_on_screen") and w.get("title") != "OpenArc Engine Host"]
+    parent = next((w for w in windows if (w["window_id"] == copy.window if copy.gpui
+                                          else w.get("title", "").startswith("Archive — "))), None)
+    if not parent:
+        return "archive window missing"
+    panels = [w for w in windows if w["window_id"] != copy.window and not w.get("title")
+              and w["bounds"]["width"] > 120 and w["bounds"]["height"] > 60]
+    if len(panels) != int(expected):
+        return f"expected {int(expected)} archive confirmations, found {len(panels)}"
+    if not expected:
+        return None
+    panel = panels[0]
+    # The AppKit sheet's AX children are in the Archive window's accessibility tree.
+    tree = cua("get_window_state", {"pid": copy.pid, "window_id": (panel if copy.gpui else parent)["window_id"],
+                                    "max_elements": 500}).get("tree_markdown", "")
+    for title in ("Clear Archive", "Cancel"):
+        if f'AXButton "{title}"' not in tree:
+            return f"archive confirmation missing {title}"
+    run(["/usr/sbin/screencapture", "-x", "-o", f"-l{panel['window_id']}", str(path)])
+    with Image.open(path) as image:
+        b, p = panel["bounds"], parent["bounds"]
+        # A sheet capture may also include its parent. Identify that case by the aspect ratio.
+        if abs(image.width * b["height"] - image.height * b["width"]) > max(b["width"], b["height"]):
+            scale = image.width / p["width"]
+            x, y = b["x"] - p["x"], b["y"] - p["y"]
+            image.crop(tuple(round(v * scale) for v in (x, y, x + b["width"], y + b["height"]))).save(path)
+    return None
+
+
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
@@ -3120,7 +3152,15 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         settle_both(copies, out / f"{name}.settle")
     shots = {}
     for copy in copies:
-        shots[copy.kind] = capture_step_window(step, copy, out / f"{name}.{copy.kind}.png")
+        path = out / f"{name}.{copy.kind}.png"
+        if "archive_sheet" in step:
+            problem = archive_sheet(copy, path, step["archive_sheet"])
+            if problem:
+                result[f"{copy.kind}_sheet_problem"] = problem
+            elif step["archive_sheet"]:
+                shots[copy.kind] = path
+                continue
+        shots[copy.kind] = capture_step_window(step, copy, path)
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
     if filename := step.get("download_file"):
         for copy in copies:
