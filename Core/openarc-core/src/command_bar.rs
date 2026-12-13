@@ -347,10 +347,17 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
                 || (lists_spaces && action.resolved_url.starts_with(crate::command_actions::ROW_PREFIX))
         })
         .collect();
+    // An empty Space offers all four sides without Add Split View. Keep the search selected
+    // there even when a page in history would complete the word to an address.
+    let directions_first = searching
+        && normalized(query) == "split"
+        && matches.iter().filter(|(_, action)| split_direction(action) < 4).count() == 4;
+    let empty_split =
+        directions_first && !matches.iter().any(|(_, action)| command_identifier(action) == Some("addSplitView"));
     // The top hit. A visited page whose address starts with the text completes the field to that address. A
     // typed space ends the word, so the text is a search, not the start of an address; Delete over the
     // completion keeps the search first as well.
-    if !input.completion_removed {
+    if !input.completion_removed && !empty_split {
         let completed = if ends_word { None } else { address_completion(query, &pages) };
         if let Some((index, address)) = completed {
             assembly.append(local(index), Some(address));
@@ -385,9 +392,6 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
         assembly.append(CoreCommandSuggestionSource::Primary, None);
     }
     // Keep all four directions immediately below the search, including when Ask is enabled.
-    let directions_first = input.ai_search.is_some()
-        && normalized(query) == "split"
-        && matches.iter().filter(|(_, action)| split_direction(action) < 4).count() == 4;
     if input.ai_search.is_some() && !directions_first {
         assembly.append(CoreCommandSuggestionSource::AiSearch, None);
     }
@@ -419,7 +423,7 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
             }
         }
     }
-    if directions_first {
+    if input.ai_search.is_some() && directions_first {
         assembly.append(CoreCommandSuggestionSource::AiSearch, None);
     }
     // The commands that did not make the top keep their rows at the end.
@@ -950,6 +954,16 @@ mod tests {
                 assert_eq!(with_ai[..search + 5], rows[..search + 5]);
                 assert_eq!(with_ai[search + 5].source, CoreCommandSuggestionSource::AiSearch);
                 input.ai_search = None;
+                if !has_page {
+                    input.local.push(CoreCommandSuggestion {
+                        kind: CoreCommandSuggestionKind::History,
+                        resolved_url: "https://split.example/".into(),
+                        command_id: None,
+                        ..command("Split example")
+                    });
+                    assert_eq!(assemble(&input)[..5], rows[..5]);
+                    input.local.pop();
+                }
             }
         }
     }
