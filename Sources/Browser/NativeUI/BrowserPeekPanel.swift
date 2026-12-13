@@ -493,7 +493,7 @@ private final class BrowserPeekCardView: NSVisualEffectView {
         let panel = BrowserPeekPanel(contentRect: window.frame, standalone: false)
         window.addChildWindow(panel, ordered: .above)
         panel.setFrame(window.frame, display: false)
-        panel.pageBehind = page
+        panel.takePageBehind(page, in: window)
         panel.placeCard(screenFrame: cardFrame)
         panel.makeKeyAndOrderFront(nil)
         panel.watchParent(window)
@@ -796,7 +796,7 @@ private final class BrowserPeekCardView: NSVisualEffectView {
     @objc(showAgainOverWindow:page:) func showAgain(over window: NSWindow, page: NSView?) {
         window.addChildWindow(self, ordered: .above)
         setFrame(window.frame, display: false)
-        pageBehind = page
+        takePageBehind(page, in: window)
         placeCard(screenFrame: Self.frame(over: window, page: page))
         if let request = permissionPrompt.request {
             permissionPrompt.clear()
@@ -1151,6 +1151,19 @@ private final class BrowserPeekCardView: NSVisualEffectView {
         CATransaction.commit()
         setPageBehind(dimmed: false, animated: true)
         return move.settlingDuration
+    }
+
+    /// A card may reopen before its predecessor finishes closing over the same host.
+    /// Only the new card may change that page's transform or opacity from now on.
+    private func takePageBehind(_ page: NSView?, in window: NSWindow) {
+        if let page {
+            for case let previous as BrowserPeekPanel in window.childWindows ?? []
+                where previous !== self && previous.pageBehind === page
+            {
+                previous.pageBehind = nil
+            }
+        }
+        pageBehind = page
     }
 
     private func setPageBehind(dimmed: Bool, animated: Bool) {

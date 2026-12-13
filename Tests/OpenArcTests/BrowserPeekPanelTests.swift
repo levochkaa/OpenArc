@@ -247,6 +247,41 @@ import Testing
         #expect(extensions.accessibilityIdentifier() == "browser.peek.extensions")
     }
 
+    @Test func finishingTheOldCardKeepsTheReopenedCardPageDimmed() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let page = NSView(frame: window.contentLayoutRect)
+        window.contentView = page
+        page.wantsLayer = true
+        let layer = try #require(page.layer)
+        let first = BrowserPeekPanel.present(over: window, page: page)
+        let second = BrowserPeekPanel.present(over: window, page: page)
+        defer { second.dismiss() }
+        let dimmed = layer.opacity
+        let scale = layer.transform.m11
+        #expect(dimmed < 1 && scale < 1)
+        // The closing animation runs this same dismissal after the replacement has opened.
+        first.dismiss()
+        #expect(layer.opacity == dimmed)
+        #expect(layer.transform.m11 == scale)
+        second.hideForOtherTab()
+        #expect(layer.opacity == 1 && layer.transform.m11 == 1)
+
+        let third = BrowserPeekPanel.present(over: window, page: page)
+        second.showAgain(over: window, page: page)
+        third.dismiss()
+        #expect(layer.opacity == dimmed)
+        #expect(layer.transform.m11 == scale)
+        second.hideForOtherTab()
+        #expect(layer.opacity == 1 && layer.transform.m11 == 1)
+    }
+
     @Test func switchingAwayCancelsAPendingLinkAndIgnoresLateHoverEvents() async throws {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),
