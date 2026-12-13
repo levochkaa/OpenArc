@@ -5116,15 +5116,22 @@ enum BrowserStrings {
     }
 
     static func onboardingImportCount(_ count: Int, _ item: String) -> String {
-        "\(count) \(item.lowercased())"
+        String(
+            format: NSLocalizedString(
+                "browser.onboarding.import_count",
+                comment: "Import result for a category. Values are its name and the number imported.",
+            ),
+            item,
+            count,
+        )
     }
 
-    /// "3 boosts (1 with JavaScript, off until you turn them on)".
+    /// "Boosts × 3 (1 with JavaScript, off until you turn them on)".
     static func importBoostsScriptsOff(_ count: String, scripts: Int) -> String {
         String(
             format: NSLocalizedString(
                 "browser.onboarding.import_boosts_scripts_off",
-                comment: "Import result: Boosts brought over. First value: the count, such as 3 boosts. Second: how many run JavaScript and stay off.",
+                comment: "Import result: Boosts brought over. First value: the count, such as Boosts × 3. Second: how many run JavaScript and stay off.",
             ),
             count,
             scripts,

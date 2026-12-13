@@ -779,9 +779,9 @@ def import_steps(driver: Driver) -> list[Step]:
             return [] if all(part in result for part in wanted) else [f"the import said {result!r}"]
         return check
 
-    steps: list[Step] = [("import-chrome", start("chrome"), imported("1 bookmarks"))]
+    steps: list[Step] = [("import-chrome", start("chrome"), imported("Bookmarks × 1"))]
     if driver.name == "windows":
-        steps.append(("import-arc", start("arc"), imported("Imported 1 Spaces with 1 pinned tabs and 1 folders")))
+        steps.append(("import-arc", start("arc"), imported("Spaces × 1 · Pinned tabs × 1 · Folders × 1")))
     return steps
 
 
@@ -792,7 +792,7 @@ def sealed_import_steps(driver: Driver, open_location) -> list[Step]:
     latter's test key held in memory) and imports it (`import-sealed`). Both passwords show in Settings
     ▸ Passwords and the cookie reaches the run's site. The run's credentials leave the store at its end."""
     home: dict[str, str] = {}
-    wanted = ["2 passwords", "1 sign-ins (cookies)"]
+    wanted = ["Passwords × 2", "Sign-ins (cookies) × 1"]
     if driver.name == "windows":
         wanted.append("Chrome locks 1 of its passwords and sign-ins to itself")
 

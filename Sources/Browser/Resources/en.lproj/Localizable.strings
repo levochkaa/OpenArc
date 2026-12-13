@@ -143,6 +143,7 @@
 "browser.onboarding.item_archive" = "Archived tabs";
 "browser.onboarding.item_developer_sites" = "Developer Mode sites";
 "browser.onboarding.item_captures" = "Captures";
+"browser.onboarding.import_count" = "%@ × %d";
 "browser.onboarding.import_boosts_scripts_off" = "%1$@ (%2$d with JavaScript, off until you turn them on)";
 "browser.onboarding.import_link_rules_skipped" = "link rules with no Space to go to: %d";
 "browser.onboarding.import_shortcuts_taken" = "shortcuts whose key is in use: %d";
@@ -423,7 +424,7 @@
 "browser.sidebar_import.nothing" = "%@'s sidebar has no Spaces or Favorites to import.";
 "browser.sidebar_import.unavailable" = "Try again when the window has finished loading.";
 "browser.sidebar_import.already_imported" = "%@'s Spaces are already in OpenArc.";
-"browser.sidebar_import.result" = "Imported %d Spaces with %d pinned tabs and %d folders, and %d Favorites.";
+"browser.sidebar_import.result" = "Spaces × %d · Pinned tabs × %d · Folders × %d · Favorites × %d";
 "browser.menu.developer_tools" = "Developer Tools";
 "browser.menu.view_source" = "View Source";
 "browser.split.pane_grip" = "Move Split Pane";

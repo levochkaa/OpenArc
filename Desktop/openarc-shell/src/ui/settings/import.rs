@@ -691,9 +691,9 @@ fn folder_name(directory: &str) -> String {
     Path::new(directory).file_name().map_or_else(|| directory.to_owned(), |name| name.to_string_lossy().into_owned())
 }
 
-/// `3 bookmarks`, as `BrowserStrings.onboardingImportCount` writes it.
+/// `Bookmarks × 3`, as `BrowserStrings.onboardingImportCount` writes it.
 fn count_part(count: usize, item: &str) -> String {
-    format!("{count} {}", t(item).to_lowercase())
+    tf("browser.onboarding.import_count", &[&t(item), &count.to_string()])
 }
 
 /// The symbols the shell draws, for icon names another browser gives.
@@ -708,6 +708,12 @@ impl CoreImportSymbols for ShellSymbols {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn import_report_preserves_category_names_for_single_items() {
+        assert_eq!(count_part(1, "browser.onboarding.item_signins"), "Sign-ins (cookies) × 1");
+        assert_eq!(count_part(3, "browser.onboarding.item_boosts"), "Boosts × 3");
+    }
 
     #[test]
     fn a_fixture_key_is_local_to_its_home() {
