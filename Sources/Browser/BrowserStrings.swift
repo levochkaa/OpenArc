@@ -2402,16 +2402,6 @@ enum BrowserStrings {
         comment: "Note at the page's top right after a tab was archived.",
     )
     static let toastUndo = NSLocalizedString("browser.toast.undo", comment: "Button in a note that undoes the action.")
-    static func movedToSpaceToast(_ space: String) -> String {
-        String(
-            format: NSLocalizedString(
-                "browser.toast.moved_to_space",
-                comment: "Note after Move to; the argument is the Space's name.",
-            ),
-            space,
-        )
-    }
-
     static let toastGoToSpace = NSLocalizedString(
         "browser.toast.go_to_space",
         comment: "Button in the Move to note that shows the Space.",
@@ -2424,16 +2414,6 @@ enum BrowserStrings {
         "browser.toast.show_tab",
         comment: "Button in the background tab note that shows the tab.",
     )
-    static func shortcutCapturedToast(_ keys: String) -> String {
-        String(
-            format: NSLocalizedString(
-                "browser.toast.shortcut_captured",
-                comment: "Note after the page kept a shortcut for itself; the argument is the keys, such as ⌘K.",
-            ),
-            keys,
-        )
-    }
-
     static let toastEditShortcut = NSLocalizedString(
         "browser.toast.edit_shortcut",
         comment: "Button in the note about a shortcut the page took that opens Settings ▸ Shortcuts.",
@@ -4715,6 +4695,26 @@ enum BrowserStrings {
         "browser.library.download_kind.audio",
         comment: "Library download row: the file's kind, before \"from\" and the site.",
     )
+
+    static func movedToSpaceToast(_ space: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.toast.moved_to_space",
+                comment: "Note after Move to; the argument is the Space's name.",
+            ),
+            space,
+        )
+    }
+
+    static func shortcutCapturedToast(_ keys: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.toast.shortcut_captured",
+                comment: "Note after the page kept a shortcut for itself; the argument is the keys, such as ⌘K.",
+            ),
+            keys,
+        )
+    }
 
     static func smallWindowProfileTooltip(_ profile: String) -> String {
         String(

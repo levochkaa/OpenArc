@@ -1136,6 +1136,12 @@ enum BrowserWindowMode: Equatable {
             ?? BrowserProfile.defaultDirectoryName
     }
 
+    /// Paste URL as New Tab: the clipboard's text, a page to open or else a search. The menu
+    /// offers it whenever a tab can open, so its state needs no look at the clipboard.
+    var canPasteURLAsNewTab: Bool {
+        canCreateTab
+    }
+
     private var canAdmitLocalAutomaticArchive: Bool {
         isContextReady && windowMode.persistsSession && isPersistenceEnabled && !isShuttingDown &&
             !hasDiscardedSessionForClosure && !hasUncommittedSessionWrites && !isRestoringSession &&
@@ -1775,12 +1781,6 @@ enum BrowserWindowMode: Equatable {
         createTab(withURLString: "about:blank", placesAtTop: true)
     }
 
-    /// Paste URL as New Tab: the clipboard's text, a page to open or else a search. The menu
-    /// offers it whenever a tab can open, so its state needs no look at the clipboard.
-    var canPasteURLAsNewTab: Bool {
-        canCreateTab
-    }
-
     @discardableResult func pasteURLAsNewTab() -> Bool {
         guard canCreateTab, let resolution = pastedNavigation() else { return false }
         return createTab(withURLString: resolution.resolvedURLString, placesAtTop: true) != nil
@@ -1792,13 +1792,6 @@ enum BrowserWindowMode: Equatable {
         let urls = coreSidebarDropAddresses(urls: [], text: text, engine: navigationResolver.searchEngine.coreEngine)
             .compactMap(URL.init(string:))
         return openURLs(urls, at: destination)
-    }
-
-    private func pastedNavigation() -> BrowserNavigationResolver.Resolution? {
-        guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty, text.count <= 8192
-        else { return nil }
-        return navigationResolver.resolve(text)
     }
 
     /// A new temporary tab that loads without becoming the selected one.
@@ -4202,14 +4195,6 @@ enum BrowserWindowMode: Equatable {
         duplicateSelectedTab()
     }
 
-    /// The new tab goes right below a temporary source tab, else to the top of Today.
-    private func placeBelow(tabID newID: String, sourceID: String) {
-        guard let source = tabs.first(where: { $0.id == sourceID }) else { return }
-        let siblings = temporaryTabs.map(\.id).filter { $0 != newID }
-        let index = source.placement == .temporary ? siblings.firstIndex(of: sourceID).map { $0 + 1 } ?? 0 : 0
-        moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
-    }
-
     func goBack() {
         guard canGoBack else {
             return
@@ -4806,9 +4791,11 @@ enum BrowserWindowMode: Equatable {
                 id: id, registersUndo: registersUndo, actionName: undoActionName,
                 createsArchive: archives, preservesPersistentTab: archives,
                 historyKind: archives ? .archive : .logicalRemoval,
-                completion: notes ? { [weak self] result in
-                    if case .closed(_, archiveID: .some) = result { self?.noteTabArchived() }
-                } : nil,
+                completion: notes
+                    ? { [weak self] result in
+                        if case .closed(_, archiveID: .some) = result { self?.noteTabArchived() }
+                    }
+                    : nil,
             )
         }
         return finishTabClose(
@@ -5373,6 +5360,21 @@ enum BrowserWindowMode: Equatable {
     func recentSearches(maximumCount: Int) -> [String] {
         guard !isIncognito else { return [] }
         return historyStore.recentSearches(engine: navigationResolver.searchEngine, maximumCount: maximumCount)
+    }
+
+    private func pastedNavigation() -> BrowserNavigationResolver.Resolution? {
+        guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty, text.count <= 8192
+        else { return nil }
+        return navigationResolver.resolve(text)
+    }
+
+    /// The new tab goes right below a temporary source tab, else to the top of Today.
+    private func placeBelow(tabID newID: String, sourceID: String) {
+        guard let source = tabs.first(where: { $0.id == sourceID }) else { return }
+        let siblings = temporaryTabs.map(\.id).filter { $0 != newID }
+        let index = source.placement == .temporary ? siblings.firstIndex(of: sourceID).map { $0 + 1 } ?? 0 : 0
+        moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
     }
 
     /// The tabs in the order a core move gives, with the moved tabs' new places.

@@ -2,6 +2,8 @@
 
 import AppKit
 
+// MARK: - BrowserCommandSuggestionNSView
+
 final class BrowserCommandSuggestionNSView: NSButton {
     // MARK: Internal
 
@@ -91,6 +93,7 @@ final class BrowserCommandSuggestionNSView: NSButton {
         }
         return bounds.contains(local) ? self : nil
     }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking {
@@ -233,8 +236,12 @@ final class BrowserCommandSuggestionNSView: NSButton {
                 }
         }
         isRemovable = suggestion.kind == .history && !suggestion.isAction && onRemove != nil
-        removeButton.ink = tinted ? .white : selected ? BrowserChromeColors.commandBarRowSelectedText : BrowserChromeColors
-            .commandBarRowIcon
+        removeButton.ink = tinted
+            ? .white
+            : selected
+                ? BrowserChromeColors.commandBarRowSelectedText
+                : BrowserChromeColors
+                    .commandBarRowIcon
         updateRemoveButton()
         setAccessibilityLabel(suggestion.displayText)
         setAccessibilityHelp(suggestion.detailText)

@@ -24,7 +24,7 @@ struct BrowserPendingPageShortcut {
 
 extension BrowserChromeModel {
     /// How long a shortcut may stay with the page before the page counts as having kept it.
-    static let pageShortcutWait: Duration = .milliseconds(600)
+    static let pageShortcutWait = Duration.milliseconds(600)
 
     /// A key press reached a tab's page before the menus, or came back from it. One of
     /// the app's shortcuts that does not come back is one the page kept for itself:
@@ -41,8 +41,8 @@ extension BrowserChromeModel {
             modifierFlags: modifiers,
             shortcutResolver: shortcutStore,
         ),
-            let tab = tabs.first(where: { $0.id == tabID }),
-            let host = URL(string: tab.urlString)?.host, !host.isEmpty
+              let tab = tabs.first(where: { $0.id == tabID }),
+              let host = URL(string: tab.urlString)?.host, !host.isEmpty
         else { return }
         let pending = BrowserPendingPageShortcut(
             tabID: tabID, keyCode: keyCode, keys: match.shortcut.displayText, host: host,

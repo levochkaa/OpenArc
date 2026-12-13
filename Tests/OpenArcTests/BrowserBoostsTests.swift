@@ -194,7 +194,10 @@ import Testing
     @Test func syncedJavaScriptWaitsUntilTurnedOnHere() throws {
         let state = BrowserSyncBoostState(
             live: [
-                "js": .init(rank: 1, record: BrowserBoost(host: "script.example", javaScript: "console.log(1)").syncRecord),
+                "js": .init(
+                    rank: 1,
+                    record: BrowserBoost(host: "script.example", javaScript: "console.log(1)").syncRecord,
+                ),
                 "css": .init(rank: 2, record: BrowserBoost(host: "style.example", css: "p {}").syncRecord),
             ],
             deleted: [],
@@ -208,7 +211,9 @@ import Testing
         // Kept waiting in the preferences, and on once turned on here.
         let defaults = try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserBoostsHeld")))
         BrowserUserPreferencesStore(userDefaults: defaults).boosts = merged
-        #expect(BrowserUserPreferencesStore(userDefaults: defaults).boosts.first { $0.host == "script.example" }?
+        #expect(BrowserUserPreferencesStore(userDefaults: defaults)
+            .boosts
+            .first { $0.host == "script.example" }?
             .holdsScript == true)
         var turnedOn = script
         turnedOn.isEnabled = true
