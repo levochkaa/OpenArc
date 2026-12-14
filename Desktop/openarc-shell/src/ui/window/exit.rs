@@ -103,10 +103,14 @@ impl BrowserWindow {
             let (sender, receiver) = async_channel::unbounded::<()>();
             // SAFETY: the window's own view, on the main thread.
             unsafe {
-                openarc_native::watch_page_escape(view, move || {
+                openarc_native::watch_page_escape(view, move |same_page| {
+                    if !escape_is_exit() || !watch.can_exit.get() {
+                        watch.last_escape.set(None);
+                        return false;
+                    }
                     let now = Instant::now();
                     let since = watch.last_escape.replace(Some(now)).map(|last| (now - last).as_secs_f64());
-                    if !escape_is_exit() || !escape_runs_exit(CoreEscapeTarget::Page, since) || !watch.can_exit.get() {
+                    if !same_page || !escape_runs_exit(CoreEscapeTarget::Page, since) {
                         return false;
                     }
                     watch.last_escape.set(None);

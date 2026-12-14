@@ -217,8 +217,9 @@ mod ffi {
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_watch_page_escape(
             view: *mut c_void,
-            callback: extern "C" fn(*mut c_void) -> bool,
+            callback: extern "C" fn(*mut c_void, bool) -> bool,
             context: *mut c_void,
+            destroy: extern "C" fn(*mut c_void),
         );
         pub fn oa_native_make_popover_window(view: *mut c_void);
         pub fn oa_native_make_utility_panel(view: *mut c_void);
@@ -985,24 +986,27 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
     usize::try_from(chosen).ok()
 }
 
-/// macOS: plain Escape typed into a page of the window holding `view` (a view that is not GPUI's has the keys) goes
-/// to `handle` before the page sees it; when it answers true the key goes no further. `handle` lives as long as the
-/// app.
+/// macOS: offer plain Escape to `handle` before the page sees it. Its argument indicates that the
+/// previous press targeted the same page. Returning true consumes the event.
 ///
 /// # Safety
 ///
 /// `view` must be a live NSView in a window, on the main thread.
 #[cfg(target_os = "macos")]
-pub unsafe fn watch_page_escape(view: *mut std::ffi::c_void, handle: impl Fn() -> bool + 'static) {
-    type Handle = Box<dyn Fn() -> bool>;
-    extern "C" fn call(context: *mut std::ffi::c_void) -> bool {
-        // SAFETY: the closure leaked below, called on the main thread only.
+pub unsafe fn watch_page_escape(view: *mut std::ffi::c_void, handle: impl Fn(bool) -> bool + 'static) {
+    type Handle = Box<dyn Fn(bool) -> bool>;
+    extern "C" fn call(context: *mut std::ffi::c_void, same_page: bool) -> bool {
+        // SAFETY: the window's handler owns the box and calls it only on the main thread.
         let handle = unsafe { &*context.cast::<Handle>() };
-        handle()
+        handle(same_page)
+    }
+    extern "C" fn destroy(context: *mut std::ffi::c_void) {
+        // SAFETY: the shim returns the original allocation once, including on registration failure.
+        drop(unsafe { Box::from_raw(context.cast::<Handle>()) });
     }
     let handle: Box<Handle> = Box::new(Box::new(handle));
-    // SAFETY: the caller vouches for `view`; the closure is never freed, as the event monitor keeps it.
-    unsafe { ffi::oa_native_watch_page_escape(view, call, Box::into_raw(handle).cast()) }
+    // SAFETY: the caller vouches for the view. The shim takes ownership of the callback.
+    unsafe { ffi::oa_native_watch_page_escape(view, call, Box::into_raw(handle).cast(), destroy) }
 }
 
 /// macOS: the window of `view` never takes the pointer, as a tooltip's panel.

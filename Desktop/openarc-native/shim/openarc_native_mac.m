@@ -757,31 +757,70 @@ static NSArray<NSSharingService*>* oa_sharing_services(NSArray* items) {
   return kept;
 }
 
-/// Plain Escape typed into a page of the window holding `view` (its first responder a view that is not GPUI's) goes to
-/// `callback` before the page sees it: when it answers true (Exit ran) the key goes no further.
-void oa_native_watch_page_escape(void* view, bool (*callback)(void* context), void* context) {
+// A single monitor dispatches to the addressed window. The window owns its Rust callback,
+// including the sender that keeps its Escape task alive.
+static char OpenArcEscapeKey;
+
+@interface OpenArcPageEscape : NSObject {
+ @public
+  bool (*callback)(void*, bool);
+  void* context;
+  void (*destroy)(void*);
+  __weak NSResponder* previous;
+}
+@end
+
+@implementation OpenArcPageEscape
+- (void)windowClosed:(NSNotification*)notification {
+  objc_setAssociatedObject(notification.object, &OpenArcEscapeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+- (void)dealloc {
+  destroy(context);
+}
+@end
+
+void oa_native_watch_page_escape(void* view, bool (*callback)(void*, bool), void* context, void (*destroy)(void*)) {
   NSWindow* window = ((__bridge NSView*)view).window;
   if (!window) {
+    destroy(context);
     return;
   }
-  __weak NSWindow* weakWindow = window;
-  Class gpuiView = NSClassFromString(@"GPUIView");
-  const NSEventModifierFlags modifiers =
-      NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl;
-  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
-                                        handler:^NSEvent*(NSEvent* event) {
-                                          NSWindow* watched = weakWindow;
-                                          if (!watched || event.window != watched || event.keyCode != 53 ||
-                                              event.isARepeat || (event.modifierFlags & modifiers) != 0) {
-                                            return event;
-                                          }
-                                          NSResponder* responder = watched.firstResponder;
-                                          if (![responder isKindOfClass:NSView.class] ||
-                                              (gpuiView != Nil && [responder isKindOfClass:gpuiView])) {
-                                            return event;
-                                          }
-                                          return callback(context) ? nil : event;
-                                        }];
+  OpenArcPageEscape* watch = [OpenArcPageEscape new];
+  watch->callback = callback;
+  watch->context = context;
+  watch->destroy = destroy;
+  objc_setAssociatedObject(window, &OpenArcEscapeKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [NSNotificationCenter.defaultCenter addObserver:watch selector:@selector(windowClosed:)
+                                            name:NSWindowWillCloseNotification object:window];
+
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Class gpuiView = NSClassFromString(@"GPUIView");
+    const NSEventModifierFlags modifiers =
+        NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl;
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent*(NSEvent* event) {
+      if (event.keyCode != 53 || event.isARepeat || (event.modifierFlags & modifiers) != 0) {
+        return event;
+      }
+      NSWindow* target = event.window;
+      // The callback can close its own window.
+      __attribute__((objc_precise_lifetime)) OpenArcPageEscape* owner =
+          objc_getAssociatedObject(target, &OpenArcEscapeKey);
+      if (!owner) {
+        return event;
+      }
+      NSResponder* responder = target.firstResponder;
+      if (![responder isKindOfClass:NSView.class] || [responder isKindOfClass:NSText.class] ||
+          (gpuiView && [responder isKindOfClass:gpuiView])) {
+        owner->previous = nil;
+        return event;
+      }
+      bool samePage = owner->previous == responder;
+      owner->previous = responder;
+      return owner->callback(owner->context, samePage) ? nil : event;
+    }];
+  });
 }
 
 /// Shows a context menu at `x`, `y` (points from the top left of `view`) and waits for it: the index of the item
