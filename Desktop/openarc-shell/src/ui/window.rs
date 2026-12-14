@@ -2549,7 +2549,11 @@ impl BrowserWindow {
     }
 
     fn new_tab(&mut self, _: &NewTab, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_command_bar(CommandBarMode::NewTab, window, cx);
+        if self.opens_new_tab() {
+            self.dismiss_command_bar(window, cx);
+        } else {
+            self.open_command_bar(CommandBarMode::NewTab, window, cx);
+        }
     }
 
     fn open_location(&mut self, _: &OpenLocation, window: &mut Window, cx: &mut Context<Self>) {

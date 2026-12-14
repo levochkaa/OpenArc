@@ -75,6 +75,8 @@ pub enum TextInputEvent {
 
 pub struct TextInput {
     focus_handle: FocusHandle,
+    caret_hidden: bool,
+    caret_timer: Option<gpui::Task<()>>,
     content: SharedString,
     placeholder: SharedString,
     selected_range: Range<usize>,
@@ -117,6 +119,8 @@ impl TextInput {
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
+            caret_hidden: false,
+            caret_timer: None,
             content: SharedString::default(),
             placeholder: placeholder.into(),
             selected_range: 0..0,
@@ -136,6 +140,34 @@ impl TextInput {
             cursor_color: gpui::hsla(0.6, 0.8, 0.55, 1.),
             truncates: false,
         }
+    }
+
+    // Typing or moving the insertion point starts a fresh visible interval.
+    fn restart_caret(&mut self, cx: &mut Context<Self>) {
+        self.caret_timer = None;
+        self.caret_hidden = false;
+        cx.notify();
+    }
+
+    // Arm just one tick per paint. A field that leaves the view tree cannot keep waking the window.
+    fn paint_caret(&mut self, active: bool, cx: &mut Context<Self>) -> bool {
+        if !active {
+            self.caret_timer = None;
+            self.caret_hidden = false;
+            return false;
+        }
+        if self.caret_timer.is_none() {
+            self.caret_timer = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                this.update(cx, |input, cx| {
+                    input.caret_hidden = !input.caret_hidden;
+                    input.caret_timer = None;
+                    cx.notify();
+                })
+                .ok();
+            }));
+        }
+        !self.caret_hidden
     }
 
     pub(super) fn has_marked_text(&self) -> bool {
@@ -158,7 +190,7 @@ impl TextInput {
         self.marked_range = None;
         self.selection_reversed = false;
         self.selected_range = self.content.len()..self.content.len();
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     /// Shows `text` with what follows its first `from` bytes selected, without telling the field's owner: the
@@ -172,7 +204,7 @@ impl TextInput {
         self.selected_range = edit.selection;
         // Discard the previous preview's offset. Prepaint scrolls only as far as the typed prefix needs.
         self.scroll_x = px(0.);
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     /// Replaces the text; `select_all` selects it, as the address bar does with the current address.
@@ -184,7 +216,7 @@ impl TextInput {
         self.selection_reversed = false;
         self.selected_range = if select_all { 0..self.content.len() } else { self.content.len()..self.content.len() };
         cx.emit(TextInputEvent::Changed { deleted: false });
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn edit_state(&self) -> TextEdit {
@@ -203,7 +235,7 @@ impl TextInput {
         self.selection_reversed = edit.reversed;
         self.history.end_run();
         window.notify_text_selection_changed(&self.focus_handle);
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -235,7 +267,7 @@ impl TextInput {
         self.marked_range = None;
         window.notify_text_input_changed(&self.focus_handle);
         cx.emit(TextInputEvent::Changed { deleted: matches!(kind, EditKind::Deleting | EditKind::Cut) });
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     /// Puts a step of the history back, the caret after what came back, as `NSTextView` leaves it.
@@ -247,7 +279,7 @@ impl TextInput {
         self.marked_range = None;
         window.notify_text_input_changed(&self.focus_handle);
         cx.emit(TextInputEvent::Changed { deleted: false });
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn undo(&mut self, _: &crate::ui::text_services::Undo, window: &mut Window, cx: &mut Context<Self>) {
@@ -369,7 +401,7 @@ impl TextInput {
         self.selected_range = range.start..range.start + changed.len();
         self.marked_range = None;
         cx.emit(TextInputEvent::Changed { deleted: false });
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     /// The Edit menu's text commands a field takes: Delete, Paste and Match Style, Transformations and Speech.
@@ -431,7 +463,7 @@ impl TextInput {
         self.selected_range = range;
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
@@ -450,7 +482,7 @@ impl TextInput {
                 self.selected_range = origin.start.min(word.start)..origin.end.max(word.end);
                 self.selection_reversed = reversed;
                 window.notify_text_selection_changed(&self.focus_handle);
-                cx.notify();
+                self.restart_caret(cx);
             }
             Some((_, Granularity::Line)) => {}
             None => self.select_to(index, window, cx),
@@ -501,7 +533,7 @@ impl TextInput {
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
-        cx.notify()
+        self.restart_caret(cx)
     }
 
     fn cursor_offset(&self) -> usize {
@@ -535,7 +567,7 @@ impl TextInput {
             self.selected_range = self.selected_range.end..self.selected_range.start;
         }
         window.notify_text_selection_changed(&self.focus_handle);
-        cx.notify()
+        self.restart_caret(cx)
     }
 
     fn offset_from_utf16(&self, offset: usize) -> usize {
@@ -599,7 +631,7 @@ impl EntityInputHandler for TextInput {
         self.selected_range = self.range_from_utf16(&range_utf16);
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
@@ -613,7 +645,7 @@ impl EntityInputHandler for TextInput {
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.marked_range = None;
         window.notify_text_input_changed(&self.focus_handle);
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn replace_text_in_range(
@@ -638,7 +670,7 @@ impl EntityInputHandler for TextInput {
         self.marked_range.take();
         window.notify_text_input_changed(&self.focus_handle);
         cx.emit(TextInputEvent::Changed { deleted: new_text.is_empty() && !range.is_empty() });
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -670,7 +702,7 @@ impl EntityInputHandler for TextInput {
         self.selection_reversed = false;
         window.notify_text_input_changed(&self.focus_handle);
         cx.emit(TextInputEvent::Changed { deleted: new_text.is_empty() && !range.is_empty() });
-        cx.notify();
+        self.restart_caret(cx);
     }
 
     fn bounds_for_range(
@@ -822,7 +854,7 @@ impl Element for TextElement {
         let left = bounds.left() - scroll_x;
         let (selection, cursor) = if selected_range.is_empty() {
             let cursor = fill(
-                Bounds::new(point(left + cursor_x, bounds.top()), size(px(2.), bounds.size.height)),
+                Bounds::new(point(left + cursor_x, bounds.top()), size(px(1.), bounds.size.height)),
                 input.cursor_color,
             );
             (None, Some(cursor))
@@ -864,6 +896,12 @@ impl Element for TextElement {
         let Some(line) = prepaint.line.take() else {
             return;
         };
+        let active = prepaint.cursor.is_some() && focus_handle.is_focused(window) && window.is_window_active();
+        let show_caret = self.input.update(cx, |input, cx| {
+            input.scroll_x = prepaint.scroll_x;
+            input.last_bounds = Some(bounds);
+            input.paint_caret(active, cx)
+        });
         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
             if let Some(selection) = prepaint.selection.take() {
                 window.paint_quad(selection)
@@ -871,17 +909,12 @@ impl Element for TextElement {
             let origin = point(bounds.left() - prepaint.scroll_x, bounds.top());
             line.paint(origin, window.line_height(), gpui::TextAlign::Left, None, window, cx).ok();
             // A window in the background shows no caret, as AppKit's fields do.
-            if focus_handle.is_focused(window)
-                && window.is_window_active()
-                && let Some(cursor) = prepaint.cursor.take()
-            {
+            if show_caret && let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);
             }
         });
         self.input.update(cx, |input, _| {
-            input.scroll_x = prepaint.scroll_x;
             input.last_layout = Some(line);
-            input.last_bounds = Some(bounds);
         });
     }
 }
@@ -1037,7 +1070,7 @@ fn inline_completion_keeps_the_typed_edge_visible_until_accepted() {
 #[test]
 fn one_line_fields_keep_the_caret_visible_when_narrowed_or_edited() {
     let scroll = |previous, width, line, caret| line_scroll_x(px(previous), px(width), px(line), px(caret));
-    // A long address in a horizontal pair of pages. Leave room for the two-pixel caret.
+    // A long address in a horizontal pair of pages. Leave room for the caret and a point of padding.
     assert_eq!(scroll(0., 426., 507., 507.), px(83.));
     assert_eq!(scroll(83., 426., 507., 430.), px(83.));
     assert_eq!(scroll(83., 426., 507., 21.), px(21.));
