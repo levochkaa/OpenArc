@@ -163,13 +163,15 @@ impl TextInput {
 
     /// Shows `text` with what follows its first `from` bytes selected, without telling the field's owner: the
     /// address a field completes the typed text to, the part it adds selected so the next key replaces it.
-    pub fn show_completion(&mut self, text: impl Into<SharedString>, from: usize, cx: &mut Context<Self>) {
+    pub fn show_completion(&mut self, text: String, from: usize, cx: &mut Context<Self>) {
         self.history.end_run();
-        self.content = text.into();
+        let edit = TextEdit::completion(text, from);
+        self.content = edit.text.into();
         self.marked_range = None;
-        self.selection_reversed = false;
-        let from = if self.content.is_char_boundary(from) { from.min(self.content.len()) } else { self.content.len() };
-        self.selected_range = from..self.content.len();
+        self.selection_reversed = edit.reversed;
+        self.selected_range = edit.selection;
+        // Discard the previous preview's offset. Prepaint scrolls only as far as the typed prefix needs.
+        self.scroll_x = px(0.);
         cx.notify();
     }
 
@@ -1015,6 +1017,21 @@ pub fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
         ]);
     }
     bindings
+}
+
+#[test]
+fn inline_completion_keeps_the_typed_edge_visible_until_accepted() {
+    let prefix = "café";
+    let suffix = format!(".example/{}", "section/".repeat(40));
+    let mut edit = TextEdit::completion(format!("{prefix}{suffix}"), prefix.len());
+    assert_eq!(&edit.text[edit.selection.clone()], suffix);
+    let scroll = |offset: usize| line_scroll_x(px(0.), px(280.), px(1800.), px(offset as f32 * 6.));
+    assert_eq!(edit.cursor(), prefix.len());
+    assert_eq!(scroll(edit.cursor()), px(0.));
+    edit.apply_motion(Motion::Right, WordEnd::PLATFORM);
+    assert_eq!(edit.cursor(), edit.text.len());
+    assert!(edit.selection.is_empty());
+    assert!(scroll(edit.cursor()) > px(0.));
 }
 
 #[test]

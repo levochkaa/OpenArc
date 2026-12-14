@@ -160,6 +160,44 @@ import Testing
         #expect(field.stringValue == "😀example")
     }
 
+    @Test func longCompletionKeepsTheTypedPrefixVisibleAfterTheKeyEvent() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 80),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        let field = BrowserCommandNSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        field.focusPermission = { false }
+        window.contentView?.addSubview(field)
+        defer {
+            window.makeFirstResponder(nil)
+            window.close()
+        }
+        #expect(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        let suffix = ".example/" + String(repeating: "a-long-section/", count: 20)
+        let address = "café" + suffix
+        field.syncCommandPresentation(
+            text: "cafe\u{301}",
+            previewDisplayText: address,
+            inlineCompletionSuffix: suffix,
+            shouldFocus: true,
+            focusRequestID: 0,
+            fontSize: 22,
+            selectAllOnFocus: false,
+        )
+        // Simulate the field editor revealing the end of its selection after textDidChange.
+        editor.scrollRangeToVisible(NSRange(location: address.utf16.count, length: 0))
+        #expect(editor.visibleRect.minX > field.bounds.width)
+        try await waitUntil { editor.visibleRect.minX < 5 }
+        #expect(editor.string == address)
+        #expect(editor.selectedRange() == NSRange(location: 4, length: suffix.utf16.count))
+        editor.insertText("z", replacementRange: editor.selectedRange())
+        #expect(editor.string == "caféz")
+    }
+
     @Test func unrelatedRefreshPreservesSelectionAndAcceptingPreviewCollapsesOnlyItsSuffix() throws {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 100),

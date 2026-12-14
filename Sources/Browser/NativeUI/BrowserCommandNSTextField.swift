@@ -59,10 +59,11 @@ final class BrowserCommandNSTextField: NSTextField {
         }
 
         if let inlineCompletionSuffix, !inlineCompletionSuffix.isEmpty {
-            return NSRange(
-                location: (committedText as NSString).length,
-                length: (inlineCompletionSuffix as NSString).length,
-            )
+            // A folded match can have a different UTF-16 length from the typed prefix.
+            let end = previewDisplayText.utf16.count
+            let length = inlineCompletionSuffix.utf16.count
+            guard length <= end else { return nil }
+            return NSRange(location: end - length, length: length)
         }
 
         return nil
@@ -222,6 +223,16 @@ final class BrowserCommandNSTextField: NSTextField {
             isApplyingPresentation = false
             collapsePreviewSelection = false
             applyEditorAppearance()
+            if let targetSelectionRange, targetSelectionRange == previewSelectionRange {
+                revealTypedPrefix(in: editor, completion: targetSelectionRange)
+                // AppKit can scroll to the other end of the selection as the key event finishes.
+                DispatchQueue.main.async { [weak self, weak editor] in
+                    guard let self, let editor, currentEditor() === editor, !editor.hasMarkedText(),
+                          previewSelectionRange == targetSelectionRange, editor.selectedRange() == targetSelectionRange,
+                          hasSuggestionPreview else { return }
+                    revealTypedPrefix(in: editor, completion: targetSelectionRange)
+                }
+            }
             return
         }
 
@@ -232,6 +243,12 @@ final class BrowserCommandNSTextField: NSTextField {
         isApplyingPresentation = true
         stringValue = targetDisplayText
         isApplyingPresentation = false
+    }
+
+    private func revealTypedPrefix(in editor: NSTextView, completion: NSRange) {
+        editor.scrollRangeToVisible(NSRange(location: 0, length: completion.location))
+        // If the prefix itself overflows, keep its last character in view.
+        editor.scrollRangeToVisible(NSRange(location: completion.location, length: 0))
     }
 
     private func applyEditorAppearance() {

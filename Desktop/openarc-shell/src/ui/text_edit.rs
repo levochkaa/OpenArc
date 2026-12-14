@@ -145,6 +145,13 @@ impl TextEdit {
         Self { text: text.to_owned(), selection, reversed: false }
     }
 
+    /// Keep the caret at the typed end while the whole suggested suffix remains replaceable.
+    pub fn completion(text: String, from: usize) -> Self {
+        let end = text.len();
+        let start = if text.is_char_boundary(from) { from } else { end };
+        Self { text, selection: start..end, reversed: start < end }
+    }
+
     /// The selection's moving end: where the caret is.
     pub fn cursor(&self) -> usize {
         if self.reversed { self.selection.start } else { self.selection.end }

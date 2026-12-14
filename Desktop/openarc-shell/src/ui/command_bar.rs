@@ -1721,9 +1721,12 @@ impl Render for CommandBar {
                             .right(field_trailing(self.shows_close_button) + site_trailing)
                             .top((field_height - px(28.)) / 2.)
                             .h(px(28.))
+                            .overflow_hidden()
                             .flex()
                             .items_center()
                             .text_size(if self.compact { COMPACT_FONT_SIZE } else { FIELD_FONT_SIZE })
+                            // Match the field editor's selection height inside the 28 pt slot.
+                            .line_height(if self.compact { px(18.) } else { px(21.) })
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(theme.primary_text)
                             .child(self.input.clone()),
