@@ -15,6 +15,8 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <libproc.h>
 
 @interface CGVirtualDisplayDescriptor : NSObject
@@ -48,6 +50,27 @@ extern AXError _AXUIElementGetWindow(AXUIElementRef element, CGWindowID* window)
 static NSString* work;
 static CGDirectDisplayID own;
 static pid_t personFront;
+
+// ColorSync keeps a profile for each serial even after the display disappears. Reuse the lowest free
+// serial across checkouts. The kernel releases the lock when the helper exits, including on a crash.
+static unsigned int reserveDisplaySerial(void) {
+  NSString* caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+  const int flags = O_CREAT | O_EXLOCK | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW | O_RDWR;
+  for (unsigned int slot = 1; slot <= 16; slot++) {
+    NSString* name = [NSString stringWithFormat:@"OpenArcVirtualDisplay-%u.lock", slot];
+    NSString* path = [caches stringByAppendingPathComponent:name];
+    // Keep the descriptor open for the lifetime of this process, which owns exactly one display.
+    if (open(path.fileSystemRepresentation, flags, 0600) >= 0) {
+      return 0x0A7C0000 + slot;
+    }
+    if (errno != EWOULDBLOCK) {
+      perror("cannot reserve virtual display");
+      return 0;
+    }
+  }
+  fprintf(stderr, "all virtual display serials are in use\n");
+  return 0;
+}
 
 /// Whether the process was started from the run's folder.
 static BOOL isCopy(pid_t pid) {
@@ -146,9 +169,10 @@ int main(int argc, const char* argv[]) {
     descriptor.sizeInMillimeters = CGSizeMake(width * 25.4 / 110, height * 25.4 / 110);
     descriptor.productID = 0x0A7C;
     descriptor.vendorID = 0x0A7C;
-    // A serial of its own: a display of another run or probe still up keeps the same product's serial 1, and macOS
-    // refuses a second display with it.
-    descriptor.serialNum = (unsigned int)getpid();
+    descriptor.serialNum = reserveDisplaySerial();
+    if (!descriptor.serialNum) {
+      return 1;
+    }
     CGVirtualDisplay* display = [[CGVirtualDisplay alloc] initWithDescriptor:descriptor];
     if (!display) {
       fprintf(stderr, "no virtual display\n");

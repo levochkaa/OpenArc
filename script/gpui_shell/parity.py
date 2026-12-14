@@ -813,10 +813,14 @@ def build_tools() -> None:
         run(["/usr/bin/codesign", "--force", "--sign", signing_identity(), "--timestamp=none", str(binary)])
         stamp.write_text(digest)
     source, binary = HERE / "display.m", BIN / "display"
-    if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    stamp = BIN / "display.source-sha256"
+    if (not binary.exists() or not stamp.exists() or stamp.read_text().strip() != digest
+            or binary.stat().st_mtime_ns > stamp.stat().st_mtime_ns):
         log("Compiling display …")
         run(["/usr/bin/xcrun", "clang", "-O2", "-fobjc-arc", "-framework", "AppKit", "-framework",
              "ApplicationServices", "-framework", "CoreGraphics", "-o", str(binary), str(source)], timeout=600, env=env)
+        stamp.write_text(digest)
 
 
 class RunDisplay:
