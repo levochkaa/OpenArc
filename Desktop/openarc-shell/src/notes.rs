@@ -133,7 +133,7 @@ impl NotesStore {
     }
 
     /// An empty note.
-    pub fn create(&mut self) -> Note {
+    pub fn create(&mut self) -> Option<Note> {
         let now = now();
         let note = Note {
             id: crate::session::new_id(),
@@ -142,10 +142,12 @@ impl NotesStore {
             created_at: now,
             updated_at: now,
         };
+        if !self.write(&note, HashMap::new()) {
+            return None;
+        }
         self.notes.insert(note.id.clone(), note.clone());
         self.index.set(note.text());
-        self.write(&note, HashMap::new());
-        note
+        Some(note)
     }
 
     /// A note from elsewhere (Import Notes): its title, Markdown, pictures and dates, now where none are given.
@@ -268,17 +270,19 @@ impl NotesStore {
         core_notes::snippet(&note.markdown, query, 80)
     }
 
-    fn write(&mut self, note: &Note, images: HashMap<String, Vec<u8>>) {
+    fn write(&mut self, note: &Note, images: HashMap<String, Vec<u8>>) -> bool {
         for (id, data) in &images {
             self.images.insert(id.clone(), Some(Arc::new(data.clone())));
         }
-        let Some(storage) = &self.storage else { return };
+        let Some(storage) = &self.storage else { return true };
         let saved = storage
             .save_note(note.record())
             .and_then(|()| if images.is_empty() { Ok(()) } else { storage.save_note_images(images, &note.id) });
         if let Err(error) = saved {
             log::error!("saving a note failed: {error:#}");
+            return false;
         }
+        true
     }
 }
 
@@ -290,6 +294,7 @@ mod tests {
 
     #[derive(Default)]
     struct Memory {
+        read_only: bool,
         notes: RefCell<HashMap<String, CoreNote>>,
         images: RefCell<HashMap<String, (String, Vec<u8>)>>,
     }
@@ -308,6 +313,7 @@ mod tests {
         }
 
         fn save_note(&self, note: CoreNote) -> anyhow::Result<()> {
+            anyhow::ensure!(!self.read_only, "read only");
             self.notes.borrow_mut().insert(note.id.clone(), note);
             Ok(())
         }
@@ -336,10 +342,19 @@ mod tests {
     }
 
     #[test]
+    fn failed_creation_does_not_leave_a_phantom_note() {
+        let memory = Rc::new(Memory { read_only: true, ..Memory::default() });
+        let mut store = NotesStore::new(Some(memory));
+        assert!(store.create().is_none());
+        assert_eq!(store.count(), 0);
+        assert!(NotesStore::new(None).create().is_some());
+    }
+
+    #[test]
     fn notes_are_written_and_read_back() {
         let memory = Rc::new(Memory::default());
         let mut store = NotesStore::new(Some(memory.clone()));
-        let note = store.create();
+        let note = store.create().unwrap();
         assert!(note.is_empty());
         assert_eq!(note.display_title(), "Untitled");
         assert!(store.update(&note.id, Some("Groceries"), Some("- eggs\n- **butter**"), HashMap::new()));
@@ -357,7 +372,7 @@ mod tests {
     fn deleting_takes_the_pictures() {
         let memory = Rc::new(Memory::default());
         let mut store = NotesStore::new(Some(memory.clone()));
-        let note = store.create();
+        let note = store.create().unwrap();
         let images = HashMap::from([("A1".to_owned(), vec![1, 2, 3]), ("B2".to_owned(), vec![4])]);
         store.update(&note.id, None, Some("![](note-image:A1)"), images);
         assert_eq!(store.image_data("A1").as_deref(), Some(&vec![1, 2, 3]));
@@ -371,8 +386,8 @@ mod tests {
     #[test]
     fn only_closed_empty_notes_go() {
         let mut store = NotesStore::new(None);
-        let empty = store.create();
-        let written = store.create();
+        let empty = store.create().unwrap();
+        let written = store.create().unwrap();
         store.update(&written.id, Some("Kept"), None, HashMap::new());
         let closed = HashSet::from([empty.id.clone(), written.id.clone()]);
         assert_eq!(store.closed_empty(&closed, &HashSet::new()), vec![empty.id.clone()]);

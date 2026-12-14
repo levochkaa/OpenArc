@@ -284,7 +284,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let before = self.session.tab_profiles();
-        let previous = self.pinned_space(tab);
+        let previous = self.pin_location(tab);
         if self.session.move_tab_to_top(tab, container) {
             self.note_pin_change(tab, previous, cx);
             self.unload_changed_profiles(&before);

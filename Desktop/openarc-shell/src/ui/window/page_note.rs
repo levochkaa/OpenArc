@@ -48,14 +48,20 @@ pub(super) enum PageNoteKind {
 }
 
 /// What an action note's button does.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub(super) enum NoteAction {
     /// Undo: the archived tab comes back, as Restore Last Closed Tab brings it.
     UndoArchive(u64),
     ShareUrl(String),
     SyncSettings,
+    LinkSettings,
+    SiteSearch(String),
+    Quote(String, String),
     #[cfg(target_os = "macos")]
     BatterySettings,
+    OpenSharedLink(std::rc::Rc<super::share::PublishedLink>),
+    ExportError(String),
+    ShowSidebar,
     ViewFolder(String),
     /// Go to Space: shows the Space the tab moved to, with the tab.
     GoToSpace {
@@ -102,6 +108,81 @@ impl PageNoteKind {
 }
 
 impl BrowserWindow {
+    pub(super) fn note_site_search(&mut self, cx: &mut Context<Self>) {
+        use crate::ui::settings::{prefs, site_searches, strings::tf};
+        use openarc_core::site_search;
+        if self.is_incognito() || self.page_note_text().is_some() || prefs::flag("browser.tips.siteSearch", false) {
+            return;
+        }
+        let Some(tab) = self.session.shown_tab() else { return };
+        let url = tab.url();
+        if let Some(site) = site_searches().into_iter().find(|site| {
+            site_search::is_usable(&site.keyword, &site.url_template)
+                && site_search::results_prefix(&site.url_template)
+                    .is_some_and(|prefix| url.starts_with(&prefix) && url != prefix)
+        }) {
+            prefs::set_flag("browser.tips.siteSearch", true);
+            let name = site_search::display_name(&site.name, &site.keyword);
+            self.show_action_note(
+                tf("browser.toast.site_tip", &[&name]),
+                t("browser.toast.site_learn"),
+                NoteAction::SiteSearch(site.keyword),
+                cx,
+            );
+        }
+    }
+
+    pub(super) fn note_toolbar_copy(&mut self, url: &str, cx: &mut Context<Self>) {
+        use crate::ui::settings::{prefs, shortcuts, strings::tf};
+        if self.is_incognito() || !openarc_core::share::is_web_address(url) {
+            return;
+        }
+        if !prefs::flag("browser.tips.copyShortcut", false)
+            && let Some(keys) = shortcuts::command_label("copyLink")
+        {
+            prefs::set_flag("browser.tips.copyShortcut", true);
+            self.show_page_tool_note(tf("browser.toast.copy_tip", &[&keys]), cx);
+            return;
+        }
+        if prefs::flag("browser.tips.quote", false) {
+            return;
+        }
+        let Some(page) = self.shown_page_id() else { return };
+        let Some(tab) = self.session.shown_tab() else { return };
+        let (id, url) = (tab.id().to_owned(), url.to_owned());
+        let Some((_, since)) = self.page_note.note.as_ref() else { return };
+        let since = *since;
+        let (tx, rx) = async_channel::bounded(1);
+        self.engine.evaluate(
+            page,
+            "Boolean(window.getSelection()?.toString().trim())",
+            Box::new(move |value| {
+                tx.try_send(value).ok();
+            }),
+        );
+        cx.spawn(async move |this, cx| {
+            if rx.recv().await.ok().flatten().as_deref() != Some("true") {
+                return;
+            }
+            this.update(cx, |view, cx| {
+                if view.page_note.note.as_ref().is_some_and(|(_, start)| *start == since)
+                    && view.session.shown_tab().is_some_and(|tab| tab.id() == id && tab.url() == url)
+                    && !prefs::flag("browser.tips.quote", false)
+                {
+                    prefs::set_flag("browser.tips.quote", true);
+                    view.show_action_note(
+                        t("browser.toast.quote_tip"),
+                        t("browser.menu.copy_link_as_quote"),
+                        NoteAction::Quote(id, url),
+                        cx,
+                    );
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Shows the note in place of the one showing.
     pub(super) fn show_page_note(&mut self, kind: PageNoteKind, cx: &mut Context<Self>) {
         let until = kind.hold() + FADE;
@@ -287,9 +368,32 @@ impl BrowserWindow {
                     self.undo_browser_step(false, window, cx);
                 }
             }
+            NoteAction::OpenSharedLink(link) => self.open_published_link(&link, window, cx),
+            NoteAction::ExportError(message) => {
+                if let Some(view) = crate::platform::native_view(window) {
+                    // SAFETY: the front window still owns this view.
+                    unsafe {
+                        openarc_native::commands::alert_sheet(view, &t("browser.notes.transfer_failed"), &message)
+                    };
+                }
+            }
+            NoteAction::ShowSidebar => {
+                if !self.sidebar_visible {
+                    self.toggle_sidebar(&super::ToggleSidebar, window, cx);
+                }
+            }
             NoteAction::ViewFolder(id) => self.view_restored_folder(&id, window, cx),
             #[cfg(target_os = "macos")]
             NoteAction::BatterySettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::General), cx),
+            NoteAction::LinkSettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::Links), cx),
+            NoteAction::SiteSearch(keyword) => {
+                self.show_page_tool_note(crate::ui::settings::strings::tf("browser.toast.site_how", &[&keyword]), cx);
+            }
+            NoteAction::Quote(id, url) => {
+                if self.session.shown_tab().is_some_and(|tab| tab.id() == id && tab.url() == url) {
+                    window.dispatch_action(Box::new(super::menu_commands::CopyUrlAsQuote), cx);
+                }
+            }
             NoteAction::SyncSettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::Accounts), cx),
             NoteAction::ShareUrl(url) => crate::platform::share(window, gpui::Bounds::default(), &url),
             NoteAction::GoToSpace { space, tab } => {
@@ -528,9 +632,11 @@ impl BrowserWindow {
         let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
         let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &directory);
         let png = png.clone();
-        cx.spawn_in(window, async move |_, _| {
-            if let Some(path) = chosen.await {
-                std::fs::write(&path, png.as_slice()).ok();
+        cx.spawn(async move |this, cx| {
+            if let Some(path) = chosen.await
+                && std::fs::write(&path, png.as_slice()).is_err()
+            {
+                this.update(cx, |view, cx| view.show_page_tool_note(t("browser.toast.capture_save_failed"), cx)).ok();
             }
         })
         .detach();
@@ -542,10 +648,11 @@ impl BrowserWindow {
         png: &Arc<Vec<u8>>,
         position: gpui::Point<Pixels>,
         window: &mut Window,
-        _: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
         let path = std::env::temp_dir().join(format!("{}.png", t("browser.capture.file_name")));
         if std::fs::write(&path, png.as_slice()).is_err() {
+            self.show_page_tool_note(t("browser.toast.capture_save_failed"), cx);
             return;
         }
         #[cfg(target_os = "macos")]

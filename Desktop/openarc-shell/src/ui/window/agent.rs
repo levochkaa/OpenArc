@@ -220,7 +220,7 @@ impl BrowserWindow {
 
     /// Pins a tab of the Space shown, or unpins a pinned one; whether it is pinned after.
     pub(crate) fn agent_toggle_pin(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let previous = self.pinned_space(tab);
+        let previous = self.pin_location(tab);
         let changed = if previous.is_some() { self.session.unpin(tab) } else { self.session.pin(tab) };
         if changed {
             self.note_pin_change(tab, previous, cx);

@@ -225,6 +225,7 @@ impl BrowserWindow {
         if !self.copy_tab_link(&url, None, cx) {
             return;
         }
+        self.note_toolbar_copy(&url, cx);
         self.link_copied = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(1200)).await;
             this.update(cx, |this, cx| {

@@ -1900,6 +1900,9 @@ impl BrowserWindow {
                             favicons::note_loaded(&tab, page_tab.url());
                         }
                         self.tab_page_loaded(&tab, window, cx);
+                        if self.shown_page == Some(page) {
+                            self.note_site_search(cx);
+                        }
                     }
                 }
             }
@@ -2764,13 +2767,24 @@ impl BrowserWindow {
         self.clear_temporary_tabs(&space, window, cx);
     }
 
-    fn pinned_space(&self, tab: &str) -> Option<String> {
-        self.session.tab(tab).filter(|tab| tab.is_pinned()).map(|tab| tab.space_id().to_owned())
+    fn pin_location(&self, tab: &str) -> Option<(String, Option<String>)> {
+        self.session
+            .tab(tab)
+            .filter(|tab| tab.is_pinned())
+            .map(|tab| (tab.space_id().to_owned(), tab.record.pinned_folder_id.clone()))
     }
 
-    fn note_pin_change(&mut self, tab: &str, previous: Option<String>, cx: &mut Context<Self>) {
+    fn note_pin_change(&mut self, tab: &str, previous: Option<(String, Option<String>)>, cx: &mut Context<Self>) {
         let Some(current) = self.session.tab(tab).filter(|tab| !tab.is_favorite()) else { return };
-        let (key, space) = match (previous.as_deref(), current.is_pinned()) {
+        if current.is_pinned()
+            && let Some(id) = current.record.pinned_folder_id.as_ref()
+            && previous.as_ref().and_then(|(_, folder)| folder.as_ref()) != Some(id)
+            && let Some(folder) = self.session.folders.iter().find(|folder| &folder.id == id)
+        {
+            self.show_page_tool_note(crate::ui::settings::tf("browser.toast.pinned_to_folder", &[&folder.title]), cx);
+            return;
+        }
+        let (key, space) = match (previous.as_ref().map(|(space, _)| space.as_str()), current.is_pinned()) {
             (None, true) => ("browser.toast.pinned", current.space_id()),
             (Some(source), false) => ("browser.toast.unpinned", source),
             _ => return,
@@ -2782,7 +2796,7 @@ impl BrowserWindow {
 
     fn unpin_tab(&mut self, _: &UnpinTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
-        let previous = self.pinned_space(&tab);
+        let previous = self.pin_location(&tab);
         if self.session.unpin(&tab) {
             self.note_pin_change(&tab, previous, cx);
             self.show_current_tab(window, cx);
@@ -5218,6 +5232,14 @@ impl Render for BrowserWindow {
                                 this.resizing_sidebar = false;
                                 if this.sidebar_visible {
                                     this.toggle_sidebar(&ToggleSidebar, window, cx);
+                                    this.show_action_note(
+                                        crate::ui::settings::shortcuts::command_label("toggleSidebar")
+                                            .map(|keys| crate::ui::settings::tf("browser.toast.sidebar_tip", &[&keys]))
+                                            .unwrap_or_else(|| crate::ui::settings::t("browser.toast.sidebar_hidden")),
+                                        crate::ui::settings::t("browser.menu.show_sidebar"),
+                                        page_note::NoteAction::ShowSidebar,
+                                        cx,
+                                    );
                                 }
                             } else if (x - theme::SIDEBAR_WIDTH).abs() <= theme::SIDEBAR_SNAP_THRESHOLD {
                                 this.sidebar_width = theme::SIDEBAR_WIDTH;

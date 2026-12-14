@@ -426,6 +426,12 @@ impl BrowserWindow {
                 this.max.tidying.remove(&space);
                 this.max.tidy_tasks.remove(&space);
                 let groups: Vec<(String, Vec<TabId>)> = match answer {
+                    Ok(groups) if groups.is_empty() => {
+                        if this.session.selected_space().id == space {
+                            this.show_page_tool_note(t("browser.toast.no_tab_groups"), cx);
+                        }
+                        Vec::new()
+                    }
                     Ok(groups) => groups
                         .into_iter()
                         .map(|(name, tabs)| (name, tabs.into_iter().filter_map(|tab| ids.get(tab).cloned()).collect()))

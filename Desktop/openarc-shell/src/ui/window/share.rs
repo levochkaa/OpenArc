@@ -19,6 +19,21 @@ use crate::{
     ui::settings::strings::{t, tf},
 };
 
+/// Keep the destination of the share until the person clicks Open Link.
+pub(super) struct PublishedLink {
+    destination: split::Destination,
+    url: String,
+}
+
+fn copied_link_key(kind: Option<ShareKind>) -> &'static str {
+    match kind {
+        Some(ShareKind::Easel) => "browser.toast.copied_easel_url",
+        Some(ShareKind::Boost) => "browser.toast.copied_boost_url",
+        Some(ShareKind::Folder) => "browser.toast.copied_folder_url",
+        _ => "browser.toast.copied_shared_url",
+    }
+}
+
 /// One share at a time across the app, as the Mac app's single flow controller allows.
 static BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -519,7 +534,7 @@ impl BrowserWindow {
         }
         BUSY.store(true, Ordering::Relaxed);
         let kind = body.get("kind").and_then(serde_json::Value::as_str).and_then(ShareKind::parse);
-        let destination = (kind == Some(ShareKind::Split)).then(|| split::Destination::capture(self));
+        let destination = split::Destination::capture(self);
         let published = {
             let session = session.clone();
             cx.background_executor().spawn(async move { server.publish_json(body, &session) })
@@ -544,40 +559,34 @@ impl BrowserWindow {
             if !openarc_core::share::is_web_address(&link.share_url) {
                 return;
             }
-            let Ok(Some(answer)) = this.update_in(cx, |view, window, cx| {
-                if destination.as_ref().is_some_and(|target| !target.current(view, cx)) {
-                    return None;
+            this.update_in(cx, |view, _, cx| {
+                if !destination.current(view, cx) {
+                    return;
                 }
                 crate::ui::page_link::copy_plain(link.share_url.clone(), cx);
                 crate::ui::settings::accounts::shares_changed(cx);
-                Some(window.prompt(
-                    gpui::PromptLevel::Info,
-                    &tf("browser.share.copied.title", &[&link.title]),
-                    Some(&format!("{}\n\n{}", link.share_url, t("browser.share.confirm.stop"))),
-                    &[
-                        gpui::PromptButton::cancel(t("browser.share.done")),
-                        gpui::PromptButton::new(t("browser.share.open_link")),
-                    ],
+                view.show_action_note(
+                    t(copied_link_key(kind)),
+                    t("browser.share.open_link"),
+                    super::page_note::NoteAction::OpenSharedLink(std::rc::Rc::new(PublishedLink {
+                        destination,
+                        url: link.share_url,
+                    })),
                     cx,
-                ))
-            }) else {
-                return;
-            };
-            // Only an explicit choice opens the shared page. Done takes both Return and Escape.
-            if answer.await == Ok(1) {
-                this.update_in(cx, |this, window, cx| {
-                    if destination.as_ref().is_some_and(|target| !target.current(this, cx)) {
-                        return;
-                    }
-                    this.session.open_tab(&link.share_url);
-                    this.show_current_tab(window, cx);
-                    this.schedule_save(cx);
-                    cx.notify();
-                })
-                .ok();
-            }
+                );
+            })
+            .ok();
         })
         .detach();
+    }
+
+    pub(super) fn open_published_link(&mut self, link: &PublishedLink, window: &mut Window, cx: &mut Context<Self>) {
+        if link.destination.current(self, cx) {
+            self.session.open_tab(&link.url);
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+            cx.notify();
+        }
     }
 
     /// `openarc://share/<id>`: reads the shared link and adds it after asking (`addShared(id:…)`): a Space, a folder
@@ -712,7 +721,13 @@ impl BrowserWindow {
                     return;
                 };
                 use super::boosts::BoostsHost as _;
-                this.set_boost(&crate::boosts::BoostTarget::of(&boost), Some(boost), cx);
+                let target = crate::boosts::BoostTarget::of(&boost);
+                this.set_boost(&target, Some(boost), cx);
+                if this.boosts.borrow().boost(&target.id).is_none() {
+                    tell(&t("browser.share.add.failed"), "", window, cx);
+                    return;
+                }
+                this.show_page_tool_note(t("browser.toast.boost_installed"), cx);
                 this.view_boosts(&super::ViewBoosts, window, cx);
             })
             .ok();
@@ -789,6 +804,19 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn published_links_identify_the_copied_item() {
+        for (kind, key) in [
+            (ShareKind::Boost, "browser.toast.copied_boost_url"),
+            (ShareKind::Easel, "browser.toast.copied_easel_url"),
+            (ShareKind::Folder, "browser.toast.copied_folder_url"),
+            (ShareKind::Split, "browser.toast.copied_shared_url"),
+            (ShareKind::Space, "browser.toast.copied_shared_url"),
+        ] {
+            assert_eq!(copied_link_key(Some(kind)), key);
+        }
+    }
 
     #[test]
     fn only_a_deliberate_choice_keeps_shared_javascript() {

@@ -286,7 +286,17 @@ impl ArchiveWindow {
                 this.prompt = None;
                 if confirmed {
                     match this.store.clear_archive(boundary) {
-                        Ok(_) => {
+                        Ok(removed) => {
+                            if removed > 0 {
+                                this.owner
+                                    .update(cx, |browser, _, cx| {
+                                        if browser.archive_store().is_some_and(|store| Arc::ptr_eq(&store, &this.store))
+                                        {
+                                            browser.show_page_tool_note(t("browser.toast.archive_cleared"), cx);
+                                        }
+                                    })
+                                    .ok();
+                            }
                             this.failure = None;
                             this.cursors.clear();
                             this.scroll.set_offset(Default::default());

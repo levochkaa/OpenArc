@@ -42,35 +42,69 @@ impl BrowserWindow {
     /// Export Notes…: a folder chosen in a sheet, a file for each note, then the Finder shows the first.
     pub(in super::super) fn export_notes(&mut self, _: &ExportNotes, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = crate::platform::native_view(window) else { return };
-        let notes: Vec<Note> = self.notes.notes().into_iter().cloned().collect();
-        if notes.is_empty() {
+        if self.is_incognito() {
             return;
         }
-        let images: HashMap<String, Vec<u8>> = notes
-            .iter()
-            .flat_map(Note::image_ids)
-            .filter_map(|id| self.notes.image_data(&id).map(|data| (id, data.as_ref().clone())))
-            .collect();
+        let profile = self.session.window_profile().to_owned();
         let (prompt, message) = (t("browser.notes.export_prompt"), t("browser.notes.export_message"));
         let panel =
             openarc_native::commands::OpenPanel { files: None, multiple: false, prompt: &prompt, message: &message };
-        let _ = cx;
+        let (sender, chosen) = async_channel::bounded(1);
         // SAFETY: the window's own view, on the main thread.
         unsafe {
-            openarc_native::commands::open_panel_sheet(view, &panel, move |chosen| {
-                let Some(folder) = chosen.and_then(|paths| paths.into_iter().next()) else { return };
-                let folder = PathBuf::from(folder);
-                let (title, message) = match export(&notes, |id| images.get(id).cloned(), &folder) {
+            openarc_native::commands::open_panel_sheet(view, &panel, move |paths| {
+                if let Some(path) = paths.and_then(|paths| paths.into_iter().next()) {
+                    sender.try_send(PathBuf::from(path)).ok();
+                }
+            });
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(folder) = chosen.recv().await else { return };
+            let Ok(Some((notes, images))) = this.update(cx, |this, cx| {
+                if this.is_incognito() || this.session.window_profile() != profile {
+                    return None;
+                }
+                let notes: Vec<Note> = this.notes.notes().into_iter().cloned().collect();
+                if notes.is_empty() {
+                    this.show_page_tool_note(t("browser.toast.no_notes"), cx);
+                    return None;
+                }
+                let images: HashMap<String, Vec<u8>> = notes
+                    .iter()
+                    .flat_map(Note::image_ids)
+                    .filter_map(|id| this.notes.image_data(&id).map(|data| (id, data.as_ref().clone())))
+                    .collect();
+                this.show_page_tool_note(t("browser.toast.exporting_notes"), cx);
+                Some((notes, images))
+            }) else {
+                return;
+            };
+            let result = cx
+                .background_executor()
+                .spawn(async move { export(&notes, |id| images.get(id).cloned(), &folder) })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.session.window_profile() != profile {
+                    return;
+                }
+                match result {
                     Ok(files) => {
-                        openarc_native::settings::reveal(&files.first().unwrap_or(&folder).to_string_lossy());
-                        (counted("browser.notes.exported", files.len()), String::new())
+                        this.show_page_tool_note(counted("browser.notes.exported", files.len()), cx);
+                        if let Some(file) = files.first() {
+                            openarc_native::settings::reveal(&file.to_string_lossy());
+                        }
                     }
-                    Err(error) => (t("browser.notes.transfer_failed"), error.to_string()),
-                };
-                // SAFETY: as above; the sheet's window is still the view's.
-                openarc_native::commands::alert_sheet(view, &title, &message);
+                    Err(error) => this.show_action_note(
+                        t("browser.toast.export_failed"),
+                        t("browser.toast.show_details"),
+                        super::super::page_note::NoteAction::ExportError(error.to_string()),
+                        cx,
+                    ),
+                }
             })
-        };
+            .ok();
+        })
+        .detach();
     }
 
     /// Import Notes…: files, folders or archives chosen in a sheet become notes; the first new one opens.

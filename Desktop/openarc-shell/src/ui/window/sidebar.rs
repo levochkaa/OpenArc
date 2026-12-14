@@ -3625,7 +3625,7 @@ impl BrowserWindow {
                 return;
             }
             TabMenuAction::RemovePin => {
-                let previous = self.pinned_space(tab_id);
+                let previous = self.pin_location(tab_id);
                 if self.session.unpin(tab_id) {
                     self.note_pin_change(tab_id, previous, cx);
                     self.show_current_tab(window, cx);
@@ -4459,7 +4459,7 @@ impl BrowserWindow {
             self.folder_openness.remove(folder);
         }
         self.rows_follow_drop();
-        let previous = self.pinned_space(&dragged.tab);
+        let previous = self.pin_location(&dragged.tab);
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, proposal.container, proposal.before) {
             self.note_pin_change(&dragged.tab, previous, cx);
             // Tabs from another window of the profile show their first here, in the order the list gives them, as
@@ -4485,7 +4485,7 @@ impl BrowserWindow {
         };
         let first = self.session.sidebar_items(container.clone()).into_iter().next();
         self.rows_follow_drop();
-        let previous = self.pinned_space(&dragged.tab);
+        let previous = self.pin_location(&dragged.tab);
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, container, first) {
             self.note_pin_change(&dragged.tab, previous, cx);
             self.show_current_tab(window, cx);

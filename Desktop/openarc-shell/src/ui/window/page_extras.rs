@@ -519,7 +519,10 @@ impl BrowserWindow {
                 id
             }
             _ => {
-                let note = self.notes.create();
+                let Some(note) = self.notes.create() else {
+                    self.show_page_tool_note(crate::ui::settings::t("browser.toast.note_failed"), cx);
+                    return;
+                };
                 let link = format!("[{}]({url})", title.replace(']', ")"));
                 self.notes.update(&note.id, Some(&title), Some(&format!("{link}\n\n{quote}")), Default::default());
                 note.id
@@ -870,7 +873,24 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
     // window.
     if web(&url)
         && openarc_core::meet::is_meet_link(url.clone())
-        && front.update(cx, |this, window, cx| this.open_meet_link(&url, window, cx)).unwrap_or(false)
+        && front
+            .update(cx, |this, window, cx| {
+                use crate::ui::settings::{prefs, t};
+                if !this.open_meet_link(&url, window, cx) {
+                    return false;
+                }
+                if !this.is_incognito() && !prefs::flag("browser.tips.meetLink", false) {
+                    prefs::set_flag("browser.tips.meetLink", true);
+                    this.show_action_note(
+                        t("browser.toast.meet_link"),
+                        t("browser.toast.meet_settings"),
+                        super::page_note::NoteAction::LinkSettings,
+                        cx,
+                    );
+                }
+                true
+            })
+            .unwrap_or(false)
     {
         bring_forward(front, activate, cx);
         return;

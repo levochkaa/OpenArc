@@ -39,7 +39,10 @@ impl BrowserWindow {
         if self.command_bar.is_some() {
             self.dismiss_command_bar(window, cx);
         }
-        let note = self.notes.create();
+        let Some(note) = self.notes.create() else {
+            self.show_page_tool_note(crate::ui::settings::t("browser.toast.note_failed"), cx);
+            return;
+        };
         self.share_note(&note.id, cx);
         let tab = self.session.open_tab_at_top(&notes::url(&note.id));
         self.session.set_title(&tab, &note.display_title());
@@ -59,7 +62,7 @@ impl BrowserWindow {
         let (Some(anchor), Some(note_tab)) = (anchor, self.session.shown_tab().map(|tab| tab.id().to_owned())) else {
             return;
         };
-        if self.session.can_open_in_split(&note_tab, &anchor) {
+        if note_tab != anchor && self.session.can_open_in_split(&note_tab, &anchor) {
             self.session.open_in_split(&note_tab, &anchor);
             self.show_current_tab(window, cx);
             self.schedule_save(cx);

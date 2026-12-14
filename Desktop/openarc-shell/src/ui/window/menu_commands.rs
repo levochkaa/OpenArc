@@ -192,7 +192,14 @@ pub fn install(cx: &mut App) {
             openarc_native::settings::reveal(&path.to_string_lossy());
         }
     });
-    cx.on_action(|_: &CopyInfo, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(application_info())));
+    cx.on_action(|_: &CopyInfo, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(application_info()));
+        if let Some(handle) = BrowserWindow::front_window(cx) {
+            handle
+                .update(cx, |browser, _, cx| browser.show_page_tool_note(t("browser.toast.basic_info_copied"), cx))
+                .ok();
+        }
+    });
 }
 
 /// What Copy OpenArc Info puts on the clipboard: the app's version and build, and the system's.
@@ -350,6 +357,7 @@ impl BrowserWindow {
     /// no layout (Ladybird) is asked for its whole content as it draws it ([`FULL_PAGE_WITHOUT_LAYOUT`]).
     fn capture_full_page(&mut self, _: &CaptureFullPage, _: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.shown_page_id() else { return };
+        self.show_page_tool_note(t("browser.toast.capturing_full_page"), cx);
         let capture = self.engine.clone();
         let mut app = cx.to_async();
         let browser = cx.entity().downgrade();
