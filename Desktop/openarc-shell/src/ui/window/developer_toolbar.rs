@@ -98,10 +98,14 @@ impl BrowserWindow {
         &self,
         tab: &str,
         frame: gpui::Bounds<Pixels>,
-        pane: bool,
+        pane_inset: Option<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // In Split View the background spans the pane, including the window buttons.
+        // Only the site control, address and tool groups share the narrower remaining width.
+        let pane = pane_inset.is_some();
+        let leading = f32::from(pane_inset.unwrap_or_default());
         let theme = Theme::dark();
         let tint = self.shown_space_theme().as_ref().map_or_else(|| gpui::rgb(0x4d4d4d), space_theme::accent_fill);
         let url = self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default();
@@ -172,10 +176,10 @@ impl BrowserWindow {
             bar = bar.child(button(Tool::Close, x, window, cx));
             x -= 8.;
         }
-        if x < 9. + BUTTON {
+        if x - leading < 9. + BUTTON {
             return bar.into_any_element();
         }
-        for (index, group) in GROUPS[..visible_groups(x)].iter().enumerate().rev() {
+        for (index, group) in GROUPS[..visible_groups(x - leading)].iter().enumerate().rev() {
             for &tool in group.iter().rev() {
                 x -= BUTTON;
                 bar = bar.child(button(tool, x, window, cx));
@@ -215,7 +219,7 @@ impl BrowserWindow {
             .accessibility_id(format!("{id}.site"))
             .aria_label(t(site_label))
             .absolute()
-            .left(px(9.))
+            .left(px(leading + 9.))
             .top(px(6.))
             .on_click(
                 cx.listener(move |this, _, window, cx| this.developer_action(&target, Tool::Extensions, window, cx)),
@@ -224,9 +228,9 @@ impl BrowserWindow {
         .child(
             div()
                 .absolute()
-                .left(px(38.))
+                .left(px(leading + 38.))
                 .top(px(0.))
-                .w(px((x - 46.).max(0.)))
+                .w(px((x - leading - 46.).max(0.)))
                 .h(px(HEIGHT))
                 .flex()
                 .items_center()

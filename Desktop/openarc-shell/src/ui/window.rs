@@ -5061,7 +5061,7 @@ impl Render for BrowserWindow {
                 let height = px(developer_toolbar::HEIGHT);
                 let frame =
                     gpui::Bounds::new(point(content_left, self.page_top() - height), gpui::size(content_width, height));
-                root.child(self.render_developer_bar(tab.id(), frame, false, window, cx))
+                root.child(self.render_developer_bar(tab.id(), frame, None, window, cx))
             })
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))

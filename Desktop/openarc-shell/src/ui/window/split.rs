@@ -675,6 +675,7 @@ impl BrowserWindow {
                 .as_ref()
                 .map_or(px(0.), |_| theme::SIDEBAR_OUTER_PADDING + crate::ui::window_controls::width());
             let bar_width = (page_width - inset).max(px(0.));
+            let developer = !placeholder && bar_height == super::developer_toolbar::HEIGHT;
             let bar = if placeholder {
                 div()
                     .absolute()
@@ -688,13 +689,18 @@ impl BrowserWindow {
                     .text_color(theme.secondary_text)
                     .child(crate::ui::settings::strings::t("browser.command_bar.placeholder"))
                     .into_any_element()
-            } else if bar_height == super::developer_toolbar::HEIGHT {
-                let frame = Bounds::new(point(px(0.), px(0.)), size(bar_width, px(bar_height)));
-                self.render_developer_bar(tab_id, frame, true, window, cx)
+            } else if developer {
+                let frame = Bounds::new(point(px(0.), px(0.)), size(page_width, px(bar_height)));
+                self.render_developer_bar(tab_id, frame, Some(inset), window, cx)
             } else {
                 self.render_pane_bar(tab_id, is_focused, bar_width, theme, window, cx)
             };
             let bar = if let Some(controls) = controls {
+                let bar = if developer {
+                    bar
+                } else {
+                    div().absolute().top(px(0.)).left(inset).w(bar_width).h_full().child(bar).into_any_element()
+                };
                 div()
                     .absolute()
                     .w_full()
@@ -702,12 +708,12 @@ impl BrowserWindow {
                     .flex()
                     .items_center()
                     .pl(theme::SIDEBAR_OUTER_PADDING)
+                    .child(bar)
                     // Pressing a window button must not select the pane behind it.
                     .child(controls.on_mouse_down(MouseButton::Left, |_, window, cx| {
                         window.prevent_default();
                         cx.stop_propagation();
                     }))
-                    .child(div().absolute().top(px(0.)).left(inset).w(bar_width).h_full().child(bar))
                     .into_any_element()
             } else {
                 bar
