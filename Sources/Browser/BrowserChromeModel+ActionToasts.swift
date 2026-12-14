@@ -206,13 +206,25 @@ extension BrowserChromeModel {
         else { return }
         onActionToast?(BrowserActionToast(
             text: String(
-                format: NSLocalizedString("browser.toast.site_tip", comment: "Search a site from the command bar."),
+                format: NSLocalizedString(
+                    "browser.toast.site_tip",
+                    value: "Search %@ faster with Site Search",
+                    comment: "Search a site from the command bar.",
+                ),
                 site.displayName,
             ),
-            actionTitle: NSLocalizedString("browser.toast.site_learn", comment: "Show the shortcut."),
+            actionTitle: NSLocalizedString(
+                "browser.toast.site_learn",
+                value: "Learn More",
+                comment: "Show the shortcut.",
+            ),
             action: { [weak self] in
                 self?.noteAction(String(
-                    format: NSLocalizedString("browser.toast.site_how", comment: "Search by keyword."),
+                    format: NSLocalizedString(
+                        "browser.toast.site_how",
+                        value: "Type %@ in the command bar and press Tab to search this site.",
+                        comment: "Search by keyword.",
+                    ),
                     site.keyword,
                 ))
             },
@@ -227,7 +239,11 @@ extension BrowserChromeModel {
         let keys = shortcutStore.shortcut(for: .copyLink)
         if !keys.keyEquivalent.isEmpty, userPreferencesStore.takeTip("copyShortcut") {
             noteAction(String(
-                format: NSLocalizedString("browser.toast.copy_tip", comment: "Copy link shortcut."),
+                format: NSLocalizedString(
+                    "browser.toast.copy_tip",
+                    value: "Copy links faster by pressing %@",
+                    comment: "Copy link shortcut.",
+                ),
                 keys.displayText,
             ))
             return
@@ -243,8 +259,16 @@ extension BrowserChromeModel {
                   pasteboard.changeCount == count, userPreferencesStore.takeTip("quote")
             else { return }
             onActionToast?(BrowserActionToast(
-                text: NSLocalizedString("browser.toast.quote_tip", comment: "Link to the selection."),
-                actionTitle: NSLocalizedString("browser.menu.copy_link_as_quote", comment: "Copy the quote link."),
+                text: NSLocalizedString(
+                    "browser.toast.quote_tip",
+                    value: "Share a link directly to this text instead?",
+                    comment: "Link to the selection.",
+                ),
+                actionTitle: NSLocalizedString(
+                    "browser.menu.copy_link_as_quote",
+                    value: "Copy URL as Quote",
+                    comment: "Copy the quote link.",
+                ),
                 action: { [weak self] in
                     guard let self, selectedTabID == id, currentTab?.urlString == url else { return }
                     Task { [weak self] in _ = await self?.copySelectedTextAsQuoteLink() }
