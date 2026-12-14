@@ -43,6 +43,14 @@ pub struct CoreSpaceTheme {
     pub mode: CoreThemeMode,
     /// A light translucent layer below the colors, independent of the window's blur setting.
     pub light_backdrop: bool,
+    /// A neutral or clipped color alone cannot recover the position on the pad.
+    pub pad_position: Option<CoreThemePadPoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CoreThemePadPoint {
+    pub x: f64,
+    pub y: f64,
 }
 
 /// Display P3 HSL: hue in degrees, saturation and lightness in 0...1.
@@ -292,15 +300,19 @@ pub fn color_name(color: CoreThemeColor) -> CoreThemeColorName {
 /// Other colors for a key color: the far side of the wheel, or its neighbors.
 #[uniffi::export(name = "core_space_theme_colors")]
 pub fn colors(key: CoreThemeColor, count: i64, wheel: CoreThemeWheel) -> Vec<CoreThemeColor> {
-    let offsets: &[f64] = match (wheel, count) {
+    let offsets = wheel_offsets(wheel, count);
+    let CoreThemeHsl { hue, saturation, lightness } = hsl(key.clone());
+    std::iter::once(key).chain(offsets.iter().map(|offset| from_hsl(hue + offset, saturation, lightness))).collect()
+}
+
+fn wheel_offsets(wheel: CoreThemeWheel, count: i64) -> &'static [f64] {
+    match (wheel, count) {
         (CoreThemeWheel::Complementary, 2) => &[180.0],
         (CoreThemeWheel::Complementary, 3..) => &[150.0, 210.0],
         (CoreThemeWheel::Analogous, 2) => &[40.0],
         (CoreThemeWheel::Analogous, 3..) => &[40.0, -40.0],
         _ => &[],
-    };
-    let CoreThemeHsl { hue, saturation, lightness } = hsl(key.clone());
-    std::iter::once(key).chain(offsets.iter().map(|offset| from_hsl(hue + offset, saturation, lightness))).collect()
+    }
 }
 
 /// A chosen preset: its key color at its usual place on the editor pad.
@@ -317,6 +329,7 @@ pub fn preset(key: CoreThemeColor, color_count: i64, wheel: CoreThemeWheel) -> C
         texture: CoreThemeTexture::Grain,
         mode: CoreThemeMode::Automatic,
         light_backdrop: false,
+        pad_position: None,
     }
 }
 
@@ -361,6 +374,7 @@ pub fn imported(theme: crate::import::sidebar::CoreImportedTheme) -> Option<Core
 /// Moves all colors together so the key color sits `dx`, `dy` points from the editor pad's center.
 #[uniffi::export(name = "core_space_theme_moving_key")]
 pub fn moving_key(mut theme: CoreSpaceTheme, dx: f64, dy: f64) -> CoreSpaceTheme {
+    theme.pad_position = None;
     let hue = dy.atan2(dx) * 180.0 / std::f64::consts::PI;
     let lightness = (theme.lightness_at_center + dx.hypot(dy) * LIGHTNESS_PER_POINT).clamp(0.0, 1.0);
     let key = from_hsl(hue, theme.saturation, lightness);
@@ -384,6 +398,9 @@ pub fn removing_color(mut theme: CoreSpaceTheme) -> CoreSpaceTheme {
     if let Some(key) = theme.colors.first().cloned() {
         theme.colors =
             if theme.colors.len() == 1 { Vec::new() } else { colors(key, theme.colors.len() as i64 - 1, theme.wheel) };
+    }
+    if theme.colors.is_empty() {
+        theme.pad_position = None;
     }
     theme
 }
@@ -514,6 +531,12 @@ pub fn stored(theme: CoreSpaceTheme) -> Option<String> {
         ("texture".to_owned(), Json::String(texture_name(theme.texture).to_owned())),
         ("mode".to_owned(), Json::String(mode_name(theme.mode).to_owned())),
     ];
+    if let Some(position) = theme.pad_position {
+        fields.push((
+            "padPosition".to_owned(),
+            Json::Object(vec![("x".to_owned(), Json::Double(position.x)), ("y".to_owned(), Json::Double(position.y))]),
+        ));
+    }
     if theme.light_backdrop {
         fields.push(("lightBackdrop".to_owned(), Json::Bool(true)));
     }
@@ -560,6 +583,10 @@ fn decode(text: &str) -> wire::Decoded<CoreSpaceTheme> {
                     ("tweed", CoreThemeTexture::Tweed),
                 ],
             )
+        })?,
+        pad_position: theme.decode_if_present("padPosition", |value| {
+            let position = Keyed::of(value)?;
+            Ok(CoreThemePadPoint { x: position.decode("x", wire::double)?, y: position.decode("y", wire::double)? })
         })?,
         light_backdrop: theme.decode_if_present("lightBackdrop", wire::boolean)?.unwrap_or(false),
         mode: theme.decode("mode", |value| {
@@ -646,6 +673,9 @@ pub fn presets() -> Vec<Vec<CoreThemeSwatch>> {
         page(&grey, 1, CoreThemeWheel::Complementary),
     ]
 }
+
+mod editor;
+pub use editor::*;
 
 mod render;
 pub use render::{CoreThemePixels, TEXTURE_TILE_POINTS, pixels, texture_darkness, texture_tile};

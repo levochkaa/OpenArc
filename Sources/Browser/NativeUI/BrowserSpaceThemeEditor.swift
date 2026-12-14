@@ -38,6 +38,7 @@ final class BrowserSpaceThemeEditorViewController: NSViewController {
     /// Called on every change; `commit` is true when a gesture has ended.
     var onChange: (BrowserSpaceTheme, _ commit: Bool) -> Void = { _, _ in }
 
+    var hapticsEnabled = true
     private(set) var theme: BrowserSpaceTheme
 
     private let pad = BrowserSpaceThemePadView()
@@ -143,13 +144,25 @@ final class BrowserSpaceThemeEditorViewController: NSViewController {
         slider.toolTip = BrowserStrings.spaceThemeIntensity
         slider.setAccessibilityLabel(BrowserStrings.spaceThemeIntensity)
         slider.onBeginGesture = { [weak self] in self?.pushUndo() }
-        slider.onChange = { [weak self] value, commit in self?.apply(commit: commit) { $0.intensity = value } }
+        slider.onChange = { [weak self] value, commit in
+            guard let self else { return }
+            if hapticsEnabled, coreSpaceThemeCrossedTick(previous: theme.intensity, value: value, dial: false) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+            apply(commit: commit) { $0.intensity = value }
+        }
         root.addSubview(slider)
         dial.frame = BrowserSpaceThemeEditorLayout.dialFrame
         dial.toolTip = BrowserStrings.spaceThemeCycleTexture
         dial.setAccessibilityLabel(BrowserStrings.spaceThemeCycleTexture)
         dial.onBeginGesture = { [weak self] in self?.pushUndo() }
-        dial.onNoiseChange = { [weak self] value, commit in self?.apply(commit: commit) { $0.noise = value } }
+        dial.onNoiseChange = { [weak self] value, commit in
+            guard let self else { return }
+            if hapticsEnabled, coreSpaceThemeCrossedTick(previous: theme.noise, value: value, dial: true) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+            apply(commit: commit) { $0.noise = value }
+        }
         dial.onCycleTexture = { [weak self] in
             self?.pushUndo()
             self?.apply(commit: true) { theme in
@@ -220,12 +233,12 @@ final class BrowserSpaceThemeEditorViewController: NSViewController {
         pushUndo()
         pad.animatesNextChange = true
         apply(commit: true) { theme in
-            var next = swatch.theme
-            next.intensity = theme.intensity
-            next.noise = theme.noise
-            next.texture = theme.texture
-            next.mode = theme.mode
-            theme = next
+            let chosen = CoreThemeSwatch(
+                key: swatch.key.core,
+                colorCount: UInt32(swatch.colorCount),
+                wheel: swatch.wheel.core,
+            )
+            theme = BrowserSpaceTheme(coreSpaceThemeChoosingSwatch(theme: theme.core, swatch: chosen))
         }
     }
 
@@ -515,6 +528,7 @@ final class BrowserSpaceThemePadView: NSView {
     private let emptyLabel = NSTextField(labelWithString: BrowserStrings.spaceThemeEmpty)
     private var knobs = [Knob]()
     private var tracking: NSTrackingArea?
+    private var dragIndex = 0
     private var dragOffset: CGPoint?
     private var isHovered = false
 
@@ -582,9 +596,12 @@ final class BrowserSpaceThemePadView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         onBeginGesture()
         // Grabbing a knob keeps its offset; anywhere else, the key color jumps there.
-        if knobIndex(at: point) != nil, let key = theme.knobPositions.first {
+        if let index = knobIndex(at: point) {
+            dragIndex = index
+            let key = theme.knobPositions[index]
             dragOffset = CGPoint(x: key.x - point.x, y: key.y - point.y)
         } else {
+            dragIndex = 0
             dragOffset = .zero
             animatesNextChange = !theme.colors.isEmpty
             move(to: point, commit: false)
@@ -616,7 +633,8 @@ final class BrowserSpaceThemePadView: NSView {
     private func move(to point: CGPoint, commit: Bool) {
         let limit = BrowserSpaceTheme.padSize
         let clamped = CGPoint(x: min(max(point.x, 0), limit), y: min(max(point.y, 0), limit))
-        onChange({ $0.moveKey(to: clamped) }, commit)
+        let index = dragIndex
+        onChange({ $0.moveKey(to: clamped, knob: index) }, commit)
     }
 
     private func setHovered(_ hovered: Bool) {
@@ -808,7 +826,7 @@ final class BrowserSpaceThemeDial: NSView {
     // MARK: Private
 
     private static let dotCount = 21
-    private static let dotRadius = 32.0
+    private static let dotRadius = 34.0
 
     override var isFlipped: Bool { true }
 
@@ -829,6 +847,7 @@ final class BrowserSpaceThemeDial: NSView {
     }
 
     private var tracking: NSTrackingArea?
+    private var scrollRemainder = 0.0
     private var pressedCenter = false
     private var didDrag = false
     private var isCenterHovered = false
@@ -841,7 +860,8 @@ final class BrowserSpaceThemeDial: NSView {
             let passed = isControlEnabled && noise > 0 && turn <= noise
             NSColor.white.withAlphaComponent(passed ? 0.6 : 0.15).setFill()
             let dot = NSPoint(x: center.x + Self.dotRadius * cos(angle), y: center.y + Self.dotRadius * sin(angle))
-            NSBezierPath(ovalIn: NSRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5)).fill()
+            let size: CGFloat = passed ? 7 : 5
+            NSBezierPath(ovalIn: NSRect(x: dot.x - size / 2, y: dot.y - size / 2, width: size, height: size)).fill()
         }
         let knob = NSRect(x: center.x - 20, y: center.y - 20, width: 40, height: 40)
         if isControlEnabled, noise > 0 {
@@ -849,7 +869,16 @@ final class BrowserSpaceThemeDial: NSView {
             NSBezierPath(ovalIn: knob).addClip()
             NSColor.white.withAlphaComponent(0.6).setFill()
             knob.fill()
-            BrowserSpaceThemeTexture.tile(texture).draw(in: knob, from: .zero, operation: .sourceOver, fraction: 1)
+            let tile = BrowserSpaceThemeTexture.tile(texture)
+            let origin = NSPoint(x: (tile.size.width - knob.width) / 2, y: (tile.size.height - knob.height) / 2)
+            tile.draw(
+                in: knob,
+                from: NSRect(origin: origin, size: knob.size),
+                operation: .sourceOver,
+                fraction: 1,
+                respectFlipped: true,
+                hints: nil,
+            )
             NSGraphicsContext.restoreGraphicsState()
         }
         NSColor.white.withAlphaComponent(isCenterHovered ? 0.3 : 0.15).setStroke()
@@ -885,20 +914,29 @@ final class BrowserSpaceThemeDial: NSView {
 
     override func scrollWheel(with event: NSEvent) {
         guard isControlEnabled else { return }
-        let delta = (event.scrollingDeltaY + event.scrollingDeltaX) / 600
-        onNoiseChange(min(max(noise + delta, 0), 1), event.phase == .ended || event.momentumPhase == .ended)
+        if event.phase == .began { scrollRemainder = 0 }
+        scrollRemainder += (event.scrollingDeltaY + event.scrollingDeltaX) / (event.hasPreciseScrollingDeltas ? 12 : 1)
+        let ticks = Int32(scrollRemainder)
+        guard ticks != 0 else { return }
+        scrollRemainder -= Double(ticks)
+        onBeginGesture()
+        onNoiseChange(coreSpaceThemeScrollNoise(previous: noise, ticks: ticks), true)
     }
 
     override func mouseDown(with event: NSEvent) {
         guard isControlEnabled else { return }
         pressedCenter = isInCenter(event)
         didDrag = false
-        if !pressedCenter { onBeginGesture() }
+        if !pressedCenter { onBeginGesture()
+            onNoiseChange(noise(at: event), false)
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard isControlEnabled else { return }
-        if pressedCenter, !didDrag { onBeginGesture() }
+        if pressedCenter, !didDrag { if isInCenter(event) { return }
+            onBeginGesture()
+        }
         didDrag = true
         onNoiseChange(noise(at: event), false)
     }
@@ -925,11 +963,6 @@ final class BrowserSpaceThemeDial: NSView {
 
     private func noise(at event: NSEvent) -> Double {
         let point = convert(event.locationInWindow, from: nil)
-        let angle = atan2(point.y - bounds.midY, point.x - bounds.midX) * 180 / .pi + 90
-        let turn = (angle + 360).truncatingRemainder(dividingBy: 360) / 360
-        // Near the top, stay on the side the dial is already on, not the far end.
-        if noise > 0.75, turn < 0.25 { return 1 }
-        if noise < 0.25, turn > 0.75 { return 0 }
-        return turn
+        return coreSpaceThemeDialNoise(previous: noise, dx: point.x - bounds.midX, dy: point.y - bounds.midY)
     }
 }

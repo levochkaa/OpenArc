@@ -148,8 +148,7 @@ pub fn texture_darkness(texture: CoreThemeTexture) -> Vec<f32> {
     }
 }
 
-/// A texture tile as RGBA bytes, row by row from the top, twice [`TEXTURE_TILE_POINTS`] across: black darkening
-/// by the texture's amount, the grain with a faint color in each speck.
+/// Straight RGBA. A small highlight on raised fibers keeps the pattern visible on dark material.
 #[uniffi::export(name = "core_space_theme_texture_tile")]
 pub fn texture_tile(texture: CoreThemeTexture) -> Bytes {
     let size = (TEXTURE_TILE_POINTS * 2) as usize;
@@ -157,12 +156,19 @@ pub fn texture_tile(texture: CoreThemeTexture) -> Bytes {
     let mut random = SplitMix(0x67_7261_696E);
     let mut bytes = vec![0u8; size * size * 4];
     for (index, value) in values.iter().enumerate() {
-        let alpha = value.clamp(0., 1.);
         let offset = index * 4;
-        if texture == CoreThemeTexture::Grain {
-            bytes[offset] = (random.unit() * alpha * 180.) as u8;
-            bytes[offset + 1] = (random.unit() * alpha * 180.) as u8;
-            bytes[offset + 2] = (random.unit() * alpha * 180.) as u8;
+        let (relief, highlight) = match texture {
+            CoreThemeTexture::Grain => (value - 0.13, 130.),
+            CoreThemeTexture::Sand => (value - 0.34, 200.),
+            CoreThemeTexture::Denim => (value - 0.175, 160.),
+            CoreThemeTexture::Tweed => (value - 0.31, 200.),
+        };
+        let alpha = (relief.abs() * 2.).min(1.);
+        if relief < 0. {
+            for channel in &mut bytes[offset..offset + 3] {
+                let tint = if texture == CoreThemeTexture::Grain { random.unit() * 52. } else { 0. };
+                *channel = (highlight + tint) as u8;
+            }
         }
         bytes[offset + 3] = (alpha * 255.) as u8;
     }
@@ -242,6 +248,7 @@ mod tests {
             texture: CoreThemeTexture::Grain,
             mode: CoreThemeMode::Automatic,
             light_backdrop: false,
+            pad_position: None,
         }
     }
 

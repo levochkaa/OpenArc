@@ -36,6 +36,7 @@ fn theme_of(value: &Value) -> CoreSpaceTheme {
             _ => CoreThemeTexture::Grain,
         },
         light_backdrop: false,
+        pad_position: None,
         mode: match text("mode") {
             "light" => CoreThemeMode::Light,
             "dark" => CoreThemeMode::Dark,

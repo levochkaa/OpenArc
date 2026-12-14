@@ -1361,7 +1361,7 @@ final class BrowserRootView: NSView {
         refreshPasswordPrompt()
         refreshDownloadFlight()
         // Incognito and blank windows use the neutral selection.
-        let selectionColor = model.selectedSpaceTheme?.palette?.accentFill
+        let selectionColor = model.selectedSpaceTheme?.commandSelection
             ?? BrowserChromeColors.commandBarNeutralSelection
         command.themeSelectionColor = selectionColor
         currentPageCommand.themeSelectionColor = selectionColor
@@ -1572,6 +1572,7 @@ final class BrowserRootView: NSView {
     ) {
         spaceThemePopover?.performClose(nil)
         let editor = BrowserSpaceThemeEditorViewController(theme: theme)
+        editor.hapticsEnabled = preferences.hapticFeedbackEnabled
         editor.onChange = onChange
         let popover = BrowserNativePopover()
         popover.behavior = .transient

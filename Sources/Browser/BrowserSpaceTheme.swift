@@ -160,6 +160,7 @@ struct BrowserSpaceTheme: Equatable {
     var texture: Texture
     var mode: Mode
     var lightBackdrop: Bool
+    var padPosition: CoreThemePadPoint?
 
     var key: Color? { colors.first }
     var palette: Palette? { key.map { Palette(key: $0) } }
@@ -170,13 +171,11 @@ struct BrowserSpaceTheme: Equatable {
 
     /// Where each color's knob sits, in the pad's top-left coordinates.
     var knobPositions: [CGPoint] {
-        colors.map { color in
-            let (hue, _, lightness) = color.hsl
-            let radius = max(lightness - lightnessAtCenter, 0) / Self.lightnessPerPoint
-            let angle = hue * .pi / 180
-            let center = Self.padSize / 2
-            return CGPoint(x: center + radius * cos(angle), y: center + radius * sin(angle))
-        }
+        coreSpaceThemePadPositions(theme: core).map { CGPoint(x: Self.padSize / 2 + $0.x, y: Self.padSize / 2 + $0.y) }
+    }
+
+    var commandSelection: NSColor? {
+        key.flatMap { coreSpaceThemeCommandTint(key: $0.core) }.map { Color($0).nsColor }
     }
 
     /// Sets the theme's variables on each new page; nil without a theme.
@@ -186,7 +185,7 @@ struct BrowserSpaceTheme: Equatable {
         CoreSpaceTheme(
             colors: colors.map(\.core), wheel: wheel.core, lightnessAtCenter: lightnessAtCenter,
             saturation: saturation, intensity: intensity, noise: noise, texture: texture.core, mode: mode.core,
-            lightBackdrop: lightBackdrop,
+            lightBackdrop: lightBackdrop, padPosition: padPosition,
         )
     }
 
@@ -218,6 +217,7 @@ struct BrowserSpaceTheme: Equatable {
             saturation: core.saturation, intensity: core.intensity, noise: core.noise, texture: Texture(core.texture),
             mode: Mode(core.mode), lightBackdrop: core.lightBackdrop,
         )
+        self.padPosition = core.padPosition
     }
 
     /// A chosen preset: its key color at its usual place on the pad.
@@ -237,9 +237,14 @@ struct BrowserSpaceTheme: Equatable {
     }
 
     /// Moves all knobs together so the key color sits at this point of the pad.
-    mutating func moveKey(to point: CGPoint) {
+    mutating func moveKey(to point: CGPoint, knob: Int = 0) {
         let center = Self.padSize / 2
-        self = Self(coreSpaceThemeMovingKey(theme: core, dx: Double(point.x - center), dy: Double(point.y - center)))
+        self = Self(coreSpaceThemeDragKnob(
+            theme: core,
+            index: UInt32(knob),
+            dx: Double(point.x - center),
+            dy: Double(point.y - center),
+        ))
     }
 
     mutating func addColor() {
@@ -375,8 +380,7 @@ enum BrowserSpaceThemeRenderer {
 
 // MARK: - BrowserSpaceThemeTexture
 
-/// Tiles of each texture, 100 pt wide and drawn in code. Each darkens what lies
-/// below it, so a tile is black with varying alpha, plus a little color for grain.
+/// Procedural tiles with highlights and shadows, 100 pt wide.
 @MainActor enum BrowserSpaceThemeTexture {
     nonisolated static let tileSize = 100
 
@@ -406,6 +410,7 @@ enum BrowserSpaceThemeRenderer {
             hasAlpha: true,
             isPlanar: false,
             colorSpaceName: .deviceRGB,
+            bitmapFormat: .alphaNonpremultiplied,
             bytesPerRow: size * 4,
             bitsPerPixel: 32,
         )

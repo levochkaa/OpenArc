@@ -311,6 +311,71 @@ import Testing
         #expect(bottom > top, "The overlay adds coverage toward the bottom edge")
     }
 
+    @Test func editorGesturesCrossTheTopAndFollowASecondaryHandle() throws {
+        let editor = BrowserSpaceThemeEditorViewController(theme: BrowserSpaceTheme(key: .init(0, 0, 0), colorCount: 3))
+        editor.hapticsEnabled = false
+        let window = NSWindow(
+            contentRect: NSRect(origin: CGPoint(x: -10000, y: -10000), size: editor.view.frame.size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = editor.view
+        let pad = try #require(editor.view.subviews.compactMap { $0 as? BrowserSpaceThemePadView }.first)
+        let dial = try #require(editor.view.subviews.compactMap { $0 as? BrowserSpaceThemeDial }.first)
+        let slider = try #require(editor.view.subviews.compactMap { $0 as? BrowserSpaceThemeSineSlider }.first)
+        func gesture(_ view: NSView, _ points: [CGPoint]) throws {
+            func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(
+                    with: type,
+                    location: view.convert(point, to: nil),
+                    modifierFlags: [],
+                    timestamp: 0,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    eventNumber: 0,
+                    clickCount: 1,
+                    pressure: 1,
+                ))
+            }
+            try view.mouseDown(with: event(.leftMouseDown, points[0]))
+            for point in points.dropFirst() {
+                try view.mouseDragged(with: event(.leftMouseDragged, point))
+            }
+            try view.mouseUp(with: event(.leftMouseUp, points[points.count - 1]))
+        }
+        let center = CGPoint(x: 40, y: 40)
+        try gesture(dial, [center, CGPoint(x: 41, y: 39)])
+        #expect(editor.theme.noise == 0.8)
+        try gesture(dial, [center])
+        #expect(editor.theme.texture == .sand)
+        try gesture(dial, [CGPoint(x: 30, y: 8), CGPoint(x: 40, y: 6), CGPoint(x: 50, y: 8)])
+        #expect(abs(editor.theme.noise - 1.0 / 21) < 0.001)
+        editor.undo()
+        #expect(editor.theme.noise == 0.8)
+        try gesture(slider, [CGPoint(x: 216, y: 22), CGPoint(x: 112, y: 22)])
+        #expect(editor.theme.intensity == 0.5)
+        let target = CGPoint(x: 140, y: 125)
+        try gesture(pad, [editor.theme.knobPositions[2], target])
+        let end = editor.theme.knobPositions[2]
+        #expect(hypot(end.x - target.x, end.y - target.y) < 0.01)
+    }
+
+    @Test func achromaticKnobsTrackTheGrabAcrossReopening() throws {
+        var theme = BrowserSpaceTheme(key: .init(0, 0, 0), colorCount: 3)
+        #expect(theme.knobPositions[1] != theme.knobPositions[2])
+        let target = CGPoint(x: 140, y: 125)
+        theme.moveKey(to: target, knob: 2)
+        let stored = try #require(theme.stored)
+        let reopened = try #require(BrowserSpaceTheme(stored: stored))
+        let point = reopened.knobPositions[2]
+        #expect(hypot(point.x - target.x, point.y - target.y) < 0.01)
+        #expect(reopened.commandSelection == nil)
+        #expect(BrowserSpaceTheme(key: Self.orange).commandSelection != nil)
+    }
+
     @Test func texturesAreStableAndDarkenByTheirOwnAmount() {
         for texture in BrowserSpaceTheme.Texture.allCases {
             let first = BrowserSpaceThemeTexture.darkness(texture)

@@ -54,7 +54,13 @@ pub(crate) fn to_image(width: u32, height: u32, rgba: impl Iterator<Item = [f32;
 }
 
 fn drawn(theme: &CoreSpaceTheme, aspect: f32, dark: bool) -> Option<((String, i32, bool), Arc<(Vec<f32>, u32, u32)>)> {
-    let stored = stored(theme.clone())?;
+    // Dragging can produce hundreds of distinct frames. Texture and the pointer
+    // position do not affect the gradient, and only recent frames need caching.
+    let mut gradient = theme.clone();
+    gradient.noise = 0.;
+    gradient.texture = CoreThemeTexture::Grain;
+    gradient.pad_position = None;
+    let stored = stored(gradient)?;
     // The AppKit interface draws again only once the window's shape changes noticeably.
     let key = (stored, (aspect * 20.).round() as i32, dark);
     if let Some(pixels) = PIXELS.with(|cache| cache.borrow().get(&key).cloned()) {
@@ -64,7 +70,13 @@ fn drawn(theme: &CoreSpaceTheme, aspect: f32, dark: bool) -> Option<((String, i3
     let floats: Vec<f32> =
         pixels.values.chunks_exact(4).map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap_or_default())).collect();
     let drawn = Arc::new((floats, pixels.width, pixels.height));
-    PIXELS.with(|cache| cache.borrow_mut().insert(key.clone(), drawn.clone()));
+    PIXELS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 16 {
+            cache.clear();
+        }
+        cache.insert(key.clone(), drawn.clone());
+    });
     Some((key, drawn))
 }
 
@@ -123,7 +135,13 @@ pub fn gradient(theme: &CoreSpaceTheme, aspect: f32, dark: bool) -> Option<(Arc<
             .flat_map(|y| (0..(width as i64 + 2 * border)).map(move |x| (x - border, y - border)))
             .map(|(x, y)| texel(x, y)),
     );
-    GRADIENTS.with(|cache| cache.borrow_mut().insert(key, image.clone()));
+    GRADIENTS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 16 {
+            cache.clear();
+        }
+        cache.insert(key, image.clone());
+    });
     Some((image, width, height))
 }
 
@@ -165,8 +183,11 @@ fn color(color: &CoreThemeColor, alpha: f32) -> Rgba {
     Rgba { r: color.red as f32, g: color.green as f32, b: color.blue as f32, a: alpha }
 }
 
-/// What carries the theme's color behind white content, as the command bar's selected row: its key color,
-/// 45 % of the way to black.
+pub fn command_selection(theme: &CoreSpaceTheme) -> Option<Rgba> {
+    openarc_core::space_theme::command_tint(theme.colors.first()?.clone()).map(|c| color(&c, 1.))
+}
+
+/// The key color 45 % of the way to black, for white content.
 pub fn accent_fill(theme: &CoreSpaceTheme) -> Rgba {
     let key = &theme.colors[0];
     let darken = |value: f64| (value * 0.55) as f32;

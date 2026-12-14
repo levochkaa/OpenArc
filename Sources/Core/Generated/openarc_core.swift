@@ -21737,6 +21737,10 @@ public struct CoreSpaceTheme: Equatable, Hashable {
      * A light translucent layer below the colors, independent of the window's blur setting.
      */
     public var lightBackdrop: Bool
+    /**
+     * A neutral or clipped color alone cannot recover the position on the pad.
+     */
+    public var padPosition: CoreThemePadPoint?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -21749,7 +21753,10 @@ public struct CoreSpaceTheme: Equatable, Hashable {
          */lightnessAtCenter: Double, saturation: Double, intensity: Double, noise: Double, texture: CoreThemeTexture, mode: CoreThemeMode, 
         /**
          * A light translucent layer below the colors, independent of the window's blur setting.
-         */lightBackdrop: Bool) {
+         */lightBackdrop: Bool, 
+        /**
+         * A neutral or clipped color alone cannot recover the position on the pad.
+         */padPosition: CoreThemePadPoint?) {
         self.colors = colors
         self.wheel = wheel
         self.lightnessAtCenter = lightnessAtCenter
@@ -21759,6 +21766,7 @@ public struct CoreSpaceTheme: Equatable, Hashable {
         self.texture = texture
         self.mode = mode
         self.lightBackdrop = lightBackdrop
+        self.padPosition = padPosition
     }
 
     
@@ -21785,7 +21793,8 @@ public struct FfiConverterTypeCoreSpaceTheme: FfiConverterRustBuffer {
                 noise: FfiConverterDouble.read(from: &buf), 
                 texture: FfiConverterTypeCoreThemeTexture.read(from: &buf), 
                 mode: FfiConverterTypeCoreThemeMode.read(from: &buf), 
-                lightBackdrop: FfiConverterBool.read(from: &buf)
+                lightBackdrop: FfiConverterBool.read(from: &buf), 
+                padPosition: FfiConverterOptionTypeCoreThemePadPoint.read(from: &buf)
         )
     }
 
@@ -21799,6 +21808,7 @@ public struct FfiConverterTypeCoreSpaceTheme: FfiConverterRustBuffer {
         FfiConverterTypeCoreThemeTexture.write(value.texture, into: &buf)
         FfiConverterTypeCoreThemeMode.write(value.mode, into: &buf)
         FfiConverterBool.write(value.lightBackdrop, into: &buf)
+        FfiConverterOptionTypeCoreThemePadPoint.write(value.padPosition, into: &buf)
     }
 }
 
@@ -26367,6 +26377,60 @@ public func FfiConverterTypeCoreThemeHsl_lift(_ buf: RustBuffer) throws -> CoreT
 #endif
 @Sendable public func FfiConverterTypeCoreThemeHsl_lower(_ value: CoreThemeHsl) -> RustBuffer {
     return FfiConverterTypeCoreThemeHsl.lower(value)
+}
+
+
+public struct CoreThemePadPoint: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreThemePadPoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemePadPoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemePadPoint {
+        return
+            try CoreThemePadPoint(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreThemePadPoint, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemePadPoint_lift(_ buf: RustBuffer) throws -> CoreThemePadPoint {
+    return try FfiConverterTypeCoreThemePadPoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemePadPoint_lower(_ value: CoreThemePadPoint) -> RustBuffer {
+    return FfiConverterTypeCoreThemePadPoint.lower(value)
 }
 
 
@@ -40998,6 +41062,54 @@ fileprivate struct FfiConverterOptionTypeCoreTabSplitGroup: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreThemeColor: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemeColor?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreThemeColor.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreThemeColor.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreThemePadPoint: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemePadPoint?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreThemePadPoint.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreThemePadPoint.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreThemePixels: FfiConverterRustBuffer {
     typealias SwiftType = CoreThemePixels?
 
@@ -45346,6 +45458,31 @@ fileprivate struct FfiConverterSequenceTypeCoreThemeColor: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreThemeColor.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreThemePadPoint: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreThemePadPoint]
+
+    public static func write(_ value: [CoreThemePadPoint], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreThemePadPoint.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreThemePadPoint] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreThemePadPoint]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreThemePadPoint.read(from: &buf))
         }
         return seq
     }
@@ -52369,6 +52506,83 @@ public func coreThemeColorOklab(color: CoreThemeColor) -> [Float]  {
     )
 })
 }
+public func coreSpaceThemeChoosingSwatch(theme: CoreSpaceTheme, swatch: CoreThemeSwatch) -> CoreSpaceTheme  {
+    return try!  FfiConverterTypeCoreSpaceTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_choosing_swatch(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),
+        FfiConverterTypeCoreThemeSwatch_lower(swatch),uniffiCallStatus
+    )
+})
+}
+public func coreSpaceThemeCommandTint(key: CoreThemeColor) -> CoreThemeColor?  {
+    return try!  FfiConverterOptionTypeCoreThemeColor.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_command_tint(
+        FfiConverterTypeCoreThemeColor_lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * One tactile step for each 5% of the wave or one tick of the dial.
+ */
+public func coreSpaceThemeCrossedTick(previous: Double, value: Double, dial: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_crossed_tick(
+        FfiConverterDouble.lower(previous),
+        FfiConverterDouble.lower(value),
+        FfiConverterBool.lower(dial),uniffiCallStatus
+    )
+})
+}
+/**
+ * The top tick is both zero and full. Only that tick depends on which way we arrived.
+ */
+public func coreSpaceThemeDialNoise(previous: Double, dx: Double, dy: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_dial_noise(
+        FfiConverterDouble.lower(previous),
+        FfiConverterDouble.lower(dx),
+        FfiConverterDouble.lower(dy),uniffiCallStatus
+    )
+})
+}
+/**
+ * Rotate and resize the whole wheel about its center, keeping the grabbed knob under the pointer.
+ */
+public func coreSpaceThemeDragKnob(theme: CoreSpaceTheme, index: UInt32, dx: Double, dy: Double) -> CoreSpaceTheme  {
+    return try!  FfiConverterTypeCoreSpaceTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_drag_knob(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),
+        FfiConverterUInt32.lower(index),
+        FfiConverterDouble.lower(dx),
+        FfiConverterDouble.lower(dy),uniffiCallStatus
+    )
+})
+}
+/**
+ * Positions relative to the center. Grays still occupy separate places on the wheel.
+ */
+public func coreSpaceThemePadPositions(theme: CoreSpaceTheme) -> [CoreThemePadPoint]  {
+    return try!  FfiConverterSequenceTypeCoreThemePadPoint.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_pad_positions(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+public func coreSpaceThemeScrollNoise(previous: Double, ticks: Int32) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_scroll_noise(
+        FfiConverterDouble.lower(previous),
+        FfiConverterInt32.lower(ticks),uniffiCallStatus
+    )
+})
+}
 /**
  * The theme for a window `aspect` times as wide as it is tall, `width` pixels across. The first color runs
  * into the second along the window's diagonal; a third lies over them, stronger toward the bottom. In dark mode
@@ -52398,8 +52612,7 @@ public func coreSpaceThemeTextureDarkness(texture: CoreThemeTexture) -> [Float] 
 })
 }
 /**
- * A texture tile as RGBA bytes, row by row from the top, twice [`TEXTURE_TILE_POINTS`] across: black darkening
- * by the texture's amount, the grain with a faint color in each speck.
+ * Straight RGBA. A small highlight on raised fibers keeps the pattern visible on dark material.
  */
 public func coreSpaceThemeTextureTile(texture: CoreThemeTexture) -> Data  {
     return try!  FfiConverterData.lift(try! rustCall() {
@@ -55997,13 +56210,34 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_theme_color_oklab() != 10681) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_choosing_swatch() != 38578) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_command_tint() != 19513) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_crossed_tick() != 29335) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_dial_noise() != 51226) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_drag_knob() != 18996) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_pad_positions() != 52547) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_scroll_noise() != 22675) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_space_theme_pixels() != 28080) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_texture_darkness() != 28235) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_space_theme_texture_tile() != 40004) {
+    if (uniffi_openarc_core_checksum_func_core_space_theme_texture_tile() != 63173) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_split_maximum_panes() != 64049) {

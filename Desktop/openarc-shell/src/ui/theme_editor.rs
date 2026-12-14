@@ -15,7 +15,7 @@ use openarc_core::{
     import::sidebar::CoreThemeColor,
     space_theme::{
         self as core_theme, CoreSpaceTheme, CoreThemeHueName, CoreThemeMode, CoreThemeShade, CoreThemeSwatch,
-        CoreThemeTexture, CoreThemeWheel, LIGHTNESS_PER_POINT,
+        CoreThemeTexture, CoreThemeWheel,
     },
 };
 
@@ -66,8 +66,8 @@ const SLIDER_TRAVEL: f32 = 208.;
 const WAVE_PERIOD: f32 = 37.4;
 const WAVE_AMPLITUDE: f32 = 15.;
 const DIAL: [f32; 4] = [258., 412., 80., 80.];
-const DIAL_DOTS: usize = 21;
-const DIAL_RADIUS: f32 = 32.;
+const DIAL_DOTS: usize = core_theme::DIAL_STEPS as usize;
+const DIAL_RADIUS: f32 = 34.;
 const UNDO_LIMIT: usize = 30;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,8 +82,9 @@ pub enum ThemeEditorEvent {
 
 #[derive(Clone, Copy, Debug)]
 enum Drag {
-    /// A knob held at this offset from the key knob, or the key color jumping where the pad was pressed.
+    /// A knob held with this pointer offset, or the key color jumping where the pad was pressed.
     Pad {
+        index: u32,
         dx: f32,
         dy: f32,
     },
@@ -110,6 +111,7 @@ pub struct ThemeEditor {
     /// While the slider is used, its wave drifts: the phase it had and when it started moving.
     wave: (f32, Option<Instant>),
     dial_center_hovered: bool,
+    scroll_remainder: f32,
     focus: FocusHandle,
 }
 
@@ -133,6 +135,7 @@ fn empty_theme() -> CoreSpaceTheme {
         texture: CoreThemeTexture::Grain,
         mode: CoreThemeMode::Automatic,
         light_backdrop: false,
+        pad_position: None,
     }
 }
 
@@ -146,15 +149,9 @@ fn white(alpha: f32) -> Rgba {
 
 /// Where each color's knob sits on the pad, from its top left.
 fn knob_positions(theme: &CoreSpaceTheme) -> Vec<(f32, f32)> {
-    theme
-        .colors
-        .iter()
-        .map(|color| {
-            let hsl = core_theme::hsl(color.clone());
-            let radius = ((hsl.lightness - theme.lightness_at_center).max(0.) / LIGHTNESS_PER_POINT) as f32;
-            let angle = hsl.hue.to_radians() as f32;
-            (PAD_SIZE / 2. + radius * angle.cos(), PAD_SIZE / 2. + radius * angle.sin())
-        })
+    core_theme::pad_positions(theme)
+        .into_iter()
+        .map(|p| (PAD_SIZE / 2. + p.x as f32, PAD_SIZE / 2. + p.y as f32))
         .collect()
 }
 
@@ -229,15 +226,7 @@ fn knob_at(theme: &CoreSpaceTheme, (x, y): (f32, f32)) -> Option<usize> {
 /// the side the dial is on, not the far end.
 fn dial_noise(noise: f64, (x, y): (f32, f32)) -> f64 {
     let (center_x, center_y) = (DIAL[0] + DIAL[2] / 2., DIAL[1] + DIAL[3] / 2.);
-    let angle = ((y - center_y) as f64).atan2((x - center_x) as f64).to_degrees() + 90.;
-    let turn = (angle + 360.).rem_euclid(360.) / 360.;
-    if noise > 0.75 && turn < 0.25 {
-        return 1.;
-    }
-    if noise < 0.25 && turn > 0.75 {
-        return 0.;
-    }
-    turn
+    core_theme::dial_noise(noise, f64::from(x - center_x), f64::from(y - center_y))
 }
 
 fn inside(point: (f32, f32), [x, y, width, height]: [f32; 4]) -> bool {
@@ -279,6 +268,7 @@ impl ThemeEditor {
             slider_hovered: false,
             wave: (0., None),
             dial_center_hovered: false,
+            scroll_remainder: 0.,
             focus: cx.focus_handle(),
         }
     }
@@ -362,18 +352,7 @@ impl ThemeEditor {
     fn choose_swatch(&mut self, swatch: CoreThemeSwatch, cx: &mut Context<Self>) {
         self.push_undo();
         self.animate_knobs();
-        self.apply(
-            true,
-            |theme| {
-                let mut next = core_theme::preset(swatch.key.clone(), swatch.color_count as i64, swatch.wheel);
-                next.intensity = theme.intensity;
-                next.noise = theme.noise;
-                next.texture = theme.texture;
-                next.mode = theme.mode;
-                *theme = next;
-            },
-            cx,
-        );
+        self.apply(true, |theme| *theme = core_theme::choosing_swatch(theme.clone(), swatch), cx);
     }
 
     fn show_page(&mut self, page: isize, cx: &mut Context<Self>) {
@@ -392,10 +371,10 @@ impl ThemeEditor {
         knob_at(&self.theme, point)
     }
 
-    fn move_key(&mut self, (x, y): (f32, f32), commit: bool, cx: &mut Context<Self>) {
+    fn move_key(&mut self, index: u32, (x, y): (f32, f32), commit: bool, cx: &mut Context<Self>) {
         let x = x.clamp(0., PAD_SIZE) - PAD_SIZE / 2.;
         let y = y.clamp(0., PAD_SIZE) - PAD_SIZE / 2.;
-        self.apply(commit, |theme| *theme = core_theme::moving_key(theme.clone(), x as f64, y as f64), cx);
+        self.apply(commit, |theme| *theme = core_theme::drag_knob(theme.clone(), index, x as f64, y as f64), cx);
     }
 
     fn slider_value(x: f32) -> f64 {
@@ -415,31 +394,66 @@ impl ThemeEditor {
         dial_noise(self.theme.noise, point)
     }
 
+    fn adjust(&mut self, value: f64, dial: bool, commit: bool, cx: &mut Context<Self>) {
+        let previous = if dial { self.theme.noise } else { self.theme.intensity };
+        if previous == value && !commit {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if core_theme::crossed_tick(previous, value, dial)
+            && openarc_native::defaults_bool(crate::ui::settings::prefs::key::HAPTIC_FEEDBACK, true)
+        {
+            openarc_native::haptic_level_change();
+        }
+        self.apply(commit, |theme| if dial { theme.noise = value } else { theme.intensity = value }, cx);
+    }
+
+    fn scroll_dial(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
+        if self.theme.colors.is_empty() {
+            return;
+        }
+        if event.touch_phase == gpui::TouchPhase::Started {
+            self.scroll_remainder = 0.;
+        }
+        let delta = event.delta.pixel_delta(px(12.));
+        self.scroll_remainder += (f32::from(delta.x) + f32::from(delta.y)) / 12.;
+        let ticks = self.scroll_remainder as i32;
+        if ticks == 0 {
+            return;
+        }
+        self.scroll_remainder -= ticks as f32;
+        self.push_undo();
+        self.adjust(core_theme::scroll_noise(self.theme.noise, ticks), true, true, cx);
+    }
+
     fn mouse_down(&mut self, point: (f32, f32), cx: &mut Context<Self>) {
         let enabled = !self.theme.colors.is_empty();
         if inside(point, [PAD, PAD, PAD_SIZE, PAD_SIZE]) && !self.on_button(point) {
             let pad_point = (point.0 - PAD, point.1 - PAD);
             self.push_undo();
             // Grabbing a knob keeps its offset; anywhere else, the key color jumps there.
-            if let (Some(_), Some(&(key_x, key_y))) = (self.knob_at(pad_point), knob_positions(&self.theme).first()) {
-                self.drag = Some(Drag::Pad { dx: key_x - pad_point.0, dy: key_y - pad_point.1 });
+            if let Some(index) = self.knob_at(pad_point) {
+                self.knob_motion.jump(1.);
+                let (key_x, key_y) = knob_positions(&self.theme)[index];
+                self.drag = Some(Drag::Pad { index: index as u32, dx: key_x - pad_point.0, dy: key_y - pad_point.1 });
             } else {
-                self.drag = Some(Drag::Pad { dx: 0., dy: 0. });
+                self.drag = Some(Drag::Pad { index: 0, dx: 0., dy: 0. });
                 if enabled {
                     self.animate_knobs();
                 }
-                self.move_key(pad_point, false, cx);
+                self.move_key(0, pad_point, false, cx);
             }
         } else if inside(point, SLIDER) && enabled {
             self.push_undo();
             self.drag = Some(Drag::Slider);
             self.start_wave();
             let value = Self::slider_value(point.0);
-            self.apply(false, |theme| theme.intensity = value, cx);
+            self.adjust(value, false, false, cx);
         } else if inside(point, DIAL) && enabled {
             let from_center = Self::in_dial_center(point);
             if !from_center {
                 self.push_undo();
+                self.adjust(self.dial_noise(point), true, false, cx);
             }
             self.drag = Some(Drag::Dial { from_center, moved: false });
         }
@@ -453,18 +467,24 @@ impl ThemeEditor {
     fn mouse_move(&mut self, point: (f32, f32), cx: &mut Context<Self>) {
         let pad_point = (point.0 - PAD, point.1 - PAD);
         match self.drag {
-            Some(Drag::Pad { dx, dy }) => self.move_key((pad_point.0 + dx, pad_point.1 + dy), false, cx),
+            Some(Drag::Pad { index, dx, dy }) => {
+                self.knob_motion.jump(1.);
+                self.move_key(index, (pad_point.0 + dx, pad_point.1 + dy), false, cx);
+            }
             Some(Drag::Slider) => {
                 let value = Self::slider_value(point.0);
-                self.apply(false, |theme| theme.intensity = value, cx);
+                self.adjust(value, false, false, cx);
             }
             Some(Drag::Dial { from_center, moved }) => {
                 if from_center && !moved {
+                    if Self::in_dial_center(point) {
+                        return;
+                    }
                     self.push_undo();
                 }
                 self.drag = Some(Drag::Dial { from_center, moved: true });
                 let noise = self.dial_noise(point);
-                self.apply(false, |theme| theme.noise = noise, cx);
+                self.adjust(noise, true, false, cx);
             }
             None => {
                 let knobs = inside(point, [PAD, PAD, PAD_SIZE, PAD_SIZE]) && self.knob_at(pad_point).is_some();
@@ -486,9 +506,9 @@ impl ThemeEditor {
     fn mouse_up(&mut self, point: (f32, f32), cx: &mut Context<Self>) {
         let Some(drag) = self.drag.take() else { return };
         match drag {
-            Drag::Pad { dx, dy } => {
+            Drag::Pad { index, dx, dy } => {
                 let pad_point = (point.0 - PAD, point.1 - PAD);
-                self.move_key((pad_point.0 + dx, pad_point.1 + dy), true, cx);
+                self.move_key(index, (pad_point.0 + dx, pad_point.1 + dy), true, cx);
                 self.knobs_hovered = self.knob_at(pad_point).is_some();
             }
             Drag::Slider => {
@@ -496,7 +516,7 @@ impl ThemeEditor {
                     self.stop_wave();
                 }
                 let value = Self::slider_value(point.0);
-                self.apply(true, |theme| theme.intensity = value, cx);
+                self.adjust(value, false, true, cx);
             }
             Drag::Dial { from_center, moved } => {
                 if from_center && !moved && Self::in_dial_center(point) {
@@ -519,7 +539,7 @@ impl ThemeEditor {
                     );
                 } else {
                     let noise = self.dial_noise(point);
-                    self.apply(true, |theme| theme.noise = noise, cx);
+                    self.adjust(noise, true, true, cx);
                 }
             }
         }
@@ -876,19 +896,22 @@ impl ThemeEditor {
                             let turn = index as f32 / DIAL_DOTS as f32;
                             let angle = (turn * 360. - 90.).to_radians();
                             let passed = enabled && noise > 0. && turn <= noise;
+                            let radius = px(if passed { 3.5 } else { 2.5 });
                             let dot = center + point(px(DIAL_RADIUS * angle.cos()), px(DIAL_RADIUS * angle.sin()));
                             window.paint_quad(
                                 fill(
-                                    Bounds::new(dot - point(px(2.5), px(2.5)), size(px(5.), px(5.))),
+                                    Bounds::new(dot - point(radius, radius), size(radius * 2., radius * 2.)),
                                     white(if passed { 0.6 } else { 0.15 }),
                                 )
-                                .corner_radii(px(2.5)),
+                                .corner_radii(radius),
                             );
                         }
                         let knob = Bounds::new(center - point(px(20.), px(20.)), size(px(40.), px(40.)));
                         if let Some(Some(tile)) = &tile {
                             window.paint_quad(fill(knob, white(0.6)).corner_radii(px(20.)));
-                            window.paint_image(knob, knob, gpui::Corners::all(px(20.)), tile.clone(), 0, false).ok();
+                            let side = px(space_theme::TEXTURE_TILE);
+                            let sample = Bounds::new(center - point(side / 2., side / 2.), size(side, side));
+                            window.paint_image(knob, sample, gpui::Corners::all(px(20.)), tile.clone(), 0, false).ok();
                         }
                         window.paint_quad(
                             gpui::outline(
@@ -1047,6 +1070,12 @@ impl Render for ThemeEditor {
                 |_, _, _| {},
                 move |_, _, window, _| {
                     let position = |at: Point<Pixels>| (f32::from(at.x), f32::from(at.y));
+                    let scroll = editor.clone();
+                    window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, _, cx| {
+                        if phase.bubble() && inside(position(event.position), DIAL) {
+                            scroll.update(cx, |this, cx| this.scroll_dial(event, cx)).ok();
+                        }
+                    });
                     let down = editor.clone();
                     window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
                         if phase.bubble() && event.button == MouseButton::Left {
@@ -1091,8 +1120,8 @@ mod tests {
         assert_eq!(ThemeEditor::slider_value(SLIDER[0] + SLIDER_PADDING + SLIDER_TRAVEL / 2.), 0.5);
         assert_eq!(ThemeEditor::slider_value(SLIDER[0] + SLIDER[2] + 20.), 1.);
         let (center_x, center_y) = ThemeEditor::dial_center();
-        // A quarter turn clockwise from the top is a quarter of full strength.
-        assert!((dial_noise(0.5, (center_x + 30., center_y)) - 0.25).abs() < 1e-6);
+        // A quarter turn snaps to the closest dot.
+        assert!((dial_noise(0.5, (center_x + 30., center_y)) - 5. / 21.).abs() < 1e-6);
         // Just left of the top: full from near full, nothing from near nothing.
         assert_eq!(dial_noise(0.9, (center_x + 1., center_y - 30.)), 1.);
         assert_eq!(dial_noise(0.1, (center_x - 1., center_y - 30.)), 0.);
