@@ -680,7 +680,10 @@ enum BrowserWindowMode: Equatable {
             }
         }
         didSet {
-            if selectedTabID != oldValue { clearLinkStatus() }
+            if selectedTabID != oldValue {
+                lastExitEscape = nil
+                clearLinkStatus()
+            }
             if let selectedTabID, selectedTabID != oldValue {
                 wakeTabIfFrozen(selectedTabID)
                 selectionHistory.removeAll { $0 == selectedTabID }
@@ -759,6 +762,9 @@ enum BrowserWindowMode: Equatable {
     let tabDriver: BrowserTabDriving
     let extensionManager: any BrowserExtensionManaging
     private(set) var closingTabIDs = Set<String>()
+
+    /// A second Escape can follow the first only on the same tab in this window.
+    private var lastExitEscape: TimeInterval?
 
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
@@ -5698,6 +5704,14 @@ enum BrowserWindowMode: Equatable {
         guard target < index else { return }
         moveTab(id: id, toGlobalIndex: target)
         persistCurrentSessionIfAllowed()
+    }
+
+    func performExitForEscape(_ target: CoreEscapeTarget, at now: TimeInterval) -> Bool {
+        let since = lastExitEscape.map { now - $0 }
+        lastExitEscape = target == .page ? now : nil
+        guard coreEscapeRunsExit(target: target, sincePrevious: since) else { return false }
+        lastExitEscape = nil
+        return performExit()
     }
 
     /// Exit leaves the top layer first. A search or page prompt can cover the Library.

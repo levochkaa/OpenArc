@@ -162,6 +162,47 @@ import Testing
     #expect(f.model.librarySection == .downloads)
 }
 
+@Test @MainActor func pageEscapesPairOnlyInTheSameWindow() throws {
+    let first = SidebarDragFixture()
+    let second = SidebarDragFixture(windowMode: .incognito)
+    first.model.selectTab(id: first.id("x"))
+    try second.model.openURLInNewTab(#require(URL(string: "https://private.example/")))
+    second.driver.flushPendingCreateEvents()
+    let privateID = try #require(second.model.selectedTabID)
+    for window in [first, second] {
+        window.model.openLibrary(section: .downloads)
+        #expect(window.model.librarySection == .downloads)
+    }
+
+    #expect(!first.model.performExitForEscape(.page, at: 1))
+    #expect(!second.model.performExitForEscape(.page, at: 1.17))
+    #expect(second.model.librarySection == .downloads)
+    #expect(second.model.performExitForEscape(.page, at: 1.34))
+    #expect(second.model.librarySection == nil)
+    #expect(first.model.librarySection == .downloads)
+    #expect(first.model.selectedTabID == first.id("x"))
+    #expect(second.model.selectedTabID == privateID)
+}
+
+@Test @MainActor func pageEscapesResetOnTabChangesAndTextFieldInput() {
+    let f = SidebarDragFixture()
+    let model = f.model
+    model.selectTab(id: f.id("x"))
+    model.openLibrary(section: .downloads)
+    #expect(!model.performExitForEscape(.page, at: 1))
+    model.selectTab(id: f.id("y"))
+    #expect(!model.performExitForEscape(.page, at: 1.1))
+    model.selectTab(id: f.id("x"))
+    model.selectTab(id: f.id("y"))
+    #expect(!model.performExitForEscape(.page, at: 1.2))
+    #expect(!model.performExitForEscape(.textField, at: 1.3))
+    #expect(!model.performExitForEscape(.page, at: 1.4))
+    #expect(model.librarySection == .downloads)
+    #expect(model.performExitForEscape(.page, at: 1.5))
+    #expect(model.librarySection == nil)
+    #expect(model.selectedTabID == f.id("y"))
+}
+
 @Test @MainActor func nextLibraryVisitShowsNewestDownloadAndProgressKeepsTheChosenSection() {
     let f = SidebarDragFixture()
     f.model.openLibrary(section: .archive)

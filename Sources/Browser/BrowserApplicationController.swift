@@ -131,8 +131,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private var isSessionClosureConfirmationPresented = false
     private var didConfirmTerminationWarning = false
     private var layoutIndependentKeyMonitor: Any?
-    /// When the last plain Escape went out, for Exit's second press over a page.
-    private var lastExitEscape: TimeInterval?
     /// The Spaces Settings ▸ Shortcuts last listed, while no browser window is in front.
     private var lastShortcutSpaces = [(id: String, title: String)]()
     private var shortcutStoreCancellable: AnyCancellable?
@@ -3831,12 +3829,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         guard exit.keyEquivalent == BrowserKeyboardShortcut.escape, exit.modifiers.isEmpty else {
             return model.performExit()
         }
-        let now = ProcessInfo.processInfo.systemUptime
-        let since = lastExitEscape.map { now - $0 }
-        lastExitEscape = now
-        guard coreEscapeRunsExit(target: target, sincePrevious: since) else { return false }
-        lastExitEscape = nil
-        return model.performExit()
+        return model.performExitForEscape(target, at: ProcessInfo.processInfo.systemUptime)
     }
 
     private func selectSpace(at index: Int) -> Bool {
