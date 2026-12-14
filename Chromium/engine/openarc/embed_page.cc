@@ -4,6 +4,7 @@
 
 #include "openarc/embed_page.h"
 
+#include "openarc/active_downloads.h"
 #include "openarc/display_share.h"
 #include "openarc/embed_display_share.h"
 #include "openarc/embed_page_session.h"
@@ -1118,14 +1119,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
   }
 
-  void Cancel(uint32_t identifier) {
-    for (const auto& [manager, owner] : managers_) {
-      if (download::DownloadItem* item = manager->GetDownload(identifier)) {
-        item->Cancel(/*user_cancel=*/true);
-        return;
-      }
-    }
-  }
+  void Cancel(uint32_t identifier) { active_.Cancel(identifier); }
 
   // content::DownloadManager::Observer:
   void OnDownloadCreated(content::DownloadManager* manager, download::DownloadItem* item) override {
@@ -1137,16 +1131,18 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     if (owner == managers_.end()) {
       return;
     }
+    oa_chrome_page_id private_page = 0;
     if (owner->second.off_the_record) {
       // A private transfer must never become an unscoped event when the source page closes.
       Page* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
       if (!page) {
         return;
       }
-      private_sources_.emplace(item, page->id());
+      private_page = page->id();
     }
-    item->AddObserver(this);
-    Report(item);
+    if (active_.Track(item, private_page, this)) {
+      Report(item);
+    }
   }
   void ManagerGoingDown(content::DownloadManager* manager) override {
     manager->RemoveObserver(this);
@@ -1156,13 +1152,9 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   // download::DownloadItem::Observer:
   void OnDownloadUpdated(download::DownloadItem* item) override {
     Report(item);
-    if (item->IsDone()) {
-      OnDownloadDestroyed(item);
-    }
   }
   void OnDownloadDestroyed(download::DownloadItem* item) override {
-    private_sources_.erase(item);
-    item->RemoveObserver(this);
+    active_.Forget(item, this);
   }
 
  private:
@@ -1198,7 +1190,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     std::string profile;
   };
   std::map<raw_ptr<content::DownloadManager>, Owner> managers_;
-  std::map<raw_ptr<download::DownloadItem>, oa_chrome_page_id> private_sources_;
+  ActiveDownloads<raw_ptr<download::DownloadItem>, oa_chrome_page_id> active_;
   base::FilePath directory_;
 };
 
@@ -1208,7 +1200,8 @@ DownloadsWatch& Downloads() {
 }
 
 void DownloadsWatch::Report(download::DownloadItem* item) {
-  if (!g_events.download_updated) {
+  const auto transfer = active_.Snapshot(item, this);
+  if (!transfer || !g_events.download_updated) {
     return;
   }
   Page* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
@@ -1226,9 +1219,8 @@ void DownloadsWatch::Report(download::DownloadItem* item) {
     default:
       break;
   }
-  auto source = private_sources_.find(item);
-  const oa_chrome_page_id id = source != private_sources_.end() ? source->second : (page ? page->id() : 0);
-  Notify(g_events.download_updated, id, item->GetId(),
+  const oa_chrome_page_id id = transfer->owner ? transfer->owner : (page ? page->id() : 0);
+  Notify(g_events.download_updated, id, transfer->identifier,
          item->GetFileNameToReportUser().AsUTF8Unsafe().c_str(), item->GetURL().spec().c_str(),
          item->GetTargetFilePath().AsUTF8Unsafe().c_str(), item->GetReceivedBytes(), item->GetTotalBytes(),
          item->CurrentSpeed(), state);

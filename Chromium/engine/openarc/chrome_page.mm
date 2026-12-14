@@ -125,6 +125,7 @@
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
+#include "openarc/active_downloads.h"
 #include "openarc/display_share.h"
 #include "openarc/page_bridge.h"
 #include "openarc/page_session.h"
@@ -1003,14 +1004,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     RefreshDirectories();
   }
 
-  void Cancel(uint32_t identifier) {
-    for (const auto& [manager, profile] : managers_) {
-      if (download::DownloadItem* item = manager->GetDownload(identifier)) {
-        item->Cancel(/*user_cancel=*/true);
-        return;
-      }
-    }
-  }
+  void Cancel(uint32_t identifier) { active_.Cancel(identifier); }
 
   // content::DownloadManager::Observer:
   void OnDownloadCreated(content::DownloadManager* manager, download::DownloadItem* item) override {
@@ -1031,9 +1025,9 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
         source.handler = delegate.privateDownloadHandler;
       }
     }
-    owners_.emplace(item, std::move(source));
-    item->AddObserver(this);
-    Report(item);
+    if (active_.Track(item, std::move(source), this)) {
+      Report(item);
+    }
   }
   void ManagerGoingDown(content::DownloadManager* manager) override {
     manager->RemoveObserver(this);
@@ -1043,19 +1037,18 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   // download::DownloadItem::Observer:
   void OnDownloadUpdated(download::DownloadItem* item) override {
     Report(item);
-    if (item->IsDone()) {
-      OnDownloadDestroyed(item);
-    }
   }
   void OnDownloadDestroyed(download::DownloadItem* item) override {
-    owners_.erase(item);
-    item->RemoveObserver(this);
+    active_.Forget(item, this);
   }
 
  private:
   void Report(download::DownloadItem* item) {
-    auto owner = owners_.find(item);
-    Profile* profile = owner == owners_.end() ? nullptr : owner->second.profile.get();
+    const auto transfer = active_.Snapshot(item, this);
+    if (!transfer) {
+      return;
+    }
+    Profile* profile = transfer->owner.profile.get();
     auto* context = content::DownloadItemUtils::GetBrowserContext(item);
     if (!profile || (context && context != profile)) {
       return;
@@ -1080,7 +1073,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
         break;
     }
     NSMutableDictionary<NSString*, id>* info = [@{
-      @"id" : [NSString stringWithFormat:@"chrome-%u", item->GetId()],
+      @"id" : [NSString stringWithFormat:@"chrome-%u", transfer->identifier],
       @"fileName" : NS(item->GetFileNameToReportUser().value()),
       @"url" : NS(item->GetURL().spec()),
       @"fullPath" : NS(item->GetTargetFilePath().value()),
@@ -1094,7 +1087,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
     if (page.delegate) {
       [page reportDownload:info];
-    } else if (BrowserPrivateDownloadHandler handler = owner->second.handler) {
+    } else if (BrowserPrivateDownloadHandler handler = transfer->owner.handler) {
       handler(info);
     } else if (info[@"profilePath"]) {
       // No substitute page: it could close an unrelated tab or change the transfer's owner.
@@ -1141,7 +1134,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     base::WeakPtr<Profile> profile;
     BrowserPrivateDownloadHandler handler;
   };
-  std::map<raw_ptr<download::DownloadItem>, Owner> owners_;
+  openarc::ActiveDownloads<raw_ptr<download::DownloadItem>, Owner> active_;
   base::FilePath directory_;
   NSString* (^directory_resolver_)(NSString*) = nil;
 };

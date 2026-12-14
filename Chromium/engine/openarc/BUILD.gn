@@ -10,6 +10,7 @@ import("//printing/buildflags/buildflags.gni")
 if (is_win || is_linux) {
   source_set("embed") {
     sources = [
+      "active_downloads.h",
       "display_share.cc",
       "display_share.h",
       "embed_content_blocking.cc",
@@ -101,6 +102,7 @@ mojom("mojom") {
 source_set("core") {
   sources = [
     "BrowserChromeEngine.h",
+    "active_downloads.h",
     "chrome_page.h",
     "chrome_page.mm",
     "content_blocking.h",
