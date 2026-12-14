@@ -33,12 +33,6 @@ enum BrowserBatterySaverPolicy {
     }
 }
 
-// MARK: - BrowserBatterySaverApplying
-
-protocol BrowserBatterySaverApplying: Sendable {
-    func setBatterySaverActive(_ isActive: Bool)
-}
-
 // MARK: - BrowserBatteryStateProviding
 
 protocol BrowserBatteryStateProviding: AnyObject, Sendable {
@@ -59,35 +53,46 @@ protocol BrowserBatteryStateProviding: AnyObject, Sendable {
 
     // MARK: Private
 
-    private let preferencesStore: BrowserUserPreferencesStore
+    private var enabled: Bool
     private let stateProvider: BrowserBatteryStateProviding
-    private let applier: BrowserBatterySaverApplying
+    private let apply: (Bool) -> Void
 
     private var isStarted = false
     private var preferencesCancellable: AnyCancellable?
 
     init(
-        preferencesStore: BrowserUserPreferencesStore,
+        enabled: Bool,
         stateProvider: BrowserBatteryStateProviding,
-        applier: BrowserBatterySaverApplying,
+        apply: @escaping (Bool) -> Void,
     ) {
-        self.preferencesStore = preferencesStore
+        self.enabled = enabled
         self.stateProvider = stateProvider
-        self.applier = applier
-
-        stateProvider.onStateChange = { [weak self] state in
+        self.apply = apply
+        stateProvider.onStateChange = { [weak self] _ in
             Task { @MainActor in
-                self?.handlePowerStateChange(state)
+                self?.updateActiveState()
             }
         }
+    }
+
+    convenience init(
+        preferencesStore: BrowserUserPreferencesStore,
+        stateProvider: BrowserBatteryStateProviding,
+        apply: @escaping (Bool) -> Void,
+    ) {
+        self.init(enabled: preferencesStore.batterySaverEnabled, stateProvider: stateProvider, apply: apply)
         self.preferencesCancellable = preferencesStore.$batterySaverEnabled.sink { [weak self] enabled in
-            // @Published sends the new value before the store's getter changes.
-            self?.updateActiveState(enabled: enabled)
+            self?.setEnabled(enabled)
         }
     }
 
     deinit {
         stateProvider.stop()
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        self.enabled = enabled
+        updateActiveState()
     }
 
     func start() {
@@ -110,18 +115,14 @@ protocol BrowserBatteryStateProviding: AnyObject, Sendable {
         setActive(false)
     }
 
-    private func handlePowerStateChange(_: BrowserBatteryState) {
-        updateActiveState()
-    }
-
-    private func updateActiveState(enabled: Bool? = nil) {
+    private func updateActiveState() {
         guard isStarted else {
             return
         }
 
         setActive(BrowserBatterySaverPolicy.shouldActivate(
             for: stateProvider.currentState,
-            isEnabledInPreferences: enabled ?? preferencesStore.batterySaverEnabled,
+            isEnabledInPreferences: enabled,
         ))
     }
 
@@ -131,7 +132,7 @@ protocol BrowserBatteryStateProviding: AnyObject, Sendable {
         }
 
         self.isActive = isActive
-        applier.setBatterySaverActive(isActive)
+        apply(isActive)
         if isStarted { onActiveChange?(isActive) }
     }
 }

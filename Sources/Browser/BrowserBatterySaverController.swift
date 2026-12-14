@@ -3,14 +3,6 @@
 import Foundation
 import IOKit.ps
 
-// MARK: - BrowserChromiumBatterySaverApplier
-
-struct BrowserChromiumBatterySaverApplier: BrowserBatterySaverApplying {
-    func setBatterySaverActive(_ isActive: Bool) {
-        BrowserSetBatterySaverModeEnabled(isActive)
-    }
-}
-
 // MARK: - BrowserPowerSourceMonitor
 
 final class BrowserPowerSourceMonitor: BrowserBatteryStateProviding, @unchecked Sendable {
@@ -33,6 +25,15 @@ final class BrowserPowerSourceMonitor: BrowserBatteryStateProviding, @unchecked 
     }
 
     private static func readCurrentState() -> BrowserBatteryState {
+        #if DEBUG
+        // An isolated window can exercise the real engine and settings without changing the Mac's power source.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--no-activate"), BrowserRuntimeIdentity.suffix(arguments: arguments) != nil,
+           arguments.contains("--simulate-low-battery")
+        {
+            return BrowserBatteryState(hasBattery: true, isUsingBatteryPower: true, batteryPercentage: 20)
+        }
+        #endif
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else {
             return BrowserBatteryState(hasBattery: false, isUsingBatteryPower: false, batteryPercentage: nil)
         }
@@ -149,7 +150,34 @@ extension BrowserBatterySaverController {
         self.init(
             preferencesStore: preferencesStore,
             stateProvider: BrowserPowerSourceMonitor(),
-            applier: BrowserChromiumBatterySaverApplier(),
+            apply: { BrowserSetBatterySaverModeEnabled($0) },
         )
+    }
+}
+
+// MARK: - BrowserShellBatterySaver
+
+/// The attached shell owns its Chrome instance. Only its shim can apply the limit to that instance.
+@objc(BrowserShellBatterySaver) @MainActor final class BrowserShellBatterySaver: NSObject {
+    private static var controller: BrowserBatterySaverController?
+
+    @objc(startWithEnabled:apply:) static func start(enabled: Bool, apply: @escaping (Bool) -> Void) {
+        guard controller == nil else { return }
+        let saver = BrowserBatterySaverController(
+            enabled: enabled,
+            stateProvider: BrowserPowerSourceMonitor(),
+            apply: apply,
+        )
+        controller = saver
+        saver.start()
+    }
+
+    @objc static func setEnabled(_ enabled: Bool) {
+        controller?.setEnabled(enabled)
+    }
+
+    @objc static func stop() {
+        controller?.stop()
+        controller = nil
     }
 }

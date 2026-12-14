@@ -17,6 +17,14 @@
 + (void)followDownloadFolders:(void (^)(NSString* (^resolve)(NSString*)))install;
 @end
 
+@protocol OpenArcBatterySaver
++ (void)startWithEnabled:(BOOL)enabled apply:(void (^)(BOOL))apply;
++ (void)setEnabled:(BOOL)enabled;
++ (void)stop;
+@end
+
+static Class<OpenArcBatterySaver> g_battery_saver;
+
 typedef uint64_t oa_page_id;
 
 /// The shell's page callbacks, plus pages Chrome opened with their contents.
@@ -629,6 +637,27 @@ static void Embed(id<BrowserChromePage> page, void* parent) {
 }
 
 extern "C" {
+
+bool oa_chrome_follow_battery(bool enabled, void (*changed)(bool)) {
+  Class<BrowserChromeEngine> engine = Engine();
+  Class saver = NSClassFromString(@"BrowserShellBatterySaver");
+  if (![(Class)engine respondsToSelector:@selector(setBatterySaverActive:)] ||
+      ![saver respondsToSelector:@selector(startWithEnabled:apply:)]) {
+    return false;
+  }
+  g_battery_saver = (Class<OpenArcBatterySaver>)saver;
+  [g_battery_saver startWithEnabled:enabled apply:^(BOOL active) {
+    [engine setBatterySaverActive:active];
+    if (g_battery_saver) {
+      changed(active);
+    }
+  }];
+  return true;
+}
+
+void oa_chrome_enable_battery_saver(bool enabled) {
+  [g_battery_saver setEnabled:enabled];
+}
 
 void oa_chrome_set_small_window_link(void (*handler)(void* context, const char* url), void* context) {
   g_small_window_link = handler;
@@ -1352,6 +1381,9 @@ void oa_ladybird_quit(void) {
 }
 
 void oa_chrome_quit(void) {
+  Class<OpenArcBatterySaver> saver = g_battery_saver;
+  g_battery_saver = Nil;
+  [saver stop];
   for (NSNumber* page in g_pages.allKeys) {
     oa_chrome_page_close(page.unsignedLongLongValue);
   }

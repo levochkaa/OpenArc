@@ -2032,6 +2032,47 @@ fn syncing_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
         .unwrap_or_default()
 }
 
+/// A process-wide limit, announced only in the last active browser window.
+#[cfg(target_os = "macos")]
+pub(crate) fn follow_battery(cx: &mut App) {
+    use crate::ui::settings::{prefs, t};
+    static CHANGES: std::sync::OnceLock<async_channel::Sender<bool>> = std::sync::OnceLock::new();
+    extern "C" fn changed(active: bool) {
+        if let Some(sender) = CHANGES.get() {
+            sender.try_send(active).ok();
+        }
+    }
+    let (sender, receiver) = async_channel::unbounded();
+    if CHANGES.set(sender).is_err()
+        || !openarc_chrome::follow_battery(prefs::flag(prefs::key::BATTERY_SAVER, true), changed)
+    {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        while let Ok(active) = receiver.recv().await {
+            cx.update(|cx| {
+                if let Some(handle) = front_browser_window(cx) {
+                    handle
+                        .update(cx, |view, _, cx| {
+                            view.show_action_note(
+                                t(if active {
+                                    "browser.toast.battery_saver_on"
+                                } else {
+                                    "browser.toast.battery_saver_off"
+                                }),
+                                t("browser.toast.edit_setting"),
+                                super::page_note::NoteAction::BatterySettings,
+                                cx,
+                            );
+                        })
+                        .ok();
+                }
+            });
+        }
+    })
+    .detach();
+}
+
 /// Sync belongs to the primary profile. Do not surface its account state in another window.
 pub(crate) fn note_sync_issue(cx: &mut App) {
     use crate::ui::settings::t;

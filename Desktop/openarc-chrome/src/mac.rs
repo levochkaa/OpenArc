@@ -204,6 +204,8 @@ unsafe extern "C" {
     fn oa_chrome_page_close(page: PageId);
     fn oa_chrome_page_find(page: PageId, text: *const c_char, forward: bool, match_case: bool, find_next: bool);
     fn oa_chrome_page_stop_finding(page: PageId, clear_selection: bool);
+    fn oa_chrome_follow_battery(enabled: bool, changed: extern "C" fn(bool)) -> bool;
+    fn oa_chrome_enable_battery_saver(enabled: bool);
     fn oa_chrome_quit();
     fn oa_chrome_permission_answer(prompt: u64, answer: c_int);
     fn oa_chrome_download_cancel(download: u32);
@@ -554,6 +556,18 @@ pub unsafe fn create_ladybird_page(
 pub fn quit_ladybird() {
     // SAFETY: nothing while Ladybird does not run.
     unsafe { oa_ladybird_quit() }
+}
+
+/// The host monitors power for this Chrome process. Only report changes after applying the frame limit.
+pub fn follow_battery(enabled: bool, changed: extern "C" fn(bool)) -> bool {
+    // SAFETY: called after Chrome is ready; the callback lives for the process.
+    unsafe { oa_chrome_follow_battery(enabled, changed) }
+}
+
+/// A preference change, independent of whether the Mac currently runs on battery.
+pub fn enable_battery_saver(enabled: bool) {
+    // SAFETY: called on the main thread. A host without the monitor ignores this.
+    unsafe { oa_chrome_enable_battery_saver(enabled) }
 }
 
 /// Takes the links an Option-Command-click opens, when the person set them to open in a small window: the page does

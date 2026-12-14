@@ -536,7 +536,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
         installLayoutIndependentKeyMonitor()
         installReservedShortcutMonitor()
-        startBatterySaverController()
         // Chromium's Picture in Picture windows get the app's controls.
         BrowserPictureInPictureWindows.shared.start()
         app.delegate = self
@@ -545,6 +544,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         } else {
             createMainWindow()
         }
+        // The first window can now present a limit already in effect at launch.
+        startBatterySaverController()
         app.finishLaunching()
         // After finishLaunching, which installs AppKit's own handler.
         installQuitEventHandler()

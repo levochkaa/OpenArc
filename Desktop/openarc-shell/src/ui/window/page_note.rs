@@ -54,6 +54,8 @@ pub(super) enum NoteAction {
     UndoArchive(u64),
     ShareUrl(String),
     SyncSettings,
+    #[cfg(target_os = "macos")]
+    BatterySettings,
     ViewFolder(String),
     /// Go to Space: shows the Space the tab moved to, with the tab.
     GoToSpace {
@@ -286,6 +288,8 @@ impl BrowserWindow {
                 }
             }
             NoteAction::ViewFolder(id) => self.view_restored_folder(&id, window, cx),
+            #[cfg(target_os = "macos")]
+            NoteAction::BatterySettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::General), cx),
             NoteAction::SyncSettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::Accounts), cx),
             NoteAction::ShareUrl(url) => crate::platform::share(window, gpui::Bounds::default(), &url),
             NoteAction::GoToSpace { space, tab } => {

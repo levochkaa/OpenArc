@@ -189,6 +189,10 @@ impl Startup {
             ui::install(cx);
             let engine = self.engines(launch.0, launch.1, sender);
             self.open_first_window(engine, events, cx);
+            #[cfg(target_os = "macos")]
+            if launch.1 == EngineKind::Chrome {
+                ui::window::windows::follow_battery(cx);
+            }
         })
     }
 

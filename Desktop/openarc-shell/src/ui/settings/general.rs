@@ -169,7 +169,10 @@ pub(super) fn render(
             key::BATTERY_SAVER,
             true,
             colors,
-            |_, _| {},
+            |_enabled, _| {
+                #[cfg(target_os = "macos")]
+                openarc_chrome::enable_battery_saver(_enabled);
+            },
         ),
     ]);
     let blocking = crate::content_blocking::stored_settings();

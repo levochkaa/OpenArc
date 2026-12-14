@@ -14,16 +14,14 @@ import Testing
         func start() {}
         func stop() {}
     }
-    struct Applier: BrowserBatterySaverApplying {
-        func setBatterySaverActive(_: Bool) {}
-    }
     let suite = BrowserTestDefaults.suiteName("BatterySaver")
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let preferences = BrowserUserPreferencesStore(userDefaults: defaults)
     preferences.batterySaverEnabled = false
+    var limits = [Bool]()
     let controller = BrowserBatterySaverController(
-        preferencesStore: preferences, stateProvider: PowerSource(), applier: Applier(),
+        preferencesStore: preferences, stateProvider: PowerSource(), apply: { limits.append($0) },
     )
     var transitions = [Bool]()
     controller.onActiveChange = { transitions.append($0) }
@@ -38,6 +36,36 @@ import Testing
     controller.stop()
     #expect(!controller.isActive)
     #expect(transitions == [true, false, true])
+    #expect(limits == [true, false, true, false])
+}
+
+@Test @MainActor func shellBatterySaverAppliesOnlyRealTransitions() async {
+    final class Source: BrowserBatteryStateProviding, @unchecked Sendable {
+        var currentState = BrowserBatteryState(hasBattery: true, isUsingBatteryPower: true, batteryPercentage: 20)
+        var onStateChange: ((BrowserBatteryState) -> Void)?
+        func start() {}
+        func stop() {}
+    }
+    let source = Source()
+    var limits = [Bool]()
+    let saver = BrowserBatterySaverController(enabled: true, stateProvider: source) { limits.append($0) }
+    saver.start()
+    saver.start()
+    saver.setEnabled(true)
+    #expect(limits == [true])
+    saver.setEnabled(false)
+    saver.setEnabled(false)
+    saver.setEnabled(true)
+    #expect(limits == [true, false, true])
+    source.currentState = BrowserBatteryState(hasBattery: true, isUsingBatteryPower: false, batteryPercentage: 20)
+    source.onStateChange?(source.currentState)
+    await Task { @MainActor in }.value
+    #expect(limits == [true, false, true, false])
+    saver.stop()
+    source.currentState = BrowserBatteryState(hasBattery: true, isUsingBatteryPower: true, batteryPercentage: 10)
+    source.onStateChange?(source.currentState)
+    await Task { @MainActor in }.value
+    #expect(limits == [true, false, true, false])
 }
 
 @Test func batterySaverPolicyActivatesAtTwentyPercentOnBatteryPower() {
