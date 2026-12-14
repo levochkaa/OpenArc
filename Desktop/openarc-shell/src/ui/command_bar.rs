@@ -859,7 +859,10 @@ impl CommandBar {
         } else {
             None
         };
-        let tiled = matches!(suggestion, Suggestion::Command { .. } | Suggestion::Named { .. });
+        let tiled = matches!(suggestion, Suggestion::Command { .. } | Suggestion::Named { .. })
+            || (selected && page_icon.is_some());
+        let border = theme.command_bar_panel_border;
+        let badge_fill = gpui::Rgba { a: border.a * 0.55, ..border };
         // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
         let badge = match suggestion {
             Suggestion::Command { shortcut, .. } | Suggestion::Named { shortcut, .. } => shortcut.clone(),
@@ -904,7 +907,15 @@ impl CommandBar {
             ),
         };
         let glyph = symbol(symbol_name, 14., Weight::Regular);
-        let arrow = symbol("arrow.right", 13., Weight::Medium);
+        let glyph_size = fitted(glyph.size, 14.);
+        let arrow = symbol("arrow.right", 15., Weight::Bold);
+        let arrow_ink = if !tinted {
+            theme.command_bar_row_icon
+        } else if fill == theme.command_bar_neutral_selection {
+            gpui::rgb(0x616161)
+        } else {
+            fill
+        };
         let removable = Self::removable(suggestion);
         let group: gpui::SharedString = format!("browser.command.suggestion-row.{index}").into();
         let cross = symbol("xmark", 11., Weight::Semibold);
@@ -977,7 +988,7 @@ impl CommandBar {
                         })),
                 )
             })
-            // A command sits on a tile, white on the selected row.
+            // Commands and the selected page icon sit on tiles.
             .when(tiled, |row| {
                 row.child(
                     div()
@@ -985,8 +996,8 @@ impl CommandBar {
                         .left(px(10.))
                         .top((ROW_HEIGHT - px(24.)) / 2.)
                         .size(px(24.))
-                        .rounded(px(6.))
-                        .bg(if selected { white } else { theme.command_bar_panel_border }),
+                        .rounded(px(4.))
+                        .bg(if selected { white } else { badge_fill }),
                 )
             })
             .child(
@@ -998,10 +1009,11 @@ impl CommandBar {
                     .h(px(14.))
                     .flex()
                     .justify_center()
+                    .items_center()
                     .map(|column| match page_icon {
-                        Some(image) => column.child(gpui::img(image).size(px(16.)).mt(px(-1.))),
+                        Some(image) => column.child(gpui::img(image).size(px(14.))),
                         None => {
-                            column.child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(
+                            column.child(svg().path(glyph.path).w(glyph_size.width).h(glyph_size.height).text_color(
                                 match (selected, tiled) {
                                     (true, true) => tint.unwrap_or_else(|| gpui::black().into()),
                                     (true, false) => selected_ink,
@@ -1018,7 +1030,7 @@ impl CommandBar {
                     .absolute()
                     .left(px(42.5))
                     .right(if switches {
-                        px(12. + 24. + 9. + 100.)
+                        px(13. + 24. + 8. + 100. + 10.)
                     } else if let Some(width) = badge_width {
                         ROW_PADDING + width + px(10.)
                     } else {
@@ -1107,31 +1119,30 @@ impl CommandBar {
                 row.child(
                     div()
                         .absolute()
-                        // AppKit's label ends 9 pt before the tile, its text 5 pt inside the label's end.
-                        .right(px(12. + 24. + 9. + 5.))
-                        .top((ROW_HEIGHT - px(18.)) / 2. - px(1.5))
+                        .right(px(13. + 24. + 8.))
+                        .max_w(px(100.))
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .top((ROW_HEIGHT - px(18.)) / 2. - px(2.5))
                         .h(px(18.))
                         .text_size(px(13.))
                         .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(if tinted { white } else { theme.secondary_text })
+                        .text_color(if tinted { white } else { theme.command_bar_placeholder })
                         .child(switch_label),
                 )
                 .child(
                     div()
                         .absolute()
-                        .right(px(12.))
+                        .right(px(13.))
                         .top((ROW_HEIGHT - px(24.)) / 2.)
                         .size(px(24.))
-                        .rounded(px(6.))
-                        .bg(if tinted { white } else { theme.command_bar_panel_border })
+                        .rounded(px(4.))
+                        .bg(if tinted { white } else { badge_fill })
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(svg().path(arrow.path).w(arrow.size.width).h(arrow.size.height).text_color(if tinted {
-                            fill
-                        } else {
-                            theme.primary_text
-                        })),
+                        .child(svg().path(arrow.path).w(arrow.size.width).h(arrow.size.height).text_color(arrow_ink)),
                 )
             })
             .when_some(badge, |row, text| {
@@ -1144,7 +1155,7 @@ impl CommandBar {
                         .px(px(7.))
                         .rounded(px(5.))
                         // White on the selected row, in its color.
-                        .bg(if tinted { white } else { theme.command_bar_panel_border })
+                        .bg(if tinted { white } else { badge_fill })
                         .flex()
                         .items_center()
                         .text_size(px(11.))
@@ -1495,8 +1506,10 @@ impl Render for CommandBar {
             Some(Suggestion::Named { symbol, .. }) => symbol,
             Some(_) => "globe",
         };
-        let symbol_size = if self.compact { COMPACT_SYMBOL_SIZE } else { 18. };
+        let symbol_size = if self.compact { COMPACT_SYMBOL_SIZE } else { 15. };
+        let field_top = if self.compact { OUTER_PADDING } else { OUTER_PADDING / 2. };
         let magnifier = symbol(field_symbol, symbol_size, Weight::Semibold);
+        let magnifier_size = fitted(magnifier.size, symbol_size);
         let field_height = self.field_height();
         let query_id = if self.compact { "browser.command.current-page-query" } else { "browser.command.query" };
         let close_button = self.shows_close_button.then(|| {
@@ -1587,7 +1600,7 @@ impl Render for CommandBar {
             }))
             .flex()
             .flex_col()
-            .bg(theme.command_bar_panel_tint)
+            .bg(theme.command_bar_surface)
             .map(|panel| {
                 if self.in_popup {
                     panel.size_full()
@@ -1620,7 +1633,8 @@ impl Render for CommandBar {
             .child(
                 div()
                     .relative()
-                    .mt(OUTER_PADDING)
+                    .mt(field_top)
+                    .mb(OUTER_PADDING - field_top)
                     .h(field_height)
                     .flex_none()
                     .child({
@@ -1634,14 +1648,12 @@ impl Render for CommandBar {
                             .h(px(symbol_size))
                             .flex()
                             .justify_center()
-                            // The symbol's picture is taller than its frame (22 pt at 18): it sits in the frame's
-                            // middle, as `NSImageView` centers it.
                             .items_center()
                             .child(
                                 svg()
                                     .path(magnifier.path)
-                                    .w(magnifier.size.width)
-                                    .h(magnifier.size.height)
+                                    .w(magnifier_size.width)
+                                    .h(magnifier_size.height)
                                     .text_color(theme.primary_text),
                             )
                             .child(
@@ -1722,7 +1734,16 @@ impl Render for CommandBar {
                     ),
             )
             .when(!rows.is_empty() || answer.is_some(), |panel| {
-                panel.child(div().mx(OUTER_PADDING * 2.).h(px(1.)).flex_none().bg(theme.command_bar_panel_border))
+                panel.child(
+                    div().mx(px(11.)).h(px(1.)).flex_none().relative().child(
+                        div()
+                            .absolute()
+                            .top(if self.compact { px(0.) } else { px(-1.) })
+                            .w_full()
+                            .h(px(1. / window.scale_factor()))
+                            .bg(theme.command_bar_panel_border),
+                    ),
+                )
             })
             .children(answer)
             .when(!rows.is_empty(), |panel| {
@@ -1734,11 +1755,12 @@ impl Render for CommandBar {
                         .role(Role::ScrollView)
                         .aria_role_description("scroll area")
                         .accessibility_id("browser.command.suggestion-scroll")
-                        .mx(OUTER_PADDING * 2.)
+                        .mx(px(9.))
                         .h(list_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
                         .overflow_y_scroll()
                         .track_scroll(&self.list_scroll)
-                        .py(LIST_INSET)
+                        .pt(LIST_INSET - px(1.))
+                        .pb(LIST_INSET + px(1.))
                         .child(
                             div()
                                 .id("browser.command.suggestions")

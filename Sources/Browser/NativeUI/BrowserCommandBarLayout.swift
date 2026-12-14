@@ -23,7 +23,7 @@ enum BrowserCommandBarOverlayStyle: Equatable {
     var symbolSize: CGFloat {
         switch self {
         case .standard:
-            18
+            15
         case .compact:
             BrowserChromeLayout.compactCommandBarSymbolSize
         }

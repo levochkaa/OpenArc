@@ -55,7 +55,7 @@ final class BrowserCommandSuggestionNSView: NSButton {
         target = self
         action = #selector(pressed)
         tile.strokeWidth = 0
-        tile.cornerRadius = 6
+        tile.cornerRadius = 4
         addSubview(tile, positioned: .below, relativeTo: nil)
         primary.font = .systemFont(ofSize: 13, weight: .medium)
         primary.textColor = BrowserChromeColors.primaryText
@@ -77,13 +77,14 @@ final class BrowserCommandSuggestionNSView: NSButton {
         chip.addSubview(chipIcon)
         chip.addSubview(chipLabel)
         icon.imageScaling = .scaleProportionallyUpOrDown
+        switchLabel.lineBreakMode = .byTruncatingTail
         switchLabel.font = .systemFont(ofSize: 13, weight: .medium)
         switchLabel.stringValue = BrowserStrings.commandBarSwitchToTab
         switchTile.strokeWidth = 0
-        switchTile.cornerRadius = 6
+        switchTile.cornerRadius = 4
         switchTile.addSubview(switchArrow)
         switchArrow.image = NSImage(systemSymbolName: "arrow.right", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: 15, weight: .bold))
         for view in [icon, primary, detail, badge, switchLabel, switchTile, chip] {
             view.setAccessibilityElement(false)
             addSubview(view)
@@ -161,17 +162,17 @@ final class BrowserCommandSuggestionNSView: NSButton {
             height: 22,
         )
         badgeLabel.frame = NSRect(x: 7, y: 4, width: max(badgeWidth - 14, 0), height: 14)
-        switchTile.frame = NSRect(x: bounds.width - 12 - 24, y: (bounds.height - 24) / 2, width: 24, height: 24)
-        switchArrow.frame = switchTile.bounds.insetClamped(dx: 4, dy: 4)
+        switchTile.frame = NSRect(x: bounds.width - 13 - 24, y: (bounds.height - 24) / 2, width: 24, height: 24)
+        switchArrow.frame = switchTile.bounds.insetClamped(dx: 2, dy: 2)
         removeButton.frame = NSRect(x: bounds.width - 10 - 24, y: (bounds.height - 24) / 2, width: 24, height: 24)
-        let switchWidth = switchLabel.isHidden ? 0 : textWidth(switchLabel) + 2
+        let switchWidth = switchLabel.isHidden ? 0 : min(textWidth(switchLabel), 100)
         switchLabel.frame = NSRect(
-            x: switchTile.frame.minX - 9 - switchWidth,
+            x: switchTile.frame.minX - 6 - switchWidth,
             y: (bounds.height - 18) / 2,
             width: switchWidth,
             height: 18,
         )
-        let trailingWidth = !removeButton.isHidden ? 24 : switchLabel.isHidden ? badgeWidth : switchWidth + 9 + 24
+        let trailingWidth = !removeButton.isHidden ? 24 : switchLabel.isHidden ? badgeWidth : switchWidth + 6 + 24
         let x: CGFloat = 41
         let available = max(bounds.width - padding - x - (trailingWidth > 0 ? trailingWidth + spacing : 0), 0)
         let hasDetail = !detail.stringValue.isEmpty
@@ -240,9 +241,13 @@ final class BrowserCommandSuggestionNSView: NSButton {
             : suggestion.spaceTitle ?? BrowserStrings.commandBarSwitchToTab
         switchLabel.isHidden = !isTab && !isAsk
         switchTile.isHidden = !isTab && !isAsk
-        switchLabel.textColor = tinted ? .white : BrowserChromeColors.secondaryText
+        switchLabel.textColor = tinted ? .white : BrowserChromeColors.commandBarPlaceholder
         switchTile.fillColor = tinted ? .white : BrowserCommandSuggestionNSView.badgeFill
-        switchArrow.contentTintColor = tinted ? selectionColor : BrowserChromeColors.primaryText
+        switchArrow.contentTintColor = tinted
+            ? selectionColor === BrowserChromeColors.commandBarNeutralSelection
+                ? NSColor(white: 0.38, alpha: 1)
+                : selectionColor
+            : BrowserChromeColors.commandBarRowIcon
         if let image = pageIcon {
             icon.image = image
             icon.contentTintColor = nil

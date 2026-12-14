@@ -326,6 +326,9 @@ impl Theme {
             if let Some(field) = self.role_mut(&color.role) {
                 *field =
                     Rgba { r: color.red as f32, g: color.green as f32, b: color.blue as f32, a: color.alpha as f32 };
+                if color.role == "commandBarPanelTint" {
+                    self.command_bar_surface = *field;
+                }
             }
         }
         self
@@ -394,6 +397,7 @@ pub struct Theme {
     pub resize_handle_hover: Rgba,
     pub command_bar_backdrop_tint: Rgba,
     pub command_bar_panel_tint: Rgba,
+    pub command_bar_surface: Rgba,
     pub command_bar_panel_border: Rgba,
     pub command_bar_field_tint: Rgba,
     pub command_bar_field_border: Rgba,
@@ -464,7 +468,7 @@ impl Theme {
             solid_background: rgba8(246, 247, 249, 1.),
             incognito_background: rgba8(13, 16, 19, 1.),
             incognito_empty_page: rgba8(39, 39, 42, 1.),
-            command_bar_neutral_selection: rgba8(66, 72, 207, 1.),
+            command_bar_neutral_selection: rgba8(97, 97, 97, 1.),
             internal_page_icon: rgba8(56, 113, 224, 1.),
             content_background: rgba8(255, 255, 255, 1.),
             row_hover: rgba8(0, 0, 0, 0.06),
@@ -513,6 +517,7 @@ impl Theme {
             resize_handle: rgba8(0, 0, 0, 0.14),
             resize_handle_hover: rgba8(0, 0, 0, 0.24),
             command_bar_backdrop_tint: rgba8(255, 255, 255, 0.38),
+            command_bar_surface: rgba8(246, 246, 246, 1.),
             command_bar_panel_tint: rgba8(246, 246, 246, 1.),
             command_bar_panel_border: rgba8(0, 0, 0, 0.14),
             command_bar_field_tint: rgba8(0, 0, 0, 0.05),
@@ -576,7 +581,7 @@ impl Theme {
             solid_background: rgba8(0, 0, 0, 1.),
             incognito_background: rgba8(13, 16, 19, 1.),
             incognito_empty_page: rgba8(39, 39, 42, 1.),
-            command_bar_neutral_selection: rgba8(66, 72, 207, 1.),
+            command_bar_neutral_selection: rgba8(48, 48, 48, 1.),
             internal_page_icon: rgba8(56, 113, 224, 1.),
             content_background: rgba8(20, 20, 22, 1.),
             row_hover: rgba8(255, 255, 255, 0.1),
@@ -625,6 +630,7 @@ impl Theme {
             resize_handle: rgba8(255, 255, 255, 0.16),
             resize_handle_hover: rgba8(255, 255, 255, 0.28),
             command_bar_backdrop_tint: rgba8(0, 0, 0, 0.34),
+            command_bar_surface: rgba8(54, 53, 52, 1.),
             command_bar_panel_tint: rgba8(26, 26, 26, 1.),
             command_bar_panel_border: rgba8(255, 255, 255, 0.12),
             command_bar_field_tint: rgba8(255, 255, 255, 0.06),
@@ -764,7 +770,7 @@ mod tests {
             contrast(light.command_bar_panel_tint, prompt) < contrast(light.command_bar_panel_tint, light.primary_text)
         );
         let dark = Theme::for_appearance(WindowAppearance::Dark, false, None);
-        assert!(contrast(dark.command_bar_panel_tint, dark.command_prompt(true)) >= 4.5);
+        assert!(contrast(dark.command_bar_surface, dark.command_prompt(true)) >= 4.5);
         assert_eq!(light.command_prompt(false).a, 0.25);
         let interface = openarc_core::chrome_theme::parse("Custom".into(), "{}".into()).unwrap();
         let themed = Theme::for_appearance(WindowAppearance::Light, false, Some(&interface));

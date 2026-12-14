@@ -12,8 +12,8 @@ enum BrowserChromeColors {
     static let incognitoEmptyPage = themed("incognitoEmptyPage", light: rgb(39, 39, 42), dark: rgb(39, 39, 42))
     static let commandBarNeutralSelection = themed(
         "commandBarNeutralSelection",
-        light: rgb(66, 72, 207),
-        dark: rgb(66, 72, 207),
+        light: rgb(97, 97, 97),
+        dark: rgb(48, 48, 48),
     )
     static let internalPageIcon = themed("internalPageIcon", light: rgb(56, 113, 224), dark: rgb(56, 113, 224))
     static let contentBackground = themed("contentBackground", light: rgb(255, 255, 255), dark: rgb(20, 20, 22))
@@ -173,6 +173,8 @@ enum BrowserChromeColors {
         light: rgba(255, 255, 255, 0.38),
         dark: rgba(0, 0, 0, 0.34),
     )
+    /// Other floating panels share the theme override but keep their own default material.
+    static let commandBarSurface = themed("commandBarPanelTint", light: rgb(246, 246, 246), dark: rgb(54, 53, 52))
     static let commandBarPanelTint = themed("commandBarPanelTint", light: rgb(246, 246, 246), dark: rgb(26, 26, 26))
     static let commandBarPanelBorder = themed(
         "commandBarPanelBorder",

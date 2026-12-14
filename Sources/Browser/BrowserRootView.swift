@@ -1360,7 +1360,7 @@ final class BrowserRootView: NSView {
         developerToolbar.refresh()
         refreshPasswordPrompt()
         refreshDownloadFlight()
-        // Without a Space's color, as in incognito and blank windows, the selection is blue.
+        // Incognito and blank windows use the neutral selection.
         let selectionColor = model.selectedSpaceTheme?.palette?.accentFill
             ?? BrowserChromeColors.commandBarNeutralSelection
         command.themeSelectionColor = selectionColor

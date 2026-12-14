@@ -86,6 +86,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         self.model = model
         self.faviconCache = model.allowsSharedFavicons ? faviconCache : nil
         super.init(frame: .zero)
+        panel.fillColor = BrowserChromeColors.commandBarSurface
         addSubview(panel)
         panel.contentView.addSubview(symbol)
         panel.contentView.addSubview(queryField)
@@ -215,10 +216,11 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         panel.frame = frame
         let outer = BrowserChromeLayout.commandBarOuterPadding
         let fieldHeight = geometry.inputHeight
+        let fieldTop = style == .standard ? outer / 2 : outer
         let horizontal = BrowserChromeLayout.commandBarFieldLeading
         symbol.frame = NSRect(
             x: horizontal,
-            y: outer + (fieldHeight - style.symbolSize) / 2,
+            y: fieldTop + (fieldHeight - style.symbolSize) / 2,
             width: BrowserChromeLayout.commandBarSymbolWidth,
             height: style.symbolSize,
         )
@@ -227,7 +229,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         if !siteChip.isHidden {
             let height = style.fontSize > 16 ? 24.0 : 20.0
             let width = ceil(siteChipLabel.attributedStringValue.size().width) + 20
-            siteChip.frame = NSRect(x: queryX, y: outer + (fieldHeight - height) / 2, width: width, height: height)
+            siteChip.frame = NSRect(x: queryX, y: fieldTop + (fieldHeight - height) / 2, width: width, height: height)
             siteChip.cornerRadius = height / 2
             siteChipLabel.frame = NSRect(x: 0, y: (height - 17) / 2, width: width, height: 17)
             queryX = siteChip.frame.maxX + 6
@@ -237,7 +239,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             let keyWidth = ceil(siteHintKeyLabel.attributedStringValue.size().width) + 12
             siteHintKey.frame = NSRect(
                 x: queryMaxX - keyWidth,
-                y: outer + (fieldHeight - 20) / 2,
+                y: fieldTop + (fieldHeight - 20) / 2,
                 width: keyWidth,
                 height: 20,
             )
@@ -245,7 +247,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             let hintWidth = min(ceil(siteHint.attributedStringValue.size().width) + 4, geometry.panelWidth / 3)
             siteHint.frame = NSRect(
                 x: siteHintKey.frame.minX - 6 - hintWidth,
-                y: outer + (fieldHeight - 17) / 2,
+                y: fieldTop + (fieldHeight - 17) / 2,
                 width: hintWidth,
                 height: 17,
             )
@@ -255,7 +257,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             let size = BrowserNativeChromeButtonStyle.commandBarClose.size
             closeButton.frame = NSRect(
                 x: geometry.panelWidth - Self.closeButtonTrailing - size,
-                y: outer + (fieldHeight - size) / 2,
+                y: fieldTop + (fieldHeight - size) / 2,
                 width: size,
                 height: size,
             )
@@ -263,26 +265,29 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         }
         queryField.frame = NSRect(
             x: queryX,
-            y: outer + (fieldHeight - 28) / 2 + style.textFieldVerticalOffset,
+            y: fieldTop + (fieldHeight - 28) / 2 + style.textFieldVerticalOffset,
             width: max(queryMaxX - queryX, 0),
             height: 28,
         )
+        let dividerInset: CGFloat = 11
+        let dividerY = outer + fieldHeight - (style == .standard ? 1 : 0)
         divider.frame = NSRect(
-            x: outer * 2,
-            y: outer + fieldHeight,
-            width: max(geometry.panelWidth - outer * 4, 0),
-            height: 1,
+            x: dividerInset,
+            y: dividerY,
+            width: max(geometry.panelWidth - 2 * dividerInset, 0),
+            height: 1 / (window?.backingScaleFactor ?? 1),
         )
         answerCard.frame = NSRect(
             x: outer * 2,
-            y: divider.frame.maxY + BrowserInstantAnswerCardView.topGap,
+            y: outer + fieldHeight + 1 + BrowserInstantAnswerCardView.topGap,
             width: max(geometry.panelWidth - outer * 4, 0),
             height: BrowserInstantAnswerCardView.height,
         )
+        let rowInset: CGFloat = 9
         scrollView.frame = NSRect(
-            x: outer * 2,
-            y: answerCard.isHidden ? divider.frame.maxY : answerCard.frame.maxY,
-            width: max(geometry.panelWidth - outer * 4, 0),
+            x: rowInset,
+            y: answerCard.isHidden ? dividerY + 1 : answerCard.frame.maxY,
+            width: max(geometry.panelWidth - rowInset * 2, 0),
             height: geometry.suggestionViewportHeight,
         )
         table.tableColumns.first?.width = scrollView.contentSize.width
