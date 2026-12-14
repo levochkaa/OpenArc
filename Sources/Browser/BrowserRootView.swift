@@ -625,6 +625,10 @@ final class BrowserRootView: NSView {
         )
         let libraryWidth = presentedLibraryWidth
         let libraryShown = model.librarySection != nil
+        // Reveal the docked or floating sidebar before its slide. Library owns its own fade.
+        if isSidebarPresented, !libraryShown, !libraryFollowsSwipe {
+            sidebar.isHidden = false
+        }
         developerToolbar.isHidden = !showsDeveloperToolbar
         var targets: [(NSView, CGRect)] = [
             (content, pageFrameDuringLibrarySwipe(geometry.contentFrame)), (find, geometry.contentFrame),
@@ -1446,6 +1450,10 @@ final class BrowserRootView: NSView {
             chatPanel = nil
         }
         if !isSidebarPresented {
+            // Moving the view outside the window leaves its controls in the accessibility tree.
+            if model.librarySection == nil, !libraryFollowsSwipe {
+                sidebar.isHidden = true
+            }
             isSidebarHoverOverlayChromeVisible = false
         }
         showsSidebarWindowControls = isSidebarPresented

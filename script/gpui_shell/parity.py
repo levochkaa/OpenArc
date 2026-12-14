@@ -1494,7 +1494,7 @@ SCENARIO: list[dict] = [
     # stays until the pointer moves; ⌘S then pins it.
     {"name": "reveal-hidden", "keys": ["cmd", "s"], "settle": 1.0},
     {"name": "reveal-tab", "menubar_press": "Tabs > Reveal Tab in Sidebar", "gpui_action": "openarc::RevealCurrentTab",
-     "capture": "window", "settle": 1.0},
+     "capture": "window", "sidebar_ax": True, "settle": 1.0},
     {"name": "reveal-pinned", "keys": ["cmd", "s"], "settle": 1.0},
     {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
@@ -5608,6 +5608,16 @@ def address_pane_titles(copy: Copy) -> list[str]:
 
 
 def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
+    if "sidebar_ax" in step:
+        for copy in copies:
+            ids = {e["id"] for e in copy.elements("browser.")}
+            controls = {"browser.sidebar.url", "browser.sidebar.new-tab"}
+            found = sorted(ids & controls)
+            result[f"{copy.kind}_sidebar_controls"] = found
+            if not ids:
+                result[f"{copy.kind}_sidebar_problem"] = "empty accessibility tree"
+            elif found != (sorted(controls) if step["sidebar_ax"] else []):
+                result[f"{copy.kind}_sidebar_problem"] = f"unexpected sidebar controls: {found}"
     if field := step.get("address_field"):
         for copy in copies:
             matches = [e for e in copy.elements(field) if e["id"] == field]
@@ -5677,9 +5687,9 @@ ADDRESS_STEPS = [
     {"name": "address-split-page-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange", "settle": 0.7},
     # A click used to give the window root the keyboard. Reopen with the shortcut so both panes' titles
     # are accessible again, without clicking a page or selecting a tab to restore focus.
-    {"name": "address-split-toggle", "press": "browser.sidebar.toggle", "settle": 1.5},
+    {"name": "address-split-toggle", "press": "browser.sidebar.toggle", "sidebar_ax": False, "settle": 1.5},
     *address_steps("split-hidden", None),
-    {"name": "address-split-reveal", "keys": ["cmd", "s"], "settle": 1.5},
+    {"name": "address-split-reveal", "keys": ["cmd", "s"], "sidebar_ax": True, "settle": 1.5},
     {"name": "address-split-toggle-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange B",
      "settle": 0.7},
 ]

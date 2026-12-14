@@ -50,6 +50,18 @@ class AddressFocusTests(unittest.TestCase):
         runner.check_address_field(self.step, copies, result)
         self.assertEqual(runner.outcome(result), "wrong keyboard focus in gpui")
 
+    def test_sidebar_controls_leave_the_tree_and_return_when_pinned(self):
+        copy = runner.Copy("appkit")
+        page = [{"id": "browser.split.pane-bar.close.1"}]
+        sidebar = [{"id": "browser.sidebar." + key} for key in ("url", "new-tab")]
+        for name, visible in (("address-split-toggle", False), ("address-split-reveal", True), ("reveal-tab", True)):
+            step = next(s for s in runner.SCENARIO if s["name"] == name)
+            for rows in ([], page, page + sidebar[:1], page + sidebar[1:], page + sidebar):
+                result = {}
+                copy.elements = Mock(return_value=rows)
+                runner.check_address_field(step, (copy,), result)
+                self.assertEqual("appkit_sidebar_problem" in result, rows != (page + sidebar if visible else page))
+
     def test_sidebar_toggle_requires_a_second_key_in_the_same_pane(self):
         step = next(s for s in runner.ADDRESS_STEPS if s["name"] == "address-split-toggle-key")
         copies = (self.copy("appkit", ["Address Blue", "Address Orange B"]),
