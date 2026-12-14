@@ -52,7 +52,7 @@ import Foundation
     /// Each renderer's CPU time when last sampled.
     var lastUsage = [Int32: (usage: BrowserTaskManagerSampler.Usage, at: Date)]()
     var frozenTabIDs = Set<String>()
-    /// Tabs that gave up their page under memory pressure; the rows dim.
+    /// Tabs that gave up their page under memory pressure.
     var unloadedTabIDs = Set<String>()
     /// What each unloaded page kept (scroll, form fields), by the tab's sync identity.
     var keptStates = [String: (profile: String?, state: String)]()
@@ -65,11 +65,6 @@ import Foundation
 /// Settings ▸ Advanced ▸ Performance: background tabs unload under memory pressure and freeze while they burn the
 /// CPU; the Rust core (`tab_sleep`) plans which, this window does it.
 extension BrowserChromeModel {
-    /// Whether a tab sleeps: unloaded or frozen. Its row dims.
-    func isTabAsleep(_ id: String) -> Bool {
-        tabSleep.unloadedTabIDs.contains(id) || tabSleep.frozenTabIDs.contains(id)
-    }
-
     /// Starts the planner's turns in a window of the profile; each turn reads the settings.
     func updateTabSleepTimer() {
         let wanted = !isIncognito && !isWebApp
@@ -95,7 +90,6 @@ extension BrowserChromeModel {
     func wakeTabIfFrozen(_ id: String) {
         for pane in Set(splitPaneTabIDs(forTabID: id) + [id]) where tabSleep.frozenTabIDs.remove(pane) != nil {
             setPageFrozen(false, tabID: pane)
-            onTabRowsChanged?()
         }
     }
 
@@ -192,9 +186,6 @@ extension BrowserChromeModel {
         }
         for id in plan.unload {
             unloadTabForSleep(id: id)
-        }
-        if !plan.thaw.isEmpty || !plan.freeze.isEmpty {
-            onTabRowsChanged?()
         }
     }
 

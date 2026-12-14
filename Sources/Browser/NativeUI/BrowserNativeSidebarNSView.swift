@@ -1680,7 +1680,6 @@ final class BrowserNativeSidebarNSView: NSView {
             developerHost: model.developerModeHost(forTabURLString: tab.urlString),
             renameHint: model.maxFeatures.renameHintTabIDs.contains(tab.id),
         )
-        row.isAsleep = !isApp && model.isTabAsleep(tab.id)
         let muted = state.snapshot.mutedTabIDs.contains(tab.id)
         row.onToggleMute = { model.setTabMuted(!muted, id: tab.id) }
         row.onShareTabInstead = { model.shareTabInstead(tabID: tab.id) }

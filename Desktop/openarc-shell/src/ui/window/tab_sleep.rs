@@ -1,7 +1,7 @@
 //! Settings ▸ Advanced ▸ Performance, as the Mac app's `BrowserTabSleep` does it: every 10 s the window samples each
 //! background page's CPU and the system's memory pressure, and the Rust core (`tab_sleep`) says which tabs give up
 //! their page (keeping their row, their scroll and their changed form fields, put back when they load again) and which
-//! freeze until they are shown (`Page.setWebLifecycleState`, the Chrome engine's). Rows of sleeping tabs dim.
+//! freeze until they are shown (`Page.setWebLifecycleState`, the Chrome engine's).
 
 use std::{
     collections::{HashMap, HashSet},
@@ -27,7 +27,6 @@ pub(super) struct TabSleep {
     /// Each renderer's CPU time when last sampled.
     last_usage: HashMap<u32, (Usage, Instant)>,
     frozen: HashSet<TabId>,
-    unloaded: HashSet<TabId>,
     /// What each unloaded page kept, put back once it loaded again.
     kept: HashMap<TabId, (Option<String>, String)>,
 }
@@ -79,14 +78,8 @@ impl BrowserWindow {
         }));
     }
 
-    /// Whether a tab sleeps: unloaded or frozen. Its row dims.
-    pub(super) fn tab_asleep(&self, tab: &str) -> bool {
-        self.tab_sleep.unloaded.contains(tab) || self.tab_sleep.frozen.contains(tab)
-    }
-
-    /// A tab about to show runs again at once; one that unloaded loads anew, so it no longer counts as asleep.
+    /// Resume a frozen page as soon as its tab is shown.
     pub(super) fn wake_tab(&mut self, tab: &str) {
-        self.tab_sleep.unloaded.remove(tab);
         if self.tab_sleep.frozen.remove(tab) {
             self.set_page_frozen(tab, false);
         }
@@ -114,7 +107,6 @@ impl BrowserWindow {
 
     fn plan_tab_sleep(&mut self, cx: &mut Context<Self>) {
         self.tab_sleep.kept.retain(|tab, _| self.session.tab(tab).is_some());
-        self.tab_sleep.unloaded.retain(|tab| self.session.tab(tab).is_some());
         self.tab_sleep.frozen.retain(|tab| self.pages.contains_key(tab));
         let settings = settings();
         if !settings.unload && !settings.freeze && self.tab_sleep.frozen.is_empty() {
@@ -190,9 +182,6 @@ impl BrowserWindow {
         for tab in plan.unload {
             self.unload_tab_for_sleep(tab, cx);
         }
-        if !plan.thaw.is_empty() || !plan.freeze.is_empty() {
-            cx.notify();
-        }
     }
 
     /// The tab gives up its page and keeps its row, with the page's scroll and changed fields kept for when it loads
@@ -245,7 +234,6 @@ impl BrowserWindow {
                 this.tab_sleep.kept.insert(tab.clone(), (profile, state));
                 this.tab_sleep.frozen.remove(&tab);
                 this.tab_sleep.cpu.remove(&tab);
-                this.tab_sleep.unloaded.insert(tab.clone());
                 this.unload_page(&tab);
                 cx.notify();
             })

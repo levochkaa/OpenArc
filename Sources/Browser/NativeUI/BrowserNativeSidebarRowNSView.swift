@@ -176,16 +176,6 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         }
     }
 
-    /// A tab that unloaded or froze in the background: its icon and title dim until it is shown.
-    var isAsleep = false {
-        didSet {
-            guard isAsleep != oldValue else { return }
-            favicon.alphaValue = isAsleep ? 0.45 : 1
-            symbol.alphaValue = isAsleep ? 0.45 : 1
-            titleLabel.alphaValue = isAsleep ? 0.55 : 1
-        }
-    }
-
     private let peekBadgeIcon = BrowserFaviconNSView()
 
     private let unreadDot = NSView()
