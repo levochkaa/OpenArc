@@ -195,9 +195,13 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &CopyInfo, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(application_info()));
         if let Some(handle) = BrowserWindow::front_window(cx) {
-            handle
-                .update(cx, |browser, _, cx| browser.show_page_tool_note(t("browser.toast.basic_info_copied"), cx))
-                .ok();
+            // A menu action routed through the active window already borrows it. Keep its
+            // handle and show the confirmation once dispatch has released the window.
+            cx.defer(move |cx| {
+                handle
+                    .update(cx, |browser, _, cx| browser.show_page_tool_note(t("browser.toast.basic_info_copied"), cx))
+                    .ok();
+            });
         }
     });
 }
