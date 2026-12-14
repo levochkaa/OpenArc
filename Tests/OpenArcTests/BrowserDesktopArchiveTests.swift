@@ -133,6 +133,8 @@ import Testing
         let before = try f.evidence()
         let modelIDs = f.model.tabs.map(\.id)
         let requests = f.driver.createdTabRequests.count
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
         let trigger = failure == "receipt"
             ? "BEFORE UPDATE OF restored_tab_id ON browser_tab_archive_receipts"
             : "BEFORE INSERT ON browser_sync_outbox"
@@ -144,10 +146,13 @@ import Testing
         #expect(!f.model.hasUncommittedSessionWrites)
         #expect(!f.model.isArchiveOperationInFlight && f.model.canRestoreArchivedTab)
         #expect(f.model.archiveError != nil)
+        #expect(notes.isEmpty)
         try f.sql("DROP TRIGGER fail_restore")
         let survivor = try #require(f.model.tabs.first { $0.syncID == "survivor" })
         f.model.setUserTitleOverride("Edit after failed restore", forTabID: survivor.id)
         let freshID = try #require(f.model.restoreArchivedTab(id: "archive-a", toSpaceID: "target"))
+        #expect(notes.count == 1)
+        #expect(notes.first?.action == nil)
         #expect(try f.store.loadSnapshotStrict()?.tabs.first { $0.id == "survivor" }?.userTitleOverride ==
             "Edit after failed restore")
         #expect(try f.store.loadSnapshotStrict()?.tabs.contains { $0.id == freshID } == true)
@@ -362,23 +367,29 @@ import Testing
         let f = try DesktopArchiveFixture(archivedIDs: [])
         defer { f.close() }
         f.restoreModel()
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
         let before = try f.evidence()
         try f
             .sql(
                 "CREATE TRIGGER fail_delete BEFORE INSERT ON browser_tab_archive BEGIN SELECT RAISE(ABORT,'injected'); END",
             )
         #expect(!f.model.deleteSpaceToArchive(id: "source"))
+        #expect(notes.isEmpty)
         #expect(try f.evidence() == before)
         #expect(f.model.deletionTabIDs(spaceID: "source").count == 3)
         try f.sql("DROP TRIGGER fail_delete")
         #expect(f.model.deleteSpaceToArchive(id: "source"))
+        let deletion = try #require(notes.first)
+        #expect(deletion.shortcut == "⌘Z")
+        #expect(deletion.actionTitle == BrowserStrings.toastUndo)
         let deleted = try f.evidence()
         let requests = f.driver.createdTabRequests.count
         try f
             .sql(
                 "CREATE TRIGGER fail_restore BEFORE INSERT ON browser_sync_outbox BEGIN SELECT RAISE(ABORT,'injected'); END",
             )
-        f.model.undoManager.undo()
+        deletion.action?()
         #expect(try f.evidence() == deleted)
         #expect(f.model.undoManager.canUndo)
         #expect(f.driver.createdTabRequests.count == requests)
@@ -562,9 +573,16 @@ import Testing
             "Found by a tab inside it",
         )
 
+        f.model.selectSpace(id: "target")
+        var note: BrowserActionToast?
+        f.model.onActionToast = { note = $0 }
         let restoredID = try #require(f.model.restoreArchivedTab(id: entry.id))
         let folder = try #require(f.model.pinnedTabFolders.first { $0.id == restoredID })
         #expect(folder.title == title && folder.spaceID == "source")
+        #expect(f.model.selectedSpaceID == "target")
+        #expect(note?.actionTitle == BrowserStrings.toastGoToSpace)
+        note?.action?()
+        #expect(f.model.selectedSpaceID == "source")
         #expect(f.model.tabs.filter { $0.pinnedFolderID == restoredID }.map(\.urlString)
             == ["https://example.com/a?q=100%25_", "https://example.com/b"])
         #expect(try f.store.loadArchivePage().entries.isEmpty)

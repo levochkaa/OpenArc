@@ -7,6 +7,52 @@ import Testing
 // MARK: - BrowserDesktopConfirmedCloseTests
 
 @Suite(.serialized) @MainActor struct BrowserDesktopConfirmedCloseTests {
+    @Test func clearOffersOneUndoForItsConfirmedClosesOnly() throws {
+        let f = try ConfirmedCloseFixture(tabIDs: ["a", "b", "c", "d"])
+        defer { f.close() }
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
+        f.model.clearTemporaryTabs(includingActiveTab: false)
+        let requests = f.driver.confirmedCloseRequests
+        try #require(requests.count == 3)
+        f.model.clearTemporaryTabs(includingActiveTab: false)
+        #expect(f.driver.confirmedCloseRequests.count == 3)
+        f.finish(requests[2], .closed)
+        f.finish(requests[1], .closed)
+        #expect(notes.isEmpty)
+        f.finish(requests[0], .cancelled)
+        #expect(notes.count == 1)
+        let clear = try #require(notes.first)
+        #expect(clear.actionTitle == BrowserStrings.toastUndo)
+        #expect(clear.shortcut == "⌘Z")
+        #expect(clear.text != BrowserStrings.archivedToast)
+        #expect(try f.store.loadArchivePage().entries.count == 2)
+        clear.action?()
+        f.flushReady()
+        #expect(try f.store.loadArchivePage().entries.isEmpty)
+        #expect(f.model.tabs.count == 4)
+        #expect(f.model.undoManager.canRedo)
+    }
+
+    @Test func oldArchiveButtonCannotUndoAnotherArchive() throws {
+        let f = try ConfirmedCloseFixture(tabIDs: ["a", "b", "c"])
+        defer { f.close() }
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
+        for id in ["a", "b"] {
+            let runtimeID = try f.runtimeID(id)
+            #expect(f.model.closeTab(id: runtimeID))
+            try f.finish(#require(f.driver.confirmedCloseRequests.last), .closed)
+        }
+        try #require(notes.count == 2)
+        #expect(notes.allSatisfy { $0.text == BrowserStrings.archivedToast && $0.shortcut == "⌘Z" })
+        notes[0].action?()
+        #expect(try f.store.loadArchivePage().entries.count == 2)
+        notes[1].action?()
+        f.flushReady()
+        #expect(try f.store.loadArchivePage().entries.map(\.tab.id) == ["a"])
+    }
+
     @Test func cancelledRejectedAndStaleCloseRequestsLeaveTheProfileAndSelectionUntouched() throws {
         let f = try ConfirmedCloseFixture()
         defer { f.close() }

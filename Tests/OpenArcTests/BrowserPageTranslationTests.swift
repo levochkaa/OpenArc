@@ -45,6 +45,34 @@ import Testing
     #expect(driver.translationRequests.count == 1)
 }
 
+@Test @MainActor func translationNotesFollowTheEngineAndIgnoreOldPages() async throws {
+    let (model, driver) = makeModel()
+    let tab = try #require(model.currentTab)
+    var notes = [String]()
+    model.onPageToolNote = { notes.append($0) }
+    model.pageLanguages[tab.id] = "de"
+    driver.nextTranslationStart = .started
+    #expect(model.translateCurrentPage())
+    let watch = try #require(model.translationWatches[tab.id])
+    #expect(notes.isEmpty)
+    driver.currentTranslationState = .translated
+    await watch.value
+    #expect(notes == [BrowserChromeModel.translationNote(language: "en", reverting: false)])
+    #expect(model.translateCurrentPage())
+    let reverting = try #require(model.translationWatches[tab.id])
+    driver.currentTranslationState = .none
+    await reverting.value
+    #expect(notes.count == 2)
+    #expect(notes.last == BrowserChromeModel.translationNote(language: "de", reverting: true))
+    #expect(model.translateCurrentPage())
+    let stale = try #require(model.translationWatches[tab.id])
+    model.forgetPageLanguage(tabID: tab.id)
+    driver.currentTranslationState = .translated
+    await stale.value
+    #expect(stale.isCancelled)
+    #expect(notes.count == 2)
+}
+
 @Test @MainActor func privateTranslationChoicesStayInTheWindow() throws {
     let fixture = SidebarDragFixture(windowMode: .incognito)
     let model = fixture.model

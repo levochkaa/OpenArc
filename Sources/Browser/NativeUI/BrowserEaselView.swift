@@ -44,6 +44,11 @@ import WebKit
     private var pendingLiveRefreshes = Set<String>()
     private lazy var offersTitle = editor.map { Self.isBrandNew($0.document) } ?? false
 
+    var onCopyPageLink: ((String) -> Void)? {
+        get { canvas.onCopyPageLink }
+        set { canvas.onCopyPageLink = newValue }
+    }
+
     init(easelID: String, store: BrowserEaselStore) {
         self.easelID = easelID
         self.store = store
@@ -298,6 +303,7 @@ import WebKit
     var onDocumentChange: (() -> Void)?
     var onOpenCapture: ((BrowserEaselCapture) -> Void)?
     var onOpenLink: ((URL) -> Void)?
+    var onCopyPageLink: ((String) -> Void)?
 
     private let store: BrowserEaselStore
     private let colorPicker = BrowserEaselColorPicker()
@@ -1492,18 +1498,16 @@ import WebKit
                 ) { [weak editor] in editor?.setLinkLive(true, of: id) }
             }
             BrowserNativeMenus.add(BrowserStrings.easelOpenPage, to: menu) { [weak self] in self?.onOpenLink?(url) }
-            BrowserNativeMenus.add(BrowserStrings.easelCopyPageLink, to: menu) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(link.urlString, forType: .string)
+            BrowserNativeMenus.add(BrowserStrings.easelCopyPageLink, to: menu) { [weak self] in
+                self?.copyPageLink(link.urlString)
             }
             menu.addItem(.separator())
         }
         if let capture = object.content.capture {
             BrowserNativeMenus
                 .add(BrowserStrings.easelOpenPage, to: menu) { [weak self] in self?.onOpenCapture?(capture) }
-            BrowserNativeMenus.add(BrowserStrings.easelCopyPageLink, to: menu) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(capture.urlString, forType: .string)
+            BrowserNativeMenus.add(BrowserStrings.easelCopyPageLink, to: menu) { [weak self] in
+                self?.copyPageLink(capture.urlString)
             }
             let live = BrowserNativeMenus.add(BrowserStrings.easelLiveCapture, to: menu) { [weak editor] in
                 editor?.setLive(!capture.isLive, of: id)
@@ -1589,6 +1593,15 @@ import WebKit
             case .link(let link): pasteboard.setString(link.urlString, forType: .string)
             case .shape: break
             }
+        }
+    }
+
+    private func copyPageLink(_ urlString: String) {
+        if let onCopyPageLink {
+            onCopyPageLink(urlString)
+        } else {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(urlString, forType: .string)
         }
     }
 

@@ -135,8 +135,25 @@ import Testing
         #expect(f.store.bindingState == .enabled && f.sync.resumedSessions == [session])
         #expect(f.sync.enabledSessions.isEmpty)
 
-        f.store.syncDidSucceed(at: Date(timeIntervalSince1970: 100))
+        f.store.syncDidSucceed(.pull, at: Date(timeIntervalSince1970: 100))
         #expect(f.store.lastSyncDate == Date(timeIntervalSince1970: 100))
+    }
+
+    @Test func syncFailureNoticeWaitsForRecoveryBeforeRepeating() {
+        let f = AccountStoreFixture(binding: .enabled, cachedSession: accountSession())
+        #expect(f.store.shouldNotifySyncFailure(.push))
+        #expect(!f.store.shouldNotifySyncFailure(.push))
+        #expect(!f.store.shouldNotifySyncFailure(.pull))
+        f.store.syncDidSucceed(.pull)
+        #expect(!f.store.shouldNotifySyncFailure(.push))
+        f.store.syncDidSucceed(.push)
+        #expect(f.store.shouldNotifySyncFailure(.pull))
+        f.store.pauseSync()
+        #expect(!f.store.shouldNotifySyncFailure(.push))
+        f.store.resumeSync()
+        #expect(f.store.shouldNotifySyncFailure(.push))
+        f.store.signOut()
+        #expect(!f.store.shouldNotifySyncFailure(.pull))
     }
 
     @Test func explicitSignInResumesAnExistingPausedAccount() async {

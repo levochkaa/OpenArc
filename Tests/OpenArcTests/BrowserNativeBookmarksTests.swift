@@ -7,6 +7,19 @@ import Testing
 @MainActor struct BrowserNativeBookmarksTests {
     // MARK: Internal
 
+    @Test func onlySuccessfulBookmarkActionsShowNotes() throws {
+        try withModel { model, _ in
+            var notes = [String]()
+            model.onPageToolNote = { notes.append($0) }
+            #expect(model.toggleSelectedTabBookmark())
+            #expect(notes.count == 1)
+            #expect(model.toggleSelectedTabBookmark())
+            #expect(!model.deleteBookmark(id: "missing"))
+            #expect(notes.count == 2)
+            #expect(notes.first != notes.last)
+        }
+    }
+
     @Test func bookmarkActionsRefreshStarAndReuseExistingButtons() throws {
         try withModel { model, _ in
             let view = BrowserBookmarksBarNSView(model: model)

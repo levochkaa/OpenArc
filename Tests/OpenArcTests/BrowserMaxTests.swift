@@ -472,6 +472,39 @@ struct BrowserMaxTextTests {
 // MARK: - BrowserMaxDownloadTests
 
 @MainActor struct BrowserMaxDownloadTests {
+    @Test func undoOnlyConfirmsANameRestoredOnDisk() throws {
+        let fixture = SidebarDragFixture()
+        let model = fixture.model
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("max-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = folder.appendingPathComponent("387404876.pdf")
+        try Data("pdf".utf8).write(to: old)
+        model.downloadsModel.apply(BrowserDownloadUpdate(
+            id: "d1",
+            fileName: old.lastPathComponent,
+            urlString: "https://example.com/387404876.pdf",
+            fullPath: old.path,
+            receivedBytes: 3,
+            totalBytes: 3,
+            currentSpeedBytesPerSecond: 0,
+            state: .completed,
+        ))
+        var notes = [String]()
+        model.onPageToolNote = { notes.append($0) }
+        model.maxFeatures.applyDownloadRename("d1", from: old, to: "Trip.pdf")
+        let rename = try #require(model.maxFeatures.downloadRename)
+        try Data("another download".utf8).write(to: old)
+        model.maxFeatures.undoDownloadRename()
+        #expect(notes.isEmpty)
+        #expect(model.maxFeatures.downloadRename == rename)
+        try FileManager.default.removeItem(at: old)
+        model.maxFeatures.undoDownloadRename()
+        #expect(notes.count == 1)
+        #expect(model.maxFeatures.downloadRename == nil)
+        #expect(try Data(contentsOf: old) == Data("pdf".utf8))
+    }
+
     @Test func movingAFinishedDownloadFollowsItsFile() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("max-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

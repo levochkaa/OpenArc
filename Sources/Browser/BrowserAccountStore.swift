@@ -265,7 +265,12 @@ enum BrowserAppleSignInError: Error {
     @Published private(set) var isSigningIn = false
     @Published private(set) var isDeletingAccount = false
     @Published private(set) var lastError: String?
-    @Published private(set) var bindingState: BrowserSyncBindingState?
+    @Published private(set) var bindingState: BrowserSyncBindingState? {
+        didSet {
+            if bindingState != .enabled { failingPhases.removeAll() }
+        }
+    }
+
     /// The sign-in methods the server offers, once loaded.
     @Published private(set) var providers: [BrowserAccountProvider]?
     /// The email a code was sent to, while the user types the code.
@@ -274,6 +279,8 @@ enum BrowserAppleSignInError: Error {
     @Published private(set) var canResendEmailCode = false
     /// When this run last finished a sync round trip with the server.
     @Published private(set) var lastSyncDate: Date?
+
+    private var failingPhases = Set<BrowserSyncFailurePhase>()
 
     private let syncClient: (any BrowserAccountAuthenticating)?
     private let authSessionStore: any BrowserSyncAuthSessionStoring
@@ -495,7 +502,16 @@ enum BrowserAppleSignInError: Error {
         }
     }
 
-    func syncDidSucceed(at date: Date = Date()) {
+    /// Retries share a single notice until every failing direction recovers.
+    func shouldNotifySyncFailure(_ phase: BrowserSyncFailurePhase) -> Bool {
+        guard bindingState == .enabled, isAuthenticated else { return false }
+        let first = failingPhases.isEmpty
+        failingPhases.insert(phase)
+        return first
+    }
+
+    func syncDidSucceed(_ phase: BrowserSyncFailurePhase, at date: Date = Date()) {
+        failingPhases.remove(phase)
         lastSyncDate = date
     }
 

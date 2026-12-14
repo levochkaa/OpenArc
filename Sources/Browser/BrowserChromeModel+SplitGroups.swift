@@ -306,10 +306,14 @@ extension BrowserChromeModel {
         orientation: BrowserTabSplitOrientation = .horizontal,
     ) -> Bool {
         withArrangementUndo(BrowserStrings.splitViewButtonTitle) {
-            guard let anchorID = anchorTabID ?? selectedTabID, canOpenInSplitView(tabID: tabID, anchorTabID: anchorID),
+            guard let anchorID = anchorTabID ?? selectedTabID,
                   let anchor = tabs.first(where: { $0.id == anchorID }),
                   let added = tabs.first(where: { $0.id == tabID })
             else { return false }
+            guard canOpenInSplitView(tabID: tabID, anchorTabID: anchorID) else {
+                if !splitPaneTabIDs(forTabID: anchorID).contains(tabID) { noteSplitLimit(forTabID: anchorID) }
+                return false
+            }
             // A Favorite keeps its tile: a copy of its page joins the split.
             if anchor.placement == .app || added.placement == .app {
                 guard let anchorCopy = anchor.placement == .app ? duplicateTab(id: anchorID) : anchorID,
@@ -429,7 +433,10 @@ extension BrowserChromeModel {
         insertion: SplitInsertion = .end,
         orientation: BrowserTabSplitOrientation = .horizontal,
     ) {
-        guard let prompt = splitPrompt(insertion) else { return }
+        guard let prompt = splitPrompt(insertion) else {
+            noteSplitLimit(forTabID: selectedTabID)
+            return
+        }
         let pair = vacantSplit != nil || prompt.otherPane != nil
         vacantSplit = nil
         presentCommandBar()

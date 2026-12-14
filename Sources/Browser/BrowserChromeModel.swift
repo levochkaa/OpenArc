@@ -343,7 +343,9 @@ enum BrowserWindowMode: Equatable {
         }
         // Command-Return opens the page behind, at the top of Today.
         model.backgroundSubmitHandler = { [weak self] resolvedURLString in
-            self?.createTab(withURLString: resolvedURLString, makeActive: false, placesAtTop: true)
+            guard let self, let id = createTab(withURLString: resolvedURLString, makeActive: false, placesAtTop: true)
+            else { return }
+            noteTabOpenedInBackground(id: id)
         }
         model.onDismiss = { [weak self] in self?.pendingSplit = nil }
         // Shift-Return on a search opens its top results (Instant Links).
@@ -487,6 +489,7 @@ enum BrowserWindowMode: Equatable {
     var pageLanguages = [String: String]()
     var privateTranslationChoices: String?
     var translationFallbacks = [String: Task<Void, Never>]()
+    var translationWatches = [String: Task<Void, Never>]()
     /// Each pinned calendar tab's meetings and when its address was last read (`BrowserCalendars`).
     var calendarStates = [String: BrowserCalendarState]()
     var calendarFetchDates = [String: Date]()
@@ -547,6 +550,7 @@ enum BrowserWindowMode: Equatable {
     var onImportFromBrowser: ((BrowserBookmarkImportSource?) -> Void)?
     /// UI-only: Copy URL from the menu or its shortcut copied this address.
     var onCopiedCurrentURL: ((URL) -> Void)?
+    var onCopiedCleanURL: ((URL) -> Void)?
     /// UI-only: a note at the page's top right about what just happened, with a button that follows it up.
     var onActionToast: ((BrowserActionToast) -> Void)?
     /// Opens Settings ▸ Shortcuts.
@@ -763,6 +767,8 @@ enum BrowserWindowMode: Equatable {
     let extensionManager: any BrowserExtensionManaging
     private(set) var closingTabIDs = Set<String>()
 
+    private var lastNotedClearBatch: UUID?
+
     /// A second Escape can follow the first only on the same tab in this window.
     private var lastExitEscape: TimeInterval?
 
@@ -814,6 +820,7 @@ enum BrowserWindowMode: Equatable {
     private var pendingTabCloseRequests = [String: PendingTabCloseRequest]()
     private var isCompletingTabClose = false
     private var localAutomaticArchiveCandidates = [LocalAutomaticArchiveCandidate]()
+    private var automaticallyArchivedCount = 0
     private var isProcessingLocalAutomaticArchiveCandidates = false
     private var pendingSessionCompletions = [PendingSessionCompletion]()
     private var pendingHistoryRestore: PendingHistoryRestore?
@@ -2065,21 +2072,22 @@ enum BrowserWindowMode: Equatable {
     func openBookmark(urlString: String, modifiers: NSEvent.ModifierFlags = []) {
         BrowserTelemetry.captureUsage(.bookmarkOpened, properties: telemetryProperties)
         if modifiers.contains(.command) {
-            createTab(withURLString: urlString, makeActive: modifiers.contains(.shift))
+            let makeActive = modifiers.contains(.shift)
+            if let id = createTab(withURLString: urlString, makeActive: makeActive), !makeActive {
+                noteTabOpenedInBackground(id: id)
+            }
         } else {
             navigateSelectedTabOrOpenNewTab(toURLString: urlString)
         }
     }
 
     @discardableResult func addSelectedTabBookmark() -> Bool {
-        guard let selectedTab, !selectedTab.urlString.isEmpty else {
-            return false
-        }
-
-        return bookmarksModel.addBookmark(
+        guard let selectedTab, !selectedTab.urlString.isEmpty, bookmarksModel.addBookmark(
             title: selectedTab.displayTitle,
             urlString: selectedTab.urlString,
-        )
+        ) else { return false }
+        noteBookmarkChange(added: true)
+        return true
     }
 
     @discardableResult func toggleSelectedTabBookmark() -> Bool {
@@ -2087,10 +2095,13 @@ enum BrowserWindowMode: Equatable {
             return false
         }
 
-        return bookmarksModel.toggleBookmark(
+        let wasBookmarked = bookmarksModel.containsBookmark(urlString: selectedTab.urlString)
+        guard bookmarksModel.toggleBookmark(
             title: selectedTab.displayTitle,
             urlString: selectedTab.urlString,
-        )
+        ) else { return false }
+        noteBookmarkChange(added: !wasBookmarked)
+        return true
     }
 
     @discardableResult func renameBookmark(id: String, title: String) -> Bool {
@@ -2318,7 +2329,10 @@ enum BrowserWindowMode: Equatable {
     func performToolbarCommand(_ id: BrowserCommandID) { commandHandler(id, self) }
 
     @discardableResult func deleteBookmark(id: String) -> Bool {
-        bookmarksModel.deleteBookmark(id: id)
+        let item = BrowserBookmarkItem.find(id: id, in: bookmarksModel.bookmarkBarItems)
+        guard bookmarksModel.deleteBookmark(id: id) else { return false }
+        if item?.kind == .bookmark { noteBookmarkChange(added: false) }
+        return true
     }
 
     @discardableResult func moveBookmark(id: String, toFolderID: String?, atIndex index: Int) -> Bool {
@@ -2331,7 +2345,11 @@ enum BrowserWindowMode: Equatable {
         toFolderID: String?,
         atIndex index: Int? = nil,
     ) -> Bool {
-        bookmarksModel.insertBookmark(title: title, urlString: urlString, toFolderID: toFolderID, atIndex: index) != nil
+        guard bookmarksModel
+            .insertBookmark(title: title, urlString: urlString, toFolderID: toFolderID, atIndex: index) != nil
+        else { return false }
+        noteBookmarkChange(added: true)
+        return true
     }
 
     @discardableResult func insertBookmarkFolder(
@@ -2583,6 +2601,7 @@ enum BrowserWindowMode: Equatable {
         selectSpace(id: space.id)
         BrowserTelemetry.captureUsage(.spaceCreated, properties: telemetryProperties)
         persistCurrentSessionIfAllowed()
+        noteSpaceCreated()
     }
 
     /// Saved icons of pages that are not open, as the Library's archive lists them.
@@ -2692,6 +2711,7 @@ enum BrowserWindowMode: Equatable {
         selectSpace(id: space.id)
         BrowserTelemetry.captureUsage(.spaceCreated, properties: telemetryProperties)
         persistCurrentSessionIfAllowed()
+        noteSpaceCreated()
         return true
     }
 
@@ -3200,6 +3220,9 @@ enum BrowserWindowMode: Equatable {
         withArrangementUndo(targetPlacement == .spacePinned ? BrowserStrings.menuPinTab : BrowserStrings.menuUnpinTab) {
             moveTab(withID: tabID, toPlacement: targetPlacement, atSectionIndex: targetSectionIndex)
         }
+        if tabs.contains(where: { $0.syncID == tab.syncID && $0.placement == targetPlacement }) {
+            notePinChange(pinned: targetPlacement == .spacePinned, inSpaceID: tab.spaceID)
+        }
     }
 
     @discardableResult func resetPinnedTabToPinnedURL(id tabID: String) -> Bool {
@@ -3537,17 +3560,22 @@ enum BrowserWindowMode: Equatable {
             : selectedTabID
         let temporaryTabIDs = temporaryTabs
             .map(\.id)
-            .filter { $0 != activeTemporaryTabID }
+            .filter { $0 != activeTemporaryTabID && !closingTabIDs.contains($0) }
+        guard !temporaryTabIDs.isEmpty else { return }
         // One Undo brings back every tab this Clear closes.
         let batch = UUID()
+        // Some engines answer inline. Reserve the whole batch before the first request.
+        for tabID in temporaryTabIDs {
+            tabCloseUndoBatches[tabID] = batch
+        }
         changingTabRowsTogether {
             for tabID in temporaryTabIDs {
-                tabCloseUndoBatches[tabID] = batch
                 if !closeTab(id: tabID, undoActionName: BrowserStrings.sidebarClearTemporaryTabs) {
                     tabCloseUndoBatches.removeValue(forKey: tabID)
                 }
             }
         }
+        reportClearIfFinished(batch)
     }
 
     func setTemporaryTabLifetime(_ lifetime: BrowserTemporaryTabLifetime) {
@@ -3921,11 +3949,7 @@ enum BrowserWindowMode: Equatable {
     /// Copy URL, or Copy URL as Markdown, from the menu or its shortcut: the window
     /// confirms it with the same note.
     @discardableResult func copyCurrentURLWithNote(asMarkdown: Bool = false) -> Bool {
-        guard asMarkdown ? copySelectedTabLinkAsMarkdown() : copySelectedTabLink(),
-              let url = selectedTab.flatMap({ URL(string: $0.urlString) })
-        else { return false }
-        onCopiedCurrentURL?(url)
-        return true
+        asMarkdown ? copySelectedTabLinkAsMarkdown() : copySelectedTabLink()
     }
 
     /// Capture…: the user outlines part of the page, which opens in the capture
@@ -4113,14 +4137,7 @@ enum BrowserWindowMode: Equatable {
 
     @discardableResult func copyTabLinkAsMarkdown(forTabID tabID: String) -> Bool {
         guard let tab = tabs.first(where: { $0.id == tabID }), !tab.urlString.isEmpty else { return false }
-        pasteboard.clearContents()
-        return pasteboard.setString(
-            BrowserMarkdownLink.text(
-                title: tab.displayTitle,
-                urlString: BrowserTrackingParameters.cleaned(tab.urlString),
-            ),
-            forType: .string,
-        )
+        return copyPageLink(tab.urlString, markdownTitle: tab.displayTitle)
     }
 
     /// Copy URL as Quote: a link to a page showing the quote, published from the
@@ -4156,7 +4173,13 @@ enum BrowserWindowMode: Equatable {
         }
         pasteboard.clearContents()
         pasteboard.setString(link, forType: .URL)
-        return pasteboard.setString(link, forType: .string)
+        guard pasteboard.setString(link, forType: .string) else { return false }
+        onPageToolNote?(NSLocalizedString(
+            "browser.toast.copied_quote",
+            value: "Copied Quote Link",
+            comment: "Copied a link to a quote.",
+        ))
+        return true
     }
 
     /// Read only the panes in this row. The corresponding sidebar slots can be in a different order.
@@ -4262,29 +4285,12 @@ enum BrowserWindowMode: Equatable {
     /// Copy All Links: the addresses of a folder's tabs, its subfolders' too,
     /// in sidebar order, one per line.
     @discardableResult func copyAllLinks(inFolderID folderID: String) -> Bool {
-        let snapshot = sidebarSnapshot
-        guard let folder = snapshot.pinnedTabFolder(withID: folderID) else { return false }
-        let links = BrowserSidebarTabTree(snapshot: snapshot)
-            .tabIDs(in: .pinned(folder.spaceID, folderID: folderID))
-            .compactMap { tabURLString(forTabID: $0) }
-            .filter { !$0.isEmpty }
-        guard !links.isEmpty else { return false }
-        pasteboard.clearContents()
-        return pasteboard.setString(links.joined(separator: "\n"), forType: .string)
+        copyFolderLinks(folderID: folderID, asMarkdown: false)
     }
 
     /// Copy All Links as Markdown: the same tabs as a Markdown list of `[title](url)` links.
     @discardableResult func copyAllLinksAsMarkdown(inFolderID folderID: String) -> Bool {
-        let snapshot = sidebarSnapshot
-        guard let folder = snapshot.pinnedTabFolder(withID: folderID) else { return false }
-        let links = BrowserSidebarTabTree(snapshot: snapshot)
-            .tabIDs(in: .pinned(folder.spaceID, folderID: folderID))
-            .compactMap { id in tabs.first { $0.id == id } }
-            .map { CoreTitledLink(title: $0.displayTitle, urlString: $0.urlString) }
-        let list = coreMarkdownLinkList(links: links)
-        guard !list.isEmpty else { return false }
-        pasteboard.clearContents()
-        return pasteboard.setString(list, forType: .string)
+        copyFolderLinks(folderID: folderID, asMarkdown: true)
     }
 
     @discardableResult func copyTabLink(forTabID tabID: String) -> Bool {
@@ -4295,8 +4301,21 @@ enum BrowserWindowMode: Equatable {
             return false
         }
 
+        return copyPageLink(urlString)
+    }
+
+    /// Share from the confirmation must use the same address as the clipboard.
+    @discardableResult func copyPageLink(_ urlString: String, markdownTitle: String? = nil) -> Bool {
+        guard !urlString.isEmpty else { return false }
+        let cleaned = BrowserTrackingParameters.cleaned(urlString)
+        let text = markdownTitle.map { BrowserMarkdownLink.text(title: $0, urlString: cleaned) } ?? cleaned
         pasteboard.clearContents()
-        return pasteboard.setString(BrowserTrackingParameters.cleaned(urlString), forType: .string)
+        guard pasteboard.setString(text, forType: .string) else { return false }
+        if let url = URL(string: cleaned) {
+            let copied = cleaned == urlString ? onCopiedCurrentURL : onCopiedCleanURL ?? onCopiedCurrentURL
+            copied?(url)
+        }
+        return true
     }
 
     func refreshBrowserExtensions() {
@@ -4544,7 +4563,7 @@ enum BrowserWindowMode: Equatable {
         case .translated:
             translationFallbacks.removeValue(forKey: tab.id)?.cancel()
             tabDriver.revertTranslation(ofTabWithID: tab.id)
-            watchTranslation(tabID: tab.id)
+            watchTranslation(tabID: tab.id, language: pageLanguages[tab.id] ?? "", reverting: true)
             return true
         case .translating:
             return true
@@ -4555,11 +4574,13 @@ enum BrowserWindowMode: Equatable {
         case .alreadyInLanguage:
             return true
         case .started:
-            watchTranslation(tabID: tab.id)
+            watchTranslation(tabID: tab.id, language: language)
             fallBackToTranslatorIfNeeded(tabID: tab.id, urlString: tab.urlString, language: language, attempts: 2)
             return true
         case .unavailable:
-            return openPageInTranslator(tabID: tab.id, urlString: tab.urlString, language: language)
+            let opened = openPageInTranslator(tabID: tab.id, urlString: tab.urlString, language: language)
+            if !opened { noteTranslationError(tabID: tab.id, language: language) }
+            return opened
         }
     }
 
@@ -5200,17 +5221,10 @@ enum BrowserWindowMode: Equatable {
             // Capture the user's action once. Removing a persistent row remains
             // a logical removal even if its placement changes during approval.
             let archives = tabs[closingIndex].placement == .temporary
-            // A tab the person archived offers Undo in a note once it is in the Archive.
-            let notes = archives && registersUndo && undoActionName == BrowserStrings.tabArchiveAction
             return requestConfirmedTabClose(
                 id: id, registersUndo: registersUndo, actionName: undoActionName,
                 createsArchive: archives, preservesPersistentTab: archives,
                 historyKind: archives ? .archive : .logicalRemoval,
-                completion: notes
-                    ? { [weak self] result in
-                        if case .closed(_, archiveID: .some) = result { self?.noteTabArchived() }
-                    }
-                    : nil,
             )
         }
         return finishTabClose(
@@ -5292,7 +5306,11 @@ enum BrowserWindowMode: Equatable {
     /// True once the page has a tab, split or not, so the caller never opens a
     /// second one. Web-app windows have no splits.
     @discardableResult func openURLInSplitView(_ url: URL) -> Bool {
-        guard !isWebApp, canAddSplitView, let anchor = selectedTabID else { return false }
+        guard !isWebApp, let anchor = selectedTabID else { return false }
+        guard canAddSplitView else {
+            noteSplitLimit(forTabID: anchor)
+            return false
+        }
         createTab(withURLString: url.absoluteString)
         if let tabID = selectedTabID, tabID != anchor {
             openInSplitView(tabID: tabID, anchorTabID: anchor)
@@ -5851,6 +5869,56 @@ enum BrowserWindowMode: Equatable {
         return closeTab(id: id)
     }
 
+    private func reportClearIfFinished(_ batch: UUID) {
+        guard lastNotedClearBatch != batch, !tabCloseUndoBatches.values.contains(batch),
+              !hasUncommittedSessionWrites, undoManager.undoTabActionID == batch else { return }
+        lastNotedClearBatch = batch
+        noteUndoableAction(NSLocalizedString(
+            "browser.toast.cleared_tabs", value: "Cleared Tabs", comment: "The Today section was cleared.",
+        ), id: batch)
+    }
+
+    private func noteBookmarkChange(added: Bool) {
+        onPageToolNote?(added
+            ? NSLocalizedString("browser.toast.bookmark_added", value: "Bookmarked", comment: "Bookmark added.")
+            : NSLocalizedString(
+                "browser.toast.bookmark_removed",
+                value: "Bookmark removed",
+                comment: "Bookmark removed.",
+            ))
+    }
+
+    private func copyFolderLinks(folderID: String, asMarkdown: Bool) -> Bool {
+        let snapshot = sidebarSnapshot
+        guard let folder = snapshot.pinnedTabFolder(withID: folderID) else { return false }
+        var cleaned = false
+        let links = BrowserSidebarTabTree(snapshot: snapshot)
+            .tabIDs(in: .pinned(folder.spaceID, folderID: folderID))
+            .compactMap { id in tabs.first { $0.id == id } }
+            .filter { !$0.urlString.isEmpty }
+            .map { tab in
+                let url = BrowserTrackingParameters.cleaned(tab.urlString)
+                if url != tab.urlString { cleaned = true }
+                return CoreTitledLink(title: tab.displayTitle, urlString: url)
+            }
+        let list = asMarkdown ? coreMarkdownLinkList(links: links) : links.map(\.urlString).joined(separator: "\n")
+        guard !list.isEmpty else { return false }
+        pasteboard.clearContents()
+        guard pasteboard.setString(list, forType: .string) else { return false }
+        onPageToolNote?(cleaned
+            ? NSLocalizedString(
+                "browser.toast.copied_clean_urls",
+                value: "Copied clean links without trackers",
+                comment: "Copied links without tracking parameters.",
+            )
+            : NSLocalizedString(
+                "browser.toast.copied_urls",
+                value: "Copied item links",
+                comment: "Copied the links in a folder.",
+            ))
+        return true
+    }
+
     private func clearLinkStatus() {
         guard linkStatus != nil else { return }
         linkStatus = nil
@@ -6076,7 +6144,12 @@ enum BrowserWindowMode: Equatable {
         publishContainerEdit(archiveChanged: archives)
         let archiveID = archives ? entry.id : nil
         if registersUndo, undoManager.isUndoRegistrationEnabled {
-            undoManager.registerTabAction(restoreDeletedContainerAction(group, archiveID: archiveID))
+            let action = restoreDeletedContainerAction(group, archiveID: archiveID)
+            undoManager.registerTabAction(action)
+            let text = group.kind == .space
+                ? NSLocalizedString("browser.toast.deleted_space", value: "Deleted Space", comment: "Space deleted.")
+                : NSLocalizedString("browser.toast.deleted_folder", value: "Deleted Folder", comment: "Folder deleted.")
+            noteUndoableAction(text, id: action.id)
         }
         return (group, archiveID)
     }
@@ -6459,6 +6532,8 @@ enum BrowserWindowMode: Equatable {
                     attempts: attempts - 1,
                 )
             case .none, .translating:
+                translationWatches.removeValue(forKey: tabID)?.cancel()
+                noteTranslationError(tabID: tabID, language: language)
                 _ = openPageInTranslator(tabID: tabID, urlString: urlString, language: language)
             }
         }
@@ -6680,10 +6755,22 @@ enum BrowserWindowMode: Equatable {
             activity <= now - temporaryTabLifetime.timeInterval
     }
 
+    private func reportAutomaticArchiveIfFinished() {
+        guard automaticallyArchivedCount > 0, !isProcessingLocalAutomaticArchiveCandidates,
+              localAutomaticArchiveCandidates.isEmpty,
+              !pendingTabCloseRequests.values.contains(where: { $0.localAutomaticCandidate != nil }) else { return }
+        let count = automaticallyArchivedCount
+        automaticallyArchivedCount = 0
+        noteAutomaticArchive(count: count)
+    }
+
     private func continueLocalAutomaticArchiveSweep() {
         guard !isProcessingLocalAutomaticArchiveCandidates else { return }
         isProcessingLocalAutomaticArchiveCandidates = true
-        defer { isProcessingLocalAutomaticArchiveCandidates = false }
+        defer {
+            isProcessingLocalAutomaticArchiveCandidates = false
+            reportAutomaticArchiveIfFinished()
+        }
         while !localAutomaticArchiveCandidates.isEmpty {
             guard canAdmitLocalAutomaticArchive, localAutomaticArchivalOwnershipAllowsClose() else {
                 localAutomaticArchiveCandidates.removeAll()
@@ -6824,16 +6911,27 @@ enum BrowserWindowMode: Equatable {
         // Reserve normal history in the order of the user's logical actions.
         // Failed persistence gates execution, not registration: a later New Tab
         // must stay above this Close even if its write also retries this batch.
-        if registersUndo, let undoSnapshot {
-            registerTabCloseUndo(
-                undoSnapshot, archiveID: archiveEntry?.id, kind: historyKind, actionName: undoActionName,
-                batch: undoBatch,
-            )
-        }
+        let undoID: UUID? =
+            if registersUndo, let undoSnapshot {
+                registerTabCloseUndo(
+                    undoSnapshot, archiveID: archiveEntry?.id, kind: historyKind, actionName: undoActionName,
+                    batch: undoBatch,
+                )
+            } else {
+                nil
+            }
         let didCommit: () -> Void = { [weak self] in
             guard let self, let undoSnapshot else { return }
             if archiveEntry != nil {
                 archiveRevision &+= 1
+            }
+            if let undoBatch {
+                reportClearIfFinished(undoBatch)
+            } else if let undoID, archiveEntry != nil, undoActionName == BrowserStrings.tabArchiveAction {
+                noteUndoableAction(BrowserStrings.archivedToast, id: undoID)
+            } else if archiveEntry?.closedBy == .automatic {
+                automaticallyArchivedCount += 1
+                reportAutomaticArchiveIfFinished()
             }
             completion?(.closed(undoSnapshot, archiveID: archiveEntry?.id))
         }
@@ -8407,11 +8505,12 @@ enum BrowserWindowMode: Equatable {
     private func registerTabCloseUndo(
         _ snapshot: TabUndoSnapshot, archiveID: String?, kind: TabHistoryKind, actionName: String,
         batch: UUID? = nil,
-    ) {
-        guard canRegisterTabUndo else { return }
+    ) -> UUID? {
+        guard canRegisterTabUndo else { return nil }
         var action = historyRestoreAction(snapshot, archiveID: archiveID, kind: kind, actionName: actionName)
         action.batch = batch
         undoManager.registerTabAction(action)
+        return batch ?? action.id
     }
 
     private func creationUndoAction(
@@ -8878,6 +8977,13 @@ extension BrowserChromeModel {
                     archiveError = BrowserStrings.archiveRestoreFailed
                     return nil
                 }
+                if group.kind == .space {
+                    noteAction(NSLocalizedString(
+                        "browser.toast.restored_space", value: "Restored Space", comment: "Archive restore.",
+                    ))
+                } else if let folder = pinnedTabFolders.first(where: { $0.id == restored }) {
+                    noteRestore(inSpaceID: folder.spaceID, folderID: folder.id)
+                }
                 return restored
             }
             guard let destination = toSpaceID ?? entry.tab.spaceID,
@@ -8934,6 +9040,7 @@ extension BrowserChromeModel {
             sessionPreferencesStore.saveSelectedSpaceIndex(selectedSpaceIndex)
             sessionPreferencesStore.saveSelectedTabIndex(next.tabs.firstIndex { $0.id == syncID })
             syncCoordinator?.schedulePush(snapshot: next)
+            noteRestore(inSpaceID: destination)
             return syncID
         } catch {
             archiveError = (error as? BrowserTabArchiveError) == .entryMissing ||
@@ -9483,7 +9590,8 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         closingTabIDs.remove(id)
         tabsLeavingSidebar.remove(id)
         defer {
-            tabCloseUndoBatches.removeValue(forKey: id)
+            // A refused last close can still finish an otherwise successful Clear.
+            if let batch = tabCloseUndoBatches.removeValue(forKey: id) { reportClearIfFinished(batch) }
             if request.localAutomaticCandidate != nil {
                 continueLocalAutomaticArchiveSweep()
             }

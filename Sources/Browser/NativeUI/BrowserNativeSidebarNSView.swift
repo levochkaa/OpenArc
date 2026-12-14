@@ -147,6 +147,7 @@ final class BrowserNativeSidebarNSView: NSView {
             self?.scheduleDownloadsTray()
         }
         downloadsTray.onHoverChanged = { [weak self] in self?.scheduleDownloadsTray() }
+        downloadsTray.onNote = { [weak state] in state?.model.onPageToolNote?($0) }
         downloadsTray.onRemoveFromList = { [weak self] url in
             guard let self else { return }
             state.model.userPreferencesStore.hideTrayDownload(path: url.path)
@@ -3694,6 +3695,7 @@ final class BrowserDownloadsTrayView: NSView {
         }
     }
 
+    var onNote: ((String) -> Void)?
     /// A file taken out of the tray.
     var onRemoveFromList: ((URL) -> Void)?
     /// A link a file in the viewer follows.
@@ -3825,6 +3827,7 @@ final class BrowserDownloadsTrayView: NSView {
                 BrowserDownloadSpacePreview.shared.hover(url, among: files, row: row, hovered: hovered)
             }
             row.onRemoveFromList = { [weak self] url in self?.onRemoveFromList?(url) }
+            row.onNote = onNote
             addSubview(row)
             return row
         }
@@ -3910,6 +3913,7 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
     var onPreview: ((URL) -> Void)?
     /// The pointer came onto a finished file's row or left it: Space previews it meanwhile.
     var onHoverFile: ((URL, Bool) -> Void)?
+    var onNote: ((String) -> Void)?
     /// Takes the file out of the tray, leaving it in its folder.
     var onRemoveFromList: ((URL) -> Void)?
 
@@ -4032,6 +4036,7 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
             return BrowserDownloadFileMenu.menu(
                 for: BrowserDownloadFile(url: entry.url),
                 inTray: true,
+                onNote: onNote,
                 onRemoveFromList: onRemoveFromList.map { remove in { [url = entry.url] in remove(url) } },
             )
         }

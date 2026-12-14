@@ -328,7 +328,9 @@ import WebKit
         let menu = BrowserNativeMenus.menu()
         guard let url = shownURL else { return menu }
         let file = BrowserDownloadFile(url: url)
-        BrowserNativeMenus.add(file.copyTitle, to: menu) { BrowserDownloadFileMenu.copy(file, to: .general) }
+        BrowserNativeMenus.add(file.copyTitle, to: menu) { [weak self] in
+            BrowserDownloadFileMenu.copy(file, to: .general) { self?.panel.content.showCopyNote($0) }
+        }
         BrowserNativeMenus.add(BrowserStrings.libraryRevealInFinder, to: menu) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
@@ -396,6 +398,7 @@ final class BrowserDownloadViewerView: NSView {
 
     private let card = NSVisualEffectView()
     private let pageHost = NSView()
+    private let copyNote = BrowserCaptureToastView(frame: .zero)
     private let closeButton = BrowserNativeChromeButton(
         symbol: "xmark",
         title: BrowserStrings.peekCloseAction,
@@ -492,6 +495,16 @@ final class BrowserDownloadViewerView: NSView {
         titleLabel.frame = NSRect(x: textX, y: barY + (bar - 17) / 2, width: titleWidth, height: 17)
         ageLabel.frame = NSRect(x: titleLabel.frame.maxX + 6, y: barY + (bar - 16) / 2, width: ageWidth, height: 16)
         pageHost.frame = NSRect(x: 0, y: 0, width: width, height: max(barY, 0))
+        if copyNote.superview != nil {
+            let inset = copyNote.windowCornerInset
+            let noteWidth = min(copyNote.preferredWidth, max(bounds.width - 2 * inset, 0))
+            copyNote.frame = NSRect(
+                x: bounds.width - noteWidth - inset,
+                y: inset,
+                width: noteWidth,
+                height: copyNote.preferredHeight,
+            )
+        }
     }
 
     /// A click beside the card closes the viewer.
@@ -503,6 +516,14 @@ final class BrowserDownloadViewerView: NSView {
     }
 
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
+
+    /// The viewer is a panel above the browser window and its notes.
+    func showCopyNote(_ text: String) {
+        copyNote.fill = NSColor(white: 0.93, alpha: 1)
+        copyNote.showNote(text)
+        addSubview(copyNote, positioned: .above, relativeTo: nil)
+        needsLayout = true
+    }
 
     func setPageView(_ view: NSView) {
         pageHost.subviews.forEach { $0.removeFromSuperview() }

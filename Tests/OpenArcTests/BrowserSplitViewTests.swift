@@ -122,8 +122,14 @@ import Testing
         let group = try #require(f.model.selectedSplitGroup)
         #expect(f.model.splitPaneTabIDs(of: group) == ["a", "c", "e", "b"].map(f.id))
         #expect(f.names(f.model.temporaryTabs) == ["a", "c", "e", "b", "d"])
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
+        #expect(!f.model.canAddSplitView)
+        #expect(notes.isEmpty)
         #expect(!f.model.openInSplitView(tabID: f.id("d")), "Splits hold at most four panes")
+        #expect(notes.count == 1)
         #expect(!f.model.openInSplitView(tabID: f.id("a")), "A visible pane cannot be added twice")
+        #expect(notes.count == 1)
     }
 
     @Test func separateAllKeepsPaneOrderAndTheFocusedTab() throws {

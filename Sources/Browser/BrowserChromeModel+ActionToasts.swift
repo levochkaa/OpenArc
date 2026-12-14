@@ -10,6 +10,7 @@ struct BrowserActionToast {
     let text: String
     let actionTitle: String?
     let action: (@MainActor () -> Void)?
+    var shortcut: String?
 }
 
 // MARK: - BrowserPendingPageShortcut
@@ -59,13 +60,89 @@ extension BrowserChromeModel {
         }
     }
 
-    /// A temporary tab went to the Archive by the person's hand: Undo brings it back.
-    func noteTabArchived() {
+    func noteAction(_ text: String) {
         guard !isShuttingDown else { return }
+        onActionToast?(BrowserActionToast(text: text, actionTitle: nil, action: nil))
+    }
+
+    /// A delayed commit can arrive after another action has already reached Undo.
+    func noteUndoableAction(_ text: String, id: UUID) {
+        guard !isShuttingDown, undoManager.undoTabActionID == id else { return }
         onActionToast?(BrowserActionToast(
-            text: BrowserStrings.archivedToast,
+            text: text,
             actionTitle: BrowserStrings.toastUndo,
-            action: { [weak self] in _ = self?.restoreLastClosedTab() },
+            action: { [weak self] in
+                guard let self, !isShuttingDown, undoManager.undoTabActionID == id, undoManager.canUndo else { return }
+                undoManager.undo()
+            },
+            shortcut: "⌘Z",
+        ))
+    }
+
+    func noteAutomaticArchive(count: Int) {
+        let format = NSLocalizedString(
+            "browser.toast.auto_archived", value: "Auto archived %d tabs",
+            comment: "Number of tabs archived automatically.",
+        )
+        noteAction(String.localizedStringWithFormat(format, count))
+    }
+
+    func noteSpaceCreated() {
+        noteAction(NSLocalizedString(
+            "browser.toast.new_space", value: "New Space Created", comment: "Space creation completed.",
+        ))
+    }
+
+    func notePinChange(pinned: Bool, inSpaceID id: String) {
+        guard let space = spaces.first(where: { $0.id == id }) else { return }
+        let format = pinned
+            ? NSLocalizedString("browser.toast.pinned", value: "Pinned Tab to “%@”", comment: "Destination Space.")
+            : NSLocalizedString("browser.toast.unpinned", value: "Un-Pinned Tab from “%@”", comment: "Source Space.")
+        noteAction(String.localizedStringWithFormat(format, space.title))
+    }
+
+    func noteRestore(inSpaceID spaceID: String?, folderID: String? = nil) {
+        guard let space = spaces.first(where: { $0.id == spaceID }) else {
+            noteAction(folderID == nil
+                ? NSLocalizedString("browser.toast.restored_tab", value: "Restored Tab", comment: "Archive restore.")
+                : NSLocalizedString(
+                    "browser.toast.restored_folder",
+                    value: "Restored Folder",
+                    comment: "Archive restore.",
+                ))
+            return
+        }
+        let format = folderID == nil
+            ? NSLocalizedString(
+                "browser.toast.restored_tab_to",
+                value: "Tab restored to %@",
+                comment: "Destination Space.",
+            )
+            : NSLocalizedString(
+                "browser.toast.restored_folder_to",
+                value: "Folder restored to %@",
+                comment: "Destination Space.",
+            )
+        let text = String.localizedStringWithFormat(format, space.title)
+        guard let folderID, selectedSpaceID != space.id else {
+            noteAction(text)
+            return
+        }
+        onActionToast?(BrowserActionToast(
+            text: text,
+            actionTitle: BrowserStrings.toastGoToSpace,
+            action: { [weak self, id = space.id] in
+                guard let self,
+                      pinnedTabFolders.contains(where: { $0.id == folderID && $0.spaceID == id }) else { return }
+                selectSpace(id: id)
+            },
+        ))
+    }
+
+    func noteSplitLimit(forTabID id: String?) {
+        guard let id, splitPaneTabIDs(forTabID: id).count >= Self.maximumSplitPaneCount else { return }
+        noteAction(NSLocalizedString(
+            "browser.toast.cannot_add_pane", value: "Cannot Add New Pane", comment: "Split View is full.",
         ))
     }
 
@@ -87,9 +164,18 @@ extension BrowserChromeModel {
 
     /// A link opened a tab without showing it: Show selects it.
     func noteTabOpenedInBackground(id: String) {
-        guard selectedTabID != id, tabs.contains(where: { $0.id == id }) else { return }
+        guard selectedTabID != id, let tab = tabs.first(where: { $0.id == id }) else { return }
+        let text: String
+        if tab.spaceID != selectedSpaceID, let space = spaces.first(where: { $0.id == tab.spaceID }) {
+            let format = NSLocalizedString(
+                "browser.toast.new_tab_in", value: "New Tab Created in %@", comment: "Destination Space.",
+            )
+            text = String.localizedStringWithFormat(format, space.title)
+        } else {
+            text = BrowserStrings.openedInBackgroundToast
+        }
         onActionToast?(BrowserActionToast(
-            text: BrowserStrings.openedInBackgroundToast,
+            text: text,
             actionTitle: BrowserStrings.toastShowTab,
             action: { [weak self] in
                 guard let self, tabs.contains(where: { $0.id == id }) else { return }

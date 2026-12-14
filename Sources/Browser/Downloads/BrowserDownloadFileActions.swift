@@ -143,6 +143,7 @@ private final class BrowserDownloadPreviewSource: NSObject, QLPreviewPanelDataSo
         for file: BrowserDownloadFile,
         inTray: Bool,
         workspace: NSWorkspace = .shared,
+        onNote: ((String) -> Void)? = nil,
         onRemoveFromList: (() -> Void)? = nil,
         onTrashed: (@MainActor @Sendable () -> Void)? = nil,
     ) -> NSMenu {
@@ -172,7 +173,7 @@ private final class BrowserDownloadPreviewSource: NSObject, QLPreviewPanelDataSo
                     BrowserDownloadOpening.openWithSystem(url, workspace: workspace)
                 }
             case .copy:
-                BrowserNativeMenus.add(file.copyTitle, to: menu) { copy(file, to: .general) }
+                BrowserNativeMenus.add(file.copyTitle, to: menu) { copy(file, to: .general, onNote: onNote) }
             case .share(let title):
                 guard let service = services.first(where: { $0.menuItemTitle == title }) else { continue }
                 let entry = BrowserNativeMenus.add(title, to: menu) { service.perform(withItems: [url]) }
@@ -196,13 +197,24 @@ private final class BrowserDownloadPreviewSource: NSObject, QLPreviewPanelDataSo
     }
 
     /// The file itself, and for a picture its image too, so both Finder and editors can paste it.
-    static func copy(_ file: BrowserDownloadFile, to pasteboard: NSPasteboard) {
+    static func copy(_ file: BrowserDownloadFile, to pasteboard: NSPasteboard, onNote: ((String) -> Void)? = nil) {
         pasteboard.clearContents()
         var objects: [NSPasteboardWriting] = [file.url as NSURL]
         if file.isImage, let image = NSImage(contentsOf: file.url) {
             objects.append(image)
         }
-        pasteboard.writeObjects(objects)
+        guard pasteboard.writeObjects(objects) else { return }
+        onNote?(objects.count > 1
+            ? NSLocalizedString(
+                "browser.toast.copied_image",
+                value: "Copied Image",
+                comment: "Copied a downloaded image.",
+            )
+            : NSLocalizedString(
+                "browser.toast.copied_file",
+                value: "Copied File",
+                comment: "Copied a downloaded file.",
+            ))
     }
 
     /// Messages and AirDrop, the ways to send a file straight from the tray.

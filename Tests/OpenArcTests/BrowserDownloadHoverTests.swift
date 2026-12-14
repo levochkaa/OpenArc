@@ -216,10 +216,16 @@ import Testing
         try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("openarc-tests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
-        BrowserDownloadFileMenu.copy(BrowserDownloadFile(url: url), to: pasteboard)
+        var notes = [String]()
+        BrowserDownloadFileMenu.copy(BrowserDownloadFile(url: url), to: pasteboard) { notes.append($0) }
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]
         #expect(urls == [url])
         #expect(pasteboard.canReadObject(forClasses: [NSImage.self], options: nil))
+        #expect(notes.count == 1)
+        let file = try write("notes.txt", in: folder)
+        BrowserDownloadFileMenu.copy(BrowserDownloadFile(url: file), to: pasteboard) { notes.append($0) }
+        #expect(notes.count == 2)
+        #expect(notes.first != notes.last)
     }
 
     @Test func aDraggedDownloadPromisesACopyAndOffersItsAddress() throws {

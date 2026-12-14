@@ -7,6 +7,24 @@ import Testing
 // MARK: - BrowserDesktopLocalAutomaticArchiveTests
 
 @Suite(.serialized) @MainActor struct BrowserDesktopLocalAutomaticArchiveTests {
+    @Test func automaticArchiveReportsOnlyCommittedClosesOncePerSweep() throws {
+        let f = try LocalAutomaticArchiveFixture(candidateIDs: ["b", "d", "e"])
+        defer { f.close() }
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
+        f.expireCandidates()
+        f.model.archiveExpiredTemporaryTabs()
+        for outcome in [BrowserTabCloseOutcome.closed, .cancelled, .closed] {
+            #expect(notes.isEmpty)
+            try f.finish(#require(f.driver.confirmedCloseRequests.last), outcome)
+        }
+        #expect(notes.count == 1)
+        let note = try #require(notes.first)
+        #expect(note.text.contains("2"))
+        #expect(note.shortcut == nil)
+        #expect(note.action == nil)
+    }
+
     @Test func thirtyDayCutoffPreservesSelectedOtherSpacePersistentAndYoungerTabsUntilConfirmation() throws {
         let f = try LocalAutomaticArchiveFixture()
         defer { f.close() }

@@ -478,11 +478,16 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     }
 
     /// A running download stops or shows its file; a finished one gets the file's menu.
-    static func downloadMenu(for item: BrowserDownloadItem, in downloads: BrowserDownloadsModel?) -> NSMenu {
+    static func downloadMenu(
+        for item: BrowserDownloadItem,
+        in downloads: BrowserDownloadsModel?,
+        onNote: ((String) -> Void)? = nil,
+    ) -> NSMenu {
         if item.state == .completed, let url = item.fileURL, FileManager.default.fileExists(atPath: url.path) {
             return BrowserDownloadFileMenu.menu(
                 for: BrowserDownloadFile(url: url),
                 inTray: false,
+                onNote: onNote,
                 onRemoveFromList: { [weak downloads] in downloads?.remove(item) },
                 onTrashed: { [weak downloads] in downloads?.remove(item) },
             )
@@ -814,7 +819,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                         downloads?.open(item)
                     }
                 },
-                menu: { [weak downloads] in Self.downloadMenu(for: item, in: downloads) },
+                menu: { [weak downloads, weak model] in
+                    Self.downloadMenu(for: item, in: downloads, onNote: model?.onPageToolNote)
+                },
                 identity: item.id,
                 fileURL: item.state == .completed ? item.fileURL : nil,
                 isDownload: true,
@@ -945,12 +952,11 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 fileIcon: nil,
                 progress: nil,
                 onOpen: open,
-                menu: {
+                menu: { [weak model] in
                     let menu = BrowserNativeMenus.menu()
                     BrowserNativeMenus.add(BrowserStrings.bookmarksOpenInNewTab, to: menu, action: open)
                     BrowserNativeMenus.add(BrowserStrings.libraryCaptureCopyURL, to: menu) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(urlString, forType: .string)
+                        model?.copyPageLink(urlString)
                     }
                     return menu
                 },
@@ -1566,11 +1572,16 @@ private final class BrowserLibraryMediaTile: BrowserNativePressableView {
         model: BrowserChromeModel?,
     ) {
         let pageURL = capture.pageURL.flatMap(URL.init(string:))
-        BrowserNativeMenus.add(BrowserStrings.libraryCaptureCopyURL, to: menu, enabled: pageURL != nil) {
-            guard let pageURL else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(pageURL.absoluteString, forType: .string)
-        }
+        BrowserNativeMenus
+            .add(BrowserStrings.libraryCaptureCopyURL, to: menu, enabled: pageURL != nil) { [weak model] in
+                guard let pageURL else { return }
+                if let model {
+                    model.copyPageLink(pageURL.absoluteString)
+                } else {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(pageURL.absoluteString, forType: .string)
+                }
+            }
         BrowserNativeMenus
             .add(BrowserStrings.libraryCaptureOpenURL, to: menu, enabled: pageURL != nil) { [weak model] in
                 guard let pageURL else { return }

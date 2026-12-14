@@ -6,7 +6,7 @@ import AppKit
 
 /// A small note at the page's top right after a capture, before the first one,
 /// after Copy URL or a zoom change, and after an action it offers to follow up
-/// (Archive's Undo, Move to's Go to Space). It takes the Space's pale color and
+/// (Archive's Undo, Move to's Go to Space). It follows the window appearance and
 /// leaves by itself.
 final class BrowserCaptureToastView: NSView {
     // MARK: Internal
@@ -60,17 +60,22 @@ final class BrowserCaptureToastView: NSView {
     private var png: Data?
     private var copiedURL: URL?
 
+    private var shortcutWidth: CGFloat { max(37, actionButton.textWidth + 16) }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         appearance = NSAppearance(named: .aqua)
+        layer?.shadowOpacity = 0.22
+        layer?.shadowRadius = 12
+        layer?.shadowOffset = CGSize(width: 0, height: -5)
         surface.cornerRadius = 12
         surface.strokeWidth = 0
         addSubview(surface)
         for view in [label, trailingLabel, keysLabel] {
             view.font = .systemFont(ofSize: 14, weight: .medium)
             view.textColor = .black
-            view.lineBreakMode = .byClipping
+            view.lineBreakMode = .byTruncatingTail
         }
         keys.cornerRadius = 5
         keys.strokeWidth = 0
@@ -109,7 +114,12 @@ final class BrowserCaptureToastView: NSView {
         let height = bounds.height
         let y = (height - 18) / 2
         var x = labelLeading
-        label.frame = NSRect(x: x, y: y + labelOffset, width: textWidth(label), height: 18)
+        label.frame = NSRect(
+            x: x,
+            y: y + labelOffset,
+            width: max(0, textWidth(label) - max(0, preferredWidth - bounds.width)),
+            height: 18,
+        )
         x = label.frame.maxX + 6
         if !keys.isHidden {
             keys.frame = NSRect(x: x, y: (Self.height - 24) / 2, width: textWidth(keysLabel) + 12, height: 24)
@@ -117,7 +127,15 @@ final class BrowserCaptureToastView: NSView {
             x = keys.frame.maxX + 6
             trailingLabel.frame = NSRect(x: x, y: y, width: textWidth(trailingLabel), height: 18)
         }
-        if !actionButton.isHidden {
+        if !actionButton.isHidden, !trailingLabel.isHidden {
+            actionButton.frame = NSRect(x: x - 2, y: (height - 27) / 2, width: shortcutWidth, height: 27)
+            trailingLabel.frame = NSRect(
+                x: actionButton.frame.maxX + 4,
+                y: y,
+                width: textWidth(trailingLabel),
+                height: 18,
+            )
+        } else if !actionButton.isHidden {
             actionButton.frame = NSRect(
                 x: x + 4,
                 y: (height - 28) / 2,
@@ -153,14 +171,16 @@ final class BrowserCaptureToastView: NSView {
     }
 
     /// "Copied Current URL" and Share, after Copy URL from the menu or its shortcut.
-    func showCopiedURL(_ url: URL) {
+    func showCopiedURL(_ url: URL, cleaned: Bool = false) {
         pageCornerInset = CGSize(width: 9, height: 8)
         labelLeading = 12
         labelOffset = 0
         png = nil
         copiedURL = url
         preferredHeight = Self.copiedURLHeight
-        label.stringValue = BrowserStrings.copiedCurrentURLToast
+        label.stringValue = cleaned
+            ? NSLocalizedString("browser.toast.copied_clean_url", comment: "Copied a link after removing trackers.")
+            : BrowserStrings.copiedCurrentURLToast
         keys.isHidden = true
         trailingLabel.isHidden = true
         saveButton.isHidden = true
@@ -173,7 +193,11 @@ final class BrowserCaptureToastView: NSView {
 
     /// What just happened, such as "Archived", and a button that follows it up,
     /// such as Undo; a click on the button runs it and closes the note.
-    func showAction(_ text: String, actionTitle: String?, action: (() -> Void)?) {
+    func showAction(_ text: String, actionTitle: String?, shortcut: String? = nil, action: (() -> Void)?) {
+        guard actionTitle != nil, action != nil else {
+            showNote(text)
+            return
+        }
         pageCornerInset = CGSize(width: 9, height: 8)
         labelLeading = 12
         labelOffset = 0
@@ -187,6 +211,27 @@ final class BrowserCaptureToastView: NSView {
         shareButton.isHidden = true
         easelButton.isHidden = true
         onAction = action
+        if let shortcut, let actionTitle, action != nil {
+            pageCornerInset = nil
+            windowCornerInset = 4
+            preferredHeight = 47
+            labelLeading = 10
+            label.stringValue = String.localizedStringWithFormat(
+                NSLocalizedString("browser.toast.undo_leading", comment: "Before the Undo shortcut."),
+                text,
+            )
+            trailingLabel.stringValue = NSLocalizedString(
+                "browser.toast.undo_trailing",
+                comment: "After the Undo shortcut.",
+            )
+            trailingLabel.isHidden = false
+            actionButton.title = shortcut
+            actionButton.setAccessibilityLabel(actionTitle + " " + shortcut)
+            actionButton.isHidden = false
+            preferredWidth = 2 * labelLeading + textWidth(label) + 8 + shortcutWidth + textWidth(trailingLabel)
+            show(for: 5, fading: true)
+            return
+        }
         actionButton.title = actionTitle ?? ""
         actionButton.isHidden = actionTitle == nil || action == nil
         preferredWidth = actionButton.isHidden
@@ -271,6 +316,19 @@ final class BrowserCaptureToastView: NSView {
     private func show(for seconds: TimeInterval, fading: Bool = false) {
         hideWork?.cancel()
         layer?.removeAllAnimations()
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let pop = CABasicAnimation(keyPath: "transform.scale")
+            pop.fromValue = 0.78
+            pop.toValue = 1
+            pop.duration = 0.28
+            pop.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = 0.12
+            layer?.add(pop, forKey: "appear")
+            layer?.add(fade, forKey: "opacity")
+        }
         isHidden = false
         alphaValue = 1
         fadesOut = fading
@@ -339,8 +397,8 @@ private final class BrowserCaptureToastButton: NSView {
             (content as? NSTextField)?.textColor = ink
             (content as? NSImageView)?.contentTintColor = ink
             layer?.borderColor = ink.withAlphaComponent(0.12).cgColor
-            layer?.backgroundColor = (ink == .black ? NSColor.white : NSColor.black)
-                .withAlphaComponent(ink == .black ? 0.5 : 0.2)
+            layer?.backgroundColor = NSColor.white
+                .withAlphaComponent(ink == .black ? 0.5 : 0.1)
                 .cgColor
         }
     }
@@ -358,9 +416,12 @@ private final class BrowserCaptureToastButton: NSView {
 
     /// A text button's width: its words and 10 pt each side, at least Save's 48 pt.
     var preferredWidth: CGFloat {
-        guard let field = content as? NSTextField else { return 32 }
-        let width = (field.stringValue as NSString).size(withAttributes: [.font: field.font as Any]).width
-        return max(48, ceil(width) + 20)
+        content is NSTextField ? max(48, textWidth + 20) : 32
+    }
+
+    var textWidth: CGFloat {
+        guard let field = content as? NSTextField else { return 0 }
+        return ceil((field.stringValue as NSString).size(withAttributes: [.font: field.font as Any]).width)
     }
 
     init(title: String) {

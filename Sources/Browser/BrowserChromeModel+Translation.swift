@@ -89,6 +89,7 @@ extension BrowserChromeModel {
     /// A new page in the tab: what was read of the old one goes.
     func forgetPageLanguage(tabID: String) {
         translationFallbacks.removeValue(forKey: tabID)?.cancel()
+        translationWatches.removeValue(forKey: tabID)?.cancel()
         guard pageLanguages.removeValue(forKey: tabID) != nil else { return }
         objectWillChange.send()
     }
@@ -165,28 +166,71 @@ extension BrowserChromeModel {
         }
         let language = Self.translationLanguage(forPreferredLanguage: readingLanguages.first)
         if startPageTranslation(tabID: id, language: language) == .started {
-            watchTranslation(tabID: id)
+            watchTranslation(tabID: id, language: language)
         }
     }
 
     /// The button follows a translation as it starts, finishes or is taken back: the engine says nothing itself.
-    func watchTranslation(tabID: String, attemptsLeft: Int = translationWatchAttempts) {
-        if attemptsLeft == Self.translationWatchAttempts {
-            objectWillChange.send()
-        }
+    func watchTranslation(tabID: String, language: String, reverting: Bool = false) {
+        translationWatches.removeValue(forKey: tabID)?.cancel()
+        guard let url = tabs.first(where: { $0.id == tabID })?.urlString else { return }
         let before = pageTranslationState(tabID: tabID)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard let self, tabs.contains(where: { $0.id == tabID }) else { return }
-            let now = pageTranslationState(tabID: tabID)
-            if now != before {
-                objectWillChange.send()
+        objectWillChange.send()
+        translationWatches[tabID] = Task { @MainActor [weak self] in
+            defer {
+                if !Task.isCancelled { self?.translationWatches[tabID] = nil }
             }
-            if now == .translating || (now == before && attemptsLeft > Self.translationWatchAttempts - 4),
-               attemptsLeft > 0
-            {
-                watchTranslation(tabID: tabID, attemptsLeft: attemptsLeft - 1)
+            var previous = before
+            for attempt in 0..<Self.translationWatchAttempts {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self,
+                      tabs.first(where: { $0.id == tabID })?.urlString == url else { return }
+                let now = pageTranslationState(tabID: tabID)
+                if now != previous { objectWillChange.send() }
+                if now == (reverting ? .none : .translated) {
+                    translationFallbacks.removeValue(forKey: tabID)?.cancel()
+                    if currentTab?.id == tabID {
+                        onPageToolNote?(Self.translationNote(language: language, reverting: reverting))
+                    }
+                    return
+                }
+                // For manual translations the fallback reports failure only when it actually switches to the web
+                // translator.
+                if now != .translating, attempt >= 4, translationFallbacks[tabID] == nil {
+                    noteTranslationError(
+                        tabID: tabID,
+                        language: language.isEmpty
+                            ? Self.translationLanguage(forPreferredLanguage: readingLanguages.first)
+                            : language,
+                    )
+                    return
+                }
+                previous = now
             }
         }
+    }
+
+    static func translationNote(language: String, reverting: Bool) -> String {
+        if reverting, language.isEmpty {
+            return NSLocalizedString(
+                "browser.toast.reverted_unknown",
+                value: "Original page restored",
+                comment: "Original page language unknown.",
+            )
+        }
+        let format = reverting
+            ? NSLocalizedString("browser.toast.reverted", value: "Translated back to %@", comment: "Original language.")
+            : NSLocalizedString("browser.toast.translated", value: "Translated to %@", comment: "Translation language.")
+        return String(format: format, coreLanguageDisplayName(code: language))
+    }
+
+    func noteTranslationError(tabID: String, language: String) {
+        guard currentTab?.id == tabID else { return }
+        let format = NSLocalizedString(
+            "browser.toast.translation_error",
+            value: "Translation error (%@)",
+            comment: "Failed to translate to the given language.",
+        )
+        onPageToolNote?(String(format: format, coreLanguageDisplayName(code: language)))
     }
 }

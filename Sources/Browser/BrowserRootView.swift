@@ -325,11 +325,19 @@ final class BrowserRootView: NSView {
         model.onAgentActivity = { [weak self] caller in
             self?.showAgentPresence(caller)
         }
+        model.onCopiedCleanURL = { [weak self] url in
+            self?.showCaptureToast { $0.showCopiedURL(url, cleaned: true) }
+        }
         model.onCopiedCurrentURL = { [weak self] url in
             self?.showCaptureToast { $0.showCopiedURL(url) }
         }
         model.onActionToast = { [weak self] toast in
-            self?.showCaptureToast { $0.showAction(toast.text, actionTitle: toast.actionTitle, action: toast.action) }
+            self?.showCaptureToast { $0.showAction(
+                toast.text,
+                actionTitle: toast.actionTitle,
+                shortcut: toast.shortcut,
+                action: toast.action,
+            ) }
         }
         model.onZoomChanged = { [weak self] percent in
             self?.showCaptureToast { $0.showZoom(percent: percent) }
@@ -1030,7 +1038,11 @@ final class BrowserRootView: NSView {
     }
 
     private func showCaptureToast(_ configure: (BrowserCaptureToastView) -> Void) {
-        captureToast.fill = model.selectedSpaceTheme?.palette?.tintedLight.nsColor ?? NSColor(white: 0.93, alpha: 1)
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        captureToast.isDark = dark
+        captureToast.fill = dark
+            ? NSColor(white: 0.26, alpha: 0.97)
+            : model.selectedSpaceTheme?.palette?.tintedLight.nsColor ?? NSColor(white: 0.93, alpha: 1)
         configure(captureToast)
         addSubview(captureToast, positioned: .above, relativeTo: nil)
         layoutCaptureToast()
@@ -1055,7 +1067,7 @@ final class BrowserRootView: NSView {
     }
 
     private func layoutCaptureToast() {
-        let width = captureToast.preferredWidth
+        let width = min(captureToast.preferredWidth, max(0, bounds.width - 20))
         guard let inset = captureToast.pageCornerInset else {
             let inset = captureToast.windowCornerInset
             captureToast.frame = CGRect(

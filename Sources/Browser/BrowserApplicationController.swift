@@ -4584,13 +4584,55 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private func startBatterySaverController() {
-        guard batterySaverController == nil else {
+        guard BrowserUsesChromium() != 0, batterySaverController == nil else {
             return
         }
 
         let controller = BrowserBatterySaverController(preferencesStore: userPreferencesStore)
+        controller.onActiveChange = { [weak self] active in
+            guard let self, !isTerminationRequested,
+                  let model = (activeProfileWindowSession ?? frontmostProfileWindowSession)?.chromeModel
+            else { return }
+            let text = active
+                ? NSLocalizedString(
+                    "browser.toast.battery_saver_on",
+                    value: "Battery Saver Mode Activated",
+                    comment: "Battery Saver started.",
+                )
+                : NSLocalizedString(
+                    "browser.toast.battery_saver_off",
+                    value: "Battery Saver Mode Deactivated",
+                    comment: "Battery Saver stopped.",
+                )
+            model.onActionToast?(BrowserActionToast(
+                text: text,
+                actionTitle: NSLocalizedString(
+                    "browser.toast.edit_setting",
+                    value: "Edit this setting",
+                    comment: "Open General settings.",
+                ),
+                action: { [weak self] in self?.presentSettingsWindow(pane: .general) },
+            ))
+        }
         batterySaverController = controller
         controller.start()
+    }
+
+    private func showSyncIssue(for account: BrowserAccountStore?, phase: BrowserSyncFailurePhase) {
+        guard !isTerminationRequested, let account,
+              let session = activeProfileWindowSession ?? frontmostProfileWindowSession,
+              session.accountStore === account, let notify = session.chromeModel.onActionToast,
+              account.shouldNotifySyncFailure(phase) else { return }
+        notify(BrowserActionToast(
+            text: NSLocalizedString("browser.toast.sync_issue", value: "Unable to Sync", comment: "Sync failed."),
+            actionTitle: BrowserStrings.settingsWindowTitle,
+            action: { [weak self, weak account] in
+                guard let self, let account,
+                      (activeProfileWindowSession ?? frontmostProfileWindowSession)?.accountStore === account
+                else { return }
+                presentSettingsWindow(pane: .accounts)
+            },
+        ))
     }
 
     private func presentSettingsWindow(pane: BrowserSettingsPane? = nil) {
@@ -4965,10 +5007,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
                     remoteClient: syncClient,
                     authSessionStore: authSessionStore,
                     runtimeActive: false,
-                    errorReporter: { error, phase in
+                    errorReporter: { [weak self, syncSuccess] error, phase in
                         BrowserTelemetry.captureError(error, event: phase == .push ? .syncPushFailed : .syncPullFailed)
+                        guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+                        self?.showSyncIssue(for: syncSuccess.accountStore, phase: phase)
                     },
-                    operationDidSucceed: { [syncSuccess] _ in syncSuccess.accountStore?.syncDidSucceed() },
+                    operationDidSucceed: { [syncSuccess] phase in syncSuccess.accountStore?.syncDidSucceed(phase) },
                 )
             } else {
                 nil

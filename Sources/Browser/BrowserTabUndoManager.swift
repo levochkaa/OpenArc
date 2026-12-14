@@ -6,6 +6,7 @@ import Foundation
 /// preflight outside Foundation because a page may asynchronously cancel Close.
 @MainActor final class BrowserTabUndoManager: UndoManager {
     struct Action {
+        let id = UUID()
         let name: String
         let perform: @MainActor (@escaping @MainActor (Outcome) -> Void) -> Void
         /// Actions of one command, such as Clear, that one Undo takes back.
@@ -135,6 +136,13 @@ import Foundation
     /// Name of the tab action Undo would perform next, or nil when the top of
     /// the stack is text editing or another transition is running.
     var undoTabActionName: String? { pending == nil ? marker(on: .undo)?.action.name : nil }
+
+    /// A button for an earlier edit must never undo a newer edit of the same kind.
+    /// All the closes in one Clear share a single undo entry.
+    var undoTabActionID: UUID? {
+        guard pending == nil, groupingLevel == 0, let action = marker(on: .undo)?.action else { return nil }
+        return action.batch ?? action.id
+    }
 
     // MARK: Internal
 

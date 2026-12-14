@@ -157,9 +157,15 @@ import Testing
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         f.model.pasteboard = pasteboard
+        var notes = [String]()
+        f.model.onPageToolNote = { notes.append($0) }
         #expect(f.model.copyAllLinks(inFolderID: "folder"))
         #expect(pasteboard.string(forType: .string) == "https://one.example\nhttps://two.example")
         #expect(!f.model.copyAllLinks(inFolderID: "missing"))
+        #expect(notes.count == 1)
+        #expect(f.model.copyAllLinksAsMarkdown(inFolderID: "folder"))
+        #expect(notes.count == 2)
+        #expect(notes.first == notes.last)
     }
 }
 
@@ -167,6 +173,24 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct BrowserCopyURLNoteTests {
+    @Test func shareUsesTheSameCleanAddressAsTheClipboard() {
+        let f = SidebarDragFixture()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        f.model.pasteboard = pasteboard
+        let original = "https://example.com/page?utm_source=mail&q=1"
+        let clean = "https://example.com/page?q=1"
+        var noted = [URL]()
+        f.model.onCopiedCurrentURL = { _ in Issue.record("Expected the note about tracking parameters") }
+        f.model.onCopiedCleanURL = { noted.append($0) }
+        #expect(!f.model.copyPageLink(""))
+        #expect(f.model.copyPageLink(original))
+        #expect(pasteboard.string(forType: .string) == clean)
+        #expect(f.model.copyPageLink(original, markdownTitle: "Page"))
+        #expect(pasteboard.string(forType: .string) == "[Page](\(clean))")
+        #expect(noted.map(\.absoluteString) == [clean, clean])
+    }
+
     @Test func copyURLFromTheMenuCopiesAndAsksForTheNote() {
         let f = SidebarDragFixture()
         f.model.selectTab(id: f.id("x"))

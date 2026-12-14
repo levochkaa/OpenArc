@@ -948,7 +948,7 @@ private final class BrowserPeekCardView: NSVisualEffectView {
             let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             copiedToast.isDark = dark
             copiedToast.fill = dark ? NSColor(white: 0.17, alpha: 1) : NSColor(white: 0.93, alpha: 1)
-            copiedToast.showCopiedURL(url)
+            copiedToast.showCopiedURL(url, cleaned: address != currentURLString)
             layoutCopiedToast()
         }
         return true

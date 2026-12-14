@@ -220,10 +220,18 @@ struct BrowserLinkPreview: Equatable {
     }
 
     func undoDownloadRename() {
-        guard let rename = downloadRename, let model else { return }
+        guard let rename = downloadRename, let model, model.downloadsModel.moveFile(
+            id: rename.id,
+            from: rename.newURL,
+            to: rename.oldURL,
+        ) else { return }
         downloadRename = nil
         dismissTask?.cancel()
-        _ = model.downloadsModel.moveFile(id: rename.id, from: rename.newURL, to: rename.oldURL)
+        model.onPageToolNote?(NSLocalizedString(
+            "browser.toast.download_reverted",
+            value: "Download name reverted!",
+            comment: "The original file name was restored.",
+        ))
     }
 
     func dismissDownloadRename() {
@@ -340,6 +348,20 @@ struct BrowserLinkPreview: Equatable {
             await self?.runInstantLinks(query: query, firstTabID: tabID)
         }
         return true
+    }
+
+    func applyDownloadRename(_ id: String, from oldURL: URL, to newName: String) {
+        guard let model else { return }
+        let newURL = Self.availableURL(oldURL.deletingLastPathComponent().appendingPathComponent(newName))
+        guard model.downloadsModel.moveFile(id: id, from: oldURL, to: newURL) else { return }
+        downloadRename = BrowserDownloadRename(
+            id: id,
+            oldName: oldURL.lastPathComponent,
+            newName: newURL.lastPathComponent,
+            oldURL: oldURL,
+            newURL: newURL,
+        )
+        scheduleRenameDismissal()
     }
 
     /// Waits for the pointer to rest: 0.3 s with Shift, 0.5 s on sites that preview on a rest.
@@ -523,20 +545,6 @@ struct BrowserLinkPreview: Equatable {
                 Self.logger.info("Tidy Tab Titles: no title: \(String(describing: error))")
             }
         }
-    }
-
-    private func applyDownloadRename(_ id: String, from oldURL: URL, to newName: String) {
-        guard let model else { return }
-        let newURL = Self.availableURL(oldURL.deletingLastPathComponent().appendingPathComponent(newName))
-        guard model.downloadsModel.moveFile(id: id, from: oldURL, to: newURL) else { return }
-        downloadRename = BrowserDownloadRename(
-            id: id,
-            oldName: oldURL.lastPathComponent,
-            newName: newURL.lastPathComponent,
-            oldURL: oldURL,
-            newURL: newURL,
-        )
-        scheduleRenameDismissal()
     }
 
     private func scheduleRenameDismissal() {
