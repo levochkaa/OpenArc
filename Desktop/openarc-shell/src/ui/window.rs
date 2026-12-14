@@ -2665,7 +2665,7 @@ impl BrowserWindow {
             can_install_site: self.can_install_site(),
             can_highlight_selection: self.can_highlight_selection(),
             can_go_back: self.session.shown_tab().is_some_and(|tab| tab.can_go_back),
-            site_toolbar: self.shows_site_toolbar(),
+            site_toolbar: self.site_toolbar_enabled(),
             bookmarks_bar: self.shows_bookmarks_bar(),
             extra: self.menu_extras(window, cx),
         }
@@ -4576,6 +4576,7 @@ impl Render for BrowserWindow {
         let page_fullscreen = self.is_page_fullscreen();
         let split = self.visible_split();
         self.bars.developer = !page_fullscreen
+            && !self.bars.customizing
             && self.space_draft.is_none()
             && split.is_none()
             && self.session.shown_tab().is_some_and(|tab| site_controls::developer_mode_on(tab.url()) == Some(true));

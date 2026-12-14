@@ -166,4 +166,13 @@ struct BrowserWindowChromeLayout {
     static func pageFillsScreen(isWindowFullscreen: Bool, isPageFullscreen: Bool, isSidebarShown: Bool) -> Bool {
         isPageFullscreen || (isWindowFullscreen && !isSidebarShown)
     }
+
+    /// Notes overlay the ordinary toolbar and leave the developer controls visible.
+    func pageNoteFrame(width: CGFloat, height: CGFloat) -> CGRect {
+        let gap: CGFloat = 8
+        let top = developerToolbarHeight > 0 ? contentMinY : edgeInset
+        let right = max(0, contentFrame.maxX - gap)
+        let fitted = min(width, max(0, right - gap))
+        return CGRect(x: right - fitted, y: top + gap, width: fitted, height: height)
+    }
 }

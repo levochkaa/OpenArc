@@ -56,6 +56,36 @@ import Testing
         #expect(!fills(false, false, false), "A window keeps its insets")
     }
 
+    @Test func pageNotesShareOneCornerAcrossToolbars() {
+        func frame(
+            toolbar: Bool = false,
+            developer: CGFloat = 0,
+            right: Bool = false,
+            fullscreen: Bool = false,
+            width: CGFloat = 180,
+        ) -> CGRect {
+            BrowserWindowChromeLayout(
+                windowSize: CGSize(width: 1200, height: 800),
+                sidebarWidth: 240,
+                isSidebarVisible: !fullscreen,
+                isHoverSidebarPresented: false,
+                isOverlayChromeVisible: false,
+                isFullscreen: fullscreen,
+                showsSiteToolbar: toolbar,
+                showsBookmarksBar: false,
+                extensionSidePanelWidth: nil,
+                sidebarPosition: right ? .right : .left,
+                developerToolbarHeight: developer,
+            ).pageNoteFrame(width: width, height: 46)
+        }
+        #expect(frame() == CGRect(x: 1002, y: 18, width: 180, height: 46))
+        #expect(frame(toolbar: true) == frame())
+        #expect(frame(developer: BrowserDeveloperToolbarView.height) == frame().offsetBy(dx: 0, dy: 40))
+        #expect(frame(right: true).maxX == 952)
+        #expect(frame(fullscreen: true).minY == 8)
+        #expect(frame(right: true, width: 1600).minX == 8)
+    }
+
     @Test func aRightSidebarMirrorsTheWindowChrome() {
         func layout(position: BrowserSidebarPosition, visible: Bool, hover: Bool = false) -> BrowserWindowChromeLayout {
             BrowserWindowChromeLayout(

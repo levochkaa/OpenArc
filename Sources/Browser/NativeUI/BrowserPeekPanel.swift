@@ -1005,10 +1005,10 @@ private final class BrowserPeekCardView: NSVisualEffectView {
 
     private func layoutCopiedToast() {
         let bounds = card.bounds
-        let inset = copiedToast.pageCornerInset ?? CGSize(width: 9, height: 8)
+        let inset: CGFloat = 8
         copiedToast.frame = NSRect(
-            x: bounds.width - copiedToast.preferredWidth - inset.width,
-            y: bounds.height - inset.height - copiedToast.preferredHeight,
+            x: bounds.width - copiedToast.preferredWidth - inset,
+            y: bounds.height - inset - copiedToast.preferredHeight,
             width: copiedToast.preferredWidth,
             height: copiedToast.preferredHeight,
         )

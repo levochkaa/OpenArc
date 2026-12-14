@@ -496,7 +496,7 @@ final class BrowserDownloadViewerView: NSView {
         ageLabel.frame = NSRect(x: titleLabel.frame.maxX + 6, y: barY + (bar - 16) / 2, width: ageWidth, height: 16)
         pageHost.frame = NSRect(x: 0, y: 0, width: width, height: max(barY, 0))
         if copyNote.superview != nil {
-            let inset = copyNote.windowCornerInset
+            let inset: CGFloat = 4.5
             let noteWidth = min(copyNote.preferredWidth, max(bounds.width - 2 * inset, 0))
             copyNote.frame = NSRect(
                 x: bounds.width - noteWidth - inset,

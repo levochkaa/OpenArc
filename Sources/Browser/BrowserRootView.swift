@@ -164,14 +164,8 @@ final class BrowserRootView: NSView {
         model.isContextReady && preferences.bookmarksBarVisible && !isPageFullscreen
     }
 
-    private var showsSiteToolbar: Bool {
-        model.isContextReady && preferences.siteURLToolbarEnabled && !isPageFullscreen
-    }
-
-    private var showsDeveloperToolbar: Bool {
-        model.isContextReady && !isPageFullscreen && model.spaceCreationDraft == nil
-            && model.splitPaneLayoutTabIDs.isEmpty && model.isDeveloperModeOn
-    }
+    private var showsSiteToolbar: Bool { model.showsSiteToolbar }
+    private var showsDeveloperToolbar: Bool { model.showsDeveloperToolbar }
 
     private var isExtensionSidePanelPresented: Bool {
         model.extensionSidePanel != nil && model.extensionSidePanelHostView != nil && !isPageFullscreen
@@ -1067,23 +1061,8 @@ final class BrowserRootView: NSView {
     }
 
     private func layoutCaptureToast() {
-        let width = min(captureToast.preferredWidth, max(0, bounds.width - 20))
-        guard let inset = captureToast.pageCornerInset else {
-            let inset = captureToast.windowCornerInset
-            captureToast.frame = CGRect(
-                x: bounds.width - width - inset,
-                y: inset,
-                width: width,
-                height: captureToast.preferredHeight,
-            )
-            return
-        }
-        // Copy URL's and zoom's notes sit at the page's top right.
-        let page = windowGeometry.contentFrame
-        captureToast.frame = CGRect(
-            x: page.maxX - width - inset.width,
-            y: page.minY + inset.height,
-            width: width,
+        captureToast.frame = windowGeometry.pageNoteFrame(
+            width: captureToast.preferredWidth,
             height: captureToast.preferredHeight,
         )
     }

@@ -3514,24 +3514,22 @@ import Testing
 }
 
 @Test
-@MainActor func zoomNoteShowsThePercentAtThePageCorner() {
+@MainActor func zoomNoteSizesToThePercent() {
     let toast = BrowserCaptureToastView(frame: .zero)
     toast.showZoom(percent: 125)
     #expect(!toast.isHidden)
     #expect(toast.preferredHeight == BrowserCaptureToastView.zoomHeight)
-    #expect(toast.pageCornerInset != nil, "It sits at the page's corner like the Copy URL note")
     #expect(toast.preferredWidth > 40 && toast.preferredWidth < 80)
 }
 
 @Test
-@MainActor func fullScreenNoteSitsAtTheWindowCorner() {
+@MainActor func fullScreenNoteResetsItsHeightForTheCaptureHint() {
     let toast = BrowserCaptureToastView(frame: .zero)
     toast.showNote(BrowserStrings.fullScreenExitNote)
     #expect(!toast.isHidden)
-    #expect(toast.pageCornerInset == nil && toast.windowCornerInset == 4.5)
     #expect(toast.preferredHeight == 41)
     toast.showHint(keysText: "⇧⌘")
-    #expect(toast.windowCornerInset == 8, "Other window notes keep their gap")
+    #expect(toast.preferredHeight == BrowserCaptureToastView.height)
 }
 
 @MainActor private func makeModel(

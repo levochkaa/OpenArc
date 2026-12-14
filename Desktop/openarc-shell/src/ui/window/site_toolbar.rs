@@ -135,9 +135,13 @@ pub(super) fn command_action(id: &str) -> Option<Box<dyn gpui::Action>> {
 }
 
 impl BrowserWindow {
-    /// View ▸ Show Toolbar is on (`siteURLToolbarEnabled`).
+    /// The menu and toggle track the preference even when the developer bar replaces the address.
+    pub(super) fn site_toolbar_enabled(&self) -> bool {
+        prefs::flag(TOOLBAR_KEY, false)
+    }
+
     pub(super) fn shows_site_toolbar(&self) -> bool {
-        !self.is_page_fullscreen() && prefs::flag(TOOLBAR_KEY, false)
+        !self.is_page_fullscreen() && self.site_toolbar_enabled() && !self.bars.developer
     }
 
     /// View ▸ Show Bookmarks Bar is on (`bookmarksBarVisible`).
@@ -190,7 +194,7 @@ impl BrowserWindow {
 
     /// View ▸ Show Toolbar / Hide Toolbar (⇧⌘D).
     pub(super) fn toggle_site_toolbar(&mut self, _: &ToggleSiteToolbar, _: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.shows_site_toolbar();
+        let shown = self.site_toolbar_enabled();
         prefs::set_flag(TOOLBAR_KEY, !shown);
         if shown {
             self.end_toolbar_customization(cx);

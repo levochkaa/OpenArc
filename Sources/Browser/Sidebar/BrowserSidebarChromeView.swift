@@ -171,10 +171,11 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
         let previous = sidebar.state.snapshot
         header.onToggleSidebar = onToggleSidebar
         header.urlControls.onURLFrameChange = onURLFrameChange
+        let showsToolbar = model.showsSiteToolbar
         header.configure(
             showsWindowControls: showsWindowControls,
-            showsURL:!model.userPreferencesStore.siteURLToolbarEnabled && model.spaceCreationDraft == nil,
-            showsNavigation:!model.userPreferencesStore.siteURLToolbarEnabled,
+            showsURL:!showsToolbar && model.spaceCreationDraft == nil,
+            showsNavigation:!showsToolbar,
             isResizing: isResizing,
             toggleTitle: model.isSidebarVisible
                 ? BrowserStrings.sidebarHide

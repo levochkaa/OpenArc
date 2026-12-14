@@ -65,6 +65,18 @@ extension BrowserChromeModel {
         currentTab.flatMap { developerModeHost(forTabURLString: $0.urlString) } != nil
     }
 
+    /// A single page in Developer Mode already has an address bar. Keep the
+    /// toolbar preference for other pages and for editing the toolbar itself.
+    var showsDeveloperToolbar: Bool {
+        isContextReady && pageFullscreenTabID == nil && !isCustomizingToolbar
+            && spaceCreationDraft == nil && splitPaneLayoutTabIDs.isEmpty && isDeveloperModeOn
+    }
+
+    var showsSiteToolbar: Bool {
+        isContextReady && pageFullscreenTabID == nil && userPreferencesStore
+            .siteURLToolbarEnabled && !showsDeveloperToolbar
+    }
+
     func toggleDeveloperMode() {
         guard let host = currentTab.flatMap({ Self.developerModeHost(ofURLString: $0.urlString) }) else { return }
         let on = !userPreferencesStore.developerModeHosts.isEnabled(host: host)

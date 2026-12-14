@@ -64,8 +64,7 @@ const NOTE_HOLD: Duration = Duration::from_millis(4800);
 const NOTE_FADE: Duration = Duration::from_millis(200);
 /// The note's height, its distance from the page's trailing edge and top, and its text's inset.
 const NOTE_HEIGHT: f32 = 41.5;
-pub const NOTE_TRAILING: f32 = 8.5;
-pub const NOTE_TOP: f32 = 8.;
+const PANEL_INSET: f32 = 8.;
 const NOTE_PADDING: f32 = 10.5;
 
 /// The note showing a page's new zoom since a moment.
@@ -101,7 +100,7 @@ impl ZoomNote {
     pub fn render_panel(&self, dark: bool) -> Option<Div> {
         let (fill, ink) = panel_colors(dark);
         let note = self.render(fill, ink)?;
-        Some(div().absolute().top(px(NOTE_TOP)).right(px(NOTE_TRAILING)).child(note))
+        Some(div().absolute().top(px(PANEL_INSET)).right(px(PANEL_INSET)).child(note))
     }
 
     /// The note: "110%" in a rounded card of `fill`, its text in `ink`, absolutely placed by the caller.

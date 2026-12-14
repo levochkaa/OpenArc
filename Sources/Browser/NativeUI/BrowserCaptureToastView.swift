@@ -19,13 +19,6 @@ final class BrowserCaptureToastView: NSView {
 
     override var isFlipped: Bool { true }
 
-    /// Where the note sits against the page's top trailing corner, or nil for
-    /// the window's.
-    private(set) var pageCornerInset: CGSize?
-
-    /// The gap to the window's top trailing corner when it sits there.
-    private(set) var windowCornerInset: CGFloat = 8
-
     /// The height of what it shows now.
     private(set) var preferredHeight = BrowserCaptureToastView.height
 
@@ -156,7 +149,6 @@ final class BrowserCaptureToastView: NSView {
         png = nil
         copiedURL = nil
         preferredHeight = Self.zoomHeight
-        pageCornerInset = CGSize(width: 8.5, height: 8)
         labelLeading = 10.5
         labelOffset = 1
         label.stringValue = "\(percent)%"
@@ -172,7 +164,6 @@ final class BrowserCaptureToastView: NSView {
 
     /// "Copied Current URL" and Share, after Copy URL from the menu or its shortcut.
     func showCopiedURL(_ url: URL, cleaned: Bool = false) {
-        pageCornerInset = CGSize(width: 9, height: 8)
         labelLeading = 12
         labelOffset = 0
         png = nil
@@ -198,7 +189,6 @@ final class BrowserCaptureToastView: NSView {
             showNote(text)
             return
         }
-        pageCornerInset = CGSize(width: 9, height: 8)
         labelLeading = 12
         labelOffset = 0
         png = nil
@@ -212,8 +202,6 @@ final class BrowserCaptureToastView: NSView {
         easelButton.isHidden = true
         onAction = action
         if let shortcut, let actionTitle, action != nil {
-            pageCornerInset = nil
-            windowCornerInset = 4
             preferredHeight = 47
             labelLeading = 10
             label.stringValue = String.localizedStringWithFormat(
@@ -242,8 +230,6 @@ final class BrowserCaptureToastView: NSView {
 
     /// "Screenshot Copied to Clipboard", Save and Share.
     func showCopied(png: Data) {
-        pageCornerInset = nil
-        windowCornerInset = 8
         labelLeading = 12
         labelOffset = 0
         copiedURL = nil
@@ -260,10 +246,8 @@ final class BrowserCaptureToastView: NSView {
         show(for: 5)
     }
 
-    /// One line of text at the window's top right, such as how to leave full screen.
+    /// One line of text at the same corner, such as how to leave full screen.
     func showNote(_ text: String) {
-        pageCornerInset = nil
-        windowCornerInset = 4.5
         labelLeading = 12
         labelOffset = 0
         png = nil
@@ -282,8 +266,6 @@ final class BrowserCaptureToastView: NSView {
 
     /// The way to capture without the menu.
     func showHint(keysText: String) {
-        pageCornerInset = nil
-        windowCornerInset = 8
         labelLeading = 12
         labelOffset = 0
         png = nil

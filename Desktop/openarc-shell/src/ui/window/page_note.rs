@@ -17,16 +17,14 @@ use crate::ui::{
 const NOTE_HOLD: Duration = Duration::from_secs(4);
 const COPIED_HOLD: Duration = Duration::from_secs(5);
 const FADE: Duration = Duration::from_millis(200);
-/// The note's height and its gap to the window's corner; the copied picture's.
+/// All notes use the same corner, including those with a shortcut or a picture.
 const NOTE_HEIGHT: f32 = 41.;
-const NOTE_INSET: f32 = 4.5;
+const NOTE_INSET: Pixels = px(8.);
 const COPIED_HEIGHT: f32 = 42.;
-const COPIED_INSET: f32 = 8.;
-/// An action's note: as tall as Copy URL's, 8 pt below the page's top and 9 pt in from its trailing edge.
+/// An action's note is as tall as Copy URL's.
 const ACTION_HOLD: Duration = Duration::from_secs(5);
 const ACTION_HEIGHT: f32 = 46.;
-const ACTION_TOP: f32 = 8.;
-const ACTION_TRAILING: f32 = 9.;
+
 /// How long one of the window's shortcuts may stay with a page before the page counts as having kept it.
 const SHORTCUT_WAIT: Duration = Duration::from_millis(600);
 /// Text starts this far in; the label's own inset of 2 pt each side comes on top, as AppKit measures it 4 pt wider.
@@ -105,6 +103,11 @@ impl PageNoteKind {
             _ => None,
         }
     }
+}
+
+/// The address bar can sit behind a note. Keep the developer controls clear.
+fn note_corner(edge: Pixels, developer_bottom: Option<Pixels>, trailing: Pixels) -> (Pixels, Pixels) {
+    (developer_bottom.unwrap_or(edge) + NOTE_INSET, trailing + NOTE_INSET)
 }
 
 impl BrowserWindow {
@@ -455,15 +458,17 @@ impl BrowserWindow {
                 .whitespace_nowrap()
                 .child(text)
         };
-        let (inset, card) = match kind {
+        let (top, right) = note_corner(
+            self.content_edge(),
+            self.bars.developer.then(|| self.page_top()),
+            window.viewport_size().width - content_left - content_width,
+        );
+        let corner = div().absolute().top(top).right(right);
+        let card = match kind {
             PageNoteKind::Zoom(percent) => {
                 use crate::ui::zoom;
-                let right = window.viewport_size().width - content_left - content_width + px(zoom::NOTE_TRAILING);
                 return Some(
-                    div()
-                        .absolute()
-                        .top(self.page_top() + px(zoom::NOTE_TOP))
-                        .right(right)
+                    corner
                         .child(
                             zoom::ZoomNote { percent, since }
                                 .render(fill, ink)?
@@ -473,88 +478,74 @@ impl BrowserWindow {
                         .into_any_element(),
                 );
             }
-            PageNoteKind::Text(text) => (
-                NOTE_INSET,
-                div()
-                    .id("browser.page-note")
-                    .h(px(NOTE_HEIGHT * scale))
-                    .px(px(LEADING))
-                    .flex()
-                    .items_center()
-                    .child(label(text.into())),
-            ),
+            PageNoteKind::Text(text) => div()
+                .id("browser.page-note")
+                .h(px(NOTE_HEIGHT * scale))
+                .px(px(LEADING))
+                .flex()
+                .items_center()
+                .child(label(text.into())),
             PageNoteKind::Action { text, button, action } => {
                 let undo = matches!(action, NoteAction::UndoArchive(_));
+                let share = matches!(action, NoteAction::ShareUrl(_));
                 let caption = if undo { t("browser.toast.undo_leading").replace("%@", &text) } else { text };
                 let button_text = if undo {
                     if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" }.to_owned()
                 } else {
                     button.clone()
                 };
-                let card =
-                    div()
-                        .id("browser.page-note")
-                        .h(px((if undo { 47. } else { ACTION_HEIGHT }) * scale))
-                        .px(px(10. * scale))
-                        .flex()
-                        .items_center()
-                        .child(label(caption.into()))
-                        .child(
-                            div()
-                                .id("browser.page-note.action")
-                                .ml(px(if undo { 4. } else { 10. }))
-                                .h(px(27. * scale))
-                                .flex_none()
-                                .min_w(px(if undo { 37. } else { 48. }))
-                                .px(px(if undo { 8. } else { 10. }))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(px(7.))
-                                .border_1()
-                                .border_color(Rgba { a: if undo { 0. } else { 0.12 }, ..ink })
-                                .bg(button_fill)
-                                .cursor_pointer()
-                                .text_size(px(13. * scale))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(ink)
-                                .whitespace_nowrap()
-                                .role(gpui::Role::Button)
-                                .accessibility_id("browser.page-note.action")
-                                .aria_label(button)
-                                .child(button_text)
-                                .on_click(cx.listener(move |this, _, window, cx| {
+                div()
+                    .id("browser.page-note")
+                    .h(px((if undo { 47. } else { ACTION_HEIGHT }) * scale))
+                    .px(px(10. * scale))
+                    .flex()
+                    .items_center()
+                    .child(label(caption.into()))
+                    .child(
+                        div()
+                            .id("browser.page-note.action")
+                            .ml(px(if undo { 4. } else { 10. }))
+                            .flex_none()
+                            .when_else(
+                                share,
+                                |button| {
+                                    let icon = symbol("square.and.arrow.up", 14., Weight::Regular);
+                                    button.w(px(32.)).h(px(28. * scale)).child(
+                                        svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(ink),
+                                    )
+                                },
+                                |button| {
+                                    button
+                                        .h(px(27. * scale))
+                                        .min_w(px(if undo { 37. } else { 48. }))
+                                        .px(px(if undo { 8. } else { 10. }))
+                                        .child(button_text)
+                                },
+                            )
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(7.))
+                            .border_1()
+                            .border_color(Rgba { a: if undo { 0. } else { 0.12 }, ..ink })
+                            .bg(button_fill)
+                            .cursor_pointer()
+                            .text_size(px(13. * scale))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(ink)
+                            .whitespace_nowrap()
+                            .role(gpui::Role::Button)
+                            .accessibility_id("browser.page-note.action")
+                            .aria_label(button)
+                            .on_click(
+                                cx.listener(move |this, _, window, cx| {
                                     this.run_note_action(action.clone(), window, cx)
-                                })),
-                        )
-                        .when(undo, |card| {
-                            card.child(label(t("browser.toast.undo_trailing").into()).ml(px(4.)).flex_none())
-                        });
-                let (top, right) = if undo {
-                    (px(4.), px(4.))
-                } else {
-                    (
-                        self.page_top() + px(ACTION_TOP),
-                        window.viewport_size().width - content_left - content_width + px(ACTION_TRAILING),
+                                }),
+                            ),
                     )
-                };
-                return Some(
-                    div()
-                        .absolute()
-                        .top(top)
-                        .right(right)
-                        .opacity(opacity)
-                        .occlude()
-                        .child(
-                            card.max_w(window.viewport_size().width - right - px(6.))
-                                .rounded(px(12.))
-                                .shadow_lg()
-                                .bg(fill)
-                                .relative()
-                                .child(crate::platform::over_pages::marker()),
-                        )
-                        .into_any_element(),
-                );
+                    .when(undo, |card| {
+                        card.child(label(t("browser.toast.undo_trailing").into()).ml(px(4.)).flex_none())
+                    })
             }
             PageNoteKind::Copied(png) => {
                 let button = |id: &'static str| {
@@ -572,49 +563,41 @@ impl BrowserWindow {
                 };
                 let share = symbol("square.and.arrow.up", 14., Weight::Regular);
                 let save_png = png.clone();
-                (
-                    COPIED_INSET,
-                    div()
-                        .id("browser.page-note")
-                        .h(px(COPIED_HEIGHT))
-                        .pl(px(LEADING))
-                        .pr(px(8.))
-                        .flex()
-                        .items_center()
-                        .child(label(t("browser.capture.toast_copied").into()))
-                        .child(
-                            button("browser.page-note.save")
-                                .ml(px(10.))
-                                .w(px(48.))
-                                .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(ink)
-                                .child(t("browser.capture.toast_save"))
-                                .on_click(
-                                    cx.listener(move |this, _, window, cx| this.save_copied(&save_png, window, cx)),
-                                ),
-                        )
-                        .child(
-                            button("browser.page-note.share")
-                                .ml(px(6.))
-                                .w(px(32.))
-                                .child(svg().path(share.path).w(share.size.width).h(share.size.height).text_color(ink))
-                                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                                    this.share_copied(&png, event.position(), window, cx)
-                                })),
-                        ),
-                )
+                div()
+                    .id("browser.page-note")
+                    .h(px(COPIED_HEIGHT))
+                    .pl(px(LEADING))
+                    .pr(px(8.))
+                    .flex()
+                    .items_center()
+                    .child(label(t("browser.capture.toast_copied").into()))
+                    .child(
+                        button("browser.page-note.save")
+                            .ml(px(10.))
+                            .w(px(48.))
+                            .text_size(px(13.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(ink)
+                            .child(t("browser.capture.toast_save"))
+                            .on_click(cx.listener(move |this, _, window, cx| this.save_copied(&save_png, window, cx))),
+                    )
+                    .child(
+                        button("browser.page-note.share")
+                            .ml(px(6.))
+                            .w(px(32.))
+                            .child(svg().path(share.path).w(share.size.width).h(share.size.height).text_color(ink))
+                            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                                this.share_copied(&png, event.position(), window, cx)
+                            })),
+                    )
             }
         };
         Some(
-            div()
-                .absolute()
-                .top(px(inset))
-                .right(px(inset))
+            corner
                 .opacity(opacity)
                 .occlude()
                 .child(
-                    card.max_w(window.viewport_size().width - px(2. * inset))
+                    card.max_w((window.viewport_size().width - right - NOTE_INSET).max(px(0.)))
                         .rounded(px(12.))
                         .shadow_lg()
                         .bg(fill)
@@ -670,6 +653,16 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_position_depends_on_the_developer_bar_and_content_edges() {
+        let edge = crate::ui::theme::CONTENT_EDGE_INSET;
+        assert_eq!(note_corner(edge, None, edge), (px(18.), px(18.)));
+        let developer = edge + px(super::super::developer_toolbar::HEIGHT);
+        assert_eq!(note_corner(edge, Some(developer), edge), (px(58.), px(18.)));
+        assert_eq!(note_corner(edge, None, px(240.)), (px(18.), px(248.)));
+        assert_eq!(note_corner(px(0.), None, px(0.)), (px(8.), px(8.)));
+    }
 
     #[test]
     fn notes_expand_once_and_stop_at_full_size() {
