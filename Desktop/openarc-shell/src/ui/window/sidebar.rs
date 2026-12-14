@@ -2852,6 +2852,7 @@ impl BrowserWindow {
             .role(Role::Button)
             .accessibility_id("browser.sidebar.library")
             .aria_label(crate::ui::settings::strings::t("browser.menu.view_library"))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(|this, _, window, cx| this.library_button(window, cx)))
             .when(downloading, |button| {
                 button.child(

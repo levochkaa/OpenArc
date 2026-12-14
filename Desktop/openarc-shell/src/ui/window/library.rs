@@ -798,6 +798,7 @@ impl BrowserWindow {
         .absolute()
         .left(px(8.))
         .top(height - px(40.))
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
         .on_click(cx.listener(|this, _, _, cx| this.close_library(cx)));
         root = root.child(back);
         if section == LibrarySection::Spaces {
@@ -1274,6 +1275,7 @@ impl BrowserWindow {
                     .child(section.title()),
             )
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(move |this, _, window, cx| this.open_library(section, window, cx)))
             .into_any_element()
     }

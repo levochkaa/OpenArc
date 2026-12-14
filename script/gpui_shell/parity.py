@@ -5692,6 +5692,12 @@ ADDRESS_STEPS = [
     {"name": "address-split-reveal", "keys": ["cmd", "s"], "sidebar_ax": True, "settle": 1.5},
     {"name": "address-split-toggle-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange B",
      "settle": 0.7},
+    # None of the three Library buttons should take keyboard focus away from the selected pane.
+    {"name": "address-split-library", "press": "browser.sidebar.library", "settle": 1.2},
+    {"name": "address-split-downloads", "press": "browser.library.section.downloads", "settle": 1.0},
+    {"name": "address-split-back", "press": "browser.library.back", "sidebar_ax": True, "settle": 1.2},
+    {"name": "address-split-library-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange B B",
+     "settle": 0.7},
 ]
 SCENARIO.extend({**step, "by_name": True} for step in ADDRESS_STEPS)
 
