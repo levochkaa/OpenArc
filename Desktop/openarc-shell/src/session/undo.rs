@@ -115,6 +115,35 @@ pub enum UndoStep {
     DeleteGroup { kind: CoreTabArchiveGroupKind, id: String },
 }
 
+impl UndoStep {
+    /// Reopening an archived row gives it a new sync ID. Earlier siblings in the same
+    /// batch can still name the old ID as the row they should be inserted before.
+    pub fn perform_batch(steps: Vec<Self>, mut perform: impl FnMut(Self) -> Option<Self>) -> Option<Self> {
+        let mut restored = HashMap::<TabId, TabId>::new();
+        let mut inverses = Vec::with_capacity(steps.len());
+        for mut step in steps.into_iter().rev() {
+            let old_id = if let Self::Reopen(closed) = &mut step {
+                if let Some(CoreSidebarItem::Tab { id }) = &mut closed.place.before
+                    && let Some(new_id) = restored.get(id)
+                {
+                    id.clone_from(new_id);
+                }
+                closed.record.id.clone()
+            } else {
+                None
+            };
+            if let Some(inverse) = perform(step) {
+                if let (Some(old), Self::Close { tab, .. }) = (old_id, &inverse) {
+                    restored.insert(old, tab.clone());
+                }
+                inverses.push(inverse);
+            }
+        }
+        // These are recorded in execution order. Redo will walk them in reverse.
+        (!inverses.is_empty()).then_some(Self::Steps(inverses))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct UndoEntry {
     /// A `Localizable.strings` key: Edit's item reads "Undo <name>".
@@ -949,6 +978,49 @@ mod tests {
         assert_eq!(closed.archive_id.as_deref(), Some("archived"));
         assert_eq!(session.reopen(&closed).as_deref(), Some(middle.as_str()));
         assert_eq!(session.selected_rows().temporary, rows);
+    }
+
+    #[test]
+    fn clearing_and_restoring_tabs_preserves_order_with_new_ids() {
+        let mut session = session();
+        let original = order(&session);
+        let selected = session.shown_tab().unwrap().id().to_owned();
+        session.begin_undo_batch(CLEAR);
+        for id in session.selected_rows().temporary {
+            if id == selected {
+                continue;
+            }
+            let record = session.tab_record(&id).unwrap();
+            let place = session.place_of(&id).unwrap();
+            session.close_tab(&id);
+            session.record_closed(record, place, Some(id));
+        }
+        session.end_undo_batch();
+        let mut step = session.take_undo(false).unwrap().step;
+        for redo in [false, true, false] {
+            let UndoStep::Steps(steps) = step else { panic!() };
+            step = UndoStep::perform_batch(steps, |step| match step {
+                UndoStep::Reopen(mut closed) => {
+                    closed.record.id = Some(super::super::new_id());
+                    let tab = session.reopen(&closed)?;
+                    Some(UndoStep::Close { tab, archives: true })
+                }
+                UndoStep::Close { tab, .. } => {
+                    let record = session.tab_record(&tab)?;
+                    let place = session.place_of(&tab)?;
+                    session.close_tab(&tab);
+                    Some(UndoStep::Reopen(ClosedTab { record, place, archive_id: Some(tab) }))
+                }
+                _ => panic!(),
+            })
+            .unwrap();
+            assert_eq!(session.shown_tab().unwrap().id(), selected);
+            if redo {
+                assert_eq!(order(&session).len(), 1);
+            } else {
+                assert_eq!(order(&session), original);
+            }
+        }
     }
 
     #[test]

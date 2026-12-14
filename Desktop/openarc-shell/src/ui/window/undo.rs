@@ -162,12 +162,7 @@ impl BrowserWindow {
                 let (group, archive_id) = self.delete_container_to_archive(kind, &id, false, window, cx)?;
                 Some(UndoStep::RestoreGroup { group: Box::new(group), archive_id })
             }
-            UndoStep::Steps(steps) => {
-                let mut inverses: Vec<UndoStep> =
-                    steps.into_iter().rev().filter_map(|step| self.perform_undo_step(step, window, cx)).collect();
-                inverses.reverse();
-                (!inverses.is_empty()).then_some(UndoStep::Steps(inverses))
-            }
+            UndoStep::Steps(steps) => UndoStep::perform_batch(steps, |step| self.perform_undo_step(step, window, cx)),
         }
     }
 
