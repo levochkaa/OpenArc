@@ -204,9 +204,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         { [weak self] in self?.orderedScriptSessions.map(\.0) ?? [] }
     }
 
-    @nonobjc private var orderedScriptSessions: [(NSWindow, BrowserChromeModel)] {
-        let sessions: [(NSWindow, BrowserChromeModel)] = profileWindowSessions.map { ($0.window, $0.chromeModel) }
+    @nonobjc private var browserWindowModels: [(NSWindow, BrowserChromeModel)] {
+        profileWindowSessions.map { ($0.window, $0.chromeModel) }
             + incognitoWindowSessions.map { ($0.window, $0.chromeModel) }
+    }
+
+    @nonobjc private var orderedScriptSessions: [(NSWindow, BrowserChromeModel)] {
+        let sessions = browserWindowModels
         return NSApp.orderedWindows.compactMap { window in
             sessions.first { $0.0 === window }
         }
@@ -336,6 +340,16 @@ NSMenuDelegate, NSUserInterfaceValidations {
             ordered: NSApp.orderedWindows,
         )
         return profileWindowSessions.first { $0.window === front }
+    }
+
+    private var closeTabModel: BrowserChromeModel? {
+        guard !NSApp.isActive, NSApp.keyWindow == nil, webAppWindowSession == nil else { return activeChromeModel }
+        let sessions = browserWindowModels
+        guard let front = BrowserWindowCommandTarget.backgroundTabWindow(
+            in: sessions.map(\.0),
+            ordered: NSApp.orderedWindows,
+        ) else { return nil }
+        return sessions.first { $0.0 === front }?.1
     }
 
     override public init() {
@@ -1210,12 +1224,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     public func archiveCurrentTab(_: Any?) {
-        guard !closeActiveAuxiliaryWindow() else { return }
-        if let model = activeChromeModel, model.closesWindowOnArchive {
+        guard !closeActiveAuxiliaryWindow(), let model = closeTabModel else { return }
+        if model.closesWindowOnArchive {
             model.hostView.window?.performClose(nil)
             return
         }
-        activeChromeModel?.archiveSelectedTab()
+        model.archiveSelectedTab()
     }
 
     public func showArchive(_: Any?) {
@@ -1480,8 +1494,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         case #selector(openHistory(_:)):
             return activeChromeModel != nil && !isTerminationRequested
         case #selector(archiveCurrentTab(_:)):
-            return focusedArchiveWindowController != nil || activeChromeModel?.canArchiveSelectedTab == true
-                || activeChromeModel?.closesWindowOnArchive == true
+            let model = closeTabModel
+            return focusedArchiveWindowController != nil || model?.canArchiveSelectedTab == true
+                || model?.closesWindowOnArchive == true
         case #selector(showArchive(_:)):
             return !isTerminationRequested && archiveContextModel?.canBrowseArchive == true
         case #selector(clearArchive(_:)):
@@ -4123,7 +4138,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 return true
             }
 
-            return activeChromeModel?.archiveSelectedTab() ?? false
+            return closeTabModel?.archiveSelectedTab() ?? false
         case .viewArchive:
             guard let model = archiveContextModel else { return false }
             return viewArchive(from: model)

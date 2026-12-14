@@ -46,6 +46,21 @@ import Testing
         #expect(BrowserWindowCommandTarget.frontmostProfileWindow(in: [], ordered: [auxiliary]) == nil)
     }
 
+    @Test func backgroundCloseTabFollowsWindowOrderAndStopsAtAnAuxiliaryWindow() {
+        let original = makeWindow()
+        let other = makeWindow()
+        let auxiliary = makeWindow()
+        defer { [original, other, auxiliary].forEach { $0.orderOut(nil) } }
+        let browsers = [original, other]
+        func target(_ order: [NSWindow]) -> NSWindow? {
+            BrowserWindowCommandTarget.backgroundTabWindow(in: browsers, ordered: order)
+        }
+        #expect(target([other, original]) === other)
+        #expect(target([original, other]) === original)
+        #expect(target([auxiliary, other, original]) == nil)
+        #expect(target([]) == nil)
+    }
+
     @Test func theItemNamesWhatItWillDo() {
         let target = BrowserWindowCommandTarget()
         let item = NSMenuItem(

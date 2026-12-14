@@ -32,6 +32,15 @@ import AppKit
         return ordered.first { windows.contains(ObjectIdentifier($0)) } ?? profiles.first
     }
 
+    /// A menu command can arrive while another app owns the keyboard. Never close a tab
+    /// behind a dialog or use the first registered profile as a fallback.
+    static func backgroundTabWindow(in browsers: [NSWindow], ordered: [NSWindow]) -> NSWindow? {
+        guard let front = ordered.first(where: { $0.canBecomeKey || $0.canBecomeMain }),
+              front.attachedSheet == nil, browsers.contains(where: { $0 === front })
+        else { return nil }
+        return front
+    }
+
     static func frame(_ frame: NSRect, matches other: NSRect) -> Bool {
         abs(frame.minX - other.minX) < 1 && abs(frame.minY - other.minY) < 1
             && abs(frame.width - other.width) < 1 && abs(frame.height - other.height) < 1
