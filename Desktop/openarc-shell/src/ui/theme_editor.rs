@@ -132,6 +132,7 @@ fn empty_theme() -> CoreSpaceTheme {
         noise: 0.,
         texture: CoreThemeTexture::Grain,
         mode: CoreThemeMode::Automatic,
+        light_backdrop: false,
     }
 }
 

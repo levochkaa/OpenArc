@@ -428,7 +428,15 @@ fn zen_theme(value: Option<&Value>) -> Option<CoreImportedTheme> {
     let colors = parsed.into_iter().take(MAXIMUM_THEME_COLORS).map(|(_, color)| color).collect();
     let intensity = f::double(obj.get("opacity")).map(|v| v.clamp(0.0, 1.0));
     let noise = f::double(obj.get("texture")).filter(|v| *v > 0.0).map(|v| v.clamp(0.0, 1.0));
-    Some(CoreImportedTheme { colors, analogous: false, intensity, noise, texture: None })
+    Some(CoreImportedTheme {
+        colors,
+        analogous: false,
+        light_backdrop: false,
+        mode: None,
+        intensity,
+        noise,
+        texture: None,
+    })
 }
 
 /// Decompresses Mozilla's `mozLz40\0` format (8-byte magic, 4-byte LE output size, raw LZ4 block).

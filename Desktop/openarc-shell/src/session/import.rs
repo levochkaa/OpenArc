@@ -405,6 +405,8 @@ mod tests {
                     theme: Some(CoreImportedTheme {
                         colors: vec![CoreThemeColor { red: 0.2, green: 0.4, blue: 0.8 }],
                         analogous: false,
+                        light_backdrop: true,
+                        mode: None,
                         intensity: None,
                         noise: None,
                         texture: None,
@@ -464,7 +466,8 @@ mod tests {
         let work = session.spaces.last().unwrap().clone();
         assert_eq!(work.title, "Work");
         assert_eq!(work.system_image_name, "briefcase");
-        assert!(work.color_name.is_some(), "the theme is kept beside the Space");
+        let restored = openarc_core::space_theme::from_stored(work.color_name.clone().unwrap()).unwrap();
+        assert!(restored.light_backdrop);
         let rows = session.rows(&work.id);
         // The tab, then the folder: folders come in closed.
         assert_eq!(rows.pinned.len(), 2);

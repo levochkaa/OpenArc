@@ -41,6 +41,8 @@ pub struct CoreSpaceTheme {
     pub noise: f64,
     pub texture: CoreThemeTexture,
     pub mode: CoreThemeMode,
+    /// A light translucent layer below the colors, independent of the window's blur setting.
+    pub light_backdrop: bool,
 }
 
 /// Display P3 HSL: hue in degrees, saturation and lightness in 0...1.
@@ -314,6 +316,7 @@ pub fn preset(key: CoreThemeColor, color_count: i64, wheel: CoreThemeWheel) -> C
         noise: 0.0,
         texture: CoreThemeTexture::Grain,
         mode: CoreThemeMode::Automatic,
+        light_backdrop: false,
     }
 }
 
@@ -336,6 +339,10 @@ pub fn imported(theme: crate::import::sidebar::CoreImportedTheme) -> Option<Core
     let key = theme.colors.first()?.clone();
     let mut result = preset(key, 1, CoreThemeWheel::Complementary);
     result.colors = theme.colors;
+    result.light_backdrop = theme.light_backdrop;
+    if let Some(mode) = theme.mode {
+        result.mode = mode;
+    }
     if theme.analogous {
         result.wheel = CoreThemeWheel::Analogous;
     }
@@ -497,7 +504,7 @@ pub fn stored(theme: CoreSpaceTheme) -> Option<String> {
             ])
         })
         .collect();
-    let json = Json::Object(vec![
+    let mut fields = vec![
         ("colors".to_owned(), Json::Array(colors)),
         ("wheel".to_owned(), Json::String(wheel_name(theme.wheel).to_owned())),
         ("lightnessAtCenter".to_owned(), Json::Double(theme.lightness_at_center)),
@@ -506,8 +513,11 @@ pub fn stored(theme: CoreSpaceTheme) -> Option<String> {
         ("noise".to_owned(), Json::Double(theme.noise)),
         ("texture".to_owned(), Json::String(texture_name(theme.texture).to_owned())),
         ("mode".to_owned(), Json::String(mode_name(theme.mode).to_owned())),
-    ]);
-    json.write(Format::SORTED).ok().and_then(|bytes| String::from_utf8(bytes).ok())
+    ];
+    if theme.light_backdrop {
+        fields.push(("lightBackdrop".to_owned(), Json::Bool(true)));
+    }
+    Json::Object(fields).write(Format::SORTED).ok().and_then(|bytes| String::from_utf8(bytes).ok())
 }
 
 fn decode_named<T: Copy>(value: &Value, names: &[(&str, T)]) -> wire::Decoded<T> {
@@ -551,6 +561,7 @@ fn decode(text: &str) -> wire::Decoded<CoreSpaceTheme> {
                 ],
             )
         })?,
+        light_backdrop: theme.decode_if_present("lightBackdrop", wire::boolean)?.unwrap_or(false),
         mode: theme.decode("mode", |value| {
             decode_named(
                 value,
@@ -654,6 +665,8 @@ mod imported_tests {
         let theme = imported(CoreImportedTheme {
             colors: vec![red.clone(), blue.clone()],
             analogous: true,
+            light_backdrop: false,
+            mode: None,
             intensity: Some(0.4),
             noise: None,
             texture: Some("denim".to_owned()),
@@ -669,6 +682,8 @@ mod imported_tests {
         let unknown = CoreImportedTheme {
             colors: vec![CoreThemeColor { red: 0.5, green: 0.5, blue: 0.5 }],
             analogous: false,
+            light_backdrop: false,
+            mode: None,
             intensity: None,
             noise: None,
             texture: Some("velvet".to_owned()),
@@ -678,6 +693,8 @@ mod imported_tests {
             imported(CoreImportedTheme {
                 colors: vec![],
                 analogous: false,
+                light_backdrop: false,
+                mode: None,
                 intensity: None,
                 noise: None,
                 texture: None

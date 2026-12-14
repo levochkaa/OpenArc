@@ -72,6 +72,7 @@ import Testing
     @Test func storedThemesRoundTripWithStableBytes() throws {
         var theme = BrowserSpaceTheme(key: Self.orange, colorCount: 3, wheel: .analogous)
         theme.noise = 0.5
+        theme.lightBackdrop = true
         theme.texture = .denim
         theme.mode = .dark
         let stored = try #require(theme.stored)

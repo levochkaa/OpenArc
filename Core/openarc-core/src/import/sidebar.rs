@@ -32,6 +32,8 @@ pub struct CoreThemeColor {
 pub struct CoreImportedTheme {
     pub colors: Vec<CoreThemeColor>,
     pub analogous: bool,
+    pub light_backdrop: bool,
+    pub mode: Option<crate::space_theme::CoreThemeMode>,
     pub intensity: Option<f64>,
     pub noise: Option<f64>,
     /// `grain`, `sand`, `denim` or `tweed`.
@@ -189,6 +191,8 @@ pub fn hex_theme(hex_colors: &[Value], intensity: Option<&Value>, noise: Option<
     Some(CoreImportedTheme {
         colors: colors.into_iter().take(MAXIMUM_THEME_COLORS).collect(),
         analogous: false,
+        light_backdrop: false,
+        mode: None,
         intensity: f::double(intensity).map(|value| value.clamp(0.0, 1.0)),
         noise: f::double(noise).map(|value| value.clamp(0.0, 1.0)),
         texture: None,

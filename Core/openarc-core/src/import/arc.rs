@@ -244,6 +244,13 @@ fn theme_in(custom_info: Option<&Value>) -> Option<CoreImportedTheme> {
         .unwrap_or("grain");
     Some(CoreImportedTheme {
         colors,
+        light_backdrop: f::boolean(source.get("isVibrant")) == Some(true)
+            && f::string(details.get("translucencyStyle")) == Some("light"),
+        mode: match f::string(single.and_then(|style| style.get("contentOverBackgroundAppearance"))) {
+            Some("dark") => Some(crate::space_theme::CoreThemeMode::Dark),
+            Some("light") => Some(crate::space_theme::CoreThemeMode::Light),
+            _ => None,
+        },
         analogous: f::object(details.get("wheel")).is_some_and(|wheel| wheel.contains_key("analogous")),
         intensity: Some(f::double(modifiers.and_then(|modifiers| modifiers.get("intensityFactor"))).unwrap_or(1.0)),
         noise: Some(f::double(modifiers.and_then(|modifiers| modifiers.get("noiseFactor"))).unwrap_or(0.0)),
@@ -325,6 +332,39 @@ pub fn import_arc_easels(
 mod tests {
     use super::*;
     use crate::import::sources::ImportPlatform;
+
+    #[test]
+    fn light_material_survives_import_storage_and_drawing_over_solid_black() {
+        use crate::space_theme::{self, CoreThemeMode};
+        use serde_json::json;
+
+        let black = json!({"red":0, "green":0, "blue":0, "alpha":1});
+        let clear = json!({"red":0, "green":0, "blue":0, "alpha":0});
+        for (kind, mut details, count, top, bottom) in [
+            ("blendedGradient", json!({"baseColors":[black,black], "overlayColors":[clear,black]}), 3, 43., 11.),
+            ("blendedSingleColor", json!({"color":black}), 1, 62., 62.),
+        ] {
+            details["translucencyStyle"] = json!("light");
+            let source = json!({
+                "isVibrant":true, "contentOverBackgroundAppearance":"dark",
+                "style":{"color":{"_0":{(kind):{"_0":details}}}}
+            });
+            let info = json!({"windowTheme":{"background":{"single":{"_0":source}}}});
+            let theme = space_theme::imported(theme_in(Some(&info)).unwrap()).unwrap();
+            assert_eq!(theme.colors.len(), count);
+            assert_eq!(theme.mode, CoreThemeMode::Dark);
+            assert!(theme.light_backdrop);
+            let stored = space_theme::stored(theme.clone()).unwrap();
+            let restored = space_theme::from_stored(stored).unwrap();
+            assert_eq!(restored, theme);
+            let image = space_theme::pixels(restored, 1., true, 64).unwrap();
+            for (row, expected) in [(0, top), (63, bottom)] {
+                let offset = row * 64 * 16;
+                let value = f32::from_le_bytes(image.values[offset..offset + 4].try_into().unwrap());
+                assert!((value * 255. - expected).abs() < 1.);
+            }
+        }
+    }
 
     /// A made-up profile folder shaped like the browser's own (`tests/fixtures/arc-profile`).
     fn fixture() -> CoreImportLocations {

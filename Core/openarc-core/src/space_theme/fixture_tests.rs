@@ -35,6 +35,7 @@ fn theme_of(value: &Value) -> CoreSpaceTheme {
             "tweed" => CoreThemeTexture::Tweed,
             _ => CoreThemeTexture::Grain,
         },
+        light_backdrop: false,
         mode: match text("mode") {
             "light" => CoreThemeMode::Light,
             "dark" => CoreThemeMode::Dark,

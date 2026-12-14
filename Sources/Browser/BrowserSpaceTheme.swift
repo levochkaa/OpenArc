@@ -159,6 +159,7 @@ struct BrowserSpaceTheme: Equatable {
     var noise: Double
     var texture: Texture
     var mode: Mode
+    var lightBackdrop: Bool
 
     var key: Color? { colors.first }
     var palette: Palette? { key.map { Palette(key: $0) } }
@@ -185,6 +186,7 @@ struct BrowserSpaceTheme: Equatable {
         CoreSpaceTheme(
             colors: colors.map(\.core), wheel: wheel.core, lightnessAtCenter: lightnessAtCenter,
             saturation: saturation, intensity: intensity, noise: noise, texture: texture.core, mode: mode.core,
+            lightBackdrop: lightBackdrop,
         )
     }
 
@@ -197,6 +199,7 @@ struct BrowserSpaceTheme: Equatable {
         noise: Double = 0,
         texture: Texture = .grain,
         mode: Mode = .automatic,
+        lightBackdrop: Bool = false,
     ) {
         self.colors = colors
         self.wheel = wheel
@@ -206,13 +209,14 @@ struct BrowserSpaceTheme: Equatable {
         self.noise = noise
         self.texture = texture
         self.mode = mode
+        self.lightBackdrop = lightBackdrop
     }
 
     init(_ core: CoreSpaceTheme) {
         self.init(
             colors: core.colors.map(Color.init), wheel: Wheel(core.wheel), lightnessAtCenter: core.lightnessAtCenter,
             saturation: core.saturation, intensity: core.intensity, noise: core.noise, texture: Texture(core.texture),
-            mode: Mode(core.mode),
+            mode: Mode(core.mode), lightBackdrop: core.lightBackdrop,
         )
     }
 

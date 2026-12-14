@@ -14656,6 +14656,8 @@ public func FfiConverterTypeCoreImportedSpace_lift(_ buf: RustBuffer) throws -> 
 public struct CoreImportedTheme: Equatable, Hashable {
     public var colors: [CoreThemeColor]
     public var analogous: Bool
+    public var lightBackdrop: Bool
+    public var mode: CoreThemeMode?
     public var intensity: Double?
     public var noise: Double?
     /**
@@ -14665,12 +14667,14 @@ public struct CoreImportedTheme: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(colors: [CoreThemeColor], analogous: Bool, intensity: Double?, noise: Double?, 
+    public init(colors: [CoreThemeColor], analogous: Bool, lightBackdrop: Bool, mode: CoreThemeMode?, intensity: Double?, noise: Double?, 
         /**
          * `grain`, `sand`, `denim` or `tweed`.
          */texture: String?) {
         self.colors = colors
         self.analogous = analogous
+        self.lightBackdrop = lightBackdrop
+        self.mode = mode
         self.intensity = intensity
         self.noise = noise
         self.texture = texture
@@ -14694,6 +14698,8 @@ public struct FfiConverterTypeCoreImportedTheme: FfiConverterRustBuffer {
             try CoreImportedTheme(
                 colors: FfiConverterSequenceTypeCoreThemeColor.read(from: &buf), 
                 analogous: FfiConverterBool.read(from: &buf), 
+                lightBackdrop: FfiConverterBool.read(from: &buf), 
+                mode: FfiConverterOptionTypeCoreThemeMode.read(from: &buf), 
                 intensity: FfiConverterOptionDouble.read(from: &buf), 
                 noise: FfiConverterOptionDouble.read(from: &buf), 
                 texture: FfiConverterOptionString.read(from: &buf)
@@ -14703,6 +14709,8 @@ public struct FfiConverterTypeCoreImportedTheme: FfiConverterRustBuffer {
     public static func write(_ value: CoreImportedTheme, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeCoreThemeColor.write(value.colors, into: &buf)
         FfiConverterBool.write(value.analogous, into: &buf)
+        FfiConverterBool.write(value.lightBackdrop, into: &buf)
+        FfiConverterOptionTypeCoreThemeMode.write(value.mode, into: &buf)
         FfiConverterOptionDouble.write(value.intensity, into: &buf)
         FfiConverterOptionDouble.write(value.noise, into: &buf)
         FfiConverterOptionString.write(value.texture, into: &buf)
@@ -21725,6 +21733,10 @@ public struct CoreSpaceTheme: Equatable, Hashable {
     public var noise: Double
     public var texture: CoreThemeTexture
     public var mode: CoreThemeMode
+    /**
+     * A light translucent layer below the colors, independent of the window's blur setting.
+     */
+    public var lightBackdrop: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -21734,7 +21746,10 @@ public struct CoreSpaceTheme: Equatable, Hashable {
          */colors: [CoreThemeColor], wheel: CoreThemeWheel, 
         /**
          * Lightness at the editor pad's center; it moves with the chosen preset.
-         */lightnessAtCenter: Double, saturation: Double, intensity: Double, noise: Double, texture: CoreThemeTexture, mode: CoreThemeMode) {
+         */lightnessAtCenter: Double, saturation: Double, intensity: Double, noise: Double, texture: CoreThemeTexture, mode: CoreThemeMode, 
+        /**
+         * A light translucent layer below the colors, independent of the window's blur setting.
+         */lightBackdrop: Bool) {
         self.colors = colors
         self.wheel = wheel
         self.lightnessAtCenter = lightnessAtCenter
@@ -21743,6 +21758,7 @@ public struct CoreSpaceTheme: Equatable, Hashable {
         self.noise = noise
         self.texture = texture
         self.mode = mode
+        self.lightBackdrop = lightBackdrop
     }
 
     
@@ -21768,7 +21784,8 @@ public struct FfiConverterTypeCoreSpaceTheme: FfiConverterRustBuffer {
                 intensity: FfiConverterDouble.read(from: &buf), 
                 noise: FfiConverterDouble.read(from: &buf), 
                 texture: FfiConverterTypeCoreThemeTexture.read(from: &buf), 
-                mode: FfiConverterTypeCoreThemeMode.read(from: &buf)
+                mode: FfiConverterTypeCoreThemeMode.read(from: &buf), 
+                lightBackdrop: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -21781,6 +21798,7 @@ public struct FfiConverterTypeCoreSpaceTheme: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.noise, into: &buf)
         FfiConverterTypeCoreThemeTexture.write(value.texture, into: &buf)
         FfiConverterTypeCoreThemeMode.write(value.mode, into: &buf)
+        FfiConverterBool.write(value.lightBackdrop, into: &buf)
     }
 }
 
@@ -41524,6 +41542,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabPlacement: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreTabPlacement.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreThemeMode: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemeMode?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreThemeMode.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreThemeMode.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

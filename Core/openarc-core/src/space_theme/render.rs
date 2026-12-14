@@ -16,7 +16,8 @@ pub struct CoreThemePixels {
 }
 
 fn coverage(theme: &CoreSpaceTheme) -> f32 {
-    0.2 + 0.55 * theme.intensity as f32
+    let range = if theme.light_backdrop && theme.colors.len() == 1 { 0.44 } else { 0.55 };
+    0.2 + range * theme.intensity as f32
 }
 
 fn lab(color: &crate::import::sidebar::CoreThemeColor) -> [f32; 3] {
@@ -55,6 +56,10 @@ pub fn pixels(theme: CoreSpaceTheme, aspect: f64, is_dark: bool, width: u32) -> 
     let coverage = coverage(&theme);
     let backing_color: f32 = if is_dark { 0. } else { 1. };
     let backing_alpha: f32 = if is_dark { (coverage * 0.35).min(0.175) } else { 0.5 };
+    // Composite the light material below the backing, leaving room for the native window blur.
+    let material = if theme.light_backdrop { 0.82 } else { 0. };
+    let backing_white = backing_color * backing_alpha + material * (1. - backing_alpha);
+    let backing_alpha = backing_alpha + material * (1. - backing_alpha);
     // The base axis runs corner to corner in a square of the window's width.
     let shape = (1. / aspect.max(0.1)) as f32;
     let origin_y = 0.5 - 0.5 * shape;
@@ -83,7 +88,7 @@ pub fn pixels(theme: CoreSpaceTheme, aspect: f64, is_dark: bool, width: u32) -> 
             }
             let rgb = encoded_srgb(color);
             let out_alpha = alpha + backing_alpha * (1. - alpha);
-            let backing = backing_color * backing_alpha * (1. - alpha);
+            let backing = backing_white * (1. - alpha);
             for value in [rgb[0] * alpha + backing, rgb[1] * alpha + backing, rgb[2] * alpha + backing, out_alpha] {
                 values.extend_from_slice(&value.to_le_bytes());
             }
@@ -236,6 +241,7 @@ mod tests {
             noise: 0.,
             texture: CoreThemeTexture::Grain,
             mode: CoreThemeMode::Automatic,
+            light_backdrop: false,
         }
     }
 
