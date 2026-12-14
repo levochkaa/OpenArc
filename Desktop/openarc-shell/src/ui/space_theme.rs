@@ -9,7 +9,7 @@ use image::{Frame, RgbaImage};
 use openarc_core::{
     import::sidebar::CoreThemeColor,
     space_theme::{
-        CoreSpaceTheme, CoreThemeMode, CoreThemeTexture, from_stored, palette, pixels, stored, texture_tile,
+        CoreSpaceTheme, CoreThemeMode, CoreThemeTexture, chrome_palette, from_stored, pixels, stored, texture_tile,
     },
     sync::model::CoreSpaceSnapshot,
 };
@@ -196,9 +196,10 @@ pub fn accent_fill(theme: &CoreSpaceTheme) -> Rgba {
 
 /// The sidebar's colors on a theme: light text on dark colors and dark text on light ones, rows titled in the
 /// theme's title color, the selection tinted with it.
-pub fn sidebar_theme(theme: &CoreSpaceTheme) -> Theme {
-    let key = theme.colors[0].clone();
-    let palette = palette(key);
+pub fn sidebar_theme(theme: &CoreSpaceTheme, window_dark: bool) -> Theme {
+    let Some(palette) = chrome_palette(theme, window_dark) else {
+        return if window_dark { Theme::dark() } else { Theme::light() };
+    };
     let mut chrome = if palette.is_light_content { Theme::light() } else { Theme::dark() };
     chrome.sidebar_row_text = color(&palette.title, 1.);
     chrome.row_selected = color(&palette.tinted_light, if palette.is_light_content { 0.5 } else { 0.2 });

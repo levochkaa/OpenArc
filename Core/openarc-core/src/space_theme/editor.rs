@@ -64,19 +64,24 @@ pub fn drag_knob(theme: CoreSpaceTheme, index: u32, dx: f64, dy: f64) -> CoreSpa
     next
 }
 
-/// The top tick is both zero and full. Only that tick depends on which way we arrived.
+/// Each dot has a unique value. Noon is always zero and the dot just before it is full strength.
+fn noise_at(tick: f64) -> f64 {
+    tick.rem_euclid(f64::from(DIAL_STEPS)) / f64::from(DIAL_STEPS - 1)
+}
+
+#[uniffi::export(name = "core_space_theme_noise_tick")]
+pub fn noise_tick(noise: f64) -> u32 {
+    (noise.clamp(0., 1.) * f64::from(DIAL_STEPS - 1)).round() as u32
+}
+
+/// The pointer and scrolling share the same sequence, including across noon.
 #[uniffi::export(name = "core_space_theme_dial_noise")]
 pub fn dial_noise(previous: f64, dx: f64, dy: f64) -> f64 {
     if dx.hypot(dy) < 12. {
         return previous;
     }
     let turn = (dy.atan2(dx) / std::f64::consts::TAU + 0.25).rem_euclid(1.);
-    let steps = f64::from(DIAL_STEPS);
-    let tick = (turn * steps).round();
-    if tick == 0. || tick == steps {
-        return if previous > 0.5 { 1. } else { 0. };
-    }
-    tick / steps
+    noise_at((turn * f64::from(DIAL_STEPS)).round())
 }
 
 #[uniffi::export(name = "core_space_theme_scroll_noise")]
@@ -84,16 +89,16 @@ pub fn scroll_noise(previous: f64, ticks: i32) -> f64 {
     if ticks == 0 {
         return previous;
     }
-    let steps = f64::from(DIAL_STEPS);
-    let tick = (previous * steps).round() + f64::from(ticks);
-    let wrapped = tick.rem_euclid(steps);
-    if wrapped == 0. && ticks > 0 { 1. } else { wrapped / steps }
+    noise_at(f64::from(noise_tick(previous)) + f64::from(ticks))
 }
 
 /// One tactile step for each 5% of the wave or one tick of the dial.
 #[uniffi::export(name = "core_space_theme_crossed_tick")]
 pub fn crossed_tick(previous: f64, value: f64, dial: bool) -> bool {
-    let steps = if dial { f64::from(DIAL_STEPS) } else { 20. };
+    if dial {
+        return noise_tick(previous) != noise_tick(value);
+    }
+    let steps = 20.;
     (previous * steps).round() != (value * steps).round()
 }
 
@@ -108,11 +113,17 @@ mod tests {
             let turn = f64::from(i) / 21.;
             let angle = (turn - 0.25 + 0.006) * std::f64::consts::TAU;
             let next = dial_noise(noise, 34. * angle.cos(), 34. * angle.sin());
+            assert_eq!(next, f64::from(i % 21) / 20.);
+            assert_eq!(noise_tick(next), (i % 21) as u32);
             assert!(crossed_tick(noise, next, true));
             assert_eq!(next, scroll_noise(noise, direction));
             noise = next;
         }
         assert_eq!(noise, 0.);
+        assert_eq!(scroll_noise(0., -1), 1.);
+        assert_eq!(scroll_noise(1., 1), 0.);
+        assert_eq!(dial_noise(1., 0., -34.), 0.);
+        assert!(!crossed_tick(0., dial_noise(0., -1., -34.), true));
         assert_eq!(dial_noise(0.8, 1., -1.), 0.8);
         assert!(!crossed_tick(0.501, 0.502, false));
         assert!(crossed_tick(0.5, 0.55, false));

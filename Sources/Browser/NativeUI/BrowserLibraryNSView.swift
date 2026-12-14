@@ -1771,7 +1771,7 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
         // A Space without a color is a faint card over the list; a colored one shows its theme.
         background.isHidden = theme == nil
         layer?.backgroundColor = BrowserChromeColors.libraryCardFill.cgColor
-        let palette = theme?.palette
+        let palette = theme?.chromePalette
         appearance = palette.flatMap { NSAppearance(named: $0.isLightContent ? .aqua : .darkAqua) }
         title.stringValue = space.title
         title.textColor = BrowserChromeColors.sidebarDimText

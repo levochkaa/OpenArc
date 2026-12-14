@@ -678,7 +678,7 @@ mod editor;
 pub use editor::*;
 
 mod render;
-pub use render::{CoreThemePixels, TEXTURE_TILE_POINTS, pixels, texture_darkness, texture_tile};
+pub use render::{CoreThemePixels, TEXTURE_TILE_POINTS, chrome_palette, pixels, texture_darkness, texture_tile};
 
 #[cfg(test)]
 mod fixture_tests;

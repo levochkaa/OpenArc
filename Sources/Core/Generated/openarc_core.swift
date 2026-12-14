@@ -41110,6 +41110,30 @@ fileprivate struct FfiConverterOptionTypeCoreThemePadPoint: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreThemePalette: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemePalette?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreThemePalette.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreThemePalette.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreThemePixels: FfiConverterRustBuffer {
     typealias SwiftType = CoreThemePixels?
 
@@ -52537,7 +52561,7 @@ public func coreSpaceThemeCrossedTick(previous: Double, value: Double, dial: Boo
 })
 }
 /**
- * The top tick is both zero and full. Only that tick depends on which way we arrived.
+ * The pointer and scrolling share the same sequence, including across noon.
  */
 public func coreSpaceThemeDialNoise(previous: Double, dx: Double, dy: Double) -> Double  {
     return try!  FfiConverterDouble.lift(try! rustCall() {
@@ -52563,6 +52587,14 @@ public func coreSpaceThemeDragKnob(theme: CoreSpaceTheme, index: UInt32, dx: Dou
     )
 })
 }
+public func coreSpaceThemeNoiseTick(noise: Double) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_noise_tick(
+        FfiConverterDouble.lower(noise),uniffiCallStatus
+    )
+})
+}
 /**
  * Positions relative to the center. Grays still occupy separate places on the wheel.
  */
@@ -52580,6 +52612,19 @@ public func coreSpaceThemeScrollNoise(previous: Double, ticks: Int32) -> Double 
     uniffi_openarc_core_fn_func_core_space_theme_scroll_noise(
         FfiConverterDouble.lower(previous),
         FfiConverterInt32.lower(ticks),uniffiCallStatus
+    )
+})
+}
+/**
+ * Compare both foregrounds against the composited gradient, including the material below it.
+ * Use the least contrast across the window so a bright accent alone cannot turn the text black.
+ */
+public func coreSpaceThemeChromePalette(theme: CoreSpaceTheme, windowDark: Bool) -> CoreThemePalette?  {
+    return try!  FfiConverterOptionTypeCoreThemePalette.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_chrome_palette(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),
+        FfiConverterBool.lower(windowDark),uniffiCallStatus
     )
 })
 }
@@ -56219,16 +56264,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_space_theme_crossed_tick() != 29335) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_space_theme_dial_noise() != 51226) {
+    if (uniffi_openarc_core_checksum_func_core_space_theme_dial_noise() != 24423) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_drag_knob() != 18996) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_noise_tick() != 65015) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_pad_positions() != 52547) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_scroll_noise() != 22675) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_chrome_palette() != 45621) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_pixels() != 28080) {

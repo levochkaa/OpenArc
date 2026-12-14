@@ -1290,7 +1290,7 @@ final class BrowserRootView: NSView {
         content.emptyPageColor = model.isIncognito ? BrowserChromeColors.incognitoEmptyPage : nil
         background.setTheme(model.selectedSpaceTheme, animated: !isEditingSpaceTheme)
         pageLoadingIndicator.setColor(
-            model.selectedSpaceTheme?.palette?.title.nsColor
+            model.selectedSpaceTheme?.chromePalette?.title.nsColor
                 ?? (effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .black),
         )
         pageLoadingIndicator.setLoading(model.canStopLoading)
@@ -1332,7 +1332,7 @@ final class BrowserRootView: NSView {
         libraryScrollObserver.isEnabled = libraryPresented
         let contentAppearance = BrowserChromeColors.chromeAppearance(
             incognito: model.isIncognito,
-            palette: model.selectedSpaceTheme?.palette,
+            palette: model.selectedSpaceTheme?.chromePalette,
         )
         if toolbar.appearance?.name != contentAppearance?.name {
             toolbar.appearance = contentAppearance

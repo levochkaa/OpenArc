@@ -9,6 +9,16 @@ import Testing
 @MainActor struct BrowserSpaceThemeTests {
     private static let orange = BrowserSpaceTheme.Color(1, 0.522, 0.344)
 
+    @Test func aBrightKeyOnADarkBackdropKeepsLightText() throws {
+        let theme = BrowserSpaceTheme(colors: [.init(0.64, 0.57, 0.29)], intensity: 0, mode: .dark)
+        let palette = try #require(theme.chromePalette(windowDark: true))
+        #expect(!palette.isLightContent)
+        #expect(palette.title.red > 0.8)
+        #expect(theme.palette?.isLightContent == true)
+        #expect(coreSpaceThemeNoiseTick(noise: 1) == 20)
+        #expect(coreSpaceThemeNoiseTick(noise: 0) == 0)
+    }
+
     @Test func themesSurviveTheStoreButNotEquality() throws {
         let directory = FileManager.default
             .temporaryDirectory
@@ -352,7 +362,7 @@ import Testing
         try gesture(dial, [center])
         #expect(editor.theme.texture == .sand)
         try gesture(dial, [CGPoint(x: 30, y: 8), CGPoint(x: 40, y: 6), CGPoint(x: 50, y: 8)])
-        #expect(abs(editor.theme.noise - 1.0 / 21) < 0.001)
+        #expect(abs(editor.theme.noise - 1.0 / 20) < 0.001)
         editor.undo()
         #expect(editor.theme.noise == 0.8)
         try gesture(slider, [CGPoint(x: 216, y: 22), CGPoint(x: 112, y: 22)])

@@ -130,8 +130,8 @@ struct BrowserSpaceTheme: Equatable {
             isLightContent ? shadedDark.nsColor(alpha: 0.5) : tintedLight.nsColor(alpha: 0.45)
         }
 
-        init(key: Color) {
-            let palette = coreSpaceThemePalette(key: key.core)
+        init(key: Color, palette: CoreThemePalette? = nil) {
+            let palette = palette ?? coreSpaceThemePalette(key: key.core)
             self.key = key
             self.isLightContent = palette.isLightContent
             self.tintedLight = Color(palette.tintedLight)
@@ -141,7 +141,7 @@ struct BrowserSpaceTheme: Equatable {
         }
 
         static func == (left: Palette, right: Palette) -> Bool {
-            left.key == right.key && left.isLightContent == right.isLightContent
+            left.key == right.key && left.isLightContent == right.isLightContent && left.title == right.title
         }
     }
 
@@ -164,6 +164,10 @@ struct BrowserSpaceTheme: Equatable {
 
     var key: Color? { colors.first }
     var palette: Palette? { key.map { Palette(key: $0) } }
+    @MainActor var chromePalette: Palette? {
+        chromePalette(windowDark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+    }
+
     var coverage: Float { 0.2 + 0.55 * Float(intensity) }
     var canAddColor: Bool { !colors.isEmpty && colors.count < Self.maximumColors }
 
@@ -234,6 +238,12 @@ struct BrowserSpaceTheme: Equatable {
     /// Other colors for a key color: the far side of the wheel, or its neighbors.
     static func colors(key: Color, count: Int, wheel: Wheel) -> [Color] {
         coreSpaceThemeColors(key: key.core, count: Int64(count), wheel: wheel.core).map(Color.init)
+    }
+
+    func chromePalette(windowDark: Bool) -> Palette? {
+        guard let key,
+              let palette = coreSpaceThemeChromePalette(theme: core, windowDark: windowDark) else { return nil }
+        return Palette(key: key, palette: palette)
     }
 
     /// Moves all knobs together so the key color sits at this point of the pad.

@@ -4561,7 +4561,8 @@ impl Render for BrowserWindow {
             self.beside_chat(content_left, page_frame_left, content_width);
         let selected_theme = self.shown_space_theme();
         // The sidebar's text and fills follow the selected Space's theme.
-        let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
+        let sidebar_theme =
+            selected_theme.as_ref().map_or(theme, |space| space_theme::sidebar_theme(space, theme.dark));
         let background = self.render_theme_background(&theme, window);
         // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
         // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Linux
@@ -4649,15 +4650,7 @@ impl Render for BrowserWindow {
             } else {
                 gpui::Rgba { r: 0., g: 0., b: 0., a: 1. }
             },
-            |theme| {
-                let palette = openarc_core::space_theme::palette(theme.colors[0].clone());
-                gpui::Rgba {
-                    r: palette.title.red as f32,
-                    g: palette.title.green as f32,
-                    b: palette.title.blue as f32,
-                    a: 1.,
-                }
-            },
+            |_| sidebar_theme.sidebar_row_text,
         );
         let final_left = self.sidebar_width + (inset - self.sidebar_width) * self.sidebar_hidden.target();
         let indicator = self.loading_indicator.render(

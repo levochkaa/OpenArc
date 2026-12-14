@@ -218,7 +218,7 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
 
     /// Text and fills follow the theme: dark on bright colors, light on dark ones.
     private func applySpaceTheme() {
-        spaceThemePalette = model.selectedSpaceTheme?.palette
+        spaceThemePalette = model.selectedSpaceTheme?.chromePalette
         let chrome = BrowserChromeColors.chromeAppearance(incognito: model.isIncognito, palette: spaceThemePalette)
         if appearance?.name != chrome?.name {
             appearance = chrome

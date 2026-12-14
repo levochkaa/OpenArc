@@ -48,12 +48,27 @@ fn encoded_srgb(oklab: [f32; 3]) -> [f32; 3] {
 /// a little black backs the colors, in light mode white.
 #[uniffi::export(name = "core_space_theme_pixels")]
 pub fn pixels(theme: CoreSpaceTheme, aspect: f64, is_dark: bool, width: u32) -> Option<CoreThemePixels> {
-    let first = lab(theme.colors.first()?);
     let width = width.max(1);
     let height = ((width as f64 / aspect.max(0.1)).round() as u32).max(8);
+    let sample = gradient(&theme, aspect, is_dark)?;
+    let mut values = Vec::with_capacity((width * height * 16) as usize);
+    for row in 0..height {
+        let v = (row as f32 + 0.5) / height as f32;
+        for column in 0..width {
+            let u = (column as f32 + 0.5) / width as f32;
+            for value in sample(u, v) {
+                values.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+    }
+    Some(CoreThemePixels { values: values.into(), width, height })
+}
+
+fn gradient(theme: &CoreSpaceTheme, aspect: f64, is_dark: bool) -> Option<impl Fn(f32, f32) -> [f32; 4]> {
+    let first = lab(theme.colors.first()?);
     let second = theme.colors.get(1).map_or(first, lab);
     let overlay = theme.colors.get(2).map(lab);
-    let coverage = coverage(&theme);
+    let coverage = coverage(theme);
     let backing_color: f32 = if is_dark { 0. } else { 1. };
     let backing_alpha: f32 = if is_dark { (coverage * 0.35).min(0.175) } else { 0.5 };
     // Composite the light material below the backing, leaving room for the native window blur.
@@ -64,37 +79,65 @@ pub fn pixels(theme: CoreSpaceTheme, aspect: f64, is_dark: bool, width: u32) -> 
     let shape = (1. / aspect.max(0.1)) as f32;
     let origin_y = 0.5 - 0.5 * shape;
     let axis_length_squared = 1. + shape * shape;
-    let mut values = Vec::with_capacity((width * height * 16) as usize);
-    for row in 0..height {
-        let v = (row as f32 + 0.5) / height as f32;
-        for column in 0..width {
-            let u = (column as f32 + 0.5) / width as f32;
-            let along = (u + (v - origin_y) * shape) / axis_length_squared;
-            let t = along.clamp(0., 1.) * 1.3333333;
-            let mix = t.min(1.);
-            let mut color = [0f32; 3];
+    Some(move |u: f32, v: f32| {
+        let along = (u + (v - origin_y) * shape) / axis_length_squared;
+        let t = along.clamp(0., 1.) * 1.3333333;
+        let mix = t.min(1.);
+        let mut color = [0f32; 3];
+        for channel in 0..3 {
+            color[channel] = first[channel] + (second[channel] - first[channel]) * mix;
+        }
+        let mut alpha = coverage;
+        if let Some(overlay) = overlay {
+            let overlay_alpha = v * coverage;
+            let combined = overlay_alpha + (1. - overlay_alpha) * alpha;
+            let base_share = alpha * (1. - overlay_alpha);
             for channel in 0..3 {
-                color[channel] = first[channel] + (second[channel] - first[channel]) * mix;
+                color[channel] = (overlay[channel] * overlay_alpha + color[channel] * base_share) / combined;
             }
-            let mut alpha = coverage;
-            if let Some(overlay) = overlay {
-                let overlay_alpha = v * coverage;
-                let combined = overlay_alpha + (1. - overlay_alpha) * alpha;
-                let base_share = alpha * (1. - overlay_alpha);
-                for channel in 0..3 {
-                    color[channel] = (overlay[channel] * overlay_alpha + color[channel] * base_share) / combined;
-                }
-                alpha = combined;
-            }
-            let rgb = encoded_srgb(color);
-            let out_alpha = alpha + backing_alpha * (1. - alpha);
-            let backing = backing_white * (1. - alpha);
-            for value in [rgb[0] * alpha + backing, rgb[1] * alpha + backing, rgb[2] * alpha + backing, out_alpha] {
-                values.extend_from_slice(&value.to_le_bytes());
-            }
+            alpha = combined;
+        }
+        let rgb = encoded_srgb(color);
+        let out_alpha = alpha + backing_alpha * (1. - alpha);
+        let backing = backing_white * (1. - alpha);
+        [rgb[0] * alpha + backing, rgb[1] * alpha + backing, rgb[2] * alpha + backing, out_alpha]
+    })
+}
+
+/// Compare both foregrounds against the composited gradient, including the material below it.
+/// Use the least contrast across the window so a bright accent alone cannot turn the text black.
+#[uniffi::export(name = "core_space_theme_chrome_palette")]
+pub fn chrome_palette(theme: &CoreSpaceTheme, window_dark: bool) -> Option<super::CoreThemePalette> {
+    use super::{CoreThemeMode, color, luminance, mixed_with_white, scaled};
+    let dark = match theme.mode {
+        CoreThemeMode::Automatic => window_dark,
+        CoreThemeMode::Light => false,
+        CoreThemeMode::Dark => true,
+    };
+    let sample = gradient(theme, 1.6, dark)?;
+    let mut low = 1_f64;
+    let mut high = 0_f64;
+    for u in [0.08, 0.92] {
+        for v in [0.05, 0.5, 0.95] {
+            let [r, g, b, a] = sample(u, v);
+            let base = if window_dark { 0. } else { 1. - a };
+            let channel = |c: f32| f64::from((c + base).clamp(0., 1.));
+            let l = luminance(color(channel(r), channel(g), channel(b)));
+            low = low.min(l);
+            high = high.max(l);
         }
     }
-    Some(CoreThemePixels { values: values.into(), width, height })
+    let mut result = super::palette(theme.colors.first()?.clone());
+    let dark_ink = (low + 0.05) / 0.05 >= 1.05 / (high + 0.05);
+    result.is_light_content = dark_ink;
+    result.title = if dark_ink {
+        let ink = scaled(&result.shaded_dark, 0.3);
+        if (low + 0.05) / (luminance(ink.clone()) + 0.05) >= 4.5 { ink } else { color(0., 0., 0.) }
+    } else {
+        let ink = mixed_with_white(&result.shaded_dark, 0.85);
+        if (luminance(ink.clone()) + 0.05) / (high + 0.05) >= 4.5 { ink } else { color(1., 1., 1.) }
+    };
+    Some(result)
 }
 
 /// A small seeded generator, so textures look the same on every launch and in every interface.
@@ -249,6 +292,31 @@ mod tests {
             mode: CoreThemeMode::Automatic,
             light_backdrop: false,
             pad_position: None,
+        }
+    }
+
+    #[test]
+    fn sidebar_contrast_tracks_opacity_backing_and_appearance() {
+        use crate::space_theme::{color, luminance};
+        let mut gold = theme(vec![color(0.64, 0.57, 0.29)]);
+        gold.intensity = 0.;
+        assert!(crate::space_theme::palette(gold.colors[0].clone()).is_light_content);
+        let dark = chrome_palette(&gold, true).unwrap();
+        assert!(!dark.is_light_content && luminance(dark.title) > 0.65);
+        assert!(chrome_palette(&gold, false).unwrap().is_light_content);
+        gold.mode = CoreThemeMode::Light;
+        assert!(chrome_palette(&gold, true).unwrap().is_light_content);
+        gold.mode = CoreThemeMode::Dark;
+        assert!(!chrome_palette(&gold, true).unwrap().is_light_content);
+        gold.light_backdrop = true;
+        assert!(chrome_palette(&gold, true).unwrap().is_light_content);
+        assert!(chrome_palette(&theme(vec![]), false).is_none());
+        for step in 0..=20 {
+            let mut plain = theme(vec![color(1., 1., 1.)]);
+            plain.intensity = f64::from(step) / 20.;
+            let ink = luminance(chrome_palette(&plain, true).unwrap().title);
+            let surface = crate::space_theme::linear(f64::from(coverage(&plain)));
+            assert!((ink.max(surface) + 0.05) / (ink.min(surface) + 0.05) >= 4.5);
         }
     }
 

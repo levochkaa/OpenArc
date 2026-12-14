@@ -854,10 +854,12 @@ final class BrowserSpaceThemeDial: NSView {
 
     override func draw(_: NSRect) {
         let center = NSPoint(x: bounds.midX, y: bounds.midY)
+        let tick = Int(coreSpaceThemeNoiseTick(noise: noise))
+        let dialTurn = Double(tick) / Double(Self.dotCount)
         for index in 0..<Self.dotCount {
             let turn = Double(index) / Double(Self.dotCount)
             let angle = (turn * 360 - 90) * .pi / 180
-            let passed = isControlEnabled && noise > 0 && turn <= noise
+            let passed = isControlEnabled && index < tick
             NSColor.white.withAlphaComponent(passed ? 0.6 : 0.15).setFill()
             let dot = NSPoint(x: center.x + Self.dotRadius * cos(angle), y: center.y + Self.dotRadius * sin(angle))
             let size: CGFloat = passed ? 7 : 5
@@ -886,12 +888,12 @@ final class BrowserSpaceThemeDial: NSView {
         ring.lineWidth = 1
         ring.stroke()
         guard isControlEnabled else { return }
-        let angle = (noise * 360 - 90) * .pi / 180
-        let indicator = NSPoint(x: center.x + 32 * cos(angle), y: center.y + 32 * sin(angle))
+        let angle = (dialTurn * 360 - 90) * .pi / 180
+        let indicator = NSPoint(x: center.x + Self.dotRadius * cos(angle), y: center.y + Self.dotRadius * sin(angle))
         let context = NSGraphicsContext.current?.cgContext
         context?.saveGState()
         context?.translateBy(x: indicator.x, y: indicator.y)
-        context?.rotate(by: CGFloat(noise * 2 * .pi))
+        context?.rotate(by: CGFloat(dialTurn * 2 * .pi))
         NSColor.white.setFill()
         NSBezierPath(roundedRect: NSRect(x: -4, y: -8, width: 8, height: 16), xRadius: 4, yRadius: 4).fill()
         context?.restoreGState()

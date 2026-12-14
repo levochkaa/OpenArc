@@ -870,7 +870,8 @@ impl ThemeEditor {
 
     fn render_dial(&self) -> impl IntoElement {
         let enabled = !self.theme.colors.is_empty();
-        let noise = self.theme.noise as f32;
+        let tick = core_theme::noise_tick(self.theme.noise) as usize;
+        let noise = tick as f32 / DIAL_DOTS as f32;
         let tile = (enabled && noise > 0.).then(|| {
             let mut shown = self.theme.clone();
             shown.noise = 1.;
@@ -895,7 +896,7 @@ impl ThemeEditor {
                         for index in 0..DIAL_DOTS {
                             let turn = index as f32 / DIAL_DOTS as f32;
                             let angle = (turn * 360. - 90.).to_radians();
-                            let passed = enabled && noise > 0. && turn <= noise;
+                            let passed = enabled && index < tick;
                             let radius = px(if passed { 3.5 } else { 2.5 });
                             let dot = center + point(px(DIAL_RADIUS * angle.cos()), px(DIAL_RADIUS * angle.sin()));
                             window.paint_quad(
@@ -1121,9 +1122,9 @@ mod tests {
         assert_eq!(ThemeEditor::slider_value(SLIDER[0] + SLIDER[2] + 20.), 1.);
         let (center_x, center_y) = ThemeEditor::dial_center();
         // A quarter turn snaps to the closest dot.
-        assert!((dial_noise(0.5, (center_x + 30., center_y)) - 5. / 21.).abs() < 1e-6);
-        // Just left of the top: full from near full, nothing from near nothing.
-        assert_eq!(dial_noise(0.9, (center_x + 1., center_y - 30.)), 1.);
+        assert!((dial_noise(0.5, (center_x + 30., center_y)) - 5. / 20.).abs() < 1e-6);
+        // The top dot is always zero, from either direction.
+        assert_eq!(dial_noise(0.9, (center_x + 1., center_y - 30.)), 0.);
         assert_eq!(dial_noise(0.1, (center_x - 1., center_y - 30.)), 0.);
     }
 

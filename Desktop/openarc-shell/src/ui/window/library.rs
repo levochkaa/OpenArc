@@ -1889,19 +1889,8 @@ impl BrowserWindow {
         const HEADER_CENTER: f32 = 33.;
         const FIRST_ROW_CENTER: f32 = 72.;
         let space_theme = space_theme::theme(space);
-        let card_theme = space_theme.as_ref().map_or(*theme, space_theme::sidebar_theme);
-        let text = space_theme
-            .as_ref()
-            .map(|theme| {
-                let palette = openarc_core::space_theme::palette(theme.colors[0].clone());
-                gpui::Rgba {
-                    r: palette.title.red as f32,
-                    g: palette.title.green as f32,
-                    b: palette.title.blue as f32,
-                    a: 1.,
-                }
-            })
-            .unwrap_or(theme.sidebar_row_text);
+        let card_theme = space_theme.as_ref().map_or(*theme, |space| space_theme::sidebar_theme(space, theme.dark));
+        let text = card_theme.sidebar_row_text;
         let background = space_theme.as_ref().and_then(|space_theme| {
             let dark = space_theme::draws_dark(space_theme, theme.dark);
             space_theme::gradient(space_theme, SPACE_CARD_WIDTH / height.max(1.), dark).map(|(image, _, _)| image)
