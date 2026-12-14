@@ -365,10 +365,22 @@ final class BrowserCaptureToastView: NSView {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = BrowserStrings.captureFileName
-        panel.beginSheetModal(for: window) { response in
+        panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
-            try? png.write(to: url)
+            do {
+                try png.write(to: url, options: .atomic)
+            } catch {
+                self?.showSaveFailure()
+            }
         }
+    }
+
+    private func showSaveFailure() {
+        showNote(NSLocalizedString(
+            "browser.toast.capture_save_failed",
+            value: "Couldn’t save capture",
+            comment: "Writing a capture failed.",
+        ))
     }
 
     private func share() {
@@ -379,7 +391,12 @@ final class BrowserCaptureToastView: NSView {
         }
         guard let png else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(BrowserStrings.captureFileName + ".png")
-        guard (try? png.write(to: url)) != nil else { return }
+        do {
+            try png.write(to: url, options: .atomic)
+        } catch {
+            showSaveFailure()
+            return
+        }
         NSSharingServicePicker(items: [url]).show(relativeTo: shareButton.bounds, of: shareButton, preferredEdge: .minY)
     }
 }

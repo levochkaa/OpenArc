@@ -181,6 +181,14 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
         notesByID[id]
     }
 
+    /// A blank note has no edits to recover. Only add its tab if the initial save succeeded.
+    func createEmptyNoteForTab() throws -> BrowserNote {
+        let now = dateProvider()
+        let note = BrowserNote(id: UUID().uuidString, title: "", markdown: "", createdAt: now, updatedAt: now)
+        try persistence.saveNote(note)
+        return registerNewNote(note)
+    }
+
     @discardableResult func createNote(title: String = "", markdown: String = "", images: [String: Data] = [:])
         -> BrowserNote
     {
@@ -192,11 +200,8 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
             createdAt: now,
             updatedAt: now,
         )
-        notesByID[note.id] = note
-        index.set(note: note.coreText)
         write(note, images: images)
-        changes.send(Change(noteID: note.id, kind: .created, origin: nil))
-        return note
+        return registerNewNote(note)
     }
 
     /// Saves an edit; nil leaves that part as it is. An unchanged note is not written.
@@ -286,6 +291,13 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
     /// A line of the note's text around the first match, for a result's detail.
     func snippet(for note: BrowserNote, matching query: String, length: Int = 80) -> String? {
         coreNoteSnippet(markdown: note.markdown, query: query, length: UInt32(clamping: max(length, 0)))
+    }
+
+    private func registerNewNote(_ note: BrowserNote) -> BrowserNote {
+        notesByID[note.id] = note
+        index.set(note: note.coreText)
+        changes.send(Change(noteID: note.id, kind: .created, origin: nil))
+        return note
     }
 
     private func write(_ note: BrowserNote, images: [String: Data]) {

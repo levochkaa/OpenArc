@@ -2064,3 +2064,16 @@ extension BrowserMaxSettings {
         )
     }
 }
+
+extension BrowserUserPreferencesStore {
+    /// Each tip is shared between interfaces. Never persist a URL, selection or search term.
+    func hasShownTip(_ tip: String) -> Bool {
+        userDefaults.bool(forKey: "browser.tips." + tip)
+    }
+
+    func takeTip(_ tip: String) -> Bool {
+        guard !hasShownTip(tip) else { return false }
+        userDefaults.set(true, forKey: "browser.tips." + tip)
+        return true
+    }
+}

@@ -19,6 +19,31 @@ import Foundation
         self.openAccountSettings = openAccountSettings
     }
 
+    static func copiedMessage(_ kind: BrowserShareKind) -> String {
+        switch kind {
+        case .boost: NSLocalizedString(
+                "browser.toast.copied_boost_url",
+                value: "Copied Boost URL",
+                comment: "A Boost link.",
+            )
+        case .easel: NSLocalizedString(
+                "browser.toast.copied_easel_url",
+                value: "Copied Easel URL",
+                comment: "An Easel link.",
+            )
+        case .folder: NSLocalizedString(
+                "browser.toast.copied_folder_url",
+                value: "Copied Folder URL",
+                comment: "A folder link.",
+            )
+        case .quote, .space, .split: NSLocalizedString(
+                "browser.toast.copied_shared_url",
+                value: "Copied Shared URL",
+                comment: "A shared link.",
+            )
+        }
+    }
+
     // MARK: Internal
 
     /// Publishes a Space or folder after asking, then copies its link.
@@ -337,7 +362,7 @@ import Foundation
         unchanged: (() -> Bool)? = nil,
     ) {
         isBusy = true
-        Task { [weak self] in
+        Task { [weak self, model, store, window] in
             if let unchanged {
                 guard let self else { return }
                 guard isCurrent(model, window), unchanged() else {
@@ -373,17 +398,41 @@ import Foundation
             case .failure(let error):
                 tell(BrowserStrings.shareFailed, detail: BrowserShareStore.message(for: error), in: window)
             case .success(let link):
+                guard isCurrent(model, window), model.shareStore === store else { return }
                 let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()
                 pasteboard.setString(link.url.absoluteString, forType: .URL)
-                pasteboard.setString(link.url.absoluteString, forType: .string)
+                guard pasteboard.setString(link.url.absoluteString, forType: .string) else {
+                    tell(
+                        NSLocalizedString(
+                            "browser.toast.link_copy_failed",
+                            comment: "Published link unavailable on clipboard.",
+                        ),
+                        detail: link.url.absoluteString,
+                        in: window,
+                    )
+                    return
+                }
+                let open: @MainActor () -> Void = { [weak self, weak model, weak store, weak window] in
+                    guard let self, let model, let store, isCurrent(model, window),
+                          model.shareStore === store, store.owner == owner, store.links.contains(link) else { return }
+                    model.openURLInNewTab(link.url)
+                }
+                if let show = model.onActionToast {
+                    show(BrowserActionToast(
+                        text: Self.copiedMessage(link.kind),
+                        actionTitle: BrowserStrings.shareOpenLink,
+                        action: open,
+                    ))
+                    return
+                }
                 ask(
                     BrowserStrings.shareCopiedTitle(link.title),
                     detail: BrowserStrings.shareCopiedDetail(link.url.absoluteString),
                     confirm: BrowserStrings.shareDone,
                     alternate: BrowserStrings.shareOpenLink,
                     in: window,
-                    onAlternate: { model.openURLInNewTab(link.url) },
+                    onAlternate: { open() },
                 ) {}
             }
         }

@@ -74,6 +74,14 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
      "panes":[{"url":"https://a.example/one","title":"First"},{"url":"https://b.example/two#here"}]}
     """
 
+    @Test @MainActor func linkCopyMessageNamesWhatWasShared() {
+        #expect(BrowserShareFlowController.copiedMessage(.folder) == "Copied Folder URL")
+        #expect(BrowserShareFlowController.copiedMessage(.boost) == "Copied Boost URL")
+        #expect(BrowserShareFlowController.copiedMessage(.easel) == "Copied Easel URL")
+        #expect(BrowserShareFlowController.copiedMessage(.split) == "Copied Shared URL")
+        #expect(BrowserShareFlowController.copiedMessage(.space) == "Copied Shared URL")
+    }
+
     @Test func shareLinksNameOneIdentifier() throws {
         let url = try #require(BrowserShareLink.url(id: "AbCdEfGh12"))
         #expect(url.absoluteString == "openarc://share/AbCdEfGh12")

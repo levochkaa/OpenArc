@@ -290,7 +290,13 @@ extension BrowserChromeModel {
         else { return nil }
         let boost = BrowserBoost(core)
         updateBoost(BrowserBoostTarget(id: boost.syncID, host: boost.host)) { $0 = boost }
-        return userPreferencesStore.boosts.boost(id: boost.syncID)?.syncID
+        guard let installed = userPreferencesStore.boosts.boost(id: boost.syncID) else { return nil }
+        noteAction(NSLocalizedString(
+            "browser.toast.boost_installed",
+            value: "Boost installed!",
+            comment: "A shared Boost was added.",
+        ))
+        return installed.syncID
     }
 
     /// Shuffle: a random tint and another font for the Boost, as one change.

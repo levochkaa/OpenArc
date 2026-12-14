@@ -475,6 +475,7 @@ final class BrowserSiteControlsNSView: NSView {
 
     func copyURL() {
         guard model.copySelectedTabLink() else { return }
+        model.noteToolbarCopy()
         didCopy = true
         copyButton.configureSymbol("checkmark", title: BrowserStrings.tabCopyURLAction)
         copyTask?.cancel()

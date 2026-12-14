@@ -3228,9 +3228,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
             guard let path = BrowserRuntimeConfiguration.currentConfiguration()?.rootCachePath else { return }
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path, isDirectory: true)])
         })
-        troubleshooting.addItem(BrowserNativeMenuItem(BrowserStrings.menuCopyInfo) {
+        troubleshooting.addItem(BrowserNativeMenuItem(BrowserStrings.menuCopyInfo) { [weak self] in
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(Self.applicationInfo, forType: .string)
+            if NSPasteboard.general.setString(Self.applicationInfo, forType: .string) {
+                self?.activeChromeModel?.noteAction(NSLocalizedString(
+                    "browser.toast.basic_info_copied",
+                    value: "Copied Build Info",
+                    comment: "The build information was copied.",
+                ))
+            }
         })
         let troubleshootingItem = NSMenuItem(title: troubleshooting.title, action: nil, keyEquivalent: "")
         troubleshootingItem.submenu = troubleshooting
@@ -5319,19 +5325,50 @@ NSMenuDelegate, NSUserInterfaceValidations {
         panel.allowsMultipleSelection = false
         panel.prompt = BrowserStrings.notesExportPanelPrompt
         panel.message = BrowserStrings.notesExportPanelMessage
-        let finish: (NSApplication.ModalResponse) -> Void = { [weak model] response in
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak model, weak window] response in
             guard response == .OK, let folder = panel.url, let model else { return }
             let store = model.notesStore
-            let alert = BrowserAlert()
-            do {
-                let files = try BrowserNotesExport.export(store.notes, imageData: store.imageData(id:), to: folder)
-                alert.messageText = BrowserStrings.notesExported(files.count)
-                NSWorkspace.shared.activateFileViewerSelecting(files.isEmpty ? [folder] : [files[0]])
-            } catch {
-                alert.messageText = BrowserStrings.notesTransferFailed
-                alert.informativeText = error.localizedDescription
+            let notes = store.notes
+            guard !notes.isEmpty else {
+                model.noteAction(NSLocalizedString(
+                    "browser.toast.no_notes",
+                    value: "No Notes found to export",
+                    comment: "No notes left after picking a folder.",
+                ))
+                return
             }
-            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            model.noteAction(NSLocalizedString(
+                "browser.toast.exporting_notes",
+                value: "Exporting Notes…",
+                comment: "Export started.",
+            ))
+            DispatchQueue.main.async { [weak window] in
+                do {
+                    let files = try BrowserNotesExport.export(notes, imageData: store.imageData(id:), to: folder)
+                    model.noteAction(BrowserStrings.notesExported(files.count))
+                    NSWorkspace.shared.activateFileViewerSelecting(files.isEmpty ? [folder] : [files[0]])
+                } catch {
+                    model.onActionToast?(BrowserActionToast(
+                        text: NSLocalizedString(
+                            "browser.toast.export_failed",
+                            value: "Notes export failed",
+                            comment: "Notes export failed.",
+                        ),
+                        actionTitle: NSLocalizedString(
+                            "browser.toast.show_details",
+                            value: "Details",
+                            comment: "Show the export error.",
+                        ),
+                        action: { [weak window] in
+                            guard let window, window.attachedSheet == nil else { return }
+                            let alert = BrowserAlert()
+                            alert.messageText = BrowserStrings.notesTransferFailed
+                            alert.informativeText = error.localizedDescription
+                            alert.beginSheetModal(for: window)
+                        },
+                    ))
+                }
+            }
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: finish) }
         else { finish(panel.runModal()) }
@@ -6116,6 +6153,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         // small window.
         if let targetSession, targetSession.chromeModel.openMeetLinkInCurrentSpace(url) {
             bringLinkWindowForward(targetSession.window)
+            if !targetSession.chromeModel.windowMode.isIncognito, userPreferencesStore.takeTip("meetLink") {
+                targetSession.chromeModel.onActionToast?(BrowserActionToast(
+                    text: NSLocalizedString("browser.toast.meet_link", comment: "Where the meeting opened."),
+                    actionTitle: NSLocalizedString("browser.toast.meet_settings", comment: "Edit link rules."),
+                    action: { [weak self] in self?.presentSettingsWindow(pane: .links) },
+                ))
+            }
             return
         }
         if let model = targetSession?.chromeModel, model.opensExternalLinksInLittleWindow,

@@ -1100,6 +1100,25 @@
 "browser.toast.battery_saver_off" = "Battery Saver Mode Deactivated";
 "browser.toast.edit_setting" = "Edit this setting";
 "browser.toast.sync_issue" = "Unable to Sync";
+"browser.toast.archive_cleared" = "Archive Cleared";
+"browser.toast.basic_info_copied" = "Copied Build Info";
+"browser.toast.no_tab_groups" = "No tab groups found";
+"browser.toast.capturing_full_page" = "Capture in Progress…";
+"browser.toast.capture_save_failed" = "Couldn’t save capture";
+"browser.toast.pinned_to_folder" = "Pinned to “%@”";
+"browser.toast.sidebar_hidden" = "Sidebar Hidden";
+"browser.toast.sidebar_tip" = "Press %@ to show or hide your sidebar.";
+"browser.toast.boost_installed" = "Boost installed!";
+"browser.toast.copied_boost_url" = "Copied Boost URL";
+"browser.toast.copied_shared_url" = "Copied Shared URL";
+"browser.toast.copied_easel_url" = "Copied Easel URL";
+"browser.toast.copied_folder_url" = "Copied Folder URL";
+"browser.toast.exporting_notes" = "Exporting Notes…";
+"browser.toast.export_failed" = "Notes export failed";
+"browser.toast.show_details" = "Details";
+"browser.toast.no_notes" = "No Notes found to export";
+"browser.toast.note_failed" = "Unable to create note";
+"browser.toast.link_copy_failed" = "The link was published but couldn’t be copied.";
 "browser.toast.undo" = "Undo";
 "browser.toast.moved_to_space" = "Moved to %@";
 "browser.toast.go_to_space" = "Go to Space";
@@ -1979,3 +1998,11 @@
 "browser.archive.group.folder" = "Folder";
 "browser.archive.group.one_tab" = "1 tab";
 "browser.archive.group.tabs" = "%ld tabs";
+
+"browser.toast.copy_tip" = "Copy links faster by pressing %@";
+"browser.toast.quote_tip" = "Share a link directly to this text instead?";
+"browser.toast.site_tip" = "Search %@ faster with Site Search";
+"browser.toast.site_learn" = "Learn More";
+"browser.toast.site_how" = "Type %@ in the command bar and press Tab to search this site.";
+"browser.toast.meet_link" = "Meet links now open in your current Space!";
+"browser.toast.meet_settings" = "Choose where they open";

@@ -74,9 +74,25 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
         resize.setWidth = { [weak model] in model?.setSidebarWidth($0) }
         resize.collapseWidth = BrowserChromeLayout.sidebarCollapseDragWidth
         resize.onCollapse = { [weak model] in
-            if model?.isSidebarVisible == true {
-                model?.toggleSidebar()
-            }
+            guard let model, model.isSidebarVisible else { return }
+            model.toggleSidebar()
+            let shortcut = model.shortcutStore.shortcut(for: .toggleSidebar)
+            let message = shortcut.keyEquivalent.isEmpty
+                ? NSLocalizedString("browser.toast.sidebar_hidden", comment: "The resize gesture hid the sidebar.")
+                : String(
+                    format: NSLocalizedString(
+                        "browser.toast.sidebar_tip",
+                        comment: "Show the configured sidebar shortcut.",
+                    ),
+                    shortcut.displayText,
+                )
+            model.onActionToast?(BrowserActionToast(
+                text: message,
+                actionTitle: BrowserStrings.menuShowSidebar,
+                action: { [weak model] in
+                    if model?.isSidebarVisible == false { model?.toggleSidebar() }
+                },
+            ))
         }
         resize.onResizePhaseChange = { [weak self] active in
             guard let self else { return }

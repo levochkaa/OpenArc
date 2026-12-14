@@ -2850,13 +2850,17 @@ import Testing
         preferencesStore: InMemorySessionPreferencesStore(),
     )
 
+    var messages = [String]()
+    model.onActionToast = { messages.append($0.text) }
     #expect(!model.captureFullPageSelectedTabToPasteboard())
+    #expect(messages.isEmpty)
     #expect(driver.captureFullPageToPasteboardCount == 0)
 
     model.handleContextReady()
     driver.flushPendingCreateEvents()
 
     #expect(model.captureFullPageSelectedTabToPasteboard())
+    #expect(messages == ["Capture in Progress…"])
     #expect(driver.captureFullPageToPasteboardCount == 1)
 }
 
@@ -3708,4 +3712,41 @@ private enum BrowserChromeModelTestError: Error {
         #expect(f.model.scriptTab(id: id)?.spaceID == "t")
         #expect(f.model.selectedSpaceID == "t")
     }
+}
+
+@Test @MainActor func siteSearchTipOnlyAppearsForResultsOnceOutsidePrivateWindows() {
+    let preferences = BrowserUserPreferencesStore(userDefaults: isolatedUserDefaults())
+    preferences.siteSearches = [
+        BrowserSiteSearch(
+            id: UUID(),
+            name: "Catalog",
+            keyword: "@catalog",
+            urlTemplate: "https://catalog.example/find?q=%s",
+        ),
+    ]
+    var notices = [BrowserActionToast]()
+    func makeWindow(_ mode: BrowserWindowMode) -> BrowserChromeModel {
+        let model = makeModel(
+            driver: FakeBrowserTabDriver(),
+            snapshotStore: InMemorySessionSnapshotStore(),
+            preferencesStore: InMemorySessionPreferencesStore(),
+            userPreferencesStore: preferences,
+            windowMode: mode,
+        )
+        model.onActionToast = { notices.append($0) }
+        return model
+    }
+    let results = "https://catalog.example/find?q=example"
+    makeWindow(.incognito).noteSiteSearchIfNeeded(results)
+    let regular = makeWindow(.normal)
+    regular.noteSiteSearchIfNeeded("https://catalog.example/find?q=")
+    regular.noteSiteSearchIfNeeded("https://catalog.example.invalid/find?q=example")
+    #expect(notices.isEmpty)
+    regular.noteSiteSearchIfNeeded(results)
+    makeWindow(.normal).noteSiteSearchIfNeeded(results)
+    #expect(notices.count == 1)
+    #expect(notices.first?.text.contains("Catalog") == true)
+    notices.first?.action?()
+    #expect(notices.last?.text.contains("@catalog") == true)
+    #expect(notices.last?.text.contains("q=example") == false)
 }

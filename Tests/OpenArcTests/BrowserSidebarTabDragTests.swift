@@ -54,7 +54,10 @@ import Testing
         #expect(BrowserSidebarTabTree(snapshot: f.model.sidebarSnapshot)
             .items(in: .pinned("s"))
             .first == .folder("empty"))
+        var messages = [String]()
+        f.model.onActionToast = { messages.append($0.text) }
         f.model.moveTab(withID: f.id("b"), toPlacement: .spacePinned, atSectionIndex: 0, targetPinnedFolderID: "empty")
+        #expect(messages == ["Pinned to “Empty”"])
         #expect(f.model.tabs.first { $0.syncID == "b" }?.pinnedSiblingRank == 0)
         f.model.moveTab(withID: f.id("b"), toPlacement: .temporary, atSectionIndex: 0)
         #expect(f.model.pinnedTabFolders.contains { $0.id == "empty" })

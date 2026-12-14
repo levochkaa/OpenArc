@@ -1006,7 +1006,12 @@ private extension Bundle {
         let boost = try #require(request?["boost"] as? [String: Any])
         let json = try String(decoding: JSONSerialization.data(withJSONObject: boost), as: UTF8.self)
 
+        var messages = [String]()
+        model.onActionToast = { messages.append($0.text) }
+        #expect(model.addSharedBoost(json: "invalid", keepsJavaScript: false) == nil)
+        #expect(messages.isEmpty)
         let withoutScript = try #require(model.addSharedBoost(json: json, keepsJavaScript: false))
+        #expect(messages == ["Boost installed!"])
         let withScript = try #require(model.addSharedBoost(json: json, keepsJavaScript: true))
         let boosts = model.userPreferencesStore.boosts
         #expect(withoutScript != "B" && withScript != withoutScript)

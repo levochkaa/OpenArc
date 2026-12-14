@@ -181,8 +181,15 @@ struct BrowserLinkPreview: Equatable {
             defer { self?.tidyingSpaceIDs.remove(spaceID) }
             do {
                 let groups = try await BrowserMaxTasks.tidyTabs(entries)
-                guard let model = self?.model, !groups.isEmpty else {
-                    NSSound.beep()
+                guard let model = self?.model else { return }
+                guard !groups.isEmpty else {
+                    if model.selectedSpaceID == spaceID {
+                        model.noteAction(NSLocalizedString(
+                            "browser.toast.no_tab_groups",
+                            value: "No tab groups found",
+                            comment: "No Today tabs belong together.",
+                        ))
+                    }
                     return
                 }
                 model.applyTodayGroups(

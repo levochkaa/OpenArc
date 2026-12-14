@@ -3462,6 +3462,19 @@ enum BrowserWindowMode: Equatable {
         }
         reopenTabsInTheirProfiles()
         persistCurrentSessionIfAllowed(syncMove: syncMove)
+        if case .tab(let id) = payload.primary, payload.tabIDs.count == 1,
+           let folderID = destination.container.folderID,
+           let old = oldTabs.first(where: { $0.id == id }), old.pinnedFolderID != folderID,
+           tabs.contains(where: { $0.syncID == old.syncID && $0.pinnedFolderID == folderID }),
+           let folder = pinnedTabFolders.first(where: { $0.id == folderID })
+        {
+            let format = NSLocalizedString(
+                "browser.toast.pinned_to_folder",
+                value: "Pinned to “%@”",
+                comment: "Destination folder.",
+            )
+            noteAction(String.localizedStringWithFormat(format, folder.title))
+        }
         return true
     }
 
@@ -4083,10 +4096,12 @@ enum BrowserWindowMode: Equatable {
     }
 
     @discardableResult func captureFullPageSelectedTabToPasteboard() -> Bool {
-        guard selectedTabID != nil else {
-            return false
-        }
-
+        guard selectedTabID != nil, tabDriver.activeTabEngine == .chromium else { return false }
+        noteAction(NSLocalizedString(
+            "browser.toast.capturing_full_page",
+            value: "Capture in Progress…",
+            comment: "Full-page capture started.",
+        ))
         tabDriver.captureFullPageActiveTabToPasteboard()
         return true
     }
@@ -8940,8 +8955,15 @@ extension BrowserChromeModel {
         archiveError = nil
         defer { isArchiveOperationInFlight = false }
         do {
-            _ = try await archive.clearArchive(through: boundary)
+            let removed = try await archive.clearArchive(through: boundary)
             archiveRevision &+= 1
+            if removed > 0 {
+                noteAction(NSLocalizedString(
+                    "browser.toast.archive_cleared",
+                    value: "Archive Cleared",
+                    comment: "Archive cleared.",
+                ))
+            }
             return true
         } catch {
             archiveError = BrowserStrings.archiveActionFailed
@@ -9843,6 +9865,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             invalidateSelectedTabWebAppInstallMetadata()
         } else {
             scheduleSelectedTabWebAppManifestLoad()
+            noteSiteSearchIfNeeded(tabs[index].urlString)
         }
     }
 

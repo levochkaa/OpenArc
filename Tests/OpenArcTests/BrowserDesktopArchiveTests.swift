@@ -302,12 +302,18 @@ import Testing
             .sql(
                 "CREATE TRIGGER fail_clear BEFORE DELETE ON browser_tab_archive BEGIN SELECT RAISE(ABORT,'injected'); END",
             )
+        var messages = [String]()
+        f.model.onActionToast = { messages.append($0.text) }
         #expect(await !f.model.clearArchive(through: boundary))
+        #expect(messages.isEmpty)
         #expect(try f.evidence() == before)
         #expect(f.model.archiveError != nil && !f.model.isArchiveOperationInFlight)
         try f.sql("DROP TRIGGER fail_clear")
         _ = try f.archive("c", archivedAt: 1)
         #expect(await f.model.clearArchive(through: boundary))
+        #expect(messages == ["Archive Cleared"])
+        #expect(await f.model.clearArchive(through: boundary))
+        #expect(messages.count == 1)
         #expect(try f.store.loadArchivePage().entries.map(\.id) == ["archive-c"])
         #expect(f.model.archiveError == nil)
     }

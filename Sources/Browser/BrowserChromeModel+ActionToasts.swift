@@ -194,3 +194,62 @@ extension BrowserChromeModel {
         ))
     }
 }
+
+extension BrowserChromeModel {
+    func noteSiteSearchIfNeeded(_ url: String) {
+        guard !windowMode.isIncognito, !isShuttingDown, onActionToast != nil,
+              !userPreferencesStore.hasShownTip("siteSearch"),
+              let site = userPreferencesStore.siteSearches.first(where: { site in
+                  guard site.isUsable, let prefix = site.resultsURLPrefix else { return false }
+                  return url.hasPrefix(prefix) && url != prefix
+              }), userPreferencesStore.takeTip("siteSearch")
+        else { return }
+        onActionToast?(BrowserActionToast(
+            text: String(
+                format: NSLocalizedString("browser.toast.site_tip", comment: "Search a site from the command bar."),
+                site.displayName,
+            ),
+            actionTitle: NSLocalizedString("browser.toast.site_learn", comment: "Show the shortcut."),
+            action: { [weak self] in
+                self?.noteAction(String(
+                    format: NSLocalizedString("browser.toast.site_how", comment: "Search by keyword."),
+                    site.keyword,
+                ))
+            },
+        ))
+    }
+
+    /// A click on the address button, never the keyboard shortcut itself.
+    func noteToolbarCopy() {
+        guard !windowMode.isIncognito, !isShuttingDown, onActionToast != nil, let tab = currentTab,
+              ["https", "http"].contains(tab.pageURL?.scheme?.lowercased() ?? "")
+        else { return }
+        let keys = shortcutStore.shortcut(for: .copyLink)
+        if !keys.keyEquivalent.isEmpty, userPreferencesStore.takeTip("copyShortcut") {
+            noteAction(String(
+                format: NSLocalizedString("browser.toast.copy_tip", comment: "Copy link shortcut."),
+                keys.displayText,
+            ))
+            return
+        }
+        guard !userPreferencesStore.hasShownTip("quote") else { return }
+        let count = pasteboard.changeCount
+        let id = tab.id
+        let url = tab.urlString
+        Task { [weak self] in
+            guard let self, let text = await tabDriver.requestActiveTabSelectedText(),
+                  BrowserQuoteLink.urlString(pageURLString: url, quote: text) != nil,
+                  !isShuttingDown, selectedTabID == id, currentTab?.urlString == url,
+                  pasteboard.changeCount == count, userPreferencesStore.takeTip("quote")
+            else { return }
+            onActionToast?(BrowserActionToast(
+                text: NSLocalizedString("browser.toast.quote_tip", comment: "Link to the selection."),
+                actionTitle: NSLocalizedString("browser.menu.copy_link_as_quote", comment: "Copy the quote link."),
+                action: { [weak self] in
+                    guard let self, selectedTabID == id, currentTab?.urlString == url else { return }
+                    Task { [weak self] in _ = await self?.copySelectedTextAsQuoteLink() }
+                },
+            ))
+        }
+    }
+}

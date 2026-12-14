@@ -236,6 +236,23 @@ import Testing
             .displayTitle == BrowserStrings.noteUntitled)
     }
 
+    @Test func failedBlankNoteWriteDoesNotPublishAnUnsavedNote() {
+        final class Unwritable: BrowserNotesPersisting {
+            func loadNotes() -> [BrowserNote] { [] }
+            func saveNote(_: BrowserNote) throws { throw CocoaError(.fileWriteNoPermission) }
+            func deleteNote(id _: String) {}
+            func loadNoteImage(id _: String) -> Data? { nil }
+            func saveNoteImages(_: [String: Data], noteID _: String) {}
+            func deleteNoteImages(noteID _: String, keeping _: Set<String>) {}
+        }
+        let store = BrowserNotesStore(persistence: Unwritable())
+        var changes = [BrowserNotesStore.Change]()
+        let subscription = store.changes.sink { changes.append($0) }
+        defer { subscription.cancel() }
+        #expect(throws: CocoaError.self) { try store.createEmptyNoteForTab() }
+        #expect(store.notes.isEmpty && changes.isEmpty)
+    }
+
     @Test func editsPublishChangesAndKeepTheirOrigin() {
         let store = BrowserNotesStore()
         var changes = [BrowserNotesStore.Change]()
