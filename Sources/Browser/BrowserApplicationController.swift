@@ -3823,12 +3823,19 @@ NSMenuDelegate, NSUserInterfaceValidations {
                   forKeyCode: event.keyCode,
                   modifierFlags: event.modifierFlags,
               ),
-              pressed.keyEquivalent == exit.keyEquivalent.lowercased(), pressed.modifiers == exit.modifiers,
-              let model = activeChromeModel, let target = model.escapeTarget()
+              pressed.keyEquivalent == exit.keyEquivalent.lowercased(), pressed.modifiers == exit.modifiers
         else { return false }
-        guard exit.keyEquivalent == BrowserKeyboardShortcut.escape, exit.modifiers.isEmpty else {
-            return model.performExit()
+        let plainEscape = exit.keyEquivalent == BrowserKeyboardShortcut.escape && exit.modifiers.isEmpty
+        // A page can receive a directed key event while the app has no key window. Only that page
+        // can handle its second Escape. Never fall back to the frontmost profile for these events.
+        if plainEscape, !NSApp.isActive, NSApp.keyWindow == nil {
+            guard let window = event.window, window.isVisible, !window.isMiniaturized, window.attachedSheet == nil,
+                  let model = allChromeModels.first(where: { $0.escapeTarget(window) == .page })
+            else { return false }
+            return model.performExitForEscape(.page, at: ProcessInfo.processInfo.systemUptime)
         }
+        guard let model = activeChromeModel, let target = model.escapeTarget(nil) else { return false }
+        guard plainEscape else { return model.performExit() }
         return model.performExitForEscape(target, at: ProcessInfo.processInfo.systemUptime)
     }
 

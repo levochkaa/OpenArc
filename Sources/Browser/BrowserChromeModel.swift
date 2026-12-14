@@ -757,8 +757,8 @@ enum BrowserWindowMode: Equatable {
     /// Offers the shown page to the person's other devices.
     var handoffHandler: ((String, URL?, String?) -> Void)?
 
-    /// Where the keyboard is in this window, for Exit's Escape; nil while the window is not the key window.
-    var escapeTarget: () -> CoreEscapeTarget? = { nil }
+    /// With no argument, inspect the key window. A directed page event requires an exact window match.
+    var escapeTarget: (NSWindow?) -> CoreEscapeTarget? = { _ in nil }
     let tabDriver: BrowserTabDriving
     let extensionManager: any BrowserExtensionManaging
     private(set) var closingTabIDs = Set<String>()
@@ -1639,6 +1639,14 @@ enum BrowserWindowMode: Equatable {
         guard level.isFinite else { return nil }
         let exact = 100 * pow(1.2, level)
         return zoomPercentages.min { abs(Double($0) - exact) < abs(Double($1) - exact) }
+    }
+
+    static func resolveEscapeTarget(in window: NSWindow, content: NSView, pageWindow: NSWindow?) -> CoreEscapeTarget? {
+        guard pageWindow.map({ $0 === window }) ?? window.isKeyWindow else { return nil }
+        let responder = window.firstResponder
+        if responder is NSText { return pageWindow == nil ? .textField : nil }
+        if let view = responder as? NSView, view.isDescendant(of: content) { return .page }
+        return pageWindow == nil ? .browser : nil
     }
 
     private nonisolated static func warmTabIDs(

@@ -385,12 +385,13 @@ final class BrowserRootView: NSView {
             guard let self else { return }
             (showsSiteToolbar ? toolbar : sidebar.header.urlControls).openExtensionFromMenu(id: id)
         }
-        model.escapeTarget = { [weak self] in
-            guard let self, let window, window.isKeyWindow else { return nil }
-            let responder = window.firstResponder
-            if responder is NSText { return .textField }
-            if let view = responder as? NSView, view.isDescendant(of: content) { return .page }
-            return .browser
+        model.escapeTarget = { [weak self] pageWindow in
+            guard let self, let window else { return nil }
+            return BrowserChromeModel.resolveEscapeTarget(
+                in: window,
+                content: pageWindow == nil ? content : content.viewport,
+                pageWindow: pageWindow,
+            )
         }
         model.onSystemNotificationsTurnedOff = { [weak self] in self?.showSystemNotificationsOff(origin: $0) }
         model.onOpenExtensionRequest = { [weak self] id in

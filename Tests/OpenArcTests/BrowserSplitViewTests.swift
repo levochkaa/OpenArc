@@ -8,6 +8,35 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct BrowserSplitViewModelTests {
+    @Test func directedEscapeRequiresTheExactWindowAndItsPageResponder() {
+        final class Page: NSView {
+            override var acceptsFirstResponder: Bool { true }
+        }
+        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let other = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let viewport = NSView()
+        let page = Page()
+        let sidebar = Page()
+        let field = NSTextView()
+        window.contentView?.addSubview(viewport)
+        window.contentView?.addSubview(sidebar)
+        viewport.addSubview(page)
+        viewport.addSubview(field)
+        func target(_ eventWindow: NSWindow?) -> CoreEscapeTarget? {
+            BrowserChromeModel.resolveEscapeTarget(in: window, content: viewport, pageWindow: eventWindow)
+        }
+
+        #expect(window.makeFirstResponder(page))
+        #expect(!window.isKeyWindow)
+        #expect(target(nil) == nil)
+        #expect(target(other) == nil)
+        #expect(target(window) == .page)
+        #expect(window.makeFirstResponder(sidebar))
+        #expect(target(window) == nil)
+        #expect(window.makeFirstResponder(field))
+        #expect(target(window) == nil)
+    }
+
     @Test func openInSplitViewKeepsTheAnchorRowAndFocusesTheNewPane() throws {
         let f = SidebarDragFixture(temporary: ["x", "y", "z"])
         f.model.selectTab(id: f.id("x"))
