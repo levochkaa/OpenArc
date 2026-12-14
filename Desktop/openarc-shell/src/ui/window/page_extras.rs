@@ -299,6 +299,7 @@ impl BrowserWindow {
         };
         self.select_tab(&tab, window, cx);
         self.schedule_save(cx);
+        self.show_page_tool_note(crate::ui::settings::t("browser.toast.restored_tab"), cx);
     }
 
     /// New Tab's menu, and a long press on it: the latest closed tabs under their heading.

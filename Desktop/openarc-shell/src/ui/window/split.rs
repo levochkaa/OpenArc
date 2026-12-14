@@ -454,6 +454,7 @@ impl BrowserWindow {
     pub(super) fn add_split_view(&mut self, _: &super::AddSplitView, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
         if self.split_prompt(SplitInsertion::End).is_none() {
+            self.show_page_tool_note(crate::ui::settings::t("browser.toast.cannot_add_pane"), cx);
             return;
         }
         self.vacant_split = None;
@@ -1144,10 +1145,8 @@ impl BrowserWindow {
                             .truncate()
                             .child(bar_host(tab.url())),
                     )
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        if !copy_url.is_empty() {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_url.clone()));
-                        }
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.copy_tab_link(&copy_url, None, cx);
                     })),
             ),
         )

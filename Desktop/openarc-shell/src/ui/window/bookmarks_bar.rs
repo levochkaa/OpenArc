@@ -1291,8 +1291,11 @@ impl BrowserWindow {
                 let text = item.url_string.clone().unwrap_or_else(|| display_title(item));
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
                 COPIED.with(|slot| *slot.borrow_mut() = Some((self.bookmark_source(), copied, text)));
-                if matches!(choice, MenuChoice::Cut) {
-                    store.delete_bookmark(item.id.clone());
+                if matches!(choice, MenuChoice::Cut)
+                    && store.delete_bookmark(item.id.clone())
+                    && item.url_string.is_some()
+                {
+                    self.show_page_tool_note(t("browser.toast.bookmark_removed"), cx);
                 }
             }
             MenuChoice::Paste => {
@@ -1301,15 +1304,20 @@ impl BrowserWindow {
                 }
             }
             MenuChoice::Delete => {
-                if let Some(item) = item {
-                    store.delete_bookmark(item.id.clone());
+                if let Some(item) = item
+                    && store.delete_bookmark(item.id.clone())
+                    && item.url_string.is_some()
+                {
+                    self.show_page_tool_note(t("browser.toast.bookmark_removed"), cx);
                 }
             }
             MenuChoice::AddPage => {
                 let Some((name, address, folder)) = edited else { return };
                 let Some(address) = normalized_address(&address) else { return };
                 let index = if folder == place_folder { place_index } else { None };
-                store.insert_bookmark(name, address, folder, index);
+                if store.insert_bookmark(name, address, folder, index).is_some() {
+                    self.show_page_tool_note(t("browser.toast.bookmark_added"), cx);
+                }
             }
             MenuChoice::AddFolder => {
                 let Some((name, _, folder)) = edited else { return };

@@ -82,7 +82,10 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(prompt) = self.split_prompt(insertion) else { return };
+        let Some(prompt) = self.split_prompt(insertion) else {
+            self.show_page_tool_note(crate::ui::settings::t("browser.toast.cannot_add_pane"), cx);
+            return;
+        };
         let pair = self.vacant_split.take().is_some() || prompt.other_pane.is_some();
         self.pending_split_anchor = self.session.shown_tab().map(|tab| tab.id().to_owned());
         self.pending_split_place = Some(super::split::SplitPlace {
@@ -108,7 +111,7 @@ impl BrowserWindow {
                 2 => {
                     self.translation_fallbacks.remove(&tab.0);
                     self.engine.revert_translation(page);
-                    self.watch_translation(&tab.0, window, cx);
+                    self.watch_translation(&tab.0, None, window, cx);
                     return;
                 }
                 1 => return,
@@ -118,7 +121,7 @@ impl BrowserWindow {
         match page.map(|page| self.engine.translate(page, &language)) {
             Some(2) => {}
             Some(1) => {
-                self.watch_translation(&tab.0, window, cx);
+                self.watch_translation(&tab.0, Some(language.clone()), window, cx);
                 self.translate_or_fall_back(tab, language, 2, cx)
             }
             _ => self.open_in_translator(&tab.0, &tab.1, &language, cx),
@@ -145,7 +148,17 @@ impl BrowserWindow {
                 match state {
                     2 => {}
                     1 if attempts > 1 => this.translate_or_fall_back(tab, language, attempts - 1, cx),
-                    _ => this.open_in_translator(&tab.0, &tab.1, &language, cx),
+                    _ => {
+                        this.translation_watches.remove(&tab.0);
+                        if this.session.shown_tab().is_some_and(|shown| shown.id() == tab.0) {
+                            let name = openarc_core::translation::language_display_name(language.clone());
+                            this.show_page_tool_note(
+                                crate::ui::settings::tf("browser.toast.translation_error", &[&name]),
+                                cx,
+                            );
+                        }
+                        this.open_in_translator(&tab.0, &tab.1, &language, cx);
+                    }
                 }
             })
             .ok();

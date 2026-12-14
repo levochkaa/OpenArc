@@ -185,24 +185,7 @@ impl BrowserWindow {
                 }
             }
             CoreNamedActionKind::OpenFolder => {
-                let Some(space) =
-                    self.session.folders.iter().find(|folder| folder.id == action.target).map(|f| f.space_id.clone())
-                else {
-                    return;
-                };
-                if self.session.selected_space().id != space {
-                    self.select_space(&space, window, cx);
-                }
-                if self.session.selected_space().is_pinned_section_collapsed {
-                    self.session.toggle_pinned_section(&space);
-                }
-                self.session.open_folder(&action.target);
-                if !self.sidebar_visible {
-                    self.hover_sidebar_task = None;
-                    self.hover_sidebar.set(1., crate::ui::motion::Curve::FLOATING_SIDEBAR);
-                }
-                self.schedule_save(cx);
-                cx.notify();
+                self.view_restored_folder(&action.target, window, cx);
                 return;
             }
             CoreNamedActionKind::RunExtension => {
@@ -273,6 +256,26 @@ impl BrowserWindow {
         .detach();
     }
 
+    pub(super) fn view_restored_folder(&mut self, folder_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(space) = self.session.folders.iter().find(|folder| folder.id == folder_id).map(|f| f.space_id.clone())
+        else {
+            return;
+        };
+        if self.session.selected_space().id != space {
+            self.select_space(&space, window, cx);
+        }
+        if self.session.selected_space().is_pinned_section_collapsed {
+            self.session.toggle_pinned_section(&space);
+        }
+        self.session.open_folder(folder_id);
+        if !self.sidebar_visible {
+            self.hover_sidebar_task = None;
+            self.hover_sidebar.set(1., crate::ui::motion::Curve::FLOATING_SIDEBAR);
+        }
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
     fn move_named_tab(
         &mut self,
         tab: &str,
@@ -281,7 +284,9 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let before = self.session.tab_profiles();
+        let previous = self.pinned_space(tab);
         if self.session.move_tab_to_top(tab, container) {
+            self.note_pin_change(tab, previous, cx);
             self.unload_changed_profiles(&before);
             self.show_current_tab(window, cx);
             self.schedule_save(cx);

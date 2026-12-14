@@ -222,8 +222,9 @@ impl BrowserWindow {
         let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) else {
             return;
         };
-        let link = openarc_core::web::tracking::remove_tracking_parameters(url);
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+        if !self.copy_tab_link(&url, None, cx) {
+            return;
+        }
         self.link_copied = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(1200)).await;
             this.update(cx, |this, cx| {
@@ -956,10 +957,13 @@ impl BrowserWindow {
             return;
         }
         let Some(store) = crate::bookmarks::store(self.session.window_profile()) else { return };
-        if store.contains_bookmark(url.clone()) {
-            store.remove_bookmark(url);
+        let (changed, key) = if store.contains_bookmark(url.clone()) {
+            (store.remove_bookmark(url), "browser.toast.bookmark_removed")
         } else {
-            store.add_bookmark(title, url);
+            (store.add_bookmark(title, url), "browser.toast.bookmark_added")
+        };
+        if changed {
+            self.show_page_tool_note(crate::ui::settings::t(key), cx);
         }
         self.bars.bookmarks_bar.invalidate();
         super::windows::redraw_all(cx);

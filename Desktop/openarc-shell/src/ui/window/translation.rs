@@ -135,6 +135,7 @@ impl BrowserWindow {
     /// A new page in the tab: what was read of the old one goes.
     pub(super) fn forget_page_language(&mut self, tab: &str, cx: &mut Context<Self>) {
         self.translation_fallbacks.remove(tab);
+        self.translation_watches.remove(tab);
         if self.page_languages.remove(tab).is_some() {
             cx.notify();
         }
@@ -238,36 +239,67 @@ impl BrowserWindow {
         let Some(page) = self.pages.get(tab).map(|live| live.page) else { return };
         let language = target_language();
         if self.engine.translate(page, &language) == 1 {
-            self.watch_translation(tab, window, cx);
+            self.watch_translation(tab, Some(language), window, cx);
         }
     }
 
     /// The button follows a translation as it starts, finishes or is taken back: the engine says nothing itself.
-    pub(super) fn watch_translation(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let tab = tab.to_owned();
-        cx.spawn_in(window, async move |this, cx| {
+    pub(super) fn watch_translation(
+        &mut self,
+        tab: &str,
+        target: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = tab.to_owned();
+        let Some(page) = self.pages.get(tab).map(|live| live.page) else { return };
+        let Some(url) = self.session.tab(tab).map(|tab| tab.url().to_owned()) else { return };
+        let watch = cx.spawn_in(window, async move |this, cx| {
             let mut last = None;
             for attempt in 0..WATCH_ATTEMPTS {
                 cx.background_executor().timer(WATCH_INTERVAL).await;
-                let state = this
+                let finished = this
                     .update(cx, |this, cx| {
-                        let state = this.pages.get(&tab).map(|live| this.engine.translation_state(live.page));
-                        if state != last {
+                        if this.pages.get(&id).is_none_or(|live| live.page != page)
+                            || this.session.tab(&id).is_none_or(|tab| tab.url() != url)
+                        {
+                            return true;
+                        }
+                        let state = this.engine.translation_state(page);
+                        if last != Some(state) {
+                            last = Some(state);
                             cx.notify();
                         }
-                        state
+                        let result = translation_result(state, target.is_none(), attempt);
+                        let Some(success) = result else { return false };
+                        // The manual translation has its own deadline and web fallback.
+                        if !success && target.is_some() && this.translation_fallbacks.contains_key(&id) {
+                            return false;
+                        }
+                        if this.session.shown_tab().is_some_and(|tab| tab.id() == id) {
+                            use crate::ui::settings::{t, tf};
+                            let original = this.page_languages.get(&id);
+                            let language = target.as_ref().or(original).cloned().map(core::language_display_name);
+                            let message = match (success, target.is_some(), language) {
+                                (true, true, Some(language)) => tf("browser.toast.translated", &[&language]),
+                                (true, false, Some(language)) => tf("browser.toast.reverted", &[&language]),
+                                (true, _, None) => t("browser.toast.reverted_unknown"),
+                                (false, _, language) => {
+                                    tf("browser.toast.translation_error", &[&language.unwrap_or_else(target_language)])
+                                }
+                            };
+                            this.show_page_tool_note(message, cx);
+                        }
+                        true
                     })
-                    .ok()
-                    .flatten();
-                let Some(state) = state else { return };
-                // Keep watching while it translates, and a moment longer in case it has not started yet.
-                if state != 1 && attempt >= 4 {
+                    .unwrap_or(true);
+                if finished {
                     return;
                 }
-                last = Some(state);
             }
-        })
-        .detach();
+        });
+        // A new request (including Show Original) cancels any pending result for this tab.
+        self.translation_watches.insert(tab.to_owned(), watch);
     }
 
     /// The button's menu at `position`.
@@ -324,9 +356,30 @@ impl BrowserWindow {
     }
 }
 
+/// Initial state can lag behind a command. A busy engine is not evidence of a failure.
+fn translation_result(state: i32, reverting: bool, attempt: usize) -> Option<bool> {
+    if (state == 2 && !reverting) || (state == 0 && reverting) {
+        Some(true)
+    } else if state != 1 && attempt >= 4 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translation_feedback_waits_for_the_requested_state() {
+        assert_eq!(translation_result(0, false, 0), None);
+        assert_eq!(translation_result(1, false, 6), None);
+        assert_eq!(translation_result(2, false, 1), Some(true));
+        assert_eq!(translation_result(0, false, 4), Some(false));
+        assert_eq!(translation_result(2, true, 0), None);
+        assert_eq!(translation_result(0, true, 1), Some(true));
+    }
 
     #[test]
     fn the_menu_names_the_language_and_checks_the_choices_on() {

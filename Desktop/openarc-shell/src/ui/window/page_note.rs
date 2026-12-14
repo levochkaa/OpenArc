@@ -1,9 +1,5 @@
-//! The note at the window's top trailing corner, as the Mac app's `BrowserCaptureToastView` shows it: one line after
-//! a page tool (Hide Distracting Items starting, Highlight Selection, Back to Search Results finding nothing), held
-//! 4 s then faded over 0.2 s; and after a capture is copied, "Screenshot Copied to Clipboard" with Save and Share,
-//! for 5 s; and after an action it offers to follow up (Archive's Undo, Move to's Go to Space, a tab opened in the
-//! background, a shortcut the page kept), at the page's top trailing corner with its button, held 5 s then faded, as
-//! the Mac app's `showAction`. It takes the Space's pale color, or a light gray without one, with black text.
+//! One transient note in the top trailing corner. New actions replace the previous note.
+//! Undo belongs to the specific edit that created the note.
 
 use std::{
     sync::Arc,
@@ -40,6 +36,7 @@ const LEADING: f32 = 12.;
 #[derive(Clone)]
 pub(super) enum PageNoteKind {
     Text(String),
+    Zoom(i64),
     /// A capture copied to the clipboard, its PNG for Save and Share.
     Copied(Arc<Vec<u8>>),
     /// What just happened and the button that follows it up.
@@ -54,9 +51,15 @@ pub(super) enum PageNoteKind {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum NoteAction {
     /// Undo: the archived tab comes back, as Restore Last Closed Tab brings it.
-    UndoArchive,
+    UndoArchive(u64),
+    ShareUrl(String),
+    SyncSettings,
+    ViewFolder(String),
     /// Go to Space: shows the Space the tab moved to, with the tab.
-    GoToSpace { space: String, tab: String },
+    GoToSpace {
+        space: String,
+        tab: String,
+    },
     /// Show: selects a tab a link opened in the background.
     ShowTab(String),
     /// Edit Shortcut: Settings ▸ Shortcuts.
@@ -77,6 +80,7 @@ impl PageNoteKind {
     fn hold(&self) -> Duration {
         match self {
             Self::Text(_) => NOTE_HOLD,
+            Self::Zoom(_) => crate::ui::zoom::ZoomNote::hold(),
             Self::Copied(_) => COPIED_HOLD,
             Self::Action { .. } => ACTION_HOLD,
         }
@@ -87,7 +91,7 @@ impl PageNoteKind {
         let hold = self.hold();
         match self {
             _ if elapsed < hold => Some(1.),
-            Self::Text(_) | Self::Action { .. } if elapsed < hold + FADE => {
+            Self::Text(_) | Self::Zoom(_) | Self::Action { .. } if elapsed < hold + FADE => {
                 Some(1. - (elapsed - hold).as_secs_f32() / FADE.as_secs_f32())
             }
             _ => None,
@@ -124,6 +128,12 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         self.show_page_note(PageNoteKind::Action { text: text.into(), button: button.into(), action }, cx);
+    }
+
+    pub(super) fn show_archive_note(&mut self, text: String, token: u64, cx: &mut Context<Self>) {
+        if self.session.archive_undo_token() == Some(token) {
+            self.show_action_note(text, t("browser.toast.undo"), NoteAction::UndoArchive(token), cx);
+        }
     }
 
     /// Move to sent a tab to another Space: Go to Space shows it there.
@@ -249,6 +259,7 @@ impl BrowserWindow {
         kind.opacity(since.elapsed())?;
         Some(match kind {
             PageNoteKind::Text(text) | PageNoteKind::Action { text, .. } => text.clone(),
+            PageNoteKind::Zoom(percent) => format!("{percent}%"),
             PageNoteKind::Copied(_) => t("browser.capture.toast_copied"),
         })
     }
@@ -269,11 +280,14 @@ impl BrowserWindow {
         self.page_note.note = None;
         cx.notify();
         match action {
-            NoteAction::UndoArchive => {
-                if self.session.undo_name(false) == Some(crate::session::ARCHIVE_TAB) {
-                    self.browser_undo(false, window, cx);
+            NoteAction::UndoArchive(token) => {
+                if self.session.archive_undo_token() == Some(token) {
+                    self.undo_browser_step(false, window, cx);
                 }
             }
+            NoteAction::ViewFolder(id) => self.view_restored_folder(&id, window, cx),
+            NoteAction::SyncSettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::Accounts), cx),
+            NoteAction::ShareUrl(url) => crate::platform::share(window, gpui::Bounds::default(), &url),
             NoteAction::GoToSpace { space, tab } => {
                 self.select_space(&space, window, cx);
                 if self.session.tab(&tab).is_some() {
@@ -301,85 +315,136 @@ impl BrowserWindow {
             self.page_note.note = None;
             return None;
         };
-        if opacity < 1. {
+        let progress =
+            if crate::ui::motion::reduce_motion() { 1. } else { crate::ui::motion::entry_progress(since.elapsed()) };
+        let scale = 0.78 + progress * 0.22;
+        let opacity = opacity * (progress * 1.5).min(1.);
+        if opacity < 1. || progress < 1. {
             window.request_animation_frame();
         }
-        let fill = self
-            .shown_space_theme()
-            .and_then(|theme| theme.colors.first().cloned())
-            .map(|key| {
-                let pale = openarc_core::space_theme::palette(key).tinted_light;
-                Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
-            })
-            .unwrap_or(Rgba { r: 0.93, g: 0.93, b: 0.93, a: 1. });
-        let black: Rgba = gpui::black().into();
+        let dark = super::Theme::for_browser_window(window, self.is_incognito()).dark;
+        let fill = if dark {
+            Rgba { r: 0.26, g: 0.26, b: 0.26, a: 0.97 }
+        } else {
+            self.shown_space_theme()
+                .and_then(|theme| theme.colors.first().cloned())
+                .map(|key| {
+                    let pale = openarc_core::space_theme::palette(key).tinted_light;
+                    Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
+                })
+                .unwrap_or(Rgba { r: 0.93, g: 0.93, b: 0.93, a: 1. })
+        };
+        let ink: Rgba = if dark { gpui::white() } else { gpui::black() }.into();
+        let button_fill = Rgba { r: 1., g: 1., b: 1., a: if dark { 0.1 } else { 0.5 } };
         let label = |text: SharedString| {
             div()
                 .px(px(2.))
-                .text_size(px(14.))
+                .min_w(px(0.))
+                .truncate()
+                .text_size(px(14. * scale))
                 .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(black)
+                .text_color(ink)
                 .whitespace_nowrap()
                 .child(text)
         };
         let (inset, card) = match kind {
+            PageNoteKind::Zoom(percent) => {
+                use crate::ui::zoom;
+                let right = window.viewport_size().width - content_left - content_width + px(zoom::NOTE_TRAILING);
+                return Some(
+                    div()
+                        .absolute()
+                        .top(self.page_top() + px(zoom::NOTE_TOP))
+                        .right(right)
+                        .child(
+                            zoom::ZoomNote { percent, since }
+                                .render(fill, ink)?
+                                .relative()
+                                .child(crate::platform::over_pages::marker()),
+                        )
+                        .into_any_element(),
+                );
+            }
             PageNoteKind::Text(text) => (
                 NOTE_INSET,
                 div()
                     .id("browser.page-note")
-                    .h(px(NOTE_HEIGHT))
+                    .h(px(NOTE_HEIGHT * scale))
                     .px(px(LEADING))
                     .flex()
                     .items_center()
                     .child(label(text.into())),
             ),
             PageNoteKind::Action { text, button, action } => {
+                let undo = matches!(action, NoteAction::UndoArchive(_));
+                let caption = if undo { t("browser.toast.undo_leading").replace("%@", &text) } else { text };
+                let button_text = if undo {
+                    if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" }.to_owned()
+                } else {
+                    button.clone()
+                };
                 let card =
                     div()
                         .id("browser.page-note")
-                        .h(px(ACTION_HEIGHT))
-                        .pl(px(LEADING))
-                        .pr(px(10.))
+                        .h(px((if undo { 47. } else { ACTION_HEIGHT }) * scale))
+                        .px(px(10. * scale))
                         .flex()
                         .items_center()
-                        .child(label(text.into()))
+                        .child(label(caption.into()))
                         .child(
                             div()
                                 .id("browser.page-note.action")
-                                .ml(px(10.))
-                                .h(px(28.))
-                                .min_w(px(48.))
-                                .px(px(10.))
+                                .ml(px(if undo { 4. } else { 10. }))
+                                .h(px(27. * scale))
+                                .flex_none()
+                                .min_w(px(if undo { 37. } else { 48. }))
+                                .px(px(if undo { 8. } else { 10. }))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .rounded(px(7.))
                                 .border_1()
-                                .border_color(Rgba { a: 0.12, ..black })
-                                .bg(Rgba { r: 1., g: 1., b: 1., a: 0.5 })
+                                .border_color(Rgba { a: if undo { 0. } else { 0.12 }, ..ink })
+                                .bg(button_fill)
                                 .cursor_pointer()
-                                .text_size(px(13.))
+                                .text_size(px(13. * scale))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(black)
+                                .text_color(ink)
                                 .whitespace_nowrap()
                                 .role(gpui::Role::Button)
                                 .accessibility_id("browser.page-note.action")
-                                .aria_label(button.clone())
-                                .child(button)
+                                .aria_label(button)
+                                .child(button_text)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.run_note_action(action.clone(), window, cx)
                                 })),
-                        );
-                // At the page's top trailing corner, as the Mac app's Copy URL and action notes sit.
-                let right = window.viewport_size().width - content_left - content_width + px(ACTION_TRAILING);
+                        )
+                        .when(undo, |card| {
+                            card.child(label(t("browser.toast.undo_trailing").into()).ml(px(4.)).flex_none())
+                        });
+                let (top, right) = if undo {
+                    (px(4.), px(4.))
+                } else {
+                    (
+                        self.page_top() + px(ACTION_TOP),
+                        window.viewport_size().width - content_left - content_width + px(ACTION_TRAILING),
+                    )
+                };
                 return Some(
                     div()
                         .absolute()
-                        .top(self.page_top() + px(ACTION_TOP))
+                        .top(top)
                         .right(right)
                         .opacity(opacity)
                         .occlude()
-                        .child(card.rounded(px(12.)).bg(fill).relative().child(crate::platform::over_pages::marker()))
+                        .child(
+                            card.max_w(window.viewport_size().width - right - px(6.))
+                                .rounded(px(12.))
+                                .shadow_lg()
+                                .bg(fill)
+                                .relative()
+                                .child(crate::platform::over_pages::marker()),
+                        )
                         .into_any_element(),
                 );
             }
@@ -393,8 +458,8 @@ impl BrowserWindow {
                         .justify_center()
                         .rounded(px(7.))
                         .border_1()
-                        .border_color(Rgba { a: 0.12, ..black })
-                        .bg(Rgba { r: 1., g: 1., b: 1., a: 0.5 })
+                        .border_color(Rgba { a: 0.12, ..ink })
+                        .bg(button_fill)
                         .cursor_pointer()
                 };
                 let share = symbol("square.and.arrow.up", 14., Weight::Regular);
@@ -415,7 +480,7 @@ impl BrowserWindow {
                                 .w(px(48.))
                                 .text_size(px(13.))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(black)
+                                .text_color(ink)
                                 .child(t("browser.capture.toast_save"))
                                 .on_click(
                                     cx.listener(move |this, _, window, cx| this.save_copied(&save_png, window, cx)),
@@ -425,9 +490,7 @@ impl BrowserWindow {
                             button("browser.page-note.share")
                                 .ml(px(6.))
                                 .w(px(32.))
-                                .child(
-                                    svg().path(share.path).w(share.size.width).h(share.size.height).text_color(black),
-                                )
+                                .child(svg().path(share.path).w(share.size.width).h(share.size.height).text_color(ink))
                                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                                     this.share_copied(&png, event.position(), window, cx)
                                 })),
@@ -442,7 +505,14 @@ impl BrowserWindow {
                 .right(px(inset))
                 .opacity(opacity)
                 .occlude()
-                .child(card.rounded(px(12.)).bg(fill).relative().child(crate::platform::over_pages::marker()))
+                .child(
+                    card.max_w(window.viewport_size().width - px(2. * inset))
+                        .rounded(px(12.))
+                        .shadow_lg()
+                        .bg(fill)
+                        .relative()
+                        .child(crate::platform::over_pages::marker()),
+                )
                 .into_any_element(),
         )
     }
@@ -489,6 +559,16 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_expand_once_and_stop_at_full_size() {
+        use crate::ui::motion::entry_progress;
+        let duration = Duration::from_millis(280);
+        assert_eq!(entry_progress(Duration::ZERO), 0.);
+        assert!((0.5..1.).contains(&entry_progress(duration / 2)));
+        assert_eq!(entry_progress(duration), 1.);
+        assert_eq!(entry_progress(NOTE_HOLD), 1.);
+    }
 
     #[test]
     fn a_note_holds_then_fades_and_a_copied_picture_goes_at_once() {

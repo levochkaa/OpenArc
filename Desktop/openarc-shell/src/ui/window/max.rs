@@ -713,6 +713,7 @@ impl BrowserWindow {
                 this.update(cx, |this, cx| {
                     this.set_download_path(rename.id, &rename.new_path, &rename.old_path, cx);
                     this.max.moved_downloads.remove(&rename.id);
+                    this.show_page_tool_note(crate::ui::settings::t("browser.toast.download_reverted"), cx);
                 })
                 .ok();
             }

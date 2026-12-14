@@ -101,8 +101,9 @@ impl BrowserWindow {
             .take(PASS_LIMIT)
             .map(|tab| tab.id().to_owned())
             .collect();
-        for tab in expired {
-            self.close_tab_id_with(&tab, false, window, cx);
+        let count = expired.iter().filter(|tab| self.close_tab_id_with(tab, false, window, cx)).count();
+        if count != 0 {
+            self.show_page_tool_note(crate::ui::settings::tf("browser.toast.auto_archived", &[&count.to_string()]), cx);
         }
     }
 }

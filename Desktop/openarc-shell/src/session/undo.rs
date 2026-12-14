@@ -167,6 +167,8 @@ pub struct UndoStack {
     closed_while_applying: Option<ClosedTab>,
     /// When a step was last recorded or performed: typing in a page after it undoes the page's typing first.
     changed_at: Option<std::time::Instant>,
+    /// Identifies the precise stack revision offered by the window's Undo button.
+    revision: u64,
 }
 
 impl UndoStack {
@@ -181,6 +183,10 @@ impl UndoStack {
     }
 
     fn changed(&mut self) {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_REVISION: AtomicU64 = AtomicU64::new(1);
+        // Replacing the window's session on a profile switch must invalidate old buttons too.
+        self.revision = NEXT_REVISION.fetch_add(1, Ordering::Relaxed);
         self.changed_at = Some(std::time::Instant::now());
     }
 
@@ -354,6 +360,12 @@ impl Session {
     pub fn undo_name(&self, redo: bool) -> Option<&'static str> {
         let stack = if redo { &self.undo.redo } else { &self.undo.undo };
         stack.last().map(|entry| entry.name)
+    }
+
+    pub fn archive_undo_token(&self) -> Option<u64> {
+        (!self.undo.applying
+            && matches!(self.undo_name(false), Some(ARCHIVE_TAB | CLEAR | DELETE_FOLDER | DELETE_SPACE)))
+        .then_some(self.undo.revision)
     }
 
     /// When a step was last recorded or performed.
@@ -978,6 +990,25 @@ mod tests {
         assert_eq!(closed.archive_id.as_deref(), Some("archived"));
         assert_eq!(session.reopen(&closed).as_deref(), Some(middle.as_str()));
         assert_eq!(session.selected_rows().temporary, rows);
+    }
+
+    #[test]
+    fn archive_button_expires_after_another_close_or_profile_change() {
+        let mut first = session();
+        let ids = first.selected_rows().temporary;
+        assert!(first.remove_tab_with_undo(&ids[0]));
+        let token = first.archive_undo_token().unwrap();
+        assert!(first.remove_tab_with_undo(&ids[1]));
+        assert_ne!(token, first.archive_undo_token().unwrap());
+        let step = first.take_undo(false).unwrap();
+        assert_eq!(first.archive_undo_token(), None);
+        first.finish_undo(false, &step, None);
+        assert_ne!(token, first.archive_undo_token().unwrap());
+
+        let mut other = session();
+        let id = other.selected_rows().temporary[0].clone();
+        assert!(other.remove_tab_with_undo(&id));
+        assert_ne!(token, other.archive_undo_token().unwrap());
     }
 
     #[test]

@@ -169,6 +169,12 @@ pub fn reduce_motion() -> bool {
     openarc_native::reduce_motion()
 }
 
+const ENTRY: Duration = Duration::from_millis(280);
+pub(crate) fn entry_progress(elapsed: Duration) -> f32 {
+    let t = (elapsed.as_secs_f32() / ENTRY.as_secs_f32()).min(1.);
+    1. - (1. - t).powi(3)
+}
+
 /// A number that moves to its target along a curve. Its clock starts when the value is first read for a frame, so
 /// work done before that frame (the rest of the update that set it, laying out the window) eats none of the motion.
 #[derive(Clone, Debug)]

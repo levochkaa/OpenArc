@@ -51,6 +51,7 @@ impl BrowserWindow {
                 self.engine.exit_fullscreen(other);
             }
             self.page_fullscreen.shown = Some((page, tab));
+            self.show_page_tool_note(crate::ui::settings::t("browser.toast.exit_full_screen"), cx);
             // The window counts as in full screen from the frame it shows so, not while it is still going there.
             let already = window.is_fullscreen();
             self.page_fullscreen.window_was_fullscreen = already;
@@ -65,10 +66,20 @@ impl BrowserWindow {
     }
 
     /// Each frame: another tab showing, or the window leaving full screen, takes the page out of fullscreen.
-    pub(super) fn follow_page_fullscreen(&mut self, window: &mut Window) {
+    pub(super) fn follow_page_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let window_fullscreen = window.is_fullscreen();
         let was = std::mem::replace(&mut self.page_fullscreen.window_was_fullscreen, window_fullscreen);
-        let Some((page, tab)) = self.page_fullscreen.shown.clone() else { return };
+        let Some((page, tab)) = self.page_fullscreen.shown.clone() else {
+            if window_fullscreen && !was {
+                let key = if cfg!(target_os = "macos") {
+                    "browser.fullscreen.exit_note"
+                } else {
+                    "browser.toast.exit_full_screen_f11"
+                };
+                self.show_page_tool_note(crate::ui::settings::t(key), cx);
+            }
+            return;
+        };
         let still_shown = self.session.shown_tab().is_some_and(|shown| shown.id() == tab.as_str())
             && self.tabs_by_page.get(&page).is_some_and(|owner| *owner == tab);
         if !still_shown {

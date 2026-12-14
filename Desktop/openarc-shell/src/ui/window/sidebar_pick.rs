@@ -117,11 +117,7 @@ impl BrowserWindow {
             return false;
         }
         // One Undo brings them all back.
-        self.session.begin_undo_batch(crate::session::ARCHIVE_TAB);
-        for tab in &tabs {
-            self.close_tab_id(tab, window, cx);
-        }
-        self.session.end_undo_batch();
+        self.archive_batch(crate::session::ARCHIVE_TAB, &tabs, window, cx);
         // The pick keeps what is still listed, as AppKit's `sidebarMultiSelection` does: a pinned tab ⌘W only
         // unloads stays picked.
         self.keep_pick();

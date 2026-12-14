@@ -794,7 +794,7 @@ impl BrowserWindow {
             let path = entry.path.clone();
             this.update(cx, |this, cx| match items[chosen].1 {
                 1 => {
-                    crate::platform::copy_file(&path, picture, cx);
+                    this.copy_download(&path, picture, cx);
                 }
                 2 => crate::ui::downloads::open_with_system(&path, cx),
                 3 => cx.reveal_path(&path),

@@ -3534,7 +3534,7 @@ impl BrowserWindow {
             }
             TabMenuAction::CopyLink | TabMenuAction::CopyMarkdown => {
                 let title = matches!(action, TabMenuAction::CopyMarkdown).then(|| tab.display_title());
-                crate::ui::page_link::copy(tab.url(), title.as_deref(), cx);
+                self.copy_tab_link(tab.url(), title.as_deref(), cx);
                 return;
             }
             TabMenuAction::Share => {
@@ -3625,9 +3625,12 @@ impl BrowserWindow {
                 return;
             }
             TabMenuAction::RemovePin => {
-                self.session.unpin(tab_id);
-                self.show_current_tab(window, cx);
-                self.schedule_save(cx);
+                let previous = self.pinned_space(tab_id);
+                if self.session.unpin(tab_id) {
+                    self.note_pin_change(tab_id, previous, cx);
+                    self.show_current_tab(window, cx);
+                    self.schedule_save(cx);
+                }
                 return;
             }
             TabMenuAction::RemoveFavorite => {
@@ -3680,11 +3683,7 @@ impl BrowserWindow {
             }
             TabMenuAction::None => return,
         };
-        self.session.begin_undo_batch(crate::session::ARCHIVE_TAB);
-        for id in closing {
-            self.close_tab_id(&id, window, cx);
-        }
-        self.session.end_undo_batch();
+        self.archive_batch(crate::session::ARCHIVE_TAB, closing, window, cx);
     }
 }
 
@@ -4253,11 +4252,8 @@ impl BrowserWindow {
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
         let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
         // One Undo brings them all back.
-        self.session.begin_undo_batch(crate::session::CLEAR);
-        for id in temporary.iter().filter(|id| includes_active || Some(*id) != shown.as_ref()) {
-            self.close_tab_id(id, window, cx);
-        }
-        self.session.end_undo_batch();
+        let closing = temporary.iter().filter(|id| includes_active || Some(*id) != shown.as_ref());
+        self.archive_batch(crate::session::CLEAR, closing, window, cx);
         self.clear_kept = if includes_active { None } else { shown };
         cx.notify();
     }
@@ -4463,7 +4459,9 @@ impl BrowserWindow {
             self.folder_openness.remove(folder);
         }
         self.rows_follow_drop();
+        let previous = self.pinned_space(&dragged.tab);
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, proposal.container, proposal.before) {
+            self.note_pin_change(&dragged.tab, previous, cx);
             // Tabs from another window of the profile show their first here, in the order the list gives them, as
             // the Mac app's `acceptTabs` shows it; the page comes along.
             if dragged.source != cx.entity_id() {
@@ -4487,7 +4485,9 @@ impl BrowserWindow {
         };
         let first = self.session.sidebar_items(container.clone()).into_iter().next();
         self.rows_follow_drop();
+        let previous = self.pinned_space(&dragged.tab);
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, container, first) {
+            self.note_pin_change(&dragged.tab, previous, cx);
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }
@@ -5129,32 +5129,20 @@ impl BrowserWindow {
                             this.begin_rename_folder(&nested, window, cx);
                         }
                     }
-                    FolderMenuAction::CopyAllLinks => {
-                        let links: Vec<String> = this
-                            .session
-                            .folder_tabs(&folder_id)
-                            .iter()
-                            .filter_map(|id| this.session.tab(id).map(|tab| tab.url().to_owned()))
-                            .filter(|url| !url.is_empty())
-                            .collect();
-                        if !links.is_empty() {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(links.join("\n")));
-                        }
-                    }
-                    FolderMenuAction::CopyAllLinksAsMarkdown => {
-                        let links = this
-                            .session
-                            .folder_tabs(&folder_id)
-                            .iter()
-                            .filter_map(|id| this.session.tab(id))
-                            .map(|tab| openarc_core::web::links::CoreTitledLink {
+                    action @ (FolderMenuAction::CopyAllLinks | FolderMenuAction::CopyAllLinksAsMarkdown) => {
+                        let markdown = matches!(action, FolderMenuAction::CopyAllLinksAsMarkdown);
+                        let ids = this.session.folder_tabs(&folder_id);
+                        let links = ids.iter().filter_map(|id| this.session.tab(id)).map(|tab| {
+                            openarc_core::web::links::CoreTitledLink {
                                 title: tab.display_title(),
                                 url_string: tab.url().to_owned(),
-                            })
-                            .collect();
-                        let list = openarc_core::web::links::markdown_link_list(links);
-                        if !list.is_empty() {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(list));
+                            }
+                        });
+                        if let Some((text, cleaned)) = crate::ui::page_link::link_list(links, markdown) {
+                            crate::ui::page_link::copy_plain(text, cx);
+                            let key =
+                                if cleaned { "browser.toast.copied_clean_urls" } else { "browser.toast.copied_urls" };
+                            this.show_page_tool_note(crate::ui::settings::t(key), cx);
                         }
                     }
                     FolderMenuAction::ChangeIcon => {
@@ -5436,11 +5424,7 @@ impl BrowserWindow {
             SplitMenuAction::NoIcon => self.session.set_split_icon(group_id, None),
             SplitMenuAction::Archive => {
                 // Temporary panes archive, pinned ones unload and keep their rows, as Close Tab does on each.
-                self.session.begin_undo_batch(crate::session::ARCHIVE_TAB);
-                for member in members {
-                    self.close_tab_id(member, window, cx);
-                }
-                self.session.end_undo_batch();
+                self.archive_batch(crate::session::ARCHIVE_TAB, members, window, cx);
                 false
             }
             SplitMenuAction::SeparateTab(tab) => self.session.separate_tab(&tab),

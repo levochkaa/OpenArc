@@ -88,7 +88,8 @@ impl ZoomNote {
     /// Whether the note is fading, so its view draws every frame.
     pub fn fading(&self) -> bool {
         let elapsed = self.since.elapsed();
-        elapsed >= NOTE_HOLD && elapsed < NOTE_HOLD + NOTE_FADE
+        (elapsed >= NOTE_HOLD && elapsed < NOTE_HOLD + NOTE_FADE)
+            || (!super::motion::reduce_motion() && super::motion::entry_progress(elapsed) < 1.)
     }
 
     /// When the note starts to fade, for a timer that draws its view again then.
@@ -105,10 +106,13 @@ impl ZoomNote {
 
     /// The note: "110%" in a rounded card of `fill`, its text in `ink`, absolutely placed by the caller.
     pub fn render(&self, fill: Rgba, ink: Rgba) -> Option<Div> {
-        let opacity = self.opacity()?;
+        let progress =
+            if super::motion::reduce_motion() { 1. } else { super::motion::entry_progress(self.since.elapsed()) };
+        let scale = 0.78 + progress * 0.22;
+        let opacity = self.opacity()? * (progress * 1.5).min(1.);
         Some(
             div()
-                .h(px(NOTE_HEIGHT))
+                .h(px(NOTE_HEIGHT * scale))
                 // The label's own inset of 2 pt each side, as AppKit measures the text with 4 pt more.
                 .px(px(NOTE_PADDING + 2.))
                 .pt(px(1.))
@@ -117,7 +121,7 @@ impl ZoomNote {
                 .rounded(px(12.))
                 .bg(fill)
                 .opacity(opacity)
-                .text_size(px(14.))
+                .text_size(px(14. * scale))
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(ink)
                 .whitespace_nowrap()

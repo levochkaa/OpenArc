@@ -351,7 +351,8 @@ impl BrowserWindow {
     fn capture_full_page(&mut self, _: &CaptureFullPage, _: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.shown_page_id() else { return };
         let capture = self.engine.clone();
-        let app = cx.to_async();
+        let mut app = cx.to_async();
+        let browser = cx.entity().downgrade();
         self.engine.devtools(
             page,
             "Page.getLayoutMetrics",
@@ -378,12 +379,15 @@ impl BrowserWindow {
                         else {
                             return;
                         };
-                        app.update(|cx| {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
-                                gpui::ImageFormat::Png,
-                                png,
-                            )));
-                        });
+                        browser
+                            .update(&mut app, |this, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
+                                    gpui::ImageFormat::Png,
+                                    png,
+                                )));
+                                this.show_page_tool_note(t("browser.capture.toast_copied"), cx);
+                            })
+                            .ok();
                     }),
                 );
             }),
@@ -499,7 +503,9 @@ impl BrowserWindow {
                 let Some(fragment) = quote_link(&url, &text) else { return };
                 // A late answer must not copy a page left since.
                 let still_shown = browser
-                    .update(&mut app, |this, _| this.session.shown_tab().is_some_and(|tab| tab.id() == tab_id))
+                    .update(&mut app, |this, _| {
+                        this.session.shown_tab().is_some_and(|tab| tab.id() == tab_id && tab.url() == url)
+                    })
                     .unwrap_or(false);
                 if !still_shown {
                     return;
@@ -509,7 +515,12 @@ impl BrowserWindow {
                     .filter(|session| crate::account::load_session().as_ref() == Some(session))
                     .and_then(|session| Some((session, crate::share::ShareServer::current()?)))
                 else {
-                    app.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(fragment)));
+                    browser
+                        .update(&mut app, |this, cx| {
+                            crate::ui::page_link::copy_plain(fragment, cx);
+                            this.show_page_tool_note(t("browser.toast.copied_quote"), cx);
+                        })
+                        .ok();
                     return;
                 };
                 let quote: String = text.chars().take(QUOTE_LIMIT).collect();
@@ -529,7 +540,14 @@ impl BrowserWindow {
                         .map(|shared| shared.share_url)
                         .filter(|url| openarc_core::share::is_web_address(url))
                         .unwrap_or(fallback);
-                    cx.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(link)));
+                    browser
+                        .update(cx, |this, cx| {
+                            if this.session.shown_tab().is_some_and(|tab| tab.id() == tab_id && tab.url() == url) {
+                                crate::ui::page_link::copy_plain(link, cx);
+                                this.show_page_tool_note(t("browser.toast.copied_quote"), cx);
+                            }
+                        })
+                        .ok();
                 })
                 .detach();
             }),

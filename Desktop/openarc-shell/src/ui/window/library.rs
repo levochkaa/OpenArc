@@ -1607,7 +1607,7 @@ impl BrowserWindow {
                 if chosen == 0 {
                     this.open_mobile_tab(&url, window, cx);
                 } else {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(url.clone()));
+                    this.copy_tab_link(&url, None, cx);
                 }
             })
             .ok();
@@ -1642,6 +1642,7 @@ impl BrowserWindow {
             }
         }
         self.space_selected(previous, window, cx);
+        self.show_page_tool_note(crate::ui::settings::t("browser.toast.restored_tab"), cx);
         cx.notify();
         true
     }
@@ -1730,7 +1731,7 @@ impl BrowserWindow {
                 match choice {
                     Choice::Open => crate::ui::downloads::open_with_system(file, cx),
                     Choice::Copy => {
-                        crate::platform::copy_file(file, image, cx);
+                        this.copy_download(file, image, cx);
                     }
                     Choice::Reveal => cx.reveal_path(file),
                     Choice::Remove => this.remove_downloads(Some(id), cx),

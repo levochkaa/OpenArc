@@ -11,15 +11,46 @@ pub(super) fn panel_address(url: &str) -> String {
     url_host(url).map(host_display_string).unwrap_or_else(|| url_display_string(url.to_owned()).unwrap_or_default())
 }
 
-fn text(url: &str, markdown_title: Option<&str>) -> Option<String> {
+pub(super) fn clean_address(url: &str) -> Option<String> {
     if url.is_empty() || url == "about:blank" {
         return None;
     }
-    let address = openarc_core::web::tracking::remove_tracking_parameters(url.to_owned());
+    Some(openarc_core::web::tracking::remove_tracking_parameters(url.to_owned()))
+}
+
+fn text(url: &str, markdown_title: Option<&str>) -> Option<String> {
+    let address = clean_address(url)?;
     Some(match markdown_title {
         Some(title) => openarc_core::web::links::markdown_link(title.to_owned(), address),
         None => address,
     })
+}
+
+/// The cleaned links as copied, and whether any address changed. Do not compare the
+/// formatted Markdown with a raw URL to decide if tracking parameters were removed.
+pub(super) fn link_list(
+    links: impl IntoIterator<Item = openarc_core::web::links::CoreTitledLink>,
+    markdown: bool,
+) -> Option<(String, bool)> {
+    let mut cleaned = false;
+    let links: Vec<_> = links
+        .into_iter()
+        .filter_map(|mut link| {
+            let address = clean_address(&link.url_string)?;
+            cleaned |= address != link.url_string;
+            link.url_string = address;
+            Some(link)
+        })
+        .collect();
+    if links.is_empty() {
+        return None;
+    }
+    let text = if markdown {
+        openarc_core::web::links::markdown_link_list(links)
+    } else {
+        links.into_iter().map(|link| link.url_string).collect::<Vec<_>>().join("\n")
+    };
+    Some((text, cleaned))
 }
 
 pub(super) fn copy(url: &str, markdown_title: Option<&str>, cx: &mut App) -> bool {
@@ -77,6 +108,19 @@ mod tests {
             Some(r"[A \[link\]](https://b.example/%28x%29)")
         );
         assert_eq!(session.shown_tab().unwrap().id(), shown);
+    }
+
+    #[test]
+    fn copying_a_folder_distinguishes_cleaned_links_from_markdown_formatting() {
+        use openarc_core::web::links::CoreTitledLink;
+        let link = |url: &str| CoreTitledLink { title: "Title".into(), url_string: url.into() };
+        let links = [link("https://a.test/"), link("about:blank"), link("https://b.test/?utm_source=test")];
+        assert_eq!(super::link_list(links, false), Some(("https://a.test/\nhttps://b.test/".into(), true)));
+        assert_eq!(
+            super::link_list([link("https://a.test/")], true),
+            Some(("- [Title](https://a.test/)".into(), false))
+        );
+        assert_eq!(super::link_list([link("")], true), None);
     }
 
     #[test]

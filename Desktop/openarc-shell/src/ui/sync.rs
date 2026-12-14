@@ -64,11 +64,30 @@ pub(crate) struct SyncRuntime {
     processing: bool,
     /// The last transport error of the running step, for its report.
     transport_error: Option<TransportError>,
+    failures: SyncFailures,
     last_sync: Option<SystemTime>,
     boosts: BoostEdits,
 }
 
 impl Global for SyncRuntime {}
+
+/// Announce a failure once. A successful pull must not rearm a still-failing push.
+#[derive(Default)]
+struct SyncFailures(Vec<CoreSyncPhase>);
+
+impl SyncFailures {
+    fn failed(&mut self, phase: CoreSyncPhase) -> bool {
+        let first = self.0.is_empty();
+        if !self.0.contains(&phase) {
+            self.0.push(phase);
+        }
+        first
+    }
+
+    fn succeeded(&mut self, phase: CoreSyncPhase) {
+        self.0.retain(|failed| *failed != phase);
+    }
+}
 
 /// The profile's binding, which also starts and stops the runtime's timers with the session.
 pub(crate) struct RuntimeBinding(CoreSyncBinding);
@@ -172,6 +191,7 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
         retry_attempt: 0,
         processing: false,
         transport_error: None,
+        failures: Default::default(),
         last_sync: None,
         boosts: BoostEdits::default(),
     });
@@ -265,6 +285,7 @@ fn handle(command: SyncCommand, cx: &mut App) {
             cancel_pending_work(cx);
             if let Some(runtime) = sync_runtime(cx) {
                 runtime.last_sync = None;
+                runtime.failures = Default::default();
             }
             if signed_in {
                 schedule_pull(cx);
@@ -545,13 +566,17 @@ fn perform(event: HostEvent, cx: &mut App) {
         HostEvent::ArchiveChanged => super::window::windows::archive_did_change(cx),
         HostEvent::MobileTabsChanged => reload_mobile_tabs(cx),
         HostEvent::BoostsChanged => apply_synced_boosts(cx),
-        HostEvent::Succeeded(_) => {
+        HostEvent::Succeeded(phase) => {
             if let Some(runtime) = sync_runtime(cx) {
+                runtime.failures.succeeded(phase);
                 runtime.last_sync = Some(SystemTime::now());
             }
             crate::ui::settings::refresh(cx);
         }
         HostEvent::Failed(phase, failure) => {
+            if sync_runtime(cx).is_some_and(|runtime| runtime.failures.failed(phase)) {
+                super::window::windows::note_sync_issue(cx);
+            }
             let error = sync_runtime(cx).and_then(|runtime| runtime.transport_error.take());
             let name = if phase == CoreSyncPhase::Push { "push" } else { "pull" };
             match error {
@@ -679,6 +704,19 @@ mod tests {
                 last_activity_at,
             },
         }
+    }
+
+    #[test]
+    fn retries_report_only_one_issue_until_both_directions_recover() {
+        use CoreSyncPhase::{Pull, Push};
+        let mut failures = SyncFailures::default();
+        assert!(failures.failed(Push));
+        assert!(!failures.failed(Push));
+        assert!(!failures.failed(Pull));
+        failures.succeeded(Pull);
+        assert!(!failures.failed(Push));
+        failures.succeeded(Push);
+        assert!(failures.failed(Pull));
     }
 
     #[test]

@@ -2032,6 +2032,25 @@ fn syncing_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
         .unwrap_or_default()
 }
 
+/// Sync belongs to the primary profile. Do not surface its account state in another window.
+pub(crate) fn note_sync_issue(cx: &mut App) {
+    use crate::ui::settings::t;
+    let Some(entry) = front_entry(cx).filter(|entry| !entry.incognito && entry.profile == DEFAULT_PROFILE_ID) else {
+        return;
+    };
+    let handle = entry.handle;
+    handle
+        .update(cx, |view, _, cx| {
+            view.show_action_note(
+                t("browser.toast.sync_issue"),
+                t("browser.settings.window_title"),
+                super::page_note::NoteAction::SyncSettings,
+                cx,
+            );
+        })
+        .ok();
+}
+
 /// Saves at once the session a window was about to save, so what sync stores next cannot overwrite its changes.
 pub(crate) fn save_pending(cx: &mut App) {
     for handle in syncing_windows(cx) {
@@ -2316,6 +2335,8 @@ pub(super) fn open_url_in_window_space(
             view.session.open_tab(url);
             view.show_current_tab(window, cx);
             view.schedule_save(cx);
+            let title = &view.session.selected_space().title;
+            view.show_page_tool_note(crate::ui::settings::tf("browser.toast.new_tab_in", &[title]), cx);
             cx.notify();
             true
         })

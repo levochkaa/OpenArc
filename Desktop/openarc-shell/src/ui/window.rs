@@ -492,6 +492,7 @@ pub struct BrowserWindow {
     page_languages: HashMap<TabId, String>,
     private_translation_choices: Option<String>,
     translation_fallbacks: HashMap<TabId, Task<()>>,
+    translation_watches: HashMap<TabId, Task<()>>,
     calendars: HashMap<TabId, calendar::CalendarRead>,
     mail_reads: mail::MailReads,
     /// Live folders: the round under way, and when the last one began.
@@ -724,9 +725,6 @@ pub struct BrowserWindow {
     space_drag_released: bool,
     /// A sidebar drag's autoscroll, Space switching in the side margins, and the split it offers (`sidebar_drag`).
     drag_extras: sidebar_drag::SidebarDragExtras,
-    /// The note showing the shown page's new zoom, and the timer that draws it again as it starts to fade.
-    zoom_note: Option<crate::ui::zoom::ZoomNote>,
-    zoom_note_task: Option<Task<()>>,
     /// The note at the window's top trailing corner after a page tool or a copied capture.
     page_note: page_note::PageNoteState,
     /// How far each Space's pinned-section chevron has turned (1 open).
@@ -843,6 +841,7 @@ impl BrowserWindow {
             page_languages: HashMap::new(),
             private_translation_choices: None,
             translation_fallbacks: HashMap::new(),
+            translation_watches: HashMap::new(),
             calendars: HashMap::new(),
             mail_reads: mail::MailReads::default(),
             live_fetch: None,
@@ -967,8 +966,6 @@ impl BrowserWindow {
             sidebar_wheel: Default::default(),
             space_drag_released: false,
             drag_extras: Default::default(),
-            zoom_note: None,
-            zoom_note_task: None,
             page_note: Default::default(),
             folder_openness: HashMap::new(),
             pinned_disclosure: HashMap::new(),
@@ -1771,41 +1768,7 @@ impl BrowserWindow {
         let Some(page) = self.shown_page() else { return };
         let Some(percent) = zoom::stepped(zoom::percent(self.engine.zoom_level(page)), step) else { return };
         self.engine.set_zoom_level(page, zoom::level(percent));
-        self.zoom_note = Some(zoom::ZoomNote::new(percent));
-        self.zoom_note_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(zoom::ZoomNote::hold()).await;
-            this.update(cx, |_, cx| cx.notify()).ok();
-        }));
-        cx.notify();
-    }
-
-    /// The zoom note at the top trailing corner of the page at `left`, `width` wide, in the Space's pale color.
-    fn render_zoom_note(&mut self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
-        let note = self.zoom_note?;
-        if note.fading() {
-            window.request_animation_frame();
-        }
-        let fill = self
-            .shown_space_theme()
-            .and_then(|theme| theme.colors.first().cloned())
-            .map(|key| {
-                let pale = openarc_core::space_theme::palette(key).tinted_light;
-                gpui::Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
-            })
-            .unwrap_or(crate::ui::zoom::panel_colors(false).0);
-        let Some(card) = note.render(fill, gpui::black().into()) else {
-            self.zoom_note = None;
-            return None;
-        };
-        let right = window.viewport_size().width - left - width + px(crate::ui::zoom::NOTE_TRAILING);
-        Some(
-            div()
-                .absolute()
-                .top(self.page_top() + px(crate::ui::zoom::NOTE_TOP))
-                .right(right)
-                .child(card)
-                .into_any_element(),
-        )
+        self.show_page_note(page_note::PageNoteKind::Zoom(percent), cx);
     }
 
     /// A typed address can change before the new page loads. Never reuse the old page's lock.
@@ -2201,15 +2164,54 @@ impl BrowserWindow {
 
     /// Closes a tab as a person does: a tab of Today goes to the Archive, as the Mac app archives it.
     fn close_tab_id(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_tab_id_with(tab, true, window, cx);
+        let before = self.session.archive_undo_token();
+        if self.close_tab_id_with(tab, true, window, cx) {
+            self.note_archive_edit(before, "browser.toast.archived", cx);
+        }
+    }
+
+    fn note_archive_edit(&mut self, before: Option<u64>, key: &str, cx: &mut Context<Self>) {
+        if let Some(token) = self.session.archive_undo_token()
+            && Some(token) != before
+        {
+            self.show_archive_note(crate::ui::settings::t(key), token, cx);
+        }
+    }
+
+    /// One batch has one Undo step. Publish its final token only once, after all closes.
+    fn archive_batch(
+        &mut self,
+        name: &'static str,
+        tabs: impl IntoIterator<Item = impl AsRef<str>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let before = self.session.archive_undo_token();
+        self.session.begin_undo_batch(name);
+        let mut archived = false;
+        for tab in tabs {
+            archived |= self.close_tab_id_with(tab.as_ref(), true, window, cx);
+        }
+        self.session.end_undo_batch();
+        if archived {
+            let key =
+                if name == crate::session::CLEAR { "browser.toast.cleared_tabs" } else { "browser.toast.archived" };
+            self.note_archive_edit(before, key, cx);
+        }
     }
 
     /// Closes a tab, a Today tab into the Archive; Undo brings it back when `registers_undo`, as for every tab the
     /// person closes, and not for one archived by itself.
-    fn close_tab_id_with(&mut self, tab: &str, registers_undo: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn close_tab_id_with(
+        &mut self,
+        tab: &str,
+        registers_undo: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if crate::ui::settings::accounts::is_sign_in_tab(tab, cx) {
             self.close_tab_quietly(tab, window, cx);
-            return;
+            return false;
         }
         let archived = self
             .session
@@ -2226,16 +2228,16 @@ impl BrowserWindow {
         // Where it was, for Undo, which brings it back there.
         let place = archived.as_ref().and_then(|_| self.session.place_of(tab));
         self.close_tab_quietly(tab, window, cx);
-        let Some((record, title)) = archived else { return };
+        let Some((record, title)) = archived else { return false };
         if self.session.tab(tab).is_some() {
-            return;
+            return false;
         }
         let place = place.filter(|_| registers_undo);
         let Some(storage) = &self.storage else {
             if let Some(place) = place {
                 self.session.record_closed(record, place, None);
             }
-            return;
+            return false;
         };
         self.session.prune_today_groups();
         let entry = openarc_core::sync::model::CoreTabArchiveEntry {
@@ -2264,19 +2266,11 @@ impl BrowserWindow {
                 None
             }
         };
-        let undoable = place.is_some() && archived.is_some();
+        let did_archive = archived.is_some();
         if let Some(place) = place {
             self.session.record_closed(record, place, archived);
         }
-        // A tab the person archived offers Undo in a note.
-        if undoable {
-            self.show_action_note(
-                crate::ui::settings::strings::t("browser.toast.archived"),
-                crate::ui::settings::strings::t("browser.toast.undo"),
-                page_note::NoteAction::UndoArchive,
-                cx,
-            );
-        }
+        did_archive
     }
 
     /// Delete Space or Delete Folder from its menu: one with tabs asks first, then goes to the Archive with them, as
@@ -2389,7 +2383,13 @@ impl BrowserWindow {
             self.container_archive_changed(cx);
         }
         if records {
+            let before = self.session.archive_undo_token();
             self.session.record_deleted_group(group.clone(), archive_id.clone());
+            let key = match kind {
+                CoreTabArchiveGroupKind::Space => "browser.toast.deleted_space",
+                CoreTabArchiveGroupKind::Folder => "browser.toast.deleted_folder",
+            };
+            self.note_archive_edit(before, key, cx);
         }
         self.space_selected(previous, window, cx);
         cx.notify();
@@ -2429,6 +2429,22 @@ impl BrowserWindow {
             self.container_archive_changed(cx);
         }
         self.space_selected(previous, window, cx);
+        use crate::ui::settings::{t, tf};
+        if group.kind == openarc_core::sync::model::CoreTabArchiveGroupKind::Space {
+            self.show_page_tool_note(t("browser.toast.restored_space"), cx);
+        } else if let Some(folder) = self.session.folders.iter().find(|folder| folder.id == id)
+            && folder.space_id != self.session.selected_space().id
+            && let Some(space) = self.session.spaces().iter().find(|space| space.id == folder.space_id)
+        {
+            self.show_action_note(
+                tf("browser.toast.restored_folder_to", &[&space.title]),
+                t("browser.toast.go_to_space"),
+                page_note::NoteAction::ViewFolder(id.clone()),
+                cx,
+            );
+        } else {
+            self.show_page_tool_note(t("browser.toast.restored_folder"), cx);
+        }
         cx.notify();
         Some(id)
     }
@@ -2514,6 +2530,7 @@ impl BrowserWindow {
     /// so its last events (closed among them) leave a page the tab gets meanwhile alone.
     pub(super) fn unload_page(&mut self, tab: &str) {
         self.translation_fallbacks.remove(tab);
+        self.translation_watches.remove(tab);
         self.page_languages.remove(tab);
         if let Some(live) = self.pages.remove(tab) {
             self.tabs_by_page.remove(&live.page);
@@ -2666,14 +2683,40 @@ impl BrowserWindow {
         self.copy_page_link(true, cx);
     }
 
-    fn copy_page_link(&self, markdown: bool, cx: &mut Context<Self>) {
+    fn copy_page_link(&mut self, markdown: bool, cx: &mut Context<Self>) {
         if let Some(panel) = self.shown_peek_panel() {
             panel.update(cx, |panel, _, cx| panel.copy_link(markdown, cx)).ok();
             return;
         }
         if let Some(tab) = self.session.shown_tab() {
             let title = markdown.then(|| tab.display_title());
-            page_link::copy(tab.url(), title.as_deref(), cx);
+            let url = tab.url().to_owned();
+            self.copy_tab_link(&url, title.as_deref(), cx);
+        }
+    }
+
+    fn copy_tab_link(&mut self, url: &str, markdown_title: Option<&str>, cx: &mut Context<Self>) -> bool {
+        use crate::ui::settings::t;
+        let Some(address) = page_link::clean_address(url) else { return false };
+        let text = match markdown_title {
+            Some(title) => openarc_core::web::links::markdown_link(title.to_owned(), address.clone()),
+            None => address.clone(),
+        };
+        page_link::copy_plain(text, cx);
+        let note =
+            if address == url { t("browser.toast.copied_current_url") } else { t("browser.toast.copied_clean_url") };
+        if crate::platform::SHARES && openarc_core::share::is_web_address(&address) {
+            self.show_action_note(note, t("browser.tab.share_action"), page_note::NoteAction::ShareUrl(address), cx);
+        } else {
+            self.show_page_tool_note(note, cx);
+        }
+        true
+    }
+
+    fn copy_download(&mut self, path: &std::path::Path, picture: bool, cx: &mut Context<Self>) {
+        if crate::platform::copy_file(path, picture, cx) {
+            let key = if picture { "browser.toast.copied_image" } else { "browser.toast.copied_file" };
+            self.show_page_tool_note(crate::ui::settings::t(key), cx);
         }
     }
 
@@ -2721,9 +2764,27 @@ impl BrowserWindow {
         self.clear_temporary_tabs(&space, window, cx);
     }
 
+    fn pinned_space(&self, tab: &str) -> Option<String> {
+        self.session.tab(tab).filter(|tab| tab.is_pinned()).map(|tab| tab.space_id().to_owned())
+    }
+
+    fn note_pin_change(&mut self, tab: &str, previous: Option<String>, cx: &mut Context<Self>) {
+        let Some(current) = self.session.tab(tab).filter(|tab| !tab.is_favorite()) else { return };
+        let (key, space) = match (previous.as_deref(), current.is_pinned()) {
+            (None, true) => ("browser.toast.pinned", current.space_id()),
+            (Some(source), false) => ("browser.toast.unpinned", source),
+            _ => return,
+        };
+        if let Some(space) = self.session.spaces().iter().find(|candidate| candidate.id == space) {
+            self.show_page_tool_note(crate::ui::settings::tf(key, &[&space.title]), cx);
+        }
+    }
+
     fn unpin_tab(&mut self, _: &UnpinTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        let previous = self.pinned_space(&tab);
         if self.session.unpin(&tab) {
+            self.note_pin_change(&tab, previous, cx);
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }
@@ -4497,7 +4558,7 @@ impl Render for BrowserWindow {
         // The sidebar and the page slide together. While they move the page keeps the larger of its two widths,
         // so no gap opens beside it, and takes its final width when they stop.
         // A page in fullscreen fills the window alone: no sidebar, Library, bars or panels around it.
-        self.follow_page_fullscreen(window);
+        self.follow_page_fullscreen(window, cx);
         let page_fullscreen = self.is_page_fullscreen();
         let split = self.visible_split();
         self.bars.developer = !page_fullscreen
@@ -5111,7 +5172,6 @@ impl Render for BrowserWindow {
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
             .children(self.render_agent_presence(content_left, content_width, window, cx))
-            .children(self.render_zoom_note(content_left, content_width, window))
             .children(self.render_page_note(content_left, content_width, window, cx))
             .children(self.render_portrait(window, cx))
             .children(self.render_plugin_toast(window, cx))

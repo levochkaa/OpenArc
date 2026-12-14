@@ -153,6 +153,7 @@ impl BrowserWindow {
         let previous = self.session.selected_space().id.clone();
         let id = self.session.create_space(title, icon, theme)?;
         self.space_selected(previous, window, cx);
+        self.show_page_tool_note(crate::ui::settings::t("browser.toast.new_space"), cx);
         cx.notify();
         Some(id)
     }
@@ -219,9 +220,10 @@ impl BrowserWindow {
 
     /// Pins a tab of the Space shown, or unpins a pinned one; whether it is pinned after.
     pub(crate) fn agent_toggle_pin(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let pinned = self.session.tab(tab).is_some_and(|tab| tab.is_pinned());
-        let changed = if pinned { self.session.unpin(tab) } else { self.session.pin(tab) };
+        let previous = self.pinned_space(tab);
+        let changed = if previous.is_some() { self.session.unpin(tab) } else { self.session.pin(tab) };
         if changed {
+            self.note_pin_change(tab, previous, cx);
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
             cx.notify();
