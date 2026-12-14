@@ -111,17 +111,9 @@ struct BrowserNativeChromeButtonStyle {
         hoverBackground: BrowserChromeColors.findBarControlHover,
         disabledForeground: BrowserChromeColors.findBarControlDisabled,
     )
-    static let sidebarNavigation = BrowserNativeChromeButtonStyle(
-        size: BrowserChromeLayout.sidebarChromeButtonSize,
-        cornerRadius: BrowserChromeLayout.sidebarChromeButtonCornerRadius,
-        symbolSize: BrowserChromeLayout.sidebarChromeSymbolSize,
-        symbolWeight: .regular,
-        foreground: BrowserChromeColors.sidebarChromeForeground,
-        hoverBackground: BrowserChromeColors.sidebarChromeHover,
-        pressedBackground: BrowserChromeColors.sidebarChromePressed,
-        pressedForeground: BrowserChromeColors.sidebarChromePressedForeground,
-        disabledForeground: BrowserChromeColors.sidebarChromeDisabledForeground,
-    )
+    static let sidebarNavigation = navigation(weight: .regular)
+    static let sidebarHeader = navigation(weight: .semibold)
+
     static let sidebarDockSpace = BrowserNativeChromeButtonStyle(
         size: BrowserChromeLayout.sidebarChromeButtonSize,
         cornerRadius: BrowserChromeLayout.sidebarChromeButtonCornerRadius,
@@ -245,6 +237,20 @@ struct BrowserNativeChromeButtonStyle {
     var drawsCloseBars = false
     var hoverCurve = BrowserNativeAnimation.Curve.hover
     var pressCurve = BrowserNativeAnimation.Curve.press
+
+    private static func navigation(weight: NSFont.Weight) -> BrowserNativeChromeButtonStyle {
+        BrowserNativeChromeButtonStyle(
+            size: BrowserChromeLayout.sidebarChromeButtonSize,
+            cornerRadius: BrowserChromeLayout.sidebarChromeButtonCornerRadius,
+            symbolSize: BrowserChromeLayout.sidebarChromeSymbolSize,
+            symbolWeight: weight,
+            foreground: BrowserChromeColors.sidebarChromeForeground,
+            hoverBackground: BrowserChromeColors.sidebarChromeHover,
+            pressedBackground: BrowserChromeColors.sidebarChromePressed,
+            pressedForeground: BrowserChromeColors.sidebarChromePressedForeground,
+            disabledForeground: BrowserChromeColors.sidebarChromeDisabledForeground,
+        )
+    }
 }
 
 // MARK: - BrowserNativeBarGlyph

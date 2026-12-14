@@ -1296,7 +1296,8 @@ fn list_height(rows: usize) -> Pixels {
 /// and as much from the bottom.
 pub fn top_inset(height: Pixels) -> Pixels {
     let estimated = OUTER_PADDING + FIELD_HEIGHT + px(1.) + list_height(MAXIMUM_VISIBLE_SUGGESTIONS) + OUTER_PADDING;
-    let centered = (height - estimated) / 2.;
+    // Lift the full list slightly to balance the heavier input row.
+    let centered = (height - estimated) / 2. - px(3.);
     let maximum = (height - estimated - px(92.)).max(px(8.));
     centered.max(px(92.)).min(maximum)
 }
@@ -1831,6 +1832,13 @@ fn fill_recent_pages(
         }
     }
     rows
+}
+
+#[test]
+fn centered_panel_keeps_its_optical_offset_and_short_window_clearance() {
+    assert_eq!(top_inset(px(1410.)), px(536.5));
+    assert_eq!(top_inset(px(860.)), px(261.5));
+    assert_eq!(top_inset(px(320.)), px(8.));
 }
 
 #[test]

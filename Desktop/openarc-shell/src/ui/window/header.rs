@@ -242,7 +242,7 @@ impl BrowserWindow {
         let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
         let has_tab = tab.is_some();
         let shows_stop = self.shows_stop();
-        let style = ButtonStyle::sidebar_navigation(theme);
+        let style = ButtonStyle { symbol_weight: Weight::Semibold, ..ButtonStyle::sidebar_navigation(theme) };
         let step = theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
         let controls = window_controls::window_controls(window, cx);
         let controls_width = if controls.is_some() { window_controls::width() } else { px(0.) };

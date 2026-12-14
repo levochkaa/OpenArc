@@ -18,14 +18,14 @@ final class BrowserNativeSidebarHeaderNSView: NSView {
     private let toggle = BrowserNativeChromeButton(
         symbol: "sidebar.left",
         title: BrowserStrings.sidebarHide,
-        style: .sidebarNavigation,
+        style: .sidebarHeader,
         pressEffect: .compress,
         action: {},
     )
     private let back = BrowserNativeChromeButton(
         symbol: "arrow.backward",
         title: BrowserStrings.navigationBack,
-        style: .sidebarNavigation,
+        style: .sidebarHeader,
         pressEffect: .left,
         action: {},
     )
@@ -39,7 +39,7 @@ final class BrowserNativeSidebarHeaderNSView: NSView {
     private let forward = BrowserNativeChromeButton(
         symbol: "arrow.forward",
         title: BrowserStrings.navigationForward,
-        style: .sidebarNavigation,
+        style: .sidebarHeader,
         pressEffect: .right,
         action: {},
     )
@@ -47,7 +47,7 @@ final class BrowserNativeSidebarHeaderNSView: NSView {
     private let reload = BrowserNativeChromeButton(
         symbol: "arrow.clockwise",
         title: BrowserStrings.navigationRefresh,
-        style: .sidebarNavigation,
+        style: .sidebarHeader,
         pressEffect: .rotateClockwise,
         action: {},
     )

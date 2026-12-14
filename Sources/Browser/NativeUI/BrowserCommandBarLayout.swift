@@ -241,7 +241,8 @@ struct BrowserCommandBarLayout {
             + CGFloat(count - 1) * BrowserChromeLayout.commandBarSuggestionSpacing
             + BrowserChromeLayout.commandBarSuggestionVerticalInset * 2
             + BrowserChromeLayout.commandBarSuggestionViewportAllowance
-        let centered = (availableSize.height - estimated) / 2
+        // Lift the full list slightly to balance the heavier input row.
+        let centered = (availableSize.height - estimated) / 2 - 3
         let maximum = max(
             availableSize.height - estimated - BrowserChromeLayout.commandBarTopInsetMinimum,
             BrowserChromeLayout.sidebarOuterPadding,

@@ -63,6 +63,7 @@ import Testing
             suggestionCount: 0,
         )
         #expect(centered.panelFrame.midX == 600)
+        #expect(centered.panelFrame.minY == 231.5)
         #expect(centered.panelWidth == BrowserChromeLayout.commandBarWidth)
     }
 
