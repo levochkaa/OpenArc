@@ -2180,7 +2180,6 @@ pub(crate) fn front_suggestions(
     // The launcher ranks its existing rows by the trimmed query. Only the new row needs the original edit.
     let origin = SuggestionOrigin::Launcher {
         show_known_addresses: bar.field(cx) == query
-            && !bar.completion_removed(cx)
             && match source {
                 SmallWindowSource::Browser { profile, .. } => prefs::profile_settings(profile).search_suggestions,
                 SmallWindowSource::Detached => prefs::active_profile_settings().search_suggestions,

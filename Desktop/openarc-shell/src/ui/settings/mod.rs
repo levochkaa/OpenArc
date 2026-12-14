@@ -419,7 +419,7 @@ impl SettingsWindow {
         });
         field.update(cx, |field, _| style_field(field, colors));
         let subscription = cx.subscribe(&field, move |_, field, event: &TextInputEvent, cx| {
-            if *event == TextInputEvent::Changed {
+            if matches!(event, TextInputEvent::Changed { .. }) {
                 let text = field.read(cx).text().to_owned();
                 changed(&text, cx);
             }

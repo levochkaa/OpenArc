@@ -478,8 +478,7 @@ pub struct BrowserWindow {
     /// comes to the note or the Easel again, as the Mac app's empty page under them gives it; and whether the page
     /// is at the note's or the Easel's address yet (a new page reports its first empty document before it).
     editor_exits: HashMap<PageId, (String, bool)>,
-    /// Delete took the command bar's completion off the typed text: its search comes first.
-    command_bar_completion_removed: bool,
+    /// Untrimmed input for ranking suggestions in the window.
     command_bar_field: String,
     /// The window profile's extensions and the ones pinned beside Copy Link, read again as the window comes forward.
     extensions: Vec<crate::extensions::Extension>,
@@ -833,7 +832,6 @@ impl BrowserWindow {
             tabs_by_page: HashMap::new(),
             closing: HashMap::new(),
             editor_exits: HashMap::new(),
-            command_bar_completion_removed: false,
             command_bar_field: String::new(),
             extensions: Vec::new(),
             pinned_extensions: Vec::new(),
@@ -3137,7 +3135,6 @@ impl BrowserWindow {
         let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
                 this.command_bar_field = bar.read(cx).field(cx);
-                this.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
                 if let Some(rows) = bar.read(cx).site_rows(query) {
                     // Scoped text stays local until Return. Cancel any work for the original keyword.
                     this.remote_task = None;
@@ -3181,7 +3178,6 @@ impl BrowserWindow {
         let query = bar.read(cx).query(cx);
         let mode = bar.read(cx).mode.clone();
         self.command_bar_field = bar.read(cx).field(cx);
-        self.command_bar_completion_removed = false;
         let suggestions = self.suggestions_here(bar.read(cx), &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.command_bar =
@@ -3565,7 +3561,7 @@ impl BrowserWindow {
         let rows = command_bar_assemble(CoreCommandBarInput {
             query: query.to_owned(),
             field: if in_window { self.command_bar_field.clone() } else { query.to_owned() },
-            completion_removed: in_window && self.command_bar_completion_removed,
+            completion_removed: bar.completion_removed(),
             show_known_addresses: !self.is_incognito()
                 && match origin {
                     SuggestionOrigin::Window => {
@@ -3717,7 +3713,6 @@ impl BrowserWindow {
         }
         let query = bar.read(cx).query(cx);
         self.command_bar_field = bar.read(cx).field(cx);
-        self.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
         let suggestions = self.suggestions_here(bar.read(cx), &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.fit_command_bar_popup(cx);

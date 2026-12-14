@@ -42,6 +42,8 @@ impl Motion {
 pub enum EditKind {
     Typing,
     Deleting,
+    /// A cut or kill deletes text but undoes as a separate step.
+    Cut,
     Other,
 }
 
@@ -66,14 +68,14 @@ impl<T> History<T> {
 
     /// Before an edit of `kind`: keeps `before` as a step unless the edit goes on with the run before it.
     pub fn record(&mut self, before: impl FnOnce() -> T, kind: EditKind) {
-        if kind == EditKind::Other || self.run != Some(kind) {
+        if self.run != Some(kind) {
             self.undo.push(before());
             if self.undo.len() > Self::LIMIT {
                 self.undo.remove(0);
             }
         }
         self.redo.clear();
-        self.run = (kind != EditKind::Other).then_some(kind);
+        self.run = matches!(kind, EditKind::Typing | EditKind::Deleting).then_some(kind);
     }
 
     /// The caret moved or the text was shown from outside: the next edit starts a step of its own.
@@ -561,6 +563,17 @@ mod tests {
         assert_eq!(caret_after_restore("hello Z wide ", "hello big wide "), 9);
         assert_eq!(caret_after_restore("", "abc"), 3);
         assert_eq!(caret_after_restore("Вава", "Вава!"), "Вава!".len());
+    }
+
+    #[test]
+    fn cuts_do_not_join_deletion_runs_or_each_other() {
+        let mut history = History::default();
+        history.record(|| "abcd", EditKind::Deleting);
+        history.record(|| "abc", EditKind::Cut);
+        history.record(|| "ab", EditKind::Cut);
+        assert_eq!(history.undo("a"), Some("ab"));
+        assert_eq!(history.undo("ab"), Some("abc"));
+        assert_eq!(history.undo("abc"), Some("abcd"));
     }
 
     #[test]

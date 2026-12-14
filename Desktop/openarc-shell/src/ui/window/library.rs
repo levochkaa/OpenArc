@@ -612,7 +612,7 @@ impl BrowserWindow {
         let section = self.library.section.unwrap_or(self.library.last);
         let input = cx.new(|cx| TextInput::new(format!("Search {}…", section.title()), cx));
         cx.subscribe(&input, |_, _, event: &TextInputEvent, cx| {
-            if *event == TextInputEvent::Changed {
+            if matches!(event, TextInputEvent::Changed { .. }) {
                 cx.notify();
             }
         })

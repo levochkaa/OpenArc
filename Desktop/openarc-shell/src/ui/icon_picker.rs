@@ -124,7 +124,7 @@ impl IconPicker {
             input
         });
         let subscription = cx.subscribe(&search, |this, _, event: &TextInputEvent, cx| {
-            if *event == TextInputEvent::Changed {
+            if matches!(event, TextInputEvent::Changed { .. }) {
                 this.reload(cx);
             }
         });

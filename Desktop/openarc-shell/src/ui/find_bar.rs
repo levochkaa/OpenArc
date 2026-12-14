@@ -73,7 +73,7 @@ impl FindBar {
         let subscription = cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| {
             let text = input.read(cx).text().to_owned();
             match event {
-                TextInputEvent::Changed => {
+                TextInputEvent::Changed { .. } => {
                     if text.is_empty() {
                         this.result = FindResult::None;
                         cx.notify();

@@ -666,7 +666,7 @@ pub(crate) fn watch_sheet(
             let subscriptions =
                 vec![cx.subscribe_in(&field, popup, |this: &mut WatchSheet, _, event, window, cx| match event {
                     TextInputEvent::Confirmed => this.save(window, cx),
-                    TextInputEvent::Changed => cx.notify(),
+                    TextInputEvent::Changed { .. } => cx.notify(),
                 })];
             // The window closing another way answers Cancel.
             cx.on_release(|this: &mut WatchSheet, cx| {

@@ -232,12 +232,8 @@ pub struct CommandBar {
     /// the typed text, which `typed` keeps meanwhile, as the AppKit interface's `previewDisplayText` does.
     chosen: bool,
     typed: Option<String>,
-    /// The field shows the selected row's text completing the typed text, the part it adds selected
-    /// (`inlineCompletionSuffix`).
-    completing: bool,
-    /// Delete took the completion off this typed text: it stays as typed, and the search comes first
-    /// (`removeInlineCompletion`).
-    completion_removed: Option<String>,
+    /// Until the next edit, even a late result must leave the text exposed by Delete alone.
+    completion_removed: bool,
     _subscription: Subscription,
 }
 
@@ -307,7 +303,10 @@ fn field_text(suggestion: &Suggestion) -> Option<String> {
 
 /// What the field adds after the typed text when a row's field text starts with it, ignoring case and accents, as
 /// the Rust core's `inline_completion_suffix` finds it.
-fn inline_completion_suffix(text: &str, typed: &str) -> Option<String> {
+fn inline_completion_suffix(text: &str, typed: &str, deleted: bool) -> Option<String> {
+    if deleted {
+        return None;
+    }
     use openarc_core::command_bar::{CoreCommandSuggestion, CoreCommandSuggestionKind};
     let row = CoreCommandSuggestion {
         kind: CoreCommandSuggestionKind::Url,
@@ -345,12 +344,9 @@ impl CommandBar {
         });
         let subscription = cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| match event {
             // Typing over a row's address shown in the field goes on from it, as the AppKit field editor holds it.
-            TextInputEvent::Changed => {
+            TextInputEvent::Changed { deleted } => {
                 let text = input.read(cx).text().to_owned();
-                // Delete over the completed part leaves the typed text, now without a completion.
-                this.completion_removed =
-                    (this.completing && this.typed.as_deref() == Some(text.as_str())).then(|| text.clone());
-                this.completing = false;
+                this.completion_removed = *deleted;
                 this.typed = None;
                 this.chosen = false;
                 // The new list starts at its top row, as AppKit's `handleQueryChange` selects it.
@@ -388,8 +384,7 @@ impl CommandBar {
             list_scroll: gpui::ScrollHandle::new(),
             chosen: false,
             typed: None,
-            completing: false,
-            completion_removed: None,
+            completion_removed: false,
             _subscription: subscription,
         }
     }
@@ -471,9 +466,8 @@ impl CommandBar {
         self.field(cx).trim().to_owned()
     }
 
-    /// Whether Delete just took the completion off the typed text, so the list puts the search first.
-    pub fn completion_removed(&self, cx: &App) -> bool {
-        self.completion_removed.as_deref().is_some_and(|removed| removed.trim() == self.query(cx))
+    pub fn completion_removed(&self) -> bool {
+        self.completion_removed
     }
 
     /// The field shows the selected row by its address or its search once something is typed and it differs from
@@ -488,20 +482,15 @@ impl CommandBar {
             .get(self.selected)
             .filter(|_| !typed.is_empty() && !self.answer_selected())
             .and_then(field_text);
-        let suffix = row_text
-            .as_ref()
-            .filter(|_| self.completion_removed.as_deref() != Some(typed.as_str()))
-            .and_then(|text| inline_completion_suffix(text, &typed));
+        let suffix = row_text.as_ref().and_then(|text| inline_completion_suffix(text, &typed, self.completion_removed));
         let shown = row_text
             .filter(|_| self.chosen || suffix.is_some())
             .filter(|shown| *shown != typed && !(*shown == typed.trim() && typed.trim() != typed));
-        self.completing = false;
         match shown {
             Some(shown) => {
                 self.typed.get_or_insert(typed);
                 match suffix {
                     Some(suffix) => {
-                        self.completing = true;
                         let from = shown.len().saturating_sub(suffix.len());
                         self.input.update(cx, |input, cx| input.show_completion(shown, from, cx));
                     }
@@ -1881,6 +1870,16 @@ mod group_tests {
     use super::{OpenKind, Suggestion, field_text, list_groups};
 
     #[test]
+    fn only_typing_resumes_inline_completion_after_repeated_deletes() {
+        let complete = |typed, deleted| super::inline_completion_suffix("slate.example", typed, deleted);
+        assert_eq!(complete("slate", false).as_deref(), Some(".example"));
+        for remaining in ["slate", "slat", "sla", "sl"] {
+            assert_eq!(complete(remaining, true), None);
+        }
+        assert_eq!(complete("sla", false).as_deref(), Some("te.example"));
+    }
+
+    #[test]
     fn private_and_other_profiles_never_ask_the_shared_icon_service_for_a_page() {
         let address = "https://example.test/fixture";
         for row in [
@@ -1905,7 +1904,7 @@ mod group_tests {
         assert_eq!(super::page_icon_url(&row, Some(crate::profiles::WINDOW_PROFILE)), None);
         assert_eq!(super::row_id(&row), "url||youtube.com|https://www.youtube.com/|");
         let text = field_text(&row).unwrap();
-        assert_eq!(super::inline_completion_suffix(&text, "you").as_deref(), Some("tube.com"));
+        assert_eq!(super::inline_completion_suffix(&text, "you", false).as_deref(), Some("tube.com"));
         assert_eq!(list_groups(&[row]), [0]);
     }
 

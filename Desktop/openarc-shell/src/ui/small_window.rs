@@ -1104,7 +1104,7 @@ impl SmallWindow {
             input
         });
         let events = cx.subscribe_in(&search, window, |this, input, event, window, cx| match event {
-            TextInputEvent::Changed => {
+            TextInputEvent::Changed { .. } => {
                 let query = input.read(cx).text().trim().to_lowercase();
                 if let Some(picker) = &mut this.picker {
                     picker.shown = picker

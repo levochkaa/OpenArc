@@ -155,7 +155,7 @@ impl ArchiveWindow {
         });
         let subscriptions = vec![
             cx.subscribe_in(&search, window, |this: &mut Self, _, event, window, cx| match event {
-                TextInputEvent::Changed => {
+                TextInputEvent::Changed { .. } => {
                     this.cursors.clear();
                     this.reset_page(true, cx);
                 }

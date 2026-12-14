@@ -440,7 +440,7 @@ impl PreviewList {
             input
         });
         let subscription = cx.subscribe(&search, |this, _, event: &TextInputEvent, cx| match event {
-            TextInputEvent::Changed => this.filter(cx),
+            TextInputEvent::Changed { .. } => this.filter(cx),
             TextInputEvent::Confirmed => this.open_selected(cx),
         });
         let visible = (0..items.len()).collect();

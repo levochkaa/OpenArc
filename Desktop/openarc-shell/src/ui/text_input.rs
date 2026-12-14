@@ -69,7 +69,7 @@ pub const KEY_CONTEXT: &str = "TextInput";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TextInputEvent {
-    Changed,
+    Changed { deleted: bool },
     Confirmed,
 }
 
@@ -183,7 +183,7 @@ impl TextInput {
         self.marked_range = None;
         self.selection_reversed = false;
         self.selected_range = if select_all { 0..self.content.len() } else { self.content.len()..self.content.len() };
-        cx.emit(TextInputEvent::Changed);
+        cx.emit(TextInputEvent::Changed { deleted: false });
         cx.notify();
     }
 
@@ -234,7 +234,7 @@ impl TextInput {
         self.selection_reversed = edit.reversed;
         self.marked_range = None;
         window.notify_text_input_changed(&self.focus_handle);
-        cx.emit(TextInputEvent::Changed);
+        cx.emit(TextInputEvent::Changed { deleted: matches!(kind, EditKind::Deleting | EditKind::Cut) });
         cx.notify();
     }
 
@@ -246,7 +246,7 @@ impl TextInput {
         self.selection_reversed = false;
         self.marked_range = None;
         window.notify_text_input_changed(&self.focus_handle);
-        cx.emit(TextInputEvent::Changed);
+        cx.emit(TextInputEvent::Changed { deleted: false });
         cx.notify();
     }
 
@@ -327,7 +327,7 @@ impl TextInput {
                 this.apply_edit(EditKind::Deleting, TextEdit::delete_decomposing, window, cx)
             }))
             .on_action(cx.listener(|this, _: &KillToEnd, window, cx| {
-                this.apply_edit(EditKind::Other, TextEdit::kill_to_end, window, cx)
+                this.apply_edit(EditKind::Cut, TextEdit::kill_to_end, window, cx)
             }))
             .on_action(
                 cx.listener(|this, _: &Yank, window, cx| this.apply_edit(EditKind::Other, TextEdit::yank, window, cx)),
@@ -368,7 +368,7 @@ impl TextInput {
         self.content = format!("{}{changed}{}", &self.content[..range.start], &self.content[range.end..]).into();
         self.selected_range = range.start..range.start + changed.len();
         self.marked_range = None;
-        cx.emit(TextInputEvent::Changed);
+        cx.emit(TextInputEvent::Changed { deleted: false });
         cx.notify();
     }
 
@@ -493,7 +493,7 @@ impl TextInput {
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
         if !self.selected_range.is_empty() && !self.secure {
             cx.write_to_clipboard(ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
-            self.apply_edit(EditKind::Other, |edit| edit.delete(Motion::Left, WordEnd::End), window, cx);
+            self.apply_edit(EditKind::Cut, |edit| edit.delete(Motion::Left, WordEnd::End), window, cx);
         }
     }
 
@@ -637,7 +637,7 @@ impl EntityInputHandler for TextInput {
         self.selection_reversed = false;
         self.marked_range.take();
         window.notify_text_input_changed(&self.focus_handle);
-        cx.emit(TextInputEvent::Changed);
+        cx.emit(TextInputEvent::Changed { deleted: new_text.is_empty() && !range.is_empty() });
         cx.notify();
     }
 
@@ -669,7 +669,7 @@ impl EntityInputHandler for TextInput {
             .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
         self.selection_reversed = false;
         window.notify_text_input_changed(&self.focus_handle);
-        cx.emit(TextInputEvent::Changed);
+        cx.emit(TextInputEvent::Changed { deleted: new_text.is_empty() && !range.is_empty() });
         cx.notify();
     }
 
