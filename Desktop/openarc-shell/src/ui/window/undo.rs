@@ -116,12 +116,7 @@ impl BrowserWindow {
                 if archives {
                     self.close_tab_id(&tab, window, cx);
                 } else {
-                    let record = self.session.tab_record(&tab)?;
-                    let place = self.session.place_of(&tab)?;
-                    self.close_tab_quietly(&tab, window, cx);
-                    if self.session.tab(&tab).is_none() {
-                        self.session.record_closed(record, place, None);
-                    }
+                    self.remove_tab_with_undo(&tab, window, cx);
                 }
                 self.session.take_closed_while_applying().map(UndoStep::Reopen)
             }

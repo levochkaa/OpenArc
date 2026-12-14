@@ -293,6 +293,15 @@ class BrowserNativePressableView: BrowserNativeSurface {
         }
     }
 
+    func setHovered(_ value: Bool) {
+        let value = value && isInteractionEnabled
+        guard isHovered != value else { return }
+        isHovered = value
+        onHoverChanged(value)
+        interactionChanged()
+        refreshTooltip()
+    }
+
     private func dragValue(_ event: NSEvent) -> BrowserNativeDragValue {
         let coordinateView = dragCoordinateView ?? superview ?? self
         let start = coordinateView.convert(downEvent?.locationInWindow ?? event.locationInWindow, from: nil)
@@ -321,15 +330,6 @@ class BrowserNativePressableView: BrowserNativeSurface {
             ),
             grabAnchor: dragGrabAnchor,
         )
-    }
-
-    private func setHovered(_ value: Bool) {
-        let value = value && isInteractionEnabled
-        guard isHovered != value else { return }
-        isHovered = value
-        onHoverChanged(value)
-        interactionChanged()
-        refreshTooltip()
     }
 
     private func setPressed(_ value: Bool) {

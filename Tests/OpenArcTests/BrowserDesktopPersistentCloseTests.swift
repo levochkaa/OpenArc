@@ -6,6 +6,26 @@ import Testing
 // MARK: - BrowserDesktopPersistentCloseTests
 
 @Suite(.serialized) @MainActor struct BrowserDesktopPersistentCloseTests {
+    @Test(arguments: [true, false]) func sidebarCloseKeepsOnlyTheSelectedPin(current: Bool) throws {
+        let f = try ConfirmedCloseFixture()
+        defer { f.close() }
+        let pin = try preparePersistentClose(f, placement: .spacePinned)
+        let neighbor = try f.runtimeID("b")
+        if !current { f.model.selectTab(id: neighbor) }
+        let tab = try #require(f.model.tabs.first { $0.id == pin })
+        let action = BrowserSidebarCloseAction(tab: tab, current: f.model.selectedTabID == pin)
+        #expect(action.symbol == (current ? "minus" : "xmark"))
+        #expect(action.perform(on: f.model, id: pin))
+        try f.finish(#require(f.driver.confirmedCloseRequests.last), .closed)
+        #expect(f.model.tabs.contains { $0.id == pin } == current)
+        if current {
+            #expect(f.model.hasNoPage(pin))
+        } else {
+            #expect(f.model.selectedTabID == neighbor)
+        }
+        #expect(try f.store.loadArchivePage().entries.isEmpty)
+    }
+
     @Test(arguments: [BrowserTabPlacement.app, .spacePinned])
     func refusalAndCancellationDoNotUnloadResetOrPersistThePersistentTab(placement: BrowserTabPlacement) throws {
         let f = try ConfirmedCloseFixture()

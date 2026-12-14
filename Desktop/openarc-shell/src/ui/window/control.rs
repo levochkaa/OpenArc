@@ -279,6 +279,11 @@ impl BrowserWindow {
                         .map(|bounds| bounds.center())
                 };
                 let Some(position) = position else { return format!("error: no {argument}") };
+                // The background test window never becomes key, so a mouse move alone cannot reveal its buttons.
+                self.controlled_hover = (argument.starts_with("browser.sidebar.tab.")
+                    && crate::ui::parity_display(cx).is_some())
+                .then(|| argument.to_owned());
+                cx.notify();
                 // After this update of the window, as the system's event comes between updates.
                 let handle = window.window_handle();
                 cx.defer(move |cx| {

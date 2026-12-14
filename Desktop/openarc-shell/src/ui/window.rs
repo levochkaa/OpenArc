@@ -737,6 +737,8 @@ pub struct BrowserWindow {
     laid_out_spaces: std::collections::HashSet<String>,
     /// The sidebar row under the pointer, by its accessibility id.
     hovered_row: Option<String>,
+    /// A row shown by the control file's hover command in an inactive window on the test display.
+    controlled_hover: Option<String>,
     /// Where the pointer was when a drag ended: the rows show no hover and open no preview until it moves from there,
     /// as AppKit's tracking areas stay still after a dragging session (`window/sidebar.rs`, `row_hovered`).
     hover_rest: Option<gpui::Point<Pixels>>,
@@ -937,6 +939,7 @@ impl BrowserWindow {
             sidebar_on_right: crate::ui::settings::prefs::sidebar_on_right(),
             loading_since: HashMap::new(),
             hovered_row: None,
+            controlled_hover: None,
             hover_rest: None,
             pointer_moved: None,
             pointer_moving: false,
@@ -2523,6 +2526,15 @@ impl BrowserWindow {
                 self.shown_page = None;
             }
             self.closing.insert(live.page, live.surface);
+        }
+    }
+
+    fn remove_tab_with_undo(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.remove_tab_with_undo(tab) {
+            self.remove_peek(tab, cx);
+            self.unload_page(tab);
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
         }
     }
 

@@ -1036,6 +1036,11 @@ impl Session {
         }
     }
 
+    /// A sidebar cross removes the pin, even when its page is still running in the background.
+    pub fn sidebar_removes_pin(&self, id: &str) -> bool {
+        self.tab(id).is_some_and(Tab::is_pinned) && self.shown_tab().is_none_or(|shown| shown.id() != id)
+    }
+
     /// Closes a tab and shows the one the core picks after it. Returns whether it was there.
     pub fn close_tab(&mut self, id: &str) -> bool {
         self.first_navigations.remove(id);
@@ -1070,7 +1075,10 @@ impl Session {
                 }
                 self.unloaded.insert(id.to_owned());
             }
-            None => self.tabs.retain(|tab| tab.id() != id),
+            None => {
+                self.unloaded.remove(id);
+                self.tabs.retain(|tab| tab.id() != id);
+            }
         }
         self.selection_history.retain(|tab| tab != id);
         // A closed pane leaves its Split View, which dissolves below two panes; a pinned one stays in it, unshown.
@@ -2674,6 +2682,35 @@ mod tests {
             let restored = session.tab("calendar").unwrap();
             assert_eq!(restored.url(), away);
             assert_eq!(restored.record.pinned_url_string.as_deref(), Some(home));
+        }
+    }
+
+    #[test]
+    fn sidebar_cross_removes_a_background_pin_and_undo_restores_its_place() {
+        for loaded in [false, true] {
+            let mut session = Session::new(None);
+            let pin = session.open_pinned_tab_last_now("https://first.example/");
+            let neighbor = session.open_pinned_tab_last_now("https://next.example/");
+            session.select_tab(&pin);
+            assert!(!session.sidebar_removes_pin(&pin));
+            if !loaded {
+                assert!(session.close_tab(&pin));
+                assert!(session.tab(&pin).is_some());
+            }
+            session.select_tab(&neighbor);
+            assert_eq!(session.unloaded.contains(&pin), !loaded);
+            assert!(session.sidebar_removes_pin(&pin));
+            assert!(session.remove_tab_with_undo(&pin));
+            assert!(session.tab(&pin).is_none());
+            assert!(!session.unloaded.contains(&pin));
+            assert_eq!(session.shown_tab().unwrap().id(), neighbor);
+            let UndoStep::Reopen(closed) = session.take_undo(false).unwrap().step else { panic!() };
+            assert!(closed.archive_id.is_none());
+            assert_eq!(session.reopen(&closed), Some(pin.clone()));
+            assert!(session.tab(&pin).unwrap().is_pinned());
+            assert_eq!(session.shown_tab().unwrap().id(), neighbor);
+            let rows = session.rows(&session.selected_space);
+            assert!(matches!(&rows.pinned[0], SidebarRow::Tab { id, .. } if id == &pin));
         }
     }
 

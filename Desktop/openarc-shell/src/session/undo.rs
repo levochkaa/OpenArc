@@ -221,6 +221,17 @@ impl Session {
         opened
     }
 
+    /// Logical removal has Undo but no Archive entry. Capture the original placement before removing the row.
+    pub fn remove_tab_with_undo(&mut self, id: &str) -> bool {
+        let Some(record) = self.tab_record(id) else { return false };
+        let Some(place) = self.place_of(id) else { return false };
+        if !self.remove_tab(id) {
+            return false;
+        }
+        self.record_closed(record, place, None);
+        true
+    }
+
     /// Where a tab is, before it closes.
     pub fn place_of(&self, id: &str) -> Option<Place> {
         let tab = self.tab(id)?;

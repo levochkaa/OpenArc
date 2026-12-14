@@ -1657,7 +1657,9 @@ final class BrowserNativeSidebarNSView: NSView {
         let state = state
         let model = state.model
         let isApp = section == .app
-        let selected = state.snapshot.selectedTabID == tab.id && (isApp || !isCommandBarPresented)
+        let current = state.snapshot.selectedTabID == tab.id
+        let selected = current && (isApp || !isCommandBarPresented)
+        let closeAction = BrowserSidebarCloseAction(tab: tab, current: current)
         row.update(
             tab: tab,
             appTile: isApp,
@@ -1668,6 +1670,7 @@ final class BrowserNativeSidebarNSView: NSView {
             isResizing: state.isSidebarResizing,
             resetID: state.tabRowInteractionResetID,
             closeDescriptor: model.shortcutStore.descriptor(for: .archiveTab),
+            closeAction: closeAction,
             muted: state.snapshot.mutedTabIDs.contains(tab.id),
             audible: state.snapshot.audibleTabIDs.contains(tab.id),
             recording: state.snapshot.recordingTabIDs.contains(tab.id),
@@ -1755,12 +1758,8 @@ final class BrowserNativeSidebarNSView: NSView {
                 _ =
                     if isApp {
                         model.closeAppTabProcess(id: tab.id)
-                    } else if tab.placement == .spacePinned, tab.pinnedURLString != nil,
-                              state.snapshot.selectedTabID == tab.id
-                    {
-                        model.closePinnedTabProcessOrReset(id: tab.id)
                     } else {
-                        model.closeTab(id: tab.id)
+                        closeAction.perform(on: model, id: tab.id)
                     }
             }
         }
@@ -1865,13 +1864,8 @@ final class BrowserNativeSidebarNSView: NSView {
             guard let state, let member = state.snapshot.tab(withID: id) else { return }
             state.dismissRenamingIfNeeded()
             state.withSidebarAnimation {
-                _ =
-                    if member.placement == .spacePinned, member.pinnedURLString != nil,
-                    state.snapshot.selectedTabID == id {
-                        model.closePinnedTabProcessOrReset(id: id)
-                    } else {
-                        model.closeTab(id: id)
-                    }
+                let action = BrowserSidebarCloseAction(tab: member, current: state.snapshot.selectedTabID == id)
+                _ = action.perform(on: model, id: id)
             }
         }
         row.menuProvider = { [weak self] in self?.splitMenu(members) ?? NSMenu() }

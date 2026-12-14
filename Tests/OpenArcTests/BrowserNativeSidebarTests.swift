@@ -296,6 +296,21 @@ import Testing
         #expect(toggles == 1)
     }
 
+    @Test func alternateUIExposesTheCloseButtonWithoutSelectingThePin() {
+        let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 240, height: 36))
+        var pin = tab()
+        pin.placement = .spacePinned
+        pin.pinnedURLString = pin.urlString
+        var selections = 0
+        row.onSelect = { selections += 1 }
+        row.update(tab: pin, selected: false, isResizing: false, closeDescriptor: BrowserCommands.archiveTab)
+        #expect(row.accessibilityPerformShowAlternateUI())
+        #expect(!row.closeButton.isHidden)
+        #expect(row.accessibilityPerformShowDefaultUI())
+        #expect(row.closeButton.isHidden)
+        #expect(selections == 0)
+    }
+
     @Test func pressingATabShowsItBeforeRelease() throws {
         let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 240, height: 36))
         var selections = 0

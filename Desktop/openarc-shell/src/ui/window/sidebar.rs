@@ -1855,9 +1855,10 @@ impl BrowserWindow {
     /// pointer (`activeInKeyWindow`), and not after a drag until the pointer moves, as AppKit's tracking areas see
     /// nothing until then once its dragging session ends.
     fn row_hovered(&self, id: &str, window: &Window) -> bool {
-        (window.is_window_active() || self.previews_row(id))
-            && self.hover_rest.is_none()
-            && self.hovered_row.as_deref() == Some(id)
+        self.controlled_hover.as_deref() == Some(id)
+            || ((window.is_window_active() || self.previews_row(id))
+                && self.hover_rest.is_none()
+                && self.hovered_row.as_deref() == Some(id))
     }
 
     /// Takes the pointer's place without counting it as movement.
@@ -2081,20 +2082,19 @@ impl BrowserWindow {
             self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
         let close = (hovered && !renaming_this).then(|| {
             let close_id = tab_id.to_owned();
-            let mut tip = TooltipContent::new("Archive this tab");
+            let remove_pin = self.session.sidebar_removes_pin(tab_id);
+            let mut tip = TooltipContent::new(t(if tab.is_pinned() {
+                "browser.tab.close_action"
+            } else {
+                "browser.tab.archive_tooltip"
+            }));
             if selected {
                 tip.keys = vec!["⌘".into(), "W".into()];
             }
             let tip = self.button_tooltip(close_tip_id.clone(), tip, cx);
             chrome_button_hovered(
                 SharedString::from(format!("browser.sidebar.close-tab.{tab_id}")),
-                // The shown pinned tab with a page of its own shows a minus: closing it leaves it pinned; every other
-                // row a cross, as AppKit's rows.
-                if selected && tab.is_pinned() && tab.record.pinned_url_string.is_some() {
-                    "drawn.minus"
-                } else {
-                    "drawn.xmark"
-                },
+                if tab.is_pinned() && !remove_pin { "drawn.minus" } else { "drawn.xmark" },
                 ButtonStyle { scale, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
                 PressEffect::None,
                 true,
@@ -2105,7 +2105,7 @@ impl BrowserWindow {
             )
             .role(Role::Button)
             .accessibility_id(format!("browser.sidebar.close-tab.{tab_id}"))
-            .aria_label("Close Tab")
+            .aria_label(t("browser.tab.close_action"))
             .child(tooltip::anchor(&self.tooltips.anchors, close_tip_id.clone()))
             .absolute()
             .left(pressed_x(close_x))
@@ -2113,7 +2113,12 @@ impl BrowserWindow {
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.closed_under_pointer = Some(std::time::Instant::now());
-                this.close_tab_id(&close_id, window, cx);
+                // A selection change between painting and clicking must never turn a minus into a removal.
+                if remove_pin && this.session.sidebar_removes_pin(&close_id) {
+                    this.remove_tab_with_undo(&close_id, window, cx);
+                } else {
+                    this.close_tab_id(&close_id, window, cx);
+                }
             }))
         });
         // Keep Join still when Close appears beside it on hover.

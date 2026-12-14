@@ -3,6 +3,32 @@
 import AppKit
 import QuartzCore
 
+// MARK: - BrowserSidebarCloseAction
+
+/// Opening New Tab hides the selection highlight without changing the page the minus will unload.
+enum BrowserSidebarCloseAction {
+    case unloadPin, removeRow
+
+    var symbol: String { self == .unloadPin ? "minus" : "xmark" }
+
+    init(tab: BrowserChromeModel.Tab, current: Bool) {
+        self = tab.placement == .spacePinned && current ? .unloadPin : .removeRow
+    }
+
+    @MainActor @discardableResult func perform(on model: BrowserChromeModel, id: String) -> Bool {
+        switch self {
+        case .unloadPin:
+            return model.closePinnedTabProcessOrReset(id: id)
+        case .removeRow:
+            // A pin selected between drawing the cross and handling the press must not be removed.
+            if model.selectedTabID == id, model.tabs.contains(where: { $0.id == id && $0.placement == .spacePinned }) {
+                return false
+            }
+            return model.closeTab(id: id)
+        }
+    }
+}
+
 // MARK: - BrowserNativeSidebarRowNSView
 
 /// One reusable native row for tabs, favorites, folders, space headers, Split
@@ -335,6 +361,18 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         }
     }
 
+    override func accessibilityPerformShowAlternateUI() -> Bool {
+        guard kind == .tab, isInteractionEnabled, !isRenaming, !isResizing else { return false }
+        setHovered(true)
+        return true
+    }
+
+    override func accessibilityPerformShowDefaultUI() -> Bool {
+        guard kind == .tab else { return false }
+        setHovered(false)
+        return true
+    }
+
     override func pointerMoved(_ event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         for chip in splitChips {
@@ -639,6 +677,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         isResizing: Bool,
         resetID: Int = 0,
         closeDescriptor: BrowserCommandDescriptor,
+        closeAction: BrowserSidebarCloseAction? = nil,
         muted: Bool = false,
         audible: Bool = false,
         recording: Bool = false,
@@ -693,7 +732,9 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         tooltipCaption = !appTile && selected ? BrowserStrings.tabRenameTooltipCaption : nil
         tooltipAnchorXFraction = BrowserChromeLayout.sidebarRowTooltipAnchorXFraction
         tooltipShortcut = nil
-        closeButton.configureSymbol(selected && pinnedURLRow ? "minus" : "xmark", title: closeDescriptor.helpTitle)
+        let action = closeAction ?? BrowserSidebarCloseAction(tab: tab, current: selected)
+        let closeTitle = tab.placement == .spacePinned ? BrowserStrings.tabCloseAction : closeDescriptor.helpTitle
+        closeButton.configureSymbol(action.symbol, title: closeTitle)
         closeButton.tooltipShortcut = selected ? closeDescriptor.shortcut : nil
         setAccessibilityIdentifier("browser.sidebar.tab.\(tab.id)")
         joinButton.setAccessibilityIdentifier("browser.sidebar.calendar-join.\(tab.id)")
@@ -823,6 +864,8 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
                 icon: icons[tab.id],
                 recording: recordingTabIDs.contains(tab.id),
             )
+            let action = BrowserSidebarCloseAction(tab: tab, current: tab.id == focusedTabID)
+            chip.closeButton.configureSymbol(action.symbol, title: BrowserStrings.tabCloseAction)
             chip.isCompact = name != nil
         }
         setAccessibilityIdentifier("browser.sidebar.split.\(members.first?.id ?? "")")
