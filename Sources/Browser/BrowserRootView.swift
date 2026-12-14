@@ -1343,6 +1343,7 @@ final class BrowserRootView: NSView {
             // While a Space is being set up, the page area is the new Space's empty page in its theme.
             hasSelectedTab: model.selectedTabID != nil && !model.showsMovedPage && model.spaceCreationDraft == nil,
             isSidebarVisible: isSidebarDocked,
+            windowControlsInOverlay: isSidebarHoverOverlayPresented || libraryPresented || libraryFollowsSwipe,
             usesWindowContentInsets: usesWindowContentInsets,
             sidebarPosition: preferences.sidebarPosition,
             selectedTabCreationState: model.selectedTabCreationState,

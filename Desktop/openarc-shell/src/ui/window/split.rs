@@ -605,6 +605,7 @@ impl BrowserWindow {
         left: Pixels,
         width: Pixels,
         height: Pixels,
+        controls_in_split: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -663,6 +664,17 @@ impl BrowserWindow {
                 self.note_element(tab_id, size, cx).or_else(|| self.easel_element(tab_id, size, cx))
             });
             let placeholder = is_placeholder(tab_id);
+            // Pane frames start at the top left for either orientation. Only its bar makes room
+            // for the Mac window buttons. The native page below still fills the entire pane.
+            let controls = if controls_in_split && index == 0 {
+                crate::ui::window_controls::window_controls(window, cx)
+            } else {
+                None
+            };
+            let inset = controls
+                .as_ref()
+                .map_or(px(0.), |_| theme::SIDEBAR_OUTER_PADDING + crate::ui::window_controls::width());
+            let bar_width = (page_width - inset).max(px(0.));
             let bar = if placeholder {
                 div()
                     .absolute()
@@ -677,10 +689,28 @@ impl BrowserWindow {
                     .child(crate::ui::settings::strings::t("browser.command_bar.placeholder"))
                     .into_any_element()
             } else if bar_height == super::developer_toolbar::HEIGHT {
-                let frame = Bounds::new(point(px(0.), px(0.)), size(px(frame.size.width), px(bar_height)));
+                let frame = Bounds::new(point(px(0.), px(0.)), size(bar_width, px(bar_height)));
                 self.render_developer_bar(tab_id, frame, true, window, cx)
             } else {
-                self.render_pane_bar(tab_id, is_focused, px(frame.size.width), theme, window, cx)
+                self.render_pane_bar(tab_id, is_focused, bar_width, theme, window, cx)
+            };
+            let bar = if let Some(controls) = controls {
+                div()
+                    .absolute()
+                    .w_full()
+                    .h(px(bar_height))
+                    .flex()
+                    .items_center()
+                    .pl(theme::SIDEBAR_OUTER_PADDING)
+                    // Pressing a window button must not select the pane behind it.
+                    .child(controls.on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }))
+                    .child(div().absolute().top(px(0.)).left(inset).w(bar_width).h_full().child(bar))
+                    .into_any_element()
+            } else {
+                bar
             };
             let pane_id = SharedString::from(format!("browser.split.pane.{tab_id}"));
             let focus_tab = tab_id.clone();

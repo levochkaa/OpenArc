@@ -4925,7 +4925,21 @@ impl Render for BrowserWindow {
                             point(content_left, self.page_top()),
                             gpui::size(content_width, px(split::PANE_BAR)),
                         )));
-                        let split = self.render_split(&group, &theme, content_left, content_width, height, window, cx);
+                        let controls_in_split = !sidebar_shown
+                            && library_shown == 0.
+                            && self.hover_sidebar.value() <= 0.
+                            && self.hover_sidebar.target() == 0.
+                            && !page_fullscreen;
+                        let split = self.render_split(
+                            &group,
+                            &theme,
+                            content_left,
+                            content_width,
+                            height,
+                            controls_in_split,
+                            window,
+                            cx,
+                        );
                         // A held divider follows the pointer anywhere in the window.
                         let browser = cx.entity().downgrade();
                         let dragging = self.split_divider.is_some() || self.pane_drag.is_some();

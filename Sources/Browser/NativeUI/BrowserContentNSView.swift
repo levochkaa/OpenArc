@@ -398,6 +398,7 @@ final class BrowserContentNSView: NSView {
         isContextReady: Bool,
         hasSelectedTab: Bool,
         isSidebarVisible: Bool,
+        windowControlsInOverlay: Bool = false,
         usesWindowContentInsets: Bool,
         sidebarPosition: BrowserSidebarPosition = .left,
         selectedTabCreationState: BrowserTabCreationState? = nil,
@@ -411,7 +412,7 @@ final class BrowserContentNSView: NSView {
         let showsPanes = hasSelectedTab || splitPaneBars.model?.pendingSplit?.otherPane != nil
         viewport.isHidden = !isContextReady || !showsPanes || isCreatingTab || didFailToCreateTab
         splitPaneBars.isHidden = viewport.isHidden
-        splitPaneBars.showsWindowControls = !isSidebarVisible
+        splitPaneBars.showsWindowControls = !isSidebarVisible && !windowControlsInOverlay
         splitPaneBars.refresh()
         updateSplitFocusGlow()
         let clipping = BrowserContentClipping(

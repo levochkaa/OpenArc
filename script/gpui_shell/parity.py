@@ -5608,6 +5608,14 @@ def address_pane_titles(copy: Copy) -> list[str]:
 
 
 def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
+    if step.get("split_window_controls"):
+        # Preserve duplicates so that two sets of window buttons fail just like a missing set.
+        prefix = "browser.window.control."
+        for copy in copies:
+            found = sorted(e["id"] for e in copy.elements(prefix))
+            result[f"{copy.kind}_window_controls"] = found
+            if found != [prefix + str(i) for i in range(3)]:
+                result[f"{copy.kind}_window_controls_problem"] = f"expected one set of window buttons, found {found}"
     if "sidebar_ax" in step:
         for copy in copies:
             ids = {e["id"] for e in copy.elements("browser.")}
@@ -5687,15 +5695,20 @@ ADDRESS_STEPS = [
     {"name": "address-split-page-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange", "settle": 0.7},
     # A click used to give the window root the keyboard. Reopen with the shortcut so both panes' titles
     # are accessible again, without clicking a page or selecting a tab to restore focus.
-    {"name": "address-split-toggle", "press": "browser.sidebar.toggle", "sidebar_ax": False, "settle": 1.5},
+    {"name": "address-split-toggle", "press": "browser.sidebar.toggle", "sidebar_ax": False,
+     "split_window_controls": True, "settle": 1.5},
     *address_steps("split-hidden", None),
-    {"name": "address-split-reveal", "keys": ["cmd", "s"], "sidebar_ax": True, "settle": 1.5},
+    {"name": "address-split-reveal", "keys": ["cmd", "s"], "sidebar_ax": True,
+     "split_window_controls": True, "settle": 1.5},
     {"name": "address-split-toggle-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange B",
      "settle": 0.7},
     # None of the three Library buttons should take keyboard focus away from the selected pane.
-    {"name": "address-split-library", "press": "browser.sidebar.library", "settle": 1.2},
-    {"name": "address-split-downloads", "press": "browser.library.section.downloads", "settle": 1.0},
-    {"name": "address-split-back", "press": "browser.library.back", "sidebar_ax": True, "settle": 1.2},
+    {"name": "address-split-library", "press": "browser.sidebar.library",
+     "split_window_controls": True, "settle": 1.2},
+    {"name": "address-split-downloads", "press": "browser.library.section.downloads",
+     "split_window_controls": True, "settle": 1.0},
+    {"name": "address-split-back", "press": "browser.library.back", "sidebar_ax": True,
+     "split_window_controls": True, "settle": 1.2},
     {"name": "address-split-library-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange B B",
      "settle": 0.7},
 ]

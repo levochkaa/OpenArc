@@ -433,12 +433,13 @@ import Testing
         try bitmap.representation(using: .png, properties: [:])?
             .write(to: URL(fileURLWithPath: "/tmp/openarc-split-pane-bars.png"))
 
-        func showSidebar(_ visible: Bool) {
+        func showSidebar(_ visible: Bool, overlay: Bool = false) {
             content.update(
                 hostView: content.viewport.hostedView,
                 isContextReady: true,
                 hasSelectedTab: true,
                 isSidebarVisible: visible,
+                windowControlsInOverlay: overlay,
                 usesWindowContentInsets: true,
             )
             bars.layoutSubtreeIfNeeded()
@@ -447,6 +448,10 @@ import Testing
         #expect(other.showsWindowControls && !focused.showsWindowControls, "The top-leading pane holds the controls")
         #expect(other.backButton.frame.minX >= other.windowControls.frame.maxX, "Navigation moves past the controls")
         #expect(!other.windowControls.managesSystemButtons)
+        showSidebar(false, overlay: true)
+        #expect(!other.showsWindowControls && !focused.showsWindowControls)
+        showSidebar(false)
+        #expect(other.showsWindowControls && !focused.showsWindowControls)
         showSidebar(true)
         #expect(!other.showsWindowControls, "With the sidebar shown its header holds them")
 

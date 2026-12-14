@@ -62,6 +62,17 @@ class AddressFocusTests(unittest.TestCase):
                 runner.check_address_field(step, (copy,), result)
                 self.assertEqual("appkit_sidebar_problem" in result, rows != (page + sidebar if visible else page))
 
+    def test_split_has_one_set_of_window_buttons_during_sidebar_and_library_changes(self):
+        copy = runner.Copy("gpui")
+        for name in ("toggle", "reveal", "library", "downloads", "back"):
+            step = next(s for s in runner.ADDRESS_STEPS if s["name"] == "address-split-" + name)
+            for buttons in ([], [0, 1], [0, 1, 1], [0, 1, 2] * 2, [2, 0, 1]):
+                rows = [{"id": "browser.window.control." + str(i)} for i in buttons]
+                copy.elements = Mock(return_value=rows)
+                result = {}
+                runner.check_address_field(step, (copy,), result)
+                self.assertEqual("gpui_window_controls_problem" in result, sorted(buttons) != [0, 1, 2])
+
     def test_exit_library_returns_input_to_the_same_pane(self):
         step = next(s for s in runner.ADDRESS_STEPS if s["name"] == "address-split-library-key")
         before = ["Address Blue", "Address Orange B B"]
