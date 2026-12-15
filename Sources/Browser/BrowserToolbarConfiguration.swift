@@ -74,11 +74,7 @@ enum BrowserToolbarItem: Hashable {
 // MARK: - BrowserToolbarConfiguration
 
 struct BrowserToolbarConfiguration: Equatable {
-    /// The toolbar as it has always looked: navigation, centered address, actions.
-    static let standard = BrowserToolbarConfiguration(items: [
-        .back, .forward, .reload, .flexibleSpace, .copyLink, .address, .flexibleSpace,
-        .pinnedExtensions, .splitView, .siteControls,
-    ])
+    static let standard = BrowserToolbarConfiguration(storedValues: coreToolbarStandard())
 
     private(set) var items: [BrowserToolbarItem]
 

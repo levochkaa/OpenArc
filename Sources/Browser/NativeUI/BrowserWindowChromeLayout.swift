@@ -16,6 +16,7 @@ struct BrowserWindowChromeLayout {
     let showsBookmarksBar: Bool
     let extensionSidePanelWidth: CGFloat?
     var sidebarPosition = BrowserSidebarPosition.left
+    var pageToolbar = false
     var developerToolbarHeight: CGFloat = 0
     /// The chat panel's width while it shows, on the window edge across from the sidebar.
     var chatPanelWidth: CGFloat?
@@ -36,7 +37,7 @@ struct BrowserWindowChromeLayout {
     }
 
     var chromeTopInset: CGFloat {
-        if showsSiteToolbar || showsBookmarksBar {
+        if (showsSiteToolbar && !pageToolbar) || showsBookmarksBar {
             max(edgeInset, BrowserChromeLayout.sidebarOuterPadding)
         } else {
             edgeInset
@@ -45,7 +46,7 @@ struct BrowserWindowChromeLayout {
 
     var siteToolbarReservedHeight: CGFloat {
         if showsSiteToolbar {
-            BrowserChromeLayout.siteToolbarHeight + BrowserChromeLayout.bookmarksBarContentGap
+            pageToolbar ? 32 : BrowserChromeLayout.siteToolbarHeight + BrowserChromeLayout.bookmarksBarContentGap
         } else {
             0
         }
@@ -89,13 +90,13 @@ struct BrowserWindowChromeLayout {
     ) }
     var toolbarFrame: CGRect { CGRect(
         x: contentMinX,
-        y: chromeTopInset,
-        width: barWidth,
-        height: BrowserChromeLayout.siteToolbarHeight,
+        y: chromeTopInset + (pageToolbar ? bookmarksBarReservedHeight : 0),
+        width: pageToolbar ? contentFrame.width : barWidth,
+        height: pageToolbar ? 32 : BrowserChromeLayout.siteToolbarHeight,
     ) }
     var bookmarksFrame: CGRect { CGRect(
         x: contentMinX,
-        y: chromeTopInset + siteToolbarReservedHeight,
+        y: chromeTopInset + (pageToolbar ? 0 : siteToolbarReservedHeight),
         width: barWidth,
         height: BrowserChromeLayout.bookmarksBarHeight,
     ) }

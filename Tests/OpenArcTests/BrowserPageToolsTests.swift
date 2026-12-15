@@ -65,6 +65,26 @@ import WebKit
         ))
     }
 
+    @Test func toolbarSamplesTheVisibleHeaderOverThePage() async throws {
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        webView.loadHTMLString(
+            "<body style='margin:0;background:white'><header style='height:60px'></header></body>",
+            baseURL: nil,
+        )
+        for _ in 0..<100
+            where try await webView.evaluateJavaScript("!!document.querySelector('header')") as? Bool != true
+        {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        func sample(_ color: String) async throws -> Int? {
+            let set = "document.querySelector('header').style.backgroundColor = '\(color)';"
+            return try await webView.evaluateJavaScript(set + BrowserPageToolsScript.toolbarColor) as? Int
+        }
+        #expect(try await sample("transparent") == 0xFFFFFF)
+        #expect(try await sample("#292831") == 0x1292831)
+        #expect(try await sample("rgba(0,0,0,0.5)") == 0x1808080)
+    }
+
     @Test func readerChangesItsTypefaceInPlace() async throws {
         /// The page tools the app ships, which the test bundle carries too.
         func script(_ name: String) throws -> String {

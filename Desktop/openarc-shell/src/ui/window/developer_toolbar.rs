@@ -71,7 +71,14 @@ impl BrowserWindow {
         }
     }
 
-    fn developer_action(&mut self, tab: &str, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
+    fn developer_action(
+        &mut self,
+        tab: &str,
+        tool: Tool,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !matches!(tool, Tool::Close) && self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
             if !self.live_split().is_some_and(|group| group.tab_ids.iter().any(|id| id == tab)) {
                 return;
@@ -89,7 +96,7 @@ impl BrowserWindow {
             Tool::Network => window.dispatch_action(Box::new(menu_commands::ShowNetworkInspector), cx),
             Tool::Inspect => window.dispatch_action(Box::new(menu_commands::InspectElements), cx),
             Tool::Extensions => self.open_extensions(&super::OpenExtensions, window, cx),
-            Tool::Split => self.add_split_view(&super::AddSplitView, window, cx),
+            Tool::Split => self.show_toolbar_split_menu(position, window, cx),
             Tool::Close => self.close_tab_id(tab, window, cx),
         }
     }
@@ -153,6 +160,7 @@ impl BrowserWindow {
                 format!("{id}.{symbol}")
             };
             let target = tab.to_owned();
+            let position = frame.origin + point(px(x), px(HEIGHT));
             chrome_button(
                 name.clone(),
                 symbol,
@@ -169,7 +177,9 @@ impl BrowserWindow {
             .absolute()
             .left(px(x))
             .top(px(6.))
-            .on_click(cx.listener(move |this, _, window, cx| this.developer_action(&target, tool, window, cx)))
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.developer_action(&target, tool, position, window, cx)),
+            )
         };
         let mut x = f32::from(frame.size.width) - if pane { BUTTON + 4. } else { 8. };
         if pane {
@@ -221,9 +231,9 @@ impl BrowserWindow {
             .absolute()
             .left(px(leading + 9.))
             .top(px(6.))
-            .on_click(
-                cx.listener(move |this, _, window, cx| this.developer_action(&target, Tool::Extensions, window, cx)),
-            ),
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.developer_action(&target, Tool::Extensions, frame.origin, window, cx)
+            })),
         )
         .child(
             div()

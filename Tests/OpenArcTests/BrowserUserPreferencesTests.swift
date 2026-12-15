@@ -22,6 +22,7 @@ import Testing
     #expect(store.pictureInPictureEnabled)
     #expect(!store.bookmarksBarVisible, "The bookmarks bar is hidden until turned on")
     #expect(!store.siteURLToolbarEnabled)
+    #expect(!store.openArcToolbar)
     #expect(!store.siteToolbarShowsFullURL)
     #expect(store.blurredChromeBackgroundEnabled)
     #expect(store.batterySaverEnabled)
@@ -52,6 +53,7 @@ import Testing
     store.pictureInPictureEnabled = false
     store.bookmarksBarVisible = true
     store.siteURLToolbarEnabled = true
+    store.openArcToolbar = true
     store.siteToolbarShowsFullURL = true
     store.blurredChromeBackgroundEnabled = false
     store.batterySaverEnabled = false
@@ -71,6 +73,7 @@ import Testing
     #expect(!reloadedStore.pictureInPictureEnabled)
     #expect(reloadedStore.bookmarksBarVisible)
     #expect(reloadedStore.siteURLToolbarEnabled)
+    #expect(reloadedStore.openArcToolbar)
     #expect(reloadedStore.siteToolbarShowsFullURL)
     #expect(!reloadedStore.blurredChromeBackgroundEnabled)
     #expect(!reloadedStore.batterySaverEnabled)

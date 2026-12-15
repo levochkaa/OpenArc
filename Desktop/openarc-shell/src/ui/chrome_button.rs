@@ -29,6 +29,7 @@ pub enum PressEffect {
 #[derive(Clone, Copy, Debug)]
 pub struct ButtonStyle {
     pub size: Pixels,
+    pub width: Option<Pixels>,
     pub corner_radius: Pixels,
     pub symbol_size: f32,
     pub symbol_weight: Weight,
@@ -57,6 +58,7 @@ impl ButtonStyle {
     fn base(theme: &Theme, size: Pixels, corner_radius: Pixels, symbol_size: f32, weight: Weight) -> Self {
         Self {
             size,
+            width: None,
             corner_radius,
             symbol_size,
             symbol_weight: weight,
@@ -328,6 +330,7 @@ pub fn chrome_button_hovered(
     };
     let outer = style.scale;
     let button_size = style.size * outer;
+    let button_width = style.width.unwrap_or(style.size) * outer;
     let corner_radius = style.corner_radius * outer;
     let inset = button_size * (compression / 2. * press);
 
@@ -454,7 +457,8 @@ pub fn chrome_button_hovered(
         .id(id)
         .relative()
         .flex_none()
-        .size(button_size)
+        .w(button_width)
+        .h(button_size)
         .when_some(style.resting_background, |button, resting| button.bg(resting).rounded(corner_radius))
         .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(corner_radius).bg(fill))
         .when_some(previous_symbol, |button, previous| {
@@ -464,7 +468,7 @@ pub fn chrome_button_hovered(
                 svg()
                     .path(old.path)
                     .absolute()
-                    .left((button_size - old.size.width) / 2.)
+                    .left((button_width - old.size.width) / 2.)
                     .top((button_size - old.size.height) / 2.)
                     .w(old.size.width)
                     .h(old.size.height)
@@ -481,7 +485,7 @@ pub fn chrome_button_hovered(
                     svg()
                         .path(bar.path.clone())
                         .absolute()
-                        .left((button_size - bar.size.width) / 2.)
+                        .left((button_width - bar.size.width) / 2.)
                         .top((button_size - bar.size.height) / 2.)
                         .w(bar.size.width)
                         .h(bar.size.height)
@@ -493,7 +497,7 @@ pub fn chrome_button_hovered(
                 svg()
                     .path(glyph.path)
                     .absolute()
-                    .left((button_size - glyph.size.width) / 2.)
+                    .left((button_width - glyph.size.width) / 2.)
                     .top((button_size - glyph.size.height) / 2.)
                     .w(glyph.size.width)
                     .h(glyph.size.height)

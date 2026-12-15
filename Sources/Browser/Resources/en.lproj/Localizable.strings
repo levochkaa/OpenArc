@@ -899,6 +899,7 @@
 "browser.library.search_format" = "Search %@…";
 "browser.settings.advanced" = "Advanced";
 "browser.settings.your_data" = "Your Data and Settings";
+"browser.settings.openarc_toolbar" = "OpenArc Toolbar";
 "browser.settings.toolbar_full_url" = "Show full URL when the toolbar is on";
 "browser.settings.share_theme_with_websites" = "Allow websites to get your theme data";
 "browser.settings.export_data" = "Export Data";

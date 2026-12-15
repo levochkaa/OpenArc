@@ -367,6 +367,7 @@ targets:
           - Support/BrowserPeerPageInput.swift
           - OpenAPI/**
           - Resources/filter-list-*.txt
+          - Resources/OpenArcToolbarColor.js
           - Resources/OpenArcPageTools.js
           - Resources/OpenArcAdaptiveDarkMode.js
           - Resources/OpenArcJSONViewer.js
@@ -377,6 +378,7 @@ targets:
           - BrowserRuntimeConfiguration.swift
           - BrowserTabControllerDriver.swift
           - BrowserWindowSessions.swift
+      - path: Sources/Browser/Assets.xcassets
       - path: Sources/Browser/BrowserShareFlowController.swift
       - path: Sources/BrowseriOS/Resources/Reader/Readability.js
         group: Sources/Browser/Resources

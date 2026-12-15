@@ -8,6 +8,7 @@ import Foundation
 /// (`OpenArcPageTools.js`): each call evaluates the tools, which set
 /// themselves up once per document, then one of their functions.
 enum BrowserPageToolsScript {
+    static let toolbarColor = resource("OpenArcToolbarColor")
     static let tools = resource("OpenArcPageTools")
     /// Adaptive Dark Mode for engines that do not darken pages themselves
     /// (`OpenArcAdaptiveDarkMode.js`).

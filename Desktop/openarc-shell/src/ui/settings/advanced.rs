@@ -66,6 +66,15 @@ pub(super) fn render(
                     true,
                 ),
                 switch("bookmarks-bar", "browser.settings.content.show_bookmarks_bar", key::BOOKMARKS_BAR, false),
+                toggle(
+                    "openarc-toolbar",
+                    "browser.settings.openarc_toolbar",
+                    None,
+                    key::OPENARC_TOOLBAR,
+                    false,
+                    colors,
+                    |_, cx| crate::ui::window::windows::redraw_all(cx),
+                ),
                 switch("toolbar-full-url", "browser.settings.toolbar_full_url", key::TOOLBAR_FULL_URL, false),
                 switch(
                     "share-theme-with-websites",

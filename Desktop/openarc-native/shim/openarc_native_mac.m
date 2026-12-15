@@ -884,8 +884,8 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
       entry.enabled = item.enabled;
       entry.state = item.checked ? NSControlStateValueOn : NSControlStateValueOff;
       if (item.symbol) {
-        entry.image = [NSImage imageWithSystemSymbolName:[NSString stringWithUTF8String:item.symbol]
-                                accessibilityDescription:nil];
+        NSString* name = [NSString stringWithUTF8String:item.symbol];
+        entry.image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] ?: [NSImage imageNamed:name];
       }
       if (item.share_url) {
         NSString* address = [NSString stringWithUTF8String:item.share_url];

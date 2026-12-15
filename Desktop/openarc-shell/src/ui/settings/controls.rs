@@ -203,6 +203,7 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
         "restore-windows" => ("macwindow.on.rectangle", Green),
         "window-dragging-from-page-top" => ("rectangle.topthird.inset.filled", Green),
         "bookmarks-bar" => ("bookmark.fill", Red),
+        "openarc-toolbar" => ("menubar.rectangle", Blue),
         "toolbar-full-url" => ("ellipsis.rectangle.fill", Red),
         "picture-in-picture" => ("pip.fill", Purple),
         "streaming-in-webkit" => ("play.tv.fill", Red),

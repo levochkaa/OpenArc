@@ -1,8 +1,8 @@
 //! The site toolbar over the page (View ▸ Show Toolbar, ⇧⌘D): the site controls in their toolbar mode, as the Mac
 //! app's `BrowserSiteControlsNSView` lays them out there. Its items are the person's, in the order
 //! `BrowserToolbarConfiguration` keeps under `browser.settings.toolbarConfiguration` (the core's `toolbar` rules), laid
-//! along the bar by the core's spans: Back, Forward, Reload, the address, Copy Link, the pinned extensions, Split View
-//! with its menu, the site control center, flexible spaces and any command. While it shows, the sidebar's header
+//! along the bar by the core's spans: Back, Forward, Reload, the address, Copy Link, the pinned extensions, the site
+//! control center, Split View with its menu, flexible spaces and any command. While it shows, the sidebar's header
 //! leaves out the navigation buttons and the address row. Both bars appear and leave at once, the page making room,
 //! and fade in or out on the sidebar's curve (0.08 s).
 
@@ -52,6 +52,9 @@ pub(super) const FLEXIBLE_MINIMUM: f32 = 28.;
 /// The toolbar's and the bookmarks bar's state in a window.
 pub(super) struct Bars {
     pub(super) developer: bool,
+    sampled: Option<(crate::engine::PageId, String)>,
+    generation: u64,
+    color: u32,
     /// How far each bar has faded in; `None` before the window's first frame, which shows them at once.
     toolbar: Option<Animated>,
     bookmarks: Option<Animated>,
@@ -69,6 +72,9 @@ impl Default for Bars {
     fn default() -> Self {
         Self {
             developer: false,
+            sampled: None,
+            generation: 0,
+            color: 0xffffff,
             toolbar: None,
             bookmarks: None,
             customizing: false,
@@ -144,6 +150,76 @@ impl BrowserWindow {
         !self.is_page_fullscreen() && self.site_toolbar_enabled() && !self.bars.developer
     }
 
+    pub(super) fn page_toolbar(&self) -> bool {
+        !self.bars.customizing && !prefs::flag(prefs::key::OPENARC_TOOLBAR, false)
+    }
+
+    pub(super) fn toolbar_color(&self) -> gpui::Rgba {
+        gpui::rgb(self.bars.color & 0xffffff)
+    }
+
+    fn sample_toolbar(&mut self, shown: bool, cx: &mut Context<Self>) {
+        let target = self.shown_page().zip(self.session.shown_tab()).filter(|(_, tab)| shown && !tab.loading);
+        let Some((page, tab)) = target else {
+            if self.bars.sampled.take().is_some() {
+                self.bars.generation += 1;
+            }
+            self.bars.color = 0xffffff;
+            return;
+        };
+        if self.bars.sampled.as_ref().is_some_and(|(p, url)| *p == page && url == tab.url()) {
+            return;
+        }
+        self.bars.sampled = Some((page, tab.url().to_owned()));
+        self.bars.color = 0xffffff;
+        self.read_toolbar_color(page, cx);
+        // A page can apply its theme just after load. Sample once more without polling.
+        let generation = self.bars.generation;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+            this.update(cx, |this, cx| {
+                if this.bars.generation == generation && this.shown_page() == Some(page) {
+                    this.read_toolbar_color(page, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn read_toolbar_color(&mut self, page: crate::engine::PageId, cx: &mut Context<Self>) {
+        self.bars.generation += 1;
+        let generation = self.bars.generation;
+        let (sender, receiver) = async_channel::bounded(1);
+        self.engine.evaluate(
+            page,
+            include_str!("../../../../../Sources/Browser/Resources/OpenArcToolbarColor.js"),
+            Box::new(move |answer| {
+                sender.try_send(answer).ok();
+            }),
+        );
+        cx.spawn(async move |this, cx| {
+            let Some(color) = receiver
+                .recv()
+                .await
+                .ok()
+                .flatten()
+                .and_then(|answer| answer.parse::<u32>().ok())
+                .filter(|v| *v <= 0x1ffffff)
+            else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                if this.bars.generation == generation && this.bars.color != color {
+                    this.bars.color = color;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// View ▸ Show Bookmarks Bar is on (`bookmarksBarVisible`).
     pub(super) fn shows_bookmarks_bar(&self) -> bool {
         !self.is_page_fullscreen() && prefs::flag(prefs::key::BOOKMARKS_BAR, false)
@@ -153,7 +229,7 @@ impl BrowserWindow {
     /// (`chromeTopInset`).
     pub(super) fn bars_top(&self) -> Pixels {
         let edge = self.content_edge();
-        if self.shows_site_toolbar() || self.shows_bookmarks_bar() {
+        if (self.shows_site_toolbar() && !self.page_toolbar()) || self.shows_bookmarks_bar() {
             edge.max(theme::SIDEBAR_OUTER_PADDING)
         } else {
             edge
@@ -164,14 +240,14 @@ impl BrowserWindow {
     pub(super) fn page_top(&self) -> Pixels {
         let bar = BAR_HEIGHT + BAR_GAP;
         self.bars_top()
-            + if self.shows_site_toolbar() { bar } else { px(0.) }
+            + if self.shows_site_toolbar() { if self.page_toolbar() { px(32.) } else { bar } } else { px(0.) }
             + if self.shows_bookmarks_bar() { bar } else { px(0.) }
             + if self.bars.developer { px(super::developer_toolbar::HEIGHT) } else { px(0.) }
     }
 
     /// The bookmarks bar's top, under the toolbar when it shows.
     pub(super) fn bookmarks_bar_top(&self) -> Pixels {
-        self.bars_top() + if self.shows_site_toolbar() { BAR_HEIGHT + BAR_GAP } else { px(0.) }
+        self.bars_top() + if self.shows_site_toolbar() && !self.page_toolbar() { BAR_HEIGHT + BAR_GAP } else { px(0.) }
     }
 
     /// How far a bar has faded in, moving it toward `shown`; the first frame takes it at once.
@@ -266,6 +342,8 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let shown = self.shows_site_toolbar();
+        let adaptive = self.page_toolbar();
+        self.sample_toolbar(shown && adaptive, cx);
         let opacity = Self::bar_opacity(&mut self.bars.toolbar, shown, window);
         if !shown && opacity == 0. {
             self.bars.laid_out.clear();
@@ -274,7 +352,12 @@ impl BrowserWindow {
             }
             return None;
         }
-        let top = self.bars_top();
+        let top = if adaptive { self.page_top() - px(32.) } else { self.bars_top() };
+        let mut colors = if self.bars.color & 0x1000000 != 0 { Theme::dark() } else { Theme::light() };
+        colors.current_url_row = gpui::transparent_black().into();
+        colors.current_url_text = if colors.dark { gpui::rgba(0xffffffbf) } else { gpui::rgba(0x000000bf) };
+        colors.secondary_text = gpui::Rgba { a: 0.54, ..colors.current_url_text };
+        let theme = if adaptive { &colors } else { theme };
         let customizing = self.bars.customizing;
         let plugin_buttons = crate::plugins::toolbar_buttons(cx);
         let items = self.shown_toolbar_items(plugin_buttons.len());
@@ -309,13 +392,31 @@ impl BrowserWindow {
                 _ => Some(size as f64),
             })
             .collect();
-        let spans = toolbar_spans(
-            widths,
-            SPACING as f64,
-            PADDING as f64,
-            length as f64,
-            if customizing { FLEXIBLE_MINIMUM as f64 } else { 0. },
-        );
+        let spans = if adaptive {
+            openarc_core::toolbar::page_toolbar_spans(
+                items.clone(),
+                length as f64,
+                self.toolbar_title_width(window),
+                extensions_width as f64,
+            )
+        } else {
+            toolbar_spans(
+                widths,
+                SPACING as f64,
+                PADDING as f64,
+                length as f64,
+                if customizing { FLEXIBLE_MINIMUM as f64 } else { 0. },
+            )
+        };
+        let offset = |item: &str| {
+            if !adaptive {
+                px(0.)
+            } else if item == "siteControls" || item == PINNED_EXTENSIONS || item == "address" {
+                px(2.)
+            } else {
+                px(4.)
+            }
+        };
         self.bars.laid_out = items
             .iter()
             .zip(&spans)
@@ -323,8 +424,11 @@ impl BrowserWindow {
                 (
                     item.clone(),
                     gpui::Bounds::new(
-                        point(left + px(span.start as f32), top),
-                        gpui::size(px(span.width as f32), BAR_HEIGHT),
+                        point(left + px(span.start as f32), top + offset(item)),
+                        gpui::size(
+                            px(span.width as f32),
+                            if adaptive { px(32.) - offset(item) * 2. } else { BAR_HEIGHT },
+                        ),
                     ),
                 )
             })
@@ -343,7 +447,7 @@ impl BrowserWindow {
                             self.toolbar_extension_button(extension, theme, cx)
                                 .absolute()
                                 .left(x + step * index as f32)
-                                .top(px(0.))
+                                .top(offset(item))
                                 .into_any_element(),
                         );
                     }
@@ -369,7 +473,7 @@ impl BrowserWindow {
                             .aria_label(button.title.clone())
                             .absolute()
                             .left(x + step * (shown_extensions + index) as f32)
-                            .top(px(0.))
+                            .top(offset(item))
                             .opacity(if customizing { 0. } else { 1. })
                             .on_click(move |_, _, cx| {
                                 crate::plugins::run_from_window(&button.plugin, &button.command, None, cx);
@@ -381,7 +485,7 @@ impl BrowserWindow {
                 "address" => children.push(self.toolbar_address(x, item_width, theme, window, cx)),
                 _ => {
                     if let Some(button) = self.toolbar_button(item, theme, window, cx) {
-                        children.push(button.absolute().left(x).top(px(0.)).into_any_element());
+                        children.push(button.absolute().left(x).top(offset(item)).into_any_element());
                     }
                 }
             }
@@ -398,7 +502,7 @@ impl BrowserWindow {
                     .aria_label("Show Chat")
                     .absolute()
                     .left(width - px(PADDING + size))
-                    .top(px(0.))
+                    .top(offset(PINNED_EXTENSIONS))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx)))
                     .into_any_element(),
             );
@@ -412,7 +516,18 @@ impl BrowserWindow {
                 .left(left)
                 .top(top)
                 .w(width)
-                .h(BAR_HEIGHT)
+                .h(if adaptive { px(32.) } else { BAR_HEIGHT })
+                .when(adaptive, |bar| {
+                    bar.when(!self.windows.fills_screen, |bar| bar.rounded_t(theme::CONTENT_RADIUS))
+                        .bg(self.toolbar_color())
+                        .child(
+                            div().absolute().bottom_0().w_full().h(px(1. / window.scale_factor())).bg(if theme.dark {
+                                gpui::rgba(0xffffff29)
+                            } else {
+                                gpui::rgba(0x00000029)
+                            }),
+                        )
+                })
                 .opacity(opacity)
                 // The toolbar's empty places drag the window, as AppKit's toolbar view does.
                 .window_control_area(WindowControlArea::Drag)
@@ -428,6 +543,43 @@ impl BrowserWindow {
                 .children(overlay)
                 .into_any_element(),
         )
+    }
+
+    fn toolbar_title(&self) -> String {
+        let full = prefs::flag(prefs::key::TOOLBAR_FULL_URL, false);
+        let tab = self.session.shown_tab();
+        match tab {
+            Some(tab) if crate::easels::easel_id(tab.url()).is_some() || crate::notes::note_id(tab.url()).is_some() => {
+                tab.display_title()
+            }
+            Some(tab) if full => openarc_core::web::display::url_full_display_string(tab.url().to_owned())
+                .unwrap_or_else(|| tab.display_url()),
+            Some(tab) => tab.display_url(),
+            None => t("browser.tab.new"),
+        }
+    }
+
+    fn toolbar_title_width(&self, window: &Window) -> f64 {
+        let text = gpui::SharedString::from(self.toolbar_title());
+        let run = gpui::TextRun {
+            len: text.len(),
+            font: gpui::Font {
+                family: theme::ui_font_family().into(),
+                weight: gpui::FontWeight::MEDIUM,
+                ..window.text_style().font()
+            },
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let width = window.text_system().shape_line(text, px(13.), &[run], None).width;
+        let translate = !matches!(self.translate_button(), super::translation::TranslateButton::Hidden);
+        let danger = self
+            .session
+            .shown_tab()
+            .is_some_and(|tab| self.tab_security(tab.id()) == openarc_core::web::security::CorePageSecurity::Dangerous);
+        f32::from(width) as f64 + if translate { 28. } else { 0. } + if danger { 44. } else { 2. }
     }
 
     /// The address button: the page's address centered and cut in its middle, on the address row's fill; a press
@@ -446,21 +598,13 @@ impl BrowserWindow {
             let inset = (BAR_HEIGHT - translate_size) / 2.;
             button.absolute().right(inset).top(inset)
         });
-        let full = prefs::flag(prefs::key::TOOLBAR_FULL_URL, false);
         let tab = self.session.shown_tab();
-        let text = match tab {
-            Some(tab) if crate::easels::easel_id(tab.url()).is_some() || crate::notes::note_id(tab.url()).is_some() => {
-                tab.display_title()
-            }
-            Some(tab) if full => openarc_core::web::display::url_full_display_string(tab.url().to_owned())
-                .unwrap_or_else(|| tab.display_url()),
-            Some(tab) => tab.display_url(),
-            None => t("browser.tab.new"),
-        };
+        let text = self.toolbar_title();
+        let adaptive = self.page_toolbar();
         let has_tab = tab.is_some();
         let dangerous = tab
             .is_some_and(|tab| self.tab_security(tab.id()) == openarc_core::web::security::CorePageSecurity::Dangerous);
-        let leading = theme::CURRENT_URL_TEXT_LEADING;
+        let leading = if adaptive { px(0.) } else { theme::CURRENT_URL_TEXT_LEADING };
         div()
             .id("browser.site-toolbar.url")
             .role(Role::Button)
@@ -472,7 +616,7 @@ impl BrowserWindow {
             })
             .absolute()
             .left(x)
-            .top(px(0.))
+            .top(if adaptive { px(2.) } else { px(0.) })
             .w(width)
             .h(BAR_HEIGHT)
             .rounded(theme::row_radius())
@@ -481,7 +625,13 @@ impl BrowserWindow {
             .when(has_tab, |button| {
                 Self::page_link_drag(
                     button.hover(|style| style.bg(theme.current_url_row_hover)).on_click(cx.listener(
-                        |this, _, window, cx| this.open_location_from_address(CommandBarAnchor::Toolbar, window, cx),
+                        |this, _, window, cx| {
+                            if this.page_toolbar() {
+                                this.open_location(&super::OpenLocation, window, cx)
+                            } else {
+                                this.open_location_from_address(CommandBarAnchor::Toolbar, window, cx)
+                            }
+                        },
                     )),
                     cx,
                 )
@@ -523,6 +673,7 @@ impl BrowserWindow {
                             .whitespace_nowrap()
                             .text_ellipsis_middle()
                             .text_size(px(13.))
+                            .when(adaptive, |label| label.font_weight(gpui::FontWeight::MEDIUM))
                             .line_height(px(17.))
                             .text_color(theme.current_url_text)
                             .child(text),
@@ -541,7 +692,12 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<gpui::Div>> {
-        let style = ButtonStyle::chrome(theme);
+        let mut style = ButtonStyle::chrome(theme);
+        if self.page_toolbar() {
+            style.width = Some(px(if item == "copyLink" { 24. } else { 32. }));
+            style.size = px(if item == "siteControls" { 28. } else { 24. });
+            style.disabled_foreground = Some(theme.sidebar_chrome_disabled_foreground);
+        }
         let tab = self.session.shown_tab();
         let has_tab = tab.is_some();
         let customizing = self.bars.customizing;
@@ -678,10 +834,7 @@ impl BrowserWindow {
             "copyLink" => self.copy_shown_link(cx),
             "siteControls" => self.toggle_site_controls(window, cx),
             "splitView" => {
-                // Outside a split it asks for the page to add; in one it shows the split's menu under the button.
-                if self.shown_split().is_none() {
-                    window.dispatch_action(Box::new(super::AddSplitView), cx);
-                } else if let Some((_, bounds)) = self.bars.laid_out.iter().find(|(item, _)| item == "splitView") {
+                if let Some((_, bounds)) = self.bars.laid_out.iter().find(|(item, _)| item == "splitView") {
                     let at = point(bounds.origin.x, bounds.bottom() + px(4.));
                     self.show_toolbar_split_menu(at, window, cx);
                 }
@@ -855,13 +1008,20 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// The Split View button's menu in a split, item for item as `BrowserSiteControlsNSView.splitMenu`.
-    fn show_toolbar_split_menu(&mut self, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_toolbar_split_menu(
+        &mut self,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::session::SplitInsertion::{After, Before};
         use openarc_core::sync::model::CoreTabSplitOrientation;
+        use openarc_core::sync::model::CoreTabSplitOrientation::{Horizontal, Vertical};
         use openarc_native::{MenuItem, modifiers};
         #[derive(Clone, Copy)]
         enum Choice {
             Add,
+            Place(crate::session::SplitInsertion, CoreTabSplitOrientation),
             Move(isize),
             Expand,
             SeparateTab,
@@ -871,70 +1031,93 @@ impl BrowserWindow {
             None,
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let Some(group) = self.shown_split() else { return };
         let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
-        let vertical = group.orientation == CoreTabSplitOrientation::Vertical;
-        let index = group.tab_ids.iter().position(|id| *id == shown).unwrap_or(0);
-        let can_add = group.tab_ids.len() < openarc_core::split_view::MAXIMUM_PANES;
-        let expanded = self.expanded_split_pane.as_deref() == Some(shown.as_str());
-        let items = vec![
-            (
-                MenuItem::new(t("browser.menu.add_split_view"), can_add)
-                    .shortcut("=", modifiers::COMMAND | modifiers::CONTROL),
-                Choice::Add,
-            ),
-            (
-                MenuItem::new(t(if vertical { "browser.split.move_up" } else { "browser.split.move_left" }), index > 0),
-                Choice::Move(-1),
-            ),
-            (
-                MenuItem::new(
-                    t(if vertical { "browser.split.move_down" } else { "browser.split.move_right" }),
-                    index + 1 < group.tab_ids.len(),
+        let direction = |key: &str, image: &str, insertion, orientation, enabled| {
+            (MenuItem::new(t(key), enabled).symbol(image), Choice::Place(insertion, orientation))
+        };
+        let (items, index) = if let Some(group) = self.shown_split() {
+            let vertical = group.orientation == Vertical;
+            let index = group.tab_ids.iter().position(|id| *id == shown).unwrap_or(0);
+            let can_add = group.tab_ids.len() < openarc_core::split_view::MAXIMUM_PANES;
+            let expanded = self.expanded_split_pane.as_deref() == Some(shown.as_str());
+            let items = vec![
+                (
+                    MenuItem::new(t("browser.menu.add_split_view"), can_add)
+                        .shortcut("=", modifiers::COMMAND | modifiers::CONTROL),
+                    Choice::Add,
                 ),
-                Choice::Move(1),
-            ),
-            (
-                MenuItem::new(
-                    t(if vertical { "browser.split.add_bottom" } else { "browser.split.add_right" }),
-                    can_add,
+                (
+                    MenuItem::new(
+                        t(if vertical { "browser.split.move_up" } else { "browser.split.move_left" }),
+                        index > 0,
+                    ),
+                    Choice::Move(-1),
                 ),
-                Choice::Add,
-            ),
-            (
-                MenuItem::new(t(if vertical { "browser.split.add_top" } else { "browser.split.add_left" }), can_add),
-                Choice::Add,
-            ),
-            (
-                MenuItem::new(
-                    t(if expanded { "browser.menu.show_all_split_panes" } else { "browser.menu.expand_current_split" }),
-                    true,
+                (
+                    MenuItem::new(
+                        t(if vertical { "browser.split.move_down" } else { "browser.split.move_right" }),
+                        index + 1 < group.tab_ids.len(),
+                    ),
+                    Choice::Move(1),
                 ),
-                Choice::Expand,
-            ),
-            (MenuItem::separator(), Choice::None),
-            (MenuItem::new(t("browser.split.separate_tab"), true), Choice::SeparateTab),
-            (
-                MenuItem::new(
-                    t(if vertical {
-                        "browser.split.convert_to_horizontal"
-                    } else {
-                        "browser.split.convert_to_vertical"
-                    }),
-                    true,
+                if vertical {
+                    direction("browser.split.add_bottom", "SplitBottom", After, Vertical, can_add)
+                } else {
+                    direction("browser.split.add_right", "SplitRight", After, Horizontal, can_add)
+                },
+                if vertical {
+                    direction("browser.split.add_top", "SplitTop", Before, Vertical, can_add)
+                } else {
+                    direction("browser.split.add_left", "SplitLeft", Before, Horizontal, can_add)
+                },
+                (
+                    MenuItem::new(
+                        t(if expanded {
+                            "browser.menu.show_all_split_panes"
+                        } else {
+                            "browser.menu.expand_current_split"
+                        }),
+                        true,
+                    ),
+                    Choice::Expand,
                 ),
-                Choice::Orientation,
-            ),
-            (MenuItem::new(t("browser.split.separate_all_tabs"), true), Choice::SeparateAll),
-            (MenuItem::separator(), Choice::None),
-            (MenuItem::new(t("browser.menu.close_split_pane"), true), Choice::Close),
-        ];
+                (MenuItem::separator(), Choice::None),
+                (MenuItem::new(t("browser.split.separate_tab"), true), Choice::SeparateTab),
+                (
+                    MenuItem::new(
+                        t(if vertical {
+                            "browser.split.convert_to_horizontal"
+                        } else {
+                            "browser.split.convert_to_vertical"
+                        }),
+                        true,
+                    ),
+                    Choice::Orientation,
+                ),
+                (MenuItem::new(t("browser.split.separate_all_tabs"), true), Choice::SeparateAll),
+                (MenuItem::separator(), Choice::None),
+                (MenuItem::new(t("browser.menu.close_split_pane"), true), Choice::Close),
+            ];
+            (items, index)
+        } else {
+            (
+                vec![
+                    direction("browser.split.add_right", "SplitRight", After, Horizontal, true),
+                    direction("browser.split.add_left", "SplitLeft", Before, Horizontal, true),
+                    (MenuItem::separator(), Choice::None),
+                    direction("browser.split.add_top", "SplitTop", Before, Vertical, true),
+                    direction("browser.split.add_bottom", "SplitBottom", After, Vertical, true),
+                ],
+                0,
+            )
+        };
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             this.update_in(cx, |this, window, cx| match choice {
                 Choice::Add => window.dispatch_action(Box::new(super::AddSplitView), cx),
+                Choice::Place(insertion, orientation) => this.add_split_at(insertion, orientation, window, cx),
                 Choice::Move(by) => {
                     let to = index.saturating_add_signed(by);
                     if this.session.move_split_pane(&shown, to) {

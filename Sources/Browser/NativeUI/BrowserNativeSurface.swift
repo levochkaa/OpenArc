@@ -433,6 +433,8 @@ final class BrowserNativeChromeButton: NSButton {
         }
     }
 
+    var pageToolbarTint: NSColor? { didSet { if oldValue != pageToolbarTint { needsDisplay = true } } }
+
     private var didLongPress = false
 
     // MARK: Private
@@ -476,7 +478,8 @@ final class BrowserNativeChromeButton: NSButton {
     private var symbolCrossfades: Bool { ["xmark", "arrow.clockwise"].contains(symbolName) }
 
     private var restingTint: NSColor {
-        isSelected ? BrowserChromeColors.primaryText : style.foreground
+        if let pageToolbarTint { return pageToolbarTint }
+        return isSelected ? BrowserChromeColors.primaryText : style.foreground
     }
 
     private var pressedTint: NSColor {
@@ -644,7 +647,7 @@ final class BrowserNativeChromeButton: NSButton {
         if hoverProgress > 0 && isEnabled {
             let hoverAlpha = style.hoverBackground.alphaComponent
             let pressedAlpha = style.pressedBackground?.alphaComponent ?? hoverAlpha
-            style.hoverBackground
+            (pageToolbarTint ?? style.hoverBackground)
                 .withAlphaComponent(
                     (hoverAlpha + (pressedAlpha - hoverAlpha) * progress) * hoverProgress,
                 )
@@ -664,7 +667,8 @@ final class BrowserNativeChromeButton: NSButton {
         }
         let foreground = restingTint
         contentTintColor = !isEnabled
-            ? style.disabledForeground ?? BrowserChromeColors.buttonDisabledForeground
+            ? pageToolbarTint?.withAlphaComponent(0.24) ?? style.disabledForeground ?? BrowserChromeColors
+                .buttonDisabledForeground
             : foreground.blended(
                 withFraction: min(max(progress, 0), 1),
                 of: style.pressedForeground ?? BrowserChromeColors.chromeButtonPressedForeground,

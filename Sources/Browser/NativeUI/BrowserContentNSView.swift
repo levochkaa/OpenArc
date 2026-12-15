@@ -400,6 +400,7 @@ final class BrowserContentNSView: NSView {
         isSidebarVisible: Bool,
         windowControlsInOverlay: Bool = false,
         usesWindowContentInsets: Bool,
+        belowPageToolbar: Bool = false,
         sidebarPosition: BrowserSidebarPosition = .left,
         selectedTabCreationState: BrowserTabCreationState? = nil,
         movedPage movedPagePicture: NSImage?? = nil,
@@ -420,7 +421,10 @@ final class BrowserContentNSView: NSView {
             usesWindowContentInsets: usesWindowContentInsets,
             sidebarPosition: sidebarPosition,
         )
-        viewport.updateClipping(cornerRadius: clipping.radius, maskedCorners: clipping.corners)
+        // A joined toolbar owns the two upper corners. The viewport is unflipped.
+        var pageCorners = clipping.corners
+        if belowPageToolbar { pageCorners.subtract([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
+        viewport.updateClipping(cornerRadius: clipping.radius, maskedCorners: pageCorners)
         pageShadowRadius = clipping.radius
         updatePageShadow()
         for overlay in [empty, loading, failure, movedPage] {

@@ -222,6 +222,7 @@ pub mod key {
     pub const AGENT_APPROVALS: &str = "browser.settings.agentApprovals";
     pub const AGENT_AUTO_APPROVE: &str = "browser.settings.agentAutoApprove";
     pub const ONBOARDING_COMPLETED: &str = "browser.settings.onboardingCompleted";
+    pub const OPENARC_TOOLBAR: &str = "browser.settings.openArcToolbar";
     pub const TOOLBAR_FULL_URL: &str = "browser.settings.siteToolbarShowsFullURL";
     pub const BLURRED_BACKGROUND: &str = "browser.settings.blurredChromeBackgroundEnabled";
     pub const BATTERY_SAVER: &str = "browser.settings.batterySaverEnabled";

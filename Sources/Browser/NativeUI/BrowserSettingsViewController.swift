@@ -99,6 +99,7 @@ struct BrowserSettingsIcon {
         "restore-windows": .init("macwindow.on.rectangle", .systemGreen),
         "window-dragging-from-page-top": .init("rectangle.topthird.inset.filled", .systemGreen),
         "bookmarks-bar": .init("bookmark.fill", .systemRed),
+        "openarc-toolbar": .init("menubar.rectangle", .systemBlue),
         "toolbar-full-url": .init("ellipsis.rectangle.fill", .systemRed),
         "picture-in-picture": .init("pip.fill", .systemPurple),
         "streaming-in-webkit": .init("play.tv.fill", .systemRed),
@@ -2258,6 +2259,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     BrowserStrings.settingsShowBookmarksBar,
                     get: { preferences.bookmarksBarVisible },
                     set: { preferences.bookmarksBarVisible = $0 },
+                ),
+                toggle(
+                    "openarc-toolbar",
+                    BrowserStrings.settingsOpenArcToolbar,
+                    get: { preferences.openArcToolbar },
+                    set: { preferences.openArcToolbar = $0 },
                 ),
                 toggle(
                     "toolbar-full-url",

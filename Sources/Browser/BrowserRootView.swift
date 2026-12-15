@@ -140,6 +140,7 @@ final class BrowserRootView: NSView {
             showsBookmarksBar: showsBookmarksBar,
             extensionSidePanelWidth: isExtensionSidePanelPresented ? model.extensionSidePanelWidth : nil,
             sidebarPosition: preferences.sidebarPosition,
+            pageToolbar: toolbar.pageStyle,
             developerToolbarHeight: showsDeveloperToolbar ? BrowserDeveloperToolbarView.height : 0,
             chatPanelWidth: isChatPanelPresented ? model.chatPanelWidth : nil,
         )
@@ -260,6 +261,7 @@ final class BrowserRootView: NSView {
         setAccessibilityIdentifier("browser.window.chrome")
         for view in [
             background,
+            toolbar.pageBackground,
             content,
             margins,
             toolbar,
@@ -632,8 +634,13 @@ final class BrowserRootView: NSView {
         if isSidebarPresented, !libraryShown, !libraryFollowsSwipe {
             sidebar.isHidden = false
         }
+        toolbar.pageBackground.isHidden = !showsSiteToolbar || !geometry.pageToolbar
+        toolbar.pageBackground.cornerRadius = geometry.isFullscreen ? 0 : BrowserChromeLayout.leadingContentCornerRadius
         developerToolbar.isHidden = !showsDeveloperToolbar
         var targets: [(NSView, CGRect)] = [
+            (toolbar.pageBackground, geometry.toolbarFrame.union(
+                geometry.toolbarFrame.offsetBy(dx: 0, dy: BrowserChromeLayout.leadingContentCornerRadius),
+            )),
             (content, pageFrameDuringLibrarySwipe(geometry.contentFrame)), (find, geometry.contentFrame),
             // It reaches behind the page so the page's rounded corners show the bar.
             (
@@ -1337,6 +1344,7 @@ final class BrowserRootView: NSView {
             isSidebarVisible: isSidebarDocked,
             windowControlsInOverlay: isSidebarHoverOverlayPresented || libraryPresented || libraryFollowsSwipe,
             usesWindowContentInsets: usesWindowContentInsets,
+            belowPageToolbar: showsSiteToolbar && toolbar.pageStyle,
             sidebarPosition: preferences.sidebarPosition,
             selectedTabCreationState: model.selectedTabCreationState,
             movedPage: model.showsMovedPage ? .some(model.movedPagePicture) : .none,

@@ -1759,6 +1759,7 @@ impl NoteEditor {
             ("link", "Link", "link", document.link_at(selection.start).is_some()),
         ];
         let style = ButtonStyle {
+            width: None,
             size: px(28.),
             corner_radius: px(9.),
             symbol_size: 13.5,
@@ -2169,6 +2170,7 @@ impl Render for NoteEditor {
         let format_bar =
             self.format_bar_origin(window).map(|origin| self.render_format_bar(origin, window, cx).into_any_element());
         let menu_style = ButtonStyle {
+            width: None,
             size: px(28.),
             corner_radius: px(9.),
             symbol_size: 13.5,

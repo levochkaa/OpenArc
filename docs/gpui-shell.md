@@ -444,9 +444,13 @@ The Windows sidebar uses the same file URL conversion for dropped files and laun
 tests cover drive letters, UNC shares, verbatim paths, and escaping. These checks exercise path conversion
 only, and dragging a file from Explorer still needs an interactive check.
 
-With the Chrome engine on macOS, clicking the address opens the editor at the left sidebar, right sidebar or
-top toolbar field. New Tab, ⌘T and Add Split View open the command bar in the center of the window. Each pane
-in Split View uses its own Developer Mode and connection indicator.
+View → Show Toolbar places a 32 pt bar against the page. AppKit and GPUI sample the top center of the page
+after loading with `OpenArcToolbarColor.js`. A click on the address opens the command bar in the center of the window.
+Settings → Advanced → OpenArc Toolbar restores the Space theme and editing at the toolbar field. Clicking the
+address in either sidebar still edits it there. New Tab and ⌘T open the command bar in the center.
+
+The Split View button offers right, left, top and bottom before opening search. An existing split keeps its
+pane actions. Each pane uses its own Developer Mode and connection indicator.
 
 Selecting **Share Split View…** in the sidebar opens a confirmation showing each title and full address. The shared Rust core validates two to four HTTP or HTTPS pages without credentials. Opening the shared link prompts again before creating new tabs in the selected Space, restoring the order, proportions, orientation, and focused pane from the snapshot. Publishing requires migration `014` and `OPENARC_SHARE_PUBLISH_VERSION=3`. The server defaults to version 2, and earlier clients keep their original list of links.
 

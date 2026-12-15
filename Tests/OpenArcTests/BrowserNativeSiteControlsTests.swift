@@ -19,6 +19,76 @@ import Testing
         }
     }
 
+    @Test func pageToolbarKeepsTheAddressCenteredAndThePreviousStyleOptional() {
+        let model = makeModel()
+        let view = BrowserSiteControlsNSView(model: model, mode: .toolbar)
+        view.frame = NSRect(x: 0, y: 0, width: 900, height: 32)
+        view.layoutSubtreeIfNeeded()
+        #expect(view.pageStyle)
+        #expect(view.urlButton.frame.midX == 450)
+        #expect(view.splitButton.frame == NSRect(x: 863, y: 4, width: 32, height: 24))
+        #expect(view.siteButton.frame == NSRect(x: 827, y: 2, width: 32, height: 28))
+        #expect(view.copyButton.frame.width == 24)
+        model.userPreferencesStore.openArcToolbar = true
+        view.refresh()
+        view.layoutSubtreeIfNeeded()
+        #expect(!view.pageStyle)
+        #expect(view.urlButton.frame.width == BrowserChromeLayout.siteToolbarURLButtonMaximumWidth)
+    }
+
+    @Test func pageToolbarTouchesThePageEvenWithBookmarks() {
+        var layout = BrowserWindowChromeLayout(
+            windowSize: CGSize(width: 2560, height: 1410),
+            sidebarWidth: 228,
+            isSidebarVisible: true,
+            isHoverSidebarPresented: false,
+            isOverlayChromeVisible: false,
+            isFullscreen: false,
+            showsSiteToolbar: true,
+            showsBookmarksBar: false,
+            extensionSidePanelWidth: nil,
+            pageToolbar: true,
+        )
+        #expect(layout.toolbarFrame == CGRect(x: 228, y: 10, width: 2322, height: 32))
+        #expect(layout.contentFrame.minY == layout.toolbarFrame.maxY)
+        layout.pageToolbar = false
+        #expect(layout.contentFrame.minY - layout.toolbarFrame.maxY == BrowserChromeLayout.bookmarksBarContentGap)
+        let bookmarks = BrowserWindowChromeLayout(
+            windowSize: layout.windowSize,
+            sidebarWidth: 228,
+            isSidebarVisible: true,
+            isHoverSidebarPresented: false,
+            isOverlayChromeVisible: false,
+            isFullscreen: false,
+            showsSiteToolbar: true,
+            showsBookmarksBar: true,
+            extensionSidePanelWidth: 260,
+            pageToolbar: true,
+        )
+        #expect(bookmarks.bookmarksFrame.maxY < bookmarks.toolbarFrame.minY)
+        #expect(bookmarks.toolbarFrame.maxY == bookmarks.contentFrame.minY)
+        #expect(bookmarks.toolbarFrame.width == bookmarks.contentFrame.width)
+    }
+
+    @Test func splitMenuPicksTheDirectionBeforeOpeningSearch() {
+        for (index, title, insertion, orientation) in [
+            (0, BrowserStrings.splitAddRight, CoreSplitInsertion.after, BrowserTabSplitOrientation.horizontal),
+            (1, BrowserStrings.splitAddLeft, .before, .horizontal),
+            (3, BrowserStrings.splitAddTop, .before, .vertical),
+            (4, BrowserStrings.splitAddBottom, .after, .vertical),
+        ] {
+            let model = makeModel()
+            let menu = BrowserSiteControlsNSView.splitMenu(for: model)
+            #expect(menu.items.count == 5)
+            #expect(menu.items[2].isSeparatorItem)
+            #expect(menu.items[index].title == title)
+            #expect(menu.items[index].image != nil)
+            menu.performActionForItem(at: index)
+            #expect(model.pendingSplitInsertion == insertion)
+            #expect(model.pendingSplitOrientation == orientation)
+        }
+    }
+
     @Test func theToolbarFollowsItsConfiguration() throws {
         let model = makeModel()
         let preferences = model.userPreferencesStore

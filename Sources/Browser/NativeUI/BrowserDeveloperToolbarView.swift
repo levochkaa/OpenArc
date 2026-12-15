@@ -58,6 +58,22 @@ final class BrowserDeveloperToolbarView: NSView {
                 },
             )
         }
+        let split = BrowserNativeChromeButton(
+            symbol: "rectangle.split.2x1",
+            title: BrowserStrings.splitViewButtonTitle,
+            style: .chrome,
+            pressEffect: .compress,
+            action: {},
+        )
+        split.onAction = { [weak model, weak split] in
+            guard let model, let split else { return }
+            if let paneID {
+                model.focusSplitPaneForBarAction(tabID: paneID)
+                guard model.selectedTabID == paneID else { return }
+            }
+            BrowserSiteControlsNSView.splitMenu(for: model)
+                .popUp(positioning: nil, at: NSPoint(x: 0, y: split.bounds.maxY + 4), in: split)
+        }
         self.actions = [
             [button("link", BrowserStrings.tabCopyURLAction) { [weak model] in _ = model?.copySelectedTabLink() }],
             [
@@ -77,9 +93,7 @@ final class BrowserDeveloperToolbarView: NSView {
                 button("puzzlepiece.extension", BrowserStrings.menuOpenExtensions) { [weak model] in
                     model?.openExtensionsControlCenter()
                 },
-                button("rectangle.split.2x1", BrowserStrings.menuAddSplitView) { [weak model] in
-                    model?.presentSplitViewCommandBar()
-                },
+                split,
             ],
         ]
         super.init(frame: .zero)

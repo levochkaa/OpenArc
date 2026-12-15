@@ -206,6 +206,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let defaultBrowserPromptStage = "browser.defaultBrowserPrompt.stage"
         static let defaultBrowserPromptSince = "browser.defaultBrowserPrompt.since"
         static let defaultBrowserPromptPrevious = "browser.defaultBrowserPrompt.previous"
+        static let openArcToolbar = "browser.settings.openArcToolbar"
         static let siteToolbarShowsFullURL = "browser.settings.siteToolbarShowsFullURL"
         static let chatButtonShown = "browser.settings.chatButtonShown"
         static let dictationEngine = "browser.settings.dictationEngine"
@@ -374,6 +375,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     @Published var siteURLToolbarEnabled: Bool {
         didSet { userDefaults.set(siteURLToolbarEnabled, forKey: Key.siteURLToolbarEnabled) }
+    }
+
+    @Published var openArcToolbar: Bool {
+        didSet { userDefaults.set(openArcToolbar, forKey: Key.openArcToolbar) }
     }
 
     @Published var siteToolbarShowsFullURL: Bool {
@@ -765,6 +770,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
             defaultValue: false,
         )
         self.sharesThemeWithWebsites = Self.loadBool(userDefaults, key: Key.sharesThemeWithWebsites, defaultValue: true)
+        self.openArcToolbar = Self.loadBool(
+            userDefaults,
+            key: Key.openArcToolbar,
+            defaultValue: false,
+        )
         self.siteToolbarShowsFullURL = Self.loadBool(
             userDefaults,
             key: Key.siteToolbarShowsFullURL,

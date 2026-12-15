@@ -4481,6 +4481,11 @@ enum BrowserStrings {
         comment: "Settings section with links to a profile's data.",
     )
 
+    static let settingsOpenArcToolbar = NSLocalizedString(
+        "browser.settings.openarc_toolbar",
+        comment: "Use the Space theme and edit addresses in the toolbar.",
+    )
+
     static let settingsToolbarFullURL = NSLocalizedString(
         "browser.settings.toolbar_full_url",
         comment: "Toggle: show the full address in the toolbar.",

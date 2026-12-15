@@ -133,6 +133,7 @@ build="${build:-$(project_value CURRENT_PROJECT_VERSION)}"
 SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
   Support/ChatAgent/extensions/openarc-chat.ts
   Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
+  Sources/Browser/Resources/OpenArcToolbarColor.js
   Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/OpenArcJSONViewer.js
   Sources/Browser/Resources/en.lproj/Localizable.strings
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js

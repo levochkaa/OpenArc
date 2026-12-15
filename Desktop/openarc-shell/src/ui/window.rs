@@ -4076,10 +4076,13 @@ impl BrowserWindow {
             live.surface.set_alpha(page_alpha);
             live.surface.set_scale(scale, cx);
             live.surface.set_offset(point(shift, px(0.)) + inset, cx);
-            live.surface.set_corner_radii(
-                if native_corners { frame_corners(beside, width, height) } else { gpui::Corners::default() },
-                cx,
-            );
+            let mut radii =
+                if native_corners { frame_corners(beside, width, height) } else { gpui::Corners::default() };
+            if self.shows_site_toolbar() && self.page_toolbar() {
+                radii.top_left = px(0.);
+                radii.top_right = px(0.);
+            }
+            live.surface.set_corner_radii(radii, cx);
             live.surface.element()
         });
         let note = match &page {
@@ -4975,6 +4978,19 @@ impl Render for BrowserWindow {
                     &theme,
                     cx,
                 ))
+            })
+            // The page color also fills the cutouts behind the rounded page corners.
+            .when(self.shows_site_toolbar() && self.page_toolbar(), |root| {
+                root.child(
+                    div()
+                        .absolute()
+                        .left(content_left)
+                        .top(self.page_top() - px(32.))
+                        .w(content_width)
+                        .h(px(32.) + theme::CONTENT_RADIUS)
+                        .when(!self.windows.fills_screen, |d| d.rounded_t(theme::CONTENT_RADIUS))
+                        .bg(self.toolbar_color()),
+                )
             })
             .child(
                 // An expanded pane shows as a page alone, without its split bar.

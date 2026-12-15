@@ -35,6 +35,7 @@ final class BrowserSiteControlsNSView: NSView {
 
     let model: BrowserChromeModel
     let mode: Mode
+    let pageBackground = BrowserNativeSurface()
     let urlButton = BrowserNativeURLButton()
     let copyButton: BrowserNativeChromeButton
     let splitButton: BrowserNativeChromeButton
@@ -45,7 +46,6 @@ final class BrowserSiteControlsNSView: NSView {
     /// one; its menu keeps the Never and Always choices. It stays at the address's end, before the hover actions.
     let translateButton: BrowserNativeChromeButton
     var onURLFrameChange: (CGRect?) -> Void = { _ in }
-
     var isSidebarResizing = false {
         didSet {
             if isSidebarResizing {
@@ -63,6 +63,11 @@ final class BrowserSiteControlsNSView: NSView {
             if oldValue != isSidebarHovered { refreshHover() }
         }
     }
+
+    private var sampledTab: String?
+    private var sampledURL: String?
+    private var sampleGeneration = 0
+    private var pageInk: NSColor?
 
     // MARK: Private
 
@@ -113,6 +118,9 @@ final class BrowserSiteControlsNSView: NSView {
     private var tracking: NSTrackingArea?
     private var lastReportedFrame: CGRect?
     private var frameUpdateScheduled = false
+
+    var pageStyle: Bool { mode == .toolbar && !model.userPreferencesStore.openArcToolbar && !model.isCustomizingToolbar
+    }
 
     /// Pinned extensions and plugin buttons: they share one place.
     private var extraCount: Int { pinned.count + pluginOrder.count }
@@ -193,7 +201,10 @@ final class BrowserSiteControlsNSView: NSView {
         }
         urlButton.isToolbar = mode == .toolbar
         urlButton.setAccessibilityIdentifier(mode == .toolbar ? "browser.site-toolbar.url" : "browser.sidebar.url")
-        urlButton.onClick = { [weak model] _ in model?.presentCurrentPageCommandBar() }
+        urlButton.onClick = { [weak self] _ in
+            guard let self else { return }
+            model.presentCurrentPageCommandBar(centered: pageStyle)
+        }
         urlButton.onHoverChanged = { [weak self] _ in self?.refreshHover() }
         urlButton.menuProvider = { [weak self] in self?.urlMenu() ?? NSMenu() }
         // Dragging the address hands out the page's link, as to Messages or the desktop.
@@ -342,6 +353,13 @@ final class BrowserSiteControlsNSView: NSView {
         publishURLFrame()
     }
 
+    override func draw(_: NSRect) {
+        guard pageStyle else { return }
+        (pageInk ?? .black).withAlphaComponent(0.16).setFill()
+        let pixel = 1 / (window?.backingScaleFactor ?? 1)
+        NSRect(x: 0, y: bounds.maxY - pixel, width: bounds.width, height: pixel).fill()
+    }
+
     static func identifyNavigationButtons(
         back: BrowserNativeChromeButton,
         forward: BrowserNativeChromeButton,
@@ -371,6 +389,89 @@ final class BrowserSiteControlsNSView: NSView {
         BrowserNativeMenus.add(String(format: BrowserStrings.translateAlwaysLanguage, name), to: menu) {
             model.setTranslationChoice(.alwaysLanguage, on: !choices.alwaysLanguage)
         }.state = choices.alwaysLanguage ? .on : .off
+    }
+
+    static func splitMenu(for model: BrowserChromeModel) -> NSMenu {
+        let shortcuts = model.shortcutStore
+        let menu = BrowserNativeMenus.menu()
+        func add(
+            _ title: String,
+            _ image: String,
+            _ insertion: CoreSplitInsertion,
+            _ orientation: BrowserTabSplitOrientation,
+        ) {
+            let item = BrowserNativeMenus.add(title, to: menu, enabled: model.canAddSplitView) {
+                model.presentSplitViewCommandBar(insertion: insertion, orientation: orientation)
+            }
+            item.image = Bundle(for: BrowserSiteControlsNSView.self).image(forResource: image)
+        }
+        guard let group = model.selectedSplitGroup else {
+            add(BrowserStrings.splitAddRight, "SplitRight", .after, .horizontal)
+            add(BrowserStrings.splitAddLeft, "SplitLeft", .before, .horizontal)
+            menu.addItem(.separator())
+            add(BrowserStrings.splitAddTop, "SplitTop", .before, .vertical)
+            add(BrowserStrings.splitAddBottom, "SplitBottom", .after, .vertical)
+            return menu
+        }
+        BrowserNativeMenus.add(
+            BrowserStrings.menuAddSplitView,
+            to: menu,
+            shortcut: shortcuts.shortcut(for: .addSplitView),
+            enabled: model.canAddSplitView,
+        ) { model.presentSplitViewCommandBar() }
+        let vertical = group.orientation == .vertical
+        BrowserNativeMenus.add(
+            vertical ? BrowserStrings.splitMovePaneUp : BrowserStrings.splitMovePaneLeft,
+            to: menu,
+            enabled: model.canMoveSelectedSplitPane(by: -1),
+        ) { _ = model.moveSelectedSplitPane(by: -1) }
+        BrowserNativeMenus.add(
+            vertical ? BrowserStrings.splitMovePaneDown : BrowserStrings.splitMovePaneRight,
+            to: menu,
+            enabled: model.canMoveSelectedSplitPane(by: 1),
+        ) { _ = model.moveSelectedSplitPane(by: 1) }
+        add(
+            vertical ? BrowserStrings.splitAddBottom : BrowserStrings.splitAddRight,
+            vertical ? "SplitBottom" : "SplitRight",
+            .after,
+            group.orientation,
+        )
+        add(
+            vertical ? BrowserStrings.splitAddTop : BrowserStrings.splitAddLeft,
+            vertical ? "SplitTop" : "SplitLeft",
+            .before,
+            group.orientation,
+        )
+        BrowserNativeMenus.add(
+            model.isSelectedSplitPaneExpanded
+                ? BrowserStrings.menuShowAllSplitPanes
+                : BrowserStrings.menuExpandCurrentSplit,
+            to: menu,
+            shortcut: shortcuts.shortcut(for: .expandCurrentSplit),
+        ) { _ = model.toggleExpandedSplitPane() }
+        menu.addItem(.separator())
+        BrowserNativeMenus.add(
+            BrowserStrings.splitSeparateTabAction,
+            to: menu,
+            shortcut: shortcuts.shortcut(for: .separateTabFromSplit),
+        ) { _ = model.separateSelectedTabFromSplit() }
+        BrowserNativeMenus.add(
+            model.splitOrientationToggleTitle,
+            to: menu,
+            shortcut: shortcuts.shortcut(for: .toggleSplitOrientation),
+        ) { _ = model.toggleSelectedSplitOrientation() }
+        BrowserNativeMenus.add(
+            BrowserStrings.splitSeparateAllTabsAction,
+            to: menu,
+            shortcut: shortcuts.shortcut(for: .separateSplitView),
+        ) { _ = model.separateSelectedSplitGroup() }
+        menu.addItem(.separator())
+        BrowserNativeMenus.add(
+            BrowserStrings.menuCloseSplitPane,
+            to: menu,
+            shortcut: shortcuts.shortcut(for: .closeSplitPane),
+        ) { _ = model.closeFocusedSplitPane() }
+        return menu
     }
 
     func refresh() {
@@ -429,7 +530,7 @@ final class BrowserSiteControlsNSView: NSView {
         chatButton.tooltipShortcut = model.shortcutStore.shortcut(for: .toggleChat)
         let inSplit = model.selectedSplitGroup != nil
         splitButton.isSelected = inSplit
-        splitButton.tooltipShortcut = inSplit ? nil : model.shortcutStore.shortcut(for: .addSplitView)
+        splitButton.tooltipShortcut = nil
         let byID = Dictionary(uniqueKeysWithValues: model.browserExtensions.map { ($0.id, $0) })
         pinned = model.pinnedExtensionIDs.compactMap { id in byID[id].flatMap { $0.isEnabled ? $0 : nil } }
         for id in Set(extensionButtons.keys)
@@ -454,6 +555,7 @@ final class BrowserSiteControlsNSView: NSView {
         refreshPluginButtons()
         extensionPopovers.refresh()
         refreshToolbarItems()
+        refreshPageColor()
         refreshHover()
         needsLayout = true
     }
@@ -569,70 +671,8 @@ final class BrowserSiteControlsNSView: NSView {
         return menu
     }
 
-    /// Split View Menu for the focused pane; outside a split it only
-    /// offers Add Split View.
     func splitMenu() -> NSMenu {
-        let model = model
-        let shortcuts = model.shortcutStore
-        let menu = BrowserNativeMenus.menu()
-        BrowserNativeMenus.add(
-            BrowserStrings.menuAddSplitView,
-            to: menu,
-            shortcut: shortcuts.shortcut(for: .addSplitView),
-            enabled: model.canAddSplitView,
-        ) { model.presentSplitViewCommandBar() }
-        guard let group = model.selectedSplitGroup else { return menu }
-        let vertical = group.orientation == .vertical
-        BrowserNativeMenus.add(
-            vertical ? BrowserStrings.splitMovePaneUp : BrowserStrings.splitMovePaneLeft,
-            to: menu,
-            enabled: model.canMoveSelectedSplitPane(by: -1),
-        ) { _ = model.moveSelectedSplitPane(by: -1) }
-        BrowserNativeMenus.add(
-            vertical ? BrowserStrings.splitMovePaneDown : BrowserStrings.splitMovePaneRight,
-            to: menu,
-            enabled: model.canMoveSelectedSplitPane(by: 1),
-        ) { _ = model.moveSelectedSplitPane(by: 1) }
-        BrowserNativeMenus.add(
-            vertical ? BrowserStrings.splitAddBottom : BrowserStrings.splitAddRight,
-            to: menu,
-            enabled: model.canAddSplitView,
-        ) { model.presentSplitViewCommandBar(insertion: .after) }
-        BrowserNativeMenus.add(
-            vertical ? BrowserStrings.splitAddTop : BrowserStrings.splitAddLeft,
-            to: menu,
-            enabled: model.canAddSplitView,
-        ) { model.presentSplitViewCommandBar(insertion: .before) }
-        BrowserNativeMenus.add(
-            model.isSelectedSplitPaneExpanded
-                ? BrowserStrings.menuShowAllSplitPanes
-                : BrowserStrings.menuExpandCurrentSplit,
-            to: menu,
-            shortcut: shortcuts.shortcut(for: .expandCurrentSplit),
-        ) { _ = model.toggleExpandedSplitPane() }
-        menu.addItem(.separator())
-        BrowserNativeMenus.add(
-            BrowserStrings.splitSeparateTabAction,
-            to: menu,
-            shortcut: shortcuts.shortcut(for: .separateTabFromSplit),
-        ) { _ = model.separateSelectedTabFromSplit() }
-        BrowserNativeMenus.add(
-            model.splitOrientationToggleTitle,
-            to: menu,
-            shortcut: shortcuts.shortcut(for: .toggleSplitOrientation),
-        ) { _ = model.toggleSelectedSplitOrientation() }
-        BrowserNativeMenus.add(
-            BrowserStrings.splitSeparateAllTabsAction,
-            to: menu,
-            shortcut: shortcuts.shortcut(for: .separateSplitView),
-        ) { _ = model.separateSelectedSplitGroup() }
-        menu.addItem(.separator())
-        BrowserNativeMenus.add(
-            BrowserStrings.menuCloseSplitPane,
-            to: menu,
-            shortcut: shortcuts.shortcut(for: .closeSplitPane),
-        ) { _ = model.closeFocusedSplitPane() }
-        return menu
+        Self.splitMenu(for: model)
     }
 
     /// From the menu bar: anchored to the site button, whichever extensions are pinned.
@@ -660,6 +700,61 @@ final class BrowserSiteControlsNSView: NSView {
             relativeTo: anchor ?? siteButton,
             preferredEdge: preferredEdge ?? .minY,
         )
+    }
+
+    private func applyPageColor(_ packed: Int?) {
+        let value = packed ?? 0xFFFFFF
+        pageBackground.fillColor = NSColor(
+            srgbRed: CGFloat((value >> 16) & 255) / 255,
+            green: CGFloat((value >> 8) & 255) / 255,
+            blue: CGFloat(value & 255) / 255,
+            alpha: 1,
+        )
+        pageInk = pageStyle ? (value & 0x1000000 != 0 ? NSColor.white : NSColor.black) : nil
+        urlButton.pageInk = pageInk
+        needsDisplay = true
+        refreshButtonColors()
+    }
+
+    private func refreshButtonColors() {
+        for case let button as BrowserNativeChromeButton in subviews {
+            button.pageToolbarTint = pageInk?.withAlphaComponent(button.isSelected ? 0.9 : 0.54)
+        }
+    }
+
+    private func refreshPageColor() {
+        guard mode == .toolbar else { return }
+        let tab = pageStyle && model.showsSiteToolbar && !model.showsMovedPage ? model.currentTab : nil
+        let url = tab?.isLoading == false ? tab?.urlString : nil
+        guard sampledTab != tab?.id || sampledURL != url || (pageInk != nil) != pageStyle else {
+            refreshButtonColors()
+            return
+        }
+        sampleGeneration += 1
+        applyPageColor(nil)
+        sampledTab = tab?.id
+        sampledURL = url
+        guard let tab, let url, !url.isEmpty else { return }
+        let tabID = tab.id
+        readPageColor(tabID: tabID, url: url)
+        // A page can apply its theme just after load. Sample once more without polling.
+        let generation = sampleGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, generation == sampleGeneration, model.currentTab?.id == tabID,
+                  model.currentTab?.urlString == url else { return }
+            sampleGeneration += 1
+            readPageColor(tabID: tabID, url: url)
+        }
+    }
+
+    private func readPageColor(tabID: String, url: String) {
+        let generation = sampleGeneration
+        model.evaluateJavaScript(BrowserPageToolsScript.toolbarColor, inTabWithID: tabID) { [weak self] answer in
+            guard let self, generation == sampleGeneration, model.currentTab?.id == tabID,
+                  model.currentTab?.urlString == url, let answer, let value = Int(answer),
+                  (0...0x1FFFFFF).contains(value) else { return }
+            applyPageColor(value)
+        }
     }
 
     private func refreshTranslateButton() {
@@ -719,7 +814,8 @@ final class BrowserSiteControlsNSView: NSView {
     }
 
     private func layoutToolbarItems() {
-        let padding = BrowserChromeLayout.bookmarksBarHorizontalPadding
+        let pageStyle = pageStyle
+        let padding: CGFloat = pageStyle ? 5 : BrowserChromeLayout.bookmarksBarHorizontalPadding
         let size = BrowserChromeLayout.chromeButtonSize
         let spacing = BrowserChromeLayout.chromeButtonSpacing
         let customizing = model.isCustomizingToolbar
@@ -760,17 +856,26 @@ final class BrowserSiteControlsNSView: NSView {
             default: size
             }
         }
-        let spans = BrowserToolbarConfiguration.spans(
-            for: widths,
-            spacing: spacing,
-            padding: padding,
-            length: length,
-            flexibleMinimum: customizing ? 28 : 0,
-        )
+        let spans = pageStyle
+            ? corePageToolbarSpans(
+                items: items.map(\.rawValue),
+                length: length,
+                titleWidth: urlButton.pageTitleWidth + translateSlotWidth,
+                extensionsWidth: extensionsWidth,
+            )
+            .map { (start: CGFloat($0.start), width: CGFloat($0.width)) }
+            : BrowserToolbarConfiguration.spans(
+                for: widths,
+                spacing: spacing,
+                padding: padding,
+                length: length,
+                flexibleMinimum: customizing ? 28 : 0,
+            )
         let y = (bounds.height - size) / 2
         chatButton.frame = NSRect(x: bounds.width - padding - size, y: y, width: size, height: size)
         for (item, span) in zip(items, spans) {
-            let frame = NSRect(x: span.start, y: y, width: span.width, height: size)
+            let height: CGFloat = pageStyle && item != .siteControls ? 24 : size
+            let frame = NSRect(x: span.start, y: (bounds.height - height) / 2, width: span.width, height: height)
             view(for: item)?.frame = frame
             if item == .pinnedExtensions {
                 for (index, browserExtension) in pinned.enumerated() {
@@ -1007,13 +1112,8 @@ final class BrowserSiteControlsNSView: NSView {
         }
     }
 
-    /// Outside a split the button adds one; inside, it opens the Split View Menu.
     private func splitButtonPressed() {
         guard !isSidebarResizing else { return }
-        guard model.selectedSplitGroup != nil else {
-            model.presentSplitViewCommandBar()
-            return
-        }
         splitMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: splitButton.bounds.maxY + 4), in: splitButton)
     }
 
@@ -1040,6 +1140,16 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
 
     var isToolbar = false
     var isSearchPresented = false
+    var pageInk: NSColor? {
+        didSet {
+            guard oldValue != pageInk else { return }
+            label.textColor = pageInk?.withAlphaComponent(0.75) ?? BrowserChromeColors.currentURLText
+            label.font = .systemFont(ofSize: 13, weight: pageInk == nil ? .regular : .medium)
+            interactionChanged()
+            needsLayout = true
+        }
+    }
+
     var externalHover = false
 
     var maskedTrailingWidth: CGFloat = 0 { didSet { needsLayout = true } }
@@ -1059,6 +1169,8 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
     private let dangerIcon = NSImageView()
     private var isPlaceholder = false
     private var isDangerous = false
+
+    var pageTitleWidth: CGFloat { ceil(label.attributedStringValue.size().width) + (isDangerous ? 44 : 0) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1090,6 +1202,10 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
 
     override func interactionChanged() {
         super.interactionChanged()
+        if let pageInk {
+            fillColor = isHovered || isSearchPresented ? pageInk.withAlphaComponent(0.1) : .clear
+            return
+        }
         fillColor = isHovered || externalHover || isSearchPresented
             ? BrowserChromeColors.currentURLRowHover
             : BrowserChromeColors.currentURLRow
@@ -1104,6 +1220,8 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
         let leading =
             if showsDanger && isToolbar {
                 CGFloat(22)
+            } else if pageInk != nil {
+                CGFloat(0)
             } else if isPlaceholder || showsDanger {
                 BrowserChromeLayout.sidebarAddressPlaceholderTextLeading
             } else {
@@ -1116,11 +1234,19 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
             width: iconSize.width,
             height: iconSize.height,
         )
+        // A label cell truncates using its padded size. Put its internal padding outside
+        // the measured text span so the link can sit next to the actual glyphs.
+        let pageLabel = pageInk != nil
+        let textHeight: CGFloat = pageLabel ? 16 : 17
+        let padding = pageLabel
+            ? max(0, ((label.cell?.cellSize.width ?? 0) - label.attributedStringValue.size().width) / 2)
+            : 0
         label.frame = NSRect(
-            x: leading,
-            y: (bounds.height - 17) / 2,
-            width: max(bounds.width - leading - (isToolbar ? leading : 0), 0),
-            height: 17,
+            x: leading - padding,
+            y: (bounds.height - textHeight) / 2,
+            width: max(bounds.width - leading - (isToolbar ? leading : 0) - (pageLabel ? maskedTrailingWidth : 0), 0) +
+                padding * 2,
+            height: textHeight,
         )
         dangerIcon.isHidden = !showsDanger
         if showsDanger {
@@ -1142,7 +1268,7 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        if maskedTrailingWidth > 0, bounds.width > 0 {
+        if pageInk == nil, maskedTrailingWidth > 0, bounds.width > 0 {
             let fade = BrowserChromeLayout.sidebarCurrentURLOverlayFadeWidth
             let end = max(bounds.width - maskedTrailingWidth, 0) / bounds.width
             let start = max(bounds.width - maskedTrailingWidth - fade, 0) / bounds.width
@@ -1173,7 +1299,7 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
                 BrowserChromeColors.commandBarPlaceholder,
                 hasSpaceTheme: enclosingSpaceThemePalette != nil,
             )
-            : BrowserChromeColors.currentURLText
+            : pageInk?.withAlphaComponent(0.75) ?? BrowserChromeColors.currentURLText
         if self.isPlaceholder != isPlaceholder {
             let slides = !isToolbar && window != nil && !isHiddenOrHasHiddenAncestor && !label.stringValue.isEmpty
                 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
