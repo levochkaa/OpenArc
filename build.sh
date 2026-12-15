@@ -465,7 +465,7 @@ run_ios_action() {
     ios_destination="generic/platform=iOS Simulator"
   fi
   if [[ "$ios_destination" != "platform=iOS Simulator,"* &&
-        !( "$build_action" == "build" && "$ios_destination" == "generic/platform=iOS Simulator" ) ]]; then
+        ! ( "$build_action" == "build" && "$ios_destination" == "generic/platform=iOS Simulator" ) ]]; then
     echo "error: iOS actions require an iOS Simulator destination" >&2
     exit 2
   fi
