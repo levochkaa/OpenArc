@@ -41,8 +41,8 @@ SetCompressorDictSize 64
 
 ; Authenticode: SIGN_COMMAND signs the installer and the uninstaller as makensis writes them.
 !ifdef SIGN_COMMAND
-  !finalize '"${SIGN_COMMAND}" "%1"'
-  !uninstfinalize '"${SIGN_COMMAND}" "%1"'
+  !finalize '"${SIGN_COMMAND}" "%1"' = 0
+  !uninstfinalize '"${SIGN_COMMAND}" "%1"' = 0
 !endif
 
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"

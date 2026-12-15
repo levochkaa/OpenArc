@@ -1,5 +1,6 @@
 """Exercise the Windows release's layout and signing order on a local, disposable host."""
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -12,6 +13,30 @@ PREPARE = RELEASE.read_text().split("build_installer() {", 1)[1].split("  # Abou
 
 
 class WindowsReleaseTools(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("makensis"), "needs NSIS")
+    def test_installer_requires_both_signatures(self):
+        source = (RELEASE.parent / "windows/installer.nsi").read_text()
+        hooks = [line for line in source.splitlines() if line.strip().startswith(("!finalize ", "!uninstfinalize "))]
+        for fail_at in (1, 2, 0):
+            with self.subTest(fail_at=fail_at), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                signer = root / "sign"
+                signer.write_text(f'''#!/bin/sh
+set -eu
+test -s "$1"
+echo signed >> hits
+test "$(wc -l < hits)" -ne {fail_at}
+''')
+                signer.chmod(0o700)
+                (root / "test.nsi").write_text("\n".join([
+                    f'!define SIGN_COMMAND "{signer}"', *hooks, 'OutFile "test setup.exe"',
+                    'Section', r'WriteUninstaller "$INSTDIR\uninstall.exe"', 'SectionEnd',
+                    'Section "Uninstall"', 'DetailPrint "uninstall"', 'SectionEnd',
+                ]))
+                result = subprocess.run(["makensis", "-V2", "test.nsi"], cwd=root, capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, fail_at == 0, result.stderr)
+                self.assertEqual(len((root / "hits").read_text().splitlines()), fail_at or 2)
+
     def prepare(self, arch, signing, cached, invalid=None):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
