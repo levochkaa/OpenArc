@@ -18,6 +18,9 @@ sha2 = "0.10.9"
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 log.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
+
 [[bin]]
 name = "openarc-update-tool"
 path = "src/bin/openarc-update-tool.rs"

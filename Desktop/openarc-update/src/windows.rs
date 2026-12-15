@@ -3,7 +3,7 @@
 //! entries, and, when asked, starts the app again with the switches this launch had.
 
 use std::{
-    os::windows::process::CommandExt as _,
+    os::windows::ffi::OsStrExt as _,
     path::{Path, PathBuf},
 };
 
@@ -87,25 +87,78 @@ pub fn install(staged: &Staged, relaunch: bool) -> Result<()> {
     } else {
         std::fs::remove_file(&relaunch_file).ok();
     }
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    let mut command = std::process::Command::new(&staged.path);
-    command.args(["/S", "/UPDATE"]);
-    if relaunch {
-        command.arg("/RELAUNCH");
-    }
-    // NSIS reads the folder from the last argument, unquoted, spaces and all.
-    command.raw_arg(format!("/D={}", directory.display()));
-    command
-        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
-        .spawn()
+    start_installer(&staged.path, &directory, relaunch)
         .with_context(|| format!("cannot start {}", staged.path.display()))?;
     log::info!("started the installer of {} ({}) for {}", staged.version, staged.build, directory.display());
     Ok(())
 }
 
+fn installer_command(path: &Path, directory: &Path, relaunch: bool) -> Vec<u16> {
+    let mut command = std::ffi::OsString::from("\"");
+    command.push(path);
+    command.push("\" /S /UPDATE");
+    if relaunch {
+        command.push(" /RELAUNCH");
+    }
+    // NSIS reads the folder from the last argument, unquoted, spaces and all.
+    command.push(" /D=");
+    command.push(directory);
+    command.encode_wide().chain([0]).collect()
+}
+
+fn start_installer(path: &Path, directory: &Path, relaunch: bool) -> std::io::Result<()> {
+    use std::ptr::null;
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{
+            CREATE_NEW_PROCESS_GROUP, CreateProcessW, DETACHED_PROCESS, PROCESS_INFORMATION, STARTUPINFOW,
+        },
+    };
+
+    let executable: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut command = installer_command(path, directory, relaunch);
+    let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let mut process = PROCESS_INFORMATION::default();
+    // Inheriting handles from the browser keeps chrome.dll open inside Setup itself.
+    // SAFETY: both strings are NUL-terminated and the command buffer is writable. The
+    // process receives the current environment but no handles, including standard I/O.
+    unsafe {
+        if CreateProcessW(
+            executable.as_ptr(),
+            command.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+            null(),
+            null(),
+            &startup,
+            &mut process,
+        ) == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nsis_reads_the_whole_destination_including_spaces() {
+        let app = std::path::Path::new(r"C:\Тест 1\setup.exe");
+        let folder = std::path::Path::new(r"C:\Open Arc");
+        for (relaunch, flag) in [(false, ""), (true, " /RELAUNCH")] {
+            let command = super::installer_command(app, folder, relaunch);
+            assert_eq!(
+                String::from_utf16(&command).unwrap(),
+                format!("\"C:\\Тест 1\\setup.exe\" /S /UPDATE{flag} /D=C:\\Open Arc\0")
+            );
+        }
+    }
+
     #[test]
     fn arguments_are_quoted_as_windows_reads_them() {
         assert_eq!(super::quote("--no-activate"), "--no-activate");
