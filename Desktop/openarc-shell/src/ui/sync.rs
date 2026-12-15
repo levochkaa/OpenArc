@@ -158,6 +158,24 @@ fn runs_in_background() -> bool {
     crate::launch::args().into_iter().any(|argument| argument == "--no-activate")
 }
 
+fn runtime_active(cx: &mut App) -> bool {
+    if runs_in_background() || cx.active_window().is_some() {
+        return true;
+    }
+    // X11 clears GPUI's keyboard focus when the page takes it. The containing
+    // window stays active until focus leaves the application.
+    #[cfg(target_os = "linux")]
+    {
+        cx.windows()
+            .into_iter()
+            .any(|handle| handle.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// Starts sync for the profile's storage, once its first window is up. The account panel's model reads the saved
 /// session and hands it to the service (`BrowserAccountStore.init`).
 pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
@@ -169,7 +187,7 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
     };
     let Some(commands) = transport::commands() else { return };
     let host = SyncHost::new(base_url);
-    let active = runs_in_background() || cx.active_window().is_some();
+    let active = runtime_active(cx);
     let service = CoreSyncService::new(
         store.clone(),
         host.clone(),
@@ -301,7 +319,7 @@ fn handle(command: SyncCommand, cx: &mut App) {
 /// Whether the app is in use changed: sync moves only while it is (`setRuntimeActive`).
 pub(crate) fn activation_changed(cx: &mut App) {
     cx.defer(|cx| {
-        let active = runs_in_background() || cx.active_window().is_some();
+        let active = runtime_active(cx);
         let Some(runtime) = sync_runtime(cx) else { return };
         if !runtime.service.set_runtime_active(active) {
             return;
