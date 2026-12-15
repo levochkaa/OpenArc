@@ -122,6 +122,12 @@ final class BrowserSiteControlsNSView: NSView {
     var pageStyle: Bool { mode == .toolbar && !model.userPreferencesStore.openArcToolbar && !model.isCustomizingToolbar
     }
 
+    /// Only the fill extends past the measured title. Copy Link keeps its full hit area.
+    var pageAddressHighlight: NSRect? {
+        guard pageStyle, urlButton.isHovered, !urlButton.isHidden, !urlButton.frame.isEmpty else { return nil }
+        return urlButton.frame.insetBy(dx: -6, dy: 0)
+    }
+
     /// Pinned extensions and plugin buttons: they share one place.
     private var extraCount: Int { pinned.count + pluginOrder.count }
 
@@ -205,7 +211,11 @@ final class BrowserSiteControlsNSView: NSView {
             guard let self else { return }
             model.presentCurrentPageCommandBar(centered: pageStyle)
         }
-        urlButton.onHoverChanged = { [weak self] _ in self?.refreshHover() }
+        urlButton.onHoverChanged = { [weak self] _ in
+            guard let self else { return }
+            if pageStyle { needsDisplay = true }
+            refreshHover()
+        }
         urlButton.menuProvider = { [weak self] in self?.urlMenu() ?? NSMenu() }
         // Dragging the address hands out the page's link, as to Messages or the desktop.
         urlButton.onBeginDragSession = { [weak self] _ in self?.beginPageLinkDrag() ?? false }
@@ -355,6 +365,10 @@ final class BrowserSiteControlsNSView: NSView {
 
     override func draw(_: NSRect) {
         guard pageStyle else { return }
+        if let rect = pageAddressHighlight {
+            (pageInk ?? .black).withAlphaComponent(0.11).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+        }
         (pageInk ?? .black).withAlphaComponent(0.16).setFill()
         let pixel = 1 / (window?.backingScaleFactor ?? 1)
         NSRect(x: 0, y: bounds.maxY - pixel, width: bounds.width, height: pixel).fill()
@@ -876,6 +890,9 @@ final class BrowserSiteControlsNSView: NSView {
         for (item, span) in zip(items, spans) {
             let height: CGFloat = pageStyle && item != .siteControls ? 24 : size
             let frame = NSRect(x: span.start, y: (bounds.height - height) / 2, width: span.width, height: height)
+            if item == .address, pageStyle, urlButton.isHovered, urlButton.frame != frame {
+                needsDisplay = true
+            }
             view(for: item)?.frame = frame
             if item == .pinnedExtensions {
                 for (index, browserExtension) in pinned.enumerated() {
@@ -1202,8 +1219,8 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
 
     override func interactionChanged() {
         super.interactionChanged()
-        if let pageInk {
-            fillColor = isHovered || isSearchPresented ? pageInk.withAlphaComponent(0.1) : .clear
+        if pageInk != nil {
+            fillColor = .clear
             return
         }
         fillColor = isHovered || externalHover || isSearchPresented

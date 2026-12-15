@@ -411,7 +411,7 @@ impl BrowserWindow {
         let offset = |item: &str| {
             if !adaptive {
                 px(0.)
-            } else if item == "siteControls" || item == PINNED_EXTENSIONS || item == "address" {
+            } else if item == "siteControls" || item == PINNED_EXTENSIONS {
                 px(2.)
             } else {
                 px(4.)
@@ -582,7 +582,7 @@ impl BrowserWindow {
         f32::from(width) as f64 + if translate { 28. } else { 0. } + if danger { 44. } else { 2. }
     }
 
-    /// The address button: the page's address centered and cut in its middle, on the address row's fill; a press
+    /// The address button: the page's address centered and cut in its middle. A press
     /// opens the command bar on the page, a drag hands out its link, and its menu is the toolbar's.
     fn toolbar_address(
         &mut self,
@@ -592,15 +592,16 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let adaptive = self.page_toolbar();
+        let height = if adaptive { px(24.) } else { BAR_HEIGHT };
         // The translate button sits at the address's end (`BrowserSiteControlsNSView.translateButton`).
         let translate_size = px(28.);
         let translate = self.translate_button_element(translate_size, theme, window, cx).map(|button| {
-            let inset = (BAR_HEIGHT - translate_size) / 2.;
+            let inset = (height - translate_size) / 2.;
             button.absolute().right(inset).top(inset)
         });
         let tab = self.session.shown_tab();
         let text = self.toolbar_title();
-        let adaptive = self.page_toolbar();
         let has_tab = tab.is_some();
         let dangerous = tab
             .is_some_and(|tab| self.tab_security(tab.id()) == openarc_core::web::security::CorePageSecurity::Dangerous);
@@ -616,23 +617,36 @@ impl BrowserWindow {
             })
             .absolute()
             .left(x)
-            .top(if adaptive { px(2.) } else { px(0.) })
+            .top(if adaptive { px(4.) } else { px(0.) })
             .w(width)
-            .h(BAR_HEIGHT)
-            .rounded(theme::row_radius())
-            .bg(theme.current_url_row)
+            .h(height)
+            .when(!adaptive, |button| button.rounded(theme::row_radius()).bg(theme.current_url_row))
+            .when(adaptive && has_tab && width > px(0.), |button| {
+                // Paint past the title without moving it or taking clicks from Copy Link.
+                let hover = gpui::Rgba { a: 0.11, ..theme.current_url_text };
+                button.group("toolbar-address").child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(px(-6.))
+                        .right(px(-6.))
+                        .rounded(px(5.))
+                        .group_hover("toolbar-address", move |style| style.bg(hover)),
+                )
+            })
             .child(tooltip::anchor(&self.tooltips.anchors, "browser.site-toolbar.url".into()))
             .when(has_tab, |button| {
                 Self::page_link_drag(
-                    button.hover(|style| style.bg(theme.current_url_row_hover)).on_click(cx.listener(
-                        |this, _, window, cx| {
+                    button
+                        .when(!adaptive, |button| button.hover(|style| style.bg(theme.current_url_row_hover)))
+                        .on_click(cx.listener(|this, _, window, cx| {
                             if this.page_toolbar() {
                                 this.open_location(&super::OpenLocation, window, cx)
                             } else {
                                 this.open_location_from_address(CommandBarAnchor::Toolbar, window, cx)
                             }
-                        },
-                    )),
+                        })),
                     cx,
                 )
             })
@@ -648,7 +662,7 @@ impl BrowserWindow {
                     .absolute()
                     .left(leading)
                     .right(if translate.is_some() { leading + translate_size } else { leading })
-                    .top((BAR_HEIGHT - px(17.)) / 2.)
+                    .top((height - px(17.)) / 2.)
                     .h(px(17.))
                     .flex()
                     .justify_center()

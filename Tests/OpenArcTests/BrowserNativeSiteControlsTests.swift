@@ -36,6 +36,29 @@ import Testing
         #expect(view.urlButton.frame.width == BrowserChromeLayout.siteToolbarURLButtonMaximumWidth)
     }
 
+    @Test func pageAddressHoverPadsOnlyTheBackground() {
+        let model = makeModel()
+        let view = BrowserSiteControlsNSView(model: model, mode: .toolbar)
+        view.frame = NSRect(x: 0, y: 0, width: 900, height: 32)
+        view.layoutSubtreeIfNeeded()
+        let title = view.urlButton.frame
+        let copy = view.copyButton.frame
+        #expect(view.pageAddressHighlight == nil)
+        view.urlButton.setHovered(true)
+        view.layoutSubtreeIfNeeded()
+        #expect(view.pageAddressHighlight == title.insetBy(dx: -6, dy: 0))
+        #expect(title.height == 24)
+        #expect(view.urlButton.frame == title)
+        #expect(view.copyButton.frame == copy)
+        #expect(view.urlButton.fillColor == .clear)
+        view.urlButton.setHovered(false)
+        #expect(view.pageAddressHighlight == nil)
+        model.userPreferencesStore.openArcToolbar = true
+        view.refresh()
+        view.urlButton.setHovered(true)
+        #expect(view.pageAddressHighlight == nil)
+    }
+
     @Test func pageToolbarTouchesThePageEvenWithBookmarks() {
         var layout = BrowserWindowChromeLayout(
             windowSize: CGSize(width: 2560, height: 1410),
