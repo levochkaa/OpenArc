@@ -2669,6 +2669,8 @@ impl BrowserWindow {
             1.,
             width,
         )
+        // A second press belongs to the folder, not the empty sidebar's New Tab shortcut.
+        .block_mouse_except_scroll()
         .role(Role::Button)
         .accessibility_id(row_id)
         .aria_label(title.to_owned())
@@ -4296,6 +4298,7 @@ impl BrowserWindow {
     /// A press on a folder's row closes or opens it; for 0.3 s after, the rows move on the folder's own curve (0.2 s
     /// closing, 0.25 s opening), as AppKit's `animateRows(with:)` sets it.
     pub(super) fn toggle_folder(&mut self, folder: &str, expanded: bool, cx: &mut Context<Self>) {
+        self.dismiss_link_preview(cx);
         if folder.starts_with(TODAY_FOLDER_PREFIX) {
             self.session.toggle_today_folder(folder);
         } else {

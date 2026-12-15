@@ -12,8 +12,8 @@ use anyhow::{Context as _, Result};
 use openarc_core::{
     sidebar::{
         CoreSidebarContainer, CoreSidebarDrop, CoreSidebarFolder, CoreSidebarItem, CoreSidebarLayout,
-        CoreSidebarPinnedRow, CoreSidebarSection, CoreSidebarSelection, CoreSidebarTab, CoreSidebarTree,
-        sidebar_move_plan,
+        CoreSidebarPinnedRow, CoreSidebarRevealedTabs, CoreSidebarSection, CoreSidebarSelection, CoreSidebarTab,
+        CoreSidebarTree, sidebar_move_plan,
     },
     split_view::CoreSplitTab,
     store::{
@@ -139,7 +139,7 @@ impl Tab {
 /// One row of a Space's sidebar.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SidebarRow {
-    /// `shows_open_tabs`: closed with some of its tabs shown under it (the one on screen), which its icon marks with
+    /// `shows_open_tabs`: closed with some of its tabs shown under it, which its icon marks with
     /// three dots.
     Folder {
         id: String,
@@ -482,6 +482,8 @@ pub struct Session {
     selected_space: String,
     /// The tab each Space showed last.
     shown: HashMap<String, TabId>,
+    /// Tabs left visible under a collapsed folder in this window, until it is opened again.
+    revealed_pins: HashMap<TabId, String>,
     selection_history: Vec<TabId>,
     /// Fresh web tabs only. Restoring a session or adopting a page never arms an automatic close.
     first_navigations: std::collections::HashSet<TabId>,
@@ -556,6 +558,7 @@ impl Session {
             split_groups: snapshot.split_groups,
             selected_space,
             shown: HashMap::new(),
+            revealed_pins: HashMap::new(),
             selection_history: Vec::new(),
             first_navigations: Default::default(),
             viewing: false,
@@ -724,7 +727,14 @@ impl Session {
         if let Some(space) = space {
             self.selected_space = space;
         }
-        self.shown.insert(self.selected_space.clone(), id.to_owned());
+        // The core shows the selected pin automatically. Keep its row when selection moves away.
+        if let Some(previous) = self.shown.insert(self.selected_space.clone(), id.to_owned())
+            && previous != id
+            && let Some(folder) = self.tab(&previous).and_then(|tab| tab.record.pinned_folder_id.as_ref())
+            && self.folders.iter().any(|f| f.id == *folder && !f.is_expanded)
+        {
+            self.revealed_pins.insert(previous, folder.clone());
+        }
         self.selection_history.retain(|tab| tab != id);
         self.selection_history.push(id.to_owned());
     }
@@ -1077,6 +1087,7 @@ impl Session {
             }
             None => {
                 self.unloaded.remove(id);
+                self.revealed_pins.remove(id);
                 self.tabs.retain(|tab| tab.id() != id);
             }
         }
@@ -1228,8 +1239,14 @@ impl Session {
         });
         let titles: HashMap<&str, &CoreFolderSnapshot> =
             self.folders.iter().map(|folder| (folder.id.as_str(), folder)).collect();
+        let revealed = self
+            .revealed_pins
+            .iter()
+            .filter(|(_, folder)| titles.contains_key(folder.as_str()))
+            .map(|(id, folder)| CoreSidebarRevealedTabs { folder_id: folder.clone(), tab_ids: vec![id.clone()] })
+            .collect();
         let pinned = tree
-            .pinned_rows(space_id.to_owned(), pinned_ids, Vec::new(), selected)
+            .pinned_rows(space_id.to_owned(), pinned_ids, revealed, selected)
             .into_iter()
             .map(|row| match row {
                 CoreSidebarPinnedRow::Folder { folder_id, depth, shows_open_tabs, .. } => {
@@ -1417,6 +1434,7 @@ impl Session {
         let gone: std::collections::HashSet<&str> = removed.iter().map(String::as_str).collect();
         self.tabs.retain(|tab| !gone.contains(tab.id()));
         self.unloaded.retain(|id| !gone.contains(id.as_str()));
+        self.revealed_pins.retain(|id, _| !gone.contains(id.as_str()));
         self.shown.retain(|_, id| !gone.contains(id.as_str()));
         self.selection_history.retain(|id| !gone.contains(id.as_str()));
         self.openers.retain(|id, opener| !gone.contains(id.as_str()) && !gone.contains(opener.as_str()));
@@ -1805,7 +1823,10 @@ impl Session {
     pub fn set_folders_expanded(&mut self, space_id: &str, expanded: bool) -> bool {
         let mut changed = false;
         for folder in self.folders.iter_mut().filter(|folder| folder.space_id == space_id) {
-            changed |= folder.is_expanded != expanded;
+            if folder.is_expanded != expanded {
+                self.revealed_pins.retain(|_, id| id != &folder.id);
+                changed = true;
+            }
             folder.is_expanded = expanded;
         }
         changed
@@ -1875,6 +1896,7 @@ impl Session {
 
     pub fn toggle_folder(&mut self, id: &str) {
         if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == id) {
+            self.revealed_pins.retain(|_, folder| folder != id);
             folder.is_expanded = !folder.is_expanded;
         }
     }
@@ -2180,6 +2202,7 @@ impl Session {
             && let Some(folder) =
                 self.folders.iter_mut().find(|folder| folder.id == current && folder.space_id == space)
         {
+            self.revealed_pins.retain(|_, id| id != &folder.id);
             folder.is_expanded = true;
             next = folder.parent_folder_id.clone();
         }
@@ -3310,6 +3333,26 @@ mod tests {
         assert_ne!(session.shown_tab().map(Tab::id), Some("b"));
         session.select_space("home");
         assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
+    }
+
+    #[test]
+    fn a_collapsed_folder_keeps_its_shown_pins_when_selection_changes() {
+        let mut session = sample();
+        let folder = session.create_folder(&["b".into(), "c".into()]).unwrap();
+        session.select_tab("b");
+        session.toggle_folder(&folder);
+        let collapsed = session.rows("work").pinned;
+        assert!(matches!(collapsed[1], SidebarRow::Folder { expanded: false, shows_open_tabs: true, .. }));
+        session.select_tab("a");
+        assert_eq!(session.rows("work").pinned, collapsed);
+        session.select_tab("c");
+        session.select_tab("a");
+        assert_eq!(session.rows("work").pinned.len(), 4);
+        session.remove_tab("c");
+        assert_eq!(session.rows("work").pinned, collapsed);
+        session.toggle_folder(&folder);
+        session.toggle_folder(&folder);
+        assert_eq!(session.rows("work").pinned.len(), 2);
     }
 
     #[test]

@@ -405,6 +405,7 @@ pub struct PreviewList {
     incognito: bool,
     items: Vec<PreviewItem>,
     visible: Vec<usize>,
+    scroll: gpui::ScrollHandle,
     selected: usize,
     hovered_row: Option<usize>,
     search: Entity<TextInput>,
@@ -448,6 +449,7 @@ impl PreviewList {
             incognito,
             items,
             visible,
+            scroll: gpui::ScrollHandle::new(),
             selected: 0,
             hovered_row: None,
             search,
@@ -485,6 +487,8 @@ impl PreviewList {
             .map(|(index, _)| index)
             .collect();
         self.selected = 0;
+        self.hovered_row = None;
+        self.scroll.scroll_to_item(0);
         cx.notify();
     }
 
@@ -492,6 +496,7 @@ impl PreviewList {
         let next = self.selected as isize + offset;
         if next >= 0 && (next as usize) < self.visible.len() {
             self.selected = next as usize;
+            self.scroll.scroll_to_item(self.selected);
             cx.notify();
         }
     }
@@ -519,6 +524,7 @@ impl PreviewList {
             .accessibility_id("browser.folder-preview.row")
             .aria_label(SharedString::from(item.title.clone()))
             .relative()
+            .flex_none()
             .h(px(height))
             .w_full()
             .rounded(px(6.))
@@ -636,6 +642,7 @@ impl Render for PreviewList {
                     .accessibility_id("browser.folder-preview.search")
                     // `NSSearchField`, 26 pt tall at 4 pt below the padding: a capsule with the magnifying glass
                     // before the text, filled as the dark field fills it.
+                    .flex_none()
                     .h(px(SEARCH_HEIGHT - 10.))
                     .mt(px(4.))
                     .mb(px(6.))
@@ -664,7 +671,9 @@ impl Render for PreviewList {
                 div()
                     .id("browser.folder-preview.list")
                     .flex_1()
+                    .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .flex()
                     .flex_col()
                     .children(rows)
