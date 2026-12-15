@@ -53779,6 +53779,22 @@ public func coreTodayTabRemovedFromGroup(groups: [CoreTodayGroup], today: [CoreT
 })
 }
 /**
+ * Page toolbar geometry. The link sits to the left of the centered title, with an
+ * equal reserve on the right. Keep the title between the two banks of buttons
+ * when the page is narrow or extensions take the trailing space.
+ */
+public func corePageToolbarSpans(items: [String], length: Double, titleWidth: Double, extensionsWidth: Double) -> [CoreToolbarSpan]  {
+    return try!  FfiConverterSequenceTypeCoreToolbarSpan.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_toolbar_spans(
+        FfiConverterSequenceString.lower(items),
+        FfiConverterDouble.lower(length),
+        FfiConverterDouble.lower(titleWidth),
+        FfiConverterDouble.lower(extensionsWidth),uniffiCallStatus
+    )
+})
+}
+/**
  * Palette items not on the toolbar; a flexible space stays available.
  */
 public func coreToolbarAvailable(items: [String], palette: [String]) -> [String]  {
@@ -56592,6 +56608,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_today_tab_removed_from_group() != 19246) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_toolbar_spans() != 52144) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_toolbar_available() != 8185) {

@@ -5055,6 +5055,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_today_tab_moved_to_folder(RustBuffer
 RustBuffer uniffi_openarc_core_fn_func_core_today_tab_removed_from_group(RustBuffer groups, RustBuffer today, RustBuffer tab_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_TOOLBAR_SPANS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_TOOLBAR_SPANS
+RustBuffer uniffi_openarc_core_fn_func_core_page_toolbar_spans(RustBuffer items, double length, double title_width, double extensions_width, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_AVAILABLE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_AVAILABLE
 RustBuffer uniffi_openarc_core_fn_func_core_toolbar_available(RustBuffer items, RustBuffer palette, RustCallStatus *_Nonnull out_status
@@ -9548,6 +9553,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_today_tab_moved_to_folder(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TODAY_TAB_REMOVED_FROM_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TODAY_TAB_REMOVED_FROM_GROUP
 uint16_t uniffi_openarc_core_checksum_func_core_today_tab_removed_from_group(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_TOOLBAR_SPANS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_TOOLBAR_SPANS
+uint16_t uniffi_openarc_core_checksum_func_core_page_toolbar_spans(void
     
 );
 #endif

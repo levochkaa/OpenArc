@@ -80,7 +80,7 @@ pub fn toolbar_removing(mut items: Vec<String>, index: i64) -> Vec<String> {
     items
 }
 
-/// The toolbar as it has always looked: navigation, the centered address, actions.
+/// The standard toolbar: navigation, the centered address, actions.
 const STANDARD: [&str; 10] = [
     "back",
     "forward",
@@ -90,8 +90,8 @@ const STANDARD: [&str; 10] = [
     "address",
     FLEXIBLE_SPACE,
     "pinnedExtensions",
-    "splitView",
     "siteControls",
+    "splitView",
 ];
 
 /// The built-in controls with their symbols, in the order the palette shows them.
@@ -225,6 +225,76 @@ pub fn toolbar_spans(
         .collect()
 }
 
+/// Page toolbar geometry. The link sits to the left of the centered title, with an
+/// equal reserve on the right. Keep the title between the two banks of buttons
+/// when the page is narrow or extensions take the trailing space.
+#[uniffi::export(name = "core_page_toolbar_spans")]
+pub fn page_toolbar_spans(
+    items: Vec<String>,
+    length: f64,
+    title_width: f64,
+    extensions_width: f64,
+) -> Vec<CoreToolbarSpan> {
+    let widths = items
+        .iter()
+        .map(|item| match item.as_str() {
+            FLEXIBLE_SPACE => None,
+            "copyLink" => Some(24.),
+            "address" => Some(0.),
+            "pinnedExtensions" => Some(extensions_width),
+            _ => Some(32.),
+        })
+        .collect::<Vec<_>>();
+    let gaps = items
+        .windows(2)
+        .map(|pair| match (pair[0].as_str(), pair[1].as_str()) {
+            ("siteControls", "splitView") => 4.,
+            ("copyLink", "address") => 3.,
+            _ => 5.,
+        })
+        .collect::<Vec<_>>();
+    let free = (length - 10. - widths.iter().flatten().sum::<f64>() - gaps.iter().sum::<f64>()).max(0.);
+    let flexible = widths.iter().filter(|w| w.is_none()).count();
+    let title = if !items.iter().any(|item| item == "address") {
+        0.
+    } else if flexible == 0 {
+        free
+    } else {
+        title_width.ceil().clamp(0., 420.).min(free)
+    };
+    let space = free - title;
+    let mut leading = space / flexible.max(1) as f64;
+    if flexible == 2
+        && let Some(index) = items.iter().position(|item| item == "address")
+        && widths[..index].iter().filter(|w| w.is_none()).count() == 1
+    {
+        let before = 5. + widths[..index].iter().flatten().sum::<f64>() + gaps[..index].iter().sum::<f64>();
+        leading = ((length - title) / 2. - before).clamp(0., space);
+    }
+    let mut x = 5.;
+    let mut next = leading;
+    widths
+        .into_iter()
+        .enumerate()
+        .map(|(i, width)| {
+            let width = if items[i] == "address" {
+                title
+            } else {
+                width.unwrap_or_else(|| {
+                    let current = next;
+                    if flexible == 2 {
+                        next = space - leading;
+                    }
+                    current
+                })
+            };
+            let span = CoreToolbarSpan { start: x, width };
+            x += width + gaps.get(i).copied().unwrap_or_default();
+            span
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -235,6 +305,29 @@ mod tests {
 
     fn strings(value: &Value) -> Vec<String> {
         value.as_array().unwrap().iter().map(|item| item.as_str().unwrap().to_owned()).collect()
+    }
+
+    #[test]
+    fn page_toolbar_centers_the_title_and_keeps_buttons_in_order() {
+        let items: Vec<_> = toolbar_standard().into_iter().filter(|i| i != "pinnedExtensions").collect();
+        let spans = page_toolbar_spans(items.clone(), 2322., 112., 0.);
+        assert_eq!(
+            spans.iter().map(|s| s.start).collect::<Vec<_>>(),
+            [5., 42., 79., 116., 1078., 1105., 1222., 2249., 2285.]
+        );
+        for width in [260., 400., 720., 1600.] {
+            let spans = page_toolbar_spans(items.clone(), width, 2500., 0.);
+            assert!(spans.windows(2).all(|s| s[0].start + s[0].width <= s[1].start));
+            assert_eq!(spans.last().unwrap().start, width - 37.);
+            assert!(spans[5].width <= 420.);
+        }
+    }
+
+    #[test]
+    fn standard_ends_in_split_but_stored_orders_are_preserved() {
+        assert!(toolbar_standard().ends_with(&["siteControls".into(), "splitView".into()]));
+        let custom = vec!["splitView".into(), "siteControls".into()];
+        assert_eq!(toolbar_items(custom.clone(), vec![]), custom);
     }
 
     /// The Swift toolbar's items after made-up edits (`tests/fixtures/toolbar-cases.json.gz`).
