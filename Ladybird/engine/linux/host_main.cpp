@@ -123,7 +123,7 @@ public:
     explicit Channel(int fd)
         : m_fd(fd)
     {
-        m_notifier = Core::Notifier::construct(fd, Core::Notifier::Type::Read);
+        m_notifier = Core::Notifier::construct(Core::Notifier::Kind::Socket, static_cast<Core::Notifier::NativeHandle>(fd), Core::Notifier::Type::Read);
         m_notifier->on_activation = [this] { read_available(); };
     }
 
@@ -1151,7 +1151,7 @@ static void set_up_callbacks(Page& page)
             media_type = "image"sv;
             if (request.navigation.has_value())
                 object.set("src_url"sv, request.navigation->url.serialize());
-            object.set("has_image_contents"sv, request.image_bitmap.has_value() && request.image_bitmap->is_valid());
+            object.set("has_image_contents"sv, request.image_can_be_copied);
         } else if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value()) {
             media_type = request.media->is_video ? "video"sv : "audio"sv;
         }
@@ -1842,6 +1842,20 @@ private:
     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem item) override
     {
         WebView::Application::insert_clipboard_item(item);
+        // Copy Image decodes the original frame on demand and sends its PNG through the clipboard.
+        for (auto const& entry : item.system_clipboard_representations) {
+            if (entry.name != "image/png"sv)
+                continue;
+            if (auto const* data = entry.data.get_pointer<ByteString>()) {
+                auto png = encode_base64(data->bytes());
+                if (!png.is_error()) {
+                    JsonObject object;
+                    object.set("png"sv, png.release_value());
+                    emit("clipboard_image"sv, move(object));
+                    return;
+                }
+            }
+        }
         for (auto const& entry : item.system_clipboard_representations) {
             if (entry.name != "text/plain"sv)
                 continue;
@@ -2022,16 +2036,8 @@ static void context_command(Page& page, ByteString const& command, ByteString co
             view.download_url(*url, WebView::ViewImplementation::PromptForPath::No, mime_type);
         }
     } else if (command == "copy_image"sv) {
-        if (!page.context_request.has_value() || !page.context_request->image_bitmap.has_value())
-            return;
-        auto bitmap = page.context_request->image_bitmap->bitmap();
-        if (!bitmap)
-            return;
-        if (auto png = png_base64(*bitmap); png.has_value()) {
-            JsonObject object;
-            object.set("png"sv, *png);
-            emit("clipboard_image"sv, move(object));
-        }
+        if (page.context_request.has_value() && page.context_request->image_can_be_copied)
+            view.copy_context_menu_image();
     } else if (command == "inspect"sv) {
         show_devtools();
         if (WebView::Application::the().devtools_enabled())
@@ -2414,7 +2420,7 @@ int main(int argc, char** argv)
     // The shell went away: so does the host, and Ladybird's helpers with their connections.
     channel.on_closed = [] { Core::EventLoop::current().quit(0); };
 
-    auto x11_notifier = Core::Notifier::construct(OpenArcX11::connection_fd(), Core::Notifier::Type::Read);
+    auto x11_notifier = Core::Notifier::construct(Core::Notifier::Kind::Socket, static_cast<Core::Notifier::NativeHandle>(OpenArcX11::connection_fd()), Core::Notifier::Type::Read);
     x11_notifier->on_activation = [] { OpenArcX11::process_events(handle_window_event); };
     // Events Xlib read while the host was writing wait in its queue, not on the socket.
     auto x11_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(16), [] { OpenArcX11::process_events(handle_window_event); });
