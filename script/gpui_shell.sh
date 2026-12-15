@@ -231,7 +231,8 @@ build() {
       mkdir -p "$REMOTE_LIBRARY_DIR/$profile"
       cp "$REMOTE_LIBRARY_DIR/${targets[0]}/$profile/$LIBRARY_NAME" "$REMOTE_LIBRARY_DIR/$profile/"
     fi
-  elif [[ "$(uname)" == "Darwin" && ( ${#targets[@]} -gt 1 || "${targets[0]}" != "$MAC_TARGET" ) ]]; then
+  # A single-architecture Release uses the same Cargo target and cache as its universal slice.
+  elif [[ "$(uname)" == "Darwin" && ( "$profile" == release || "${targets[0]}" != "$MAC_TARGET" || ${#targets[@]} -gt 1 ) ]]; then
     local target target_flags=()
     for target in "${targets[@]}"; do
       rustup target list --installed | grep -qx "$target" || rustup target add "$target"
@@ -258,13 +259,13 @@ library_path() {
   local universal_library="$UNIVERSAL_LIBRARY_DIR/$profile/$LIBRARY_NAME"
   local selected
   selected="$(mac_targets)"
-  if [[ "$selected" != "$MAC_TARGET" ]]; then
+  if [[ "$profile" == release || "$selected" != "$MAC_TARGET" ]]; then
     local_library="$DESKTOP_DIR/target/$selected/$profile/$LIBRARY_NAME"
     remote_library="$REMOTE_LIBRARY_DIR/$selected/$profile/$LIBRARY_NAME"
   fi
   if [[ "$selected" == *" "* ]]; then
     printf '%s\n' "$universal_library"
-  elif [[ -f "$remote_library" && (! -f "$local_library" || "$remote_library" -nt "$local_library") ]]; then
+  elif [[ "$MAC_BUILD_HOST" != local && -f "$remote_library" && (! -f "$local_library" || "$remote_library" -nt "$local_library") ]]; then
     printf '%s\n' "$remote_library"
   else
     printf '%s\n' "$local_library"

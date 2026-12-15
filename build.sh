@@ -39,6 +39,8 @@ Usage: ./build.sh [action] [options] [-- extra-xcodebuild-args...]
 Actions:
   build                 Build OpenArc. This is the default action.
   test                  Build and run the test suite.
+  local-release         Prepare a Developer ID-signed Full app for Apple silicon alongside Debug build and test.
+                        Writes .build/local-release/OpenArc.app without installing or publishing it.
   ios-build             Build the UIKit app for iOS Simulator without launching it.
   ios-test              Run iOS tests in a dedicated UIKit test host on the specified simulator.
   run                   Stop, build, and launch this worktree's app instance.
@@ -95,7 +97,7 @@ EOF
 }
 
 case "${1:-build}" in
-  build|test|ios-build|ios-test|run|debug|logs|run-logs|telemetry|verify|prepare-worktree|status)
+  build|test|local-release|ios-build|ios-test|run|debug|logs|run-logs|telemetry|verify|prepare-worktree|status)
     action="$1"
     shift
     ;;
@@ -408,6 +410,13 @@ build_gpui_shell() {
 
 build_app() {
   prepare_build_environment
+  build_prepared_app
+}
+
+build_prepared_app() {
+  local CONFIGURATION="${1:-$CONFIGURATION}"
+  local DERIVED_DATA_PATH="${2:-$DERIVED_DATA_PATH}"
+  local APP_BUNDLE="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/$APP_NAME.app"
   build_gpui_shell
   clear_staged_runtime_artifacts
   xcodebuild_arguments
@@ -415,8 +424,7 @@ build_app() {
   echo "$APP_NAME $CONFIGURATION build succeeded"
 }
 
-test_app() {
-  prepare_build_environment
+test_prepared_app() {
   xcodebuild_arguments
   # xcodebuild hands TEST_RUNNER_-prefixed variables to the test process without the prefix.
   if [[ "$test_all" -eq 1 ]]; then
@@ -426,6 +434,39 @@ test_app() {
   fi
   run_with_xcode_output xcodebuild "${XCODEBUILD_ARGS[@]}" test
   echo "$APP_NAME $CONFIGURATION tests succeeded"
+}
+
+# Generate the project and resolve packages once. Regenerating removes the project while the
+# other xcodebuild is reading it. Each Xcode build needs its own build database and products.
+local_release() {
+  local output="$ROOT_DIR/.build/local-release" debug_pid release_pid failed=0
+  if [[ "$(uname -m)" != arm64 || "$CONFIGURATION" != Debug || "$passthrough_arg_count" != 0 ]]; then
+    echo "error: run ./build.sh local-release on Apple silicon without configuration or Xcode overrides" >&2
+    return 2
+  fi
+  mkdir -p "$output"
+  exec 9>"$output/build.lock"
+  /usr/bin/lockf -s -t 0 9 || { echo "error: local release already running in this checkout" >&2; return 1; }
+  rm -rf "$output/OpenArc.app"
+  export OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local OPENARC_BUILD_GPUI_SHELL=1
+  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+  passthrough_args=(-jobs 2 ARCHS=arm64 ONLY_ACTIVE_ARCH=YES OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local)
+  passthrough_arg_count=${#passthrough_args[@]}
+  prepare_build_environment
+  (
+    build_prepared_app
+    test_prepared_app
+  ) &
+  debug_pid=$!
+  build_prepared_app Release "$output/xcode" &
+  release_pid=$!
+  wait "$debug_pid" || failed=1
+  wait "$release_pid" || failed=1
+  if [[ "$failed" != 0 ]]; then
+    echo "error: local release requires both builds and the Debug tests to pass" >&2
+    return 1
+  fi
+  "$ROOT_DIR/script/prepare_local_release.sh" "$output"
 }
 
 prepare_ios_build_environment() {
@@ -635,7 +676,11 @@ case "$action" in
     build_app
     ;;
   test)
-    test_app
+    prepare_build_environment
+    test_prepared_app
+    ;;
+  local-release)
+    local_release
     ;;
   ios-build)
     run_ios_action build

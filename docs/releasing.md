@@ -73,6 +73,19 @@ Notes are written for people who use the app, and their span depends on the rele
 
 Promoting an already published pre-release to stable (`gh release edit TAG --prerelease=false`) keeps its pre-release notes, so rewrite them in the same step: the release body (`gh release edit TAG --notes-file`), the `.md` asset, and the `<description>` of every edition's appcast asset, which embed the notes (download them with `gh release download`, replace the CDATA text, upload with `--clobber`). Also replace the edition copies of the `.md` in the local Sparkle directories, which `generate_appcast` reads again.
 
+## Local Full build on Apple silicon
+
+Run `./build.sh local-release` when the app changes are ready for verification. It runs the Debug build
+and tests while compiling the arm64 Release in a separate DerivedData directory. Both builds share one
+generated Xcode project. Avoid starting another build in the same checkout until this command exits.
+
+After both builds and the tests pass, the command checks the Full edition and signs it with Developer ID.
+The result is `.build/local-release/OpenArc.app`. The app and GPUI library contain only arm64 code.
+The prebuilt Chrome and Ladybird frameworks may also contain Intel code. The command leaves the installed
+app alone and skips notarization and publication. Rebuild if the sources or engine exports change.
+
+For distribution, keep using the universal Release and the publishing steps below.
+
 ## Publishing
 
 ```bash
