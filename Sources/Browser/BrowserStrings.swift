@@ -2776,6 +2776,10 @@ enum BrowserStrings {
         "browser.settings.meeting_reminder.10",
         comment: "Option.",
     )
+    static let translationAvailable = NSLocalizedString(
+        "browser.translate.available",
+        comment: "Sidebar translation offer.",
+    )
     static let translateShowOriginal = NSLocalizedString(
         "browser.translate.show_original",
         comment: "Button and menu item.",

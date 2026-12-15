@@ -36,6 +36,61 @@ import Testing
         #expect(view.urlButton.frame.width == BrowserChromeLayout.siteToolbarURLButtonMaximumWidth)
     }
 
+    @Test func translationKeepsItsOwnHitAreaOutsideTheToolbarTitle() throws {
+        let model = makeModel()
+        let tab = try #require(model.currentTab)
+        let view = BrowserSiteControlsNSView(model: model, mode: .toolbar)
+        view.frame = NSRect(x: 0, y: 0, width: 900, height: 32)
+        view.layoutSubtreeIfNeeded()
+        let title = view.urlButton.frame
+        let site = view.siteButton.frame
+        model.pageLanguages[tab.id] = "th"
+        view.refresh()
+        view.urlButton.setHovered(true)
+        view.layoutSubtreeIfNeeded()
+        #expect(view.urlButton.frame == title)
+        #expect(view.siteButton.frame == site)
+        #expect(!view.translateButton.isHidden)
+        #expect(view.translateButton.frame == NSRect(x: site.minX - 36, y: 4, width: 32, height: 24))
+        #expect(view.pageAddressHighlight?.intersects(view.translateButton.frame) == false)
+        model.pageLanguages[tab.id] = nil
+        view.refresh()
+        view.layoutSubtreeIfNeeded()
+        #expect(view.translateButton.isHidden)
+        #expect(view.urlButton.frame == title)
+    }
+
+    @Test func sidebarOffersTranslationOnItsOwnLineAndKeepsTheAction() throws {
+        let driver = FakeBrowserTabDriver()
+        let model = makeModel(driver: driver)
+        let tab = try #require(model.currentTab)
+        model.pageLanguages[tab.id] = "th"
+        let view = BrowserSiteControlsNSView(model: model, mode: .sidebar)
+        view.frame = NSRect(x: 0, y: 0, width: 212, height: 36)
+        let parent = NSView(frame: view.frame)
+        parent.addSubview(view)
+        view.isSidebarHovered = true
+        view.layoutSubtreeIfNeeded()
+        let button = try #require(view.subviews.first { $0.accessibilityIdentifier() == "browser.site.translate" })
+        #expect(!button.isHidden)
+        let label = try #require(view.urlButton.subviews.flatMap(\.subviews).compactMap { $0 as? NSTextField }.first)
+        let address = view.convert(label.bounds, from: label)
+        #expect(address.height > 0)
+        #expect(address.maxY <= button.frame.minY)
+        let caption = try #require(button.subviews.compactMap { $0 as? NSTextField }.first)
+        let cell = try #require(caption.cell)
+        #expect(caption.frame.width >= cell.cellSize.width)
+        #expect(button.frame.minY == view.bounds.midY)
+        #expect(button.frame.maxX <= view.copyButton.frame.minX)
+        let center = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: parent)
+        #expect(view.hitTest(center) === button)
+        #expect(view.hitTest(view.convert(NSPoint(x: address.midX, y: address.midY), to: parent)) === view.urlButton)
+        driver.nextTranslationStart = .started
+        #expect(button.accessibilityPerformPress())
+        #expect(driver.translationRequests.map(\.tabID) == [tab.id])
+        model.forgetPageLanguage(tabID: tab.id)
+    }
+
     @Test func pageAddressHoverPadsOnlyTheBackground() {
         let model = makeModel()
         let view = BrowserSiteControlsNSView(model: model, mode: .toolbar)

@@ -6976,8 +6976,8 @@ LIST_COMMAND_STEPS: list[dict] = [
     {"name": "list-translate", "agent": "run", "args": ["command", "translatePage"], "settle": 8.0},
 ]
 SCENARIO.extend(LIST_COMMAND_STEPS)
-# The translation offer (run by name): a German page shows the translate button at the address's end; pressing it
-# translates the page in place (the button highlighted), pressing it again shows the original.
+# The German page offers translation below the sidebar address or beside the toolbar's site controls.
+# Press once to translate the page in place and again to show the original.
 TRANSLATION_OFFER_STEPS: list[dict] = [
     {"by_name": True, "name": "translate-offer", "agent": "run", "args": ["navigate", "PAGE:german.html"], "settle": 2.5},
     {"by_name": True, "name": "translate-offer-translated", "press": "browser.site.translate", "settle": 8.0},

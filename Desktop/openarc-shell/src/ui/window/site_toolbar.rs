@@ -391,7 +391,12 @@ impl BrowserWindow {
         let theme = if adaptive { &colors } else { theme };
         let customizing = self.bars.customizing;
         let plugin_buttons = crate::plugins::toolbar_buttons(cx);
-        let items = self.shown_toolbar_items(plugin_buttons.len());
+        let mut items = self.shown_toolbar_items(plugin_buttons.len());
+        let mut translation = if customizing { None } else { self.translate_button_element(false, theme, window, cx) };
+        if translation.is_some() {
+            let index = items.iter().position(|item| item == "siteControls").unwrap_or(items.len());
+            items.insert(index, "translation".into());
+        }
         let has_slot = stored_items().iter().any(|item| item == PINNED_EXTENSIONS);
         let shown_extensions = if has_slot { self.pinned_extensions.len() } else { 0 };
         let size = f32::from(theme::CHROME_BUTTON_SIZE);
@@ -513,7 +518,12 @@ impl BrowserWindow {
                         );
                     }
                 }
-                "address" => children.push(self.toolbar_address(x, item_width, theme, window, cx)),
+                "address" => children.push(self.toolbar_address(x, item_width, theme, cx)),
+                "translation" => {
+                    if let Some(button) = translation.take() {
+                        children.push(button.absolute().left(x).top(offset(item)).into_any_element());
+                    }
+                }
                 _ => {
                     if let Some(button) = self.toolbar_button(item, theme, window, cx) {
                         children.push(button.absolute().left(x).top(offset(item)).into_any_element());
@@ -605,32 +615,18 @@ impl BrowserWindow {
             strikethrough: None,
         };
         let width = window.text_system().shape_line(text, px(13.), &[run], None).width;
-        let translate = !matches!(self.translate_button(), super::translation::TranslateButton::Hidden);
         let danger = self
             .session
             .shown_tab()
             .is_some_and(|tab| self.tab_security(tab.id()) == openarc_core::web::security::CorePageSecurity::Dangerous);
-        f32::from(width) as f64 + if translate { 28. } else { 0. } + if danger { 44. } else { 2. }
+        f32::from(width) as f64 + if danger { 44. } else { 2. }
     }
 
     /// The address button: the page's address centered and cut in its middle. A press
     /// opens the command bar on the page, a drag hands out its link, and its menu is the toolbar's.
-    fn toolbar_address(
-        &mut self,
-        x: Pixels,
-        width: Pixels,
-        theme: &Theme,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn toolbar_address(&mut self, x: Pixels, width: Pixels, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let adaptive = self.page_toolbar();
         let height = if adaptive { px(24.) } else { BAR_HEIGHT };
-        // The translate button sits at the address's end (`BrowserSiteControlsNSView.translateButton`).
-        let translate_size = px(28.);
-        let translate = self.translate_button_element(translate_size, theme, window, cx).map(|button| {
-            let inset = (height - translate_size) / 2.;
-            button.absolute().right(inset).top(inset)
-        });
         let tab = self.session.shown_tab();
         let text = self.toolbar_title();
         let has_tab = tab.is_some();
@@ -692,7 +688,7 @@ impl BrowserWindow {
                 div()
                     .absolute()
                     .left(leading)
-                    .right(if translate.is_some() { leading + translate_size } else { leading })
+                    .right(leading)
                     .top((height - px(17.)) / 2.)
                     .h(px(17.))
                     .flex()
@@ -724,7 +720,6 @@ impl BrowserWindow {
                             .child(text),
                     ),
             )
-            .children(translate)
             .into_any_element()
     }
 

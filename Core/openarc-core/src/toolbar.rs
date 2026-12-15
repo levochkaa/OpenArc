@@ -248,7 +248,7 @@ pub fn page_toolbar_spans(
     let gaps = items
         .windows(2)
         .map(|pair| match (pair[0].as_str(), pair[1].as_str()) {
-            ("siteControls", "splitView") => 4.,
+            ("translation", "siteControls") | ("siteControls", "splitView") => 4.,
             ("copyLink", "address") => 3.,
             _ => 5.,
         })
@@ -320,6 +320,25 @@ mod tests {
             assert!(spans.windows(2).all(|s| s[0].start + s[0].width <= s[1].start));
             assert_eq!(spans.last().unwrap().start, width - 37.);
             assert!(spans[5].width <= 420.);
+        }
+    }
+
+    #[test]
+    fn translation_has_its_own_slot_and_does_not_move_the_title() {
+        let mut items: Vec<_> = toolbar_standard().into_iter().filter(|i| i != "pinnedExtensions").collect();
+        let title = items.iter().position(|i| i == "address").unwrap();
+        let site = items.iter().position(|i| i == "siteControls").unwrap();
+        let before = page_toolbar_spans(items.clone(), 1491., 102., 0.);
+        items.insert(site, "translation".into());
+        let after = page_toolbar_spans(items.clone(), 1491., 102., 0.);
+        assert_eq!(after[title], before[title]);
+        assert_eq!(after[site + 1], before[site]);
+        assert_eq!(after[site].width, 32.);
+        assert_eq!(after[site].start + 36., after[site + 1].start);
+        for width in [300., 440., 800.] {
+            let spans = page_toolbar_spans(items.clone(), width, 1000., 0.);
+            assert!(spans.windows(2).all(|s| s[0].start + s[0].width <= s[1].start));
+            assert_eq!(spans.last().unwrap().start, width - 37.);
         }
     }
 

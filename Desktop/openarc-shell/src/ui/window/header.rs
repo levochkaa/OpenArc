@@ -481,7 +481,8 @@ impl BrowserWindow {
     /// as the AppKit row's `BrowserSiteControlsNSView` shows them, and the address fades out before them.
     fn render_address_row(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // The translate button, made before the shown tab is borrowed for the rest of the row.
-        let translate = self.translate_button_element(px(28.), theme, window, cx);
+        let translate = self.translate_button_element(true, theme, window, cx);
+        let line_offset = if translate.is_some() { px(8.5) } else { px(0.) };
         // A tab whose page another window took shows the search prompt, as one without a tab does.
         let shown = self.session.shown_tab().filter(|_| !self.shows_moved_page());
         let has_page = shown.is_some();
@@ -503,16 +504,9 @@ impl BrowserWindow {
         // The Chat button after the site controls, for a window with chats and a person who turned it on
         // (`BrowserSiteControlsNSView.showsChatButton`).
         let shows_chat = self.shows_chat_button(cx);
-        // The translate button keeps the row's end while it shows, the actions before it
-        // (`BrowserSiteControlsNSView.translateButton`).
-        let translate_slot = if translate.is_some() { 1 } else { 0 };
-        let chat_slot = if shows_chat { 1 } else { 0 } + translate_slot;
+        let chat_slot = usize::from(shows_chat);
         let actions_width = action_size * (2 + chat_slot + pinned.len() + plugin_buttons.len()) as f32 + px(5.);
-        let masked = if shows_actions || actions_opacity > 0. {
-            actions_width
-        } else {
-            px(3.) + action_size * translate_slot as f32
-        };
+        let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         // An Easel or a note is named by its title, not by its address's id.
         let url = shown
             .map(|tab| {
@@ -714,7 +708,7 @@ impl BrowserWindow {
                 .accessibility_id(id)
                 .aria_label("Show Chat")
                 .absolute()
-                .right(px(5.) + action_size * translate_slot as f32)
+                .right(px(5.))
                 .top((theme::row_height() - action_size) / 2.)
                 .opacity(actions_opacity)
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -798,7 +792,7 @@ impl BrowserWindow {
                         .path(danger.path.clone())
                         .absolute()
                         .left(px(18.) - danger.size.width / 2.)
-                        .top((theme::row_height() - danger.size.height) / 2.)
+                        .top((theme::row_height() - danger.size.height) / 2. - line_offset)
                         .w(danger.size.width)
                         .h(danger.size.height)
                         .text_color(theme::system_red(theme.dark)),
@@ -814,7 +808,7 @@ impl BrowserWindow {
                     .absolute()
                     .left(leading + text_offset)
                     .right(px(0.))
-                    .top((theme::row_height() - px(17.)) / 2.)
+                    .top((theme::row_height() - px(17.)) / 2. - line_offset)
                     .h(px(17.))
                     .overflow_hidden()
                     .whitespace_nowrap()
@@ -826,9 +820,16 @@ impl BrowserWindow {
             .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
                 row.children(extension_buttons).children(plugin_buttons).child(copy).child(site).children(chat)
             })
-            .children(
-                translate.map(|button| button.absolute().right(px(5.)).top((theme::row_height() - action_size) / 2.)),
-            )
+            .children(translate.map(|button| {
+                div()
+                    .absolute()
+                    .left(leading)
+                    .right(masked)
+                    .top(theme::row_height() / 2.)
+                    .flex()
+                    .overflow_hidden()
+                    .child(button)
+            }))
             .into_any_element()
     }
 

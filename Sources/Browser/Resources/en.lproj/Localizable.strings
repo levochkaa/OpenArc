@@ -1239,6 +1239,7 @@
 "browser.settings.meeting_reminder.1" = "1 minute before";
 "browser.settings.meeting_reminder.5" = "5 minutes before";
 "browser.settings.meeting_reminder.10" = "10 minutes before";
+"browser.translate.available" = "Translation Available";
 "browser.translate.show_original" = "Show Original";
 "browser.translate.translating" = "Translating…";
 "browser.translate.never_site" = "Never Translate This Site";

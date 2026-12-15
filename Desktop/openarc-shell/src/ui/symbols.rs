@@ -99,6 +99,7 @@ fn drawn(name: &str) -> Option<Entry> {
         "space.dot" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#
         }
+        "drawn.translation" => include_str!("../../../../Sources/Browser/Resources/TranslationBubble.svg"),
         // Site controls, as the AppKit interface's `BrowserNativeBarGlyph.siteControls` draws it: two sliders in a
         // rounded square, the bars stopping at hollow ring knobs.
         "drawn.site-controls" => {
@@ -108,7 +109,7 @@ fn drawn(name: &str) -> Option<Entry> {
     };
     let (width, height) = match name {
         "space.dot" => (8., 8.),
-        "drawn.site-controls" => (16., 16.),
+        "drawn.translation" | "drawn.site-controls" => (16., 16.),
         "drawn.slash" => (4., 15.),
         "drawn.return" => (13., 11.),
         _ => (14., 14.),

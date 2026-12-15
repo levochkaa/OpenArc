@@ -262,6 +262,7 @@ enum BrowserNativeBarGlyph {
     /// Site controls: two sliders in a rounded square, with round caps and
     /// ring knobs.
     static let siteControls = "openarc.site-controls"
+    static let translation = "openarc.translation"
 
     /// Site controls for a symbol of `pointSize`, a little taller than the
     /// symbol's square so it reads at the same weight as the link beside it.
@@ -727,6 +728,13 @@ final class BrowserNativeChromeButton: NSButton {
            style.usesDrawnGlyphs || symbol == BrowserNativeBarGlyph.spaceDot
         {
             return glyph
+        }
+        if symbol == BrowserNativeBarGlyph.translation,
+           let url = Bundle.main.url(forResource: "TranslationBubble", withExtension: "svg"),
+           let image = NSImage(contentsOf: url)
+        {
+            image.isTemplate = true
+            return image
         }
         if symbol == BrowserNativeBarGlyph.siteControls {
             return BrowserNativeBarGlyph.siteControlsImage(pointSize: style.symbolSize)

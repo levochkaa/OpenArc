@@ -43,7 +43,7 @@ final class BrowserSiteControlsNSView: NSView {
     /// Shows or hides the window's chat, after the site controls, when Settings › Advanced › Chat turns it on.
     let chatButton: BrowserNativeChromeButton
     /// Offers to translate a page in a language the person does not read, and shows the original of a translated
-    /// one; its menu keeps the Never and Always choices. It stays at the address's end, before the hover actions.
+    /// one. The sidebar uses a caption below the address instead of the toolbar glyph.
     let translateButton: BrowserNativeChromeButton
     var onURLFrameChange: (CGRect?) -> Void = { _ in }
     var isSidebarResizing = false {
@@ -107,7 +107,10 @@ final class BrowserSiteControlsNSView: NSView {
     private let siteVisibility = BrowserNativeVisibilityAnimation()
     private let splitVisibility = BrowserNativeVisibilityAnimation()
     private let chatVisibility = BrowserNativeVisibilityAnimation()
-    private let translateVisibility = BrowserNativeVisibilityAnimation()
+    private let translationCaption = BrowserNativePressableView()
+    private let translationLabel = BrowserNativeControls.label(
+        "", size: 12, weight: .medium, color: BrowserChromeColors.currentURLText,
+    )
     private var translationState = BrowserTranslationButtonState.hidden
     private let actionAnimation = BrowserNativeAnimation()
     private var actionWidthTarget: CGFloat?
@@ -129,6 +132,8 @@ final class BrowserSiteControlsNSView: NSView {
         return urlButton.frame.insetBy(dx: -6, dy: 0)
     }
 
+    private var translationControl: NSView { mode == .sidebar ? translationCaption : translateButton }
+
     /// Pinned extensions and plugin buttons: they share one place.
     private var extraCount: Int { pinned.count + pluginOrder.count }
 
@@ -142,16 +147,12 @@ final class BrowserSiteControlsNSView: NSView {
         model.userPreferencesStore.chatButtonShown && model.supportsChats
     }
 
-    /// The translate button's place at the address's end, when it shows.
-    private var translateSlotWidth: CGFloat {
-        translationState == .hidden
-            ? 0
-            : BrowserChromeLayout.sidebarCurrentURLButtonSize + BrowserChromeLayout
-                .sidebarCurrentURLButtonSpacing
+    private var showsTranslation: Bool {
+        translationState != .hidden && model.currentTab != nil && !model.isCustomizingToolbar
     }
 
     private var sidebarActionWidth: CGFloat {
-        let count = CGFloat(extraCount + 2 + (showsChatButton ? 1 : 0) + (translationState == .hidden ? 0 : 1))
+        let count = CGFloat(extraCount + 2 + (showsChatButton ? 1 : 0))
         return count * BrowserChromeLayout.sidebarCurrentURLButtonSize + (count - 1) * BrowserChromeLayout
             .sidebarCurrentURLButtonSpacing
             + BrowserChromeLayout.sidebarCurrentURLButtonTrailingPadding
@@ -191,9 +192,9 @@ final class BrowserSiteControlsNSView: NSView {
             action: {},
         )
         self.translateButton = BrowserNativeChromeButton(
-            symbol: "translate",
+            symbol: BrowserNativeBarGlyph.translation,
             title: BrowserStrings.menuTranslatePage,
-            style: .currentURL,
+            style: .chrome,
             pressEffect: .compress,
             action: {},
         )
@@ -202,7 +203,7 @@ final class BrowserSiteControlsNSView: NSView {
         splitButton.menuProvider = { [weak self] in self?.splitMenu() }
         for view in [
             urlButton, backButton, forwardButton, reloadButton, copyButton, splitButton, siteButton, chatButton,
-            translateButton,
+            translationControl,
         ] {
             addSubview(view)
         }
@@ -224,7 +225,13 @@ final class BrowserSiteControlsNSView: NSView {
         siteButton.setAccessibilityIdentifier("browser.site.controls")
         splitButton.setAccessibilityIdentifier("browser.site.split-view")
         chatButton.setAccessibilityIdentifier("browser.site.chat")
-        translateButton.setAccessibilityIdentifier("browser.site.translate")
+        translationControl.setAccessibilityIdentifier("browser.site.translate")
+        if mode == .sidebar {
+            translationLabel.lineBreakMode = .byTruncatingTail
+            translationCaption.addSubview(translationLabel)
+            translationCaption.onClick = { [weak model] _ in _ = model?.translateCurrentPage() }
+            translationCaption.menuProvider = { [weak self] in self?.translationMenu() ?? NSMenu() }
+        }
         translateButton.onAction = { [weak model] in _ = model?.translateCurrentPage() }
         translateButton.menuProvider = { [weak self] in self?.translationMenu() ?? NSMenu() }
         chatButton.onAction = { [weak model] in model?.toggleChatPanel() }
@@ -334,13 +341,22 @@ final class BrowserSiteControlsNSView: NSView {
             urlButton.frame = bounds
             let size = BrowserChromeLayout.sidebarCurrentURLButtonSize
             let spacing = BrowserChromeLayout.sidebarCurrentURLButtonSpacing
-            translateButton.frame = NSRect(
+            if showsTranslation {
+                let x = urlButton.addressLeading
+                let available = max(0, bounds.width - x - urlButton.maskedTrailingWidth)
+                // The cell includes the padding needed to draw the last glyph without an ellipsis.
+                let width = ceil(translationLabel.cell?.cellSize.width ?? translationLabel.intrinsicContentSize.width)
+                translationCaption.frame = NSRect(
+                    x: x, y: bounds.midY, width: min(width, available), height: 17,
+                )
+                translationLabel.frame = translationCaption.bounds
+            }
+            chatButton.frame = NSRect(
                 x: bounds.width - BrowserChromeLayout.sidebarCurrentURLButtonTrailingPadding - size,
                 y: (bounds.height - size) / 2,
                 width: size,
                 height: size,
             )
-            chatButton.frame = translateButton.frame.offsetBy(dx: -translateSlotWidth, dy: 0)
             siteButton.frame = showsChatButton
                 ? chatButton.frame.offsetBy(dx: -(size + spacing), dy: 0)
                 : chatButton
@@ -806,22 +822,24 @@ final class BrowserSiteControlsNSView: NSView {
 
     private func refreshTranslateButton() {
         let state = model.translationButtonState
-        let changed = state != translationState
         translationState = state
-        switch state {
-        case .hidden, .offered:
-            translateButton.configureSymbol("translate", title: Self.translateTitle)
-            translateButton.isSelected = false
-        case .translating:
-            translateButton.configureSymbol("translate", title: BrowserStrings.translateTranslating)
-            translateButton.isSelected = true
-        case .translated:
-            translateButton.configureSymbol("translate", title: BrowserStrings.translateShowOriginal)
-            translateButton.isSelected = true
-        }
-        if changed {
-            // The address's end makes room for the button, or takes it back, at once.
-            actionWidthTarget = nil
+        let title: String =
+            switch state {
+            case .hidden, .offered: Self.translateTitle
+            case .translating: BrowserStrings.translateTranslating
+            case .translated: BrowserStrings.translateShowOriginal
+            }
+        translationControl.isHidden = !showsTranslation
+        if mode == .sidebar {
+            urlButton.showsTranslation = showsTranslation
+            translationLabel.stringValue = state == .translating || state == .translated
+                ? title
+                : BrowserStrings.translationAvailable
+            translationCaption.setAccessibilityLabel(title)
+            translationCaption.tooltipTitle = title
+        } else {
+            translateButton.configureSymbol(BrowserNativeBarGlyph.translation, title: title)
+            translateButton.isSelected = state == .translating || state == .translated
         }
     }
 
@@ -891,11 +909,13 @@ final class BrowserSiteControlsNSView: NSView {
         // The Chat button stays at the far end, past every item, and is not one of them.
         let chatWidth = showsChatButton && !customizing ? size + spacing : 0
         let length = bounds.width - chatWidth
+        // The translation slot is transient and never enters the saved item order.
+        let translationIndex = items.firstIndex(of: .siteControls) ?? items.endIndex
         let gaps = spacing * CGFloat(max(items.count - 1, 0))
-        let free = max(length - padding * 2 - fixedWidth - gaps, 0)
+        let free = max(length - padding * 2 - fixedWidth - gaps - (showsTranslation ? size + spacing : 0), 0)
         // The address stops at its maximum only if a flexible space takes the rest.
         let addressWidth = hasFlexible ? min(free, BrowserChromeLayout.siteToolbarURLButtonMaximumWidth) : free
-        let widths: [CGFloat?] = items.map { item in
+        var widths: [CGFloat?] = items.map { item in
             switch item {
             case .flexibleSpace: nil
             case .address: addressWidth
@@ -903,11 +923,16 @@ final class BrowserSiteControlsNSView: NSView {
             default: size
             }
         }
-        let spans = pageStyle
+        var names = items.map(\.rawValue)
+        if showsTranslation {
+            names.insert("translation", at: translationIndex)
+            widths.insert(size, at: translationIndex)
+        }
+        var spans = pageStyle
             ? corePageToolbarSpans(
-                items: items.map(\.rawValue),
+                items: names,
                 length: length,
-                titleWidth: urlButton.pageTitleWidth + translateSlotWidth,
+                titleWidth: urlButton.pageTitleWidth,
                 extensionsWidth: extensionsWidth,
             )
             .map { (start: CGFloat($0.start), width: CGFloat($0.width)) }
@@ -918,6 +943,16 @@ final class BrowserSiteControlsNSView: NSView {
                 length: length,
                 flexibleMinimum: customizing ? 28 : 0,
             )
+        if showsTranslation {
+            let span = spans.remove(at: translationIndex)
+            let height: CGFloat = pageStyle ? 24 : size
+            translateButton.frame = NSRect(
+                x: span.start,
+                y: bounds.midY - height / 2,
+                width: span.width,
+                height: height,
+            )
+        }
         let y = (bounds.height - size) / 2
         chatButton.frame = NSRect(x: bounds.width - padding - size, y: y, width: size, height: size)
         for (item, span) in zip(items, spans) {
@@ -946,13 +981,6 @@ final class BrowserSiteControlsNSView: NSView {
                 }
             }
         }
-        let translateSize = BrowserChromeLayout.sidebarCurrentURLButtonSize
-        translateButton.frame = NSRect(
-            x: urlButton.frame.maxX - translateSize - (urlButton.frame.height - translateSize) / 2,
-            y: urlButton.frame.midY - translateSize / 2,
-            width: translateSize,
-            height: translateSize,
-        )
         toolbarOverlay?.frame = bounds
         positionCustomizePanel()
         toolbarOverlay?.entries = zip(items, spans).map { item, span in
@@ -1082,12 +1110,7 @@ final class BrowserSiteControlsNSView: NSView {
             curve: .appearance,
         )
         chatButton.isEnabled = !isSidebarResizing
-        translateVisibility.setVisible(
-            translationState != .hidden && model.currentTab != nil && !model.isCustomizingToolbar
-                && (sidebar || !urlButton.isHidden),
-            view: translateButton,
-            curve: .appearance,
-        )
+        translationCaption.isInteractionEnabled = !isSidebarResizing
         translateButton.isEnabled = !isSidebarResizing
         copyButton.isEnabled = model.currentTab != nil && !isSidebarResizing
         siteButton.isEnabled = model.currentTab != nil && !isSidebarResizing
@@ -1110,10 +1133,10 @@ final class BrowserSiteControlsNSView: NSView {
         if let window, show {
             let point = convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
             actionHovered =
-                ([copyButton, splitButton, siteButton, chatButton, translateButton] as [NSView] +
+                ([copyButton, splitButton, siteButton, chatButton, translationControl] as [NSView] +
                     Array(extensionButtons.values)
                     + Array(pluginButtons.values) as [NSView])
-                .contains { $0.frame.contains(point) }
+                .contains { !$0.isHidden && $0.frame.contains(point) }
         }
         urlButton.permitsTooltip = !actionHovered && !isSidebarResizing && !urlButton.isSearchPresented
         urlButton.refreshTooltip()
@@ -1125,7 +1148,7 @@ final class BrowserSiteControlsNSView: NSView {
     /// The address makes room for the actions at once, and takes it back only
     /// when they have faded out. The fade itself never moves on screen.
     private func updateAddressFade(sidebar: Bool, showsActions: Bool) {
-        let resting = (sidebar ? BrowserChromeLayout.sidebarCurrentURLRestingTrailingWidth : 0) + translateSlotWidth
+        let resting = sidebar ? BrowserChromeLayout.sidebarCurrentURLRestingTrailingWidth : 0
         let target = sidebar && showsActions ? sidebarActionWidth : resting
         guard actionWidthTarget != target else { return }
         let isFirst = actionWidthTarget == nil
@@ -1137,6 +1160,7 @@ final class BrowserSiteControlsNSView: NSView {
         }
         actionAnimation.start(.appearance, updates: { _ in }, completion: { [weak self] in
             self?.urlButton.maskedTrailingWidth = target
+            self?.needsLayout = true
         })
     }
 
@@ -1188,6 +1212,7 @@ final class BrowserSiteControlsNSView: NSView {
 final class BrowserNativeURLButton: BrowserNativePressableView {
     // MARK: Internal
 
+    var showsTranslation = false { didSet { if oldValue != showsTranslation { needsLayout = true } } }
     var isToolbar = false
     var isSearchPresented = false
     var pageInk: NSColor? {
@@ -1219,6 +1244,12 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
     private let dangerIcon = NSImageView()
     private var isPlaceholder = false
     private var isDangerous = false
+
+    var addressLeading: CGFloat {
+        isPlaceholder || isDangerous
+            ? BrowserChromeLayout.sidebarAddressPlaceholderTextLeading
+            : BrowserChromeLayout.sidebarCurrentURLTextLeading
+    }
 
     var pageTitleWidth: CGFloat { ceil(label.attributedStringValue.size().width) + (isDangerous ? 44 : 0) }
 
@@ -1272,10 +1303,8 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
                 CGFloat(22)
             } else if pageInk != nil {
                 CGFloat(0)
-            } else if isPlaceholder || showsDanger {
-                BrowserChromeLayout.sidebarAddressPlaceholderTextLeading
             } else {
-                BrowserChromeLayout.sidebarCurrentURLTextLeading
+                addressLeading
             }
         let iconSize = placeholderIcon.image?.size ?? .zero
         placeholderIcon.frame = NSRect(
@@ -1288,12 +1317,14 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
         // the measured text span so the link can sit next to the actual glyphs.
         let pageLabel = pageInk != nil
         let textHeight: CGFloat = pageLabel ? 16 : 17
+        // The text container measures from the bottom. Leave the lower half for the caption.
+        let textCenter = bounds.midY + (showsTranslation ? textHeight / 2 : 0)
         let padding = pageLabel
             ? max(0, ((label.cell?.cellSize.width ?? 0) - label.attributedStringValue.size().width) / 2)
             : 0
         label.frame = NSRect(
             x: leading - padding,
-            y: (bounds.height - textHeight) / 2,
+            y: textCenter - textHeight / 2,
             width: max(bounds.width - leading - (isToolbar ? leading : 0) - (pageLabel ? maskedTrailingWidth : 0), 0) +
                 padding * 2,
             height: textHeight,
@@ -1310,7 +1341,7 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
                 : BrowserChromeLayout.sidebarAddressPlaceholderIconCenterX
             dangerIcon.frame = NSRect(
                 x: centerX - dangerSize.width / 2,
-                y: (bounds.height - dangerSize.height) / 2,
+                y: textCenter - dangerSize.height / 2,
                 width: dangerSize.width,
                 height: dangerSize.height,
             )

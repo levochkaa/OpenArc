@@ -1,6 +1,6 @@
 //! The translation offer, as the Mac app's `BrowserChromeModel+Translation`: once a page has loaded, its language is
 //! read from a sample of it (`openarc_core::translation`); a page in a language the person does not read shows a
-//! translate button at the address's end, whose click translates it in place (Translate Page) and shows the original
+//! translation action, whose click translates it in place (Translate Page) and shows the original
 //! again, and whose menu keeps Never Translate This Site, Never Translate and Always Translate a language. Settings ▸
 //! Advanced ▸ Reset Translation Choices forgets them.
 
@@ -171,16 +171,17 @@ impl BrowserWindow {
         }
     }
 
-    /// The translate button, `size` wide, for the address row or the toolbar's address (`translateButton`); `None`
-    /// while the page has nothing to offer. The caller places it.
+    /// The sidebar caption and the standalone toolbar button share actions and translation state.
     pub(super) fn translate_button_element(
         &mut self,
-        size: gpui::Pixels,
+        sidebar: bool,
         theme: &crate::ui::theme::Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<gpui::Div>> {
-        use gpui::{InteractiveElement as _, ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _};
+        use gpui::{
+            InteractiveElement as _, ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, div, px,
+        };
 
         use crate::ui::{
             chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
@@ -197,23 +198,43 @@ impl BrowserWindow {
             TranslateButton::Hidden | TranslateButton::Offered => translate_title(),
         };
         let tip = self.button_tooltip(id, TooltipContent::new(title.clone()), cx);
-        let base = ButtonStyle::current_url(theme);
-        let style = if button == TranslateButton::Offered {
-            base
+        let control = if sidebar {
+            let caption = if button == TranslateButton::Offered {
+                crate::ui::settings::t("browser.translate.available")
+            } else {
+                title.clone()
+            };
+            div()
+                .id(id)
+                .h(px(17.))
+                .min_w(px(0.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(theme.current_url_text)
+                .child(caption)
+                .on_hover(move |hovered, window, cx| tip(hovered, window, cx))
         } else {
-            ButtonStyle {
-                foreground: theme.primary_text,
-                resting_background: Some(theme.current_url_button_hover),
-                ..base
+            let mut style = ButtonStyle::chrome(theme);
+            if self.page_toolbar() {
+                style.size = px(24.);
+                style.width = Some(px(32.));
             }
+            if button != TranslateButton::Offered {
+                style.foreground = theme.primary_text;
+                style.resting_background = Some(theme.current_url_button_hover);
+            }
+            chrome_button_hovered(id, "drawn.translation", style, PressEffect::Compress, true, theme, window, cx, tip)
         };
         Some(
-            chrome_button_hovered(id, "translate", style, PressEffect::Compress, true, theme, window, cx, tip)
+            control
                 .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
                 .role(Role::Button)
                 .accessibility_id(id)
                 .aria_label(title)
-                .size(size)
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down(
                     gpui::MouseButton::Right,
