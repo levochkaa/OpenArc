@@ -69,17 +69,22 @@ import Testing
         view.frame = NSRect(x: 0, y: 0, width: 212, height: 36)
         let parent = NSView(frame: view.frame)
         parent.addSubview(view)
-        view.isSidebarHovered = true
         view.layoutSubtreeIfNeeded()
         let button = try #require(view.subviews.first { $0.accessibilityIdentifier() == "browser.site.translate" })
         #expect(!button.isHidden)
+        let caption = try #require(button.subviews.compactMap { $0 as? NSTextField }.first)
+        let cell = try #require(caption.cell)
+        #expect(caption.frame.width >= cell.cellSize.width)
+
+        // Hover actions take priority over a long caption, including a missing localization's key.
+        view.isSidebarHovered = true
+        view.layoutSubtreeIfNeeded()
+        let available = view.copyButton.frame.minX - button.frame.minX
+        #expect(caption.frame.width == min(ceil(cell.cellSize.width), available))
         let label = try #require(view.urlButton.subviews.flatMap(\.subviews).compactMap { $0 as? NSTextField }.first)
         let address = view.convert(label.bounds, from: label)
         #expect(address.height > 0)
         #expect(address.maxY <= button.frame.minY)
-        let caption = try #require(button.subviews.compactMap { $0 as? NSTextField }.first)
-        let cell = try #require(caption.cell)
-        #expect(caption.frame.width >= cell.cellSize.width)
         #expect(button.frame.minY == view.bounds.midY)
         #expect(button.frame.maxX <= view.copyButton.frame.minX)
         let center = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: parent)
