@@ -221,7 +221,13 @@ service, so a `.pfx` file works only for test certificates; the release goes thr
 - **Azure Trusted Signing** (Microsoft's; about USD 10 a month at its launch, for validated organizations and, in
   some countries, individuals): sign with `jsign` on the build host, which runs on Linux:
   `OPENARC_WINDOWS_SIGN_COMMAND='jsign --storetype TRUSTEDSIGNING --keystore weu.codesigning.azure.net --storepass "$(az account get-access-token --resource https://codesigning.azure.net --query accessToken -o tsv)" --alias <account>/<profile> --tsaurl http://timestamp.acs.microsoft.com'`.
-- **An OV or EV certificate in a cloud HSM** (SSL.com eSigner, DigiCert KeyLocker, Certum SimplySign, about USD
+- **Certum Open Source Code Signing in the Cloud** with a WSL build host. Install [SimplySign Desktop](https://support.certum.eu/en/cert-offer-software-and-libraries/)
+  and the Windows SDK signing tools on Windows. Connect SimplySign Desktop as the Windows user who runs WSL.
+  Run `script/release_windows.sh --certum` on the Mac. Before building, the script requires one current Certum
+  code signing certificate in that user's personal store. It pins the thumbprint for the whole run. The Windows
+  SDK's SignTool signs through SimplySign with SHA-256 and an RFC 3161 timestamp. Verification runs on Windows
+  before each signed file replaces its unsigned copy. If the session expires, reconnect and run the release again.
+- **An OV or EV certificate in a cloud HSM** (SSL.com eSigner, DigiCert KeyLocker, about USD
   200–500 a year): their PKCS#11 module with `osslsigncode -pkcs11module`, in `OPENARC_WINDOWS_SIGN_COMMAND`.
 
 `OPENARC_WINDOWS_SIGN_COMMAND` runs on the build host with each file's path last. `OPENARC_WINDOWS_SIGN_PKCS12`

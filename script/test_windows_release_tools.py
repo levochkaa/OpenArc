@@ -87,11 +87,18 @@ touch "${!#}"
                 env.update(OPENARC_WINDOWS_SIGN_PKCS12="fixture", OPENARC_WINDOWS_SIGN_PASSWORD="fixture")
             elif signing == "custom":
                 env.update(OPENARC_WINDOWS_SIGN_COMMAND="custom")
+            elif signing == "certum":
+                env.update(certum_thumbprint="A" * 40, OPENARC_WINDOWS_TIMESTAMP_URL="https://tsa.test/path?a=1&b=2")
+                (root / "script/windows").mkdir()
+                stub("script/windows/sign_certum.sh", 'echo "$# $1 $2 $3" >> "$HOME/log"')
             prefix = """
 set -euo pipefail
 ROOT_DIR=$HOME host_home=$HOME HOST=fixture app_id=App app_name=App version=1.0.0 build=1
 ssh() { bash -c "$2"; }
-scp() { echo transfer >> "$HOME/log"; }
+scp() {
+  echo transfer >> "$HOME/log"
+  if [[ $2 == */sign_certum.sh ]]; then cp "$2" "$HOME/${3#*:}"; fi
+}
 build_installer() {
 """
             result = subprocess.run(["bash", "-c", prefix + PREPARE + "\n}\nbuild_installer " + arch],
@@ -124,6 +131,11 @@ build_installer() {
             for reason in ("missing", "truncated", "pe32"):
                 with self.subTest(arch=arch, reason=reason):
                     self.assertEqual(self.prepare(arch, "pfx", "both", ("chrome-engine/chrome.dll", reason)), [])
+
+    def test_certum_pins_one_certificate_and_passes_the_timestamp_and_file(self):
+        for arch in ("x64", "arm64"):
+            self.assertEqual(self.prepare(arch, "certum", "both"),
+                             ["transfer", f"3 {'A' * 40} https://tsa.test/path?a=1&b=2 ./app.dll"])
 
     def test_no_certificate_transfer_if_verifier_is_still_missing(self):
         self.assertEqual(self.prepare("arm64", "pfx", "incomplete"), ["install"])

@@ -14,7 +14,7 @@ fi
 usage() {
   cat >&2 <<'EOF'
 Usage: script/release_windows.sh [--version V] [--build N] [--notes FILE] [--out DIR] [--arch x64|arm64]...
-         [--upload TAG --repo OWNER/REPO]
+         [--certum] [--upload TAG --repo OWNER/REPO]
 
   --version, --build  Default to MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml.
   --notes FILE        Release notes (Markdown) for the feed.
@@ -22,6 +22,7 @@ Usage: script/release_windows.sh [--version V] [--build N] [--notes FILE] [--out
   --arch ARCH         Build only that processor's installer (repeatable); by default x64 and arm64, each with its
                       own Chrome engine (OPENARC_CHROME_ENGINE_TARGET=win and win-arm64). The feed lists what was built.
   --base-url URL      The server the feed's downloads point at (default https://api.openarc.su).
+  --certum            Require a Certum code signing certificate in SimplySign Desktop on the WSL host's Windows account.
   --app-id ID         Another app id and name (a test install beside a real one: its own folder, profile and
                       registry entries); --app-name NAME names it in Start and Installed apps.
   --upload TAG        Upload the installers and the feed to that GitHub release (made by create_sparkle_release.sh).
@@ -51,6 +52,7 @@ app_id="OpenArc"
 app_name=""
 upload_tag=""
 repo="${GITHUB_RELEASE_REPOSITORY:-}"
+certum=0
 arches=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -62,6 +64,7 @@ while [[ $# -gt 0 ]]; do
       [[ "${2:-}" == x64 || "${2:-}" == arm64 ]] || { echo "error: --arch is x64 or arm64" >&2; exit 2; }
       arches+=("$2"); shift 2 ;;
     --base-url) base_url="${2:?}"; shift 2 ;;
+    --certum) certum=1; shift ;;
     --app-id) app_id="${2:?}"; shift 2 ;;
     --app-name) app_name="${2:?}"; shift 2 ;;
     --upload) upload_tag="${2:?}"; shift 2 ;;
@@ -82,6 +85,16 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
 HOST="${OPENARC_DESKTOP_HOST:-wsl}"
+
+certum_thumbprint=""
+if (( certum )); then
+  if [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" || -n "${OPENARC_WINDOWS_SIGN_COMMAND:-}" ]]; then
+    echo "error: --certum cannot be combined with another signer" >&2
+    exit 2
+  fi
+  certum_thumbprint="$(ssh "$HOST" 'bash -s -- --check' < "$ROOT_DIR/script/windows/sign_certum.sh")"
+  [[ "$certum_thumbprint" =~ ^[a-fA-F0-9]{40}$ ]] || { echo "error: invalid Certum thumbprint" >&2; exit 1; }
+fi
 
 echo "OpenArc for Windows $version ($build) as $app_id (${arches[*]}) → $out"
 
@@ -161,7 +174,7 @@ CHECK_PE
   # existing signatures. A host may already have NSIS alone. Prepare the tools before transferring any certificate.
   tools="\$HOME/openarc-desktop/tools/root/usr"
   local signing=0
-  if [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" || -n "${OPENARC_WINDOWS_SIGN_COMMAND:-}" ]]; then
+  if [[ -n "${certum_thumbprint:-}" || -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" || -n "${OPENARC_WINDOWS_SIGN_COMMAND:-}" ]]; then
     signing=1
   fi
   ssh "$HOST" "set -e
@@ -175,7 +188,11 @@ CHECK_PE
   if [[ "$signing" == 1 ]]; then
     timestamp="${OPENARC_WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com}"
     sign_script="\$HOME/$HOST_ROOT/sign.sh"
-    if [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" ]]; then
+    if [[ -n "${certum_thumbprint:-}" ]]; then
+      scp -q "$ROOT_DIR/script/windows/sign_certum.sh" "$HOST:$HOST_ROOT/sign_certum.sh"
+      # shellcheck disable=SC2016 # HOME and the filename are expanded on the build host.
+      printf -v sign_line 'bash "$HOME/%s/sign_certum.sh" %s %q "$1"' "$HOST_ROOT" "$certum_thumbprint" "$timestamp"
+    elif [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" ]]; then
       [[ -n "${OPENARC_WINDOWS_SIGN_PASSWORD:-}" ]] || { echo "error: OPENARC_WINDOWS_SIGN_PASSWORD is not set" >&2; exit 2; }
       scp -q "$OPENARC_WINDOWS_SIGN_PKCS12" "$HOST:$HOST_ROOT/certificate.pfx"
       # The password goes to the host on standard input, never on a command line.
@@ -191,9 +208,9 @@ set -euo pipefail
 $sign_line
 SIGN
 chmod +x $sign_script"
-    ssh "$HOST" "set -e; cd $LAYOUT
+    ssh "$HOST" "set -eo pipefail; cd $LAYOUT
       find . -type f \\( -iname '*.exe' -o -iname '*.dll' \\) -print0 | while IFS= read -r -d '' file; do
-        $tools/bin/osslsigncode verify -in \"\$file\" >/dev/null 2>&1 || $sign_script \"\$file\"
+        $tools/bin/osslsigncode verify -in \"\$file\" </dev/null >/dev/null 2>&1 || $sign_script \"\$file\" </dev/null
       done"
     sign_setup="$sign_script"
   fi
