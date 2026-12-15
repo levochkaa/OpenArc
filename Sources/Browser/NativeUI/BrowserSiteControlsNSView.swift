@@ -66,6 +66,7 @@ final class BrowserSiteControlsNSView: NSView {
 
     private var sampledTab: String?
     private var sampledURL: String?
+    private var sampledDarkMode = false
     private var sampleGeneration = 0
     private var pageInk: NSColor?
 
@@ -488,6 +489,19 @@ final class BrowserSiteControlsNSView: NSView {
         return menu
     }
 
+    private static func toolbarPixel(_ png: Data) -> Int? {
+        guard let bitmap = NSBitmapImageRep(data: png), bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0,
+              bitmap.colorSpace.colorSpaceModel == .rgb, bitmap.bitsPerSample == 8,
+              (3...4).contains(bitmap.samplesPerPixel) else { return nil }
+        // The compositor already supplies RGB bytes. Interpreting them as calibrated NSColor lifts the shadows.
+        var pixel = [0, 0, 0, 255]
+        bitmap.getPixel(&pixel, atX: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)
+        guard pixel[3] >= 253 else { return nil }
+        let (r, g, b) = (pixel[0], pixel[1], pixel[2])
+        let ink = 299 * r + 587 * g + 114 * b < 150_000 ? 0x1000000 : 0
+        return ink | (r << 16) | (g << 8) | b
+    }
+
     func refresh() {
         let preferences = model.userPreferencesStore
         // A page another window took leaves the address empty, as a blank window has it.
@@ -740,34 +754,53 @@ final class BrowserSiteControlsNSView: NSView {
         guard mode == .toolbar else { return }
         let tab = pageStyle && model.showsSiteToolbar && !model.showsMovedPage ? model.currentTab : nil
         let url = tab?.isLoading == false ? tab?.urlString : nil
-        guard sampledTab != tab?.id || sampledURL != url || (pageInk != nil) != pageStyle else {
+        let dark = tab.map { model.pageTools.darkTabIDs.contains($0.id) } ?? false
+        let changedTab = sampledTab != tab?.id
+        guard changedTab || sampledURL != url || sampledDarkMode != dark || (pageInk != nil) != pageStyle else {
             refreshButtonColors()
             return
         }
         sampleGeneration += 1
-        applyPageColor(nil)
+        // Navigation invalidates outstanding samples, but the old document is still on screen.
+        if changedTab || (pageInk != nil) != pageStyle {
+            applyPageColor(dark ? 0x1121212 : nil)
+        } else {
+            refreshButtonColors()
+        }
         sampledTab = tab?.id
         sampledURL = url
+        sampledDarkMode = dark
         guard let tab, let url, !url.isEmpty else { return }
         let tabID = tab.id
-        readPageColor(tabID: tabID, url: url)
+        readPageColor(tabID: tabID, url: url, settled: false)
         // A page can apply its theme just after load. Sample once more without polling.
         let generation = sampleGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self, generation == sampleGeneration, model.currentTab?.id == tabID,
                   model.currentTab?.urlString == url else { return }
             sampleGeneration += 1
-            readPageColor(tabID: tabID, url: url)
+            readPageColor(tabID: tabID, url: url, settled: true)
         }
     }
 
-    private func readPageColor(tabID: String, url: String) {
+    private func readPageColor(tabID: String, url: String, settled: Bool) {
         let generation = sampleGeneration
-        model.evaluateJavaScript(BrowserPageToolsScript.toolbarColor, inTabWithID: tabID) { [weak self] answer in
+        let receive: @MainActor (Int?) -> Void = { [weak self] value in
             guard let self, generation == sampleGeneration, model.currentTab?.id == tabID,
-                  model.currentTab?.urlString == url, let answer, let value = Int(answer),
-                  (0...0x1FFFFFF).contains(value) else { return }
-            applyPageColor(value)
+                  model.currentTab?.urlString == url, model.currentTab?.isLoading == false else { return }
+            // Wait for the second sample before switching a dark toolbar to a provisional white canvas.
+            if !settled, value == nil || (value == 0xFFFFFF && pageInk == .white) { return }
+            applyPageColor(value ?? (sampledDarkMode ? 0x1121212 : nil))
+        }
+        if sampledDarkMode {
+            // Automatic darkening runs after CSS. Read just the top center of the composited page.
+            model.captureTabRegion(tabID: tabID, fraction: CGRect(x: 0.49, y: 0, width: 0.02, height: 0.01)) { png in
+                receive(png.flatMap(Self.toolbarPixel))
+            }
+        } else {
+            model.evaluateJavaScript(BrowserPageToolsScript.toolbarColor, inTabWithID: tabID) { answer in
+                receive(answer.flatMap(Int.init).flatMap { (0...0x1FFFFFF).contains($0) ? $0 : nil })
+            }
         }
     }
 

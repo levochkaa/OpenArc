@@ -59,6 +59,41 @@ import Testing
         #expect(view.pageAddressHighlight == nil)
     }
 
+    @Test func pageToolbarKeepsItsColorDuringNavigationAndResamplesDarkMode() throws {
+        let driver = FakeBrowserTabDriver()
+        let model = makeModel(driver: driver)
+        let id = try #require(model.currentTab?.id)
+        model.userPreferencesStore.siteURLToolbarEnabled = true
+        driver.emitLoadingStateChange(id: id, isLoading: false)
+        driver.javaScriptAnswer = { _ in String(0x10D1120) }
+        let view = BrowserSiteControlsNSView(model: model, mode: .toolbar)
+        view.refresh()
+        let navy = NSColor(srgbRed: 13 / 255, green: 17 / 255, blue: 32 / 255, alpha: 1)
+        #expect(view.pageBackground.fillColor == navy)
+        driver.emitLoadingStateChange(id: id, isLoading: true)
+        view.refresh()
+        #expect(view.pageBackground.fillColor == navy)
+        driver.javaScriptAnswer = { _ in String(0xFFFFFF) }
+        driver.emitLoadingStateChange(id: id, isLoading: false)
+        view.refresh()
+        #expect(view.pageBackground.fillColor == navy)
+        let pixel = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0,
+        ))
+        var rgb = [41, 40, 49, 255]
+        pixel.setPixel(&rgb, atX: 0, y: 0)
+        driver.tabRegionPNG = pixel.representation(using: .png, properties: [:])
+        model.pageTools.darkTabIDs.insert(id)
+        view.refresh()
+        #expect(driver.capturedTabRegions.last?.0 == id)
+        #expect(view.pageBackground.fillColor == NSColor(srgbRed: 41 / 255, green: 40 / 255, blue: 49 / 255, alpha: 1))
+        model.pageTools.darkTabIDs.remove(id)
+        driver.javaScriptAnswer = { _ in String(0x10D1120) }
+        view.refresh()
+        #expect(view.pageBackground.fillColor == navy)
+    }
+
     @Test func pageToolbarTouchesThePageEvenWithBookmarks() {
         var layout = BrowserWindowChromeLayout(
             windowSize: CGSize(width: 2560, height: 1410),
@@ -252,8 +287,10 @@ import Testing
         .init(id: id, name: id.uppercased(), version: "1.0", isEnabled: enabled, iconData: nil, sidePanelURLString: nil)
     }
 
-    private func makeModel(extensions: [BrowserExtension] = []) -> BrowserChromeModel {
-        let driver = FakeBrowserTabDriver()
+    private func makeModel(
+        extensions: [BrowserExtension] = [],
+        driver: FakeBrowserTabDriver = FakeBrowserTabDriver(),
+    ) -> BrowserChromeModel {
         let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("OpenArcNativeSiteTests"))!
         let model = BrowserChromeModel(
             tabDriver: driver,

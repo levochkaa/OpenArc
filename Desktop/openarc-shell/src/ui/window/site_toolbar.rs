@@ -52,7 +52,7 @@ pub(super) const FLEXIBLE_MINIMUM: f32 = 28.;
 /// The toolbar's and the bookmarks bar's state in a window.
 pub(super) struct Bars {
     pub(super) developer: bool,
-    sampled: Option<(crate::engine::PageId, String)>,
+    sampled: Option<(crate::engine::PageId, Option<String>, bool)>,
     generation: u64,
     color: u32,
     /// How far each bar has faded in; `None` before the window's first frame, which shows them at once.
@@ -159,7 +159,7 @@ impl BrowserWindow {
     }
 
     fn sample_toolbar(&mut self, shown: bool, cx: &mut Context<Self>) {
-        let target = self.shown_page().zip(self.session.shown_tab()).filter(|(_, tab)| shown && !tab.loading);
+        let target = self.shown_page().zip(self.session.shown_tab()).filter(|_| shown);
         let Some((page, tab)) = target else {
             if self.bars.sampled.take().is_some() {
                 self.bars.generation += 1;
@@ -167,19 +167,33 @@ impl BrowserWindow {
             self.bars.color = 0xffffff;
             return;
         };
-        if self.bars.sampled.as_ref().is_some_and(|(p, url)| *p == page && url == tab.url()) {
+        let dark = self.page_tools.dark.contains(tab.id());
+        let url = (!tab.loading).then(|| tab.url());
+        if let Some((previous, address, mode)) = &self.bars.sampled
+            && *previous == page
+            && address.as_deref() == url
+            && *mode == dark
+        {
             return;
         }
-        self.bars.sampled = Some((page, tab.url().to_owned()));
-        self.bars.color = 0xffffff;
-        self.read_toolbar_color(page, cx);
+        // Keep the visible document's color until the next one has painted.
+        if self.bars.sampled.as_ref().is_none_or(|(id, _, _)| *id != page) {
+            self.bars.color = if dark { 0x1121212 } else { 0xffffff };
+        }
+        self.bars.sampled = Some((page, url.map(str::to_owned), dark));
+        self.bars.generation += 1;
+        if url.is_none() {
+            return;
+        }
+        self.read_toolbar_color(page, dark, false, cx);
         // A page can apply its theme just after load. Sample once more without polling.
         let generation = self.bars.generation;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
             this.update(cx, |this, cx| {
                 if this.bars.generation == generation && this.shown_page() == Some(page) {
-                    this.read_toolbar_color(page, cx);
+                    this.bars.generation += 1;
+                    this.read_toolbar_color(page, dark, true, cx);
                 }
             })
             .ok();
@@ -187,30 +201,47 @@ impl BrowserWindow {
         .detach();
     }
 
-    fn read_toolbar_color(&mut self, page: crate::engine::PageId, cx: &mut Context<Self>) {
-        self.bars.generation += 1;
+    fn read_toolbar_color(&mut self, page: crate::engine::PageId, dark: bool, settled: bool, cx: &mut Context<Self>) {
         let generation = self.bars.generation;
         let (sender, receiver) = async_channel::bounded(1);
-        self.engine.evaluate(
-            page,
-            include_str!("../../../../../Sources/Browser/Resources/OpenArcToolbarColor.js"),
-            Box::new(move |answer| {
-                sender.try_send(answer).ok();
-            }),
-        );
+        if dark {
+            // Automatic darkening runs after CSS. Only sample the top center of the composited page.
+            self.engine.capture_region(
+                page,
+                [0.49, 0., 0.02, 0.01],
+                Box::new(move |png| {
+                    sender.try_send(png.as_deref().and_then(toolbar_pixel)).ok();
+                }),
+            );
+        } else {
+            self.engine.evaluate(
+                page,
+                include_str!("../../../../../Sources/Browser/Resources/OpenArcToolbarColor.js"),
+                Box::new(move |answer| {
+                    let color = answer.and_then(|answer| answer.parse::<u32>().ok()).filter(|v| *v <= 0x1ffffff);
+                    sender.try_send(color).ok();
+                }),
+            );
+        }
         cx.spawn(async move |this, cx| {
-            let Some(color) = receiver
-                .recv()
-                .await
-                .ok()
-                .flatten()
-                .and_then(|answer| answer.parse::<u32>().ok())
-                .filter(|v| *v <= 0x1ffffff)
-            else {
-                return;
-            };
+            let Ok(sample) = receiver.recv().await else { return };
             this.update(cx, |this, cx| {
-                if this.bars.generation == generation && this.bars.color != color {
+                if this.bars.generation != generation
+                    || this.shown_page() != Some(page)
+                    || this.session.shown_tab().is_none_or(|tab| {
+                        tab.loading
+                            || this.page_tools.dark.contains(tab.id()) != dark
+                            || this.bars.sampled.as_ref().and_then(|(_, url, _)| url.as_deref()) != Some(tab.url())
+                    })
+                {
+                    return;
+                }
+                let color = sample.unwrap_or(if dark { 0x1121212 } else { 0xffffff });
+                // A white canvas right after load may still be waiting for the site's theme.
+                if !settled && (sample.is_none() || (color == 0xffffff && this.bars.color & 0x1000000 != 0)) {
+                    return;
+                }
+                if this.bars.color != color {
                     this.bars.color = color;
                     cx.notify();
                 }
@@ -1193,5 +1224,35 @@ impl BrowserWindow {
             .on_action(cx.listener(Self::customize_toolbar))
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
             .on_action(cx.listener(Self::toggle_bookmark))
+    }
+}
+
+fn toolbar_pixel(png: &[u8]) -> Option<u32> {
+    use image::GenericImageView as _;
+    let bitmap = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
+    let [r, g, b, a] = bitmap.get_pixel(bitmap.width() / 2, bitmap.height() / 2).0.map(u32::from);
+    let ink = u32::from(299 * r + 587 * g + 114 * b < 150_000);
+    (a >= 253).then_some((ink << 24) | (r << 16) | (g << 8) | b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::toolbar_pixel;
+
+    #[test]
+    fn rendered_toolbar_sample_includes_contrasting_ink() {
+        for (pixel, expected) in [
+            ([18, 18, 18, 255], Some(0x1121212)),
+            ([255, 255, 255, 255], Some(0xffffff)),
+            ([13, 17, 32, 255], Some(0x10d1120)),
+            ([0, 0, 0, 0], None),
+        ] {
+            let mut png = std::io::Cursor::new(Vec::new());
+            let mut bitmap = image::RgbaImage::new(5, 3);
+            bitmap.put_pixel(2, 1, image::Rgba(pixel));
+            bitmap.write_to(&mut png, image::ImageFormat::Png).unwrap();
+            assert_eq!(toolbar_pixel(png.get_ref()), expected);
+        }
+        assert_eq!(toolbar_pixel(b""), None);
     }
 }

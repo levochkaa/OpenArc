@@ -49,7 +49,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(400);
 pub(crate) struct PageToolsState<K = TabId> {
     reader: HashSet<K>,
     video: HashSet<K>,
-    dark: HashSet<K>,
+    pub(super) dark: HashSet<K>,
     polling: bool,
     summary: Option<(K, crate::intelligence::Stream)>,
 }
