@@ -2259,11 +2259,16 @@ class SmokeTest:
             raise CheckFailed(f"the tabs view's panel floats over other apps (window layer {panel.get('layer')})",
                               details)
 
-        # In the sidebar, plugin buttons show on hover like pinned extensions; the site toolbar shows them always.
+        # A local page defaults to Developer Mode, whose toolbar replaces the site toolbar.
+        # Use the fixture tab even if an earlier check left another page selected.
+        self.select(self.start_tab())
+        developer = find_row(self.cua.state(pid, window_id), r"browser\.developer-toolbar\.site")
+        if developer:
+            self.instance.cli("command", "toggleDeveloperMode")
         self.instance.cli("command", "toggleSiteToolbar")
-        time.sleep(1)
-        tree = self.cua.state(pid, window_id)
-        details["toolbar_button"] = (find_row(tree, r"Smoke Hello") or (None, None))[1]
+        button = wait_until(lambda: find_row(self.cua.state(pid, window_id), r"Smoke Hello",
+                                             r"browser\.plugin\.toolbar\.example\.hello"), 5)
+        details["toolbar_button"] = button and button[1]
         screenshots.append(self.shot("plugin-toolbar", window_id))
         if not details["toolbar_button"]:
             details["screenshots"] = screenshots
@@ -2463,6 +2468,9 @@ class SmokeTest:
         tree = self.cua.state(pid, window_id)
         details["toolbar_after_disable"] = (find_row(tree, r"Smoke Hello") or (None, None))[1]
         self.instance.cli("command", "toggleSiteToolbar")
+        if developer:
+            self.select(self.start_tab())
+            self.instance.cli("command", "toggleDeveloperMode")
         details["screenshots"] = screenshots
         # The plugin's last toast fades after 3 s; later checks look for the copy's windows.
         time.sleep(3.5)
