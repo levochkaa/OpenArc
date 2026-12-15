@@ -37,7 +37,9 @@ uint64_t oa_native_x11_holder_create(uint64_t parent) {
   const Window holder =
       XCreateWindow(display, (Window)parent, 0, 0, 1, 1, 0, DefaultDepth(display, screen), InputOutput,
                     DefaultVisual(display, screen), CWColormap | CWBorderPixel | CWBackPixel, &attributes);
-  XFlush(display);
+  // The engine creates its child on a different X connection. Wait until the server
+  // has created the parent, or the child can fail with BadWindow.
+  XSync(display, False);
   return (uint64_t)holder;
 }
 
