@@ -103,6 +103,12 @@ import Testing
 
 private let thaiPage = #"{"lang":"th","text":"รัฐบาลประกาศเมื่อวันพุธว่ากฎจราจรใหม่ในเมืองจะมีผลบังคับใช้ตั้งแต่ปีหน้าเป็นต้นไป"}"#
 
+@Test func shortLoginFormDoesNotOfferAnUnrelatedLanguage() {
+    let text = "Log in\n \nEN\nPL\nLog in\nE‑MAIL\nRemember me\nPASSWORD\nForgot password?\nContinue \n\nAsseco Data Systems S.A. 2026"
+    let language = BrowserChromeModel.pageLanguage(sample: CoreLanguageSample(declared: "", text: text))
+    #expect(language == nil || language == "en")
+}
+
 @Test @MainActor func aPageInAnotherLanguageIsOfferedForTranslation() throws {
     let (model, driver) = makeModel()
     let tab = try #require(model.currentTab)

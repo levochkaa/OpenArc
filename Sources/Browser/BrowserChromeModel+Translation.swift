@@ -57,7 +57,11 @@ extension BrowserChromeModel {
         if sample.text.count >= 40 {
             let recognizer = NLLanguageRecognizer()
             recognizer.processString(sample.text)
-            if let (language, probability) = recognizer.languageHypotheses(withMaximum: 1).first, probability >= 0.6 {
+            // Short forms often contain a language switcher, initials and repeated labels.
+            let confidence = sample.text.split(maxSplits: 23, whereSeparator: \.isWhitespace).count < 24 ? 0.9 : 0.6
+            if let (language, probability) = recognizer.languageHypotheses(withMaximum: 1).first,
+               probability >= confidence
+            {
                 recognized = language.rawValue
             }
         }

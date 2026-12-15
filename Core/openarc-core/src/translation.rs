@@ -486,9 +486,17 @@ fn latin_language(text: &str) -> Option<String> {
     if words.len() < 8 {
         return None;
     }
+    // On short forms, initials and fragments such as the E in E-mail
+    // can account for half the winning score. Count longer words only.
+    let short = words.len() < 24;
     let mut scores: Vec<(usize, &str)> = LATIN_WORDS
         .iter()
-        .map(|(language, common)| (words.iter().filter(|word| common.contains(word)).count(), *language))
+        .map(|(language, common)| {
+            (
+                words.iter().filter(|word| (!short || word.chars().nth(1).is_some()) && common.contains(word)).count(),
+                *language,
+            )
+        })
         .collect();
     // Vietnamese letters settle it at once.
     let vietnamese =
@@ -804,6 +812,16 @@ mod tests {
             Some("ka")
         );
         assert_eq!(text_language("Hi"), None, "too short to tell");
+    }
+
+    #[test]
+    fn login_labels_and_initials_are_not_language_evidence() {
+        let form =
+            "Log in\nEN\nPL\nLog in\nE‑MAIL\nRemember me\nPASSWORD\nForgot password?\nContinue\nData Systems S.A.";
+        assert_eq!(page_language(String::new(), form.into(), None), None);
+        assert_eq!(page_language("en".into(), form.into(), None).as_deref(), Some("en"));
+        assert_eq!(page_language("de".into(), form.into(), None).as_deref(), Some("de"));
+        assert_eq!(text_language("Die Stadt ist für den Verkehr in der Region wichtig.").as_deref(), Some("de"));
     }
 
     #[test]
