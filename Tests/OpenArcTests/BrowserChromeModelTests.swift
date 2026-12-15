@@ -3523,6 +3523,23 @@ import Testing
 }
 
 @Test
+@MainActor func copiedURLKeepsTheShareSymbolAtItsNaturalSize() throws {
+    let toast = BrowserCaptureToastView(frame: .zero)
+    try toast.showCopiedURL(#require(URL(string: "https://example.org/")))
+    toast.setFrameSize(NSSize(width: toast.preferredWidth, height: toast.preferredHeight))
+    toast.layoutSubtreeIfNeeded()
+    let button = try #require(toast.subviews.flatMap(\.subviews).first { view in
+        !view.isHidden && view.subviews.contains { $0 is NSImageView }
+    })
+    let icon = try #require(button.subviews.compactMap { $0 as? NSImageView }.first)
+    #expect(button.frame == CGRect(x: toast.bounds.maxX - 44, y: 9, width: 32, height: 28))
+    #expect(icon.imageScaling == .scaleNone)
+    #expect(icon.frame.width == icon.intrinsicContentSize.width)
+    #expect(icon.frame.midX == button.bounds.midX)
+    #expect(icon.frame.midY == button.bounds.midY)
+}
+
+@Test
 @MainActor func fullScreenNoteResetsItsHeightForTheCaptureHint() {
     let toast = BrowserCaptureToastView(frame: .zero)
     toast.showNote(BrowserStrings.fullScreenExitNote)

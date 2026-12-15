@@ -11,7 +11,7 @@ use gpui::{AnyElement, Context, Pixels, Rgba, SharedString, Task, Window, div, p
 use super::BrowserWindow;
 use crate::ui::{
     settings::strings::t,
-    symbols::{Weight, symbol},
+    symbols::{Weight, display_symbol},
 };
 
 const NOTE_HOLD: Duration = Duration::from_secs(4);
@@ -464,6 +464,10 @@ impl BrowserWindow {
             window.viewport_size().width - content_left - content_width,
         );
         let corner = div().absolute().top(top).right(right);
+        let share_icon = || {
+            let icon = display_symbol("square.and.arrow.up", 13., Weight::Semibold, window.scale_factor());
+            svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(ink)
+        };
         let card = match kind {
             PageNoteKind::Zoom(percent) => {
                 use crate::ui::zoom;
@@ -497,23 +501,25 @@ impl BrowserWindow {
                 div()
                     .id("browser.page-note")
                     .h(px((if undo { 47. } else { ACTION_HEIGHT }) * scale))
-                    .px(px(10. * scale))
+                    .pl(px(10. * scale))
+                    .pr(px(if share { 12. } else { 10. } * scale))
                     .flex()
                     .items_center()
                     .child(label(caption.into()))
                     .child(
                         div()
                             .id("browser.page-note.action")
-                            .ml(px(if undo { 4. } else { 10. }))
+                            .ml(px(if undo {
+                                4.
+                            } else if share {
+                                6.
+                            } else {
+                                10.
+                            }))
                             .flex_none()
                             .when_else(
                                 share,
-                                |button| {
-                                    let icon = symbol("square.and.arrow.up", 14., Weight::Regular);
-                                    button.w(px(32.)).h(px(28. * scale)).child(
-                                        svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(ink),
-                                    )
-                                },
+                                |button| button.w(px(32.)).h(px(28. * scale)).child(share_icon()),
                                 |button| {
                                     button
                                         .h(px(27. * scale))
@@ -561,7 +567,6 @@ impl BrowserWindow {
                         .bg(button_fill)
                         .cursor_pointer()
                 };
-                let share = symbol("square.and.arrow.up", 14., Weight::Regular);
                 let save_png = png.clone();
                 div()
                     .id("browser.page-note")
@@ -581,15 +586,11 @@ impl BrowserWindow {
                             .child(t("browser.capture.toast_save"))
                             .on_click(cx.listener(move |this, _, window, cx| this.save_copied(&save_png, window, cx))),
                     )
-                    .child(
-                        button("browser.page-note.share")
-                            .ml(px(6.))
-                            .w(px(32.))
-                            .child(svg().path(share.path).w(share.size.width).h(share.size.height).text_color(ink))
-                            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                                this.share_copied(&png, event.position(), window, cx)
-                            })),
-                    )
+                    .child(button("browser.page-note.share").ml(px(6.)).w(px(32.)).child(share_icon()).on_click(
+                        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                            this.share_copied(&png, event.position(), window, cx)
+                        }),
+                    ))
             }
         };
         Some(

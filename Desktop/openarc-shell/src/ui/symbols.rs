@@ -118,9 +118,22 @@ fn drawn(name: &str) -> Option<Entry> {
 
 /// The symbol `name` at `point_size` and `weight`.
 pub fn symbol(name: &str, point_size: f32, weight: Weight) -> Symbol {
-    let key = format!("{name}/{point_size}/{}", weight.name());
+    cached_symbol(name, point_size, weight, None)
+}
+
+/// Match the system's pixel alignment for small fixed-size symbols.
+pub fn display_symbol(name: &str, point_size: f32, weight: Weight, scale: f32) -> Symbol {
+    cached_symbol(name, point_size, weight, Some(scale))
+}
+
+fn cached_symbol(name: &str, point_size: f32, weight: Weight, scale: Option<f32>) -> Symbol {
+    let mut key = format!("{name}/{point_size}/{}", weight.name());
+    if let Some(scale) = scale {
+        key.push_str(&format!("@{scale}x"));
+    }
     let mut cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let entry = cache.entry(key.clone()).or_insert_with(|| drawn(name).or_else(|| draw(name, point_size, weight)));
+    let entry =
+        cache.entry(key.clone()).or_insert_with(|| drawn(name).or_else(|| draw(name, point_size, weight, scale)));
     match entry {
         Some(entry) => Symbol { path: format!("symbols/{key}.svg").into(), size: entry.size },
         None => Symbol {
@@ -138,7 +151,7 @@ pub fn exists(name: &str) -> bool {
     }
     let key = format!("{name}/14/{}", Weight::Regular.name());
     let mut cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    cache.entry(key).or_insert_with(|| drawn(name).or_else(|| draw(name, 14., Weight::Regular))).is_some()
+    cache.entry(key).or_insert_with(|| drawn(name).or_else(|| draw(name, 14., Weight::Regular, None))).is_some()
 }
 
 /// The SVG of a symbol `symbol` made, for the asset source.
@@ -149,7 +162,7 @@ pub fn load(path: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(target_os = "macos")]
-fn draw(name: &str, point_size: f32, weight: Weight) -> Option<Entry> {
+fn draw(name: &str, point_size: f32, weight: Weight, scale: Option<f32>) -> Option<Entry> {
     // `toolbar:<name>`: the symbol as a toolbar item draws its image, at the medium symbol scale, and at 2 pixels a
     // point, as on the Retina screens AppKit draws it for: SF Symbols sets a large symbol's glyph narrower at 3 (a
     // 20 pt gear 21 pt wide, 22 pt at 2).
@@ -160,20 +173,27 @@ fn draw(name: &str, point_size: f32, weight: Weight) -> Option<Entry> {
             (width, height, png)
         }
         None => {
-            let image = openarc_native::symbol_image(name, point_size as f64, weight.raw(), SCALE)?;
+            let image = openarc_native::symbol_image(
+                name,
+                point_size as f64,
+                weight.raw(),
+                scale.map(f64::from).unwrap_or(SCALE),
+            )?;
             (image.width, image.height, image.png)
         }
     };
     let image = openarc_native::SymbolImage { png, width, height };
+    // GPUI supersamples SVGs. Keep each native pixel intact through that pass.
+    let sampling = if scale.is_some() { r#" image-rendering="optimizeSpeed""# } else { "" };
     let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><image width="{width}" height="{height}" preserveAspectRatio="none" xlink:href="data:image/png;base64,{}"/></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><image{sampling} width="{width}" height="{height}" preserveAspectRatio="none" xlink:href="data:image/png;base64,{}"/></svg>"#,
         base64(&image.png)
     );
     Some(Entry { svg: svg.into_bytes(), size: size(px(width as f32), px(height as f32)) })
 }
 
 #[cfg(not(target_os = "macos"))]
-fn draw(name: &str, point_size: f32, weight: Weight) -> Option<Entry> {
+fn draw(name: &str, point_size: f32, weight: Weight, _scale: Option<f32>) -> Option<Entry> {
     let (svg, side) = stand_in_svg(name.trim_start_matches("toolbar:"), point_size, weight, "black")?;
     Some(Entry { svg: svg.into_bytes(), size: size(px(side), px(side)) })
 }
@@ -418,6 +438,16 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn display_symbols_cache_each_backing_scale_separately() {
+        let share = |scale| display_symbol("square.and.arrow.up", 13., Weight::Semibold, scale);
+        let first = share(1.);
+        let retina = share(2.);
+        assert_ne!(first.path, retina.path);
+        assert_eq!(first.path, share(1.).path);
+        assert_ne!(load(&first.path), load(&retina.path));
     }
 
     #[test]

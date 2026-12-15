@@ -36,7 +36,10 @@ final class BrowserCaptureToastView: NSView {
     private let surface = BrowserNativeSurface()
     private let label = NSTextField(labelWithString: "")
     private let saveButton = BrowserCaptureToastButton(title: BrowserStrings.captureToastSave)
-    private let shareButton = BrowserCaptureToastButton(symbol: "square.and.arrow.up")
+    private let shareButton = BrowserCaptureToastButton(
+        symbol: "square.and.arrow.up",
+        configuration: .init(pointSize: 13, weight: .semibold),
+    )
     private let easelButton = BrowserCaptureToastButton(
         symbol: "scribble.variable",
         accessibilityTitle: BrowserStrings.captureToastNewEasel,
@@ -140,7 +143,7 @@ final class BrowserCaptureToastView: NSView {
             shareButton.frame = NSRect(x: saveButton.frame.maxX + 6, y: (height - 28) / 2, width: 32, height: 28)
             easelButton.frame = NSRect(x: shareButton.frame.maxX + 6, y: (height - 28) / 2, width: 32, height: 28)
         } else if !shareButton.isHidden {
-            shareButton.frame = NSRect(x: x + 4, y: (height - 28) / 2, width: 32, height: 28)
+            shareButton.frame = NSRect(x: x, y: (height - 28) / 2, width: 32, height: 28)
         }
     }
 
@@ -164,7 +167,7 @@ final class BrowserCaptureToastView: NSView {
 
     /// "Copied Current URL" and Share, after Copy URL from the menu or its shortcut.
     func showCopiedURL(_ url: URL, cleaned: Bool = false) {
-        labelLeading = 12
+        labelLeading = 10
         labelOffset = 0
         png = nil
         copiedURL = url
@@ -178,7 +181,7 @@ final class BrowserCaptureToastView: NSView {
         shareButton.isHidden = false
         easelButton.isHidden = true
         actionButton.isHidden = true
-        preferredWidth = 12 + textWidth(label) + 10 + 32 + 10
+        preferredWidth = labelLeading + textWidth(label) + 6 + shareButton.preferredWidth + 12
         show(for: 3)
     }
 
@@ -433,11 +436,20 @@ private final class BrowserCaptureToastButton: NSView {
         setUp()
     }
 
-    init(symbol: String, accessibilityTitle: String = BrowserStrings.tabShareAction) {
+    init(
+        symbol: String,
+        configuration: NSImage.SymbolConfiguration? = nil,
+        accessibilityTitle: String = BrowserStrings.tabShareAction,
+    ) {
         let image = NSImageView(image: NSImage(
             systemSymbolName: symbol,
             accessibilityDescription: accessibilityTitle,
         ) ?? NSImage())
+        if let configuration {
+            image.symbolConfiguration = configuration
+            image.imageScaling = .scaleNone
+            image.imageAlignment = .alignLeft
+        }
         image.contentTintColor = .black
         self.content = image
         super.init(frame: .zero)
@@ -448,8 +460,19 @@ private final class BrowserCaptureToastButton: NSView {
 
     override func layout() {
         super.layout()
+        if let image = content as? NSImageView, image.symbolConfiguration != nil {
+            // NSImageView centers on whole points. An odd-width symbol needs a half point on Retina.
+            let width = image.intrinsicContentSize.width
+            image.frame = NSRect(x: bounds.midX - width / 2, y: 0, width: width, height: bounds.height)
+            return
+        }
         let height: CGFloat = content is NSTextField ? 17 : 16
         content.frame = NSRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
     }
 
     override func mouseUp(with _: NSEvent) { onClick() }
