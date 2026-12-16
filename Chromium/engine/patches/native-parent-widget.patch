@@ -88,10 +88,10 @@ index 3c8a77e..ee302bf 100644
      case ui::mojom::WindowShowState::kMaximized:
        return kSerializedShowStateMaximized;
 diff --git a/content/browser/renderer_host/render_widget_host_view_base.cc b/content/browser/renderer_host/render_widget_host_view_base.cc
-index 914696c..ec18e37 100644
+index 0e61ca8..24e0b4c 100644
 --- a/content/browser/renderer_host/render_widget_host_view_base.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_base.cc
-@@ -759,6 +759,14 @@ float RenderWidgetHostViewBase::GetScaleOverrideForCapture() const {
+@@ -763,6 +763,14 @@ float RenderWidgetHostViewBase::GetScaleOverrideForCapture() const {
    return scale_override_for_capture_;
  }
  
@@ -107,10 +107,10 @@ index 914696c..ec18e37 100644
    if (!GetMouseWheelPhaseHandler())
      return;
 diff --git a/content/browser/renderer_host/render_widget_host_view_base.h b/content/browser/renderer_host/render_widget_host_view_base.h
-index b7be6bf..182233b 100644
+index 5780051..dd67a92 100644
 --- a/content/browser/renderer_host/render_widget_host_view_base.h
 +++ b/content/browser/renderer_host/render_widget_host_view_base.h
-@@ -91,6 +91,7 @@ namespace content {
+@@ -92,6 +92,7 @@ namespace content {
  class DevicePosturePlatformProvider;
  class MouseWheelPhaseHandler;
  class RenderWidgetHostImpl;
@@ -118,7 +118,7 @@ index b7be6bf..182233b 100644
  class UnboundedSurfaceWindow;
  class ScopedViewTransitionResources;
  class TextInputManager;
-@@ -184,6 +185,9 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
+@@ -188,6 +189,9 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
  
    virtual void DidOverscroll(const ui::DidOverscrollParams& params) {}
  
@@ -128,7 +128,7 @@ index b7be6bf..182233b 100644
    // For testing only.
    virtual ui::FilteredGestureProvider* GetFilteredGestureProviderForTesting();
  
-@@ -276,6 +280,10 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
+@@ -280,6 +284,10 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
    // Called when screen information or native widget bounds change.
    virtual void UpdateScreenInfo();
  
@@ -139,7 +139,7 @@ index b7be6bf..182233b 100644
    // Called by the TextInputManager to notify the view about being removed from
    // the list of registered views, i.e., TextInputManager is no longer tracking
    // TextInputState from this view. The RWHV should reset |text_input_manager_|
-@@ -403,6 +411,12 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
+@@ -407,6 +415,12 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
                             const gfx::Rect& bounds,
                             const gfx::Rect& anchor_rect) = 0;
  
@@ -152,7 +152,7 @@ index b7be6bf..182233b 100644
    // Indicates whether the page has finished loading.
    virtual void SetIsLoading(bool is_loading) = 0;
  
-@@ -772,6 +786,10 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
+@@ -784,6 +798,10 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
    // to all displays.
    gfx::Size system_cursor_size_;
  
@@ -163,7 +163,7 @@ index b7be6bf..182233b 100644
   private:
    FRIEND_TEST_ALL_PREFIXES(
        BrowserSideFlingBrowserTest,
-@@ -793,10 +811,6 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
+@@ -805,10 +823,6 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
  
    void SynchronizeVisualProperties();
  
@@ -175,10 +175,10 @@ index b7be6bf..182233b 100644
    // renderer process changes. This method is called before notifying
    // RenderWidgetHostImpl in order to allow the view to allocate a new
 diff --git a/content/browser/renderer_host/render_widget_host_view_event_handler.cc b/content/browser/renderer_host/render_widget_host_view_event_handler.cc
-index b79c8de..5b97133 100644
+index a90b9cb..d2c6486 100644
 --- a/content/browser/renderer_host/render_widget_host_view_event_handler.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_event_handler.cc
-@@ -62,6 +62,10 @@ namespace {
+@@ -63,6 +63,10 @@ namespace {
  // of the border area, in percentage of the corresponding dimension.
  const int kMouseLockBorderPercentage = 15;
  
@@ -189,7 +189,7 @@ index b79c8de..5b97133 100644
  #if BUILDFLAG(IS_WIN)
  // A callback function for EnumThreadWindows to enumerate and dismiss
  // any owned popup windows.
-@@ -938,6 +942,14 @@ void RenderWidgetHostViewEventHandler::MoveCursorToCenter(
+@@ -945,6 +949,14 @@ void RenderWidgetHostViewEventHandler::MoveCursorToCenter(
      }
      return;
    }
@@ -204,7 +204,7 @@ index b79c8de..5b97133 100644
  #endif
    synthetic_move_position_ = center_in_screen;
  }
-@@ -968,6 +980,17 @@ bool RenderWidgetHostViewEventHandler::MatchesSynthesizedMovePosition(
+@@ -975,6 +987,17 @@ bool RenderWidgetHostViewEventHandler::MatchesSynthesizedMovePosition(
  }
  
  void RenderWidgetHostViewEventHandler::SetKeyboardFocus() {
@@ -602,10 +602,10 @@ index fcdf08f..3d13d47 100644
        break;
      case ui::mojom::WindowShowState::kEnd:
 diff --git a/ui/views/widget/widget.cc b/ui/views/widget/widget.cc
-index 7718d37..b66092f 100644
+index 2335a9c..1e84af8 100644
 --- a/ui/views/widget/widget.cc
 +++ b/ui/views/widget/widget.cc
-@@ -265,8 +265,8 @@ ui::ZOrderLevel Widget::InitParams::EffectiveZOrderLevel() const {
+@@ -269,8 +269,8 @@ ui::ZOrderLevel Widget::InitParams::EffectiveZOrderLevel() const {
    }
  }
  
@@ -616,7 +616,7 @@ index 7718d37..b66092f 100644
  }
  
  void Widget::InitParams::SetParent(gfx::NativeView parent_view) {
-@@ -535,7 +535,8 @@ void Widget::Init(InitParams params) {
+@@ -539,7 +539,8 @@ void Widget::Init(InitParams params) {
    }
  
    params.child |= (params.type == InitParams::TYPE_CONTROL);
@@ -626,7 +626,7 @@ index 7718d37..b66092f 100644
    is_autosized_ = params.autosize;
  
    if (params.opacity == views::Widget::InitParams::WindowOpacity::kInferred &&
-@@ -636,9 +637,14 @@ void Widget::Init(InitParams params) {
+@@ -640,9 +641,14 @@ void Widget::Init(InitParams params) {
  
      if (show_state == ui::mojom::WindowShowState::kMaximized) {
        Maximize();
@@ -641,7 +641,7 @@ index 7718d37..b66092f 100644
      }
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -651,7 +657,12 @@ void Widget::Init(InitParams params) {
+@@ -655,7 +661,12 @@ void Widget::Init(InitParams params) {
    } else if (delegate) {
      SetContentsView(delegate->TransferOwnershipOfContentsView());
      if (should_set_initial_bounds) {
@@ -655,7 +655,7 @@ index 7718d37..b66092f 100644
      }
    }
  
-@@ -2236,10 +2247,16 @@ void Widget::OnNativeWidgetParentChanged(gfx::NativeView parent) {
+@@ -2240,10 +2251,16 @@ void Widget::OnNativeWidgetParentChanged(gfx::NativeView parent) {
  }
  
  gfx::Size Widget::GetMinimumSize() const {
@@ -672,7 +672,7 @@ index 7718d37..b66092f 100644
    return non_client_view_ ? non_client_view_->GetMaximumSize() : gfx::Size();
  }
  
-@@ -2558,7 +2575,8 @@ bool Widget::SetInitialFocus(ui::mojom::WindowShowState show_state) {
+@@ -2562,7 +2579,8 @@ bool Widget::SetInitialFocus(ui::mojom::WindowShowState show_state) {
    View* v = widget_delegate_->GetInitiallyFocusedView();
    if (!focus_on_creation_ ||
        show_state == ui::mojom::WindowShowState::kInactive ||
@@ -734,7 +734,7 @@ index c7be11d..8a744ca 100644
  
        if (native_widget_delegate->IsDialogBox()) {
 diff --git a/ui/views/win/hwnd_message_handler.cc b/ui/views/win/hwnd_message_handler.cc
-index 5c1a64a..ef6119d 100644
+index 22b30e1..65a142d 100644
 --- a/ui/views/win/hwnd_message_handler.cc
 +++ b/ui/views/win/hwnd_message_handler.cc
 @@ -1000,7 +1000,11 @@ bool HWNDMessageHandler::IsVisible() const {
@@ -750,7 +750,7 @@ index 5c1a64a..ef6119d 100644
  }
  
  bool HWNDMessageHandler::IsMinimized() const {
-@@ -3669,10 +3673,13 @@ LRESULT HWNDMessageHandler::HandleMouseEventInternal(UINT message,
+@@ -3671,10 +3675,13 @@ LRESULT HWNDMessageHandler::HandleMouseEventInternal(UINT message,
    } else if (event.type() == ui::EventType::kMousewheel) {
      ui::MouseWheelEvent mouse_wheel_event(msg);
      // Reroute the mouse wheel to the window under the pointer if applicable.

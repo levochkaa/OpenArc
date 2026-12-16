@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 3e90c02..89278ca 100644
+index 9bf9d52..14c2693 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -139,6 +139,7 @@
@@ -10,7 +10,7 @@ index 3e90c02..89278ca 100644
  #include "chrome/browser/optimization_guide/optimization_guide_keyed_service.h"
  #include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
  #include "chrome/browser/payments/payment_request_display_manager_factory.h"
-@@ -6541,6 +6542,12 @@ mojo::PendingRemote<network::mojom::URLLoaderFactory>
+@@ -6542,6 +6543,12 @@ mojo::PendingRemote<network::mojom::URLLoaderFactory>
  ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
      const std::string& scheme,
      content::FrameTreeNodeId frame_tree_node_id) {

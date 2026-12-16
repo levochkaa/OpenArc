@@ -103,7 +103,7 @@ with the T3 server running, and ssh to the host without a prompt.
 script/chromium_watch.sh status                       # on the host, over ssh
 script/chromium_watch.sh check --dry-run              # what would start, then the resolve and merge phases
 script/chromium_watch.sh check --dry-run --baseline 158.0.8127.89 --target 158.0.8127.108
-script/chromium_watch.sh merge --base 158.0.8127.108 --new 160.0.8195.19 --out /tmp/merge
+script/chromium_watch.sh merge --base 160.0.8195.19 --new 160.0.8195.45 --out /tmp/merge
 script/chromium_watch.sh retry                        # build the last version again
 script/chromium_watch.sh done --result abandoned --note "why"
 script/chromium_watch.sh notify --test                # a message labelled as a test

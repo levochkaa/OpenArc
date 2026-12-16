@@ -27,7 +27,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   which runs `ChromeMain` from start to quit. `BrowserUsesChromium()` returns 1 when the Chrome engine loaded at
   launch; calls into Chromium outside a Chrome page's own code check it.
 - **One Chromium for every platform.** The engine builds from the Chromium tag in `Chromium/VERSION`
-  (160.0.8195.19 now), a plain Chromium checkout with no CEF, so a Chrome stable builds the day it ships
+  (160.0.8195.45 now), a plain Chromium checkout with no CEF, so a Chrome stable builds the day it ships
   ([chromium-build.md](chromium-build.md), [chromium-updates.md](chromium-updates.md)). Chrome gets OpenArc's data
   folder (`~/Library/Application Support/OpenArc/CEF`, profile `Default`) as its user data, so profiles CEF wrote
   open on it, and uses the "Chromium Safe Storage" Keychain item as CEF did.
