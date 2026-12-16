@@ -6926,15 +6926,12 @@ enum BrowserWindowMode: Equatable {
         // Reserve normal history in the order of the user's logical actions.
         // Failed persistence gates execution, not registration: a later New Tab
         // must stay above this Close even if its write also retries this batch.
-        let undoID: UUID? =
-            if registersUndo, let undoSnapshot {
-                registerTabCloseUndo(
-                    undoSnapshot, archiveID: archiveEntry?.id, kind: historyKind, actionName: undoActionName,
-                    batch: undoBatch,
-                )
-            } else {
-                nil
-            }
+        if registersUndo, let undoSnapshot {
+            registerTabCloseUndo(
+                undoSnapshot, archiveID: archiveEntry?.id, kind: historyKind, actionName: undoActionName,
+                batch: undoBatch,
+            )
+        }
         let didCommit: () -> Void = { [weak self] in
             guard let self, let undoSnapshot else { return }
             if archiveEntry != nil {
@@ -6942,8 +6939,6 @@ enum BrowserWindowMode: Equatable {
             }
             if let undoBatch {
                 reportClearIfFinished(undoBatch)
-            } else if let undoID, archiveEntry != nil, undoActionName == BrowserStrings.tabArchiveAction {
-                noteUndoableAction(BrowserStrings.archivedToast, id: undoID)
             } else if archiveEntry?.closedBy == .automatic {
                 automaticallyArchivedCount += 1
                 reportAutomaticArchiveIfFinished()
@@ -8520,12 +8515,11 @@ enum BrowserWindowMode: Equatable {
     private func registerTabCloseUndo(
         _ snapshot: TabUndoSnapshot, archiveID: String?, kind: TabHistoryKind, actionName: String,
         batch: UUID? = nil,
-    ) -> UUID? {
-        guard canRegisterTabUndo else { return nil }
+    ) {
+        guard canRegisterTabUndo else { return }
         var action = historyRestoreAction(snapshot, archiveID: archiveID, kind: kind, actionName: actionName)
         action.batch = batch
         undoManager.registerTabAction(action)
-        return batch ?? action.id
     }
 
     private func creationUndoAction(

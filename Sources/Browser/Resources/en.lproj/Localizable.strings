@@ -1123,7 +1123,7 @@
 "browser.toast.undo" = "Undo";
 "browser.toast.moved_to_space" = "Moved to %@";
 "browser.toast.go_to_space" = "Go to Space";
-"browser.toast.opened_in_background" = "Opened in Background";
+"browser.toast.opened_in_background" = "New Tab Created";
 "browser.toast.show_tab" = "Show";
 "browser.toast.shortcut_captured" = "This page took %@";
 "browser.toast.edit_shortcut" = "Edit Shortcut";

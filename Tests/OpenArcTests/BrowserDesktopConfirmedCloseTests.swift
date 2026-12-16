@@ -7,11 +7,12 @@ import Testing
 // MARK: - BrowserDesktopConfirmedCloseTests
 
 @Suite(.serialized) @MainActor struct BrowserDesktopConfirmedCloseTests {
-    @Test func clearOffersOneUndoForItsConfirmedClosesOnly() throws {
+    @Test(arguments: [true, false]) func clearOffersOneUndoForItsConfirmedClosesOnly(sidebarVisible: Bool) throws {
         let f = try ConfirmedCloseFixture(tabIDs: ["a", "b", "c", "d"])
         defer { f.close() }
         var notes = [BrowserActionToast]()
         f.model.onActionToast = { notes.append($0) }
+        f.model.isSidebarVisible = sidebarVisible
         f.model.clearTemporaryTabs(includingActiveTab: false)
         let requests = f.driver.confirmedCloseRequests
         try #require(requests.count == 3)
@@ -25,7 +26,7 @@ import Testing
         let clear = try #require(notes.first)
         #expect(clear.actionTitle == BrowserStrings.toastUndo)
         #expect(clear.shortcut == "⌘Z")
-        #expect(clear.text != BrowserStrings.archivedToast)
+        #expect(clear.text == "Cleared Tabs")
         #expect(try f.store.loadArchivePage().entries.count == 2)
         clear.action?()
         f.flushReady()
@@ -34,22 +35,29 @@ import Testing
         #expect(f.model.undoManager.canRedo)
     }
 
-    @Test func oldArchiveButtonCannotUndoAnotherArchive() throws {
+    @Test(arguments: [true, false])
+    func singleCloseAndRestoreAreQuietAndInvalidateAnOlderUndoButton(sidebarVisible: Bool) throws {
         let f = try ConfirmedCloseFixture(tabIDs: ["a", "b", "c"])
         defer { f.close() }
+        f.model.isSidebarVisible = sidebarVisible
         var notes = [BrowserActionToast]()
         f.model.onActionToast = { notes.append($0) }
         for id in ["a", "b"] {
             let runtimeID = try f.runtimeID(id)
             #expect(f.model.closeTab(id: runtimeID))
             try f.finish(#require(f.driver.confirmedCloseRequests.last), .closed)
+            if id == "a" {
+                #expect(notes.isEmpty)
+                let token = try #require(f.model.undoManager.undoTabActionID)
+                f.model.noteUndoableAction("Previous action", id: token)
+            }
         }
-        try #require(notes.count == 2)
-        #expect(notes.allSatisfy { $0.text == BrowserStrings.archivedToast && $0.shortcut == "⌘Z" })
+        try #require(notes.count == 1)
         notes[0].action?()
         #expect(try f.store.loadArchivePage().entries.count == 2)
-        notes[1].action?()
+        #expect(f.model.restoreLastClosedTab())
         f.flushReady()
+        #expect(notes.count == 1)
         #expect(try f.store.loadArchivePage().entries.map(\.tab.id) == ["a"])
     }
 

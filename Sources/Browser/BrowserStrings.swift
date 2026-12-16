@@ -2545,10 +2545,6 @@ enum BrowserStrings {
         "browser.toast.copied_current_url",
         comment: "Note at the page's top right after Copy URL from the menu or its shortcut.",
     )
-    static let archivedToast = NSLocalizedString(
-        "browser.toast.archived",
-        comment: "Note at the page's top right after a tab was archived.",
-    )
     static let toastUndo = NSLocalizedString("browser.toast.undo", comment: "Button in a note that undoes the action.")
     static let toastGoToSpace = NSLocalizedString(
         "browser.toast.go_to_space",

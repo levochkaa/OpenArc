@@ -3724,16 +3724,16 @@ SCENARIO.extend(TAB_MOVE_STEPS)
 # Notes that follow up an action, Back, Forward and Reload with Command, Paste URL as New Tab, removing a visited page
 # from the command bar, a small window's page in the Archive, and text dropped on the sidebar (run by name).
 SMALL_GAPS_STEPS: list[dict] = [
-    # Archive (Command-W) on a Today tab: "Archived" with Undo at the page's top right; Undo brings the tab back.
+    # Closing one Today tab is quiet. Restore Last Closed Tab still brings it back.
     {"name": "note-archived-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
-    {"name": "note-archived", "keys": ["cmd", "w"], "settle": 1.0},
-    {"name": "note-archived-undo", "press": "browser.page-note.action", "settle": 1.5},
-    # The middle button on Back (Command-click alike) opens the page before in a background tab below the shown one,
-    # and the note offers Show, which shows it.
+    {"name": "note-archived", "keys": ["cmd", "w"], "settle": 1.8},
+    {"name": "note-archived-undo", "menubar_press": "File > Restore Last Closed Tab",
+     "gpui_action": "openarc::RestoreLastClosedTab", "settle": 1.5},
+    # A middle click on Back opens a tab in the visible sidebar without a note.
     {"name": "nav-click-page-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "nav-click-page", "type": "openarc-parity.localhost:47731/teal.html\n", "settle": 2.5},
     {"name": "nav-click-back", "nav_click": "back", "settle": 2.5},
-    {"name": "nav-click-show", "press": "browser.page-note.action", "settle": 2.0},
+    {"name": "nav-click-show", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 2.0},
     # Edit ▸ Paste URL as New Tab: the copy's pasteboard holds an address, which opens in a new tab.
     {"name": "paste-url-new-tab", "pasteboard": "openarc-parity.localhost:47731/green.html",
      "menubar_press": "Edit > Paste URL as New Tab", "gpui_action": "openarc::PasteUrlAsNewTab", "capture": "window",

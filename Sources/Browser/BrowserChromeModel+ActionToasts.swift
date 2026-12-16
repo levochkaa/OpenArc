@@ -88,13 +88,15 @@ extension BrowserChromeModel {
     }
 
     func noteSpaceCreated() {
+        guard !sidebarShowsTabChanges else { return }
         noteAction(NSLocalizedString(
             "browser.toast.new_space", value: "New Space Created", comment: "Space creation completed.",
         ))
     }
 
     func notePinChange(pinned: Bool, inSpaceID id: String) {
-        guard let space = spaces.first(where: { $0.id == id }) else { return }
+        guard id != selectedSpaceID || !sidebarShowsTabChanges,
+              let space = spaces.first(where: { $0.id == id }) else { return }
         let format = pinned
             ? NSLocalizedString("browser.toast.pinned", value: "Pinned Tab to “%@”", comment: "Destination Space.")
             : NSLocalizedString("browser.toast.unpinned", value: "Un-Pinned Tab from “%@”", comment: "Source Space.")
@@ -162,20 +164,21 @@ extension BrowserChromeModel {
         ))
     }
 
-    /// A link opened a tab without showing it: Show selects it.
+    /// Changes in the current Space are already visible in the docked sidebar.
+    var sidebarShowsTabChanges: Bool { isSidebarVisible && pageFullscreenTabID == nil }
+
     func noteTabOpenedInBackground(id: String) {
         guard selectedTabID != id, let tab = tabs.first(where: { $0.id == id }) else { return }
-        let text: String
-        if tab.spaceID != selectedSpaceID, let space = spaces.first(where: { $0.id == tab.spaceID }) {
-            let format = NSLocalizedString(
-                "browser.toast.new_tab_in", value: "New Tab Created in %@", comment: "Destination Space.",
-            )
-            text = String.localizedStringWithFormat(format, space.title)
-        } else {
-            text = BrowserStrings.openedInBackgroundToast
+        if tab.spaceID == selectedSpaceID {
+            if !sidebarShowsTabChanges { noteAction(BrowserStrings.openedInBackgroundToast) }
+            return
         }
+        guard let space = spaces.first(where: { $0.id == tab.spaceID }) else { return }
+        let format = NSLocalizedString(
+            "browser.toast.new_tab_in", value: "New Tab Created in %@", comment: "Destination Space.",
+        )
         onActionToast?(BrowserActionToast(
-            text: text,
+            text: String.localizedStringWithFormat(format, space.title),
             actionTitle: BrowserStrings.toastShowTab,
             action: { [weak self] in
                 guard let self, tabs.contains(where: { $0.id == id }) else { return }

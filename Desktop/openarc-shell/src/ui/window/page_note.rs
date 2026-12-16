@@ -66,8 +66,6 @@ pub(super) enum NoteAction {
         space: String,
         tab: String,
     },
-    /// Show: selects a tab a link opened in the background.
-    ShowTab(String),
     /// Edit Shortcut: Settings ▸ Shortcuts.
     EditShortcuts,
 }
@@ -236,17 +234,33 @@ impl BrowserWindow {
         );
     }
 
-    /// A link opened a tab without showing it: Show selects it.
+    pub(super) fn sidebar_shows_tab_changes(&self) -> bool {
+        self.sidebar_visible && !self.is_page_fullscreen()
+    }
+
+    pub(super) fn note_space_created(&mut self, cx: &mut Context<Self>) {
+        if !self.sidebar_shows_tab_changes() {
+            self.show_page_tool_note(t("browser.toast.new_space"), cx);
+        }
+    }
+
     pub(super) fn note_opened_in_background(&mut self, tab: &str, cx: &mut Context<Self>) {
-        if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) || self.session.tab(tab).is_none() {
+        if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
             return;
         }
-        self.show_action_note(
-            t("browser.toast.opened_in_background"),
-            t("browser.toast.show_tab"),
-            NoteAction::ShowTab(tab.to_owned()),
-            cx,
-        );
+        let Some(created) = self.session.tab(tab) else { return };
+        if created.space_id() != self.session.selected_space().id {
+            if let Some(space) = self.session.spaces().iter().find(|space| space.id == created.space_id()) {
+                self.show_action_note(
+                    crate::ui::settings::tf("browser.toast.new_tab_in", &[&space.title]),
+                    t("browser.toast.show_tab"),
+                    NoteAction::GoToSpace { space: space.id.clone(), tab: tab.to_owned() },
+                    cx,
+                );
+            }
+        } else if !self.sidebar_shows_tab_changes() {
+            self.show_page_tool_note(t("browser.toast.opened_in_background"), cx);
+        }
     }
 
     /// A key press reached a page before the window's menus, or came back from it (the Mac's Chrome engine, whose
@@ -401,11 +415,6 @@ impl BrowserWindow {
             NoteAction::ShareUrl(url) => crate::platform::share(window, gpui::Bounds::default(), &url),
             NoteAction::GoToSpace { space, tab } => {
                 self.select_space(&space, window, cx);
-                if self.session.tab(&tab).is_some() {
-                    self.select_tab(&tab, window, cx);
-                }
-            }
-            NoteAction::ShowTab(tab) => {
                 if self.session.tab(&tab).is_some() {
                     self.select_tab(&tab, window, cx);
                 }

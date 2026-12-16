@@ -93,17 +93,15 @@ impl BrowserWindow {
         }
         if let Some(UndoStep::Close { tab, archives: true }) = &inverse
             && let Some(restored) = self.session.tab(tab)
+            && restored.space_id() != self.session.selected_space().id
+            && let Some(space) = self.session.spaces().iter().find(|space| space.id == restored.space_id())
         {
-            if restored.space_id() == self.session.selected_space().id {
-                self.show_page_tool_note(t("browser.toast.restored_tab"), cx);
-            } else if let Some(space) = self.session.spaces().iter().find(|space| space.id == restored.space_id()) {
-                self.show_action_note(
-                    crate::ui::settings::tf("browser.toast.restored_tab_to", &[&space.title]),
-                    t("browser.toast.go_to_space"),
-                    super::page_note::NoteAction::GoToSpace { space: space.id.clone(), tab: tab.clone() },
-                    cx,
-                );
-            }
+            self.show_action_note(
+                crate::ui::settings::tf("browser.toast.restored_tab_to", &[&space.title]),
+                t("browser.toast.go_to_space"),
+                super::page_note::NoteAction::GoToSpace { space: space.id.clone(), tab: tab.clone() },
+                cx,
+            );
         }
         self.session.finish_undo(redo, &entry, inverse);
         // A restored Peek already selected and saved its owner before opening the panel.

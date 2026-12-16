@@ -3663,7 +3663,7 @@ impl BrowserWindow {
                 self.request_row_move(tab_id, &space, window, cx);
                 return;
             }
-            TabMenuAction::Archive => vec![tab_id.to_owned()],
+            TabMenuAction::Archive => return self.close_tab_id(tab_id, window, cx),
             TabMenuAction::ArchiveOthers => {
                 let (mut above, below) = self.session.temporary_neighbors(tab_id);
                 above.extend(below);

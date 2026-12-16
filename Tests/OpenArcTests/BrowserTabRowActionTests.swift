@@ -48,19 +48,57 @@ import Testing
         #expect(f.model.selectedTabID == y)
     }
 
-    @Test func aTabOpenedBehindOffersShowInANote() throws {
+    @Test func pinAndSpaceNotesOnlyAppearWhenTheSidebarIsHidden() {
+        let f = SidebarDragFixture()
+        var notes = [String]()
+        f.model.onActionToast = { notes.append($0.text) }
+        for visible in [true, false, true] {
+            f.model.isSidebarVisible = visible
+            f.model.togglePinned(forTabID: f.id("x"))
+            f.model.togglePinned(forTabID: f.id("x"))
+            f.model.noteSpaceCreated()
+            #expect(notes == (visible
+                    ? []
+                    : ["Pinned Tab to “Space”", "Un-Pinned Tab from “Space”", "New Space Created"]))
+            notes.removeAll()
+        }
+    }
+
+    @Test func backgroundTabNotesFollowSidebarVisibilityOnEveryOpen() throws {
         let f = SidebarDragFixture(temporary: ["x", "y"])
         var notes = [BrowserActionToast]()
         f.model.onActionToast = { notes.append($0) }
-        let y = f.id("y")
-        f.model.noteTabOpenedInBackground(id: f.model.selectedTabID ?? "")
-        #expect(notes.isEmpty, "The tab on screen needs no note")
-        let behind = f.model.selectedTabID == y ? f.id("x") : y
+        f.model.selectTab(id: f.id("x"))
+        let selected = try #require(f.model.selectedTabID)
+        let behind = f.id("y")
         f.model.noteTabOpenedInBackground(id: behind)
-        let note = try #require(notes.last)
-        #expect(note.text == BrowserStrings.openedInBackgroundToast)
-        note.action?()
-        #expect(f.model.selectedTabID == behind)
+        #expect(notes.isEmpty)
+        f.model.isSidebarVisible = false
+        f.model.noteTabOpenedInBackground(id: selected)
+        f.model.noteTabOpenedInBackground(id: "missing")
+        #expect(notes.isEmpty)
+        for _ in 0..<2 {
+            f.model.noteTabOpenedInBackground(id: behind)
+        }
+        f.model.isSidebarVisible = true
+        f.model.noteTabOpenedInBackground(id: behind)
+        #expect(notes.map(\.text) == Array(repeating: BrowserStrings.openedInBackgroundToast, count: 2))
+        #expect(notes.allSatisfy { $0.actionTitle == nil && $0.action == nil })
+        #expect(f.model.selectedTabID == selected)
+    }
+
+    @Test func backgroundTabInAnotherSpaceOffersShowEvenWithSidebar() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y"])
+        let y = f.id("y")
+        #expect(f.model.moveTabToSpace(id: y, spaceID: "t"))
+        var note: BrowserActionToast?
+        f.model.onActionToast = { note = $0 }
+        f.model.noteTabOpenedInBackground(id: y)
+        #expect(note?.actionTitle == BrowserStrings.toastShowTab)
+        let show = try #require(note?.action)
+        show()
+        #expect(f.model.selectedTabID == y)
+        #expect(f.model.selectedSpaceID == "t")
     }
 
     @Test func muteSilencesTheEngineAndShowsASpeakerThatUnmutes() throws {

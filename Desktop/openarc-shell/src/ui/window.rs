@@ -2167,10 +2167,7 @@ impl BrowserWindow {
 
     /// Closes a tab as a person does: a tab of Today goes to the Archive, as the Mac app archives it.
     fn close_tab_id(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let before = self.session.archive_undo_token();
-        if self.close_tab_id_with(tab, true, window, cx) {
-            self.note_archive_edit(before, "browser.toast.archived", cx);
-        }
+        self.close_tab_id_with(tab, true, window, cx);
     }
 
     fn note_archive_edit(&mut self, before: Option<u64>, key: &str, cx: &mut Context<Self>) {
@@ -2791,6 +2788,9 @@ impl BrowserWindow {
             (Some(source), false) => ("browser.toast.unpinned", source),
             _ => return,
         };
+        if space == self.session.selected_space().id && self.sidebar_shows_tab_changes() {
+            return;
+        }
         if let Some(space) = self.session.spaces().iter().find(|candidate| candidate.id == space) {
             self.show_page_tool_note(crate::ui::settings::tf(key, &[&space.title]), cx);
         }

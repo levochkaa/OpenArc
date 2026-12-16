@@ -445,13 +445,18 @@ def small_gaps_steps(driver: Driver, open_location) -> list[Step]:
     return [
         ("paste-url-new-tab", opening("action openarc::PasteUrlAsNewTab"),
          one_more_tab(shown="Teal", url=lambda url: (url or "").endswith("/teal.html"))),
-        ("note-archived", press("action openarc::CloseTab"), dict(page_note="Archived")),
-        ("note-archived-undo", press("page-note-press"),
-         dict(shown="Teal", tabs=lambda tabs: "Teal" in (tabs or []))),
+        ("note-archived", press("action openarc::CloseTab"),
+         dict(page_note=None, tabs=lambda tabs: len(tabs or []) == before)),
+        ("note-archived-undo", press("action openarc::RestoreLastClosedTab"),
+         one_more_tab(shown="Teal", page_note=None)),
         ("nav-click-page", open_location(f"{site}/keys.html"), dict(shown="Keys")),
         ("nav-click-back", opening("nav-click back"),
-         one_more_tab(shown="Keys", page_note="Opened in Background")),
-        ("nav-click-show", press("page-note-press"), dict(shown="Teal")),
+         one_more_tab(shown="Keys", sidebar=True, page_note=None)),
+        ("nav-click-hide-sidebar", press("action openarc::ToggleSidebar"), dict(sidebar=False)),
+        ("nav-click-back-hidden", opening("nav-click back"),
+         one_more_tab(shown="Keys", sidebar=False, page_note="New Tab Created")),
+        ("nav-click-restore-sidebar", press("action openarc::ToggleSidebar"), dict(sidebar=True)),
+        ("nav-click-show", press("press-tab Teal"), dict(shown="Teal")),
         ("nav-click-reload", opening("nav-click reload"), one_more_tab(shown="Teal")),
     ]
 
