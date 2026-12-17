@@ -93,12 +93,12 @@ enum BrowserChromeLayout {
     static let extensionActionPopupHeight: CGFloat = 200
     static let extensionActionPopupCornerRadius: CGFloat = 12
     static let extensionSidePanelWidth: CGFloat = 360
-    static let extensionSidePanelHeaderHeight: CGFloat = 38
+    static let extensionSidePanelHeaderHeight: CGFloat = pageToolbarHeight
     static let extensionSidePanelHeaderHorizontalPadding: CGFloat = 10
     static let extensionSidePanelHeaderIconSize: CGFloat = 16
-    static let extensionSidePanelCloseButtonSize: CGFloat = 24
-    /// The chat panel's header, with buttons the size of the sidebar's.
-    static let chatPanelHeaderHeight: CGFloat = 44
+    static let extensionSidePanelCloseButtonSize: CGFloat = chromeButtonSize
+    /// The chat panel's header, with buttons the size of the toolbar's.
+    static let chatPanelHeaderHeight: CGFloat = pageToolbarHeight
     static let chatPanelHeaderHorizontalPadding: CGFloat = 6
     static let appTabGridSpacing: CGFloat = 8
     static let appTabIconSize: CGFloat = 18
@@ -231,6 +231,7 @@ enum BrowserChromeLayout {
     static let bookmarksBarIconSize: CGFloat = 13
     static let bookmarksFolderMenuSiteIconSize: CGFloat = 16
     static let bookmarksBarContentGap: CGFloat = 6
+    static let pageToolbarHeight: CGFloat = 32
     static let siteToolbarHeight: CGFloat = chromeButtonSize
     static let siteToolbarURLButtonMaximumWidth: CGFloat = 420
     static let incognitoBannerHeight: CGFloat = 30

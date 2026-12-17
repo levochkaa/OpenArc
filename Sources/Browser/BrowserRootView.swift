@@ -10,7 +10,7 @@ final class BrowserRootView: NSView {
     /// What `refresh()` compares to choose how the next layout moves.
     private enum LayoutFlag: CaseIterable {
         case pageFullscreen, sidebarVisible, hoverSidebar, bookmarksBar, siteToolbar, developerToolbar
-        case extensionPanel, sidebarOnRight, chatPanel
+        case extensionPanel, sidebarOnRight, chatPanel, hoverChat
     }
 
     private static let captureHintSeenKey = "browser.capture.hintSeen"
@@ -54,6 +54,11 @@ final class BrowserRootView: NSView {
     private var isCaptureDragging = false
     private let bookmarks: BrowserBookmarksBarNSView
     private let margins = BrowserNativeWindowMargins()
+    private let chatEdge = BrowserNativeSidebarRevealEdge()
+    private let chatDismiss = BrowserSidebarHoverOverlayDismissNSView()
+    private var chatRevealTask: Task<Void, Never>?
+    private var hoverChat = false
+    private var animatePanelFrames = false
     private let revealEdge = BrowserNativeSidebarRevealEdge()
     private let find = BrowserFindBarNSView()
     private let pageLoadingIndicator = BrowserPageLoadingIndicatorView()
@@ -143,6 +148,7 @@ final class BrowserRootView: NSView {
             pageToolbar: toolbar.pageStyle,
             developerToolbarHeight: showsDeveloperToolbar ? BrowserDeveloperToolbarView.height : 0,
             chatPanelWidth: isChatPanelPresented ? model.chatPanelWidth : nil,
+            isChatOverlay: hoverChat,
         )
     }
 
@@ -173,7 +179,11 @@ final class BrowserRootView: NSView {
     }
 
     private var isChatPanelPresented: Bool {
-        model.isChatPanelPresented && model.supportsChats && !isPageFullscreen
+        (model.isChatPanelPresented || hoverChat) && model.supportsChats && !isPageFullscreen
+    }
+
+    private var canRevealChat: Bool {
+        preferences.chatButtonShown && model.supportsChats && !isPageFullscreen && !model.isChatPanelPresented
     }
 
     private var chromeBackgroundMode: BrowserChromeBackgroundMode {
@@ -270,7 +280,7 @@ final class BrowserRootView: NSView {
             sidebar,
             extensionResize,
             chatResize,
-            revealEdge,
+            revealEdge, chatEdge, chatDismiss,
             find,
             pageLoadingIndicator,
             sidebarDismiss,
@@ -445,6 +455,13 @@ final class BrowserRootView: NSView {
         }
         sidebar.onURLFrameChange = { [weak self] frame in self?.updateURLFrame(frame) }
         toolbar.onURLFrameChange = { [weak self] frame in self?.updateURLFrame(frame) }
+        chatEdge.onHoverChange = { [weak self] in self?.handleChatEdge($0) }
+        chatDismiss.onPressInside = { [weak self] in
+            guard let self, hoverChat else { return }
+            model.dismissCommandBar()
+            model.isChatPanelPresented = true
+            refresh()
+        }
         revealEdge.onHoverChange = { [weak self] in self?.handleSidebarRevealEdgeHoverChange($0) }
         fullscreenReader.onFullscreenStateChange = { [weak self] in self?.handleWindowFullscreenStateChange($0) }
         margins.menuProvider = { [weak self, weak model] in
@@ -566,6 +583,8 @@ final class BrowserRootView: NSView {
 
     override func layout() {
         super.layout()
+        let resizePanels = animatePanelFrames
+        animatePanelFrames = false
         let animate = animateNextLayout && window != nil && !isWindowFullscreenTransitioning
         let curve = nextLayoutCurve
         let delay = nextLayoutDelay
@@ -582,7 +601,7 @@ final class BrowserRootView: NSView {
             trailing: browserContentTrailingInset,
             bottom: browserContentBottomInset,
         )
-        for overlay in [command, currentPageCommand, tabEvents, tabSwitcher, sidebarDismiss] {
+        for overlay in [command, currentPageCommand, tabEvents, tabSwitcher, sidebarDismiss, chatDismiss] {
             overlay.frame = bounds
         }
         command.placementFrame =
@@ -622,6 +641,19 @@ final class BrowserRootView: NSView {
             y: 0,
             width: revealWidth,
             height: bounds.height,
+        )
+        chatEdge.frame = NSRect(
+            x: onRight ? 0 : bounds.width - revealWidth,
+            y: 0,
+            width: revealWidth,
+            height: bounds.height,
+        )
+        chatDismiss.update(
+            isPresented: hoverChat,
+            sidebarFrame: windowGeometry.chatFrame,
+            allowsPointerSyncDismissal: true,
+            onPointerMovement: {},
+            onDismiss: { [weak self] in self?.dismissHoverChat() },
         )
         sidebarDismiss.update(
             isPresented: isSidebarHoverOverlayActive,
@@ -691,7 +723,10 @@ final class BrowserRootView: NSView {
             (chatResize, geometry.chatResizeFrame),
         ]
         if let chatPanel {
-            targets.append((chatPanel, isChatPanelPresented ? geometry.chatFrame : geometry.hiddenChatFrame))
+            let hidden = chatPanel.frame.offsetBy(
+                dx: onRight ? -chatPanel.frame.maxX : bounds.width - chatPanel.frame.minX, dy: 0,
+            )
+            targets.append((chatPanel, isChatPanelPresented ? geometry.chatFrame : hidden))
         }
         if let extensionPanel {
             let frame = isExtensionSidePanelPresented
@@ -732,6 +767,20 @@ final class BrowserRootView: NSView {
             }
             updateHitRegions(geometry.contentFrame)
             finishPresentationAnimation()
+            return
+        }
+        if resizePanels {
+            // A panel changes the trailing edge too. Move both edges together, including the toolbar.
+            let changes = targets.compactMap { view, target in
+                view.frame == target ? nil : (view, view.frame, target)
+            }
+            frameAnimation.start(curve, updates: { [weak self] fraction in
+                guard let self else { return }
+                for (view, start, target) in changes {
+                    view.frame = BrowserNativeAnimation.interpolate(start, target, fraction)
+                }
+                updateHitRegions(content.frame)
+            }, completion: { [weak self] in self?.finishPresentationAnimation() })
             return
         }
         // Everything moves on the render server: resizing the page takes longer than a
@@ -1271,10 +1320,16 @@ final class BrowserRootView: NSView {
         state[.developerToolbar] = showsDeveloperToolbar
         state[.extensionPanel] = isExtensionSidePanelPresented
         state[.sidebarOnRight] = preferences.sidebarPosition == .right
+        if !canRevealChat { hoverChat = false }
+        chatEdge.isHidden = !canRevealChat || hoverChat
         state[.chatPanel] = isChatPanelPresented
+        state[.hoverChat] = hoverChat
         if let previousLayoutState, previousLayoutState != state {
             animateNextLayout = true
             let changed = Set(LayoutFlag.allCases.filter { previousLayoutState[$0] != state[$0] })
+            if !changed.isDisjoint(with: [.extensionPanel, .chatPanel, .hoverChat]) {
+                animatePanelFrames = true
+            }
             // Only the floating sidebar slides with its own spring; everything else
             // moves the page and keeps the shared ease.
             nextLayoutCurve = changed == [.hoverSidebar] ? .floatingSidebar : .sidebar
@@ -1418,7 +1473,7 @@ final class BrowserRootView: NSView {
 
     /// Shows the chat panel the model asks for, sliding in from its edge the first time.
     private func refreshChatPanel() {
-        chatResize.isHidden = !isChatPanelPresented
+        chatResize.isHidden = !isChatPanelPresented || hoverChat
         chatResize.hapticsEnabled = preferences.hapticFeedbackEnabled
         // The panel grows toward the page.
         chatResize.direction = preferences.sidebarPosition == .left ? -1 : 1
@@ -1430,7 +1485,10 @@ final class BrowserRootView: NSView {
         }
         let panel = chatPanel ?? {
             let panel = BrowserChatPanelView(store: store)
-            panel.onClose = { [weak model] in model?.toggleChatPanel() }
+            panel.onClose = { [weak self] in
+                guard let self else { return }
+                if hoverChat { dismissHoverChat() } else { model.toggleChatPanel() }
+            }
             panel.onNewChat = { [weak model] in model?.showChatPanel(startingNewChatWith: nil) }
             panel.onSelectChat = { [weak model] id in model?.showChatInPanel(id: id) }
             panel.onDeleteChat = { [weak model] id in model?.deleteChat(id: id) }
@@ -1485,6 +1543,25 @@ final class BrowserRootView: NSView {
         if BrowserSidebarPresentation.needsRefresh(from: shown, to: next, afterAnimation: wasAnimating) {
             sidebar.refresh()
         }
+    }
+
+    private func handleChatEdge(_ entered: Bool) {
+        chatRevealTask?.cancel()
+        guard entered, canRevealChat else { return }
+        chatRevealTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: BrowserChromeLayout.sidebarHoverRevealDelayNanoseconds) }
+            catch { return }
+            guard let self, canRevealChat, window?.isKeyWindow == true, let store = model.chatStore else { return }
+            if model.chatPanelChatID == nil { model.chatPanelChatID = store.create() }
+            hoverChat = true
+            refresh()
+        }
+    }
+
+    private func dismissHoverChat() {
+        guard hoverChat else { return }
+        hoverChat = false
+        refresh()
     }
 
     private func handleSidebarRevealEdgeHoverChange(_ hovering: Bool) {

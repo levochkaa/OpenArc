@@ -46,6 +46,7 @@ extension BrowserChromeModel {
     /// wrote in that one yet.
     @discardableResult func showChatPanel(newChat: Bool, prompt: String? = nil) -> Bool {
         guard supportsChats, let chatStore else { return false }
+        dismissCommandBar()
         let isUnwritten = chatPanelChatID.map { chatStore.chat(id: $0) == nil } ?? false
         if chatPanelChatID == nil || newChat && !isUnwritten {
             chatPanelChatID = chatStore.create()

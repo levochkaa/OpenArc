@@ -21,16 +21,35 @@ import Testing
         #expect(pinned.sidebarFrame.height == pinned.windowSize.height)
     }
 
-    @Test func toolbarAndBookmarksReserveHeightWhileExtensionOnlyReservesPageWidth() {
+    @Test func toolbarAndBookmarksNarrowWithThePageBesideAnExtension() {
         let plain = geometry(sidebar: true)
         let chrome = geometry(sidebar: true, toolbar: true, bookmarks: true, extensionWidth: 300)
         #expect(chrome.toolbarFrame.maxY < chrome.bookmarksFrame.minY)
         #expect(chrome.bookmarksFrame.maxY < chrome.contentFrame.minY)
         #expect(chrome.contentFrame.maxX + BrowserChromeLayout.sidebarOuterPadding == chrome.extensionFrame.minX)
-        #expect(chrome.extensionFrame.maxX == chrome.toolbarFrame.maxX)
-        #expect(chrome.bookmarksFrame.width == plain.contentFrame.width)
-        #expect(chrome.extensionFrame.height == chrome.contentFrame.height)
+        #expect(chrome.extensionFrame.maxX == plain.contentFrame.maxX)
+        #expect(chrome.bookmarksFrame.width == chrome.contentFrame.width)
+        #expect(chrome.toolbarFrame.maxX == chrome.contentFrame.maxX)
+        #expect(chrome.extensionFrame.height == plain.contentFrame.height)
+        #expect(chrome.extensionResizeFrame.height == chrome.extensionFrame.height)
         #expect(chrome.contentFrame.maxY == plain.contentFrame.maxY)
+    }
+
+    @Test func hoveringChatPreservesPageAndToolbarOnEitherEdge() {
+        for side in [BrowserSidebarPosition.left, .right] {
+            var chrome = geometry(sidebar: true, toolbar: true, extensionWidth: 280)
+            chrome.sidebarPosition = side
+            let original = chrome
+            chrome.chatPanelWidth = 350
+            chrome.isChatOverlay = true
+            #expect(chrome.contentFrame == original.contentFrame)
+            #expect(chrome.toolbarFrame == original.toolbarFrame)
+            #expect(chrome.extensionFrame == original.extensionFrame)
+            chrome.isChatOverlay = false
+            #expect(chrome.contentFrame.width + 350 + BrowserChromeLayout.sidebarOuterPadding == original.contentFrame
+                .width)
+            #expect(chrome.toolbarFrame.width == chrome.contentFrame.width)
+        }
     }
 
     @Test func fullscreenRemovesOuterInsetsAndKeepsPinnedSidebarSeparation() {

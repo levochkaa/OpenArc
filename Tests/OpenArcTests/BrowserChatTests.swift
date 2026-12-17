@@ -384,6 +384,7 @@ struct BrowserChatURLTests {
         sys.stdout.write(json.dumps(record) + "\n")
         sys.stdout.flush()
     level = "medium"
+    catalog_reads = 0
     for line in sys.stdin:
         command = json.loads(line)
         kind, rid = command.get("type"), command.get("id")
@@ -399,7 +400,11 @@ struct BrowserChatURLTests {
             level = command["level"]
             reply()
         elif kind == "get_available_models":
-            reply({"models": [{"provider": "openai", "id": "gpt-test", "name": "GPT Test"}]})
+            catalog_reads += 1
+            choices = [{"provider": "openai", "id": "gpt-test", "name": "GPT Test"}]
+            if catalog_reads > 1:
+                choices.append({"provider": "openai", "id": "gpt-6.3-astra", "name": "GPT-6.3 Astra"})
+            reply({"models": choices})
         elif kind == "prompt":
             reply({"disposition": "started"})
             out({"type": "agent_start"})
@@ -453,6 +458,10 @@ struct BrowserChatURLTests {
         #expect(session.state == .ready)
         #expect(session.model == BrowserChatModelChoice(provider: "openai", id: "gpt-test", name: "GPT Test"))
         #expect(session.models.count == 1)
+        await session.refreshCatalog()
+        #expect(session.models.map(\.id) == ["gpt-test", "gpt-6.3-astra"])
+        #expect(session.model?.id == "gpt-test")
+        #expect(defaults.isEmpty)
         #expect(session.transcript.items.count == 1, "The stored conversation shows")
 
         await session.send("What day is it?")
@@ -513,7 +522,10 @@ struct BrowserChatURLTests {
         #expect(!model.canAskChat, "The Ask row stays with the assistant's site until the person signs in")
 
         let tabCount = model.tabs.count
+        model.presentCommandBar()
+        #expect(model.commandBarModel.isPresented)
         #expect(model.toggleChatPanel())
+        #expect(!model.commandBarModel.isPresented)
         #expect(model.isChatPanelPresented)
         let first = try #require(model.chatPanelChatID)
         #expect(model.tabs.count == tabCount, "The chat opens beside the page, not in a tab")
@@ -748,6 +760,7 @@ struct BrowserChatPanelGeometryTests {
             "gpt-6.1-terra",
             "gpt-6.2-astra",
             "gpt-6.2-astra-healthcare",
+            "gpt-6.3-astra",
             "gpt-6.2-sol",
             "o3",
         ].map { Self.model($0) }
@@ -756,13 +769,13 @@ struct BrowserChatPanelGeometryTests {
             shown: BrowserChatModelList.defaultShown,
             current: Self.model("gpt-6.2-sol"),
         )
-        #expect(listed.map(\.id) == ["chat-latest", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"])
+        #expect(listed.map(\.id) == ["chat-latest", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])
         let withOld = BrowserChatModelList.menu(
             models: models,
             shown: BrowserChatModelList.defaultShown,
             current: Self.model("o3"),
         )
-        #expect(withOld.map(\.id) == ["chat-latest", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "o3"])
+        #expect(withOld.map(\.id) == ["chat-latest", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "o3"])
         let otherPlan = [Self.model("a", provider: "other"), Self.model("b", provider: "other")]
         #expect(
             BrowserChatModelList.menu(models: otherPlan, shown: BrowserChatModelList.defaultShown, current: nil)

@@ -13,7 +13,7 @@ final class BrowserExtensionSidePanelNSView: NSView {
     let closeButton = BrowserNativeChromeButton(
         symbol: "xmark",
         title: BrowserStrings.extensionsCloseSidePanel,
-        style: .extensionClose,
+        style: .chrome,
         pressEffect: .compress,
         action: {},
     )

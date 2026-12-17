@@ -20,8 +20,9 @@ final class BrowserChatView: NSView {
     /// Asked to open a link from the conversation.
     var onOpenLink: (URL) -> Void = { _ in }
 
+    private(set) var session: BrowserChatSession?
+
     private weak var store: BrowserChatStore?
-    private var session: BrowserChatSession?
     private var accountCancellable: AnyCancellable?
     private var sessionCancellables = Set<AnyCancellable>()
     private let background = BrowserNativeSurface()
@@ -1566,25 +1567,25 @@ final class BrowserChatPanelView: NSView {
     private lazy var historyButton = BrowserNativeChromeButton(
         symbol: "clock.arrow.circlepath",
         title: BrowserStrings.chatHistory,
-        style: .sidebarNavigation,
+        style: .chrome,
     ) { [weak self] in self?.showHistory() }
 
     private lazy var modelsButton = BrowserNativeChromeButton(
         symbol: "slider.horizontal.3",
         title: BrowserStrings.chatModels,
-        style: .sidebarNavigation,
+        style: .chrome,
     ) { [weak self] in self?.showModels() }
 
     private lazy var newButton = BrowserNativeChromeButton(
         symbol: "square.and.pencil",
         title: BrowserStrings.menuNewChat,
-        style: .sidebarNavigation,
+        style: .chrome,
     ) { [weak self] in self?.onNewChat() }
 
     private lazy var closeButton = BrowserNativeChromeButton(
         symbol: "xmark",
         title: BrowserStrings.chatClosePanel,
-        style: .sidebarNavigation,
+        style: .chrome,
     ) { [weak self] in self?.onClose() }
 
     init(store: BrowserChatStore) {
@@ -1627,7 +1628,7 @@ final class BrowserChatPanelView: NSView {
         super.layout()
         background.frame = bounds
         let height = BrowserChromeLayout.chatPanelHeaderHeight
-        let size = BrowserChromeLayout.sidebarChromeButtonSize
+        let size = BrowserChromeLayout.chromeButtonSize
         let step = size + BrowserChromeLayout.sidebarChromeButtonSpacing
         let inset = BrowserChromeLayout.chatPanelHeaderHorizontalPadding
         let y = (height - size) / 2
@@ -1672,6 +1673,17 @@ final class BrowserChatPanelView: NSView {
         if modelsPopover.isShown {
             modelsPopover.performClose(nil)
             return
+        }
+        let session = chatView?.session
+        let initialModels = chatView?.availableModels
+        Task { [weak self] in
+            await session?.refreshCatalog()
+            guard let self, modelsPopover.isShown, chatView?.session === session, let store = self.store else { return }
+            if initialModels != chatView?.availableModels {
+                modelsPopover.contentViewController = BrowserChatModelsViewController(
+                    models: BrowserChatModelList.sorted(chatView?.availableModels ?? []), store: store,
+                )
+            }
         }
         modelsPopover.contentViewController = BrowserChatModelsViewController(
             models: BrowserChatModelList.sorted(chatView?.availableModels ?? []),

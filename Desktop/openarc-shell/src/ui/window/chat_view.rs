@@ -217,7 +217,7 @@ struct HtmlPage {
     page: PageId,
     surface: PageSurface,
 }
-const HEADER_HEIGHT: f32 = 44.;
+const HEADER_HEIGHT: f32 = 32.;
 const HEADER_PADDING: f32 = 6.;
 /// The message field's line, and the most lines it shows before it scrolls.
 const LINE: f32 = 20.;
@@ -946,7 +946,7 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let style = ButtonStyle::sidebar_navigation(theme);
+        let style = ButtonStyle::chrome(theme);
         let button = |id: &'static str, name: &str, label: String, window: &mut Window, cx: &mut Context<Self>| {
             chrome_button(id, name, style, PressEffect::None, true, theme, window, cx)
                 .role(gpui::Role::Button)
@@ -963,6 +963,11 @@ impl ChatView {
         let models = button("browser.chat-panel.models", "slider.horizontal.3", t("browser.chat.models"), window, cx)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.models_open = !this.models_open;
+                if this.models_open
+                    && let Some(chat) = &this.chat
+                {
+                    crate::chat::refresh_models(chat.clone(), cx);
+                }
                 cx.notify();
             }));
         let new = button("browser.chat-panel.new", "square.and.pencil", t("browser.menu.new_chat"), window, cx)

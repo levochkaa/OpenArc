@@ -3,8 +3,8 @@
 //! as tall as it; a 38 pt header with the extension's icon (16 pt, 10 pt in), its name in 12.5 pt semibold and a close
 //! button (24 pt, 10 pt in), and the panel's page below, its bottom corners rounded with the page's. It opens when
 //! the extension's toolbar action asks for it, or when an action with a panel ran by itself; it slides in from the
-//! window's edge while fading in on the sidebar's curve (0.08 s), the page making room at once; its close button
-//! takes it away in the next frame, the page widening with it. Its page closing (`window.close()`) closes it. The
+//! window's edge while fading in on the sidebar's curve (0.08 s), the page resizing with it. Its close button
+//! reverses the slide. Its page closing (`window.close()`) closes it. The
 //! gap before it is its resize handle (`BrowserNativeResizeHandle`): dragged, it widens or narrows the panel between
 //! 280 and 560 pt, the page following; its line shows once the pointer rests there 0.5 s or while it drags, and a
 //! double click gives the panel its 360 pt back.
@@ -34,10 +34,10 @@ const MIN_WIDTH: f32 = 280.;
 const MAX_WIDTH: f32 = 560.;
 /// Between the page's frame and the panel (`sidebarOuterPadding`).
 const GAP: f32 = 8.;
-const HEADER_HEIGHT: f32 = 38.;
+const HEADER_HEIGHT: f32 = 32.;
 const HEADER_PADDING: f32 = 10.;
 const ICON_SIZE: f32 = 16.;
-const CLOSE_SIZE: f32 = 24.;
+const CLOSE_SIZE: f32 = 28.;
 
 pub(super) struct ExtensionSidePanel {
     extension_id: String,
@@ -77,11 +77,9 @@ impl Default for SidePanels {
 }
 
 impl BrowserWindow {
-    /// The width the page's frame leaves for the side panel: the panel and its gap from the moment it opens, so it
-    /// slides in over the window's background, as the AppKit page makes room; none once it leaves.
     pub(super) fn side_panel_reserve(&self) -> Pixels {
         let panels = &self.side_panels;
-        if panels.extension.is_some() && panels.open { px(panels.width + GAP) } else { px(0.) }
+        px(panels.width + GAP) * panels.shown.value().clamp(0., 1.)
     }
 
     /// Whether an extension's side panel shows or is coming in.
@@ -105,7 +103,7 @@ impl BrowserWindow {
         }
         self.close_side_panel_page();
         let Ok(surface) = PageSurface::new(window, cx, |_| {}) else { return };
-        let height = window.viewport_size().height - self.page_top() - self.content_edge() - px(HEADER_HEIGHT);
+        let height = window.viewport_size().height - self.content_edge() * 2. - px(HEADER_HEIGHT);
         // SAFETY: the surface's handle is live while the surface is, which the panel keeps.
         let Some(page) = (unsafe {
             let width = self.side_panels.width as i32;
@@ -127,13 +125,13 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// The panel's close button: the panel and its page go in the next frame, the page taking its room back, as the
-    /// AppKit panel does (recorded: gone from one frame to the next).
+    /// Keep the page alive until the closing slide finishes.
     pub(super) fn close_extension_side_panel(&mut self, cx: &mut Context<Self>) {
         if self.side_panels.extension.is_none() || !self.side_panels.open {
             return;
         }
-        self.close_side_panel_page();
+        self.side_panels.open = false;
+        self.side_panels.shown.set(0., Curve::SIDEBAR);
         cx.notify();
     }
 
@@ -175,15 +173,15 @@ impl BrowserWindow {
         }
         if self.side_panels.shown.is_running() {
             window.request_animation_frame();
+        } else if !self.side_panels.open {
+            self.close_side_panel_page();
+            return None;
         }
         let progress = self.side_panels.shown.value();
         let panel = self.side_panels.extension.as_ref()?;
-        let window_width = window.viewport_size().width;
-        // Its place at rest, the page's frame having made room (`page_right` is the frame's end as it lies now), and
-        // the window's edge it slides from.
         let width = self.side_panels.width;
-        let rest = page_right + self.side_panel_reserve() - px(width);
-        let left = rest + (window_width - rest) * (1. - progress);
+        // The page already follows the slide, including when chat occupies the outer edge.
+        let left = page_right + px(GAP);
         let opacity = progress.clamp(0., 1.);
         panel.surface.set_alpha(opacity);
         let height = (bottom - top).max(px(0.));
@@ -199,8 +197,7 @@ impl BrowserWindow {
                     .into_any_element()
             }
         };
-        let close_style =
-            ButtonStyle { pressed_background: None, pressed_foreground: None, ..ButtonStyle::sidebar_close(theme) };
+        let close_style = ButtonStyle::chrome(theme);
         let close = chrome_button(
             "browser.extension-panel.close",
             "xmark",
@@ -225,7 +222,7 @@ impl BrowserWindow {
             },
             cx,
         );
-        let edge = (progress >= 1.).then(|| self.render_side_panel_edge(rest - px(GAP), top, height, theme, cx));
+        let edge = (progress >= 1.).then(|| self.render_side_panel_edge(page_right, top, height, theme, cx));
         let panel = self.side_panels.extension.as_ref()?;
         Some(
             div()

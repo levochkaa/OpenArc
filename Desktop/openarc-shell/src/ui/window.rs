@@ -5134,18 +5134,6 @@ impl Render for BrowserWindow {
                 let root = root.children(self.render_devtools_handles(cx));
                 root
             })
-            // The chat panel on the window's edge across from the sidebar.
-            .children(if page_fullscreen {
-                None
-            } else {
-                self.render_chat_panel(
-                    window.viewport_size().width,
-                    window.viewport_size().height,
-                    self.content_edge(),
-                    window,
-                    cx,
-                )
-            })
             // An extension's side panel beside the page's frame.
             .children({
                 if page_fullscreen {
@@ -5153,7 +5141,7 @@ impl Render for BrowserWindow {
                 } else {
                     self.render_side_panel(
                         content_left + content_width,
-                        self.page_top(),
+                        self.content_edge(),
                         window.viewport_size().height - self.content_edge(),
                         [corners[2], corners[2]],
                         !self.windows.fills_screen,
@@ -5172,6 +5160,18 @@ impl Render for BrowserWindow {
                 let frame =
                     gpui::Bounds::new(point(content_left, self.page_top() - height), gpui::size(content_width, height));
                 root.child(self.render_developer_bar(tab.id(), frame, None, window, cx))
+            })
+            // The chat panel on the window's edge across from the sidebar.
+            .children(if page_fullscreen {
+                None
+            } else {
+                self.render_chat_panel(
+                    window.viewport_size().width,
+                    window.viewport_size().height,
+                    self.content_edge(),
+                    window,
+                    cx,
+                )
             })
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))

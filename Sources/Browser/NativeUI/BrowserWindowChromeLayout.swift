@@ -20,6 +20,7 @@ struct BrowserWindowChromeLayout {
     var developerToolbarHeight: CGFloat = 0
     /// The chat panel's width while it shows, on the window edge across from the sidebar.
     var chatPanelWidth: CGFloat?
+    var isChatOverlay = false
 
     var edgeInset: CGFloat { isFullscreen ? 0 : BrowserChromeLayout.browserContentEdgeInset }
 
@@ -29,7 +30,8 @@ struct BrowserWindowChromeLayout {
     var leadingReservedWidth: CGFloat { sidebarPosition == .left ? sidebarReservedWidth : 0 }
     var trailingReservedWidth: CGFloat { sidebarPosition == .right ? sidebarReservedWidth : 0 }
     var chatReservedWidth: CGFloat {
-        chatPanelWidth.map { $0 + BrowserChromeLayout.sidebarOuterPadding } ?? 0
+        if isChatOverlay { return 0 }
+        return chatPanelWidth.map { $0 + BrowserChromeLayout.sidebarOuterPadding } ?? 0
     }
 
     var contentMinX: CGFloat {
@@ -46,7 +48,9 @@ struct BrowserWindowChromeLayout {
 
     var siteToolbarReservedHeight: CGFloat {
         if showsSiteToolbar {
-            pageToolbar ? 32 : BrowserChromeLayout.siteToolbarHeight + BrowserChromeLayout.bookmarksBarContentGap
+            pageToolbar
+                ? BrowserChromeLayout.pageToolbarHeight
+                : BrowserChromeLayout.siteToolbarHeight + BrowserChromeLayout.bookmarksBarContentGap
         } else {
             0
         }
@@ -70,14 +74,17 @@ struct BrowserWindowChromeLayout {
 
     var barWidth: CGFloat {
         let chat = sidebarPosition == .left ? chatReservedWidth : 0
-        return max(windowSize.width - contentMinX - trailingInset - trailingReservedWidth - chat, 0)
+        return max(
+            windowSize.width - contentMinX - trailingInset - trailingReservedWidth - chat - extensionReservedWidth,
+            0,
+        )
     }
 
     var contentFrame: CGRect {
         CGRect(
             x: contentMinX,
             y: contentMinY,
-            width: max(barWidth - extensionReservedWidth, 0),
+            width: barWidth,
             height: max(windowSize.height - contentMinY - edgeInset, 0),
         )
     }
@@ -92,7 +99,7 @@ struct BrowserWindowChromeLayout {
         x: contentMinX,
         y: chromeTopInset + (pageToolbar ? bookmarksBarReservedHeight : 0),
         width: pageToolbar ? contentFrame.width : barWidth,
-        height: pageToolbar ? 32 : BrowserChromeLayout.siteToolbarHeight,
+        height: pageToolbar ? BrowserChromeLayout.pageToolbarHeight : BrowserChromeLayout.siteToolbarHeight,
     ) }
     var bookmarksFrame: CGRect { CGRect(
         x: contentMinX,
@@ -125,18 +132,18 @@ struct BrowserWindowChromeLayout {
         let chat = sidebarPosition == .left ? chatReservedWidth : 0
         return CGRect(
             x: max(windowSize.width - trailingReservedWidth - trailingInset - chat - width, 0),
-            y: contentMinY,
+            y: edgeInset,
             width: width,
-            height: contentFrame.height,
+            height: max(windowSize.height - edgeInset * 2, 0),
         )
     }
 
     var extensionResizeFrame: CGRect {
         CGRect(
             x: extensionFrame.minX - BrowserChromeLayout.sidebarResizeHitWidth,
-            y: contentMinY,
+            y: extensionFrame.minY,
             width: BrowserChromeLayout.sidebarResizeHitWidth,
-            height: contentFrame.height,
+            height: extensionFrame.height,
         )
     }
 

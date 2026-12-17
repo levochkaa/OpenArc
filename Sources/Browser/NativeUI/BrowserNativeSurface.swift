@@ -208,15 +208,6 @@ struct BrowserNativeChromeButtonStyle {
         restingBackground: NSColor.labelColor.withAlphaComponent(0.085),
         pressedScale: BrowserChromeLayout.sidebarCloseButtonPressedScale,
     )
-    static let extensionClose = BrowserNativeChromeButtonStyle(
-        size: BrowserChromeLayout.extensionSidePanelCloseButtonSize,
-        cornerRadius: BrowserChromeLayout.sidebarCloseCornerRadius,
-        symbolSize: BrowserChromeLayout.sidebarCloseSymbolSize,
-        symbolWeight: .bold,
-        foreground: BrowserChromeColors.rowCloseForeground,
-        hoverBackground: BrowserChromeColors.rowCloseHover,
-        pressedScale: BrowserChromeLayout.sidebarCloseButtonPressedScale,
-    )
 
     let size: CGFloat
     let cornerRadius: CGFloat

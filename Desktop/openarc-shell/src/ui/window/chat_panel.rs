@@ -1,8 +1,7 @@
 //! The window's chat panel (docs/chat.md), placed as the AppKit interface places it (`BrowserRootView
-//! .refreshChatPanel`, `BrowserWindowChromeLayout.chatFrame`): on the window's edge across from the sidebar, the
-//! window's height inside its edge insets, 400 pt wide (320–720 by its inner edge), the page and its bars narrowing
-//! beside it by its width and 8 pt once it has slid in from that edge, fading in on the sidebar's curve (0.08 s); it
-//! leaves the same way, the page widening at once. It stays whichever tab shows; incognito windows have none. On the
+//! .refreshChatPanel`, `BrowserWindowChromeLayout.chatFrame`): on the window's edge across from the sidebar, with
+//! the page and its bars resizing with the panel. A preview from the edge floats over the page until pressed.
+//! It stays whichever tab shows; incognito windows have none. On the
 //! Mac the panel itself is the AppKit interface's `BrowserChatPanelView`, from the Mac app the shell runs in
 //! (`openarc_native::chat`); where the shell runs its own chats, GPUI draws it (`chat_view.rs`).
 
@@ -36,6 +35,9 @@ pub(super) struct ChatPanel {
     view: Option<Entity<ChatView>>,
     chat: Option<String>,
     shown: bool,
+    preview: bool,
+    reveal: Option<gpui::Task<()>>,
+    reserve: Animated,
     /// How far in the panel is, 0 to 1.
     progress: Animated,
     width: f32,
@@ -55,6 +57,9 @@ impl Default for ChatPanel {
             view: None,
             chat: None,
             shown: false,
+            preview: false,
+            reveal: None,
+            reserve: Animated::new(0.),
             progress: Animated::new(0.),
             width: DEFAULT_WIDTH,
             resize: None,
@@ -119,12 +124,49 @@ impl BrowserWindow {
         }
     }
 
-    /// The width the page's frame leaves for the panel: its width and gap once it has slid in, as the AppKit page
-    /// keeps its size while the panel moves over it (recorded: the page narrows as the panel lands); none from the
-    /// moment it leaves.
     pub(super) fn chat_reserve(&self) -> Pixels {
         let panel = &self.chat_panel;
-        if panel.shown && !panel.progress.is_running() { px(panel.width + GAP) } else { px(0.) }
+        px(panel.width + GAP) * panel.reserve.value().clamp(0., 1.)
+    }
+
+    fn dismiss_chat(&mut self, cx: &mut Context<Self>) {
+        self.chat_panel.shown = false;
+        self.chat_panel.preview = false;
+        self.chat_panel.progress.set(0., Curve::SIDEBAR);
+        self.chat_panel.reserve.set(0., Curve::SIDEBAR);
+        crate::ui::app_menu::refresh(cx);
+        cx.notify();
+    }
+
+    fn chat_edge(&self, on_right: bool, window_width: Pixels, cx: &mut Context<Self>) -> AnyElement {
+        let width = crate::ui::theme::CONTENT_EDGE_INSET;
+        div()
+            .id("browser.chat-panel.reveal")
+            .absolute()
+            .left(if on_right { window_width - width } else { px(0.) })
+            .top(px(0.))
+            .bottom(px(0.))
+            .w(width)
+            .on_hover(cx.listener(|this, entered: &bool, window, cx| {
+                this.chat_panel.reveal = None;
+                if !*entered || !window.is_window_active() {
+                    return;
+                }
+                this.chat_panel.reveal = Some(cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(super::HOVER_SIDEBAR_DELAY).await;
+                    this.update_in(cx, |this, window, cx| {
+                        if window.is_window_active()
+                            && !this.chat_panel.shown
+                            && !this.is_page_fullscreen()
+                            && this.shows_chat_button(cx)
+                        {
+                            this.present_chat(false, None, true, window, cx);
+                        }
+                    })
+                    .ok();
+                }));
+            }))
+            .into_any_element()
     }
 
     /// The panel's view, made on first use, whose buttons come back to this window.
@@ -234,11 +276,11 @@ impl BrowserWindow {
             return;
         }
         if self.chat_panel.shown {
-            self.chat_panel.shown = false;
-            self.chat_panel.progress.set(0., Curve::SIDEBAR);
-            self.focus_page(window, cx);
-            crate::ui::app_menu::refresh(cx);
-            cx.notify();
+            let preview = self.chat_panel.preview;
+            self.dismiss_chat(cx);
+            if !preview {
+                self.focus_page(window, cx);
+            }
         } else {
             self.show_chat(false, None, window, cx);
         }
@@ -250,6 +292,17 @@ impl BrowserWindow {
         &mut self,
         new_chat: bool,
         prompt: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.present_chat(new_chat, prompt, false, window, cx);
+    }
+
+    fn present_chat(
+        &mut self,
+        new_chat: bool,
+        prompt: Option<&str>,
+        preview: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -277,6 +330,13 @@ impl BrowserWindow {
             self.chat_panel.progress.set(1., Curve::SIDEBAR);
             crate::ui::app_menu::refresh(cx);
         }
+        self.chat_panel.preview = preview;
+        if preview {
+            cx.notify();
+            return;
+        }
+        self.dismiss_command_bar(window, cx);
+        self.chat_panel.reserve.set(1., Curve::SIDEBAR);
         // The message field takes the keyboard once the panel is in the window.
         #[cfg(target_os = "macos")]
         if let Some(hosted) = &self.chat_panel.hosted {
@@ -287,6 +347,9 @@ impl BrowserWindow {
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
             this.update_in(cx, |this, window, cx| {
+                if !this.chat_panel.shown || this.chat_panel.preview {
+                    return;
+                }
                 #[cfg(target_os = "macos")]
                 let focused = this.chat_panel.hosted.as_ref().is_some_and(|hosted| hosted.panel.focus());
                 #[cfg(not(target_os = "macos"))]
@@ -324,14 +387,41 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let on_right = !crate::ui::settings::prefs::sidebar_on_right();
+        if self.chat_panel.preview && (!self.shows_chat_button(cx) || !window.is_window_active()) {
+            self.dismiss_chat(cx);
+        }
         let progress = self.chat_panel.progress.value();
-        if self.chat_panel.progress.is_running() {
+        if self.chat_panel.progress.is_running() || self.chat_panel.reserve.is_running() {
             window.request_animation_frame();
         } else if !self.chat_panel.shown {
-            return None;
+            return self.shows_chat_button(cx).then(|| self.chat_edge(on_right, window_width, cx));
         }
         let width = px(self.chat_panel.width);
-        let on_right = !crate::ui::settings::prefs::sidebar_on_right();
+        let watcher = self.chat_panel.preview.then(|| {
+            let view = cx.entity().downgrade();
+            gpui::canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    let view = view.clone();
+                    window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
+                        let distance = if on_right { window_width - event.position.x } else { event.position.x };
+                        if phase == gpui::DispatchPhase::Capture
+                            && distance > width + inset + super::HOVER_SIDEBAR_SAFE_ZONE
+                        {
+                            view.update(cx, |this, cx| {
+                                if this.chat_panel.preview {
+                                    this.dismiss_chat(cx);
+                                }
+                            })
+                            .ok();
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .inset_0()
+        });
         // Its place, and the window's edge it waits beyond while hidden.
         let shown_left = if on_right { window_width - inset - width } else { inset };
         let hidden_left = if on_right { window_width } else { -width };
@@ -412,11 +502,22 @@ impl BrowserWindow {
                         .top(inset)
                         .w(width)
                         .h(height)
+                        .rounded(crate::ui::theme::CONTENT_RADIUS)
+                        .overflow_hidden()
+                        .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
+                            if this.chat_panel.preview {
+                                this.dismiss_command_bar(window, cx);
+                                this.chat_panel.preview = false;
+                                this.chat_panel.reserve.set(1., Curve::SIDEBAR);
+                                cx.notify();
+                            }
+                        }))
                         .child(content)
                         // Pages draw over the window elsewhere: while it slides over the page, the page gives way.
                         .child(crate::platform::over_pages::marker()),
                 )
-                .child(handle)
+                .children((!self.chat_panel.preview).then_some(handle))
+                .children(watcher)
                 .children(tracking)
                 .into_any_element(),
         )

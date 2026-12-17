@@ -2460,11 +2460,11 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   `BrowserChatStore` for the app and a `BrowserChatPanelView` for each window, hosted as a native view
   (`window/chat_panel.rs`). The shell places it on the window's edge across from the sidebar, the window's height
   inside its insets, 400 pt wide (320–720 by its inner edge, a double click resets), slides it in from that edge
-  fading in on the sidebar's curve (0.08 s), the page and its bars narrowing as it lands, and out again with the page
-  widening at once. View ▸ Show/Hide Chat (⌘B), File ▸ New Chat (⌘⇧O) and the panel's pencil (a new chat unless the
+  fading in on the sidebar's curve (0.08 s), the page and its bars resizing throughout both slides. Hovering at that edge with
+  Show Chat Button on previews the panel without resizing the page. View ▸ Show/Hide Chat (⌘B), File ▸ New Chat (⌘⇧O) and the panel's pencil (a new chat unless the
   panel's has no message yet), the message field taking the keyboard; its links open as tabs. The chats' browser
   socket is the shell's own agent service, answered as "Chat" without the consent question, whatever the agent
-  setting; the sign-in page opens in a tab. Settings ▸ Advanced ▸ Chat: the agent's row and the account's, worded and
+  setting; the sign-in page opens in a tab. Settings ▸ Chat: the agent's row and the account's, worded and
   run by the Mac app (Install with its size, Remove, Sign in with ChatGPT, Cancel, Show Files, Sign Out), Show Chat
   Button and the dictation engine; the Chat button after the site controls in the sidebar's address row while it is
   on. Steps (from the menu items: ⌘B is Format ▸ Bold's too in AppKit's menus): `chat-show` 0.2 % and its curve
@@ -2488,7 +2488,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   answers by opening a page through `browser_open`, a question card); both pass through the answer on 2026-12-10. A page `show_html` shows sits in the conversation in a page of its
   own under its title and Open in Tab, as on the Mac (`chat-html`: Linux, Windows, and the Mac's GPUI panel with
   `OPENARC_GPUI_CHAT=1`, 2026-12-10); answers and messages select with the pointer and copy; the microphone button
-  and Ctrl+Shift+D in the field dictate through Whisper with the key and language in Settings ▸ Advanced ▸ Chat
+  and Ctrl+Shift+D in the field dictate through Whisper with the key and language in Settings ▸ Chat
   (waveIn, PulseAudio), and say the key is missing before recording without one; on Windows a page the agent makes
   in the background no longer takes the keyboard from the field. Left: Ask in Chat sends only once the agent is
   signed in, which the copies are not; the check still shows the panel again before its next message. Dictation
