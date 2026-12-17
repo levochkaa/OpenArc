@@ -236,6 +236,7 @@ pub(crate) enum ChatViewEvent {
 }
 
 pub(crate) struct ChatView {
+    chrome: Theme,
     chat: Option<String>,
     editor: Entity<CodeEditor>,
     scroll: ScrollHandle,
@@ -300,6 +301,7 @@ impl ChatView {
             }
         });
         Self {
+            chrome: Theme::for_window(window),
             chat: None,
             editor,
             scroll: ScrollHandle::new(),
@@ -315,6 +317,10 @@ impl ChatView {
             _subscription: subscription,
             _dictation_keys: dictation_keys,
         }
+    }
+
+    pub(super) fn set_chrome(&mut self, theme: Theme) {
+        self.chrome = theme;
     }
 
     pub(crate) fn page_count(&self) -> usize {
@@ -1631,8 +1637,8 @@ impl Render for Tip {
 
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::for_window(window);
-        let colors = Colors::new(window);
+        let theme = self.chrome;
+        let colors = Colors::for_appearance(theme.dark, window.is_window_active());
         let chat = self.chat.clone().unwrap_or_default();
         let Some(chats) = cx.try_global::<Chats>() else { return div().into_any_element() };
         let title = chats.chat(&chat).map(|chat| chat.title.clone()).unwrap_or_else(|| t("browser.menu.new_chat"));
@@ -1768,7 +1774,6 @@ impl Render for ChatView {
             .relative()
             .rounded(theme::CONTENT_RADIUS)
             .overflow_hidden()
-            .bg(theme.content_background)
             .text_color(theme.primary_text)
             .font_family(theme::ui_font_family())
             .flex()

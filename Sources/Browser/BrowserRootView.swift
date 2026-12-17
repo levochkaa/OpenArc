@@ -1499,6 +1499,7 @@ final class BrowserRootView: NSView {
             chatPanel = panel
             return panel
         }()
+        panel.setChrome(theme: model.selectedSpaceTheme, mode: chromeBackgroundMode, floating: hoverChat)
         chatVisibility.setVisible(true, view: panel, curve: .sidebar)
         panel.setShortcuts(
             newChat: model.shortcutStore.shortcut(for: .newChat),

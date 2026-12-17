@@ -25,7 +25,6 @@ final class BrowserChatView: NSView {
     private weak var store: BrowserChatStore?
     private var accountCancellable: AnyCancellable?
     private var sessionCancellables = Set<AnyCancellable>()
-    private let background = BrowserNativeSurface()
     private let scrollView = NSScrollView()
     private let transcriptView = BrowserChatTranscriptView()
     private let composer = BrowserChatComposer()
@@ -67,7 +66,6 @@ final class BrowserChatView: NSView {
 
     override func layout() {
         super.layout()
-        background.frame = bounds
         signInPanel.frame = bounds
         let column = min(max(bounds.width - 32, 0), Self.columnWidth)
         let x = (bounds.width - column) / 2
@@ -99,8 +97,6 @@ final class BrowserChatView: NSView {
     }
 
     private func buildViews() {
-        background.fillColor = BrowserChromeColors.contentBackground
-        addSubview(background)
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -1561,7 +1557,8 @@ final class BrowserChatPanelView: NSView {
 
     private weak var store: BrowserChatStore?
     private var titleCancellable: AnyCancellable?
-    private let background = BrowserNativeSurface()
+    private let background = BrowserChromeBackgroundNSView()
+    private var windowBackdrop: NSRect?
     private let title = NSTextField(labelWithString: "")
     private let modelsPopover = BrowserNativePopover()
     private lazy var historyButton = BrowserNativeChromeButton(
@@ -1595,7 +1592,7 @@ final class BrowserChatPanelView: NSView {
         layer?.cornerCurve = .continuous
         layer?.cornerRadius = BrowserChromeLayout.leadingContentCornerRadius
         layer?.masksToBounds = true
-        background.fillColor = BrowserChromeColors.contentBackground
+        background.isHidden = true
         addSubview(background)
         title.font = .systemFont(ofSize: 13, weight: .semibold)
         title.textColor = BrowserChromeColors.primaryText
@@ -1624,9 +1621,14 @@ final class BrowserChatPanelView: NSView {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateBorder()
+    }
+
     override func layout() {
         super.layout()
-        background.frame = bounds
+        background.frame = windowBackdrop ?? bounds
         let height = BrowserChromeLayout.chatPanelHeaderHeight
         let size = BrowserChromeLayout.chromeButtonSize
         let step = size + BrowserChromeLayout.sidebarChromeButtonSpacing
@@ -1643,6 +1645,36 @@ final class BrowserChatPanelView: NSView {
             height: 17,
         )
         chatView?.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(bounds.height - height, 0))
+    }
+
+    /// When pinned, leave the window's gradient uninterrupted. Over a page the panel needs its own material.
+    func setChrome(
+        theme: BrowserSpaceTheme?,
+        mode: BrowserChromeBackgroundMode,
+        floating: Bool,
+        windowBackdrop: NSRect? = nil,
+    ) {
+        let chrome = BrowserChromeColors.chromeAppearance(incognito: false, palette: theme?.chromePalette)
+        if appearance?.name != chrome?.name { appearance = chrome }
+        // GPUI cuts a hole for each native view. Paint the same slice of the window inside that hole.
+        if self.windowBackdrop != windowBackdrop {
+            self.windowBackdrop = windowBackdrop
+            needsLayout = true
+        }
+        background.appearance = windowBackdrop == nil ? nil : NSApp.effectiveAppearance
+        background.isHidden = !floating && windowBackdrop == nil
+        if !background.isHidden {
+            // The native window already supplies the blur below GPUI. A second material
+            // here would tint this slice with the panel's appearance.
+            background.plainFill = windowBackdrop != nil && mode == .blurred ? .clear : nil
+            if background.mode != mode { background.mode = mode }
+            background.setTheme(theme, animated: false)
+        }
+        layer?.cornerRadius = floating
+            ? BrowserChromeLayout.sidebarOverlayCornerRadius
+            : BrowserChromeLayout.leadingContentCornerRadius
+        layer?.borderWidth = floating ? BrowserChromeLayout.sidebarOverlayBorderWidth : 0
+        if floating { updateBorder() }
     }
 
     /// Shows `chatID`'s conversation under `title`; the view is kept while the chat stays the same.
@@ -1665,6 +1697,12 @@ final class BrowserChatPanelView: NSView {
     func setShortcuts(newChat: BrowserKeyboardShortcut?, hide: BrowserKeyboardShortcut?) {
         newButton.tooltipShortcut = newChat
         closeButton.tooltipShortcut = hide
+    }
+
+    private func updateBorder() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = BrowserChromeColors.sidebarOverlayBorder.cgColor
+        }
     }
 
     /// Every model the plan offers, each with whether the model menu lists it.

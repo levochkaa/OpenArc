@@ -560,6 +560,8 @@ pub struct BrowserWindow {
     /// The window's blurred background under the floating sidebar (macOS): a material view over the page.
     #[cfg(target_os = "macos")]
     floating_material: Option<(openarc_native::MaterialView, NativeView)>,
+    #[cfg(target_os = "macos")]
+    chat_material: Option<(openarc_native::MaterialView, NativeView)>,
     /// The floating sidebar being pinned: where it floated from the sidebar's edge as it began, while it moves into
     /// its place with the floating sidebar's corners and background, and its border fading (1 to 0).
     sidebar_pin: Option<(Pixels, Animated)>,
@@ -884,6 +886,8 @@ impl BrowserWindow {
             background_mode: None,
             #[cfg(target_os = "macos")]
             floating_material: None,
+            #[cfg(target_os = "macos")]
+            chat_material: None,
             sidebar_pin: None,
             hover_sidebar: Animated::new(0.),
             hover_sidebar_task: None,
@@ -4206,24 +4210,26 @@ impl BrowserWindow {
     /// What fills the sidebar floating over the page: the window's blurred background where the window has one, as
     /// AppKit's floating sidebar takes the window's material (`BrowserChromeBackgroundNSView`), else its solid color.
     /// The blur is a material view between the page and GPUI's drawing, its corners rounded as the sidebar's.
-    fn floating_fill(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn floating_fill(&mut self, theme: &Theme, chat: bool, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
         let fill = div().absolute().inset_0();
         #[cfg(target_os = "macos")]
         if self.blurred_background(window, theme.dark) {
-            if self.floating_material.is_none() {
+            // Both edges can be visible while one panel slides away.
+            let slot = if chat { &mut self.chat_material } else { &mut self.floating_material };
+            if slot.is_none() {
                 let material = openarc_native::MaterialView::new();
                 // SAFETY: a new view in no hierarchy, which GPUI keeps while the handle lives.
                 if let Ok(view) = unsafe { NativeView::new(material.view(), window, cx) } {
                     view.set_corner_radii(gpui::Corners::all(FLOATING_SIDEBAR_RADIUS), cx);
-                    self.floating_material = Some((material, view));
+                    *slot = Some((material, view));
                 }
             }
-            if let Some((material, view)) = &self.floating_material {
+            if let Some((material, view)) = slot {
                 material.set_dark(theme.dark);
                 return fill.child(view.clone());
             }
         }
-        let _ = (window, cx);
+        let _ = (chat, window, cx);
         fill.bg(theme.solid_background)
     }
 
@@ -4277,7 +4283,7 @@ impl BrowserWindow {
         let left = self.from_sidebar_edge(-width + (HOVER_SIDEBAR_INSET + width) * progress, width, window_width);
         let height = window.viewport_size().height - HOVER_SIDEBAR_INSET * 2.;
         let background = self.render_theme_background(theme, window);
-        let fill = self.floating_fill(theme, window, cx);
+        let fill = self.floating_fill(theme, false, window, cx);
         let sidebar = self.render_sidebar(sidebar_theme, window, cx);
         // The pointer going past the sidebar and the strip beyond it sends it away, as AppKit's
         // `pointerLeftHoverSidebar` decides: wherever it moves in the window, over the page too.
@@ -4696,7 +4702,7 @@ impl Render for BrowserWindow {
         let pinned = match (pin, sidebar_shown && library_shown == 0.) {
             (Some((_, border, _)), true) => {
                 let background = self.render_theme_background(&theme, window);
-                let fill = self.floating_fill(&theme, window, cx);
+                let fill = self.floating_fill(&theme, false, window, cx);
                 sidebar.take().map(|sidebar| {
                     div()
                         .absolute()
@@ -5165,13 +5171,7 @@ impl Render for BrowserWindow {
             .children(if page_fullscreen {
                 None
             } else {
-                self.render_chat_panel(
-                    window.viewport_size().width,
-                    window.viewport_size().height,
-                    self.content_edge(),
-                    window,
-                    cx,
-                )
+                self.render_chat_panel(&theme, &sidebar_theme, selected_theme, window, cx)
             })
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))

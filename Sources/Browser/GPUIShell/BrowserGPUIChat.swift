@@ -158,6 +158,16 @@ import Foundation
         )
     }
 
+    @objc(setPanel:theme:blurred:floating:backdrop:)
+    static func setPanel(_ panel: NSView, theme: String, blurred: Bool, floating: Bool, backdrop: NSRect) {
+        (panel as? BrowserChatPanelView)?.setChrome(
+            theme: BrowserSpaceTheme(stored: theme),
+            mode: blurred ? .blurred : .black,
+            floating: floating,
+            windowBackdrop: floating ? nil : backdrop,
+        )
+    }
+
     /// Gives the panel's message field the keyboard.
     @objc(focusPanel:) static func focus(panel: NSView) -> Bool {
         (panel as? BrowserChatPanelView)?.focus() ?? false

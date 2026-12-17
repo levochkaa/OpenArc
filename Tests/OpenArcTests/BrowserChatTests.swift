@@ -491,6 +491,42 @@ struct BrowserChatURLTests {
 // MARK: - BrowserChatModelTests
 
 @MainActor struct BrowserChatModelTests {
+    @Test func chatUsesTheWindowThemeUntilItFloatsOverThePage() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BrowserChatStore(
+            files: BrowserChatAgentFiles(root: root),
+            installer: BrowserChatAgentInstaller(root: root.appendingPathComponent("Agent")),
+        )
+        let panel = BrowserChatPanelView(store: store)
+        let background = try #require(panel.subviews.compactMap { $0 as? BrowserChromeBackgroundNSView }.first)
+        let theme = BrowserSpaceTheme(key: .init(0.2, 0.4, 0.9))
+        panel.setChrome(theme: theme, mode: .black, floating: true)
+        #expect(!background.isHidden)
+        #expect(background.mode == .black)
+        #expect(panel.layer?.cornerRadius == BrowserChromeLayout.sidebarOverlayCornerRadius)
+        #expect(panel.layer?.borderWidth == BrowserChromeLayout.sidebarOverlayBorderWidth)
+        #expect(panel.appearance?.name == BrowserChromeColors.chromeAppearance(
+            incognito: false,
+            palette: theme.chromePalette,
+        )?.name)
+        panel.setChrome(theme: nil, mode: .blurred, floating: false)
+        #expect(background.isHidden)
+        #expect(panel.layer?.borderWidth == 0)
+        #expect(panel.appearance == nil)
+        let slice = NSRect(x: -950, y: -8, width: 1360, height: 860)
+        panel.frame = NSRect(x: 0, y: 0, width: 400, height: 844)
+        panel.setChrome(theme: theme, mode: .black, floating: false, windowBackdrop: slice)
+        panel.layoutSubtreeIfNeeded()
+        #expect(!background.isHidden)
+        #expect(background.frame == slice)
+        #expect(panel.layer?.borderWidth == 0)
+        panel.setChrome(theme: theme, mode: .blurred, floating: false, windowBackdrop: slice)
+        #expect(background.plainFill == .clear)
+        panel.setChrome(theme: theme, mode: .blurred, floating: true)
+        #expect(background.plainFill == nil)
+    }
+
     @Test func theChatPanelShowsBesideWhicheverTabIsOpen() throws {
         let driver = FakeBrowserTabDriver()
         let defaults = try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserChatModelTests")))

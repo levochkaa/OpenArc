@@ -68,7 +68,10 @@ pub struct Colors {
 impl Colors {
     pub fn new(window: &Window) -> Self {
         let dark = matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
-        let active = window.is_window_active();
+        Self::for_appearance(dark, window.is_window_active())
+    }
+
+    pub(crate) fn for_appearance(dark: bool, active: bool) -> Self {
         if dark {
             Self {
                 dark,

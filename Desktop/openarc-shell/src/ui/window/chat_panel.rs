@@ -13,7 +13,10 @@ use super::{
     BrowserWindow,
     chat_view::{ChatView, ChatViewEvent, HtmlPages},
 };
-use crate::ui::motion::{Animated, Curve};
+use crate::ui::{
+    motion::{Animated, Curve},
+    theme::Theme,
+};
 
 const DEFAULT_WIDTH: f32 = 400.;
 const MIN_WIDTH: f32 = 320.;
@@ -26,6 +29,16 @@ struct Hosted {
     panel: openarc_native::chat::Panel,
     container: openarc_native::PageContainer,
     view: NativeView,
+    chrome: Option<HostedChrome>,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(PartialEq)]
+struct HostedChrome {
+    theme: Option<openarc_core::space_theme::CoreSpaceTheme>,
+    blurred: bool,
+    floating: bool,
+    bounds: [f32; 4],
 }
 
 pub(super) struct ChatPanel {
@@ -228,7 +241,7 @@ impl BrowserWindow {
         unsafe { container.embed(panel.view().as_ptr()) };
         // SAFETY: the container is a new view in no hierarchy; GPUI keeps it while the handle lives.
         let Ok(view) = (unsafe { NativeView::new(container.view(), window, cx) }) else { return false };
-        self.chat_panel.hosted = Some(Hosted { panel, container, view });
+        self.chat_panel.hosted = Some(Hosted { panel, container, view, chrome: None });
         true
     }
 
@@ -381,12 +394,15 @@ impl BrowserWindow {
     /// The panel and its inner edge's handle in a window `window_width` by `window_height`, `inset` from its edges.
     pub(super) fn render_chat_panel(
         &mut self,
-        window_width: Pixels,
-        window_height: Pixels,
-        inset: Pixels,
+        theme: &Theme,
+        chrome: &Theme,
+        space: Option<openarc_core::space_theme::CoreSpaceTheme>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let window_width = window.viewport_size().width;
+        let window_height = window.viewport_size().height;
+        let inset = self.content_edge();
         let on_right = !crate::ui::settings::prefs::sidebar_on_right();
         if self.chat_panel.preview && (!self.shows_chat_button(cx) || !window.is_window_active()) {
             self.dismiss_chat(cx);
@@ -427,18 +443,54 @@ impl BrowserWindow {
         let hidden_left = if on_right { window_width } else { -width };
         let left = hidden_left + (shown_left - hidden_left) * progress;
         let opacity = progress.clamp(0., 1.);
+        let floating = (opacity - self.chat_panel.reserve.value()).clamp(0., 1.);
+        let radius = if floating > 0. { super::FLOATING_SIDEBAR_RADIUS } else { crate::ui::theme::CONTENT_RADIUS };
         #[cfg(target_os = "macos")]
-        let native = self.chat_panel.hosted.as_ref().map(|hosted| {
+        let blurred = self.blurred_background(window, theme.dark);
+        #[cfg(target_os = "macos")]
+        let native = self.chat_panel.hosted.as_mut().map(|hosted| {
+            let bounds = [-f32::from(left), -f32::from(inset), f32::from(window_width), f32::from(window_height)];
+            let style = HostedChrome { theme: space, blurred, floating: floating > 0., bounds };
+            if hosted.chrome.as_ref() != Some(&style) {
+                let stored = style.theme.clone().and_then(openarc_core::space_theme::stored).unwrap_or_default();
+                hosted.panel.set_chrome(&stored, blurred, style.floating, bounds);
+                hosted.chrome = Some(style);
+            }
+            hosted.view.set_corner_radii(gpui::Corners::all(radius), cx);
             // SAFETY: the container's own view, alive with the panel, on the main thread.
             unsafe { openarc_native::set_view_alpha(hosted.container.view().as_ptr(), f64::from(opacity)) };
             hosted.view.clone().into_any_element()
         });
         #[cfg(not(target_os = "macos"))]
-        let native: Option<AnyElement> = None;
+        let native: Option<AnyElement> = {
+            let _ = space;
+            None
+        };
+        let hosted = native.is_some();
         let content = match &self.chat_panel.view {
-            Some(view) if native.is_none() => div().size_full().opacity(opacity).child(view.clone()).into_any_element(),
+            Some(view) if native.is_none() => {
+                view.update(cx, |view, _| view.set_chrome(*chrome));
+                div().size_full().opacity(opacity).child(view.clone()).into_any_element()
+            }
             _ => native?,
         };
+        // A docked chat shows the window gradient. Keep a floating backdrop until the page makes room for it.
+        let backdrop = (!hosted && floating > 0.).then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .opacity(floating)
+                .child(self.floating_fill(theme, true, window, cx))
+                .child(self.render_theme_background(theme, window))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(super::FLOATING_SIDEBAR_RADIUS)
+                        .border_1()
+                        .border_color(chrome.sidebar_overlay_border),
+                )
+        });
         let height = (window_height - inset * 2.).max(px(0.));
         let handle_left = if on_right { left - px(GAP) } else { left + width };
         let browser = cx.entity().downgrade();
@@ -502,8 +554,9 @@ impl BrowserWindow {
                         .top(inset)
                         .w(width)
                         .h(height)
-                        .rounded(crate::ui::theme::CONTENT_RADIUS)
+                        .rounded(radius)
                         .overflow_hidden()
+                        .children(backdrop)
                         .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
                             if this.chat_panel.preview {
                                 this.dismiss_command_bar(window, cx);
