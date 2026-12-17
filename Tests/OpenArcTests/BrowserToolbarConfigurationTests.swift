@@ -52,3 +52,12 @@ import Testing
     #expect(BrowserToolbarEditOverlay.dropIndex(at: 8, frames: frames) == 1)
     #expect(BrowserToolbarEditOverlay.dropIndex(at: 99, frames: frames) == 2)
 }
+
+@Test func mirroredToolbarKeepsStoredIndicesWhenDraggingFromTheRight() {
+    let frames = [CGRect(x: 46, y: 0, width: 28, height: 28), CGRect(x: 6, y: 0, width: 34, height: 28)]
+    for (x, index, edge) in [(72, 0, 75), (42, 1, 41), (10, 2, 5)] {
+        #expect(BrowserToolbarEditOverlay.dropIndex(at: CGFloat(x), frames: frames, mirrored: true) == index)
+        #expect(BrowserToolbarEditOverlay
+            .dropEdge(index: index, frames: frames, width: 80, mirrored: true) == CGFloat(edge))
+    }
+}

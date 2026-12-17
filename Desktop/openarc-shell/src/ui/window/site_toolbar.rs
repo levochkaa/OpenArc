@@ -428,7 +428,7 @@ impl BrowserWindow {
                 _ => Some(size as f64),
             })
             .collect();
-        let spans = if adaptive {
+        let mut spans = if adaptive {
             openarc_core::toolbar::page_toolbar_spans(
                 items.clone(),
                 length as f64,
@@ -444,6 +444,12 @@ impl BrowserWindow {
                 if customizing { FLEXIBLE_MINIMUM as f64 } else { 0. },
             )
         };
+        // Keep the saved order (including both flexible spaces) while reflecting each slot.
+        if self.sidebar_on_right {
+            for span in &mut spans {
+                span.start = f64::from(f32::from(width)) - span.start - span.width;
+            }
+        }
         let offset = |item: &str| {
             if !adaptive {
                 px(0.)
@@ -542,7 +548,7 @@ impl BrowserWindow {
                     .accessibility_id(id)
                     .aria_label(crate::ui::settings::strings::t("browser.menu.show_chat"))
                     .absolute()
-                    .left(width - px(PADDING + size))
+                    .left(self.from_sidebar_edge(width - px(PADDING + size), px(size), width))
                     .top(offset(PINNED_EXTENSIONS))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx)))
                     .into_any_element(),

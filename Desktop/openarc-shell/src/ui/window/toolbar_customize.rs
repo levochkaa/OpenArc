@@ -65,8 +65,11 @@ fn item_picture(item: &str, width: Pixels, theme: &Theme) -> gpui::Div {
 }
 
 /// The gap nearest `x` among the items' frames (`BrowserToolbarEditOverlay.dropIndex`).
-fn drop_index(x: Pixels, frames: &[gpui::Bounds<Pixels>]) -> usize {
-    frames.iter().position(|frame| x < frame.center().x).unwrap_or(frames.len())
+fn drop_index(x: Pixels, frames: &[gpui::Bounds<Pixels>], mirrored: bool) -> usize {
+    frames
+        .iter()
+        .position(|frame| if mirrored { x > frame.center().x } else { x < frame.center().x })
+        .unwrap_or(frames.len())
 }
 
 impl BrowserWindow {
@@ -82,6 +85,8 @@ impl BrowserWindow {
         let frames: Vec<gpui::Bounds<Pixels>> = entries.iter().map(|(_, bounds)| *bounds).collect();
         let indicator = self.bars.drop_index.map(|index| {
             let edge = match frames.get(index) {
+                Some(frame) if self.sidebar_on_right => frame.right() + px(1.),
+                None if self.sidebar_on_right => frames.last().map_or(left, |frame| frame.left() - px(1.)),
                 Some(frame) => frame.origin.x - px(1.),
                 None => frames.last().map_or(left, |frame| frame.right() + px(1.)),
             };
@@ -121,7 +126,7 @@ impl BrowserWindow {
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedToolbarItem>, _, cx| {
                 let inside = event.bounds.contains(&event.event.position);
-                let index = inside.then(|| drop_index(event.event.position.x, &frames_for_move));
+                let index = inside.then(|| drop_index(event.event.position.x, &frames_for_move, this.sidebar_on_right));
                 if this.bars.drop_index != index {
                     this.bars.drop_index = index;
                     cx.notify();
@@ -131,22 +136,15 @@ impl BrowserWindow {
                 cx.stop_propagation();
                 let Some(index) = this.bars.drop_index.take().or_else(|| {
                     let position = window.mouse_position();
-                    Some(drop_index(position.x, &frames_for_drop))
+                    Some(drop_index(position.x, &frames_for_drop, this.sidebar_on_right))
                 }) else {
                     return;
                 };
                 let items = stored_items();
-                let laid = this.bars.laid_out.iter().map(|(item, _)| item.clone()).collect::<Vec<_>>();
-                // The indices count the items as they show; a pinned extensions' place left out while empty is not
-                // among them, so they are taken back to the stored order.
-                let stored_index = |shown: usize| -> i64 {
-                    laid.get(shown)
-                        .and_then(|item| items.iter().position(|stored| stored == item))
-                        .unwrap_or(items.len()) as i64
-                };
+                // Customization shows every stored slot, including repeated flexible spaces.
                 let changed = match dragged.source {
-                    Some(source) => toolbar_moving(items.clone(), stored_index(source), stored_index(index)),
-                    None => toolbar_inserting(items.clone(), dragged.item.clone(), stored_index(index)),
+                    Some(source) => toolbar_moving(items, source as i64, index as i64),
+                    None => toolbar_inserting(items, dragged.item.clone(), index as i64),
                 };
                 store_items(&changed);
                 super::windows::redraw_all(cx);
@@ -167,6 +165,7 @@ impl BrowserWindow {
             return None;
         }
         let (bar_left, bar_right, bar_bottom) = match (self.bars.laid_out.first(), self.bars.laid_out.last()) {
+            (Some(first), Some(last)) if self.sidebar_on_right => (last.1.left(), first.1.right(), first.1.bottom()),
             (Some(first), Some(last)) => (first.1.origin.x, last.1.right(), first.1.bottom()),
             _ => return None,
         };
@@ -301,9 +300,10 @@ impl BrowserWindow {
             return;
         };
         let items = stored_items();
-        let Some(item) = self.bars.laid_out.get(source).map(|(item, _)| item.clone()) else { return };
-        let Some(index) = items.iter().position(|stored| *stored == item) else { return };
-        store_items(&toolbar_removing(items, index as i64));
+        if !self.bars.laid_out.get(source).is_some_and(|(item, _)| items.get(source) == Some(item)) {
+            return;
+        }
+        store_items(&toolbar_removing(items, source as i64));
         super::windows::redraw_all(cx);
     }
 
@@ -350,9 +350,13 @@ mod tests {
     fn a_drop_goes_into_the_gap_nearest_the_pointer() {
         let frame = |x: f32| gpui::Bounds::new(point(px(x), px(0.)), gpui::size(px(28.), px(28.)));
         let frames = [frame(6.), frame(40.), frame(74.)];
-        assert_eq!(drop_index(px(10.), &frames), 0);
-        assert_eq!(drop_index(px(30.), &frames), 1);
-        assert_eq!(drop_index(px(60.), &frames), 2);
-        assert_eq!(drop_index(px(95.), &frames), 3);
+        assert_eq!(drop_index(px(10.), &frames, false), 0);
+        assert_eq!(drop_index(px(30.), &frames, false), 1);
+        assert_eq!(drop_index(px(60.), &frames, false), 2);
+        assert_eq!(drop_index(px(95.), &frames, false), 3);
+        let mirrored = [frame(74.), frame(40.), frame(6.)];
+        for (index, x) in [95., 60., 30., 10.].into_iter().enumerate() {
+            assert_eq!(drop_index(px(x), &mirrored, true), index);
+        }
     }
 }

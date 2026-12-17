@@ -939,6 +939,11 @@ final class BrowserSiteControlsNSView: NSView {
                 length: length,
                 flexibleMinimum: customizing ? 28 : 0,
             )
+        // Mirror the physical slots only. Customization keeps the saved item order.
+        let mirrored = model.userPreferencesStore.sidebarPosition == .right
+        if mirrored {
+            spans = spans.map { (start: bounds.width - $0.start - $0.width, width: $0.width) }
+        }
         if showsTranslation {
             let span = spans.remove(at: translationIndex)
             let height: CGFloat = pageStyle ? 24 : size
@@ -950,7 +955,12 @@ final class BrowserSiteControlsNSView: NSView {
             )
         }
         let y = (bounds.height - size) / 2
-        chatButton.frame = NSRect(x: bounds.width - padding - size, y: y, width: size, height: size)
+        chatButton.frame = NSRect(
+            x: mirrored ? padding : bounds.width - padding - size,
+            y: y,
+            width: size,
+            height: size,
+        )
         for (item, span) in zip(items, spans) {
             let height: CGFloat = pageStyle && item != .siteControls ? 24 : size
             let frame = NSRect(x: span.start, y: (bounds.height - height) / 2, width: span.width, height: height)
@@ -977,6 +987,7 @@ final class BrowserSiteControlsNSView: NSView {
                 }
             }
         }
+        toolbarOverlay?.mirrored = mirrored
         toolbarOverlay?.frame = bounds
         positionCustomizePanel()
         toolbarOverlay?.entries = zip(items, spans).map { item, span in

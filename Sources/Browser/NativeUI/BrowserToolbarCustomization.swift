@@ -70,6 +70,7 @@ final class BrowserToolbarEditOverlay: NSView, NSDraggingSource {
     override var isFlipped: Bool { true }
 
     /// The items with their frames in this view's coordinates.
+    var mirrored = false
     var entries = [(item: BrowserToolbarItem, frame: CGRect)]() {
         didSet { needsDisplay = true }
     }
@@ -104,7 +105,12 @@ final class BrowserToolbarEditOverlay: NSView, NSDraggingSource {
         }
         if let dropIndex {
             BrowserChromeColors.sidebarDropIndicator.setFill()
-            let x = Self.dropEdge(index: dropIndex, frames: entries.map(\.frame), width: bounds.width)
+            let x = Self.dropEdge(
+                index: dropIndex,
+                frames: entries.map(\.frame),
+                width: bounds.width,
+                mirrored: mirrored,
+            )
             NSBezierPath(rect: NSRect(x: x - 1, y: 3, width: 2, height: bounds.height - 6)).fill()
         }
     }
@@ -141,7 +147,11 @@ final class BrowserToolbarEditOverlay: NSView, NSDraggingSource {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let index = Self.dropIndex(at: convert(sender.draggingLocation, from: nil).x, frames: entries.map(\.frame))
+        let index = Self.dropIndex(
+            at: convert(sender.draggingLocation, from: nil).x,
+            frames: entries.map(\.frame),
+            mirrored: mirrored,
+        )
         dropIndex = nil
         needsDisplay = true
         let pasteboard = sender.draggingPasteboard
@@ -155,11 +165,15 @@ final class BrowserToolbarEditOverlay: NSView, NSDraggingSource {
     }
 
     /// The gap nearest to `x`.
-    nonisolated static func dropIndex(at x: CGFloat, frames: [CGRect]) -> Int {
-        frames.firstIndex { x < $0.midX } ?? frames.count
+    nonisolated static func dropIndex(at x: CGFloat, frames: [CGRect], mirrored: Bool = false) -> Int {
+        frames.firstIndex { mirrored ? x > $0.midX : x < $0.midX } ?? frames.count
     }
 
-    nonisolated static func dropEdge(index: Int, frames: [CGRect], width _: CGFloat) -> CGFloat {
+    nonisolated static func dropEdge(index: Int, frames: [CGRect], width: CGFloat, mirrored: Bool = false) -> CGFloat {
+        if mirrored {
+            if frames.indices.contains(index) { return frames[index].maxX + 1 }
+            return (frames.last?.minX ?? width) - 1
+        }
         if frames.indices.contains(index) { return frames[index].minX - 1 }
         return (frames.last?.maxX ?? 0) + 1
     }
@@ -189,7 +203,11 @@ final class BrowserToolbarEditOverlay: NSView, NSDraggingSource {
     // MARK: Private
 
     private func dragUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        dropIndex = Self.dropIndex(at: convert(sender.draggingLocation, from: nil).x, frames: entries.map(\.frame))
+        dropIndex = Self.dropIndex(
+            at: convert(sender.draggingLocation, from: nil).x,
+            frames: entries.map(\.frame),
+            mirrored: mirrored,
+        )
         needsDisplay = true
         return .move
     }

@@ -210,6 +210,19 @@ fn fade_out<V: 'static>(handle: WindowHandle<TooltipView>, cx: &mut Context<V>) 
     .detach();
 }
 
+/// Flip the anchor and the sharp corner together before clamping the panel.
+/// All coordinates are in screen space, including on a display left of the primary one.
+fn below_x(anchor: Bounds<Pixels>, fraction: f32, width: Pixels, screen: Bounds<Pixels>) -> (Pixels, bool) {
+    let padding = px(VIEWPORT_PADDING);
+    let leading = anchor.left() + anchor.size.width * fraction;
+    let trailing = anchor.left() + anchor.size.width * (1. - fraction) - width;
+    if leading + width > screen.right() - padding && trailing >= screen.left() + padding {
+        (trailing, true)
+    } else {
+        (leading, false)
+    }
+}
+
 fn show<V: HasTooltips>(
     view: &mut V,
     id: SharedString,
@@ -233,9 +246,14 @@ fn show<V: HasTooltips>(
             Placement::AboveCapsule => point(anchor.center().x - bubble.width / 2., anchor.top() - gap - bubble.height),
             Placement::TrailingCapsule => point(anchor.right() + gap, anchor.center().y - bubble.height / 2.),
         };
+    let mut mirrored = false;
     if let Some(display) = window.display(cx) {
         let screen = display.visible_bounds();
         let padding = px(VIEWPORT_PADDING);
+        if content.placement == Placement::BelowLeading {
+            (top_left.x, mirrored) =
+                below_x(Bounds::new(origin + anchor.origin, anchor.size), x_fraction, bubble.width, screen);
+        }
         top_left.x = top_left
             .x
             .clamp(screen.left() + padding, (screen.right() - bubble.width - padding).max(screen.left() + padding));
@@ -268,7 +286,7 @@ fn show<V: HasTooltips>(
     let opened = cx.open_window(options, move |popup, cx| {
         crate::platform::ignore_mouse(popup);
         crate::platform::attach_child_window(parent, popup);
-        cx.new(|_| TooltipView { content, theme, bubble, opacity: Animated::new(1.) })
+        cx.new(|_| TooltipView { content, theme, bubble, mirrored, opacity: Animated::new(1.) })
     });
     if let Ok(handle) = opened {
         let tooltips = view.tooltips();
@@ -328,6 +346,7 @@ pub struct TooltipView {
     content: TooltipContent,
     theme: Theme,
     bubble: gpui::Size<Pixels>,
+    mirrored: bool,
     opacity: Animated,
 }
 
@@ -385,6 +404,9 @@ impl Render for TooltipView {
                 .w(self.bubble.width)
                 .h(self.bubble.height)
                 .map(|bubble| match self.content.placement {
+                    Placement::BelowLeading if self.mirrored => {
+                        bubble.rounded(px(CORNER)).rounded_tr(px(TOP_LEADING_CORNER))
+                    }
                     Placement::BelowLeading => bubble.rounded(px(CORNER)).rounded_tl(px(TOP_LEADING_CORNER)),
                     // A capsule: its corners are half its height.
                     _ => bubble.rounded(self.bubble.height / 2.),
@@ -439,5 +461,35 @@ impl Render for TooltipView {
                 )
                 .child(div().flex().gap(px(KEY_SPACING)).children(keys)),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sharp_corner_tracks_buttons_and_rows_on_each_display() {
+        for offset in [0., -1920., 1920.] {
+            let rect = |x, w| Bounds::new(point(px(offset + x), px(0.)), size(px(w), px(28.)));
+            let screen = rect(0., 1920.);
+            for fraction in [BUTTON_ANCHOR_X, ROW_ANCHOR_X] {
+                assert_eq!(
+                    below_x(rect(8., 28.), fraction, px(142.), screen),
+                    (px(offset + 8.) + px(28.) * fraction, false)
+                );
+                assert_eq!(
+                    below_x(rect(1810., 28.), fraction, px(142.), screen),
+                    (px(offset + 1810.) + px(28.) * (1. - fraction) - px(142.), true)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_leading_corner_when_exactly_fitting_or_neither_side_fits() {
+        let rect = |x, w| Bounds::new(point(px(x), px(0.)), size(px(w), px(30.)));
+        assert_eq!(below_x(rect(50., 20.), 0.5, px(32.), rect(0., 100.)), (px(60.), false));
+        assert_eq!(below_x(rect(50., 20.), 0.5, px(90.), rect(0., 100.)), (px(60.), false));
     }
 }
