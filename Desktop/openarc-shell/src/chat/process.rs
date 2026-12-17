@@ -176,10 +176,34 @@ impl AgentProcess {
         }
     }
 
+    fn close_input(&self) -> Option<Child> {
+        self.input.borrow_mut().take();
+        self.child.borrow_mut().take()
+    }
+
+    /// A detached cleanup thread cannot outlive the browser. Give all agents the same grace period
+    /// inside GPUI's 200 ms shutdown deadline, including agents waiting for a reply to a question.
+    pub fn stop_on_quit<'a>(processes: impl Iterator<Item = &'a Self>, cx: &App) -> gpui::Task<()> {
+        let children: Vec<_> = processes.filter_map(Self::close_input).collect();
+        if children.is_empty() {
+            return gpui::Task::ready(());
+        }
+        let grace = cx.background_executor().timer(Duration::from_millis(100));
+        cx.background_executor().spawn(async move {
+            grace.await;
+            for mut child in children {
+                if let Ok(None) = child.try_wait()
+                    && child.kill().is_ok()
+                {
+                    let _ = child.wait();
+                }
+            }
+        })
+    }
+
     /// Closes the agent's input, which asks it to finish its work and exit; it is killed if it has not after 5 s.
     pub fn stop(&self) {
-        self.input.borrow_mut().take();
-        if let Some(mut child) = self.child.borrow_mut().take() {
+        if let Some(mut child) = self.close_input() {
             std::thread::Builder::new()
                 .name("openarc-chat-stop".into())
                 .spawn(move || {

@@ -186,6 +186,12 @@ pub fn install(cx: &mut App) {
     };
     chats.refresh_account();
     cx.set_global(chats);
+    cx.on_app_quit(|cx| {
+        let chats = cx.global::<Chats>();
+        let processes = chats.sessions.values().filter_map(|session| session.process.as_deref());
+        AgentProcess::stop_on_quit(processes, cx)
+    })
+    .detach();
     // The Mac dictates through the app's own recorder and keychain item.
     if !cfg!(target_os = "macos") {
         dictation::load_key(cx);

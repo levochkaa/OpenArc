@@ -384,7 +384,10 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
         session_directory: Some(data.join("Session")),
     };
     log::info!("starting the GPUI shell in Chrome's process");
-    let quit = || openarc_chrome::embed::quit();
+    let quit = || {
+        crate::engine::switching::quit_side_engines();
+        openarc_chrome::embed::quit();
+    };
     // The windows take OpenArc's icon from the program beside the engine's folder, not Chrome's from its executable,
     // and a window pinned to the taskbar starts that program rather than the bare engine.
     #[cfg(target_os = "windows")]
