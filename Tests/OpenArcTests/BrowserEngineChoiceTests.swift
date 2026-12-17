@@ -107,6 +107,7 @@ struct BrowserEngineChoiceTests {
             executablePath: "/Applications/OpenArc.app/Contents/MacOS/OpenArc",
             arguments: ["OpenArc", "https://example.com", "--remote-debugging-port=9222", "--openarc-engine=chrome"],
             userDataPath: "/tmp/OpenArc/CEF",
+            bundleIdentifier: "com.levochkaa.OpenArc",
         )
         #expect(arguments.first == "/Applications/OpenArc.app/Contents/MacOS/OpenArc")
         #expect(arguments.contains("--user-data-dir=/tmp/OpenArc/CEF"))
@@ -141,6 +142,7 @@ struct BrowserEngineChoiceTests {
             executablePath: "OpenArc",
             arguments: ["OpenArc", "--enable-features=Foo,DisableTabDiscarding", "--disable-features=Bar"],
             userDataPath: "/tmp/data",
+            bundleIdentifier: "com.levochkaa.OpenArc",
         )
         let ownEnabled = BrowserEngineChoice.enabledChromeFeatures.filter { $0 != "DisableTabDiscarding" }
         #expect(arguments
@@ -149,6 +151,26 @@ struct BrowserEngineChoiceTests {
         #expect(arguments
             .filter { $0.hasPrefix("--disable-features=") } ==
             ["--disable-features=" + (["Bar"] + BrowserEngineChoice.disabledChromeFeatures).joined(separator: ",")])
+    }
+
+    @Test func onlyTheShippedAppRunsChromeFromAClone() throws {
+        func cloneSwitchCount(_ identifier: String?, switches: [String] = []) throws -> Int {
+            let arguments = BrowserEngineChoice.chromeArguments(
+                executablePath: "OpenArc",
+                arguments: ["OpenArc"] + switches,
+                userDataPath: "/tmp/data",
+                bundleIdentifier: identifier,
+            )
+            let prefix = "--disable-features="
+            let lists = arguments.filter { $0.hasPrefix(prefix) }
+            try #require(lists.count == 1)
+            return lists[0].dropFirst(prefix.count).split(separator: ",").count { $0 == "MacAppCodeSignClone" }
+        }
+        let copy = "com.levochkaa.OpenArc.smoketest"
+        #expect(try cloneSwitchCount("com.levochkaa.OpenArc") == 0)
+        #expect(try cloneSwitchCount(copy) == 1)
+        #expect(try cloneSwitchCount(nil) == 1)
+        #expect(try cloneSwitchCount(copy, switches: ["--disable-features=Bar,MacAppCodeSignClone"]) == 1)
     }
 
     @Test func theFrameworkIsFoundThroughItsVersionFolder() throws {

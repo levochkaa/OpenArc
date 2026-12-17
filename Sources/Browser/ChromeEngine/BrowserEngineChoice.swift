@@ -302,7 +302,12 @@ import Security
 
     /// Chrome's switches for a launch on its framework: OpenArc's data folder as Chrome's user data, and none
     /// of Chrome's own start-up windows or prompts.
-    static func chromeArguments(executablePath: String, arguments: [String], userDataPath: String) -> [String] {
+    static func chromeArguments(
+        executablePath: String,
+        arguments: [String],
+        userDataPath: String,
+        bundleIdentifier: String?,
+    ) -> [String] {
         var result = [executablePath]
         result.append("--user-data-dir=\(userDataPath)")
         result.append("--no-first-run")
@@ -318,7 +323,14 @@ import Security
         }
         result += switches.filter { !$0.hasPrefix(enable) && !$0.hasPrefix(disable) }
         let enabled = features(enable) + enabledChromeFeatures.filter { !features(enable).contains($0) }
-        let disabled = features(disable) + disabledChromeFeatures.filter { !features(disable).contains($0) }
+        // Chromium clones the app to survive in-place updates. Isolated copies never update, and killing
+        // one skips Chromium's cleanup, leaving the whole bundle on disk.
+        var defaults = disabledChromeFeatures
+        if bundleIdentifier != BrowserDefaultBrowserService.defaultBundleIdentifier {
+            defaults.append("MacAppCodeSignClone")
+        }
+        let requested = features(disable)
+        let disabled = requested + defaults.filter { !requested.contains($0) }
         result.append(enable + enabled.joined(separator: ","))
         result.append(disable + disabled.joined(separator: ","))
         return result
@@ -329,6 +341,7 @@ import Security
             executablePath: ProcessInfo.processInfo.arguments.first ?? Bundle.main.executablePath ?? "OpenArc",
             arguments: ProcessInfo.processInfo.arguments,
             userDataPath: userDataPath,
+            bundleIdentifier: Bundle.main.bundleIdentifier,
         )
     }
 

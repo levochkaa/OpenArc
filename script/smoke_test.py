@@ -543,6 +543,8 @@ class Instance:
             f"--openarc-engine={self.engine}",
             "--use-mock-keychain",
             f"--load-extension={self.extension}",
+            # Older builds do not disable the bundle clone for test copies themselves.
+            "--disable-features=MacAppCodeSignClone",
         ]
         log(f"Starting the copy: {' '.join(arguments)}")
         self.started_at = time.time()
@@ -641,7 +643,13 @@ class Instance:
         if self.alive():
             os.kill(self._pid, signal.SIGKILL)
         run(["/usr/bin/pkill", "-9", "-f", str(self.app)], check=False)
-        wait_until(lambda: not run(["/usr/bin/pgrep", "-f", str(self.app)], check=False).stdout.strip(), 10, 0.3)
+        stopped = wait_until(lambda: run(["/usr/bin/pgrep", "-f", str(self.app)], check=False).returncode == 1,
+                             10, 0.3)
+        # SIGKILL skips Chromium's cleanup. Only remove this smoke identity's clones once its helpers exit.
+        if stopped:
+            temp = run(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], check=False).stdout.strip()
+            if Path(temp).is_absolute():
+                shutil.rmtree(Path(temp).parent / "X" / f"{COPY_BUNDLE_ID}.code_sign_clone", ignore_errors=True)
 
     def clean(self) -> None:
         for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}", f"Ladybird-{self.suffix}",
