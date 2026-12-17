@@ -1633,16 +1633,16 @@ impl BrowserWindow {
         let Some(storage) = self.storage.as_deref() else { return false };
         let result = self.session.restore_persisted(storage, &entry.id, |draft| draft.restore_archived_tab(&entry.tab));
         super::windows::archive_edited(cx);
-        match result {
-            Ok(Some(_)) => {}
+        let tab = match result {
+            Ok(Some(tab)) => tab,
             Ok(None) => return false,
             Err(error) => {
                 log::error!("restoring the archived tab failed: {error:#}");
                 return false;
             }
-        }
+        };
         self.space_selected(previous, window, cx);
-        self.show_page_tool_note(crate::ui::settings::t("browser.toast.restored_tab"), cx);
+        self.note_restored_tab(tab, cx);
         cx.notify();
         true
     }

@@ -131,9 +131,13 @@ struct BrowserCaptureRequest {
     private func copyPicture() {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setData(png, forType: .png)
+        guard pasteboard.setData(png, forType: .png) else { return }
         onClose()
-        NotificationCenter.default.post(name: BrowserCaptureToastView.didCopyNotification, object: png)
+        NotificationCenter.default.post(
+            name: BrowserCaptureToastView.didCopyNotification,
+            object: png,
+            userInfo: ["fromCard": true],
+        )
     }
 
     private func save() {

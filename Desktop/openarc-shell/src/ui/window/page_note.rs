@@ -51,6 +51,8 @@ pub(super) enum NoteAction {
     /// Undo: the archived tab comes back, as Restore Last Closed Tab brings it.
     UndoArchive(u64),
     ShareUrl(String),
+    #[cfg(target_os = "macos")]
+    ShareLinks(String),
     SyncSettings,
     LinkSettings,
     SiteSearch(String),
@@ -109,6 +111,23 @@ fn note_corner(edge: Pixels, developer_bottom: Option<Pixels>, trailing: Pixels)
 }
 
 impl BrowserWindow {
+    /// The capture overlay lives in a separate window but uses the owning window's colors.
+    pub(super) fn page_note_colors(&self, dark: bool) -> (Rgba, Rgba) {
+        let fill = if dark {
+            Rgba { r: 0.26, g: 0.26, b: 0.26, a: 0.97 }
+        } else {
+            self.shown_space_theme()
+                .and_then(|theme| theme.colors.first().cloned())
+                .map(|key| {
+                    let pale = openarc_core::space_theme::palette(key).tinted_light;
+                    Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
+                })
+                .unwrap_or(Rgba { r: 0.93, g: 0.93, b: 0.93, a: 1. })
+        };
+        let ink: Rgba = if dark { gpui::white() } else { gpui::black() }.into();
+        (fill, ink)
+    }
+
     pub(super) fn note_site_search(&mut self, cx: &mut Context<Self>) {
         use crate::ui::settings::{prefs, site_searches, strings::tf};
         use openarc_core::site_search;
@@ -238,10 +257,14 @@ impl BrowserWindow {
         self.sidebar_visible && !self.is_page_fullscreen()
     }
 
-    pub(super) fn note_space_created(&mut self, cx: &mut Context<Self>) {
-        if !self.sidebar_shows_tab_changes() {
-            self.show_page_tool_note(t("browser.toast.new_space"), cx);
-        }
+    pub(super) fn note_restored_tab(&mut self, tab: String, cx: &mut Context<Self>) {
+        let space = self.session.selected_space();
+        self.show_action_note(
+            crate::ui::settings::tf("browser.toast.restored_in_space", &[&space.title]),
+            t("browser.toast.view_restored_tab"),
+            NoteAction::GoToSpace { space: space.id.clone(), tab },
+            cx,
+        );
     }
 
     pub(super) fn note_opened_in_background(&mut self, tab: &str, cx: &mut Context<Self>) {
@@ -412,10 +435,20 @@ impl BrowserWindow {
                 }
             }
             NoteAction::SyncSettings => crate::ui::settings::open(Some(crate::ui::settings::Pane::Accounts), cx),
+            #[cfg(target_os = "macos")]
+            NoteAction::ShareLinks(text) => {
+                if let Some(view) = crate::platform::native_view(window) {
+                    let at = window.mouse_position();
+                    let rect = (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)), 1., 1.);
+                    // SAFETY: the window owns this view on the main thread.
+                    unsafe { openarc_native::commands::share_text(view, rect, &text) };
+                }
+            }
             NoteAction::ShareUrl(url) => crate::platform::share(window, gpui::Bounds::default(), &url),
             NoteAction::GoToSpace { space, tab } => {
-                self.select_space(&space, window, cx);
-                if self.session.tab(&tab).is_some() {
+                if self.session.tab(&tab).is_some_and(|target| target.space_id() == space) {
+                    self.close_library(cx);
+                    self.select_space(&space, window, cx);
                     self.select_tab(&tab, window, cx);
                 }
             }
@@ -443,18 +476,7 @@ impl BrowserWindow {
             window.request_animation_frame();
         }
         let dark = super::Theme::for_browser_window(window, self.is_incognito()).dark;
-        let fill = if dark {
-            Rgba { r: 0.26, g: 0.26, b: 0.26, a: 0.97 }
-        } else {
-            self.shown_space_theme()
-                .and_then(|theme| theme.colors.first().cloned())
-                .map(|key| {
-                    let pale = openarc_core::space_theme::palette(key).tinted_light;
-                    Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
-                })
-                .unwrap_or(Rgba { r: 0.93, g: 0.93, b: 0.93, a: 1. })
-        };
-        let ink: Rgba = if dark { gpui::white() } else { gpui::black() }.into();
+        let (fill, ink) = self.page_note_colors(dark);
         let button_fill = Rgba { r: 1., g: 1., b: 1., a: if dark { 0.1 } else { 0.5 } };
         let label = |text: SharedString| {
             div()
@@ -500,7 +522,12 @@ impl BrowserWindow {
                 .child(label(text.into())),
             PageNoteKind::Action { text, button, action } => {
                 let undo = matches!(action, NoteAction::UndoArchive(_));
-                let share = matches!(action, NoteAction::ShareUrl(_));
+                let share = match action {
+                    NoteAction::ShareUrl(_) => true,
+                    #[cfg(target_os = "macos")]
+                    NoteAction::ShareLinks(_) => true,
+                    _ => false,
+                };
                 let caption = if undo { t("browser.toast.undo_leading").replace("%@", &text) } else { text };
                 let button_text = if undo {
                     if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" }.to_owned()

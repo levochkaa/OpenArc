@@ -152,13 +152,20 @@ import Testing
         f.model.setUserTitleOverride("Edit after failed restore", forTabID: survivor.id)
         let freshID = try #require(f.model.restoreArchivedTab(id: "archive-a", toSpaceID: "target"))
         #expect(notes.count == 1)
-        #expect(notes.first?.action == nil)
+        let restoredNote = try #require(notes.first)
+        #expect(restoredNote.text == "Tab restored to Target.")
+        #expect(restoredNote.actionTitle == "Click to view.")
         #expect(try f.store.loadSnapshotStrict()?.tabs.first { $0.id == "survivor" }?.userTitleOverride ==
             "Edit after failed restore")
         #expect(try f.store.loadSnapshotStrict()?.tabs.contains { $0.id == freshID } == true)
         #expect(try f.store.loadArchiveEntry(id: "archive-a") == nil)
         #expect(f.driver.createdTabRequests.count == requests + 1)
         #expect(f.model.archiveError == nil)
+        f.driver.flushPendingCreateEvents()
+        f.model.selectTab(id: survivor.id)
+        #expect(f.model.currentTab?.syncID == "survivor")
+        restoredNote.action?()
+        #expect(f.model.currentTab?.syncID == freshID)
     }
 
     @Test func missingOriginalSpaceRequiresExplicitLiveDestinationWithoutCreatingFallbackSpace() throws {

@@ -497,7 +497,6 @@ impl BrowserWindow {
         self.space_draft = None;
         self.session.record_space_created(&space, &previous);
         self.space_selected(previous, window, cx);
-        self.note_space_created(cx);
         if let Some(tab) = moving {
             self.request_row_move(&tab, &space, window, cx);
         }

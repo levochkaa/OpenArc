@@ -193,9 +193,6 @@ extension BrowserChromeModel {
                 if now != previous { objectWillChange.send() }
                 if now == (reverting ? .none : .translated) {
                     translationFallbacks.removeValue(forKey: tabID)?.cancel()
-                    if currentTab?.id == tabID {
-                        onPageToolNote?(Self.translationNote(language: language, reverting: reverting))
-                    }
                     return
                 }
                 // For manual translations the fallback reports failure only when it actually switches to the web
@@ -212,20 +209,6 @@ extension BrowserChromeModel {
                 previous = now
             }
         }
-    }
-
-    static func translationNote(language: String, reverting: Bool) -> String {
-        if reverting, language.isEmpty {
-            return NSLocalizedString(
-                "browser.toast.reverted_unknown",
-                value: "Original page restored",
-                comment: "Original page language unknown.",
-            )
-        }
-        let format = reverting
-            ? NSLocalizedString("browser.toast.reverted", value: "Translated back to %@", comment: "Original language.")
-            : NSLocalizedString("browser.toast.translated", value: "Translated to %@", comment: "Translation language.")
-        return String(format: format, coreLanguageDisplayName(code: language))
     }
 
     func noteTranslationError(tabID: String, language: String) {

@@ -2780,7 +2780,12 @@ impl BrowserWindow {
             && previous.as_ref().and_then(|(_, folder)| folder.as_ref()) != Some(id)
             && let Some(folder) = self.session.folders.iter().find(|folder| &folder.id == id)
         {
-            self.show_page_tool_note(crate::ui::settings::tf("browser.toast.pinned_to_folder", &[&folder.title]), cx);
+            if current.space_id() != self.session.selected_space().id || !self.sidebar_shows_tab_changes() {
+                self.show_page_tool_note(
+                    crate::ui::settings::tf("browser.toast.pinned_to_folder", &[&folder.title]),
+                    cx,
+                );
+            }
             return;
         }
         let (key, space) = match (previous.as_ref().map(|(space, _)| space.as_str()), current.is_pinned()) {

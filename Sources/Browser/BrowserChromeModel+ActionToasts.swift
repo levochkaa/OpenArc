@@ -87,13 +87,6 @@ extension BrowserChromeModel {
         noteAction(String.localizedStringWithFormat(format, count))
     }
 
-    func noteSpaceCreated() {
-        guard !sidebarShowsTabChanges else { return }
-        noteAction(NSLocalizedString(
-            "browser.toast.new_space", value: "New Space Created", comment: "Space creation completed.",
-        ))
-    }
-
     func notePinChange(pinned: Bool, inSpaceID id: String) {
         guard id != selectedSpaceID || !sidebarShowsTabChanges,
               let space = spaces.first(where: { $0.id == id }) else { return }
@@ -103,30 +96,46 @@ extension BrowserChromeModel {
         noteAction(String.localizedStringWithFormat(format, space.title))
     }
 
-    func noteRestore(inSpaceID spaceID: String?, folderID: String? = nil) {
+    func noteRestoredTab(syncID: String, spaceID: String) {
+        guard let space = spaces.first(where: { $0.id == spaceID }) else { return }
+        let format = NSLocalizedString(
+            "browser.toast.restored_in_space",
+            value: "Tab restored to %@.",
+            comment: "Destination Space.",
+        )
+        onActionToast?(BrowserActionToast(
+            text: String.localizedStringWithFormat(format, space.title),
+            actionTitle: NSLocalizedString(
+                "browser.toast.view_restored_tab",
+                value: "Click to view.",
+                comment: "Show the restored tab.",
+            ),
+            action: { [weak self] in
+                guard let self,
+                      let tab = tabs.first(where: { $0.syncID == syncID && $0.spaceID == spaceID }) else { return }
+                closeLibrary()
+                if selectedSpaceID != spaceID { selectSpace(id: spaceID) }
+                selectTab(id: tab.id)
+            },
+        ))
+    }
+
+    func noteRestoredFolder(inSpaceID spaceID: String, folderID: String) {
         guard let space = spaces.first(where: { $0.id == spaceID }) else {
-            noteAction(folderID == nil
-                ? NSLocalizedString("browser.toast.restored_tab", value: "Restored Tab", comment: "Archive restore.")
-                : NSLocalizedString(
-                    "browser.toast.restored_folder",
-                    value: "Restored Folder",
-                    comment: "Archive restore.",
-                ))
+            noteAction(NSLocalizedString(
+                "browser.toast.restored_folder",
+                value: "Restored Folder",
+                comment: "Archive restore.",
+            ))
             return
         }
-        let format = folderID == nil
-            ? NSLocalizedString(
-                "browser.toast.restored_tab_to",
-                value: "Tab restored to %@",
-                comment: "Destination Space.",
-            )
-            : NSLocalizedString(
-                "browser.toast.restored_folder_to",
-                value: "Folder restored to %@",
-                comment: "Destination Space.",
-            )
+        let format = NSLocalizedString(
+            "browser.toast.restored_folder_to",
+            value: "Folder restored to %@",
+            comment: "Destination Space.",
+        )
         let text = String.localizedStringWithFormat(format, space.title)
-        guard let folderID, selectedSpaceID != space.id else {
+        guard selectedSpaceID != space.id else {
             noteAction(text)
             return
         }

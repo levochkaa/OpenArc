@@ -1079,6 +1079,11 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
 
     fn full_page_capture_note(&mut self, _key: &str, _cx: &mut Context<Self>) {}
 
+    fn copy_full_page_capture(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
+        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
+        cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+    }
+
     /// Capture Full Page: the whole page as a picture on the clipboard.
     fn capture_full_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.site_page() else { return };
@@ -1103,12 +1108,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                 .and_then(|data| openarc_core::base64::decode(&data));
             match data {
                 Some(png) => {
-                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
-                    this.update(cx, |this, cx| {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
-                        this.full_page_capture_note("browser.capture.toast_copied", cx);
-                    })
-                    .ok();
+                    this.update(cx, |this, cx| this.copy_full_page_capture(png, cx)).ok();
                 }
                 None => log::info!("the page could not be captured"),
             }
@@ -1514,6 +1514,12 @@ impl BrowserWindow {
 }
 
 impl SiteControlsHost for BrowserWindow {
+    fn copy_full_page_capture(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
+        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png.clone());
+        cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+        self.show_page_note(super::page_note::PageNoteKind::Copied(std::sync::Arc::new(png)), cx);
+    }
+
     fn full_page_capture_note(&mut self, key: &str, cx: &mut Context<Self>) {
         self.show_page_tool_note(crate::ui::settings::t(key), cx);
     }

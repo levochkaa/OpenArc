@@ -45,7 +45,7 @@ import Testing
     #expect(driver.translationRequests.count == 1)
 }
 
-@Test @MainActor func translationNotesFollowTheEngineAndIgnoreOldPages() async throws {
+@Test @MainActor func translationAndRevertStayQuietAndIgnoreOldPages() async throws {
     let (model, driver) = makeModel()
     let tab = try #require(model.currentTab)
     var notes = [String]()
@@ -57,20 +57,19 @@ import Testing
     #expect(notes.isEmpty)
     driver.currentTranslationState = .translated
     await watch.value
-    #expect(notes == [BrowserChromeModel.translationNote(language: "en", reverting: false)])
+    #expect(notes.isEmpty)
     #expect(model.translateCurrentPage())
     let reverting = try #require(model.translationWatches[tab.id])
     driver.currentTranslationState = .none
     await reverting.value
-    #expect(notes.count == 2)
-    #expect(notes.last == BrowserChromeModel.translationNote(language: "de", reverting: true))
+    #expect(notes.isEmpty)
     #expect(model.translateCurrentPage())
     let stale = try #require(model.translationWatches[tab.id])
     model.forgetPageLanguage(tabID: tab.id)
     driver.currentTranslationState = .translated
     await stale.value
     #expect(stale.isCancelled)
-    #expect(notes.count == 2)
+    #expect(notes.isEmpty)
 }
 
 @Test @MainActor func privateTranslationChoicesStayInTheWindow() throws {

@@ -308,10 +308,18 @@ final class BrowserRootView: NSView {
             queue: .main,
         ) { [weak self] notification in
             guard let png = notification.object as? Data else { return }
+            let fromCard = notification.userInfo?["fromCard"] as? Bool == true
             MainActor.assumeIsolated {
                 guard let self, self.window?.isMainWindow == true else { return }
                 self.playCaptureSound()
                 self.model.didCopyAreaCapture(png: png)
+                if fromCard {
+                    self.model.noteAction(NSLocalizedString(
+                        "browser.toast.copied_image",
+                        comment: "Copied the capture from its card.",
+                    ))
+                    return
+                }
                 self.captureToast.onNewEasel = self.model.canCreateEasel
                     ? { [weak self] png in _ = self?.model.sendCaptureToNewEasel(png: png) }
                     : nil
@@ -320,6 +328,9 @@ final class BrowserRootView: NSView {
         }
         model.onAgentActivity = { [weak self] caller in
             self?.showAgentPresence(caller)
+        }
+        model.onCopiedLinks = { [weak self] title, links in
+            self?.showCaptureToast { $0.showCopiedLinks(title, item: links) }
         }
         model.onCopiedCleanURL = { [weak self] url in
             self?.showCaptureToast { $0.showCopiedURL(url, cleaned: true) }

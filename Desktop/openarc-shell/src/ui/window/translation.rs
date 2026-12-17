@@ -297,18 +297,14 @@ impl BrowserWindow {
                         if !success && target.is_some() && this.translation_fallbacks.contains_key(&id) {
                             return false;
                         }
-                        if this.session.shown_tab().is_some_and(|tab| tab.id() == id) {
-                            use crate::ui::settings::{t, tf};
-                            let original = this.page_languages.get(&id);
-                            let language = target.as_ref().or(original).cloned().map(core::language_display_name);
-                            let message = match (success, target.is_some(), language) {
-                                (true, true, Some(language)) => tf("browser.toast.translated", &[&language]),
-                                (true, false, Some(language)) => tf("browser.toast.reverted", &[&language]),
-                                (true, _, None) => t("browser.toast.reverted_unknown"),
-                                (false, _, language) => {
-                                    tf("browser.toast.translation_error", &[&language.unwrap_or_else(target_language)])
-                                }
-                            };
+                        if !success && this.session.shown_tab().is_some_and(|tab| tab.id() == id) {
+                            let language = target
+                                .as_ref()
+                                .or_else(|| this.page_languages.get(&id))
+                                .cloned()
+                                .map(core::language_display_name)
+                                .unwrap_or_else(target_language);
+                            let message = crate::ui::settings::tf("browser.toast.translation_error", &[&language]);
                             this.show_page_tool_note(message, cx);
                         }
                         true

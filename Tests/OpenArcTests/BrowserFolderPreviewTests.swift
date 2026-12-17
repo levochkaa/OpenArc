@@ -158,7 +158,11 @@ import Testing
         defer { pasteboard.releaseGlobally() }
         f.model.pasteboard = pasteboard
         var notes = [String]()
-        f.model.onPageToolNote = { notes.append($0) }
+        var items = [String]()
+        f.model.onCopiedLinks = { title, item in
+            notes.append(title)
+            items.append(item)
+        }
         #expect(f.model.copyAllLinks(inFolderID: "folder"))
         #expect(pasteboard.string(forType: .string) == "https://one.example\nhttps://two.example")
         #expect(!f.model.copyAllLinks(inFolderID: "missing"))
@@ -166,6 +170,9 @@ import Testing
         #expect(f.model.copyAllLinksAsMarkdown(inFolderID: "folder"))
         #expect(notes.count == 2)
         #expect(notes.first == notes.last)
+        #expect(notes.first == "Copied URLs")
+        #expect(items.first == "https://one.example\nhttps://two.example")
+        #expect(items.last == pasteboard.string(forType: .string))
     }
 }
 

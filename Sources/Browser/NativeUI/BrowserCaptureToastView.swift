@@ -54,7 +54,7 @@ final class BrowserCaptureToastView: NSView {
     private var labelLeading: CGFloat = 12
     private var labelOffset: CGFloat = 0
     private var png: Data?
-    private var copiedURL: URL?
+    private var copiedItem: Any?
 
     private var shortcutWidth: CGFloat { max(37, actionButton.textWidth + 16) }
 
@@ -150,7 +150,7 @@ final class BrowserCaptureToastView: NSView {
     /// The page's new zoom, such as "110%", for five seconds.
     func showZoom(percent: Int) {
         png = nil
-        copiedURL = nil
+        copiedItem = nil
         preferredHeight = Self.zoomHeight
         labelLeading = 10.5
         labelOffset = 1
@@ -167,14 +167,19 @@ final class BrowserCaptureToastView: NSView {
 
     /// "Copied Current URL" and Share, after Copy URL from the menu or its shortcut.
     func showCopiedURL(_ url: URL, cleaned: Bool = false) {
+        let title = cleaned
+            ? NSLocalizedString("browser.toast.copied_clean_url", comment: "Copied a link after removing trackers.")
+            : BrowserStrings.copiedCurrentURLToast
+        showCopiedLinks(title, item: url)
+    }
+
+    func showCopiedLinks(_ title: String, item: Any) {
         labelLeading = 10
         labelOffset = 0
         png = nil
-        copiedURL = url
+        copiedItem = item
         preferredHeight = Self.copiedURLHeight
-        label.stringValue = cleaned
-            ? NSLocalizedString("browser.toast.copied_clean_url", comment: "Copied a link after removing trackers.")
-            : BrowserStrings.copiedCurrentURLToast
+        label.stringValue = title
         keys.isHidden = true
         trailingLabel.isHidden = true
         saveButton.isHidden = true
@@ -195,7 +200,7 @@ final class BrowserCaptureToastView: NSView {
         labelLeading = 12
         labelOffset = 0
         png = nil
-        copiedURL = nil
+        copiedItem = nil
         preferredHeight = Self.copiedURLHeight
         label.stringValue = text
         keys.isHidden = true
@@ -235,7 +240,7 @@ final class BrowserCaptureToastView: NSView {
     func showCopied(png: Data) {
         labelLeading = 12
         labelOffset = 0
-        copiedURL = nil
+        copiedItem = nil
         preferredHeight = Self.height
         self.png = png
         label.stringValue = BrowserStrings.captureToastCopied
@@ -254,7 +259,7 @@ final class BrowserCaptureToastView: NSView {
         labelLeading = 12
         labelOffset = 0
         png = nil
-        copiedURL = nil
+        copiedItem = nil
         preferredHeight = 41
         label.stringValue = text
         keys.isHidden = true
@@ -272,7 +277,7 @@ final class BrowserCaptureToastView: NSView {
         labelLeading = 12
         labelOffset = 0
         png = nil
-        copiedURL = nil
+        copiedItem = nil
         preferredHeight = Self.height
         label.stringValue = BrowserStrings.captureToastHintLeading
         keysLabel.stringValue = keysText
@@ -369,8 +374,8 @@ final class BrowserCaptureToastView: NSView {
     }
 
     private func share() {
-        if let copiedURL {
-            NSSharingServicePicker(items: [copiedURL])
+        if let copiedItem {
+            NSSharingServicePicker(items: [copiedItem])
                 .show(relativeTo: shareButton.bounds, of: shareButton, preferredEdge: .minY)
             return
         }

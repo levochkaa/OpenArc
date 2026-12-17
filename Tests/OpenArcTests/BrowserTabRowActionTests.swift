@@ -48,7 +48,7 @@ import Testing
         #expect(f.model.selectedTabID == y)
     }
 
-    @Test func pinAndSpaceNotesOnlyAppearWhenTheSidebarIsHidden() {
+    @Test func onlyPinChangesNeedNotesWhenTheSidebarIsHidden() {
         let f = SidebarDragFixture()
         var notes = [String]()
         f.model.onActionToast = { notes.append($0.text) }
@@ -56,10 +56,11 @@ import Testing
             f.model.isSidebarVisible = visible
             f.model.togglePinned(forTabID: f.id("x"))
             f.model.togglePinned(forTabID: f.id("x"))
-            f.model.noteSpaceCreated()
+            f.model.createNewSpace()
+            f.model.selectSpace(id: "s")
             #expect(notes == (visible
                     ? []
-                    : ["Pinned Tab to “Space”", "Un-Pinned Tab from “Space”", "New Space Created"]))
+                    : ["Pinned Tab to “Space”", "Un-Pinned Tab from “Space”"]))
             notes.removeAll()
         }
     }

@@ -5142,10 +5142,19 @@ impl BrowserWindow {
                             }
                         });
                         if let Some((text, cleaned)) = crate::ui::page_link::link_list(links, markdown) {
-                            crate::ui::page_link::copy_plain(text, cx);
+                            use crate::ui::settings::t;
                             let key =
                                 if cleaned { "browser.toast.copied_clean_urls" } else { "browser.toast.copied_urls" };
-                            this.show_page_tool_note(crate::ui::settings::t(key), cx);
+                            #[cfg(target_os = "macos")]
+                            this.show_action_note(
+                                t(key),
+                                t("browser.tab.share_action"),
+                                super::page_note::NoteAction::ShareLinks(text.clone()),
+                                cx,
+                            );
+                            #[cfg(not(target_os = "macos"))]
+                            this.show_page_tool_note(t(key), cx);
+                            crate::ui::page_link::copy_plain(text, cx);
                         }
                     }
                     FolderMenuAction::ChangeIcon => {

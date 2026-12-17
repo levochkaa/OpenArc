@@ -9,7 +9,7 @@ use std::{cell::RefCell, collections::HashMap};
 
 use gpui::{App, Context, EntityId, Window, actions};
 
-use super::{BrowserWindow, library::LibrarySection};
+use super::{BrowserWindow, library::LibrarySection, site_controls::SiteControlsHost as _};
 use crate::ui::settings::strings::t;
 
 pub(crate) mod command_rows;
@@ -393,11 +393,7 @@ impl BrowserWindow {
                         };
                         browser
                             .update(&mut app, |this, cx| {
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
-                                    gpui::ImageFormat::Png,
-                                    png,
-                                )));
-                                this.show_page_tool_note(t("browser.capture.toast_copied"), cx);
+                                this.copy_full_page_capture(png, cx);
                             })
                             .ok();
                     }),
@@ -527,12 +523,7 @@ impl BrowserWindow {
                     .filter(|session| crate::account::load_session().as_ref() == Some(session))
                     .and_then(|session| Some((session, crate::share::ShareServer::current()?)))
                 else {
-                    browser
-                        .update(&mut app, |this, cx| {
-                            crate::ui::page_link::copy_plain(fragment, cx);
-                            this.show_page_tool_note(t("browser.toast.copied_quote"), cx);
-                        })
-                        .ok();
+                    browser.update(&mut app, |_, cx| crate::ui::page_link::copy_plain(fragment, cx)).ok();
                     return;
                 };
                 let quote: String = text.chars().take(QUOTE_LIMIT).collect();
@@ -550,13 +541,16 @@ impl BrowserWindow {
                     let link = published
                         .ok()
                         .map(|shared| shared.share_url)
-                        .filter(|url| openarc_core::share::is_web_address(url))
-                        .unwrap_or(fallback);
+                        .filter(|url| openarc_core::share::is_web_address(url));
                     browser
                         .update(cx, |this, cx| {
                             if this.session.shown_tab().is_some_and(|tab| tab.id() == tab_id && tab.url() == url) {
-                                crate::ui::page_link::copy_plain(link, cx);
-                                this.show_page_tool_note(t("browser.toast.copied_quote"), cx);
+                                if let Some(link) = link {
+                                    crate::ui::page_link::copy_plain(link, cx);
+                                    this.show_page_tool_note(t("browser.toast.copied_quote"), cx);
+                                } else {
+                                    crate::ui::page_link::copy_plain(fallback, cx);
+                                }
                             }
                         })
                         .ok();

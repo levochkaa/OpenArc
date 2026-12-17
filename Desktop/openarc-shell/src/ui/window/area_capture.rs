@@ -344,9 +344,8 @@ pub(super) struct AreaCaptureOverlay {
     selection: Option<Bounds<f32>>,
     hovered: Option<Bounds<f32>>,
     focus: FocusHandle,
-    /// The first Capture's note about Shift-Command dragging, at the window's top trailing corner: its trailing edge
-    /// and top in the overlay, and its fill.
-    corner_hint: Option<(f32, f32, Rgba)>,
+    /// Background and text colors for the first capture tip.
+    corner_hint: Option<(Rgba, Rgba)>,
 }
 
 impl EventEmitter<OverlayEvent> for AreaCaptureOverlay {}
@@ -371,7 +370,7 @@ impl AreaCaptureOverlay {
     }
 
     /// Shows the note about Shift-Command dragging, or takes it away.
-    fn set_corner_hint(&mut self, hint: Option<(f32, f32, Rgba)>, cx: &mut Context<Self>) {
+    fn set_corner_hint(&mut self, hint: Option<(Rgba, Rgba)>, cx: &mut Context<Self>) {
         self.corner_hint = hint;
         cx.notify();
     }
@@ -506,14 +505,15 @@ impl AreaCaptureOverlay {
     /// toast says it the first time Capture starts.
     fn render_corner_hint(&self) -> Option<AnyElement> {
         use crate::ui::settings::strings::t;
-        let (trailing, top, fill) = self.corner_hint?;
-        let black: Rgba = gpui::black().into();
+        let (fill, ink) = self.corner_hint?;
         let label = |text: SharedString| {
             div()
+                .min_w(px(0.))
+                .truncate()
                 .px(px(2.))
                 .text_size(px(14.))
                 .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(black)
+                .text_color(ink)
                 .whitespace_nowrap()
                 .child(text)
         };
@@ -521,8 +521,10 @@ impl AreaCaptureOverlay {
             div()
                 .id("browser.capture-area.keys-hint")
                 .absolute()
-                .top(px(top))
-                .right(px(self.page.0 - trailing))
+                // The overlay clips to the page, which can start below a toolbar.
+                .max_w(px((self.page.0 - 16.).max(0.)))
+                .top(px(8.))
+                .right(px(8.))
                 .h(px(42.))
                 .px(px(12.))
                 .flex()
@@ -533,12 +535,13 @@ impl AreaCaptureOverlay {
                 .child(label(t("browser.capture.toast_hint_leading").into()))
                 .child(
                     div()
+                        .flex_none()
                         .h(px(24.))
                         .px(px(6.))
                         .flex()
                         .items_center()
                         .rounded(px(5.))
-                        .bg(Rgba { a: 0.1, ..black })
+                        .bg(Rgba { a: 0.1, ..ink })
                         .child(label(crate::ui::shortcut_text::from_mac("⇧⌘").into())),
                 )
                 .child(label(t("browser.capture.toast_hint_trailing").into()))
@@ -1023,6 +1026,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
     fn capture_copied(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
         let _ = (png, cx);
     }
+    fn card_image_copied(&mut self, _cx: &mut Context<Self>) {}
     /// New Easel from the card; a window without Easels offers none.
     fn new_easel_with_capture(
         &mut self,
@@ -1401,9 +1405,8 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
                 }
                 play_capture_sound();
-                let png = card.png.clone();
                 self.close_capture_card(cx);
-                self.capture_copied(png, cx);
+                self.card_image_copied(cx);
             }
             CardAction::Save => {
                 let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
@@ -1482,6 +1485,10 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
 }
 
 impl AreaCaptureHost for BrowserWindow {
+    fn card_image_copied(&mut self, cx: &mut Context<Self>) {
+        self.show_page_tool_note(crate::ui::settings::t("browser.toast.copied_image"), cx);
+    }
+
     fn capture_copied(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
         self.show_page_note(super::page_note::PageNoteKind::Copied(Arc::new(png)), cx);
     }
@@ -1608,26 +1615,15 @@ impl BrowserWindow {
             return;
         }
         crate::ui::settings::prefs::set_flag(CAPTURE_HINT_SEEN, true);
-        let (frame, view) = (overlay.frame, overlay.view.downgrade());
-        let corner = window.viewport_size().width - px(8.) - frame.origin.x;
-        let hint = (f32::from(corner), 8. - f32::from(frame.origin.y), self.capture_note_fill());
+        let view = overlay.view.downgrade();
+        let dark = super::Theme::for_browser_window(window, self.is_incognito()).dark;
+        let hint = self.page_note_colors(dark);
         view.update(cx, |overlay, cx| overlay.set_corner_hint(Some(hint), cx)).ok();
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(Duration::from_secs(4)).await;
             view.update(cx, |overlay, cx| overlay.set_corner_hint(None, cx)).ok();
         })
         .detach();
-    }
-
-    /// The capture toast's fill: the Space's pale color, or a light gray.
-    fn capture_note_fill(&self) -> Rgba {
-        self.shown_space_theme()
-            .and_then(|theme| theme.colors.first().cloned())
-            .map(|key| {
-                let pale = openarc_core::space_theme::palette(key).tinted_light;
-                Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
-            })
-            .unwrap_or(Rgba { r: 0.93, g: 0.93, b: 0.93, a: 1. })
     }
 
     /// Watches the window for Shift-Command drags over the shown page, once, and keeps where they may start up to

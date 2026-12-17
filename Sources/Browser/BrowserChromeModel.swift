@@ -550,6 +550,7 @@ enum BrowserWindowMode: Equatable {
     var onImportFromBrowser: ((BrowserBookmarkImportSource?) -> Void)?
     /// UI-only: Copy URL from the menu or its shortcut copied this address.
     var onCopiedCurrentURL: ((URL) -> Void)?
+    var onCopiedLinks: ((String, String) -> Void)?
     var onCopiedCleanURL: ((URL) -> Void)?
     /// UI-only: a note at the page's top right about what just happened, with a button that follows it up.
     var onActionToast: ((BrowserActionToast) -> Void)?
@@ -2601,7 +2602,6 @@ enum BrowserWindowMode: Equatable {
         selectSpace(id: space.id)
         BrowserTelemetry.captureUsage(.spaceCreated, properties: telemetryProperties)
         persistCurrentSessionIfAllowed()
-        noteSpaceCreated()
     }
 
     /// Saved icons of pages that are not open, as the Library's archive lists them.
@@ -2711,7 +2711,6 @@ enum BrowserWindowMode: Equatable {
         selectSpace(id: space.id)
         BrowserTelemetry.captureUsage(.spaceCreated, properties: telemetryProperties)
         persistCurrentSessionIfAllowed()
-        noteSpaceCreated()
         return true
     }
 
@@ -3466,7 +3465,8 @@ enum BrowserWindowMode: Equatable {
            let folderID = destination.container.folderID,
            let old = oldTabs.first(where: { $0.id == id }), old.pinnedFolderID != folderID,
            tabs.contains(where: { $0.syncID == old.syncID && $0.pinnedFolderID == folderID }),
-           let folder = pinnedTabFolders.first(where: { $0.id == folderID })
+           let folder = pinnedTabFolders.first(where: { $0.id == folderID }),
+           folder.spaceID != selectedSpaceID || !sidebarShowsTabChanges
         {
             let format = NSLocalizedString(
                 "browser.toast.pinned_to_folder",
@@ -4189,11 +4189,13 @@ enum BrowserWindowMode: Equatable {
         pasteboard.clearContents()
         pasteboard.setString(link, forType: .URL)
         guard pasteboard.setString(link, forType: .string) else { return false }
-        onPageToolNote?(NSLocalizedString(
-            "browser.toast.copied_quote",
-            value: "Copied Quote Link",
-            comment: "Copied a link to a quote.",
-        ))
+        if link != fragmentLink {
+            onPageToolNote?(NSLocalizedString(
+                "browser.toast.copied_quote",
+                value: "Copied Quote Link",
+                comment: "Copied a link to a quote.",
+            ))
+        }
         return true
     }
 
@@ -5920,17 +5922,20 @@ enum BrowserWindowMode: Equatable {
         guard !list.isEmpty else { return false }
         pasteboard.clearContents()
         guard pasteboard.setString(list, forType: .string) else { return false }
-        onPageToolNote?(cleaned
-            ? NSLocalizedString(
-                "browser.toast.copied_clean_urls",
-                value: "Copied clean links without trackers",
-                comment: "Copied links without tracking parameters.",
-            )
-            : NSLocalizedString(
-                "browser.toast.copied_urls",
-                value: "Copied item links",
-                comment: "Copied the links in a folder.",
-            ))
+        onCopiedLinks?(
+            cleaned
+                ? NSLocalizedString(
+                    "browser.toast.copied_clean_urls",
+                    value: "Copied clean links without trackers",
+                    comment: "Copied links without tracking parameters.",
+                )
+                : NSLocalizedString(
+                    "browser.toast.copied_urls",
+                    value: "Copied URLs",
+                    comment: "Copied the links in a folder.",
+                ),
+            list,
+        )
         return true
     }
 
@@ -6163,7 +6168,7 @@ enum BrowserWindowMode: Equatable {
             undoManager.registerTabAction(action)
             let text = group.kind == .space
                 ? NSLocalizedString("browser.toast.deleted_space", value: "Deleted Space", comment: "Space deleted.")
-                : NSLocalizedString("browser.toast.deleted_folder", value: "Deleted Folder", comment: "Folder deleted.")
+                : NSLocalizedString("browser.toast.deleted_folder", value: "Folder deleted", comment: "Folder deleted.")
             noteUndoableAction(text, id: action.id)
         }
         return (group, archiveID)
@@ -8998,7 +9003,7 @@ extension BrowserChromeModel {
                         "browser.toast.restored_space", value: "Restored Space", comment: "Archive restore.",
                     ))
                 } else if let folder = pinnedTabFolders.first(where: { $0.id == restored }) {
-                    noteRestore(inSpaceID: folder.spaceID, folderID: folder.id)
+                    noteRestoredFolder(inSpaceID: folder.spaceID, folderID: folder.id)
                 }
                 return restored
             }
@@ -9056,7 +9061,7 @@ extension BrowserChromeModel {
             sessionPreferencesStore.saveSelectedSpaceIndex(selectedSpaceIndex)
             sessionPreferencesStore.saveSelectedTabIndex(next.tabs.firstIndex { $0.id == syncID })
             syncCoordinator?.schedulePush(snapshot: next)
-            noteRestore(inSpaceID: destination)
+            noteRestoredTab(syncID: syncID, spaceID: destination)
             return syncID
         } catch {
             archiveError = (error as? BrowserTabArchiveError) == .entryMissing ||

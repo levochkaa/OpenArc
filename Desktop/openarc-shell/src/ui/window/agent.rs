@@ -153,7 +153,6 @@ impl BrowserWindow {
         let previous = self.session.selected_space().id.clone();
         let id = self.session.create_space(title, icon, theme)?;
         self.space_selected(previous, window, cx);
-        self.note_space_created(cx);
         cx.notify();
         Some(id)
     }
