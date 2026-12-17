@@ -12,7 +12,7 @@ final class BrowserSiteControlsNSView: NSView {
     enum Mode { case sidebar, toolbar }
 
     /// One bubble, as wide as the site controls' glyph: the chat's two-bubble symbol is wider and crowds it.
-    private static let chatSymbol = "text.bubble"
+    static let chatSymbol = "text.bubble"
 
     /// "Translate to <the person's language>", named in that language, as the page's context menu names it.
     static var translateTitle: String {
@@ -144,7 +144,7 @@ final class BrowserSiteControlsNSView: NSView {
 
     /// The Chat button, for a window that has chats and a person who turned it on.
     private var showsChatButton: Bool {
-        model.userPreferencesStore.chatButtonShown && model.supportsChats
+        model.userPreferencesStore.chatButtonShown && model.supportsChats && !model.isChatPanelPresented
     }
 
     private var showsTranslation: Bool {
@@ -565,11 +565,7 @@ final class BrowserSiteControlsNSView: NSView {
         reloadButton.isEnabled = model.canStopLoading || model.canReload
         copyButton.configureSymbol(didCopy ? "checkmark" : "link", title: BrowserStrings.tabCopyURLAction)
         copyButton.tooltipShortcut = model.shortcutStore.shortcut(for: .copyLink)
-        chatButton.configureSymbol(
-            Self.chatSymbol,
-            title: model.isChatPanelPresented ? BrowserStrings.menuHideChat : BrowserStrings.menuToggleChat,
-        )
-        chatButton.isSelected = model.isChatPanelPresented
+        chatButton.configureSymbol(Self.chatSymbol, title: BrowserStrings.menuToggleChat)
         refreshTranslateButton()
         chatButton.tooltipShortcut = model.shortcutStore.shortcut(for: .toggleChat)
         let inSplit = model.selectedSplitGroup != nil
@@ -1109,7 +1105,7 @@ final class BrowserSiteControlsNSView: NSView {
             view: chatButton,
             curve: .appearance,
         )
-        chatButton.isEnabled = !isSidebarResizing
+        chatButton.isEnabled = showsChatButton && !isSidebarResizing
         translationCaption.isInteractionEnabled = !isSidebarResizing
         translateButton.isEnabled = !isSidebarResizing
         copyButton.isEnabled = model.currentTab != nil && !isSidebarResizing

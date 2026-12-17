@@ -255,7 +255,7 @@ impl BrowserWindow {
                 ),
             has_tab: shown.is_some(),
             supports_chats: !self.windows.incognito && crate::ui::chat::is_available(cx),
-            chat_shown: self.chat_shown(),
+            chat_shown: self.chat_pinned(),
             devtools_undocked: super::devtools_dock::dock_side() == super::devtools_dock::DockSide::Window,
             web_page,
             can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),

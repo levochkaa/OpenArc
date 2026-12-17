@@ -87,6 +87,9 @@ enum BrowserWindowMode: Equatable {
         let owner: BrowserShareStore.Owner?
     }
 
+    /// The window's chat panel, on the side across from the sidebar: whether it shows, which chat, how wide.
+    enum ChatPanelPresentation { case hidden, preview, pinned }
+
     // MARK: Private
 
     private struct LocalAutomaticArchiveCandidate {
@@ -631,8 +634,7 @@ enum BrowserWindowMode: Equatable {
     var chatStore: BrowserChatStore?
     /// Set by the window's root view: puts the keyboard in the chat panel's message field.
     var onFocusChatPanel: (() -> Bool)?
-    /// The window's chat panel, on the side across from the sidebar: whether it shows, which chat, how wide.
-    @Published var isChatPanelPresented = false
+    @Published var chatPanelPresentation = ChatPanelPresentation.hidden
     @Published var chatPanelChatID: String?
     @Published var chatPanelWidth = BrowserChromeModel.defaultChatPanelWidth
     /// A picture of the view the window shows for a tab without a web page, such as an
@@ -867,6 +869,8 @@ enum BrowserWindowMode: Equatable {
     private var tabSwitcherPresentationTask: Task<Void, Never>?
     private var tabSwitcherSessionID = UUID()
     private var webAppManifestLoadTask: Task<Void, Never>?
+
+    var isChatPanelPresented: Bool { chatPanelPresentation != .hidden }
 
     /// Opens a link in an incognito window; the application owns those windows.
     /// The session store, shared with the profile's other windows.

@@ -57,7 +57,6 @@ final class BrowserRootView: NSView {
     private let chatEdge = BrowserNativeSidebarRevealEdge()
     private let chatDismiss = BrowserSidebarHoverOverlayDismissNSView()
     private var chatRevealTask: Task<Void, Never>?
-    private var hoverChat = false
     private var animatePanelFrames = false
     private let revealEdge = BrowserNativeSidebarRevealEdge()
     private let find = BrowserFindBarNSView()
@@ -122,10 +121,14 @@ final class BrowserRootView: NSView {
     private var isSidebarHoverOverlayChromeVisible = false
     /// A floating sidebar being pinned keeps its background until the page has made room.
     private var isSidebarOverlayPinning = false
+    private var isChatOverlayPinning = false
+    private var waitForChatEdgeExit = false
     private var preservesSidebarHoverOverlayDuringFullscreenTransition = false
     private var isSidebarHoverOverlayPointerSyncSuspended = false
     private var isSidebarRevealEdgeHovered = false
     private var currentURLRowWindowFrame: CGRect?
+
+    private var hoverChat: Bool { model.chatPanelPresentation == .preview }
 
     private var libraryFollowsSwipe: Bool { librarySwipeProgress != nil }
 
@@ -179,11 +182,12 @@ final class BrowserRootView: NSView {
     }
 
     private var isChatPanelPresented: Bool {
-        (model.isChatPanelPresented || hoverChat) && model.supportsChats && !isPageFullscreen
+        model.isChatPanelPresented && model.supportsChats && !isPageFullscreen
     }
 
     private var canRevealChat: Bool {
-        preferences.chatButtonShown && model.supportsChats && !isPageFullscreen && !model.isChatPanelPresented
+        preferences.chatButtonShown && model.supportsChats && !isPageFullscreen && model
+            .chatPanelPresentation != .pinned
     }
 
     private var chromeBackgroundMode: BrowserChromeBackgroundMode {
@@ -456,10 +460,11 @@ final class BrowserRootView: NSView {
         sidebar.onURLFrameChange = { [weak self] frame in self?.updateURLFrame(frame) }
         toolbar.onURLFrameChange = { [weak self] frame in self?.updateURLFrame(frame) }
         chatEdge.onHoverChange = { [weak self] in self?.handleChatEdge($0) }
-        chatDismiss.onPressInside = { [weak self] in
-            guard let self, hoverChat else { return }
+        chatDismiss.onPressInside = { [weak self] point in
+            // The header toggle handles its own click on mouse-up.
+            guard let self, hoverChat, chatPanel?.containsToggle(atWindowPoint: point) != true else { return }
             model.dismissCommandBar()
-            model.isChatPanelPresented = true
+            model.chatPanelPresentation = .pinned
             refresh()
         }
         revealEdge.onHoverChange = { [weak self] in self?.handleSidebarRevealEdgeHoverChange($0) }
@@ -1320,8 +1325,13 @@ final class BrowserRootView: NSView {
         state[.developerToolbar] = showsDeveloperToolbar
         state[.extensionPanel] = isExtensionSidePanelPresented
         state[.sidebarOnRight] = preferences.sidebarPosition == .right
-        if !canRevealChat { hoverChat = false }
+        if hoverChat, !canRevealChat { model.chatPanelPresentation = .hidden }
+        if previousLayoutState?[.chatPanel] == true, !isChatPanelPresented, let window {
+            // Hiding with the shortcut must not re-open a preview under a stationary pointer.
+            waitForChatEdgeExit = chatEdge.frame.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
         chatEdge.isHidden = !canRevealChat || hoverChat
+        if chatEdge.isHidden { chatRevealTask?.cancel() }
         state[.chatPanel] = isChatPanelPresented
         state[.hoverChat] = hoverChat
         if let previousLayoutState, previousLayoutState != state {
@@ -1330,9 +1340,10 @@ final class BrowserRootView: NSView {
             if !changed.isDisjoint(with: [.extensionPanel, .chatPanel, .hoverChat]) {
                 animatePanelFrames = true
             }
-            // Only the floating sidebar slides with its own spring; everything else
+            // Only a floating panel slides with its own spring; everything else
             // moves the page and keeps the shared ease.
-            nextLayoutCurve = changed == [.hoverSidebar] ? .floatingSidebar : .sidebar
+            let floatingChat = changed == [.chatPanel, .hoverChat]
+            nextLayoutCurve = changed == [.hoverSidebar] || floatingChat ? .floatingSidebar : .sidebar
             if changed == [.sidebarVisible] {
                 nextLayoutDelay = model.isSidebarVisible
                     ? BrowserChromeLayout.sidebarShowDelay
@@ -1341,6 +1352,9 @@ final class BrowserRootView: NSView {
             // The toolbar and bookmarks bar appear and leave at once.
             if changed.isSubset(of: [.bookmarksBar, .siteToolbar]) {
                 animateNextLayout = false
+            }
+            if previousLayoutState[.hoverChat] == true, model.chatPanelPresentation == .pinned {
+                isChatOverlayPinning = true
             }
             if model.isSidebarVisible, previousLayoutState[.sidebarVisible] == false {
                 isSidebarOverlayPinning = isSidebarHoverOverlayChromeVisible
@@ -1485,10 +1499,7 @@ final class BrowserRootView: NSView {
         }
         let panel = chatPanel ?? {
             let panel = BrowserChatPanelView(store: store)
-            panel.onClose = { [weak self] in
-                guard let self else { return }
-                if hoverChat { dismissHoverChat() } else { model.toggleChatPanel() }
-            }
+            panel.onToggle = { [weak model] in model?.toggleChatPanel() }
             panel.onNewChat = { [weak model] in model?.showChatPanel(startingNewChatWith: nil) }
             panel.onSelectChat = { [weak model] id in model?.showChatInPanel(id: id) }
             panel.onDeleteChat = { [weak model] id in model?.deleteChat(id: id) }
@@ -1499,7 +1510,12 @@ final class BrowserRootView: NSView {
             chatPanel = panel
             return panel
         }()
-        panel.setChrome(theme: model.selectedSpaceTheme, mode: chromeBackgroundMode, floating: hoverChat)
+        panel.setChrome(
+            theme: model.selectedSpaceTheme,
+            mode: chromeBackgroundMode,
+            floating: hoverChat,
+            coveringPage: isChatOverlayPinning,
+        )
         chatVisibility.setVisible(true, view: panel, curve: .sidebar)
         panel.setShortcuts(
             newChat: model.shortcutStore.shortcut(for: .newChat),
@@ -1512,6 +1528,10 @@ final class BrowserRootView: NSView {
         let wasAnimating = isAnimatingFrames
         isAnimatingFrames = false
         isSidebarOverlayPinning = false
+        if isChatOverlayPinning {
+            isChatOverlayPinning = false
+            chatPanel?.setChrome(theme: model.selectedSpaceTheme, mode: chromeBackgroundMode, floating: hoverChat)
+        }
         if !isExtensionSidePanelPresented {
             extensionPanel?.removeFromSuperview()
             extensionPanel = nil
@@ -1548,20 +1568,20 @@ final class BrowserRootView: NSView {
 
     private func handleChatEdge(_ entered: Bool) {
         chatRevealTask?.cancel()
-        guard entered, canRevealChat else { return }
+        if !entered { waitForChatEdgeExit = false }
+        guard entered, canRevealChat, !waitForChatEdgeExit else { return }
         chatRevealTask = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: BrowserChromeLayout.sidebarHoverRevealDelayNanoseconds) }
             catch { return }
-            guard let self, canRevealChat, window?.isKeyWindow == true, let store = model.chatStore else { return }
-            if model.chatPanelChatID == nil { model.chatPanelChatID = store.create() }
-            hoverChat = true
+            guard let self, canRevealChat, window?.isKeyWindow == true else { return }
+            model.previewChatPanel()
             refresh()
         }
     }
 
     private func dismissHoverChat() {
         guard hoverChat else { return }
-        hoverChat = false
+        model.chatPanelPresentation = .hidden
         refresh()
     }
 

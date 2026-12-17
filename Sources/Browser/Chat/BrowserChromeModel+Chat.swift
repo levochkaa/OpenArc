@@ -26,11 +26,18 @@ extension BrowserChromeModel {
         chatPanelChatID.flatMap { chatStore?.chat(id: $0)?.title } ?? BrowserStrings.menuNewChat
     }
 
-    /// Shows the panel or hides it. Shown again, it has the chat it had.
+    /// Preview the same conversation without moving the page or taking keyboard focus.
+    func previewChatPanel() {
+        guard supportsChats, let chatStore, !isChatPanelPresented else { return }
+        if chatPanelChatID == nil { chatPanelChatID = chatStore.create() }
+        chatPanelPresentation = .preview
+    }
+
+    /// A preview becomes pinned. Only a pinned panel closes on toggle.
     @discardableResult func toggleChatPanel() -> Bool {
         guard supportsChats else { return false }
-        if isChatPanelPresented {
-            isChatPanelPresented = false
+        if chatPanelPresentation == .pinned {
+            chatPanelPresentation = .hidden
             focusSelectedPage()
             return true
         }
@@ -51,7 +58,7 @@ extension BrowserChromeModel {
         if chatPanelChatID == nil || newChat && !isUnwritten {
             chatPanelChatID = chatStore.create()
         }
-        isChatPanelPresented = true
+        chatPanelPresentation = .pinned
         if let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let id = chatPanelChatID {
             let session = chatStore.session(id: id)
             Task { await session.send(prompt) }
@@ -64,7 +71,7 @@ extension BrowserChromeModel {
     func showChatInPanel(id: String) {
         guard supportsChats else { return }
         chatPanelChatID = id
-        isChatPanelPresented = true
+        chatPanelPresentation = .pinned
     }
 
     /// Deletes a chat and its conversation; a panel showing it moves to a new chat.

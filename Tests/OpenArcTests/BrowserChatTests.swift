@@ -506,14 +506,23 @@ struct BrowserChatURLTests {
         #expect(background.mode == .black)
         #expect(panel.layer?.cornerRadius == BrowserChromeLayout.sidebarOverlayCornerRadius)
         #expect(panel.layer?.borderWidth == BrowserChromeLayout.sidebarOverlayBorderWidth)
+        let toggle = try #require(panel.subviews
+            .compactMap { $0 as? BrowserNativeChromeButton }
+            .first { $0.accessibilityIdentifier() == "browser.chat-panel.toggle" })
+        #expect(toggle.accessibilityLabel() == BrowserStrings.menuToggleChat)
         #expect(panel.appearance?.name == BrowserChromeColors.chromeAppearance(
             incognito: false,
             palette: theme.chromePalette,
         )?.name)
+        panel.setChrome(theme: theme, mode: .black, floating: false, coveringPage: true)
+        #expect(!background.isHidden)
+        #expect(panel.layer?.borderWidth == 0)
+        #expect(toggle.accessibilityLabel() == BrowserStrings.menuHideChat)
         panel.setChrome(theme: nil, mode: .blurred, floating: false)
         #expect(background.isHidden)
         #expect(panel.layer?.borderWidth == 0)
         #expect(panel.appearance == nil)
+        #expect(toggle.accessibilityLabel() == BrowserStrings.menuHideChat)
         let slice = NSRect(x: -950, y: -8, width: 1360, height: 860)
         panel.frame = NSRect(x: 0, y: 0, width: 400, height: 844)
         panel.setChrome(theme: theme, mode: .black, floating: false, windowBackdrop: slice)
@@ -572,6 +581,16 @@ struct BrowserChatURLTests {
         #expect(!model.isChatPanelPresented)
         #expect(model.toggleChatPanel())
         #expect(model.chatPanelChatID == first, "Shown again, the panel has its chat")
+        #expect(model.toggleChatPanel())
+        model.previewChatPanel()
+        #expect(model.chatPanelPresentation == .preview)
+        #expect(model.toggleChatPanel())
+        #expect(model.chatPanelPresentation == .pinned)
+        #expect(model.chatPanelChatID == first)
+        model.previewChatPanel()
+        #expect(model.chatPanelPresentation == .pinned)
+        #expect(model.toggleChatPanel())
+        #expect(model.chatPanelPresentation == .hidden)
         model.setChatPanelWidth(10000)
         #expect(model.chatPanelWidth == BrowserChromeModel.maxChatPanelWidth)
     }
@@ -657,6 +676,20 @@ struct BrowserChatPanelGeometryTests {
             sidebarPosition: position,
             chatPanelWidth: chat,
         )
+    }
+
+    @Test func previewKeepsThePanelWidthAndLeavesThePageInPlace() {
+        let inset = BrowserChromeLayout.sidebarHoverOverlayEdgeInset
+        for side in [BrowserSidebarPosition.left, .right] {
+            var preview = Self.layout(side, chat: 456)
+            preview.isChatOverlay = true
+            #expect(preview.contentFrame == Self.layout(side, chat: nil).contentFrame)
+            #expect(preview.chatFrame.width == 456)
+            #expect(preview.chatFrame.minY == inset)
+            #expect(preview.chatFrame.maxY == 800 - inset)
+            #expect(preview.chatFrame.minX == (side == .left ? 1200 - 456 - inset : inset))
+            #expect(preview.hiddenChatFrame.size == preview.chatFrame.size)
+        }
     }
 
     @Test func theChatSitsAcrossFromTheSidebar() {

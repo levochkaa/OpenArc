@@ -150,8 +150,9 @@ struct BrowserWindowChromeLayout {
     /// The chat panel, the window's full height on the edge across from the sidebar.
     var chatFrame: CGRect {
         let width = chatPanelWidth ?? 0
-        let x = sidebarPosition == .left ? windowSize.width - trailingInset - width : leadingInset
-        return CGRect(x: x, y: edgeInset, width: width, height: max(windowSize.height - edgeInset * 2, 0))
+        let inset = isChatOverlay ? BrowserChromeLayout.sidebarHoverOverlayEdgeInset : edgeInset
+        let x = sidebarPosition == .left ? windowSize.width - inset - width : inset
+        return CGRect(x: x, y: inset, width: width, height: max(windowSize.height - inset * 2, 0))
     }
 
     /// Where the chat panel waits off the window while it is hidden, so it slides in from its edge.

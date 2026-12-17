@@ -1,5 +1,5 @@
 //! The chat panel GPUI draws where the shell runs its own chats (Windows, Linux; docs/chat.md), as the AppKit
-//! interface's `BrowserChatPanelView` and `BrowserChatView`: a 44 pt header with the chat's title, the earlier
+//! interface's `BrowserChatPanelView` and `BrowserChatView`: a 32 pt header with the chat's title, the earlier
 //! chats, the models, New Chat and Hide Chat; before the assistant is installed and signed in, the steps to get
 //! there; then the conversation in a centered column (720 pt at most) and the message field under it, with the
 //! model, the reasoning level, Fast and Send or Stop. Each step shows as a row, its result in the row's tooltip; a
@@ -219,6 +219,13 @@ struct HtmlPage {
 }
 const HEADER_HEIGHT: f32 = 32.;
 const HEADER_PADDING: f32 = 6.;
+
+pub(super) fn toggle_hit(x: gpui::Pixels, y: gpui::Pixels, width: gpui::Pixels) -> bool {
+    let size = theme::CHROME_BUTTON_SIZE;
+    let right = width - px(HEADER_PADDING);
+    let top = (px(HEADER_HEIGHT) - size) / 2.;
+    (right - size..right).contains(&x) && (top..top + size).contains(&y)
+}
 /// The message field's line, and the most lines it shows before it scrolls.
 const LINE: f32 = 20.;
 const MAXIMUM_LINES: f32 = 8.;
@@ -228,7 +235,7 @@ const MODELS_ROW: f32 = 22.;
 /// What the panel asks of its window.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ChatViewEvent {
-    Close,
+    Toggle,
     NewChat,
     Select(String),
     Delete(String),
@@ -237,6 +244,7 @@ pub(crate) enum ChatViewEvent {
 
 pub(crate) struct ChatView {
     chrome: Theme,
+    floating: bool,
     chat: Option<String>,
     editor: Entity<CodeEditor>,
     scroll: ScrollHandle,
@@ -302,6 +310,7 @@ impl ChatView {
         });
         Self {
             chrome: Theme::for_window(window),
+            floating: false,
             chat: None,
             editor,
             scroll: ScrollHandle::new(),
@@ -319,7 +328,8 @@ impl ChatView {
         }
     }
 
-    pub(super) fn set_chrome(&mut self, theme: Theme) {
+    pub(super) fn set_chrome(&mut self, theme: Theme, floating: bool) {
+        self.floating = floating;
         self.chrome = theme;
     }
 
@@ -978,8 +988,14 @@ impl ChatView {
             }));
         let new = button("browser.chat-panel.new", "square.and.pencil", t("browser.menu.new_chat"), window, cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::NewChat)));
-        let close = button("browser.chat-panel.close", "xmark", t("browser.chat.close_panel"), window, cx)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::Close)));
+        let label = t(if self.floating { "browser.menu.show_chat" } else { "browser.menu.hide_chat" });
+        let toggle = button("browser.chat-panel.toggle", "text.bubble", label.clone(), window, cx)
+            .tooltip(move |_, cx| {
+                let text = crate::ui::settings::shortcuts::command_label("toggleChat")
+                    .map_or_else(|| label.clone(), |keys| format!("{label}  {keys}"));
+                cx.new(|_| Tip(text.into())).into()
+            })
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::Toggle)));
         div()
             .flex_none()
             .h(px(HEADER_HEIGHT))
@@ -1005,7 +1021,7 @@ impl ChatView {
             .child(history)
             .child(models)
             .child(new)
-            .child(close)
+            .child(toggle)
             .into_any_element()
     }
 

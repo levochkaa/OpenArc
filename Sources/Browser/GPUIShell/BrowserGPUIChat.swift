@@ -140,7 +140,7 @@ import Foundation
     /// A new panel; `event` gets "close", "new", "select" or "delete" with a chat, or "link" with an address.
     @objc(makePanelWithEvent:) static func makePanel(event: @escaping (String, String) -> Void) -> NSView {
         let panel = BrowserChatPanelView(store: store)
-        panel.onClose = { event("close", "") }
+        panel.onToggle = { event("close", "") }
         panel.onNewChat = { event("new", "") }
         panel.onSelectChat = { event("select", $0) }
         panel.onDeleteChat = { event("delete", $0) }

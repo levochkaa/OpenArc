@@ -1607,7 +1607,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.supportsChats ?? false
         case #selector(toggleChat(_:)):
             if let menuItem = item as? NSMenuItem {
-                menuItem.title = activeChromeModel?.isChatPanelPresented == true
+                menuItem.title = activeChromeModel?.chatPanelPresentation == .pinned
                     ? BrowserStrings.menuHideChat
                     : BrowserStrings.menuToggleChat
             }

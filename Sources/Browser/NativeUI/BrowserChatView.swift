@@ -1538,7 +1538,8 @@ final class BrowserChatSignInPanel: NSView {
 
 // MARK: - BrowserChatPanelView
 
-/// The window's chat panel: the chat's title with the earlier chats, the models, New Chat and Close above the
+/// The window's chat panel: the chat's title with the earlier chats, the models, New Chat and the panel toggle above
+/// the
 /// conversation.
 final class BrowserChatPanelView: NSView {
     // MARK: Internal
@@ -1546,7 +1547,7 @@ final class BrowserChatPanelView: NSView {
     override var isFlipped: Bool { true }
 
     var onNewChat: () -> Void = {}
-    var onClose: () -> Void = {}
+    var onToggle: () -> Void = {}
     var onSelectChat: (String) -> Void = { _ in }
     var onDeleteChat: (String) -> Void = { _ in }
     var onOpenLink: (URL) -> Void = { _ in }
@@ -1579,11 +1580,12 @@ final class BrowserChatPanelView: NSView {
         style: .chrome,
     ) { [weak self] in self?.onNewChat() }
 
-    private lazy var closeButton = BrowserNativeChromeButton(
-        symbol: "xmark",
-        title: BrowserStrings.chatClosePanel,
+    private lazy var toggleButton = BrowserNativeChromeButton(
+        symbol: BrowserSiteControlsNSView.chatSymbol,
+        title: BrowserStrings.menuHideChat,
         style: .chrome,
-    ) { [weak self] in self?.onClose() }
+        pressEffect: .compress,
+    ) { [weak self] in self?.onToggle() }
 
     init(store: BrowserChatStore) {
         self.store = store
@@ -1598,14 +1600,14 @@ final class BrowserChatPanelView: NSView {
         title.textColor = BrowserChromeColors.primaryText
         title.lineBreakMode = .byTruncatingTail
         addSubview(title)
-        for button in [historyButton, modelsButton, newButton, closeButton] {
+        for button in [historyButton, modelsButton, newButton, toggleButton] {
             addSubview(button)
         }
         historyButton.setAccessibilityIdentifier("browser.chat-panel.history")
         modelsButton.setAccessibilityIdentifier("browser.chat-panel.models")
         modelsPopover.behavior = .transient
         newButton.setAccessibilityIdentifier("browser.chat-panel.new")
-        closeButton.setAccessibilityIdentifier("browser.chat-panel.close")
+        toggleButton.setAccessibilityIdentifier("browser.chat-panel.toggle")
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(BrowserStrings.chatCallerName)
@@ -1634,8 +1636,8 @@ final class BrowserChatPanelView: NSView {
         let step = size + BrowserChromeLayout.sidebarChromeButtonSpacing
         let inset = BrowserChromeLayout.chatPanelHeaderHorizontalPadding
         let y = (height - size) / 2
-        closeButton.frame = NSRect(x: bounds.width - inset - size, y: y, width: size, height: size)
-        newButton.frame = closeButton.frame.offsetBy(dx: -step, dy: 0)
+        toggleButton.frame = NSRect(x: bounds.width - inset - size, y: y, width: size, height: size)
+        newButton.frame = toggleButton.frame.offsetBy(dx: -step, dy: 0)
         modelsButton.frame = newButton.frame.offsetBy(dx: -step, dy: 0)
         historyButton.frame = modelsButton.frame.offsetBy(dx: -step, dy: 0)
         title.frame = NSRect(
@@ -1647,11 +1649,16 @@ final class BrowserChatPanelView: NSView {
         chatView?.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(bounds.height - height, 0))
     }
 
+    func containsToggle(atWindowPoint point: NSPoint) -> Bool {
+        toggleButton.frame.contains(convert(point, from: nil))
+    }
+
     /// When pinned, leave the window's gradient uninterrupted. Over a page the panel needs its own material.
     func setChrome(
         theme: BrowserSpaceTheme?,
         mode: BrowserChromeBackgroundMode,
         floating: Bool,
+        coveringPage: Bool = false,
         windowBackdrop: NSRect? = nil,
     ) {
         let chrome = BrowserChromeColors.chromeAppearance(incognito: false, palette: theme?.chromePalette)
@@ -1662,7 +1669,8 @@ final class BrowserChatPanelView: NSView {
             needsLayout = true
         }
         background.appearance = windowBackdrop == nil ? nil : NSApp.effectiveAppearance
-        background.isHidden = !floating && windowBackdrop == nil
+        // The border leaves on pin. The material stays until the page has cleared the header.
+        background.isHidden = !floating && !coveringPage && windowBackdrop == nil
         if !background.isHidden {
             // The native window already supplies the blur below GPUI. A second material
             // here would tint this slice with the panel's appearance.
@@ -1670,6 +1678,10 @@ final class BrowserChatPanelView: NSView {
             if background.mode != mode { background.mode = mode }
             background.setTheme(theme, animated: false)
         }
+        toggleButton.configureSymbol(
+            BrowserSiteControlsNSView.chatSymbol,
+            title: floating ? BrowserStrings.menuToggleChat : BrowserStrings.menuHideChat,
+        )
         layer?.cornerRadius = floating
             ? BrowserChromeLayout.sidebarOverlayCornerRadius
             : BrowserChromeLayout.leadingContentCornerRadius
@@ -1693,10 +1705,10 @@ final class BrowserChatPanelView: NSView {
         chatView?.focus() ?? false
     }
 
-    /// The keys New Chat and Hide Chat answer to, for their tooltips.
+    /// The keys New Chat and the panel toggle answer to, for their tooltips.
     func setShortcuts(newChat: BrowserKeyboardShortcut?, hide: BrowserKeyboardShortcut?) {
         newButton.tooltipShortcut = newChat
-        closeButton.tooltipShortcut = hide
+        toggleButton.tooltipShortcut = hide
     }
 
     private func updateBorder() {

@@ -534,7 +534,7 @@ impl BrowserWindow {
         if shows_chat {
             let id = "browser.site.chat";
             let tip = self.button_tooltip(id, TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
-            let style = self.chat_button_style(ButtonStyle::chrome(theme), theme);
+            let style = ButtonStyle::chrome(theme);
             children.push(
                 chrome_button_hovered(id, "text.bubble", style, PressEffect::Compress, true, theme, window, cx, tip)
                     .child(tooltip::anchor(&self.tooltips.anchors, id.into()))

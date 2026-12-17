@@ -690,7 +690,7 @@ impl BrowserWindow {
         let chat = if shows_chat {
             let id = "browser.site.chat";
             let chat_tip = self.button_tooltip(id, TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
-            let style = self.chat_button_style(ButtonStyle::current_url(theme), theme);
+            let style = ButtonStyle::current_url(theme);
             Some(
                 chrome_button_hovered(
                     id,
