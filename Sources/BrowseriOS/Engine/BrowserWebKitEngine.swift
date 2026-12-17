@@ -61,7 +61,10 @@ import WebKit
         /// Inside a plain root view, so a new tab can take the loaded page
         /// out of the menu without leaving the menu viewless.
         private(set) lazy var webView: WKWebView = {
+            // The tab's site version, so the page a new tab takes over is the one it would load.
+            configuration.defaultWebpagePreferences.preferredContentMode = prefersDesktop ? .desktop : .mobile
             let webView = WKWebView(frame: .zero, configuration: configuration)
+            webView.customUserAgent = prefersDesktop ? BrowserWebKitEngine.desktopUserAgent : nil
             webView.allowsLinkPreview = false
             webView.load(URLRequest(url: url))
             return webView
@@ -69,10 +72,12 @@ import WebKit
 
         private let url: URL
         private let configuration: WKWebViewConfiguration
+        private let prefersDesktop: Bool
 
-        init(url: URL, configuration: WKWebViewConfiguration) {
+        init(url: URL, configuration: WKWebViewConfiguration, prefersDesktop: Bool) {
             self.url = url
             self.configuration = configuration
+            self.prefersDesktop = prefersDesktop
             super.init(nibName: nil, bundle: nil)
         }
 
@@ -144,7 +149,9 @@ import WebKit
         // navigation, without an ever-growing set of canceled navigation IDs.
         let navigationGenerations = NSMapTable<WKNavigation, NSNumber>.weakToStrongObjects()
         var allowsPageMetadata = false
-        var prefersDesktop = false
+        /// The site version picked from the page menu; `nil` keeps the
+        /// window's default, see `defaultsToDesktopSite(idiom:traits:)`.
+        var prefersDesktop: Bool?
         var textZoom: CGFloat = 1
         var hasAppliedTextZoom = false
         var hasStartedCurrentNavigation = false
@@ -630,11 +637,11 @@ import WebKit
     }
 
     func prefersDesktopSite(id: String) -> Bool {
-        records[id]?.prefersDesktop ?? false
+        records[id].map(prefersDesktopSite) ?? false
     }
 
     func setPrefersDesktopSite(id: String, _ prefersDesktop: Bool) {
-        guard !isShutDown, let record = records[id], record.prefersDesktop != prefersDesktop else { return }
+        guard !isShutDown, let record = records[id], prefersDesktopSite(record) != prefersDesktop else { return }
         record.prefersDesktop = prefersDesktop
         record.webView?.reloadFromOrigin()
     }
@@ -1230,6 +1237,8 @@ import WebKit
             configuration = suppliedConfiguration
         } else {
             configuration = WKWebViewConfiguration()
+            // A popup's configuration carries its opener's name.
+            configuration.applicationNameForUserAgent = Self.mobileApplicationName
             configuration.websiteDataStore = record.isPrivate ? currentPrivateDataStore() : dataStore
             configuration.allowsInlineMediaPlayback = true
             // A popup's configuration carries its opener's controller. Private
@@ -1538,6 +1547,49 @@ extension BrowserWebKitEngine {
     static func wantsDesktopSite(_ url: URL?) -> Bool {
         url?.host()?.lowercased() == "chromewebstore.google.com"
     }
+
+    /// Sites tell Safari by `Version/… Safari/…` in the user agent. WebKit
+    /// leaves both out of an app's, and Google then serves its basic pages.
+    static let mobileApplicationName = "Version/\(safariVersion) Mobile/15E148 Safari/604.1"
+
+    /// Safari's desktop user agent on an iPad. WebKit's own for desktop
+    /// sites carries no application name.
+    static let desktopUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+        + "(KHTML, like Gecko) Version/\(safariVersion) Safari/605.1.15"
+
+    private static var safariVersion: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(version.majorVersion).\(version.minorVersion)"
+    }
+
+    /// A window regular in both directions, an iPad's or an unfolded
+    /// iPhone Duo's, gets desktop sites, as Safari gives an iPad: Google
+    /// and others otherwise serve it the phone layout stretched to its
+    /// width. Phones, a folded Duo, a large iPhone turned sideways and
+    /// narrow windows in Split View or Stage Manager get mobile sites.
+    static func defaultsToDesktopSite(idiom: UIUserInterfaceIdiom, traits: UITraitCollection?) -> Bool {
+        switch (traits?.horizontalSizeClass ?? .unspecified, traits?.verticalSizeClass ?? .unspecified) {
+        case (_, .compact), (.compact, _): false
+        case (.regular, .regular): true
+        default: idiom == .pad
+        }
+    }
+
+    private func prefersDesktopSite(_ record: Record) -> Bool {
+        if let prefersDesktop = record.prefersDesktop {
+            return prefersDesktop
+        }
+        // A page out of any window, such as a tab loading in the background,
+        // takes the traits of the app's frontmost window.
+        let traits = record.webView?.window?.traitCollection
+            ?? UIApplication.shared
+            .connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState != .unattached }
+            .min { $0.activationState.rawValue < $1.activationState.rawValue }?
+            .traitCollection
+        return Self.defaultsToDesktopSite(idiom: UIDevice.current.userInterfaceIdiom, traits: traits)
+    }
 }
 
 // MARK: WKNavigationDelegate
@@ -1557,11 +1609,15 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         preferences: WKWebpagePreferences,
         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void,
     ) {
-        let prefersDesktop = record(for: webView)?.prefersDesktop == true
+        let prefersDesktop = record(for: webView).map(prefersDesktopSite) == true
             || Self.wantsDesktopSite(navigationAction.request.url)
         self.webView(webView, decidePolicyFor: navigationAction) { policy in
             if navigationAction.targetFrame?.isMainFrame != false {
                 preferences.preferredContentMode = prefersDesktop ? .desktop : .mobile
+                let userAgent = prefersDesktop ? Self.desktopUserAgent : nil
+                if webView.customUserAgent != userAgent {
+                    webView.customUserAgent = userAgent
+                }
             }
             decisionHandler(policy, preferences)
         }
@@ -1911,7 +1967,10 @@ extension BrowserWebKitEngine: WKUIDelegate {
         // The tab's settings, so the preview has the same cookies and blocker.
         // The page starts loading as the press begins, so the preview
         // already shows it when it lifts out of the link.
-        let previewController = LinkPreviewController(url: url, configuration: webView.configuration)
+        let previewController = LinkPreviewController(
+            url: url, configuration: webView.configuration,
+            prefersDesktop: record(for: webView).map(prefersDesktopSite) == true || Self.wantsDesktopSite(url),
+        )
         previewController.loadViewIfNeeded()
         let preview: UIContextMenuContentPreviewProvider = { previewController }
         completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: preview) { [

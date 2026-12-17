@@ -505,6 +505,51 @@ import WebKit
         #expect(view.frame.size == CGSize(width: 1376, height: 1032))
     }
 
+    @Test func wideIPadWindowsGetDesktopSitesUntilThePageMenuAsksForMobile() async throws {
+        func traits(_ width: UIUserInterfaceSizeClass, _ height: UIUserInterfaceSizeClass) -> UITraitCollection {
+            UITraitCollection {
+                $0.horizontalSizeClass = width
+                $0.verticalSizeClass = height
+            }
+        }
+        // iPad and unfolded iPhone Duo.
+        #expect(BrowserWebKitEngine.defaultsToDesktopSite(idiom: .pad, traits: traits(.regular, .regular)))
+        #expect(BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: traits(.regular, .regular)))
+        #expect(BrowserWebKitEngine.defaultsToDesktopSite(idiom: .pad, traits: nil))
+        // Narrow iPad window, phone, folded Duo, large iPhone in landscape.
+        #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .pad, traits: traits(.compact, .regular)))
+        #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: traits(.compact, .regular)))
+        #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: traits(.regular, .compact)))
+        #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: nil))
+
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "tab", url: fixture.url(path: "agent"))
+        engine.selectTab(id: "tab")
+        let windowTraits = try #require(BrowserMobileTestScene.windowScene).traitCollection
+        let expectsDesktop = windowTraits.horizontalSizeClass == .regular && windowTraits.verticalSizeClass == .regular
+        #expect(await eventually { recorder.states["tab"]?.title.contains("Mozilla") == true })
+        let defaultAgent = try #require(recorder.states["tab"]?.title)
+        #expect(defaultAgent.contains("Macintosh") == expectsDesktop)
+        // Without Safari's tokens Google serves its basic pages.
+        #expect(defaultAgent.contains(" Version/") && defaultAgent.contains(" Safari/"))
+        #expect(engine.prefersDesktopSite(id: "tab") == expectsDesktop)
+
+        engine.setPrefersDesktopSite(id: "tab", !expectsDesktop)
+        #expect(engine.prefersDesktopSite(id: "tab") == !expectsDesktop)
+        #expect(await eventually {
+            recorder.states["tab"]?.title.contains("Macintosh") == !expectsDesktop
+                && recorder.states["tab"]?.isLoading == false
+        })
+        let pickedAgent = try #require(recorder.states["tab"]?.title)
+        #expect(pickedAgent.contains(" Version/") && pickedAgent.contains(" Safari/"))
+        #expect(pickedAgent.contains("Mobile/") == expectsDesktop)
+    }
+
     @Test func sitePlayersFillTheScreenOnlyInAWideWindowUnlessSettingsKeepTheSystemPlayer() async throws {
         let defaults = try #require(UserDefaults(suiteName: "BrowserMobileSystemPlayer.\(UUID().uuidString)"))
         #expect(BrowserMobileSystemPlayerSetting.allowsSitePlayer(horizontalSizeClass: .regular, defaults: defaults))
@@ -914,15 +959,16 @@ private let mobileArticleHTML = """
                 connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
                     let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
                     let title = request.hasPrefix("GET /second ") ? "Second" : "First"
-                    let body = request.hasPrefix("GET /article ")
-                        ? mobileArticleHTML
-                        : request.hasPrefix("GET /light ")
-                            ? lightPageHTML
-                            : request.hasPrefix("GET /pinned ")
-                                ? headerPageHTML(title: "Pinned", position: "fixed")
-                                : request.hasPrefix("GET /unpinned ")
-                                    ? headerPageHTML(title: "Unpinned", position: "absolute")
-                                    : "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
+                    let path = request.split(separator: " ").dropFirst().first
+                    let body =
+                        switch path {
+                        case "/agent": "<html><head><script>document.title = navigator.userAgent</script></head></html>"
+                        case "/article": mobileArticleHTML
+                        case "/light": lightPageHTML
+                        case "/pinned": headerPageHTML(title: "Pinned", position: "fixed")
+                        case "/unpinned": headerPageHTML(title: "Unpinned", position: "absolute")
+                        default: "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
+                        }
                     let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                     connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
                         connection.cancel()
