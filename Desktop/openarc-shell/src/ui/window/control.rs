@@ -120,13 +120,7 @@ impl BrowserWindow {
                 let lines: Vec<String> = complete.lines().skip(done).map(str::to_owned).collect();
                 for line in lines {
                     done += 1;
-                    // The front window takes it, outside any window's own update.
-                    let front = cx.update(|cx| Self::front_window(cx));
-                    let answer = front
-                        .and_then(|front| {
-                            front.update(cx, |view, window, cx| view.control(line.trim(), window, cx)).ok()
-                        })
-                        .unwrap_or_else(|| "error: the window is gone".to_owned());
+                    let answer = cx.update(|cx| Self::dispatch_control(line.trim(), cx));
                     let mut out = std::fs::read_to_string(&answers).unwrap_or_default();
                     let _ = writeln!(out, "{done} {answer}");
                     let _ = std::fs::write(&answers, out);
@@ -136,8 +130,32 @@ impl BrowserWindow {
         .detach();
     }
 
-    fn control(&mut self, line: &str, window: &mut Window, cx: &mut Context<Self>) -> String {
+    fn dispatch_control(line: &str, cx: &mut gpui::App) -> String {
         let (command, argument) = line.split_once(' ').unwrap_or((line, ""));
+        match command {
+            // Import resolves and reads its owner window. GPUI cannot read it inside its own update.
+            // `import <browser> [home]`, then `import-result`: another browser's data, as the import brings it.
+            "import" => {
+                let (id, home) = argument.split_once(' ').map_or((argument, None), |(id, home)| (id, Some(home)));
+                match crate::ui::settings::import::import_for_check(id, home, cx) {
+                    Ok(()) => "ok".to_owned(),
+                    Err(error) => format!("error: {error}"),
+                }
+            }
+            "import-result" => crate::ui::settings::import::check_result().unwrap_or_else(|| "pending".to_owned()),
+            // `import-sealed <home>`: a made-up Chrome profile with sealed passwords and cookies, then its import.
+            #[cfg(not(target_os = "macos"))]
+            "import-sealed" => match crate::ui::settings::import_fixture::import_sealed_for_check(argument, cx) {
+                Ok(()) => "ok".to_owned(),
+                Err(error) => format!("error: {error}"),
+            },
+            _ => Self::front_window(cx)
+                .and_then(|front| front.update(cx, |view, window, cx| view.control(command, argument, window, cx)).ok())
+                .unwrap_or_else(|| "error: the window is gone".to_owned()),
+        }
+    }
+
+    fn control(&mut self, command: &str, argument: &str, window: &mut Window, cx: &mut Context<Self>) -> String {
         match command {
             "press-tab" => {
                 let Some(tab) = self
@@ -424,21 +442,6 @@ impl BrowserWindow {
                     "ok".to_owned()
                 }
                 _ => "error: pref-flag <key> <0|1>".to_owned(),
-            },
-            // `import <browser> [home]`, then `import-result`: another browser's data, as the import brings it.
-            "import" => {
-                let (id, home) = argument.split_once(' ').map_or((argument, None), |(id, home)| (id, Some(home)));
-                match crate::ui::settings::import::import_for_check(id, home, cx) {
-                    Ok(()) => "ok".to_owned(),
-                    Err(error) => format!("error: {error}"),
-                }
-            }
-            "import-result" => crate::ui::settings::import::check_result().unwrap_or_else(|| "pending".to_owned()),
-            // `import-sealed <home>`: a made-up Chrome profile with sealed passwords and cookies, then its import.
-            #[cfg(not(target_os = "macos"))]
-            "import-sealed" => match crate::ui::settings::import_fixture::import_sealed_for_check(argument, cx) {
-                Ok(()) => "ok".to_owned(),
-                Err(error) => format!("error: {error}"),
             },
             // The installed sites' apps (Windows, Linux): `<identifier>\t<name>\t<launcher or ->` a line.
             #[cfg(not(target_os = "macos"))]
