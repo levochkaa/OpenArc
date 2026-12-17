@@ -130,13 +130,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         super.layoutSubviews()
         // Turning keeps the same card in the middle.
         isResizing = true
+        defer { isResizing = false }
         for view in [backdrop, cardsLayer, scroller] as [UIView] {
             view.frame = bounds
         }
         cards.values.forEach(applyCrop)
         let step = bounds.width * Self.scrollStep
         scroller.contentSize = CGSize(width: bounds.width + step * CGFloat(max(entries.count - 1, 0)), height: 1)
-        isResizing = false
         guard !holdsCards else { return }
         if !scroller.isDragging, !scroller.isDecelerating, settle == nil {
             scroller.contentOffset.x = position * step
@@ -284,7 +284,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isResizing else { return }
         let step = max(bounds.width * Self.scrollStep, 1)
-        position = scrollView.contentOffset.x / step
+        // UIScrollView rounds the offset to a physical pixel. Keep whole card
+        // positions exact when the target is within that rounding error.
+        let x = scrollView.contentOffset.x
+        let nearest = (x / step).rounded()
+        let halfPixel = 0.5 / max(1, scrollView.traitCollection.displayScale)
+        position = abs(x - nearest * step) <= halfPixel ? nearest : x / step
         layoutCards()
     }
 

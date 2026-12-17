@@ -402,7 +402,10 @@ import UIKit
     let drag = UIScrollView()
     drag.contentOffset.x = width * BrowserMobileTabSwitcherView.scrollStep
     switcher.scrollViewDidScroll(drag)
-    #expect(abs(switcher.position - 1) < 0.001, "One scroll step moves the row one card")
+    #expect(switcher.position == 1, "One scroll step moves the row one card")
+    drag.contentOffset.x += 1
+    switcher.scrollViewDidScroll(drag)
+    #expect(switcher.position > 1, "Scrolling past a card still moves it")
     let travel = switcher.cardFrame(index: 2, position: 1).minX - switcher.cardFrame(index: 2, position: 2).minX
     let ratio = travel / (width * BrowserMobileTabSwitcherView.scrollStep)
     #expect(ratio > 1.3 && ratio < 1.5, "A dragged card moves about 1.4 times as far as the finger")
@@ -861,13 +864,13 @@ private func barHidden(
     let entries = (0..<6).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
     switcher.setEntries(entries, focus: 2)
     switcher.layoutIfNeeded()
-    #expect(abs(switcher.position - 2) < 0.001)
+    #expect(switcher.position == 2)
     switcher.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
     switcher.layoutIfNeeded()
-    #expect(abs(switcher.position - 2) < 0.001, "Landscape keeps the same card in the middle")
+    #expect(switcher.position == 2, "Landscape keeps the same card in the middle")
     switcher.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
     switcher.layoutIfNeeded()
-    #expect(abs(switcher.position - 2) < 0.001, "So does turning back")
+    #expect(switcher.position == 2, "So does turning back")
 }
 
 @MainActor @Test func pullToRefreshStretchFollowsTheFingerThenGives() {
