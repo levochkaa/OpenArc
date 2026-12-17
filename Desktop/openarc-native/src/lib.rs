@@ -333,6 +333,13 @@ mod ffi {
         );
         pub fn oa_native_popover_appear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_menu_appear(view: *mut c_void, x: f64, y: f64);
+        pub fn oa_native_window_theme(
+            view: *mut c_void,
+            base: u32,
+            theme: *const std::ffi::c_char,
+            toward: *const std::ffi::c_char,
+            progress: f32,
+        ) -> bool;
         pub fn oa_native_window_backdrop(view: *mut c_void, blurred: bool, dark: bool);
         pub fn oa_native_material_view_create() -> *mut c_void;
         pub fn oa_native_material_view_set_dark(view: *mut c_void, dark: bool);
@@ -1080,6 +1087,18 @@ pub unsafe fn share(view: *mut std::ffi::c_void, bounds: (f64, f64, f64, f64), u
 pub unsafe fn popover_appear(view: *mut std::ffi::c_void, x: f64, y: f64) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_popover_appear(view, x, y) }
+}
+
+/// Paint the Space below both native and GPU content. A zero alpha selects the window material.
+///
+/// # Safety
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn window_theme(view: *mut std::ffi::c_void, base: u32, theme: &str, toward: &str, progress: f32) -> bool {
+    let theme = std::ffi::CString::new(theme).unwrap_or_default();
+    let toward = std::ffi::CString::new(toward).unwrap_or_default();
+    // SAFETY: the caller vouches for the view. The strings are borrowed only for the call.
+    unsafe { ffi::oa_native_window_theme(view, base, theme.as_ptr(), toward.as_ptr(), progress) }
 }
 
 /// macOS: puts what lies behind the window holding `view` under what it draws, blurred with the material the AppKit

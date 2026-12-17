@@ -1564,7 +1564,6 @@ final class BrowserChatPanelView: NSView {
     private weak var store: BrowserChatStore?
     private var titleCancellable: AnyCancellable?
     private let background = BrowserChromeBackgroundNSView()
-    private var windowBackdrop: NSRect?
     private let title = NSTextField(labelWithString: "")
     private let modelsPopover = BrowserNativePopover()
     private lazy var historyButton = BrowserNativeChromeButton(
@@ -1635,7 +1634,7 @@ final class BrowserChatPanelView: NSView {
 
     override func layout() {
         super.layout()
-        background.frame = windowBackdrop ?? bounds
+        background.frame = bounds
         let height = BrowserChromeLayout.chatPanelHeaderHeight
         let size = BrowserChromeLayout.chromeButtonSize
         let step = size + BrowserChromeLayout.sidebarChromeButtonSpacing
@@ -1667,22 +1666,12 @@ final class BrowserChatPanelView: NSView {
         mode: BrowserChromeBackgroundMode,
         floating: Bool,
         coveringPage: Bool = false,
-        windowBackdrop: NSRect? = nil,
     ) {
         let chrome = BrowserChromeColors.chromeAppearance(incognito: false, palette: theme?.chromePalette)
         if appearance?.name != chrome?.name { appearance = chrome }
-        // GPUI cuts a hole for each native view. Paint the same slice of the window inside that hole.
-        if self.windowBackdrop != windowBackdrop {
-            self.windowBackdrop = windowBackdrop
-            needsLayout = true
-        }
-        background.appearance = windowBackdrop == nil ? nil : NSApp.effectiveAppearance
         // The border leaves on pin. The material stays until the page has cleared the header.
-        background.isHidden = !floating && !coveringPage && windowBackdrop == nil
+        background.isHidden = !floating && !coveringPage
         if !background.isHidden {
-            // The native window already supplies the blur below GPUI. A second material
-            // here would tint this slice with the panel's appearance.
-            background.plainFill = windowBackdrop != nil && mode == .blurred ? .clear : nil
             if background.mode != mode { background.mode = mode }
             background.setTheme(theme, animated: false)
         }

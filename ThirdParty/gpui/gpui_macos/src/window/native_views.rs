@@ -442,12 +442,7 @@ extern "C" fn container_perform_key_equivalent(_: &AnyObject, _: Sel, _: *mut An
 
 /// Shows the scene's native view background behind the window's content.
 ///
-/// A view's frame change reaches the screen a frame or two before the scene
-/// that moves its opening, so the opening briefly uncovers whatever is behind
-/// the views. That is the window's background, which is given the color the
-/// scene asks for. Presenting scenes in step with AppKit would close the gap,
-/// but costs every frame of a window that shows a native view.
-///
+/// The color covers a newly exposed opening as a native view appears or disappears.
 /// The color stays until a scene without native views is drawn. The last
 /// view's opening is still on screen when the view goes, and would show the
 /// window's own black through it if the color went with the view.
@@ -490,9 +485,8 @@ pub(super) struct Layout {
     corners: Vec<(NativeViewId, Corners)>,
     /// The views the scene shows, from back to front, if that order changed.
     stacking: Option<Vec<NativeViewId>>,
-    /// A view moves through its offset, which the compositor shows with the next transaction: the scene is
-    /// presented in that transaction too, so the opening and the view move together.
-    pub(super) moves_by_offset: bool,
+    /// Present a visible view's frame or transform change in the same transaction as its opening.
+    pub(super) moves_native_views: bool,
 }
 
 /// Works out which attached views the scene moves, shows, hides, or restacks.
@@ -512,7 +506,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
 
     let mut placements = Vec::new();
     let mut corners = Vec::new();
-    let mut moves_by_offset = false;
+    let mut moves_native_views = false;
     for attached in &state.native_views.views {
         let painted = scene
             .native_views
@@ -535,11 +529,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
             )
         });
         if attached.placement != placement {
-            if let (Some(before), Some(after)) = (attached.placement, placement)
-                && (before.offset != after.offset || before.scale != after.scale)
-            {
-                moves_by_offset = true;
-            }
+            moves_native_views |= attached.placement.is_some() && placement.is_some();
             placements.push((attached.id, placement));
         }
     }
@@ -562,7 +552,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
         placements,
         corners,
         stacking,
-        moves_by_offset,
+        moves_native_views,
     }
 }
 

@@ -26,7 +26,7 @@ mod ffi {
             theme: *const c_char,
             blurred: bool,
             floating: bool,
-            bounds: *const f32,
+            covering_page: bool,
             vertical_padding: f32,
         );
         pub fn oa_chat_focus(panel: *mut c_void) -> bool;
@@ -166,16 +166,16 @@ impl Panel {
         unsafe { ffi::oa_chat_show(self.0.as_ptr(), c(chat).as_ptr()) };
     }
 
-    /// The window backdrop in the panel's coordinates, or a separate material for the floating panel.
-    pub fn set_chrome(&self, theme: &str, blurred: bool, floating: bool, bounds: [f32; 4], vertical_padding: f32) {
-        // SAFETY: the panel is live on the main thread. Both buffers are borrowed only for this call.
+    /// A separate material only while the panel covers the page.
+    pub fn set_chrome(&self, theme: &str, blurred: bool, floating: bool, covering_page: bool, vertical_padding: f32) {
+        // SAFETY: the panel is live on the main thread. The theme is borrowed only for this call.
         unsafe {
             ffi::oa_chat_set_chrome(
                 self.0.as_ptr(),
                 c(theme).as_ptr(),
                 blurred,
                 floating,
-                bounds.as_ptr(),
+                covering_page,
                 vertical_padding,
             )
         }

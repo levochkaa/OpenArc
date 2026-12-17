@@ -38,7 +38,7 @@ struct HostedChrome {
     theme: Option<openarc_core::space_theme::CoreSpaceTheme>,
     blurred: bool,
     floating: bool,
-    bounds: [f32; 4],
+    covering_page: bool,
     vertical_padding: f32,
 }
 
@@ -503,12 +503,16 @@ impl BrowserWindow {
         let blurred = self.blurred_background(window, theme.dark);
         #[cfg(target_os = "macos")]
         let native = self.chat_panel.hosted.as_mut().map(|hosted| {
-            let bounds = [-f32::from(left), -f32::from(inset), f32::from(window_width), f32::from(window_height)];
-            let style =
-                HostedChrome { theme: space, blurred, floating, bounds, vertical_padding: vertical_padding.into() };
+            let style = HostedChrome {
+                theme: space,
+                blurred,
+                floating,
+                covering_page: overlay > 0.,
+                vertical_padding: vertical_padding.into(),
+            };
             if hosted.chrome.as_ref() != Some(&style) {
                 let stored = style.theme.clone().and_then(openarc_core::space_theme::stored).unwrap_or_default();
-                hosted.panel.set_chrome(&stored, blurred, style.floating, bounds, style.vertical_padding);
+                hosted.panel.set_chrome(&stored, blurred, style.floating, style.covering_page, style.vertical_padding);
                 hosted.chrome = Some(style);
             }
             // Move the native layer and its cutout in the same compositor transaction.

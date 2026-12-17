@@ -16,7 +16,7 @@
 + (NSView*)makePanelWithEvent:(void (^)(NSString*, NSString*))event;
 + (void)showChat:(NSString*)chat inPanel:(NSView*)panel;
 + (void)setPanel:(NSView*)panel theme:(NSString*)theme blurred:(BOOL)blurred floating:(BOOL)floating
-        backdrop:(NSRect)backdrop verticalPadding:(CGFloat)verticalPadding;
+        coveringPage:(BOOL)coveringPage verticalPadding:(CGFloat)verticalPadding;
 + (BOOL)focusPanel:(NSView*)panel;
 + (NSString*)newChat;
 + (BOOL)isWritten:(NSString*)chat;
@@ -90,12 +90,12 @@ void oa_chat_show(void* panel, const char* chat) {
   [OpenArcChatClass() showChat:OpenArcChatText(chat) inPanel:(__bridge NSView*)panel];
 }
 
-void oa_chat_set_chrome(void* panel, const char* theme, bool blurred, bool floating, const float* bounds, float vertical_padding) {
+void oa_chat_set_chrome(void* panel, const char* theme, bool blurred, bool floating, bool covering_page, float vertical_padding) {
   [OpenArcChatClass() setPanel:(__bridge NSView*)panel
                         theme:OpenArcChatText(theme)
                       blurred:blurred
                      floating:floating
-                     backdrop:NSMakeRect(bounds[0], bounds[1], bounds[2], bounds[3])
+                 coveringPage:covering_page
               verticalPadding:vertical_padding];
 }
 

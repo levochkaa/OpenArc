@@ -2293,7 +2293,7 @@ impl PlatformWindow for MacWindow {
         let native_view_layout = native_views::plan_layout(&this, scene);
         native_views::update_background(&mut this, scene);
         native_views::scene_drawn(&mut this, scene);
-        let in_step = this.native_views.presentation.scene(native_view_layout.moves_by_offset);
+        let in_step = this.native_views.presentation.scene(native_view_layout.moves_native_views);
         if this.renderer.presents_with_transaction() != in_step {
             this.renderer.set_presents_with_transaction(in_step);
         }

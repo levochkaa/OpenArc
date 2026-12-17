@@ -22,6 +22,15 @@ use crate::{
     },
 };
 
+#[cfg(target_os = "macos")]
+#[derive(PartialEq)]
+struct WindowTheme {
+    base: u32,
+    current: Option<openarc_core::space_theme::CoreSpaceTheme>,
+    incoming: Option<openarc_core::space_theme::CoreSpaceTheme>,
+    progress: f32,
+}
+
 /// How long after a picked Space's page shows the pages start to slide to it: the slide waits 0.05 s from the pick,
 /// most of which the tab switch takes before its page shows.
 const SPACE_SLIDE_DELAY: Duration = Duration::from_millis(30);
@@ -626,7 +635,9 @@ pub struct BrowserWindow {
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
     /// The window's background as last set: blurred (Settings' blurred background) and dark, or solid.
-    background_mode: Option<(bool, bool)>,
+    background_mode: Option<(bool, bool, bool)>,
+    #[cfg(target_os = "macos")]
+    window_theme: Option<(WindowTheme, bool)>,
     /// The window's blurred background under the floating sidebar (macOS): a material view over the page.
     #[cfg(target_os = "macos")]
     floating_material: Option<(openarc_native::MaterialView, NativeView)>,
@@ -950,6 +961,8 @@ impl BrowserWindow {
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
             background_mode: None,
+            #[cfg(target_os = "macos")]
+            window_theme: None,
             #[cfg(target_os = "macos")]
             floating_material: None,
             #[cfg(target_os = "macos")]
@@ -4035,6 +4048,33 @@ impl BrowserWindow {
         }
     }
 
+    /// Native views sit behind the Metal surface. Put the theme below both so that a transparent
+    /// native panel reveals the same pixels as the margins, without repainting it as the panel moves.
+    #[cfg(target_os = "macos")]
+    fn update_window_theme(&mut self, window: &mut Window, base: u32) -> bool {
+        let Some(view) = crate::platform::native_view(window) else { return false };
+        let fade = self.theme_fade.value();
+        if self.theme_fade.is_running() {
+            window.request_animation_frame();
+        }
+        let selected = self.shown_space_theme();
+        let theme = match &self.theme_from {
+            Some(from) if fade < 1. => WindowTheme { base, current: from.clone(), incoming: selected, progress: fade },
+            _ => WindowTheme { base, current: selected, incoming: None, progress: 0. },
+        };
+        if let Some((last, native)) = &self.window_theme
+            && *last == theme
+        {
+            return *native;
+        }
+        let current = theme.current.clone().and_then(openarc_core::space_theme::stored).unwrap_or_default();
+        let incoming = theme.incoming.clone().and_then(openarc_core::space_theme::stored).unwrap_or_default();
+        // SAFETY: the window's live content view, on the main thread.
+        let native = unsafe { openarc_native::window_theme(view, base, &current, &incoming, theme.progress) };
+        self.window_theme = Some((theme, native));
+        native
+    }
+
     /// The selected Space's theme behind the window, cross-fading from the Space selected before.
     fn render_theme_background(&self, theme: &Theme, window: &mut Window) -> AnyElement {
         let size = window.viewport_size();
@@ -4691,16 +4731,20 @@ impl Render for BrowserWindow {
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme =
             selected_theme.as_ref().map_or(theme, |space| space_theme::sidebar_theme(space, theme.dark));
-        let background = self.render_theme_background(&theme, window);
         // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
         // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Linux
         // keeps the solid background unless its compositor blurs.
         let blurred = self.blurred_background(window, theme.dark);
-        // Over the blur on the Mac, what GPUI draws in the page's frame is cut to its corners (erased outside them)
-        // and the theme alone is laid in them, over the blur.
-        let erases_corners = cfg!(target_os = "macos") && blurred;
+        #[cfg(target_os = "macos")]
+        let native_theme = self.update_window_theme(window, if blurred { 0 } else { theme.solid_background.into() });
+        #[cfg(not(target_os = "macos"))]
+        let native_theme = false;
+        let background = (!native_theme).then(|| self.render_theme_background(&theme, window));
+        let erases_corners = cfg!(target_os = "macos") && (blurred || native_theme);
         // What lies behind the page's corners: the Space's theme there, or the window's background.
-        let corners = {
+        let corners = if native_theme {
+            [gpui::transparent_black().into(); 4]
+        } else {
             let size = window.viewport_size();
             let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
             let aspect = width / height;
@@ -4802,9 +4846,13 @@ impl Render for BrowserWindow {
             .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
         window_drag::set_page_top(window, page_top_strip);
         sidebar_drag::forget_sidebar_bounds(window);
-        if self.background_mode != Some((blurred, theme.dark)) {
-            self.background_mode = Some((blurred, theme.dark));
-            crate::platform::set_window_blur(window, blurred, theme.dark);
+        if self.background_mode != Some((blurred, theme.dark, native_theme)) {
+            self.background_mode = Some((blurred, theme.dark, native_theme));
+            if native_theme {
+                window.set_background_appearance(WindowBackgroundAppearance::Transparent);
+            } else {
+                crate::platform::set_window_blur(window, blurred, theme.dark);
+            }
         }
         let root = div()
             .id("browser-window")
@@ -4814,13 +4862,13 @@ impl Render for BrowserWindow {
             .size_full()
             .relative()
             .overflow_hidden()
-            .when(!blurred, |root| root.bg(theme.solid_background))
+            .when(!blurred && !native_theme, |root| root.bg(theme.solid_background))
             // The compositor's blur on Linux comes untinted, where the Mac's material and Windows' Mica bring theirs.
             .when(blurred && cfg!(target_os = "linux"), |root| {
                 root.bg(gpui::Rgba { a: 0.75, ..theme.solid_background })
             })
             .child(crate::platform::over_pages::frame_start())
-            .child(background)
+            .children(background)
             // The window's margins around the page move it, and a double click there zooms it.
             .when(!window.is_fullscreen(), |root| {
                 root.child(window_drag::area_except(window_drag::BarPress::DragOrDoubleClick, Some(page_frame)))

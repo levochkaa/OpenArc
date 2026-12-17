@@ -1388,6 +1388,26 @@ void oa_native_place_window(void* view, double x, double y, double width, double
 }
 @end
 
+@protocol OpenArcWindowThemeBridge
++ (void)applyTo:(NSView*)content base:(NSColor*)base theme:(NSString*)theme toward:(NSString*)toward progress:(CGFloat)progress;
+@end
+
+/// False for a standalone shell, where GPUI paints the theme itself.
+bool oa_native_window_theme(void* view, uint32_t base, const char* theme, const char* toward, float progress) {
+  Class bridge = NSClassFromString(@"OpenArcWindowTheme");
+  NSView* content = ((__bridge NSView*)view).window.contentView;
+  if (!content || ![bridge respondsToSelector:@selector(applyTo:base:theme:toward:progress:)]) return false;
+  NSColor* fill = (base & 255) ? [NSColor colorWithSRGBRed:(base >> 24) / 255.0
+                                                   green:((base >> 16) & 255) / 255.0
+                                                    blue:((base >> 8) & 255) / 255.0
+                                                   alpha:(base & 255) / 255.0] : nil;
+  [(Class<OpenArcWindowThemeBridge>)bridge applyTo:content base:fill
+                                            theme:[NSString stringWithUTF8String:theme]
+                                           toward:[NSString stringWithUTF8String:toward]
+                                         progress:progress];
+  return true;
+}
+
 /// Puts the blur under what the window holding `view` draws (`blurred`), or takes it away; GPUI's window is to be
 /// transparent while it shows.
 void oa_native_window_backdrop(void* view, bool blurred, bool dark) {

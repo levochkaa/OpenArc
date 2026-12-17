@@ -158,8 +158,8 @@ import Foundation
         )
     }
 
-    @objc(setPanel:theme:blurred:floating:backdrop:verticalPadding:) static func setPanel(
-        _ panel: NSView, theme: String, blurred: Bool, floating: Bool, backdrop: NSRect, verticalPadding: CGFloat,
+    @objc(setPanel:theme:blurred:floating:coveringPage:verticalPadding:) static func setPanel(
+        _ panel: NSView, theme: String, blurred: Bool, floating: Bool, coveringPage: Bool, verticalPadding: CGFloat,
     ) {
         guard let panel = panel as? BrowserChatPanelView else { return }
         panel.verticalPadding = verticalPadding
@@ -167,7 +167,7 @@ import Foundation
             theme: BrowserSpaceTheme(stored: theme),
             mode: blurred ? .blurred : .black,
             floating: floating,
-            windowBackdrop: floating ? nil : backdrop,
+            coveringPage: coveringPage,
         )
     }
 
