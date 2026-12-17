@@ -872,11 +872,11 @@
 "browser.menu.view_library" = "Посмотреть библиотеку";
 "browser.menu.open_library" = "Открытая библиотека…";
 "browser.menu.edit_theme" = "Изменить тему…";
-"browser.library.media" = "СМИ";
+"browser.library.media" = "Медиа";
 "browser.library.downloads" = "Загрузки";
 "browser.library.spaces" = "Пространства";
-"browser.library.archive" = "Архивированные вкладки";
-"browser.library.mobile" = "мобильный";
+"browser.library.archive" = "Архив";
+"browser.library.mobile" = "Устройства";
 "browser.library.empty_mobile" = "Здесь отображаются вкладки, которые вы открываете на iPhone и iPad с помощью этой учетной записи.";
 "browser.library.back" = "Выйти из библиотеки";
 "browser.library.device" = "Устройство";

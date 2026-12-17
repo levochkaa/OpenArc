@@ -342,6 +342,18 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             width: max(searchWidth - 43 - 10, 0),
             height: 18,
         )
+        if let shownSection {
+            let prompt = BrowserStrings.librarySearch(shownSection.title)
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 14, weight: .medium),
+                .foregroundColor: BrowserChromeColors.librarySearchPrompt,
+            ]
+            let fits = (prompt as NSString).size(withAttributes: attributes).width <= searchField.bounds.width - 4
+            let text = fits ? prompt : BrowserStrings.settingsSearch
+            if searchField.placeholderAttributedString?.string != text {
+                searchField.placeholderAttributedString = NSAttributedString(string: text, attributes: attributes)
+            }
+        }
         filterPill.frame = NSRect(
             x: trailing - filterWidth,
             y: 10,
@@ -581,14 +593,6 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             }
             shownSection = section
             searchField.stringValue = ""
-            // The prompt reads as clearly as the magnifier before it.
-            searchField.placeholderAttributedString = NSAttributedString(
-                string: BrowserStrings.librarySearch(section.title),
-                attributes: [
-                    .font: NSFont.systemFont(ofSize: 14, weight: .medium),
-                    .foregroundColor: BrowserChromeColors.librarySearchPrompt,
-                ],
-            )
             // VoiceOver names the field; the placeholder goes once text is typed.
             searchField.setAccessibilityLabel(BrowserStrings.librarySearch(section.title))
             filter = nil
@@ -1235,15 +1239,18 @@ private final class BrowserLibrarySectionButton: BrowserNativePressableView {
                 .setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
         }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byWordWrapping
         let attributes: [NSAttributedString.Key: Any] = [
+            .paragraphStyle: paragraph,
             .font: NSFont.systemFont(ofSize: 11, weight: .bold),
             .foregroundColor: isSelected
                 ? BrowserChromeColors.librarySectionSelectedText
                 : BrowserChromeColors.librarySectionText,
         ]
-        let size = (section.title as NSString).size(withAttributes: attributes)
         (section.title as NSString).draw(
-            at: NSPoint(x: bounds.midX - size.width / 2, y: Self.labelTop),
+            in: NSRect(x: 0, y: Self.labelTop, width: bounds.width, height: bounds.height - Self.labelTop),
             withAttributes: attributes,
         )
     }

@@ -112,6 +112,10 @@ impl LibrarySection {
         }
     }
 
+    fn localized_title(self) -> String {
+        t(&format!("browser.library.{}", self.key()))
+    }
+
     fn symbol(self) -> &'static str {
         match self {
             LibrarySection::Media => "photo.on.rectangle",
@@ -124,18 +128,14 @@ impl LibrarySection {
         }
     }
 
-    fn empty_detail(self) -> &'static str {
-        match self {
-            LibrarySection::Media => {
-                "Save pictures to your Documents, Desktop and Downloads folders to see them here, alongside your captures."
-            }
-            LibrarySection::Boosts => {
-                "Nothing Boosted yet! Open the site control center on any site and press New Boost."
-            }
-            LibrarySection::Easels => "No Easels yet. Press + at the bottom of the sidebar and choose New Easel.",
-            LibrarySection::Mobile => "Tabs you open on iPhone and iPad with this account show up here.",
-            _ => "Come back after you've found some cool stuff to save.",
-        }
+    fn empty_detail(self) -> String {
+        t(match self {
+            LibrarySection::Media => "browser.library.empty_media",
+            LibrarySection::Boosts => "browser.library.empty_boosts",
+            LibrarySection::Easels => "browser.library.empty_easels",
+            LibrarySection::Mobile => "browser.library.empty_mobile",
+            _ => "browser.library.empty_detail",
+        })
     }
 
     fn filters(self) -> &'static [(&'static str, Option<&'static str>)] {
@@ -628,8 +628,7 @@ impl BrowserWindow {
         if self.library.search.is_some() {
             return;
         }
-        let section = self.library.section.unwrap_or(self.library.last);
-        let input = cx.new(|cx| TextInput::new(format!("Search {}…", section.title()), cx));
+        let input = cx.new(|cx| TextInput::new("", cx));
         cx.subscribe(&input, |_, _, event: &TextInputEvent, cx| {
             if matches!(event, TextInputEvent::Changed { .. }) {
                 cx.notify();
@@ -854,6 +853,10 @@ impl BrowserWindow {
                         ),
                 )
                 .children(self.library.search.clone().map(|search| {
+                    let prompt = t("browser.library.search_format").replace("%@", &section.localized_title());
+                    let width = crate::ui::settings::controls::text_width(&prompt, 14., FontWeight::MEDIUM, window);
+                    let prompt = if width > px(search_width - 57.) { t("browser.settings.search") } else { prompt };
+                    search.update(cx, |input, _| input.set_placeholder(prompt));
                     self.sync_sidebar_input(
                         &search,
                         theme.space_library_input_colors(),
@@ -1260,7 +1263,7 @@ impl BrowserWindow {
             .id(id.clone())
             .role(Role::Button)
             .accessibility_id(id)
-            .aria_label(section.title())
+            .aria_label(section.localized_title())
             .absolute()
             .left(px(SECTION_X))
             .top(px(y))
@@ -1291,7 +1294,8 @@ impl BrowserWindow {
                     .line_height(line(11.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(tint)
-                    .child(section.title()),
+                    .text_center()
+                    .child(section.localized_title()),
             )
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
