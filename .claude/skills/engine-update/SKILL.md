@@ -20,6 +20,7 @@ Rules:
 - Run every command from this worktree.
 - Wait for long builds inside the turn (a background command, then `t3_background_wait` or an `until` loop), not by ending the turn.
 - Keep every OpenArc behavior. Port each OpenArc change to the new upstream code, not to the old lines. Drop one only when upstream now does the same thing, and say so in the commit message.
+- If a system dialog blocks the update or a check, identify the app and read the prompt. When the task doesn't need what it asks for, click Cancel yourself and retry the blocked step immediately. Don't wait for the owner or send a Telegram alert. This includes Windows Firewall prompts for VcXsrv and isolated test builds, even if Windows remembers the denial. Leave unrelated dialogs alone.
 - Telegram is for the owner's attention only: the Mac already sent "started" with this thread's link. Send `notify` once at the end (step 7) and otherwise only when you are blocked on something only the owner can do or decide.
 
 ## 1. Engine steps
