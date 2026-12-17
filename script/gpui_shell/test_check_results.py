@@ -72,6 +72,51 @@ class ShellUiTests(unittest.TestCase):
         self.assertFalse(check(state))
 
 
+class DocumentDownloadTests(unittest.TestCase):
+    def test_a_previous_download_is_not_evidence_for_the_next_engine(self):
+        driver = Mock(site="example.test", downloads_folder=r"C:\Test Downloads")
+        previous = r"paper.pdf Complete C:\Test Downloads\paper.pdf"
+        driver.state.return_value = {"download_items": [previous]}
+        _, start, check = checks.document_download(driver, Mock(), "ladybird-download")
+        start()
+        self.assertTrue(check(driver.state()))
+        path = r"C:\Test Downloads\paper (1).pdf"
+        self.assertTrue(check({"download_items": [f"paper (1).pdf Running {path}", previous]}))
+        driver.downloaded.assert_not_called()
+        self.assertFalse(check({"download_items": [f"paper (1).pdf Complete {path}", previous]}))
+        driver.downloaded.assert_called_once_with(path)
+
+    def test_a_sibling_directory_is_not_the_download_folder(self):
+        driver = Mock(site="example.test", downloads_folder="/tmp/tests")
+        _, _, check = checks.document_download(driver, Mock(), "download")
+        self.assertTrue(check({"download_items": ["paper.pdf Complete /tmp/tests-other/paper.pdf"]}))
+        driver.downloaded.assert_not_called()
+
+
+class PrivateWindowTests(unittest.TestCase):
+    def test_read_and_close_only_the_private_window_when_focus_changes(self):
+        driver = Mock()
+        driver.name = "windows"
+        driver.state.return_value = {"incognito": True}
+        steps = {name: (action, check) for name, action, check in checks.profile_steps(driver, Mock())}
+        regular = "0 front first 0 0 800 600 Storage kept"
+        private = "1 back first 8 8 800 600 Storage none"
+        driver.command.return_value = regular.replace("front", "back") + "; " + private.replace("back", "front")
+        steps["incognito-window"][0]()
+        driver.state.return_value = {"incognito": False, "shown": "Storage kept"}
+        driver.command.return_value = regular + "; " + private.replace("none", "kept")
+        check = steps["incognito-storage"][1]
+        self.assertTrue(check(driver.state()))
+        with self.assertRaises(RuntimeError):
+            steps["incognito-closed"][0]()
+        driver.close_system_dialog.assert_not_called()
+        driver.command.return_value = regular + "; " + private
+        self.assertFalse(check(driver.state()))
+        driver.close_system_dialog.side_effect = lambda title: setattr(driver.command, "return_value", regular)
+        steps["incognito-closed"][0]()
+        driver.close_system_dialog.assert_called_once_with("Storage none")
+
+
 class CheckControlTests(unittest.TestCase):
     def test_retry_while_the_windows_file_is_being_rewritten(self):
         import errno

@@ -293,6 +293,32 @@ def titles(state: dict) -> list[str]:
 Step = tuple[str, Callable[[], object], object]
 
 
+def document_download(driver: Driver, open_location, name: str) -> Step:
+    """Check the new PDF, even when an earlier engine downloaded the same document."""
+    previous = set()
+
+    def start():
+        previous.clear()
+        previous.update(driver.state().get("download_items") or [])
+        open_location(f"{driver.site}/download-document.html")()
+
+    def downloaded(state: dict) -> list[str]:
+        for item in state.get("download_items") or []:
+            match = re.fullmatch(r"(paper(?: \(\d+\))?\.pdf) (\S+) (.+)", item)
+            if not match or item in previous:
+                continue
+            filename, status, path = match.groups()
+            if status != "Complete":
+                return [f"{filename} is {status}"]
+            folder = driver.downloads_folder.replace("\\", "/").rstrip("/")
+            if path.replace("\\", "/") != f"{folder}/{filename}":
+                return [f"{filename} went to {path}, not {driver.downloads_folder}"]
+            return [] if driver.downloaded(path) else [f"{path} is not on disk"]
+        return [f"no new paper.pdf among {state.get('download_items')!r}"]
+
+    return name, start, downloaded
+
+
 def scenario(driver: Driver) -> list[Step]:
     press = lambda line: lambda: driver.command(line)  # noqa: E731
 
@@ -908,9 +934,33 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
     site = driver.site
     storage = f"{site}/engine-storage.html"
 
+    # A background Windows run can return focus to the regular window as Chromium
+    # loads the private page. Track the window we opened, in the shell's opening order.
+    private_index = None
+
+    def windows():
+        return [line.split(" ", 7) for line in driver.command("windows").split("; ")]
+
     def incognito_window():
+        nonlocal private_index
+        private_index = None
         driver.command("action openarc::NewIncognitoWindow")
-        wait(lambda: driver.state().get("incognito") is True, 15)
+        if not wait(lambda: driver.state().get("incognito") is True, 15):
+            raise RuntimeError("private window did not open")
+        if driver.name == "windows":
+            entries = windows()
+            if len(entries) != 2 or entries[-1][1:2] != ["front"]:
+                raise RuntimeError(f"unexpected windows: {entries}")
+            private_index = entries[-1][0]
+
+    def private_page(state):
+        if state.get("incognito") or private_index is None:
+            return expect(state, incognito=True, shown="Storage none")
+        entries = windows()
+        if (len(entries) == 2 and entries[0][7:] == ["Storage kept"]
+                and entries[1][0] == private_index and entries[1][7:] == ["Storage none"]):
+            return []
+        return [f"unexpected storage in private window: {entries}"]
 
     def paste_into_incognito():
         incognito_window()
@@ -918,9 +968,19 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         if answer != "ok":
             raise RuntimeError(answer)
         driver.command("action openarc::PasteUrlAsNewTab")
+        if not wait(lambda: not expect(driver.state(), incognito=True, command_bar=False), 5):
+            raise RuntimeError("could not confirm the private command bar closed")
 
     def close_incognito():
-        driver.command("action openarc::CloseWindow")
+        state = driver.state()
+        if state.get("incognito"):
+            driver.command("action openarc::CloseWindow")
+        elif private_index is not None and not private_page(state):
+            driver.close_system_dialog("Storage none")
+        else:
+            raise RuntimeError("private window not found")
+        if private_index is not None and not wait(lambda: len(windows()) == 1, 15):
+            raise RuntimeError("private window stayed open")
         wait(lambda: driver.state().get("incognito") is False, 15)
 
     def change_profile(directory: str):
@@ -937,12 +997,11 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         ("profile-storage-kept", open_location(storage), dict(shown="Storage kept")),
         # An incognito window reads none of it, and a second incognito window none of the first's.
         ("incognito-window", incognito_window, dict(incognito=True)),
-        ("incognito-storage", open_location(storage), dict(incognito=True, shown="Storage none")),
+        ("incognito-storage", open_location(storage), private_page),
         ("incognito-closed", close_incognito, dict(incognito=False)),
-        ("incognito-again", lambda: (incognito_window(), open_location(storage)()),
-         dict(incognito=True, shown="Storage none")),
+        ("incognito-again", lambda: (incognito_window(), open_location(storage)()), private_page),
         ("incognito-again-closed", close_incognito, dict(incognito=False)),
-        ("incognito-paste", paste_into_incognito, dict(incognito=True, shown="Storage none", command_bar=False)),
+        ("incognito-paste", paste_into_incognito, private_page),
         ("incognito-paste-closed", close_incognito, dict(incognito=False, command_bar=False)),
         # A Space moved to a profile of its own loads its pages again there: the site reads none of the window
         # profile's data, and the new profile keeps its own.
@@ -1315,18 +1374,6 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         named = any(shown in entry.partition(" ")[2].split(", ") for entry in renderers.split("; "))
         return [] if shown and named else [f"no renderer names {shown!r}: {renderers!r}"]
 
-    def download_done(state: dict) -> list[str]:
-        items = [item for item in state.get("download_items") or [] if item.startswith("paper.pdf ")]
-        if not items:
-            return [f"no paper.pdf among {state.get('download_items')!r}"]
-        name, status, path = items[-1].split(" ", 2)
-        problems = [] if status == "Complete" else [f"paper.pdf is {status}"]
-        if not path.startswith(driver.downloads_folder):
-            problems.append(f"paper.pdf went to {path}, not {driver.downloads_folder}")
-        elif not driver.downloaded(path):
-            problems.append(f"{path} is not on disk")
-        return problems
-
     return [
         ("hidden-browser", lambda: None, lambda state: driver.hidden_browser()),
         ("extension-listed", lambda: None, extension_listed),
@@ -1392,7 +1439,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(shown=f"Sign in filled {OTHER_USERNAME}")),
         *password_settings_steps(driver),
         *standard_key_steps(driver, open_location),
-        ("download", open_location(f"{site}/download-document.html"), download_done),
+        document_download(driver, open_location, "download"),
         *download_open_steps(driver, open_location),
         *shell_ui_steps(driver, open_location),
         # The built-in blocker: an ad picture and a tracker fail to load, and the lists' hiding style hides an ad slot.
@@ -1886,18 +1933,6 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             problems.append(f"missing direct download: {state.get('download_items')!r}")
         return problems
 
-    def downloaded(state: dict) -> list[str]:
-        items = [item for item in state.get("download_items") or [] if item.split(" ", 1)[0].endswith(".pdf")]
-        if not items:
-            return [f"no PDF among {state.get('download_items')!r}"]
-        name, status, path = items[-1].split(" ", 2)
-        problems = [] if status == "Complete" else [f"{name} is {status}"]
-        if not path.startswith(driver.downloads_folder):
-            problems.append(f"{name} went to {path}, not {driver.downloads_folder}")
-        elif not driver.downloaded(path):
-            problems.append(f"{path} is not on disk")
-        return problems
-
     def menu_items(*items: str):
         def check(state: dict) -> list[str]:
             menu = state.get("menu")
@@ -1995,7 +2030,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
         # its permission as still to ask.
         ("ladybird-permission-blocked", lambda: driver.command("permission block"),
          dict(permission=None, shown="Notifications default")),
-        ("ladybird-download", open_location(f"{site}/download-document.html"), downloaded),
+        document_download(driver, open_location, "ladybird-download"),
         ("ladybird-blocker", open_location(f"{site}/engine-blocked.html"),
          dict(shown=lambda title: (title or "").startswith("Blocker ad blocked tracker blocked"))),
         ("ladybird-handover-page", open_location(f"{site}/engine-handover.html"), shown_on_ladybird("Hand over")),
@@ -2244,18 +2279,6 @@ def webview_scenario(driver: Driver) -> list[Step]:
         if driver.command("engine chrome").startswith("live"):
             chromium[0] = "chrome"
 
-    def download_done(state: dict) -> list[str]:
-        items = [item for item in state.get("download_items") or [] if item.startswith("paper.pdf ")]
-        if not items:
-            return [f"no paper.pdf among {state.get('download_items')!r}"]
-        name, status, path = items[-1].split(" ", 2)
-        problems = [] if status == "Complete" else [f"paper.pdf is {status}"]
-        if not path.replace("\\", "/").startswith(driver.downloads_folder.replace("\\", "/")):
-            problems.append(f"paper.pdf went to {path}, not {driver.downloads_folder}")
-        elif not driver.downloaded(path):
-            problems.append(f"{path} is not on disk")
-        return problems
-
     return [
         ("window", lambda: None, dict(shown=lambda title: bool(title), sidebar=True)),
         ("webview-active", lambda: None, engines("webkit")),
@@ -2276,7 +2299,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("location-allowed", lambda: (driver.command("permission allow"),
                                       wait(lambda: driver.state().get("shown") != "Location asked", 40)),
          dict(permission=None, shown=lambda title: title in ("Location granted", "Location error 2"))),
-        ("download", open_location(f"{site}/download-document.html"), download_done),
+        document_download(driver, open_location, "download"),
         ("download-library", lambda: driver.command("action openarc::ViewDownloads"), dict(library="Downloads")),
         ("download-library-closed", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None)),
         ("blocker", open_location(f"{site}/engine-blocked.html"),
