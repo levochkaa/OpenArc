@@ -781,6 +781,8 @@ import Testing
             sidebarWidth: 240,
         )
         self.view = BrowserNativeSidebarNSView(state: state, header: NSView(), footer: NSView())
+        // A background test must not copy tabs when the user holds Option in another app.
+        view.isCopyModifierHeld = { false }
         self.window = NSWindow(
             contentRect: CGRect(x: -10000, y: -10000, width: 240, height: height),
             styleMask: [.borderless],

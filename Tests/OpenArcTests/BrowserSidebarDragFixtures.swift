@@ -82,6 +82,6 @@ import Testing
         return .init(primary: .folder(id), tabIDs: Set(tree.tabIDs(in: .pinned(folder.spaceID, folderID: id))))
     }
 
-    func names(_ tabs: [BrowserChromeModel.Tab]) -> [String] { tabs.map { $0.userTitleOverride! } }
+    func names(_ tabs: [BrowserChromeModel.Tab]) -> [String] { tabs.map { $0.userTitleOverride ?? $0.urlString } }
     func pinnedNames() -> [String] { names(model.spacePinnedTabs) }
 }
