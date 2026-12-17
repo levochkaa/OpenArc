@@ -54,12 +54,16 @@ extension BrowserAgentService {
         refreshAgentTabs()
     }
 
+    func owner(of tabID: String) -> String? {
+        sessions.first { $0.value.owned.contains(tabID) }?.key
+    }
+
     /// Tells each window which of its pages agents drive: the sessions' own tabs and those an action runs in.
     func refreshAgentTabs() {
         let owned = Set(sessions.values.flatMap(\.owned))
         for model in models() {
             model.onAgentChildTab = { [weak self, weak model] child, opener in
-                guard let self, let owner = sessions.first(where: { $0.value.owned.contains(opener) })?.key
+                guard let self, let owner = owner(of: opener)
                 else { return }
                 sessions[owner]?.owned.append(child)
                 model?.setTabMuted(true, id: child)

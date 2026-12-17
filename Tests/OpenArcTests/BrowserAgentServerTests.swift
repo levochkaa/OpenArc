@@ -67,6 +67,30 @@ struct BrowserAgentServerTests {
         #expect(Self.ask(path, "{}") == "first")
     }
 
+    @Test func stoppingCancelsAnOutstandingRequest() async throws {
+        let path = Self.socketPath()
+        let started = AsyncStream<Void>.makeStream()
+        let finished = AsyncStream<Bool>.makeStream()
+        let server = BrowserAgentServer(path: path) { _, _ in
+            started.continuation.yield()
+            try? await Task.sleep(for: .seconds(3))
+            finished.continuation.yield(Task.isCancelled)
+            return "done"
+        }
+        try #require(server.start())
+        defer { server.stop() }
+        let client = Task.detached {
+            defer { started.continuation.finish() }
+            return Self.ask(path, "{}")
+        }
+        var requests = started.stream.makeAsyncIterator()
+        try #require(await requests.next() != nil)
+        server.stop()
+        #expect(await client.value == nil)
+        var results = finished.stream.makeAsyncIterator()
+        #expect(await results.next() == true)
+    }
+
     @Test func aServerTakesAPathNobodyServes() {
         let path = Self.socketPath()
         let gone = BrowserAgentServer(path: path) { _, _ in "gone" }

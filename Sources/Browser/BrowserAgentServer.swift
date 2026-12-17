@@ -9,6 +9,12 @@ import os
 /// Serves one JSON request per line on a Unix socket only this user can open.
 /// Nothing listens on the network.
 final class BrowserAgentServer: @unchecked Sendable {
+    /// Connected clients, so stopping ends their connections too.
+    private struct Clients {
+        var accepting = false
+        var tasks = [Int32: Task<Void, Never>]()
+    }
+
     // MARK: Internal
 
     private static let log = Logger(subsystem: "com.levochkaa.OpenArc", category: "agent")
@@ -19,6 +25,7 @@ final class BrowserAgentServer: @unchecked Sendable {
     }
 
     let path: String
+
     /// Answers one line from the client whose process is the second argument.
     private let handler: @Sendable (String, pid_t) async -> String
     private let queue = DispatchQueue(label: "com.levochkaa.OpenArc.agent-server")
@@ -26,8 +33,7 @@ final class BrowserAgentServer: @unchecked Sendable {
     /// The socket file this server made, so stopping removes no other app's.
     private var socketInode: ino_t?
     private var source: DispatchSourceRead?
-    /// Connected clients, so stopping ends their connections too.
-    private let clients = OSAllocatedUnfairLock(initialState: Set<Int32>())
+    private let clients = OSAllocatedUnfairLock(initialState: Clients())
 
     init(
         path: String = BrowserAgentServer.defaultSocketPath,
@@ -95,6 +101,31 @@ final class BrowserAgentServer: @unchecked Sendable {
         return stat(path, &status) == 0 ? status.st_ino : nil
     }
 
+    private static func serve(
+        client: Int32, peer: pid_t, handler: @Sendable (String, pid_t) async -> String,
+    ) async {
+        var pending = Data()
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let count = read(client, &buffer, buffer.count)
+            guard count > 0 else { break }
+            pending.append(contentsOf: buffer[..<count])
+            while let newline = pending.firstIndex(of: 0x0A) {
+                let line = String(decoding: pending[pending.startIndex..<newline], as: UTF8.self)
+                pending.removeSubrange(pending.startIndex...newline)
+                guard !Task.isCancelled else { return }
+                let response = await handler(line, peer) + "\n"
+                let bytes = Array(response.utf8)
+                var offset = 0
+                while offset < bytes.count {
+                    let written = bytes[offset...].withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+                    guard written > 0 else { break }
+                    offset += written
+                }
+            }
+        }
+    }
+
     /// Opens the socket. A path another app already serves stays that app's: taking it over would cut its agents
     /// off, so the server does not start.
     @discardableResult func start() -> Bool {
@@ -123,7 +154,8 @@ final class BrowserAgentServer: @unchecked Sendable {
         listener = descriptor
         socketInode = Self.inode(path)
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
-        source.setEventHandler { [weak self] in self?.acceptClient() }
+        clients.withLock { $0.accepting = true }
+        source.setEventHandler { [weak self] in self?.acceptClient(on: descriptor) }
         source.setCancelHandler { close(descriptor) }
         source.resume()
         self.source = source
@@ -141,15 +173,20 @@ final class BrowserAgentServer: @unchecked Sendable {
             listener = -1
             socketInode = nil
         }
-        // Each client's loop sees its read end and closes its socket.
-        clients.withLock { clients in
-            for client in clients {
+        // A request may be suspended on approval even after its socket closes.
+        let tasks = clients.withLock { clients in
+            clients.accepting = false
+            for client in clients.tasks.keys {
                 shutdown(client, SHUT_RDWR)
             }
+            return Array(clients.tasks.values)
+        }
+        for task in tasks {
+            task.cancel()
         }
     }
 
-    private func acceptClient() {
+    private func acceptClient(on listener: Int32) {
         let client = accept(listener, nil, nil)
         guard client >= 0 else { return }
         var noSigPipe: Int32 = 1
@@ -157,29 +194,18 @@ final class BrowserAgentServer: @unchecked Sendable {
         let handler = handler
         let peer = Self.peerID(client)
         let clients = clients
-        clients.withLock { _ = $0.insert(client) }
-        Task.detached {
-            var pending = Data()
-            var buffer = [UInt8](repeating: 0, count: 65536)
-            while true {
-                let count = read(client, &buffer, buffer.count)
-                guard count > 0 else { break }
-                pending.append(contentsOf: buffer[..<count])
-                while let newline = pending.firstIndex(of: 0x0A) {
-                    let line = String(decoding: pending[pending.startIndex..<newline], as: UTF8.self)
-                    pending.removeSubrange(pending.startIndex...newline)
-                    let response = await handler(line, peer) + "\n"
-                    let bytes = Array(response.utf8)
-                    var offset = 0
-                    while offset < bytes.count {
-                        let written = bytes[offset...].withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
-                        guard written > 0 else { break }
-                        offset += written
-                    }
-                }
+        clients.withLock { state in
+            guard state.accepting else {
+                close(client)
+                return
             }
-            clients.withLock { _ = $0.remove(client) }
-            close(client)
+            state.tasks[client] = Task.detached {
+                defer {
+                    clients.withLock { _ = $0.tasks.removeValue(forKey: client) }
+                    close(client)
+                }
+                await Self.serve(client: client, peer: peer, handler: handler)
+            }
         }
     }
 }

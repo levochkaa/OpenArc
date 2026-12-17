@@ -276,11 +276,16 @@ pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     if saved.len() > 1 && wanted.is_none() {
         return Err(format!("Several sign-ins for {origin}: {}. Pass one as username.", saved.join(", ")));
     }
+    let owned = || cx.update(|cx| cx.global::<Agents>().service.sessions.is_agent_tab(&target.tab.id));
+    let initially_owned = owned();
     let Value::Number(document) = run(cx, page, "performance.timeOrigin").await? else {
         return Err("Could not verify the document for sign-in.".into());
     };
     if !approve(cx, &username, &password_prompt::host_of(&origin)).await {
         return Err("The person declined this sign-in.".into());
+    }
+    if initially_owned != owned() {
+        return Err("The tab was handed off while waiting for sign-in approval.".into());
     }
     let read =
         cx.update(|cx| cx.read_credentials(&password_prompt::credential_key(crate::profiles::WINDOW_PROFILE, &origin)));
@@ -289,6 +294,7 @@ pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
         _ => return Err("The password could not be read.".into()),
     };
     if !matches!(run(cx, page, "performance.timeOrigin").await, Ok(Value::Number(now)) if now == document)
+        || initially_owned != owned()
         || !cx.update(|cx| super::find(&target.tab.id, cx).is_some_and(|live| live.tab.url == target.tab.url))
     {
         return Err("The page changed while waiting for sign-in approval.".into());

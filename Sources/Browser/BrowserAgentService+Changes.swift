@@ -53,6 +53,7 @@ extension BrowserAgentService {
         do {
             var pinned = params
             pinned["tab"] = tab.id
+            try Task.checkCancellation()
             result = try await action(pinned)
             if ownsTab, let state = try? await run(
                 model, tab.id, script: coreAgentQuietPollScript(key: quietKey, stop: false),

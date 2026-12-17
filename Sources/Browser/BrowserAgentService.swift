@@ -136,6 +136,7 @@ struct BrowserAgentError: Error {
     }
 
     func handle(method: String, params: [String: Any]) async throws -> Any {
+        try Task.checkCancellation()
         touchSession(params)
         return try await answer(method: method, params: params)
     }
@@ -962,6 +963,7 @@ struct BrowserAgentError: Error {
 
     private func signIn(_ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
+        let initialOwner = owner(of: tab.id)
         guard let store = model.passwordStore,
               let origin = BrowserChromeModel.passwordOrigin(ofURLString: tab.urlString)
         else { throw BrowserAgentError("Passwords are not available on this page.") }
@@ -975,10 +977,15 @@ struct BrowserAgentError: Error {
             throw BrowserAgentError("Several sign-ins for \(origin): \(names). Pass one as username.")
         }
         let document = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
+        try Task.checkCancellation()
         guard await approveSignIn(login.username, login.host) else {
             throw BrowserAgentError("The person declined this sign-in.")
         }
         let current = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
+        try Task.checkCancellation()
+        guard initialOwner == owner(of: tab.id) else {
+            throw BrowserAgentError("The tab was handed off while waiting for sign-in approval.")
+        }
         guard let document, document == current, let live = model.tabs.first(where: { $0.id == tab.id }),
               live.urlString == tab.urlString
         else {

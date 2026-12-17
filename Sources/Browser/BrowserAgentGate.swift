@@ -81,6 +81,12 @@ struct BrowserAgentApproval: Codable, Equatable {
         }
     }
 
+    func cancelPendingApprovals() {
+        for question in pending.values {
+            question.cancel()
+        }
+    }
+
     /// Whether `caller`, running as process `pid`, may drive the browser now.
     func admits(_ caller: BrowserAgentCaller, pid: pid_t) async -> Bool {
         if preferences.agentAutoApprove || allowedProcesses.contains(pid)
@@ -96,11 +102,16 @@ struct BrowserAgentApproval: Codable, Equatable {
             return await answer(caller, pid: pid)
         }
         pending[caller.key] = question
-        return await question.value
+        // One prompt can have waiters from different processes of the same app.
+        guard await question.value else { return false }
+        return allowedProcesses.contains(pid) || preferences.agentApprovals.contains { $0.key == caller.key }
     }
 
     private func answer(_ caller: BrowserAgentCaller, pid: pid_t) async -> Bool {
-        switch await ask(caller) {
+        guard !Task.isCancelled else { return false }
+        let choice = await ask(caller)
+        guard !Task.isCancelled else { return false }
+        switch choice {
         case .always:
             preferences.agentApprovals.removeAll { $0.key == caller.key }
             preferences.agentApprovals.append(BrowserAgentApproval(

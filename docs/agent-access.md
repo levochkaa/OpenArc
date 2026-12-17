@@ -89,7 +89,7 @@ Every command has a tool (`browser_snapshot`, `browser_click`, `browser_history`
 
 ## Passwords
 
-`openarc logins` returns site and username only. `openarc signin` shows the person a prompt, then the browser fills the saved password into the page's main frame. The agent never receives it. AppKit checks that the URL and document still match after approval. Scripts through `eval` stay refused on the filled document, including after a fragment change, and `open` and `navigate` refuse `javascript:` addresses.
+`openarc logins` returns site and username only. `openarc signin` shows the person a prompt, then the browser fills the saved password into the page's main frame. The agent never receives it. AppKit checks the URL, document and tab ownership after approval. Handing off the tab or stopping the agent server cancels a pending sign-in. A one-time grant to control the browser applies to the requesting process, including when another process asks at the same time. Scripts through `eval` stay refused on the filled document, including after a fragment change, and `open` and `navigate` refuse `javascript:` addresses.
 
 The text outlines omit values of recognized sensitive fields, including passwords
 and inputs marked for one-time codes and card numbers. An input already seen as

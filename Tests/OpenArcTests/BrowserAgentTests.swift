@@ -189,6 +189,22 @@ private final class OneLoginStore: BrowserPasswordStoring {
     #expect(driver.mainFrameFills.isEmpty)
 }
 
+@Test @MainActor func handingOffDuringApprovalCancelsSignIn() async throws {
+    let (model, driver) = makeModel(store: OneLoginStore())
+    driver.devToolsResults["Runtime.evaluate"] = #"{"result":{"value":123}}"#
+    let id = try #require(model.currentTab?.id)
+    let service = BrowserAgentService(models: { [model] }, approveSignIn: { _, _ in false })
+    service.approveSignIn = { [weak service] _, _ in
+        _ = try? await service?.handoff(["session": "a", "tab": id])
+        return true
+    }
+    service.adopt(id, by: "a", opened: true)
+    let line = await service.respond(toLine: #"{"method":"signin","params":{"session":"a"}}"#)
+    #expect(!model.agentOwnedTabIDs.contains(id))
+    #expect(line.contains("error"))
+    #expect(driver.mainFrameFills.isEmpty)
+}
+
 @Test @MainActor func aDeclinedSignInFillsNothing() async {
     let (model, driver) = makeModel(store: OneLoginStore())
     let service = BrowserAgentService(models: { [model] }, approveSignIn: { _, _ in false })

@@ -96,7 +96,7 @@ pub(super) struct Service {
     allowed: HashSet<i32>,
     denied: HashSet<i32>,
     /// Requests waiting for the person's answer, by the caller it is about.
-    asking: HashMap<String, Vec<async_channel::Sender<bool>>>,
+    asking: HashMap<String, Vec<(i32, async_channel::Sender<bool>)>>,
 }
 
 /// Seconds since the service's clock started, for the sessions' idle time.
@@ -298,7 +298,7 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
         }
         let (sender, receiver) = async_channel::bounded(1);
         let waiting = service.asking.entry(caller.key.clone()).or_default();
-        waiting.push(sender);
+        waiting.push((pid, sender));
         if waiting.len() == 1 { Gate::Ask(receiver) } else { Gate::Wait(receiver) }
     });
     let receiver = match gate {
@@ -372,8 +372,9 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
                     }
                     Answer::Unanswered => false,
                 };
-                for waiting in service.asking.remove(&caller.key).unwrap_or_default() {
-                    waiting.try_send(admitted).ok();
+                for (process, waiting) in service.asking.remove(&caller.key).unwrap_or_default() {
+                    let permitted = admitted && (!matches!(choice, Answer::Once) || process == pid);
+                    waiting.try_send(permitted).ok();
                 }
             });
             receiver

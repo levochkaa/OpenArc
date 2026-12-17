@@ -182,9 +182,13 @@ import AppKit
             self?.finish(.abort)
         }
         defer { expiry.cancel() }
-        return await withCheckedContinuation { continuation in
-            completion = { continuation.resume(returning: $0) }
-            panel.orderFront(nil)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                completion = { continuation.resume(returning: $0) }
+                panel.orderFront(nil)
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor in self?.finish(.abort) }
         }
     }
 

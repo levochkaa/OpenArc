@@ -23,6 +23,21 @@ import Testing
         #expect(preferences.agentApprovals.isEmpty)
     }
 
+    @Test func allowOnceDoesNotAdmitAnotherProcessWaitingOnTheSamePrompt() async {
+        let (_, preferences, _) = makeGate(answers: [])
+        var asked = 0
+        let gate = BrowserAgentGate(preferences: preferences) { _ in
+            asked += 1
+            await Task.yield()
+            return .once
+        }
+        let first = Task { @MainActor in await gate.admits(Self.caller, pid: 100) }
+        let second = Task { @MainActor in await gate.admits(Self.caller, pid: 200) }
+        let allowed = await [first.value, second.value]
+        #expect(asked == 1)
+        #expect(allowed.filter(\.self).count == 1)
+    }
+
     @Test func aRefusedProcessIsNotAskedAgain() async {
         let (gate, _, asked) = makeGate(answers: [.deny])
         #expect(await gate.admits(Self.caller, pid: 100) == false)
