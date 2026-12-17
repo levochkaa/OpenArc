@@ -1456,7 +1456,7 @@ extern "C-unwind" fn did_finish_launching(this: &AnyObject, _: Sel, _: *mut AnyO
             state.finish_launching.take()
         };
         if let Some(callback) = callback {
-            callback();
+            AppleDispatcher::during_launch(callback);
         }
     }
 }
