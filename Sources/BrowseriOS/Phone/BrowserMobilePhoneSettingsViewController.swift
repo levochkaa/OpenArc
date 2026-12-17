@@ -371,6 +371,18 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         }
         rows.append([
             .init(
+                title: String(localized: "Rate OpenArc", table: "Mobile"),
+                symbol: "star.fill",
+                color: .systemGray,
+                id: "browser.settings.rate",
+                isEnabled: true,
+                opensPage: false,
+            ) {
+                UIApplication.shared.open(BrowserMobileReview.url) { opened in
+                    if opened { BrowserMobileReview().recordRequest() }
+                }
+            },
+            .init(
                 title: String(localized: "Contact the Team", table: "Mobile"),
                 symbol: "envelope.fill",
                 color: .systemGray,

@@ -1,5 +1,6 @@
 // BrowserMobilePhoneViewController.swift
 
+import StoreKit
 import UIKit
 
 // MARK: - BrowserMobilePhoneViewController
@@ -99,6 +100,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private(set) var mode = Mode.browsing {
         didSet {
+            if mode != .switcher { reviewTask?.cancel() }
             // A tip goes away once anything opens over the page.
             if mode != .browsing { closeTip() }
             // The mark sinks behind search and the panels, and comes back with the backdrop.
@@ -253,6 +255,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Switcher.
     private var switcher: BrowserMobileTabSwitcherView?
+    private var reviewTask: Task<Void, Never>?
     /// Holds the cards flying between the switcher and the tab stack, over the bar.
     private var switcherFlight: UIView?
     /// The page's card that the flying older tabs pass under, and the mask
@@ -2505,13 +2508,29 @@ final class BrowserMobilePhoneViewController: UIViewController {
         switcher.onClose = { [weak self] id in
             guard let self else { return }
             thumbnails.remove(id)
-            workspace.closeTab(id: id)
+            reviewTask?.cancel()
+            let archived = workspace.closeTab(id: id) != nil
             if workspace.switcherTabs.isEmpty {
                 closeSwitcherInstantly()
                 openSearch(text: "", replacesPage: false)
+            } else if archived {
+                requestReviewAfterPause()
             }
         }
         switcher.onDismiss = { [weak self] in self?.returnFromSwitcher() }
+    }
+
+    /// Wait for a pause between closing regular tabs. Never interrupt a page or a search.
+    private func requestReviewAfterPause() {
+        reviewTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, mode == .switcher, !isAnimatingSwitcher,
+                  presentedViewController == nil, !workspace.isIncognito, workspace.selectedTab?.isPrivate == false,
+                  let window = viewIfLoaded?.window, window.isKeyWindow,
+                  let scene = window.windowScene, scene.activationState == .foregroundActive,
+                  BrowserMobileReview().claimRequest() else { return }
+            AppStore.requestReview(in: scene)
+        }
     }
 
     /// The chosen card grows to fill the screen, then the page takes its
@@ -3129,6 +3148,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     @objc private func sceneBecameInactive(_ notification: Notification) {
         guard let scene = notification.object as? UIWindowScene, scene === view.window?.windowScene else { return }
+        reviewTask?.cancel()
         workspace.dismissFindInPage()
         if let id = workspace.selectedTabID, mode == .browsing {
             thumbnails.capture(id, workspace: workspace, width: thumbnailWidth)

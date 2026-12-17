@@ -133,3 +133,37 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(BrowserMobileSupport.privacyPolicyURL.absoluteString == "https://openarc.su/privacy/")
     #expect(BrowserMobileSupport.termsURL.absoluteString == "https://openarc.su/terms/")
 }
+
+// MARK: - App Store reviews
+
+@MainActor @Test func mobileReviewCountsDistinctDaysAcrossWindowsAndLimitsRequests() throws {
+    let defaults = try scratchDefaults()
+    let first = BrowserMobileReview(defaults: defaults, version: "1.0")
+    let otherWindow = BrowserMobileReview(defaults: defaults, version: "1.0")
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    let day: TimeInterval = 86400
+    first.recordActiveDay(now: start)
+    otherWindow.recordActiveDay(now: start)
+    first.recordActiveDay(now: start + day)
+    #expect(!first.claimRequest(now: start + day))
+
+    let third = start + 4 * day
+    otherWindow.recordActiveDay(now: third)
+    #expect(first.claimRequest(now: third))
+    #expect(!otherWindow.claimRequest(now: third))
+    #expect(!first.claimRequest(now: third + 200 * day))
+    let update = BrowserMobileReview(defaults: defaults, version: "1.1")
+    #expect(!update.claimRequest(now: third + 124 * day))
+    #expect(update.claimRequest(now: third + 125 * day))
+}
+
+@MainActor @Test func mobileManualReviewLinksToTheEditorAndSuppressesTheAutomaticRequest() throws {
+    #expect(BrowserMobileReview.url.absoluteString == "https://apps.apple.com/app/id6832347016?action=write-review")
+    let review = try BrowserMobileReview(defaults: scratchDefaults(), version: "1.0")
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    review.recordRequest(now: start)
+    for day in 0...2 {
+        review.recordActiveDay(now: start + Double(day) * 86400)
+    }
+    #expect(!review.claimRequest(now: start + 3 * 86400))
+}

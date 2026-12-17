@@ -44,6 +44,7 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
             )
             self.window = window
             window.makeKeyAndVisible()
+            if windowScene.activationState == .foregroundActive { BrowserMobileReview().recordActiveDay() }
             BrowserMobileSceneSessions.shared.setActive(
                 windowScene.activationState == .foregroundActive,
                 for: connection,
@@ -89,6 +90,7 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         guard connectionScene === scene, let connection else { return }
+        BrowserMobileReview().recordActiveDay()
         BrowserMobileSceneSessions.shared.setActive(true, for: connection)
     }
 
