@@ -1,0 +1,1 @@
+Nuevo en esta versión: elige el idioma de la aplicación en Configuración.

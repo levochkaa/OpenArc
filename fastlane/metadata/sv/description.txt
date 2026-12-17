@@ -1,0 +1,11 @@
+OpenArc är en gratis webbläsare med öppen källkod för iPhone och iPad. Håll flikar för arbete och personligt i separata utrymmen. Fäst dina favoritsajter, lägg dem i mappar och öppna stängda flikar från arkivet igen.
+
+Svep över det nedre fältet för att byta flik. Svep ett kort uppåt för att stänga det. Sök på webben och dina öppna flikar, använd röstsökning eller öppna en privat flik.
+
+Blockera annonser, spårare och cookie-banners på din enhet. Välj vilka webbplatser som ska tillåtas. Installera tillägg, översätt sidor, justera zoomen eller växla till läsarläge.
+
+På iPad håller du flikarna i sidofältet och drar dem mellan fönstren. På iPhone Duo, vik ut skärmen för att se mer av sidan.
+
+Logga in för att synkronisera mellanslag, flikar och mappar med din Mac. Historik, lösenord, cookies och webbplatsdata synkroniseras aldrig. Utan ett konto stannar allt på din enhet.
+
+Inga annonser, analyser eller kraschrapporter.

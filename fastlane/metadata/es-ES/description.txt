@@ -1,0 +1,11 @@
+OpenArc es un navegador gratuito de código abierto para iPhone y iPad. Mantenga las pestañas personales y de trabajo en espacios separados. Fija tus sitios favoritos, colócalos en carpetas y vuelve a abrir pestañas cerradas del archivo.
+
+Desliza el dedo por la barra inferior para cambiar de pestaña. Desliza una tarjeta hacia arriba para cerrarla. Busque en la web y en sus pestañas abiertas, utilice la búsqueda por voz o abra una pestaña privada.
+
+Bloquee anuncios, rastreadores y banners de cookies en su dispositivo. Elija qué sitios permitir. Instale extensiones, traduzca páginas, ajuste el zoom o cambie al modo lector.
+
+En iPad, mantén tus pestañas en la barra lateral y arrástralas entre ventanas. En iPhone Duo, despliega la pantalla para ver más de la página.
+
+Inicia sesión para sincronizar espacios, pestañas y carpetas con tu Mac. El historial, las contraseñas, las cookies y los datos del sitio nunca se sincronizan. Sin una cuenta, todo permanece en tu dispositivo.
+
+Sin anuncios, análisis ni informes de fallos.

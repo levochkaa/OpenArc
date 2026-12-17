@@ -47,8 +47,23 @@ Internal testers are App Store Connect users of the team; each one gets an email
 
 ## App Store listing
 
-The English (U.S.) listing lives in App Store Connect. Keep the copy in `fastlane/metadata/en-US` in sync with the draft. Manage keywords and screenshots in App Store Connect. Primary category Productivity, secondary Utilities. The age rating answers "unrestricted web access", which every browser must. China mainland is left out of availability, since it needs an ICP filing.
+Keep each draft localization in sync with `fastlane/metadata/<locale>`. Keywords and image files are private and ignored by git. Keep the keyword list in each locale’s `keywords.txt` and the screenshot copy and order in `script/appstore/captions.json`. Primary category Productivity, secondary Utilities. The age rating answers "unrestricted web access", which every browser must. China mainland is left out of availability, since it needs an ICP filing.
 
-Screenshots come from the Debug simulator build on an iPhone 17 Pro Max (6.9-inch, 1320×2868) and an iPad Pro 13-inch (2064×2752), with the status bar set by `xcrun simctl status_bar <device> override --time 9:41 ...` and demo Spaces of public sites. Keep Spaces first and the ad blocker third on iPhone, iPhone Duo, and iPad. Leave the Search Results creative asset empty so the store can show screenshots. The product page header is independent. App Store Connect wants PNG or JPEG without an alpha channel.
+Run `python3 script/check_localizations.py` from the repository root to compare the app and store locales, string keys, format specifiers and metadata lengths. Add `--keywords` in the checkout with the private files. The app follows system language preferences until a user picks App Language in General on desktop or in Settings on mobile. Relaunch after changing it. Voice Search is independent.
+
+Capture the iPhone 17 Pro Max (1320×2868), unfolded iPhone Duo (2853×2007) and iPad Pro 13-inch (2752×2064) in landscape for the last two. Use a demo profile with public sites, a normalized status bar and the default sign-in screen. The debug-only `--show-sync-server` option must be off. Wait for the page and images to load. Check that the blocker sheet shows Adaptive Dark Mode and the account sheet offers email as a button.
+
+Place the source PNGs in `fastlane/screenshot-sets/raw/<locale>/<device>/<file>.png` using the device and file names in the caption catalog. Device-only folders under `raw` hold shared captures with no translatable controls. Localized captures take precedence. Generate the JPEGs from the repository root, passing one or more App Store locales.
+
+```sh
+source script/xcode_env.sh
+mkdir -p .build/appstore
+xcrun swiftc -swift-version 6 -O script/appstore/compose.swift \
+  Sources/Browser/BrowserImageThumbnailer.swift -o .build/appstore/compose
+.build/appstore/compose script/appstore/captions.json \
+  fastlane/screenshot-sets/raw fastlane/screenshots en-US ru
+```
+
+Keep Spaces first and the ad blocker third on iPhone, iPhone Duo, and iPad. Leave the Search Results creative asset empty so the store can show screenshots. The product page header is independent. App Store Connect wants PNG or JPEG without an alpha channel.
 
 The App Privacy answers cannot be set through the API. Without an account the app collects nothing. With a sync account it collects, linked to the user and only for app functionality: email address, user ID, browsing history (the addresses and titles of synced tabs), and other user content (Space and folder names).

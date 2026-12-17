@@ -1,0 +1,11 @@
+Az OpenArc egy ingyenes, nyílt forráskódú böngésző iPhone és iPad készülékekhez. A munkahelyi és a személyes lapokat tartsa külön helyeken. Rögzítse kedvenc webhelyeit, helyezze őket mappákba, és nyissa meg újra a bezárt lapokat az archívumból.
+
+Lapok közötti váltáshoz húzza végig az alsó sávot. Csúsztassa felfelé a kártyát a bezáráshoz. Keressen az interneten és a megnyitott lapokon, használja a hangalapú keresést vagy nyisson meg egy privát lapot.
+
+Blokkolja a hirdetéseket, a nyomkövetőket és a cookie-bannereket az eszközén. Válassza ki, mely webhelyeket engedélyezi. Telepítsen bővítményeket, fordítson le oldalakat, állítsa be a nagyítást vagy váltson olvasó módba.
+
+iPaden tartsa a lapokat az oldalsávon, és húzza őket az ablakok között. Az iPhone Duo készüléken nyissa ki a képernyőt, hogy többet lásson az oldalból.
+
+Jelentkezzen be a terek, lapok és mappák szinkronizálásához Mac számítógépével. Az előzmények, a jelszavak, a cookie-k és a webhelyadatok soha nem szinkronizálódnak. Fiók nélkül minden az eszközén marad.
+
+Nincsenek hirdetések, elemzések vagy összeomlási jelentések.

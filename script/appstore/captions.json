@@ -1,0 +1,4902 @@
+{
+  "ar-SA": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "تجميع علامات التبويب حسب مساحة العمل",
+        "detail": "احتفظ بعلامات تبويب العمل وعلامات التبويب الشخصية منفصلة"
+      },
+      {
+        "file": "switcher",
+        "title": "التبديل بين علامات التبويب",
+        "detail": "اسحب لأعلى على البطاقة لإغلاق علامة التبويب"
+      },
+      {
+        "file": "site-settings",
+        "title": "منع الإعلانات وأجهزة التتبع",
+        "detail": "اختر ما تريد حظره على كل موقع"
+      },
+      {
+        "file": "menu-display",
+        "title": "اقرأ بالسرعة التي تناسبك",
+        "detail": "ترجمة أو تكبير أو التبديل إلى وضع القارئ"
+      },
+      {
+        "file": "search",
+        "title": "ابحث في الويب وعلامات التبويب الخاصة بك",
+        "detail": "ابحث عن الصفحة دون فتحها مرة أخرى"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "تثبيت الملحقات",
+        "detail": "أضف الوضع المظلم إلى مواقعك المفضلة"
+      },
+      {
+        "file": "incognito",
+        "title": "التصفح الخاص",
+        "detail": "افتح علامة تبويب خاصة بنقرة واحدة"
+      },
+      {
+        "file": "account",
+        "title": "المزامنة عبر الأجهزة",
+        "detail": "قم بمزامنة علامات التبويب مع جهاز Mac الخاص بك أو احتفظ بها على هذا الجهاز"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "تنظيم علامات التبويب الخاصة بك",
+        "detail": "قم بتثبيت المواقع واحتفظ بعلامات التبويب ذات الصلة معًا"
+      },
+      {
+        "file": "lisbon",
+        "title": "مساحة أكبر للقراءة",
+        "detail": "استخدم ملء الشاشة لقراءة الصفحة"
+      },
+      {
+        "file": "blocker",
+        "title": "منع الإعلانات وأجهزة التتبع",
+        "detail": "اختر ما تريد حظره على كل موقع"
+      },
+      {
+        "file": "map",
+        "title": "استكشف الخريطة",
+        "detail": "شاهد المزيد من الخريطة على شاشة أكبر"
+      },
+      {
+        "file": "switcher",
+        "title": "عرض جميع علامات التبويب المفتوحة",
+        "detail": "انتقد من خلال علامات التبويب الخاصة بك كبطاقات"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "مساحة أكبر لعلامات التبويب",
+        "detail": "تتكشف للتبديل بين مجموعات من علامات التبويب"
+      },
+      {
+        "file": "lisbon",
+        "title": "القراءة على كامل الشاشة",
+        "detail": "افتح هاتفك لرؤية المزيد من الصفحة"
+      },
+      {
+        "file": "blocker",
+        "title": "منع الإعلانات وأجهزة التتبع",
+        "detail": "اختر ما تريد حظره على كل موقع"
+      },
+      {
+        "file": "map",
+        "title": "استكشف الخريطة",
+        "detail": "شاهد المزيد من الخريطة على شاشة أكبر"
+      },
+      {
+        "file": "switcher",
+        "title": "عرض جميع علامات التبويب المفتوحة",
+        "detail": "انتقد من خلال علامات التبويب الخاصة بك كبطاقات"
+      }
+    ]
+  },
+  "bn-BD": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "ওয়ার্কস্পেস অনুসারে ট্যাবগুলিকে গ্রুপ করুন",
+        "detail": "আপনার কাজ এবং ব্যক্তিগত ট্যাব আলাদা রাখুন"
+      },
+      {
+        "file": "switcher",
+        "title": "ট্যাব মধ্যে স্যুইচ",
+        "detail": "ট্যাবটি বন্ধ করতে একটি কার্ডে সোয়াইপ করুন"
+      },
+      {
+        "file": "site-settings",
+        "title": "বিজ্ঞাপন এবং ট্র্যাকার ব্লক করুন",
+        "detail": "প্রতিটি সাইটে কি ব্লক করতে হবে তা বেছে নিন"
+      },
+      {
+        "file": "menu-display",
+        "title": "আপনার নিজস্ব গতিতে পড়ুন",
+        "detail": "অনুবাদ, জুম ইন বা রিডার মোডে স্যুইচ করুন"
+      },
+      {
+        "file": "search",
+        "title": "ওয়েব এবং আপনার ট্যাব অনুসন্ধান করুন",
+        "detail": "এটি আবার খোলা ছাড়া একটি পৃষ্ঠা খুঁজুন"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "এক্সটেনশন ইনস্টল করুন",
+        "detail": "আপনার প্রিয় সাইটে ডার্ক মোড যোগ করুন"
+      },
+      {
+        "file": "incognito",
+        "title": "ব্যক্তিগত ব্রাউজিং",
+        "detail": "একটি ট্যাপ দিয়ে একটি ব্যক্তিগত ট্যাব খুলুন"
+      },
+      {
+        "file": "account",
+        "title": "ডিভাইস জুড়ে সিঙ্ক",
+        "detail": "আপনার Mac এর সাথে ট্যাব সিঙ্ক করুন বা এই ডিভাইসে রাখুন"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "আপনার ট্যাব সংগঠিত",
+        "detail": "সাইট পিন করুন এবং সম্পর্কিত ট্যাব একসাথে রাখুন"
+      },
+      {
+        "file": "lisbon",
+        "title": "পড়ার জন্য আরও জায়গা",
+        "detail": "একটি পৃষ্ঠা পড়তে পূর্ণ পর্দা ব্যবহার করুন"
+      },
+      {
+        "file": "blocker",
+        "title": "বিজ্ঞাপন এবং ট্র্যাকার ব্লক করুন",
+        "detail": "প্রতিটি সাইটে কি ব্লক করতে হবে তা বেছে নিন"
+      },
+      {
+        "file": "map",
+        "title": "মানচিত্র অন্বেষণ",
+        "detail": "একটি বৃহত্তর স্ক্রিনে মানচিত্রের আরও দেখুন৷"
+      },
+      {
+        "file": "switcher",
+        "title": "সমস্ত খোলা ট্যাব দেখুন",
+        "detail": "কার্ড হিসাবে আপনার ট্যাব মাধ্যমে সোয়াইপ"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ট্যাবের জন্য আরও জায়গা",
+        "detail": "ট্যাবগুলির গ্রুপগুলির মধ্যে স্যুইচ করতে আনফোল্ড করুন৷"
+      },
+      {
+        "file": "lisbon",
+        "title": "পূর্ণ পর্দায় পড়ুন",
+        "detail": "পৃষ্ঠার আরও দেখতে আপনার ফোন আনফোল্ড করুন"
+      },
+      {
+        "file": "blocker",
+        "title": "বিজ্ঞাপন এবং ট্র্যাকার ব্লক করুন",
+        "detail": "প্রতিটি সাইটে কি ব্লক করতে হবে তা বেছে নিন"
+      },
+      {
+        "file": "map",
+        "title": "মানচিত্র অন্বেষণ",
+        "detail": "একটি বৃহত্তর স্ক্রিনে মানচিত্রের আরও দেখুন৷"
+      },
+      {
+        "file": "switcher",
+        "title": "সমস্ত খোলা ট্যাব দেখুন",
+        "detail": "কার্ড হিসাবে আপনার ট্যাব মাধ্যমে সোয়াইপ"
+      }
+    ]
+  },
+  "ca": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Agrupa les pestanyes per espai de treball",
+        "detail": "Mantingueu les pestanyes personals i laborals separades"
+      },
+      {
+        "file": "switcher",
+        "title": "Canvia entre pestanyes",
+        "detail": "Feu lliscar cap amunt una targeta per tancar la pestanya"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloqueja anuncis i rastrejadors",
+        "detail": "Trieu què voleu bloquejar a cada lloc"
+      },
+      {
+        "file": "menu-display",
+        "title": "Llegeix al teu ritme",
+        "detail": "Tradueix, apropa o canvia al mode lector"
+      },
+      {
+        "file": "search",
+        "title": "Cerca al web i a les teves pestanyes",
+        "detail": "Trobeu una pàgina sense obrir-la de nou"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Instal·leu extensions",
+        "detail": "Afegeix el mode fosc als teus llocs preferits"
+      },
+      {
+        "file": "incognito",
+        "title": "Navegació privada",
+        "detail": "Obriu una pestanya privada amb un sol toc"
+      },
+      {
+        "file": "account",
+        "title": "Sincronització entre dispositius",
+        "detail": "Sincronitza les pestanyes amb el teu Mac o manté-les en aquest dispositiu"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organitza les teves pestanyes",
+        "detail": "Fixeu llocs i manteniu les pestanyes relacionades juntes"
+      },
+      {
+        "file": "lisbon",
+        "title": "Més espai per a la lectura",
+        "detail": "Utilitzeu la pantalla completa per llegir una pàgina"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloqueja anuncis i rastrejadors",
+        "detail": "Trieu què voleu bloquejar a cada lloc"
+      },
+      {
+        "file": "map",
+        "title": "Explora el mapa",
+        "detail": "Veure més del mapa en una pantalla més gran"
+      },
+      {
+        "file": "switcher",
+        "title": "Veure totes les pestanyes obertes",
+        "detail": "Feu lliscar les vostres pestanyes com a targetes"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Més espai per a pestanyes",
+        "detail": "Desplegueu per canviar entre grups de pestanyes"
+      },
+      {
+        "file": "lisbon",
+        "title": "Llegeix a pantalla completa",
+        "detail": "Desplega el telèfon per veure més de la pàgina"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloqueja anuncis i rastrejadors",
+        "detail": "Trieu què voleu bloquejar a cada lloc"
+      },
+      {
+        "file": "map",
+        "title": "Explora el mapa",
+        "detail": "Veure més del mapa en una pantalla més gran"
+      },
+      {
+        "file": "switcher",
+        "title": "Veure totes les pestanyes obertes",
+        "detail": "Feu lliscar les vostres pestanyes com a targetes"
+      }
+    ]
+  },
+  "zh-Hans": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "按工作区对选项卡进行分组",
+        "detail": "将您的工作和个人标签分开"
+      },
+      {
+        "file": "switcher",
+        "title": "在选项卡之间切换",
+        "detail": "向上滑动卡片即可关闭选项卡"
+      },
+      {
+        "file": "site-settings",
+        "title": "阻止广告和跟踪器",
+        "detail": "选择每个网站上要阻止的内容"
+      },
+      {
+        "file": "menu-display",
+        "title": "按照自己的节奏阅读",
+        "detail": "翻译、放大或切换到阅读器模式"
+      },
+      {
+        "file": "search",
+        "title": "搜索网络和您的标签",
+        "detail": "查找页面，无需再次打开"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "安装扩展",
+        "detail": "将深色模式添加到您最喜爱的网站"
+      },
+      {
+        "file": "incognito",
+        "title": "私人浏览",
+        "detail": "一键打开私人标签页"
+      },
+      {
+        "file": "account",
+        "title": "跨设备同步",
+        "detail": "将标签页与您的 Mac 同步或将其保留在此设备上"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "整理您的选项卡",
+        "detail": "固定网站并将相关选项卡放在一起"
+      },
+      {
+        "file": "lisbon",
+        "title": "更多阅读空间",
+        "detail": "使用全屏阅读页面"
+      },
+      {
+        "file": "blocker",
+        "title": "阻止广告和跟踪器",
+        "detail": "选择每个网站上要阻止的内容"
+      },
+      {
+        "file": "map",
+        "title": "探索地图",
+        "detail": "在更大的屏幕上查看更多地图"
+      },
+      {
+        "file": "switcher",
+        "title": "查看所有打开的选项卡",
+        "detail": "以卡片方式浏览选项卡"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "更多选项卡空间",
+        "detail": "展开以在选项卡组之间切换"
+      },
+      {
+        "file": "lisbon",
+        "title": "全屏阅读",
+        "detail": "展开手机即可查看页面的更多内容"
+      },
+      {
+        "file": "blocker",
+        "title": "阻止广告和跟踪器",
+        "detail": "选择每个网站上要阻止的内容"
+      },
+      {
+        "file": "map",
+        "title": "探索地图",
+        "detail": "在更大的屏幕上查看更多地图"
+      },
+      {
+        "file": "switcher",
+        "title": "查看所有打开的选项卡",
+        "detail": "以卡片方式浏览选项卡"
+      }
+    ]
+  },
+  "zh-Hant": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "按工作區對選項卡進行分組",
+        "detail": "將您的作品和個人標籤分開"
+      },
+      {
+        "file": "switcher",
+        "title": "在選項卡之間切換",
+        "detail": "向上滑動卡片即可關閉選項卡"
+      },
+      {
+        "file": "site-settings",
+        "title": "阻止廣告和追蹤器",
+        "detail": "選擇每個網站上要封鎖的內容"
+      },
+      {
+        "file": "menu-display",
+        "title": "按照自己的步調閱讀",
+        "detail": "翻譯、放大或切換到閱讀器模式"
+      },
+      {
+        "file": "search",
+        "title": "搜尋網路和您的標籤",
+        "detail": "尋找頁面，無需再次打開"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "安裝擴充",
+        "detail": "將深色模式新增至您最喜愛的網站"
+      },
+      {
+        "file": "incognito",
+        "title": "私人瀏覽",
+        "detail": "一鍵開啟私人標籤頁"
+      },
+      {
+        "file": "account",
+        "title": "跨裝置同步",
+        "detail": "將標籤頁與您的 Mac 同步或將其保留在此裝置上"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "整理您的選項卡",
+        "detail": "固定網站並將相關選項卡放在一起"
+      },
+      {
+        "file": "lisbon",
+        "title": "更多閱讀空間",
+        "detail": "使用全螢幕閱讀頁面"
+      },
+      {
+        "file": "blocker",
+        "title": "阻止廣告和追蹤器",
+        "detail": "選擇每個網站上要封鎖的內容"
+      },
+      {
+        "file": "map",
+        "title": "探索地圖",
+        "detail": "在更大的螢幕上查看更多地圖"
+      },
+      {
+        "file": "switcher",
+        "title": "查看所有開啟的選項卡",
+        "detail": "以卡片方式瀏覽選項卡"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "更多選項卡空間",
+        "detail": "展開以在選項卡組之間切換"
+      },
+      {
+        "file": "lisbon",
+        "title": "全螢幕閱讀",
+        "detail": "展開手機即可查看頁面的更多內容"
+      },
+      {
+        "file": "blocker",
+        "title": "阻止廣告和追蹤器",
+        "detail": "選擇每個網站上要封鎖的內容"
+      },
+      {
+        "file": "map",
+        "title": "探索地圖",
+        "detail": "在更大的螢幕上查看更多地圖"
+      },
+      {
+        "file": "switcher",
+        "title": "查看所有開啟的選項卡",
+        "detail": "以卡片方式瀏覽選項卡"
+      }
+    ]
+  },
+  "hr": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Grupirajte kartice prema radnom prostoru",
+        "detail": "Odvojene poslovne i osobne kartice"
+      },
+      {
+        "file": "switcher",
+        "title": "Prebacivanje između kartica",
+        "detail": "Prijeđite prstom prema gore na kartici da biste zatvorili karticu"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokirajte oglase i praćenje",
+        "detail": "Odaberite što želite blokirati na svakoj stranici"
+      },
+      {
+        "file": "menu-display",
+        "title": "Čitajte svojim tempom",
+        "detail": "Prevedite, povećajte ili prebacite u način čitanja"
+      },
+      {
+        "file": "search",
+        "title": "Pretražujte web i svoje kartice",
+        "detail": "Pronađite stranicu bez ponovnog otvaranja"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Instalirajte proširenja",
+        "detail": "Dodajte tamni način rada svojim omiljenim stranicama"
+      },
+      {
+        "file": "incognito",
+        "title": "Privatno pregledavanje",
+        "detail": "Otvorite privatnu karticu jednim dodirom"
+      },
+      {
+        "file": "account",
+        "title": "Sinkronizacija na svim uređajima",
+        "detail": "Sinkronizirajte kartice sa svojim Mac-om ili ih zadržite na ovom uređaju"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organizirajte svoje kartice",
+        "detail": "Prikvačite web-mjesta i držite povezane kartice zajedno"
+      },
+      {
+        "file": "lisbon",
+        "title": "Više prostora za čitanje",
+        "detail": "Koristite cijeli zaslon za čitanje stranice"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokirajte oglase i praćenje",
+        "detail": "Odaberite što želite blokirati na svakoj stranici"
+      },
+      {
+        "file": "map",
+        "title": "Istražite kartu",
+        "detail": "Pogledajte više karte na većem ekranu"
+      },
+      {
+        "file": "switcher",
+        "title": "Pogledajte sve otvorene kartice",
+        "detail": "Prelazite prstom kroz svoje kartice kao kartice"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Više prostora za kartice",
+        "detail": "Otklopite za prebacivanje između grupa kartica"
+      },
+      {
+        "file": "lisbon",
+        "title": "Čitajte na cijelom ekranu",
+        "detail": "Otvorite svoj telefon da vidite više stranice"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokirajte oglase i praćenje",
+        "detail": "Odaberite što želite blokirati na svakoj stranici"
+      },
+      {
+        "file": "map",
+        "title": "Istražite kartu",
+        "detail": "Pogledajte više karte na većem ekranu"
+      },
+      {
+        "file": "switcher",
+        "title": "Pogledajte sve otvorene kartice",
+        "detail": "Prelazite prstom kroz svoje kartice kao kartice"
+      }
+    ]
+  },
+  "cs": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Seskupit karty podle pracovního prostoru",
+        "detail": "Udržujte své pracovní a osobní karty oddělené"
+      },
+      {
+        "file": "switcher",
+        "title": "Přepínání mezi kartami",
+        "detail": "Kartu zavřete přejetím prstem nahoru po kartě"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokujte reklamy a sledovače",
+        "detail": "Vyberte, co chcete na jednotlivých stránkách blokovat"
+      },
+      {
+        "file": "menu-display",
+        "title": "Čtěte svým vlastním tempem",
+        "detail": "Překládejte, přibližujte nebo přepněte do režimu čtečky"
+      },
+      {
+        "file": "search",
+        "title": "Prohledávejte web a své karty",
+        "detail": "Najděte stránku, aniž byste ji znovu otevírali"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Nainstalujte rozšíření",
+        "detail": "Přidejte tmavý režim na své oblíbené stránky"
+      },
+      {
+        "file": "incognito",
+        "title": "Soukromé prohlížení",
+        "detail": "Jedním klepnutím otevřete soukromou kartu"
+      },
+      {
+        "file": "account",
+        "title": "Synchronizace napříč zařízeními",
+        "detail": "Synchronizujte karty se svým Macem nebo je ponechejte na tomto zařízení"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Uspořádejte si karty",
+        "detail": "Připněte weby a udržujte související karty pohromadě"
+      },
+      {
+        "file": "lisbon",
+        "title": "Více prostoru pro čtení",
+        "detail": "Ke čtení stránky použijte celou obrazovku"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokujte reklamy a sledovače",
+        "detail": "Vyberte, co chcete na jednotlivých stránkách blokovat"
+      },
+      {
+        "file": "map",
+        "title": "Prozkoumejte mapu",
+        "detail": "Prohlédněte si více z mapy na větší obrazovce"
+      },
+      {
+        "file": "switcher",
+        "title": "Zobrazit všechny otevřené karty",
+        "detail": "Procházejte karty jako karty"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Více místa pro karty",
+        "detail": "Rozbalením můžete přepínat mezi skupinami karet"
+      },
+      {
+        "file": "lisbon",
+        "title": "Číst na celé obrazovce",
+        "detail": "Rozložte telefon, abyste viděli více ze stránky"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokujte reklamy a sledovače",
+        "detail": "Vyberte, co chcete na jednotlivých stránkách blokovat"
+      },
+      {
+        "file": "map",
+        "title": "Prozkoumejte mapu",
+        "detail": "Prohlédněte si více z mapy na větší obrazovce"
+      },
+      {
+        "file": "switcher",
+        "title": "Zobrazit všechny otevřené karty",
+        "detail": "Procházejte karty jako karty"
+      }
+    ]
+  },
+  "da": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Gruppér faner efter arbejdsområde",
+        "detail": "Hold dine arbejds- og personlige faner adskilt"
+      },
+      {
+        "file": "switcher",
+        "title": "Skift mellem faner",
+        "detail": "Stryg op på et kort for at lukke fanen"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloker annoncer og trackere",
+        "detail": "Vælg, hvad der skal blokeres på hvert websted"
+      },
+      {
+        "file": "menu-display",
+        "title": "Læs i dit eget tempo",
+        "detail": "Oversæt, zoom ind eller skift til læsetilstand"
+      },
+      {
+        "file": "search",
+        "title": "Søg på nettet og dine faner",
+        "detail": "Find en side uden at åbne den igen"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installer udvidelser",
+        "detail": "Tilføj mørk tilstand til dine yndlingswebsteder"
+      },
+      {
+        "file": "incognito",
+        "title": "Privat browsing",
+        "detail": "Åbn en privat fane med et enkelt tryk"
+      },
+      {
+        "file": "account",
+        "title": "Synkroniser på tværs af enheder",
+        "detail": "Synkroniser faner med din Mac eller behold dem på denne enhed"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organiser dine faner",
+        "detail": "Fastgør websteder, og hold relaterede faner sammen"
+      },
+      {
+        "file": "lisbon",
+        "title": "Mere plads til læsning",
+        "detail": "Brug fuld skærm til at læse en side"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloker annoncer og trackere",
+        "detail": "Vælg, hvad der skal blokeres på hvert websted"
+      },
+      {
+        "file": "map",
+        "title": "Udforsk kortet",
+        "detail": "Se mere af kortet på en større skærm"
+      },
+      {
+        "file": "switcher",
+        "title": "Se alle åbne faner",
+        "detail": "Stryg gennem dine faner som kort"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Mere plads til faner",
+        "detail": "Fold ud for at skifte mellem grupper af faner"
+      },
+      {
+        "file": "lisbon",
+        "title": "Læs på fuld skærm",
+        "detail": "Fold din telefon ud for at se mere af siden"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloker annoncer og trackere",
+        "detail": "Vælg, hvad der skal blokeres på hvert websted"
+      },
+      {
+        "file": "map",
+        "title": "Udforsk kortet",
+        "detail": "Se mere af kortet på en større skærm"
+      },
+      {
+        "file": "switcher",
+        "title": "Se alle åbne faner",
+        "detail": "Stryg gennem dine faner som kort"
+      }
+    ]
+  },
+  "nl-NL": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Groepeer tabbladen op werkruimte",
+        "detail": "Houd uw werk- en persoonlijke tabbladen gescheiden"
+      },
+      {
+        "file": "switcher",
+        "title": "Schakel tussen tabbladen",
+        "detail": "Veeg omhoog op een kaart om het tabblad te sluiten"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokkeer advertenties en trackers",
+        "detail": "Kies wat u op elke site wilt blokkeren"
+      },
+      {
+        "file": "menu-display",
+        "title": "Lees in je eigen tempo",
+        "detail": "Vertaal, zoom in of schakel over naar de leesmodus"
+      },
+      {
+        "file": "search",
+        "title": "Zoek op internet en in uw tabbladen",
+        "detail": "Vind een pagina zonder deze opnieuw te openen"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installeer extensies",
+        "detail": "Voeg de donkere modus toe aan uw favoriete sites"
+      },
+      {
+        "file": "incognito",
+        "title": "Privé browsen",
+        "detail": "Open een privétabblad met één tik"
+      },
+      {
+        "file": "account",
+        "title": "Synchroniseer tussen apparaten",
+        "detail": "Synchroniseer tabbladen met uw Mac of bewaar ze op dit apparaat"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organiseer uw tabbladen",
+        "detail": "Zet sites vast en houd gerelateerde tabbladen bij elkaar"
+      },
+      {
+        "file": "lisbon",
+        "title": "Meer ruimte om te lezen",
+        "detail": "Gebruik het volledige scherm om een pagina te lezen"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokkeer advertenties en trackers",
+        "detail": "Kies wat u op elke site wilt blokkeren"
+      },
+      {
+        "file": "map",
+        "title": "Verken de kaart",
+        "detail": "Bekijk meer van de kaart op een groter scherm"
+      },
+      {
+        "file": "switcher",
+        "title": "Bekijk alle geopende tabbladen",
+        "detail": "Veeg door uw tabbladen als kaarten"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Meer ruimte voor tabbladen",
+        "detail": "Vouw uit om tussen groepen tabbladen te schakelen"
+      },
+      {
+        "file": "lisbon",
+        "title": "Lees op het volledige scherm",
+        "detail": "Vouw uw telefoon open om meer van de pagina te zien"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokkeer advertenties en trackers",
+        "detail": "Kies wat u op elke site wilt blokkeren"
+      },
+      {
+        "file": "map",
+        "title": "Verken de kaart",
+        "detail": "Bekijk meer van de kaart op een groter scherm"
+      },
+      {
+        "file": "switcher",
+        "title": "Bekijk alle geopende tabbladen",
+        "detail": "Veeg door uw tabbladen als kaarten"
+      }
+    ]
+  },
+  "en-AU": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Group tabs by workspace",
+        "detail": "Keep your work and personal tabs separate"
+      },
+      {
+        "file": "switcher",
+        "title": "Switch between tabs",
+        "detail": "Swipe up on a card to close the tab"
+      },
+      {
+        "file": "site-settings",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Read at your own pace",
+        "detail": "Translate, zoom in or switch to reader mode"
+      },
+      {
+        "file": "search",
+        "title": "Search the web and your tabs",
+        "detail": "Find a page without opening it again"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Install extensions",
+        "detail": "Add dark mode to your favorite sites"
+      },
+      {
+        "file": "incognito",
+        "title": "Private browsing",
+        "detail": "Open a private tab with one tap"
+      },
+      {
+        "file": "account",
+        "title": "Sync across devices",
+        "detail": "Sync tabs with your Mac or keep them on this device"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organize your tabs",
+        "detail": "Pin sites and keep related tabs together"
+      },
+      {
+        "file": "lisbon",
+        "title": "More space for reading",
+        "detail": "Use the full screen to read a page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "More room for tabs",
+        "detail": "Unfold to switch between groups of tabs"
+      },
+      {
+        "file": "lisbon",
+        "title": "Read on the full screen",
+        "detail": "Unfold your phone to see more of the page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ]
+  },
+  "en-CA": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Group tabs by workspace",
+        "detail": "Keep your work and personal tabs separate"
+      },
+      {
+        "file": "switcher",
+        "title": "Switch between tabs",
+        "detail": "Swipe up on a card to close the tab"
+      },
+      {
+        "file": "site-settings",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Read at your own pace",
+        "detail": "Translate, zoom in or switch to reader mode"
+      },
+      {
+        "file": "search",
+        "title": "Search the web and your tabs",
+        "detail": "Find a page without opening it again"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Install extensions",
+        "detail": "Add dark mode to your favorite sites"
+      },
+      {
+        "file": "incognito",
+        "title": "Private browsing",
+        "detail": "Open a private tab with one tap"
+      },
+      {
+        "file": "account",
+        "title": "Sync across devices",
+        "detail": "Sync tabs with your Mac or keep them on this device"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organize your tabs",
+        "detail": "Pin sites and keep related tabs together"
+      },
+      {
+        "file": "lisbon",
+        "title": "More space for reading",
+        "detail": "Use the full screen to read a page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "More room for tabs",
+        "detail": "Unfold to switch between groups of tabs"
+      },
+      {
+        "file": "lisbon",
+        "title": "Read on the full screen",
+        "detail": "Unfold your phone to see more of the page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ]
+  },
+  "en-GB": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Group tabs by workspace",
+        "detail": "Keep your work and personal tabs separate"
+      },
+      {
+        "file": "switcher",
+        "title": "Switch between tabs",
+        "detail": "Swipe up on a card to close the tab"
+      },
+      {
+        "file": "site-settings",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Read at your own pace",
+        "detail": "Translate, zoom in or switch to reader mode"
+      },
+      {
+        "file": "search",
+        "title": "Search the web and your tabs",
+        "detail": "Find a page without opening it again"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Install extensions",
+        "detail": "Add dark mode to your favorite sites"
+      },
+      {
+        "file": "incognito",
+        "title": "Private browsing",
+        "detail": "Open a private tab with one tap"
+      },
+      {
+        "file": "account",
+        "title": "Sync across devices",
+        "detail": "Sync tabs with your Mac or keep them on this device"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organize your tabs",
+        "detail": "Pin sites and keep related tabs together"
+      },
+      {
+        "file": "lisbon",
+        "title": "More space for reading",
+        "detail": "Use the full screen to read a page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "More room for tabs",
+        "detail": "Unfold to switch between groups of tabs"
+      },
+      {
+        "file": "lisbon",
+        "title": "Read on the full screen",
+        "detail": "Unfold your phone to see more of the page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ]
+  },
+  "en-US": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Group tabs by workspace",
+        "detail": "Keep your work and personal tabs separate"
+      },
+      {
+        "file": "switcher",
+        "title": "Switch between tabs",
+        "detail": "Swipe up on a card to close the tab"
+      },
+      {
+        "file": "site-settings",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Read at your own pace",
+        "detail": "Translate, zoom in or switch to reader mode"
+      },
+      {
+        "file": "search",
+        "title": "Search the web and your tabs",
+        "detail": "Find a page without opening it again"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Install extensions",
+        "detail": "Add dark mode to your favorite sites"
+      },
+      {
+        "file": "incognito",
+        "title": "Private browsing",
+        "detail": "Open a private tab with one tap"
+      },
+      {
+        "file": "account",
+        "title": "Sync across devices",
+        "detail": "Sync tabs with your Mac or keep them on this device"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organize your tabs",
+        "detail": "Pin sites and keep related tabs together"
+      },
+      {
+        "file": "lisbon",
+        "title": "More space for reading",
+        "detail": "Use the full screen to read a page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "More room for tabs",
+        "detail": "Unfold to switch between groups of tabs"
+      },
+      {
+        "file": "lisbon",
+        "title": "Read on the full screen",
+        "detail": "Unfold your phone to see more of the page"
+      },
+      {
+        "file": "blocker",
+        "title": "Block ads and trackers",
+        "detail": "Choose what to block on each site"
+      },
+      {
+        "file": "map",
+        "title": "Explore the map",
+        "detail": "See more of the map on a larger screen"
+      },
+      {
+        "file": "switcher",
+        "title": "View all open tabs",
+        "detail": "Swipe through your tabs as cards"
+      }
+    ]
+  },
+  "fi": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Ryhmittele välilehdet työtilan mukaan",
+        "detail": "Pidä työ- ja henkilökohtaiset välilehdet erillään"
+      },
+      {
+        "file": "switcher",
+        "title": "Vaihda välilehtien välillä",
+        "detail": "Sulje välilehti pyyhkäisemällä korttia ylöspäin"
+      },
+      {
+        "file": "site-settings",
+        "title": "Estä mainokset ja seurantalaitteet",
+        "detail": "Valitse, mitä haluat estää kullakin sivustolla"
+      },
+      {
+        "file": "menu-display",
+        "title": "Lue omaan tahtiisi",
+        "detail": "Käännä, lähennä tai vaihda lukijatilaan"
+      },
+      {
+        "file": "search",
+        "title": "Hae verkosta ja välilehdiltäsi",
+        "detail": "Etsi sivu avaamatta sitä uudelleen"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Asenna laajennukset",
+        "detail": "Lisää tumma tila suosikkisivustoihisi"
+      },
+      {
+        "file": "incognito",
+        "title": "Yksityinen selaus",
+        "detail": "Avaa yksityinen välilehti yhdellä napautuksella"
+      },
+      {
+        "file": "account",
+        "title": "Synkronoi laitteiden välillä",
+        "detail": "Synkronoi välilehdet Macin kanssa tai säilytä ne tässä laitteessa"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Järjestä välilehdet",
+        "detail": "Kiinnitä sivustot ja pidä niihin liittyvät välilehdet yhdessä"
+      },
+      {
+        "file": "lisbon",
+        "title": "Enemmän tilaa lukemiselle",
+        "detail": "Käytä koko näyttöä sivun lukemiseen"
+      },
+      {
+        "file": "blocker",
+        "title": "Estä mainokset ja seurantalaitteet",
+        "detail": "Valitse, mitä haluat estää kullakin sivustolla"
+      },
+      {
+        "file": "map",
+        "title": "Tutustu karttaan",
+        "detail": "Katso lisää karttaa suuremmalla näytöllä"
+      },
+      {
+        "file": "switcher",
+        "title": "Näytä kaikki avoimet välilehdet",
+        "detail": "Pyyhkäise välilehtiäsi kortteina"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Lisää tilaa välilehdille",
+        "detail": "Avaa, kun haluat vaihtaa välilehtiryhmien välillä"
+      },
+      {
+        "file": "lisbon",
+        "title": "Lue koko näytöltä",
+        "detail": "Avaa puhelimesi nähdäksesi enemmän sivua"
+      },
+      {
+        "file": "blocker",
+        "title": "Estä mainokset ja seurantalaitteet",
+        "detail": "Valitse, mitä haluat estää kullakin sivustolla"
+      },
+      {
+        "file": "map",
+        "title": "Tutustu karttaan",
+        "detail": "Katso lisää karttaa suuremmalla näytöllä"
+      },
+      {
+        "file": "switcher",
+        "title": "Näytä kaikki avoimet välilehdet",
+        "detail": "Pyyhkäise välilehtiäsi kortteina"
+      }
+    ]
+  },
+  "fr-FR": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Regrouper les onglets par espace de travail",
+        "detail": "Séparez vos onglets professionnels et personnels"
+      },
+      {
+        "file": "switcher",
+        "title": "Basculer entre les onglets",
+        "detail": "Faites glisser votre doigt vers le haut sur une carte pour fermer l'onglet"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloquer les publicités et les trackers",
+        "detail": "Choisissez ce que vous souhaitez bloquer sur chaque site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Lisez à votre rythme",
+        "detail": "Traduisez, zoomez ou passez en mode lecteur"
+      },
+      {
+        "file": "search",
+        "title": "Rechercher sur le Web et dans vos onglets",
+        "detail": "Rechercher une page sans la rouvrir"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installer des extensions",
+        "detail": "Ajoutez le mode sombre à vos sites préférés"
+      },
+      {
+        "file": "incognito",
+        "title": "Navigation privée",
+        "detail": "Ouvrez un onglet privé en un seul clic"
+      },
+      {
+        "file": "account",
+        "title": "Synchroniser sur tous les appareils",
+        "detail": "Synchronisez les onglets avec votre Mac ou conservez-les sur cet appareil"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organisez vos onglets",
+        "detail": "Épinglez des sites et conservez les onglets associés ensemble"
+      },
+      {
+        "file": "lisbon",
+        "title": "Plus d'espace pour lire",
+        "detail": "Utiliser le plein écran pour lire une page"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquer les publicités et les trackers",
+        "detail": "Choisissez ce que vous souhaitez bloquer sur chaque site"
+      },
+      {
+        "file": "map",
+        "title": "Explorez la carte",
+        "detail": "Voir davantage de la carte sur un écran plus grand"
+      },
+      {
+        "file": "switcher",
+        "title": "Afficher tous les onglets ouverts",
+        "detail": "Parcourez vos onglets sous forme de cartes"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Plus de place pour les onglets",
+        "detail": "Dépliez pour basculer entre les groupes d'onglets"
+      },
+      {
+        "file": "lisbon",
+        "title": "Lire en plein écran",
+        "detail": "Dépliez votre téléphone pour voir plus de page"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquer les publicités et les trackers",
+        "detail": "Choisissez ce que vous souhaitez bloquer sur chaque site"
+      },
+      {
+        "file": "map",
+        "title": "Explorez la carte",
+        "detail": "Voir davantage de la carte sur un écran plus grand"
+      },
+      {
+        "file": "switcher",
+        "title": "Afficher tous les onglets ouverts",
+        "detail": "Parcourez vos onglets sous forme de cartes"
+      }
+    ]
+  },
+  "fr-CA": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Regrouper les onglets par espace de travail",
+        "detail": "Séparez vos onglets professionnels et personnels"
+      },
+      {
+        "file": "switcher",
+        "title": "Basculer entre les onglets",
+        "detail": "Faites glisser votre doigt vers le haut sur une carte pour fermer l'onglet"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloquer les publicités et les trackers",
+        "detail": "Choisissez ce que vous souhaitez bloquer sur chaque site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Lisez à votre rythme",
+        "detail": "Traduisez, zoomez ou passez en mode lecteur"
+      },
+      {
+        "file": "search",
+        "title": "Rechercher sur le Web et dans vos onglets",
+        "detail": "Rechercher une page sans la rouvrir"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installer des extensions",
+        "detail": "Ajoutez le mode sombre à vos sites préférés"
+      },
+      {
+        "file": "incognito",
+        "title": "Navigation privée",
+        "detail": "Ouvrez un onglet privé en un seul clic"
+      },
+      {
+        "file": "account",
+        "title": "Synchroniser sur tous les appareils",
+        "detail": "Synchronisez les onglets avec votre Mac ou conservez-les sur cet appareil"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organisez vos onglets",
+        "detail": "Épinglez des sites et conservez les onglets associés ensemble"
+      },
+      {
+        "file": "lisbon",
+        "title": "Plus d'espace pour lire",
+        "detail": "Utiliser le plein écran pour lire une page"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquer les publicités et les trackers",
+        "detail": "Choisissez ce que vous souhaitez bloquer sur chaque site"
+      },
+      {
+        "file": "map",
+        "title": "Explorez la carte",
+        "detail": "Voir davantage de la carte sur un écran plus grand"
+      },
+      {
+        "file": "switcher",
+        "title": "Afficher tous les onglets ouverts",
+        "detail": "Parcourez vos onglets sous forme de cartes"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Plus de place pour les onglets",
+        "detail": "Dépliez pour basculer entre les groupes d'onglets"
+      },
+      {
+        "file": "lisbon",
+        "title": "Lire en plein écran",
+        "detail": "Dépliez votre téléphone pour voir plus de page"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquer les publicités et les trackers",
+        "detail": "Choisissez ce que vous souhaitez bloquer sur chaque site"
+      },
+      {
+        "file": "map",
+        "title": "Explorez la carte",
+        "detail": "Voir davantage de la carte sur un écran plus grand"
+      },
+      {
+        "file": "switcher",
+        "title": "Afficher tous les onglets ouverts",
+        "detail": "Parcourez vos onglets sous forme de cartes"
+      }
+    ]
+  },
+  "de-DE": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Gruppieren Sie Registerkarten nach Arbeitsbereich",
+        "detail": "Halten Sie Ihre geschäftlichen und persönlichen Tabs getrennt"
+      },
+      {
+        "file": "switcher",
+        "title": "Wechseln Sie zwischen den Registerkarten",
+        "detail": "Wischen Sie auf einer Karte nach oben, um die Registerkarte zu schließen"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blockieren Sie Werbung und Tracker",
+        "detail": "Wählen Sie aus, was auf jeder Site blockiert werden soll"
+      },
+      {
+        "file": "menu-display",
+        "title": "Lesen Sie in Ihrem eigenen Tempo",
+        "detail": "Übersetzen, vergrößern oder in den Lesemodus wechseln"
+      },
+      {
+        "file": "search",
+        "title": "Durchsuchen Sie das Web und Ihre Tabs",
+        "detail": "Finden Sie eine Seite, ohne sie erneut zu öffnen"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installieren Sie Erweiterungen",
+        "detail": "Fügen Sie Ihren Lieblingsseiten den Dunkelmodus hinzu"
+      },
+      {
+        "file": "incognito",
+        "title": "Privates Surfen",
+        "detail": "Öffnen Sie mit einem Fingertipp einen privaten Tab"
+      },
+      {
+        "file": "account",
+        "title": "Geräteübergreifend synchronisieren",
+        "detail": "Synchronisieren Sie Tabs mit Ihrem Mac oder behalten Sie sie auf diesem Gerät"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organisieren Sie Ihre Registerkarten",
+        "detail": "Pinnen Sie Websites an und halten Sie verwandte Registerkarten zusammen"
+      },
+      {
+        "file": "lisbon",
+        "title": "Mehr Platz zum Lesen",
+        "detail": "Nutzen Sie den Vollbildmodus, um eine Seite zu lesen"
+      },
+      {
+        "file": "blocker",
+        "title": "Blockieren Sie Werbung und Tracker",
+        "detail": "Wählen Sie aus, was auf jeder Site blockiert werden soll"
+      },
+      {
+        "file": "map",
+        "title": "Erkunden Sie die Karte",
+        "detail": "Sehen Sie mehr von der Karte auf einem größeren Bildschirm"
+      },
+      {
+        "file": "switcher",
+        "title": "Alle geöffneten Tabs anzeigen",
+        "detail": "Wischen Sie als Karten durch Ihre Tabs"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Mehr Platz für Tabs",
+        "detail": "Aufklappen, um zwischen Tab-Gruppen zu wechseln"
+      },
+      {
+        "file": "lisbon",
+        "title": "Lesen Sie im Vollbildmodus",
+        "detail": "Klappen Sie Ihr Telefon auf, um mehr von der Seite zu sehen"
+      },
+      {
+        "file": "blocker",
+        "title": "Blockieren Sie Werbung und Tracker",
+        "detail": "Wählen Sie aus, was auf jeder Site blockiert werden soll"
+      },
+      {
+        "file": "map",
+        "title": "Erkunden Sie die Karte",
+        "detail": "Sehen Sie mehr von der Karte auf einem größeren Bildschirm"
+      },
+      {
+        "file": "switcher",
+        "title": "Alle geöffneten Tabs anzeigen",
+        "detail": "Wischen Sie als Karten durch Ihre Tabs"
+      }
+    ]
+  },
+  "el": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Ομαδοποιήστε τις καρτέλες ανά χώρο εργασίας",
+        "detail": "Κρατήστε ξεχωριστές τις καρτέλες εργασίας και προσωπικών σας"
+      },
+      {
+        "file": "switcher",
+        "title": "Εναλλαγή μεταξύ καρτελών",
+        "detail": "Σύρετε προς τα πάνω σε μια κάρτα για να κλείσετε την καρτέλα"
+      },
+      {
+        "file": "site-settings",
+        "title": "Αποκλεισμός διαφημίσεων και ιχνηλατών",
+        "detail": "Επιλέξτε τι να αποκλείσετε σε κάθε ιστότοπο"
+      },
+      {
+        "file": "menu-display",
+        "title": "Διαβάστε με τον δικό σας ρυθμό",
+        "detail": "Μετάφραση, μεγέθυνση ή μετάβαση σε λειτουργία ανάγνωσης"
+      },
+      {
+        "file": "search",
+        "title": "Αναζητήστε στον ιστό και τις καρτέλες σας",
+        "detail": "Βρείτε μια σελίδα χωρίς να την ανοίξετε ξανά"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Εγκαταστήστε επεκτάσεις",
+        "detail": "Προσθέστε τη σκοτεινή λειτουργία στους αγαπημένους σας ιστότοπους"
+      },
+      {
+        "file": "incognito",
+        "title": "Ιδιωτική περιήγηση",
+        "detail": "Ανοίξτε μια ιδιωτική καρτέλα με ένα πάτημα"
+      },
+      {
+        "file": "account",
+        "title": "Συγχρονισμός μεταξύ συσκευών",
+        "detail": "Συγχρονίστε τις καρτέλες με το Mac σας ή διατηρήστε τις σε αυτήν τη συσκευή"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Οργανώστε τις καρτέλες σας",
+        "detail": "Καρφιτσώστε τοποθεσίες και διατηρήστε τις σχετικές καρτέλες μαζί"
+      },
+      {
+        "file": "lisbon",
+        "title": "Περισσότερος χώρος για διάβασμα",
+        "detail": "Χρησιμοποιήστε την πλήρη οθόνη για να διαβάσετε μια σελίδα"
+      },
+      {
+        "file": "blocker",
+        "title": "Αποκλεισμός διαφημίσεων και ιχνηλατών",
+        "detail": "Επιλέξτε τι να αποκλείσετε σε κάθε ιστότοπο"
+      },
+      {
+        "file": "map",
+        "title": "Εξερευνήστε τον χάρτη",
+        "detail": "Δείτε περισσότερα από τον χάρτη σε μεγαλύτερη οθόνη"
+      },
+      {
+        "file": "switcher",
+        "title": "Προβολή όλων των ανοιχτών καρτελών",
+        "detail": "Σύρετε τις καρτέλες σας ως κάρτες"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Περισσότερος χώρος για καρτέλες",
+        "detail": "Ξεδιπλώστε για εναλλαγή μεταξύ ομάδων καρτελών"
+      },
+      {
+        "file": "lisbon",
+        "title": "Διαβάστε σε πλήρη οθόνη",
+        "detail": "Ξεδιπλώστε το τηλέφωνό σας για να δείτε περισσότερα από τη σελίδα"
+      },
+      {
+        "file": "blocker",
+        "title": "Αποκλεισμός διαφημίσεων και ιχνηλατών",
+        "detail": "Επιλέξτε τι να αποκλείσετε σε κάθε ιστότοπο"
+      },
+      {
+        "file": "map",
+        "title": "Εξερευνήστε τον χάρτη",
+        "detail": "Δείτε περισσότερα από τον χάρτη σε μεγαλύτερη οθόνη"
+      },
+      {
+        "file": "switcher",
+        "title": "Προβολή όλων των ανοιχτών καρτελών",
+        "detail": "Σύρετε τις καρτέλες σας ως κάρτες"
+      }
+    ]
+  },
+  "gu-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "વર્કસ્પેસ દ્વારા ટૅબનું જૂથ બનાવો",
+        "detail": "તમારા કાર્ય અને વ્યક્તિગત ટેબને અલગ રાખો"
+      },
+      {
+        "file": "switcher",
+        "title": "ટૅબ્સ વચ્ચે સ્વિચ કરો",
+        "detail": "ટેબ બંધ કરવા માટે કાર્ડ પર સ્વાઇપ કરો"
+      },
+      {
+        "file": "site-settings",
+        "title": "જાહેરાતો અને ટ્રેકર્સને અવરોધિત કરો",
+        "detail": "દરેક સાઇટ પર શું અવરોધિત કરવું તે પસંદ કરો"
+      },
+      {
+        "file": "menu-display",
+        "title": "તમારી પોતાની ગતિએ વાંચો",
+        "detail": "અનુવાદ કરો, ઝૂમ ઇન કરો અથવા રીડર મોડ પર સ્વિચ કરો"
+      },
+      {
+        "file": "search",
+        "title": "વેબ અને તમારા ટેબ પર શોધો",
+        "detail": "તેને ફરીથી ખોલ્યા વિના પૃષ્ઠ શોધો"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "એક્સ્ટેન્શન્સ ઇન્સ્ટોલ કરો",
+        "detail": "તમારી મનપસંદ સાઇટ પર ડાર્ક મોડ ઉમેરો"
+      },
+      {
+        "file": "incognito",
+        "title": "ખાનગી બ્રાઉઝિંગ",
+        "detail": "એક ટૅપ વડે ખાનગી ટૅબ ખોલો"
+      },
+      {
+        "file": "account",
+        "title": "સમગ્ર ઉપકરણો પર સમન્વય કરો",
+        "detail": "તમારા Mac સાથે ટેબને સમન્વયિત કરો અથવા તેમને આ ઉપકરણ પર રાખો"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "તમારા ટૅબ્સ ગોઠવો",
+        "detail": "સાઇટ્સને પિન કરો અને સંબંધિત ટેબને સાથે રાખો"
+      },
+      {
+        "file": "lisbon",
+        "title": "વાંચન માટે વધુ જગ્યા",
+        "detail": "પૃષ્ઠ વાંચવા માટે પૂર્ણ સ્ક્રીનનો ઉપયોગ કરો"
+      },
+      {
+        "file": "blocker",
+        "title": "જાહેરાતો અને ટ્રેકર્સને અવરોધિત કરો",
+        "detail": "દરેક સાઇટ પર શું અવરોધિત કરવું તે પસંદ કરો"
+      },
+      {
+        "file": "map",
+        "title": "નકશાનું અન્વેષણ કરો",
+        "detail": "મોટી સ્ક્રીન પર વધુ નકશા જુઓ"
+      },
+      {
+        "file": "switcher",
+        "title": "બધી ખુલ્લી ટેબ્સ જુઓ",
+        "detail": "કાર્ડ્સ તરીકે તમારા ટેબ દ્વારા સ્વાઇપ કરો"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ટેબ માટે વધુ જગ્યા",
+        "detail": "ટૅબના જૂથો વચ્ચે સ્વિચ કરવા માટે અનફોલ્ડ કરો"
+      },
+      {
+        "file": "lisbon",
+        "title": "પૂર્ણ સ્ક્રીન પર વાંચો",
+        "detail": "વધુ પૃષ્ઠ જોવા માટે તમારા ફોનને અનફોલ્ડ કરો"
+      },
+      {
+        "file": "blocker",
+        "title": "જાહેરાતો અને ટ્રેકર્સને અવરોધિત કરો",
+        "detail": "દરેક સાઇટ પર શું અવરોધિત કરવું તે પસંદ કરો"
+      },
+      {
+        "file": "map",
+        "title": "નકશાનું અન્વેષણ કરો",
+        "detail": "મોટી સ્ક્રીન પર વધુ નકશા જુઓ"
+      },
+      {
+        "file": "switcher",
+        "title": "બધી ખુલ્લી ટેબ્સ જુઓ",
+        "detail": "કાર્ડ્સ તરીકે તમારા ટેબ દ્વારા સ્વાઇપ કરો"
+      }
+    ]
+  },
+  "he": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "קבץ כרטיסיות לפי סביבת עבודה",
+        "detail": "שמור על הכרטיסיות העבודה והאישיות שלך נפרדות"
+      },
+      {
+        "file": "switcher",
+        "title": "מעבר בין כרטיסיות",
+        "detail": "החלק מעלה על כרטיס כדי לסגור את הכרטיסייה"
+      },
+      {
+        "file": "site-settings",
+        "title": "חסום מודעות ועוקבים",
+        "detail": "בחר מה לחסום בכל אתר"
+      },
+      {
+        "file": "menu-display",
+        "title": "קרא בקצב שלך",
+        "detail": "תרגם, התקרב או עבר למצב קורא"
+      },
+      {
+        "file": "search",
+        "title": "חפש באינטרנט ובכרטיסיות שלך",
+        "detail": "מצא דף מבלי לפתוח אותו שוב"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "התקן הרחבות",
+        "detail": "הוסף מצב כהה לאתרים המועדפים עליך"
+      },
+      {
+        "file": "incognito",
+        "title": "גלישה פרטית",
+        "detail": "פתח כרטיסייה פרטית בהקשה אחת"
+      },
+      {
+        "file": "account",
+        "title": "סנכרון בין מכשירים",
+        "detail": "סנכרן כרטיסיות עם ה-Mac שלך או השאר אותן במכשיר זה"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "ארגן את הכרטיסיות שלך",
+        "detail": "הצמד אתרים ושמור על כרטיסיות קשורות יחד"
+      },
+      {
+        "file": "lisbon",
+        "title": "יותר מקום לקריאה",
+        "detail": "השתמש במסך מלא כדי לקרוא דף"
+      },
+      {
+        "file": "blocker",
+        "title": "חסום מודעות ועוקבים",
+        "detail": "בחר מה לחסום בכל אתר"
+      },
+      {
+        "file": "map",
+        "title": "חקור את המפה",
+        "detail": "ראה יותר מהמפה על מסך גדול יותר"
+      },
+      {
+        "file": "switcher",
+        "title": "הצג את כל הכרטיסיות הפתוחות",
+        "detail": "החלק בין הכרטיסיות שלך ככרטיסים"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "יותר מקום לכרטיסיות",
+        "detail": "פתח כדי לעבור בין קבוצות של כרטיסיות"
+      },
+      {
+        "file": "lisbon",
+        "title": "קרא על המסך המלא",
+        "detail": "פתח את הטלפון שלך כדי לראות יותר מהעמוד"
+      },
+      {
+        "file": "blocker",
+        "title": "חסום מודעות ועוקבים",
+        "detail": "בחר מה לחסום בכל אתר"
+      },
+      {
+        "file": "map",
+        "title": "חקור את המפה",
+        "detail": "ראה יותר מהמפה על מסך גדול יותר"
+      },
+      {
+        "file": "switcher",
+        "title": "הצג את כל הכרטיסיות הפתוחות",
+        "detail": "החלק בין הכרטיסיות שלך ככרטיסים"
+      }
+    ]
+  },
+  "hi": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "कार्यस्थान के आधार पर टैब समूहित करें",
+        "detail": "अपने काम और व्यक्तिगत टैब को अलग रखें"
+      },
+      {
+        "file": "switcher",
+        "title": "टैब के बीच स्विच करें",
+        "detail": "टैब बंद करने के लिए कार्ड पर ऊपर की ओर स्वाइप करें"
+      },
+      {
+        "file": "site-settings",
+        "title": "विज्ञापनों और ट्रैकर्स को ब्लॉक करें",
+        "detail": "चुनें कि प्रत्येक साइट पर क्या ब्लॉक करना है"
+      },
+      {
+        "file": "menu-display",
+        "title": "अपनी गति से पढ़ें",
+        "detail": "अनुवाद करें, ज़ूम इन करें या रीडर मोड पर स्विच करें"
+      },
+      {
+        "file": "search",
+        "title": "वेब और अपने टैब खोजें",
+        "detail": "किसी पृष्ठ को दोबारा खोले बिना खोजें"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "एक्सटेंशन इंस्टॉल करें",
+        "detail": "अपनी पसंदीदा साइटों में डार्क मोड जोड़ें"
+      },
+      {
+        "file": "incognito",
+        "title": "निजी ब्राउज़िंग",
+        "detail": "एक टैप से एक निजी टैब खोलें"
+      },
+      {
+        "file": "account",
+        "title": "सभी डिवाइसों में सिंक करें",
+        "detail": "टैब को अपने Mac के साथ सिंक करें या उन्हें इस डिवाइस पर रखें"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "अपने टैब व्यवस्थित करें",
+        "detail": "साइटों को पिन करें और संबंधित टैब एक साथ रखें"
+      },
+      {
+        "file": "lisbon",
+        "title": "पढ़ने के लिए अधिक जगह",
+        "detail": "किसी पृष्ठ को पढ़ने के लिए पूर्ण स्क्रीन का उपयोग करें"
+      },
+      {
+        "file": "blocker",
+        "title": "विज्ञापनों और ट्रैकर्स को ब्लॉक करें",
+        "detail": "चुनें कि प्रत्येक साइट पर क्या ब्लॉक करना है"
+      },
+      {
+        "file": "map",
+        "title": "मानचित्र का अन्वेषण करें",
+        "detail": "बड़ी स्क्रीन पर मानचित्र को और देखें"
+      },
+      {
+        "file": "switcher",
+        "title": "सभी खुले टैब देखें",
+        "detail": "अपने टैब को कार्ड के रूप में स्वाइप करें"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "टैब के लिए अधिक जगह",
+        "detail": "टैब के समूहों के बीच स्विच करने के लिए अनफोल्ड करें"
+      },
+      {
+        "file": "lisbon",
+        "title": "पूर्ण स्क्रीन पर पढ़ें",
+        "detail": "पेज को और अधिक देखने के लिए अपना फ़ोन खोलें"
+      },
+      {
+        "file": "blocker",
+        "title": "विज्ञापनों और ट्रैकर्स को ब्लॉक करें",
+        "detail": "चुनें कि प्रत्येक साइट पर क्या ब्लॉक करना है"
+      },
+      {
+        "file": "map",
+        "title": "मानचित्र का अन्वेषण करें",
+        "detail": "बड़ी स्क्रीन पर मानचित्र को और देखें"
+      },
+      {
+        "file": "switcher",
+        "title": "सभी खुले टैब देखें",
+        "detail": "अपने टैब को कार्ड के रूप में स्वाइप करें"
+      }
+    ]
+  },
+  "hu": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Csoportosítsa a lapokat munkaterület szerint",
+        "detail": "Tartsa külön a munkahelyi és a személyes lapokat"
+      },
+      {
+        "file": "switcher",
+        "title": "Váltás a lapok között",
+        "detail": "Csúsztassa felfelé a kártyát a lap bezárásához"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokkolja a hirdetéseket és a nyomkövetőket",
+        "detail": "Válassza ki, hogy mit szeretne letiltani az egyes webhelyeken"
+      },
+      {
+        "file": "menu-display",
+        "title": "Olvasson a saját tempójában",
+        "detail": "Fordítson, nagyítson vagy váltson olvasó módba"
+      },
+      {
+        "file": "search",
+        "title": "Keressen az interneten és a lapjain",
+        "detail": "Keressen egy oldalt anélkül, hogy újra megnyitná"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Bővítmények telepítése",
+        "detail": "Adja hozzá a sötét módot kedvenc webhelyeihez"
+      },
+      {
+        "file": "incognito",
+        "title": "Privát böngészés",
+        "detail": "Nyisson meg egy privát lapot egyetlen érintéssel"
+      },
+      {
+        "file": "account",
+        "title": "Szinkronizálás az eszközök között",
+        "detail": "Szinkronizálja a lapokat Mac számítógépével, vagy tartsa azokat ezen az eszközön"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Rendezze meg lapjait",
+        "detail": "Rögzítse a webhelyeket, és tartsa együtt a kapcsolódó lapokat"
+      },
+      {
+        "file": "lisbon",
+        "title": "Több hely az olvasáshoz",
+        "detail": "Használja a teljes képernyőt egy oldal olvasásához"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokkolja a hirdetéseket és a nyomkövetőket",
+        "detail": "Válassza ki, hogy mit szeretne letiltani az egyes webhelyeken"
+      },
+      {
+        "file": "map",
+        "title": "Fedezze fel a térképet",
+        "detail": "Tekintse meg a térképet nagyobb képernyőn"
+      },
+      {
+        "file": "switcher",
+        "title": "Az összes megnyitott lap megtekintése",
+        "detail": "Lapozzon végig a lapokon kártyaként"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Több hely a lapoknak",
+        "detail": "Hajtsa ki a lapcsoportok közötti váltáshoz"
+      },
+      {
+        "file": "lisbon",
+        "title": "Olvassa el a teljes képernyőn",
+        "detail": "Hajtsa ki telefonját, hogy többet lásson az oldalról"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokkolja a hirdetéseket és a nyomkövetőket",
+        "detail": "Válassza ki, hogy mit szeretne letiltani az egyes webhelyeken"
+      },
+      {
+        "file": "map",
+        "title": "Fedezze fel a térképet",
+        "detail": "Tekintse meg a térképet nagyobb képernyőn"
+      },
+      {
+        "file": "switcher",
+        "title": "Az összes megnyitott lap megtekintése",
+        "detail": "Lapozzon végig a lapokon kártyaként"
+      }
+    ]
+  },
+  "id": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Kelompokkan tab berdasarkan ruang kerja",
+        "detail": "Pisahkan tab pekerjaan dan pribadi Anda"
+      },
+      {
+        "file": "switcher",
+        "title": "Beralih antar tab",
+        "detail": "Gesek kartu ke atas untuk menutup tab"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokir iklan dan pelacak",
+        "detail": "Pilih apa yang akan diblokir di setiap situs"
+      },
+      {
+        "file": "menu-display",
+        "title": "Bacalah sesuai kecepatan Anda sendiri",
+        "detail": "Terjemahkan, perbesar, atau alihkan ke mode pembaca"
+      },
+      {
+        "file": "search",
+        "title": "Telusuri web dan tab Anda",
+        "detail": "Temukan halaman tanpa membukanya lagi"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Pasang ekstensi",
+        "detail": "Tambahkan mode gelap ke situs favorit Anda"
+      },
+      {
+        "file": "incognito",
+        "title": "Penjelajahan pribadi",
+        "detail": "Buka tab pribadi dengan satu ketukan"
+      },
+      {
+        "file": "account",
+        "title": "Sinkronisasi antar perangkat",
+        "detail": "Sinkronkan tab dengan Mac Anda atau simpan di perangkat ini"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Atur tab Anda",
+        "detail": "Sematkan situs dan satukan tab terkait"
+      },
+      {
+        "file": "lisbon",
+        "title": "Lebih banyak ruang untuk membaca",
+        "detail": "Gunakan layar penuh untuk membaca halaman"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokir iklan dan pelacak",
+        "detail": "Pilih apa yang akan diblokir di setiap situs"
+      },
+      {
+        "file": "map",
+        "title": "Jelajahi peta",
+        "detail": "Lihat lebih banyak peta di layar yang lebih besar"
+      },
+      {
+        "file": "switcher",
+        "title": "Lihat semua tab yang terbuka",
+        "detail": "Gesek tab Anda sebagai kartu"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Lebih banyak ruang untuk tab",
+        "detail": "Buka untuk beralih antar grup tab"
+      },
+      {
+        "file": "lisbon",
+        "title": "Baca di layar penuh",
+        "detail": "Buka lipatan ponsel Anda untuk melihat lebih banyak halaman"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokir iklan dan pelacak",
+        "detail": "Pilih apa yang akan diblokir di setiap situs"
+      },
+      {
+        "file": "map",
+        "title": "Jelajahi peta",
+        "detail": "Lihat lebih banyak peta di layar yang lebih besar"
+      },
+      {
+        "file": "switcher",
+        "title": "Lihat semua tab yang terbuka",
+        "detail": "Gesek tab Anda sebagai kartu"
+      }
+    ]
+  },
+  "it": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Raggruppare le schede per area di lavoro",
+        "detail": "Mantieni separate le schede di lavoro e quelle personali"
+      },
+      {
+        "file": "switcher",
+        "title": "Passare da una scheda all'altra",
+        "detail": "Scorri verso l'alto su una scheda per chiudere la scheda"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blocca annunci e tracker",
+        "detail": "Scegli cosa bloccare su ciascun sito"
+      },
+      {
+        "file": "menu-display",
+        "title": "Leggi al tuo ritmo",
+        "detail": "Traduci, ingrandisci o passa alla modalità lettore"
+      },
+      {
+        "file": "search",
+        "title": "Cerca nel Web e nelle tue schede",
+        "detail": "Trova una pagina senza riaprirla"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installa le estensioni",
+        "detail": "Aggiungi la modalità oscura ai tuoi siti preferiti"
+      },
+      {
+        "file": "incognito",
+        "title": "Navigazione privata",
+        "detail": "Apri una scheda privata con un solo tocco"
+      },
+      {
+        "file": "account",
+        "title": "Sincronizza tra dispositivi",
+        "detail": "Sincronizza le schede con il tuo Mac o mantienile su questo dispositivo"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organizza le tue schede",
+        "detail": "Aggiungi i siti e mantieni insieme le schede correlate"
+      },
+      {
+        "file": "lisbon",
+        "title": "Più spazio per leggere",
+        "detail": "Utilizza lo schermo intero per leggere una pagina"
+      },
+      {
+        "file": "blocker",
+        "title": "Blocca annunci e tracker",
+        "detail": "Scegli cosa bloccare su ciascun sito"
+      },
+      {
+        "file": "map",
+        "title": "Esplora la mappa",
+        "detail": "Visualizza più parti della mappa su uno schermo più grande"
+      },
+      {
+        "file": "switcher",
+        "title": "Visualizza tutte le schede aperte",
+        "detail": "Scorri le schede come se fossero carte"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Più spazio per le schede",
+        "detail": "Apri per passare da un gruppo di schede all'altro"
+      },
+      {
+        "file": "lisbon",
+        "title": "Leggi a schermo intero",
+        "detail": "Apri il telefono per vedere più parti della pagina"
+      },
+      {
+        "file": "blocker",
+        "title": "Blocca annunci e tracker",
+        "detail": "Scegli cosa bloccare su ciascun sito"
+      },
+      {
+        "file": "map",
+        "title": "Esplora la mappa",
+        "detail": "Visualizza più parti della mappa su uno schermo più grande"
+      },
+      {
+        "file": "switcher",
+        "title": "Visualizza tutte le schede aperte",
+        "detail": "Scorri le schede come se fossero carte"
+      }
+    ]
+  },
+  "ja": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "タブをワークスペースごとにグループ化する",
+        "detail": "仕事用タブと個人用タブを分けておく"
+      },
+      {
+        "file": "switcher",
+        "title": "タブ間の切り替え",
+        "detail": "カードを上にスワイプしてタブを閉じます"
+      },
+      {
+        "file": "site-settings",
+        "title": "広告とトラッカーをブロックする",
+        "detail": "各サイトでブロックするものを選択する"
+      },
+      {
+        "file": "menu-display",
+        "title": "自分のペースで読んでください",
+        "detail": "翻訳、ズームイン、またはリーダー モードへの切り替え"
+      },
+      {
+        "file": "search",
+        "title": "ウェブとタブを検索する",
+        "detail": "再度開かずにページを検索する"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "拡張機能をインストールする",
+        "detail": "お気に入りのサイトにダークモードを追加する"
+      },
+      {
+        "file": "incognito",
+        "title": "プライベートブラウジング",
+        "detail": "ワンタップでプライベートタブを開く"
+      },
+      {
+        "file": "account",
+        "title": "デバイス間で同期する",
+        "detail": "タブを Mac と同期するか、このデバイス上に保持します"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "タブを整理する",
+        "detail": "サイトをピン留めし、関連するタブをまとめて保存する"
+      },
+      {
+        "file": "lisbon",
+        "title": "読書のためのより多くのスペース",
+        "detail": "全画面を使用してページを読む"
+      },
+      {
+        "file": "blocker",
+        "title": "広告とトラッカーをブロックする",
+        "detail": "各サイトでブロックするものを選択する"
+      },
+      {
+        "file": "map",
+        "title": "地図を探索する",
+        "detail": "大きな画面で地図をもっと見る"
+      },
+      {
+        "file": "switcher",
+        "title": "開いているタブをすべて表示",
+        "detail": "タブをカードとしてスワイプします"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "タブ用のスペースを増やす",
+        "detail": "展開してタブのグループを切り替えます"
+      },
+      {
+        "file": "lisbon",
+        "title": "全画面で読む",
+        "detail": "スマートフォンを開くとページの詳細が表示されます"
+      },
+      {
+        "file": "blocker",
+        "title": "広告とトラッカーをブロックする",
+        "detail": "各サイトでブロックするものを選択する"
+      },
+      {
+        "file": "map",
+        "title": "地図を探索する",
+        "detail": "大きな画面で地図をもっと見る"
+      },
+      {
+        "file": "switcher",
+        "title": "開いているタブをすべて表示",
+        "detail": "タブをカードとしてスワイプします"
+      }
+    ]
+  },
+  "kn-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "ಕಾರ್ಯಸ್ಥಳದ ಮೂಲಕ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಗುಂಪು ಮಾಡಿ",
+        "detail": "ನಿಮ್ಮ ಕೆಲಸ ಮತ್ತು ವೈಯಕ್ತಿಕ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಪ್ರತ್ಯೇಕವಾಗಿ ಇರಿಸಿ"
+      },
+      {
+        "file": "switcher",
+        "title": "ಟ್ಯಾಬ್‌ಗಳ ನಡುವೆ ಬದಲಿಸಿ",
+        "detail": "ಟ್ಯಾಬ್ ಅನ್ನು ಮುಚ್ಚಲು ಕಾರ್ಡ್ ಮೇಲೆ ಸ್ವೈಪ್ ಮಾಡಿ"
+      },
+      {
+        "file": "site-settings",
+        "title": "ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸಿ",
+        "detail": "ಪ್ರತಿ ಸೈಟ್‌ನಲ್ಲಿ ಯಾವುದನ್ನು ನಿರ್ಬಂಧಿಸಬೇಕು ಎಂಬುದನ್ನು ಆಯ್ಕೆಮಾಡಿ"
+      },
+      {
+        "file": "menu-display",
+        "title": "ನಿಮ್ಮ ಸ್ವಂತ ವೇಗದಲ್ಲಿ ಓದಿ",
+        "detail": "ಅನುವಾದಿಸಿ, ಜೂಮ್ ಇನ್ ಮಾಡಿ ಅಥವಾ ರೀಡರ್ ಮೋಡ್‌ಗೆ ಬದಲಿಸಿ"
+      },
+      {
+        "file": "search",
+        "title": "ವೆಬ್ ಮತ್ತು ನಿಮ್ಮ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಹುಡುಕಿ",
+        "detail": "ಪುಟವನ್ನು ಮತ್ತೆ ತೆರೆಯದೆಯೇ ಹುಡುಕಿ"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "ವಿಸ್ತರಣೆಗಳನ್ನು ಸ್ಥಾಪಿಸಿ",
+        "detail": "ನಿಮ್ಮ ಮೆಚ್ಚಿನ ಸೈಟ್‌ಗಳಿಗೆ ಡಾರ್ಕ್ ಮೋಡ್ ಸೇರಿಸಿ"
+      },
+      {
+        "file": "incognito",
+        "title": "ಖಾಸಗಿ ಬ್ರೌಸಿಂಗ್",
+        "detail": "ಒಂದು ಟ್ಯಾಪ್ನೊಂದಿಗೆ ಖಾಸಗಿ ಟ್ಯಾಬ್ ತೆರೆಯಿರಿ"
+      },
+      {
+        "file": "account",
+        "title": "ಸಾಧನಗಳಾದ್ಯಂತ ಸಿಂಕ್ರೊನೈಸ್ ಮಾಡಿ",
+        "detail": "ನಿಮ್ಮ Mac ನೊಂದಿಗೆ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಸಿಂಕ್ ಮಾಡಿ ಅಥವಾ ಅವುಗಳನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಇರಿಸಿ"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "ನಿಮ್ಮ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಆಯೋಜಿಸಿ",
+        "detail": "ಸೈಟ್‌ಗಳನ್ನು ಪಿನ್ ಮಾಡಿ ಮತ್ತು ಸಂಬಂಧಿತ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಒಟ್ಟಿಗೆ ಇರಿಸಿ"
+      },
+      {
+        "file": "lisbon",
+        "title": "ಓದಲು ಹೆಚ್ಚು ಜಾಗ",
+        "detail": "ಪುಟವನ್ನು ಓದಲು ಪೂರ್ಣ ಪರದೆಯನ್ನು ಬಳಸಿ"
+      },
+      {
+        "file": "blocker",
+        "title": "ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸಿ",
+        "detail": "ಪ್ರತಿ ಸೈಟ್‌ನಲ್ಲಿ ಯಾವುದನ್ನು ನಿರ್ಬಂಧಿಸಬೇಕು ಎಂಬುದನ್ನು ಆಯ್ಕೆಮಾಡಿ"
+      },
+      {
+        "file": "map",
+        "title": "ನಕ್ಷೆಯನ್ನು ಅನ್ವೇಷಿಸಿ",
+        "detail": "ದೊಡ್ಡ ಪರದೆಯಲ್ಲಿ ಹೆಚ್ಚಿನ ನಕ್ಷೆಯನ್ನು ನೋಡಿ"
+      },
+      {
+        "file": "switcher",
+        "title": "ಎಲ್ಲಾ ತೆರೆದ ಟ್ಯಾಬ್‌ಗಳನ್ನು ವೀಕ್ಷಿಸಿ",
+        "detail": "ನಿಮ್ಮ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಕಾರ್ಡ್‌ಗಳಂತೆ ಸ್ವೈಪ್ ಮಾಡಿ"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ಟ್ಯಾಬ್‌ಗಳಿಗೆ ಹೆಚ್ಚಿನ ಸ್ಥಳಾವಕಾಶ",
+        "detail": "ಟ್ಯಾಬ್‌ಗಳ ಗುಂಪುಗಳ ನಡುವೆ ಬದಲಾಯಿಸಲು ಬಿಚ್ಚಿ"
+      },
+      {
+        "file": "lisbon",
+        "title": "ಪೂರ್ಣ ಪರದೆಯಲ್ಲಿ ಓದಿ",
+        "detail": "ಹೆಚ್ಚಿನ ಪುಟವನ್ನು ನೋಡಲು ನಿಮ್ಮ ಫೋನ್ ಅನ್ನು ಬಿಚ್ಚಿ"
+      },
+      {
+        "file": "blocker",
+        "title": "ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸಿ",
+        "detail": "ಪ್ರತಿ ಸೈಟ್‌ನಲ್ಲಿ ಯಾವುದನ್ನು ನಿರ್ಬಂಧಿಸಬೇಕು ಎಂಬುದನ್ನು ಆಯ್ಕೆಮಾಡಿ"
+      },
+      {
+        "file": "map",
+        "title": "ನಕ್ಷೆಯನ್ನು ಅನ್ವೇಷಿಸಿ",
+        "detail": "ದೊಡ್ಡ ಪರದೆಯಲ್ಲಿ ಹೆಚ್ಚಿನ ನಕ್ಷೆಯನ್ನು ನೋಡಿ"
+      },
+      {
+        "file": "switcher",
+        "title": "ಎಲ್ಲಾ ತೆರೆದ ಟ್ಯಾಬ್‌ಗಳನ್ನು ವೀಕ್ಷಿಸಿ",
+        "detail": "ನಿಮ್ಮ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಕಾರ್ಡ್‌ಗಳಂತೆ ಸ್ವೈಪ್ ಮಾಡಿ"
+      }
+    ]
+  },
+  "ko": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "작업 공간별로 탭 그룹화",
+        "detail": "업무 탭과 개인 탭을 별도로 유지하세요"
+      },
+      {
+        "file": "switcher",
+        "title": "탭 간 전환",
+        "detail": "탭을 닫으려면 카드를 위로 스와이프하세요."
+      },
+      {
+        "file": "site-settings",
+        "title": "광고 및 추적기 차단",
+        "detail": "각 사이트에서 차단할 항목을 선택하세요."
+      },
+      {
+        "file": "menu-display",
+        "title": "자신의 속도에 맞춰 읽기",
+        "detail": "번역, 확대 또는 리더 모드로 전환"
+      },
+      {
+        "file": "search",
+        "title": "웹 및 탭 검색",
+        "detail": "페이지를 다시 열지 않고 찾기"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "확장 설치",
+        "detail": "즐겨찾는 사이트에 어두운 모드 추가"
+      },
+      {
+        "file": "incognito",
+        "title": "비공개 브라우징",
+        "detail": "탭 한 번으로 비공개 탭 열기"
+      },
+      {
+        "file": "account",
+        "title": "여러 기기에서 동기화",
+        "detail": "탭을 Mac과 동기화하거나 이 기기에 보관하세요"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "탭 정리",
+        "detail": "사이트를 고정하고 관련 탭을 함께 유지"
+      },
+      {
+        "file": "lisbon",
+        "title": "독서를 위한 더 많은 공간",
+        "detail": "전체 화면을 사용하여 페이지 읽기"
+      },
+      {
+        "file": "blocker",
+        "title": "광고 및 추적기 차단",
+        "detail": "각 사이트에서 차단할 항목을 선택하세요."
+      },
+      {
+        "file": "map",
+        "title": "지도 탐색",
+        "detail": "더 큰 화면에서 더 많은 지도를 확인하세요"
+      },
+      {
+        "file": "switcher",
+        "title": "열려 있는 모든 탭 보기",
+        "detail": "탭을 카드처럼 스와이프하세요."
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "탭을 위한 더 많은 공간",
+        "detail": "펼쳐서 탭 그룹 간 전환"
+      },
+      {
+        "file": "lisbon",
+        "title": "전체 화면으로 읽기",
+        "detail": "더 많은 페이지를 보려면 휴대전화를 펼치세요."
+      },
+      {
+        "file": "blocker",
+        "title": "광고 및 추적기 차단",
+        "detail": "각 사이트에서 차단할 항목을 선택하세요."
+      },
+      {
+        "file": "map",
+        "title": "지도 탐색",
+        "detail": "더 큰 화면에서 더 많은 지도를 확인하세요"
+      },
+      {
+        "file": "switcher",
+        "title": "열려 있는 모든 탭 보기",
+        "detail": "탭을 카드처럼 스와이프하세요."
+      }
+    ]
+  },
+  "ms": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Kumpulan tab mengikut ruang kerja",
+        "detail": "Simpan tab kerja dan peribadi anda berasingan"
+      },
+      {
+        "file": "switcher",
+        "title": "Beralih antara tab",
+        "detail": "Leret ke atas pada kad untuk menutup tab"
+      },
+      {
+        "file": "site-settings",
+        "title": "Sekat iklan dan penjejak",
+        "detail": "Pilih perkara yang hendak disekat pada setiap tapak"
+      },
+      {
+        "file": "menu-display",
+        "title": "Baca mengikut kadar anda sendiri",
+        "detail": "Terjemah, zum masuk atau tukar kepada mod pembaca"
+      },
+      {
+        "file": "search",
+        "title": "Cari di web dan tab anda",
+        "detail": "Cari halaman tanpa membukanya lagi"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Pasang sambungan",
+        "detail": "Tambahkan mod gelap pada tapak kegemaran anda"
+      },
+      {
+        "file": "incognito",
+        "title": "Penyemakan imbas peribadi",
+        "detail": "Buka tab peribadi dengan satu ketikan"
+      },
+      {
+        "file": "account",
+        "title": "Segerakkan merentas peranti",
+        "detail": "Segerakkan tab dengan Mac anda atau simpannya pada peranti ini"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Susun tab anda",
+        "detail": "Semat tapak dan simpan tab yang berkaitan bersama-sama"
+      },
+      {
+        "file": "lisbon",
+        "title": "Lebih banyak ruang untuk membaca",
+        "detail": "Gunakan skrin penuh untuk membaca halaman"
+      },
+      {
+        "file": "blocker",
+        "title": "Sekat iklan dan penjejak",
+        "detail": "Pilih perkara yang hendak disekat pada setiap tapak"
+      },
+      {
+        "file": "map",
+        "title": "Terokai peta",
+        "detail": "Lihat lebih banyak peta pada skrin yang lebih besar"
+      },
+      {
+        "file": "switcher",
+        "title": "Lihat semua tab terbuka",
+        "detail": "Leret melalui tab anda sebagai kad"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Lebih banyak ruang untuk tab",
+        "detail": "Buka lipatan untuk bertukar antara kumpulan tab"
+      },
+      {
+        "file": "lisbon",
+        "title": "Baca pada skrin penuh",
+        "detail": "Buka lipatan telefon anda untuk melihat lebih banyak halaman"
+      },
+      {
+        "file": "blocker",
+        "title": "Sekat iklan dan penjejak",
+        "detail": "Pilih perkara yang hendak disekat pada setiap tapak"
+      },
+      {
+        "file": "map",
+        "title": "Terokai peta",
+        "detail": "Lihat lebih banyak peta pada skrin yang lebih besar"
+      },
+      {
+        "file": "switcher",
+        "title": "Lihat semua tab terbuka",
+        "detail": "Leret melalui tab anda sebagai kad"
+      }
+    ]
+  },
+  "ml-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "വർക്ക്‌സ്‌പെയ്‌സ് പ്രകാരം ഗ്രൂപ്പ് ടാബുകൾ",
+        "detail": "നിങ്ങളുടെ ജോലിയും വ്യക്തിഗത ടാബുകളും പ്രത്യേകം സൂക്ഷിക്കുക"
+      },
+      {
+        "file": "switcher",
+        "title": "ടാബുകൾക്കിടയിൽ മാറുക",
+        "detail": "ടാബ് അടയ്ക്കുന്നതിന് ഒരു കാർഡിൽ മുകളിലേക്ക് സ്വൈപ്പ് ചെയ്യുക"
+      },
+      {
+        "file": "site-settings",
+        "title": "പരസ്യങ്ങളും ട്രാക്കറുകളും തടയുക",
+        "detail": "ഓരോ സൈറ്റിലും എന്തൊക്കെ ബ്ലോക്ക് ചെയ്യണമെന്ന് തിരഞ്ഞെടുക്കുക"
+      },
+      {
+        "file": "menu-display",
+        "title": "നിങ്ങളുടെ സ്വന്തം വേഗതയിൽ വായിക്കുക",
+        "detail": "വിവർത്തനം ചെയ്യുക, സൂം ഇൻ ചെയ്യുക അല്ലെങ്കിൽ റീഡർ മോഡിലേക്ക് മാറുക"
+      },
+      {
+        "file": "search",
+        "title": "വെബിലും നിങ്ങളുടെ ടാബുകളിലും തിരയുക",
+        "detail": "ഒരു പേജ് വീണ്ടും തുറക്കാതെ തന്നെ കണ്ടെത്തുക"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "വിപുലീകരണങ്ങൾ ഇൻസ്റ്റാൾ ചെയ്യുക",
+        "detail": "നിങ്ങളുടെ പ്രിയപ്പെട്ട സൈറ്റുകളിലേക്ക് ഡാർക്ക് മോഡ് ചേർക്കുക"
+      },
+      {
+        "file": "incognito",
+        "title": "സ്വകാര്യ ബ്രൗസിംഗ്",
+        "detail": "ഒറ്റ ടാപ്പിൽ ഒരു സ്വകാര്യ ടാബ് തുറക്കുക"
+      },
+      {
+        "file": "account",
+        "title": "ഉപകരണങ്ങളിലുടനീളം സമന്വയിപ്പിക്കുക",
+        "detail": "നിങ്ങളുടെ Mac-മായി ടാബുകൾ സമന്വയിപ്പിക്കുക അല്ലെങ്കിൽ ഈ ഉപകരണത്തിൽ സൂക്ഷിക്കുക"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "നിങ്ങളുടെ ടാബുകൾ ഓർഗനൈസ് ചെയ്യുക",
+        "detail": "സൈറ്റുകൾ പിൻ ചെയ്യുക, അനുബന്ധ ടാബുകൾ ഒരുമിച്ച് സൂക്ഷിക്കുക"
+      },
+      {
+        "file": "lisbon",
+        "title": "വായനയ്ക്ക് കൂടുതൽ ഇടം",
+        "detail": "ഒരു പേജ് വായിക്കാൻ പൂർണ്ണ സ്‌ക്രീൻ ഉപയോഗിക്കുക"
+      },
+      {
+        "file": "blocker",
+        "title": "പരസ്യങ്ങളും ട്രാക്കറുകളും തടയുക",
+        "detail": "ഓരോ സൈറ്റിലും എന്തൊക്കെ ബ്ലോക്ക് ചെയ്യണമെന്ന് തിരഞ്ഞെടുക്കുക"
+      },
+      {
+        "file": "map",
+        "title": "മാപ്പ് പര്യവേക്ഷണം ചെയ്യുക",
+        "detail": "ഒരു വലിയ സ്ക്രീനിൽ മാപ്പിൻ്റെ കൂടുതൽ കാണുക"
+      },
+      {
+        "file": "switcher",
+        "title": "എല്ലാ തുറന്ന ടാബുകളും കാണുക",
+        "detail": "കാർഡുകളായി നിങ്ങളുടെ ടാബിലൂടെ സ്വൈപ്പ് ചെയ്യുക"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ടാബുകൾക്ക് കൂടുതൽ ഇടം",
+        "detail": "ടാബുകളുടെ ഗ്രൂപ്പുകൾക്കിടയിൽ മാറാൻ തുറക്കുക"
+      },
+      {
+        "file": "lisbon",
+        "title": "മുഴുവൻ സ്ക്രീനിൽ വായിക്കുക",
+        "detail": "പേജ് കൂടുതൽ കാണുന്നതിന് നിങ്ങളുടെ ഫോൺ തുറക്കുക"
+      },
+      {
+        "file": "blocker",
+        "title": "പരസ്യങ്ങളും ട്രാക്കറുകളും തടയുക",
+        "detail": "ഓരോ സൈറ്റിലും എന്തൊക്കെ ബ്ലോക്ക് ചെയ്യണമെന്ന് തിരഞ്ഞെടുക്കുക"
+      },
+      {
+        "file": "map",
+        "title": "മാപ്പ് പര്യവേക്ഷണം ചെയ്യുക",
+        "detail": "ഒരു വലിയ സ്ക്രീനിൽ മാപ്പിൻ്റെ കൂടുതൽ കാണുക"
+      },
+      {
+        "file": "switcher",
+        "title": "എല്ലാ തുറന്ന ടാബുകളും കാണുക",
+        "detail": "കാർഡുകളായി നിങ്ങളുടെ ടാബിലൂടെ സ്വൈപ്പ് ചെയ്യുക"
+      }
+    ]
+  },
+  "mr-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "कार्यक्षेत्रानुसार टॅब गट करा",
+        "detail": "तुमचे काम आणि वैयक्तिक टॅब वेगळे ठेवा"
+      },
+      {
+        "file": "switcher",
+        "title": "टॅब दरम्यान स्विच करा",
+        "detail": "टॅब बंद करण्यासाठी कार्ड वर स्वाइप करा"
+      },
+      {
+        "file": "site-settings",
+        "title": "जाहिराती आणि ट्रॅकर्स ब्लॉक करा",
+        "detail": "प्रत्येक साइटवर काय ब्लॉक करायचे ते निवडा"
+      },
+      {
+        "file": "menu-display",
+        "title": "आपल्या गतीने वाचा",
+        "detail": "भाषांतर करा, झूम इन करा किंवा रीडर मोडवर स्विच करा"
+      },
+      {
+        "file": "search",
+        "title": "वेब आणि तुमचे टॅब शोधा",
+        "detail": "ते पुन्हा न उघडता पृष्ठ शोधा"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "विस्तार स्थापित करा",
+        "detail": "तुमच्या आवडत्या साइटवर गडद मोड जोडा"
+      },
+      {
+        "file": "incognito",
+        "title": "खाजगी ब्राउझिंग",
+        "detail": "एका टॅपने खाजगी टॅब उघडा"
+      },
+      {
+        "file": "account",
+        "title": "सर्व डिव्हाइसेसवर समक्रमित करा",
+        "detail": "तुमच्या Mac सह टॅब समक्रमित करा किंवा त्यांना या डिव्हाइसवर ठेवा"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "तुमचे टॅब व्यवस्थित करा",
+        "detail": "साइट पिन करा आणि संबंधित टॅब एकत्र ठेवा"
+      },
+      {
+        "file": "lisbon",
+        "title": "वाचनासाठी अधिक जागा",
+        "detail": "पृष्ठ वाचण्यासाठी पूर्ण स्क्रीन वापरा"
+      },
+      {
+        "file": "blocker",
+        "title": "जाहिराती आणि ट्रॅकर्स ब्लॉक करा",
+        "detail": "प्रत्येक साइटवर काय ब्लॉक करायचे ते निवडा"
+      },
+      {
+        "file": "map",
+        "title": "नकाशा एक्सप्लोर करा",
+        "detail": "मोठ्या स्क्रीनवर नकाशाचे अधिक पहा"
+      },
+      {
+        "file": "switcher",
+        "title": "सर्व उघडे टॅब पहा",
+        "detail": "कार्ड म्हणून तुमच्या टॅबमधून स्वाइप करा"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "टॅबसाठी अधिक जागा",
+        "detail": "टॅबच्या गटांमध्ये स्विच करण्यासाठी अनफोल्ड करा"
+      },
+      {
+        "file": "lisbon",
+        "title": "पूर्ण स्क्रीनवर वाचा",
+        "detail": "अधिक पृष्ठ पाहण्यासाठी तुमचा फोन उघडा"
+      },
+      {
+        "file": "blocker",
+        "title": "जाहिराती आणि ट्रॅकर्स ब्लॉक करा",
+        "detail": "प्रत्येक साइटवर काय ब्लॉक करायचे ते निवडा"
+      },
+      {
+        "file": "map",
+        "title": "नकाशा एक्सप्लोर करा",
+        "detail": "मोठ्या स्क्रीनवर नकाशाचे अधिक पहा"
+      },
+      {
+        "file": "switcher",
+        "title": "सर्व उघडे टॅब पहा",
+        "detail": "कार्ड म्हणून तुमच्या टॅबमधून स्वाइप करा"
+      }
+    ]
+  },
+  "no": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Grupper faner etter arbeidsområde",
+        "detail": "Hold jobben og personlig faner atskilt"
+      },
+      {
+        "file": "switcher",
+        "title": "Bytt mellom faner",
+        "detail": "Sveip opp på et kort for å lukke fanen"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokker annonser og sporere",
+        "detail": "Velg hva du vil blokkere på hvert nettsted"
+      },
+      {
+        "file": "menu-display",
+        "title": "Les i ditt eget tempo",
+        "detail": "Oversett, zoom inn eller bytt til lesermodus"
+      },
+      {
+        "file": "search",
+        "title": "Søk på nettet og fanene dine",
+        "detail": "Finn en side uten å åpne den igjen"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installer utvidelser",
+        "detail": "Legg til mørk modus til favorittsidene dine"
+      },
+      {
+        "file": "incognito",
+        "title": "Privat surfing",
+        "detail": "Åpne en privat fane med ett trykk"
+      },
+      {
+        "file": "account",
+        "title": "Synkroniser på tvers av enheter",
+        "detail": "Synkroniser faner med Mac-en eller behold dem på denne enheten"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organiser fanene dine",
+        "detail": "Fest nettsteder og hold relaterte faner sammen"
+      },
+      {
+        "file": "lisbon",
+        "title": "Mer plass til lesing",
+        "detail": "Bruk fullskjerm for å lese en side"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokker annonser og sporere",
+        "detail": "Velg hva du vil blokkere på hvert nettsted"
+      },
+      {
+        "file": "map",
+        "title": "Utforsk kartet",
+        "detail": "Se mer av kartet på en større skjerm"
+      },
+      {
+        "file": "switcher",
+        "title": "Se alle åpne faner",
+        "detail": "Sveip gjennom fanene dine som kort"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Mer plass til faner",
+        "detail": "Brett ut for å bytte mellom grupper av faner"
+      },
+      {
+        "file": "lisbon",
+        "title": "Les på fullskjerm",
+        "detail": "Brett ut telefonen for å se mer av siden"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokker annonser og sporere",
+        "detail": "Velg hva du vil blokkere på hvert nettsted"
+      },
+      {
+        "file": "map",
+        "title": "Utforsk kartet",
+        "detail": "Se mer av kartet på en større skjerm"
+      },
+      {
+        "file": "switcher",
+        "title": "Se alle åpne faner",
+        "detail": "Sveip gjennom fanene dine som kort"
+      }
+    ]
+  },
+  "or-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "କାର୍ଯ୍ୟକ୍ଷେତ୍ର ଦ୍ୱାରା ଗ୍ରୁପ୍ ଟ୍ୟାବ୍",
+        "detail": "ଆପଣଙ୍କର କାର୍ଯ୍ୟ ଏବଂ ବ୍ୟକ୍ତିଗତ ଟ୍ୟାବଗୁଡ଼ିକୁ ଅଲଗା ରଖନ୍ତୁ"
+      },
+      {
+        "file": "switcher",
+        "title": "ଟ୍ୟାବଗୁଡ଼ିକ ମଧ୍ୟରେ ସୁଇଚ୍ କରନ୍ତୁ",
+        "detail": "ଟ୍ୟାବ୍ ବନ୍ଦ କରିବାକୁ ଏକ କାର୍ଡରେ ସ୍ୱାଇପ୍ କରନ୍ତୁ"
+      },
+      {
+        "file": "site-settings",
+        "title": "ବିଜ୍ଞାପନ ଏବଂ ଟ୍ରାକର୍ ଗୁଡିକୁ ଅବରୋଧ କରନ୍ତୁ",
+        "detail": "ପ୍ରତ୍ୟେକ ସାଇଟରେ କ’ଣ ଅବରୋଧ କରିବେ ତାହା ବାଛନ୍ତୁ"
+      },
+      {
+        "file": "menu-display",
+        "title": "ନିଜ ଗତିରେ ପ Read ନ୍ତୁ",
+        "detail": "ଅନୁବାଦ, ଜୁମ୍ ଇନ୍ କିମ୍ବା ରିଡର୍ ମୋଡ୍ କୁ ସୁଇଚ୍ କର"
+      },
+      {
+        "file": "search",
+        "title": "ୱେବ୍ ଏବଂ ଆପଣଙ୍କର ଟ୍ୟାବ୍ ସନ୍ଧାନ କରନ୍ତୁ",
+        "detail": "ଏହାକୁ ଖୋଲିବା ବିନା ଏକ ପୃଷ୍ଠା ଖୋଜ"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "ବିସ୍ତୃତକରଣ ସଂସ୍ଥାପନ କରନ୍ତୁ",
+        "detail": "ତୁମର ପ୍ରିୟ ସାଇଟଗୁଡିକରେ ଗା dark ମୋଡ୍ ଯୋଡ"
+      },
+      {
+        "file": "incognito",
+        "title": "ବ୍ୟକ୍ତିଗତ ବ୍ରାଉଜିଂ",
+        "detail": "ଗୋଟିଏ ଟ୍ୟାପ୍ ସହିତ ଏକ ବ୍ୟକ୍ତିଗତ ଟ୍ୟାବ୍ ଖୋଲ"
+      },
+      {
+        "file": "account",
+        "title": "ଉପକରଣଗୁଡ଼ିକ ମଧ୍ୟରେ ସିଙ୍କ କରନ୍ତୁ",
+        "detail": "ଟ୍ୟାବ୍ଗୁଡ଼ିକୁ ଆପଣଙ୍କର ମାକ ସହିତ ସିଙ୍କ କରନ୍ତୁ କିମ୍ବା ଏହି ଡିଭାଇସରେ ରଖନ୍ତୁ"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "ତୁମର ଟ୍ୟାବଗୁଡ଼ିକୁ ସଂଗଠିତ କର",
+        "detail": "ସାଇଟଗୁଡିକ ପିନ୍ କରନ୍ତୁ ଏବଂ ସମ୍ବନ୍ଧୀୟ ଟ୍ୟାବଗୁଡ଼ିକୁ ଏକତ୍ର ରଖନ୍ତୁ"
+      },
+      {
+        "file": "lisbon",
+        "title": "ପ reading ିବା ପାଇଁ ଅଧିକ ସ୍ଥାନ",
+        "detail": "ଏକ ପୃଷ୍ଠା ପ read ିବା ପାଇଁ ପୂର୍ଣ୍ଣ ସ୍କ୍ରିନ୍ ବ୍ୟବହାର କରନ୍ତୁ"
+      },
+      {
+        "file": "blocker",
+        "title": "ବିଜ୍ଞାପନ ଏବଂ ଟ୍ରାକର୍ ଗୁଡିକୁ ଅବରୋଧ କରନ୍ତୁ",
+        "detail": "ପ୍ରତ୍ୟେକ ସାଇଟରେ କ’ଣ ଅବରୋଧ କରିବେ ତାହା ବାଛନ୍ତୁ"
+      },
+      {
+        "file": "map",
+        "title": "ମାନଚିତ୍ର ଅନୁସନ୍ଧାନ କରନ୍ତୁ",
+        "detail": "ଏକ ବଡ଼ ପରଦାରେ ମାନଚିତ୍ରର ଅଧିକ ଦେଖନ୍ତୁ"
+      },
+      {
+        "file": "switcher",
+        "title": "ସମସ୍ତ ଖୋଲା ଟ୍ୟାବ୍ ଦେଖନ୍ତୁ",
+        "detail": "କାର୍ଡ ଭାବରେ ତୁମର ଟ୍ୟାବଗୁଡ଼ିକ ମାଧ୍ୟମରେ ସ୍ୱାଇପ୍ କର"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ଟ୍ୟାବଗୁଡ଼ିକ ପାଇଁ ଅଧିକ ସ୍ଥାନ",
+        "detail": "ଟ୍ୟାବଗୁଡ଼ିକର ଗୋଷ୍ଠୀ ମଧ୍ୟରେ ସୁଇଚ୍ କରିବାକୁ ଖୋଲନ୍ତୁ"
+      },
+      {
+        "file": "lisbon",
+        "title": "ପୂର୍ଣ୍ଣ ପରଦାରେ ପ Read ନ୍ତୁ",
+        "detail": "ପୃଷ୍ଠାର ଅଧିକ ଦେଖିବାକୁ ଆପଣଙ୍କ ଫୋନକୁ ଖୋଲନ୍ତୁ"
+      },
+      {
+        "file": "blocker",
+        "title": "ବିଜ୍ଞାପନ ଏବଂ ଟ୍ରାକର୍ ଗୁଡିକୁ ଅବରୋଧ କରନ୍ତୁ",
+        "detail": "ପ୍ରତ୍ୟେକ ସାଇଟରେ କ’ଣ ଅବରୋଧ କରିବେ ତାହା ବାଛନ୍ତୁ"
+      },
+      {
+        "file": "map",
+        "title": "ମାନଚିତ୍ର ଅନୁସନ୍ଧାନ କରନ୍ତୁ",
+        "detail": "ଏକ ବଡ଼ ପରଦାରେ ମାନଚିତ୍ରର ଅଧିକ ଦେଖନ୍ତୁ"
+      },
+      {
+        "file": "switcher",
+        "title": "ସମସ୍ତ ଖୋଲା ଟ୍ୟାବ୍ ଦେଖନ୍ତୁ",
+        "detail": "କାର୍ଡ ଭାବରେ ତୁମର ଟ୍ୟାବଗୁଡ଼ିକ ମାଧ୍ୟମରେ ସ୍ୱାଇପ୍ କର"
+      }
+    ]
+  },
+  "pl": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Grupuj karty według obszaru roboczego",
+        "detail": "Trzymaj karty służbowe i osobiste oddzielnie"
+      },
+      {
+        "file": "switcher",
+        "title": "Przełączanie między zakładkami",
+        "detail": "Przesuń w górę kartę, aby zamknąć kartę"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokuj reklamy i moduły śledzące",
+        "detail": "Wybierz, co chcesz blokować w każdej witrynie"
+      },
+      {
+        "file": "menu-display",
+        "title": "Czytaj we własnym tempie",
+        "detail": "Przetłumacz, powiększ lub przełącz w tryb czytnika"
+      },
+      {
+        "file": "search",
+        "title": "Przeszukaj internet i swoje karty",
+        "detail": "Znajdź stronę bez otwierania jej ponownie"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Zainstaluj rozszerzenia",
+        "detail": "Dodaj tryb ciemny do swoich ulubionych witryn"
+      },
+      {
+        "file": "incognito",
+        "title": "Przeglądanie prywatne",
+        "detail": "Otwórz prywatną kartę jednym dotknięciem"
+      },
+      {
+        "file": "account",
+        "title": "Synchronizuj między urządzeniami",
+        "detail": "Synchronizuj karty z komputerem Mac lub przechowuj je na tym urządzeniu"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Uporządkuj swoje karty",
+        "detail": "Przypinaj witryny i trzymaj powiązane karty razem"
+      },
+      {
+        "file": "lisbon",
+        "title": "Więcej miejsca na czytanie",
+        "detail": "Aby przeczytać stronę, użyj pełnego ekranu"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokuj reklamy i moduły śledzące",
+        "detail": "Wybierz, co chcesz blokować w każdej witrynie"
+      },
+      {
+        "file": "map",
+        "title": "Przeglądaj mapę",
+        "detail": "Zobacz więcej mapy na większym ekranie"
+      },
+      {
+        "file": "switcher",
+        "title": "Wyświetl wszystkie otwarte karty",
+        "detail": "Przesuwaj karty jak karty"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Więcej miejsca na zakładki",
+        "detail": "Rozwiń, aby przełączać się między grupami kart"
+      },
+      {
+        "file": "lisbon",
+        "title": "Czytaj na pełnym ekranie",
+        "detail": "Rozłóż telefon, aby zobaczyć większą część strony"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokuj reklamy i moduły śledzące",
+        "detail": "Wybierz, co chcesz blokować w każdej witrynie"
+      },
+      {
+        "file": "map",
+        "title": "Przeglądaj mapę",
+        "detail": "Zobacz więcej mapy na większym ekranie"
+      },
+      {
+        "file": "switcher",
+        "title": "Wyświetl wszystkie otwarte karty",
+        "detail": "Przesuwaj karty jak karty"
+      }
+    ]
+  },
+  "pt-BR": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Agrupar guias por área de trabalho",
+        "detail": "Mantenha suas guias pessoais e de trabalho separadas"
+      },
+      {
+        "file": "switcher",
+        "title": "Alternar entre guias",
+        "detail": "Deslize um cartão para cima para fechar a guia"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloquear anúncios e rastreadores",
+        "detail": "Escolha o que bloquear em cada site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Leia no seu próprio ritmo",
+        "detail": "Traduzir, ampliar ou alternar para o modo leitor"
+      },
+      {
+        "file": "search",
+        "title": "Pesquise na web e em suas guias",
+        "detail": "Encontre uma página sem abri-la novamente"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Instalar extensões",
+        "detail": "Adicione o modo escuro aos seus sites favoritos"
+      },
+      {
+        "file": "incognito",
+        "title": "Navegação privada",
+        "detail": "Abra uma guia privada com um toque"
+      },
+      {
+        "file": "account",
+        "title": "Sincronize entre dispositivos",
+        "detail": "Sincronize guias com seu Mac ou mantenha-as neste dispositivo"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organize suas guias",
+        "detail": "Fixe sites e mantenha as guias relacionadas juntas"
+      },
+      {
+        "file": "lisbon",
+        "title": "Mais espaço para leitura",
+        "detail": "Use a tela inteira para ler uma página"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anúncios e rastreadores",
+        "detail": "Escolha o que bloquear em cada site"
+      },
+      {
+        "file": "map",
+        "title": "Explorar o mapa",
+        "detail": "Veja mais do mapa em uma tela maior"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas as guias abertas",
+        "detail": "Passe pelas suas guias como cartões"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Mais espaço para guias",
+        "detail": "Desdobre para alternar entre grupos de guias"
+      },
+      {
+        "file": "lisbon",
+        "title": "Leia em tela cheia",
+        "detail": "Desdobre seu telefone para ver mais da página"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anúncios e rastreadores",
+        "detail": "Escolha o que bloquear em cada site"
+      },
+      {
+        "file": "map",
+        "title": "Explorar o mapa",
+        "detail": "Veja mais do mapa em uma tela maior"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas as guias abertas",
+        "detail": "Passe pelas suas guias como cartões"
+      }
+    ]
+  },
+  "pt-PT": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Agrupar separadores por área de trabalho",
+        "detail": "Mantenha as suas guias pessoais e de trabalho separadas"
+      },
+      {
+        "file": "switcher",
+        "title": "Alternar entre separadores",
+        "detail": "Deslize um cartão para cima para fechar o separador"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloquear anúncios e rastreadores",
+        "detail": "Escolha o que bloquear em cada site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Leia ao seu próprio ritmo",
+        "detail": "Traduzir, ampliar ou alternar para o modo de leitor"
+      },
+      {
+        "file": "search",
+        "title": "Pesquise na web e nas suas guias",
+        "detail": "Encontrar uma página sem a abrir novamente"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Instalar extensões",
+        "detail": "Adicione o modo escuro aos seus sites favoritos"
+      },
+      {
+        "file": "incognito",
+        "title": "Navegação privada",
+        "detail": "Abra um separador privado com um toque"
+      },
+      {
+        "file": "account",
+        "title": "Sincronizar entre dispositivos",
+        "detail": "Sincronize separadores com o seu Mac ou mantenha-os neste dispositivo"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organize as suas guias",
+        "detail": "Fixe sites e mantenha as guias relacionadas juntas"
+      },
+      {
+        "file": "lisbon",
+        "title": "Mais espaço para a leitura",
+        "detail": "Utilize o ecrã inteiro para ler uma página"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anúncios e rastreadores",
+        "detail": "Escolha o que bloquear em cada site"
+      },
+      {
+        "file": "map",
+        "title": "Explorar o mapa",
+        "detail": "Ver mais do mapa num ecrã maior"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas as abas abertas",
+        "detail": "Passe pelas suas guias como cartões"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Mais espaço para guias",
+        "detail": "Desdobre para alternar entre grupos de separadores"
+      },
+      {
+        "file": "lisbon",
+        "title": "Leia em ecrã inteiro",
+        "detail": "Desdobre o seu telefone para ver mais da página"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anúncios e rastreadores",
+        "detail": "Escolha o que bloquear em cada site"
+      },
+      {
+        "file": "map",
+        "title": "Explorar o mapa",
+        "detail": "Ver mais do mapa num ecrã maior"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas as abas abertas",
+        "detail": "Passe pelas suas guias como cartões"
+      }
+    ]
+  },
+  "pa-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "ਵਰਕਸਪੇਸ ਦੁਆਰਾ ਟੈਬਾਂ ਦਾ ਸਮੂਹ ਕਰੋ",
+        "detail": "ਆਪਣੇ ਕੰਮ ਅਤੇ ਨਿੱਜੀ ਟੈਬਾਂ ਨੂੰ ਅਲੱਗ ਰੱਖੋ"
+      },
+      {
+        "file": "switcher",
+        "title": "ਟੈਬਾਂ ਵਿਚਕਾਰ ਸਵਿਚ ਕਰੋ",
+        "detail": "ਟੈਬ ਨੂੰ ਬੰਦ ਕਰਨ ਲਈ ਇੱਕ ਕਾਰਡ 'ਤੇ ਉੱਪਰ ਵੱਲ ਸਵਾਈਪ ਕਰੋ"
+      },
+      {
+        "file": "site-settings",
+        "title": "ਇਸ਼ਤਿਹਾਰਾਂ ਅਤੇ ਟਰੈਕਰਾਂ ਨੂੰ ਬਲੌਕ ਕਰੋ",
+        "detail": "ਚੁਣੋ ਕਿ ਹਰੇਕ ਸਾਈਟ 'ਤੇ ਕੀ ਬਲੌਕ ਕਰਨਾ ਹੈ"
+      },
+      {
+        "file": "menu-display",
+        "title": "ਆਪਣੀ ਰਫਤਾਰ ਨਾਲ ਪੜ੍ਹੋ",
+        "detail": "ਅਨੁਵਾਦ ਕਰੋ, ਜ਼ੂਮ ਇਨ ਕਰੋ ਜਾਂ ਰੀਡਰ ਮੋਡ ਵਿੱਚ ਸਵਿਚ ਕਰੋ"
+      },
+      {
+        "file": "search",
+        "title": "ਵੈੱਬ ਅਤੇ ਆਪਣੀਆਂ ਟੈਬਾਂ ਖੋਜੋ",
+        "detail": "ਇਸਨੂੰ ਦੁਬਾਰਾ ਖੋਲ੍ਹੇ ਬਿਨਾਂ ਇੱਕ ਪੰਨਾ ਲੱਭੋ"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "ਐਕਸਟੈਂਸ਼ਨਾਂ ਨੂੰ ਸਥਾਪਿਤ ਕਰੋ",
+        "detail": "ਆਪਣੀਆਂ ਮਨਪਸੰਦ ਸਾਈਟਾਂ 'ਤੇ ਡਾਰਕ ਮੋਡ ਸ਼ਾਮਲ ਕਰੋ"
+      },
+      {
+        "file": "incognito",
+        "title": "ਪ੍ਰਾਈਵੇਟ ਬ੍ਰਾਊਜ਼ਿੰਗ",
+        "detail": "ਇੱਕ ਟੈਪ ਨਾਲ ਇੱਕ ਪ੍ਰਾਈਵੇਟ ਟੈਬ ਖੋਲ੍ਹੋ"
+      },
+      {
+        "file": "account",
+        "title": "ਡਿਵਾਈਸਾਂ ਵਿੱਚ ਸਿੰਕ ਕਰੋ",
+        "detail": "ਟੈਬਾਂ ਨੂੰ ਆਪਣੇ ਮੈਕ ਨਾਲ ਸਿੰਕ ਕਰੋ ਜਾਂ ਉਹਨਾਂ ਨੂੰ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਰੱਖੋ"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "ਆਪਣੀਆਂ ਟੈਬਾਂ ਨੂੰ ਵਿਵਸਥਿਤ ਕਰੋ",
+        "detail": "ਸਾਈਟਾਂ ਨੂੰ ਪਿੰਨ ਕਰੋ ਅਤੇ ਸੰਬੰਧਿਤ ਟੈਬਾਂ ਨੂੰ ਇਕੱਠੇ ਰੱਖੋ"
+      },
+      {
+        "file": "lisbon",
+        "title": "ਪੜ੍ਹਨ ਲਈ ਵਧੇਰੇ ਥਾਂ",
+        "detail": "ਇੱਕ ਪੰਨਾ ਪੜ੍ਹਨ ਲਈ ਪੂਰੀ ਸਕ੍ਰੀਨ ਦੀ ਵਰਤੋਂ ਕਰੋ"
+      },
+      {
+        "file": "blocker",
+        "title": "ਇਸ਼ਤਿਹਾਰਾਂ ਅਤੇ ਟਰੈਕਰਾਂ ਨੂੰ ਬਲੌਕ ਕਰੋ",
+        "detail": "ਚੁਣੋ ਕਿ ਹਰੇਕ ਸਾਈਟ 'ਤੇ ਕੀ ਬਲੌਕ ਕਰਨਾ ਹੈ"
+      },
+      {
+        "file": "map",
+        "title": "ਨਕਸ਼ੇ ਦੀ ਪੜਚੋਲ ਕਰੋ",
+        "detail": "ਇੱਕ ਵੱਡੀ ਸਕ੍ਰੀਨ 'ਤੇ ਨਕਸ਼ੇ ਦੇ ਹੋਰ ਦੇਖੋ"
+      },
+      {
+        "file": "switcher",
+        "title": "ਸਾਰੀਆਂ ਖੁੱਲ੍ਹੀਆਂ ਟੈਬਾਂ ਦੇਖੋ",
+        "detail": "ਕਾਰਡਾਂ ਦੇ ਰੂਪ ਵਿੱਚ ਆਪਣੀਆਂ ਟੈਬਾਂ ਵਿੱਚੋਂ ਸਵਾਈਪ ਕਰੋ"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ਟੈਬਾਂ ਲਈ ਹੋਰ ਥਾਂ",
+        "detail": "ਟੈਬਾਂ ਦੇ ਸਮੂਹਾਂ ਵਿਚਕਾਰ ਸਵਿੱਚ ਕਰਨ ਲਈ ਖੋਲ੍ਹੋ"
+      },
+      {
+        "file": "lisbon",
+        "title": "ਪੂਰੀ ਸਕ੍ਰੀਨ 'ਤੇ ਪੜ੍ਹੋ",
+        "detail": "ਹੋਰ ਪੰਨਾ ਦੇਖਣ ਲਈ ਆਪਣੇ ਫ਼ੋਨ ਨੂੰ ਖੋਲ੍ਹੋ"
+      },
+      {
+        "file": "blocker",
+        "title": "ਇਸ਼ਤਿਹਾਰਾਂ ਅਤੇ ਟਰੈਕਰਾਂ ਨੂੰ ਬਲੌਕ ਕਰੋ",
+        "detail": "ਚੁਣੋ ਕਿ ਹਰੇਕ ਸਾਈਟ 'ਤੇ ਕੀ ਬਲੌਕ ਕਰਨਾ ਹੈ"
+      },
+      {
+        "file": "map",
+        "title": "ਨਕਸ਼ੇ ਦੀ ਪੜਚੋਲ ਕਰੋ",
+        "detail": "ਇੱਕ ਵੱਡੀ ਸਕ੍ਰੀਨ 'ਤੇ ਨਕਸ਼ੇ ਦੇ ਹੋਰ ਦੇਖੋ"
+      },
+      {
+        "file": "switcher",
+        "title": "ਸਾਰੀਆਂ ਖੁੱਲ੍ਹੀਆਂ ਟੈਬਾਂ ਦੇਖੋ",
+        "detail": "ਕਾਰਡਾਂ ਦੇ ਰੂਪ ਵਿੱਚ ਆਪਣੀਆਂ ਟੈਬਾਂ ਵਿੱਚੋਂ ਸਵਾਈਪ ਕਰੋ"
+      }
+    ]
+  },
+  "ro": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Grupați filele după spațiul de lucru",
+        "detail": "Păstrați-vă filele personale și de lucru separate"
+      },
+      {
+        "file": "switcher",
+        "title": "Comutați între file",
+        "detail": "Glisați în sus pe un card pentru a închide fila"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blocați reclamele și instrumentele de urmărire",
+        "detail": "Alegeți ce să blocați pe fiecare site"
+      },
+      {
+        "file": "menu-display",
+        "title": "Citește în ritmul tău",
+        "detail": "Traduceți, măriți sau comutați în modul cititor"
+      },
+      {
+        "file": "search",
+        "title": "Căutați pe web și în filele dvs",
+        "detail": "Găsiți o pagină fără a o deschide din nou"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Instalați extensii",
+        "detail": "Adăugați modul întunecat pe site-urile dvs. preferate"
+      },
+      {
+        "file": "incognito",
+        "title": "Navigare privată",
+        "detail": "Deschideți o filă privată cu o singură atingere"
+      },
+      {
+        "file": "account",
+        "title": "Sincronizare între dispozitive",
+        "detail": "Sincronizați filele cu Mac-ul dvs. sau păstrați-le pe acest dispozitiv"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organizați-vă filele",
+        "detail": "Fixați site-urile și păstrați filele asociate împreună"
+      },
+      {
+        "file": "lisbon",
+        "title": "Mai mult spațiu pentru lectură",
+        "detail": "Utilizați ecranul complet pentru a citi o pagină"
+      },
+      {
+        "file": "blocker",
+        "title": "Blocați reclamele și instrumentele de urmărire",
+        "detail": "Alegeți ce să blocați pe fiecare site"
+      },
+      {
+        "file": "map",
+        "title": "Explorează harta",
+        "detail": "Vedeți mai multe din hartă pe un ecran mai mare"
+      },
+      {
+        "file": "switcher",
+        "title": "Vizualizați toate filele deschise",
+        "detail": "Glisați prin file ca carduri"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Mai mult loc pentru file",
+        "detail": "Deschideți pentru a comuta între grupurile de file"
+      },
+      {
+        "file": "lisbon",
+        "title": "Citiți pe tot ecranul",
+        "detail": "Deschideți telefonul pentru a vedea mai mult din pagină"
+      },
+      {
+        "file": "blocker",
+        "title": "Blocați reclamele și instrumentele de urmărire",
+        "detail": "Alegeți ce să blocați pe fiecare site"
+      },
+      {
+        "file": "map",
+        "title": "Explorează harta",
+        "detail": "Vedeți mai multe din hartă pe un ecran mai mare"
+      },
+      {
+        "file": "switcher",
+        "title": "Vizualizați toate filele deschise",
+        "detail": "Glisați prin file ca carduri"
+      }
+    ]
+  },
+  "ru": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Вкладки по пространствам",
+        "detail": "Отделите рабочие вкладки от личных"
+      },
+      {
+        "file": "switcher",
+        "title": "Вкладки как карточки",
+        "detail": "Смахните карточку вверх, чтобы закрыть вкладку"
+      },
+      {
+        "file": "site-settings",
+        "title": "Без рекламы и трекеров",
+        "detail": "Выбирайте, что блокировать на каждом сайте"
+      },
+      {
+        "file": "menu-display",
+        "title": "Чтение и перевод",
+        "detail": "Переводите страницы, меняйте масштаб или включайте режим чтения"
+      },
+      {
+        "file": "search",
+        "title": "Поиск по вкладкам и в сети",
+        "detail": "Найдите страницу, не открывая её снова"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Расширения для сайтов",
+        "detail": "Добавьте тёмную тему на любимые сайты"
+      },
+      {
+        "file": "incognito",
+        "title": "Режим инкогнито",
+        "detail": "Откройте приватную вкладку одним касанием"
+      },
+      {
+        "file": "account",
+        "title": "Синхронизация с Mac",
+        "detail": "Синхронизируйте вкладки или храните их только на устройстве"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Вкладки по пространствам",
+        "detail": "Закрепляйте сайты и собирайте связанные вкладки вместе"
+      },
+      {
+        "file": "lisbon",
+        "title": "Больше места для чтения",
+        "detail": "Разверните страницу на весь экран"
+      },
+      {
+        "file": "blocker",
+        "title": "Без рекламы и трекеров",
+        "detail": "Выбирайте, что блокировать на каждом сайте"
+      },
+      {
+        "file": "map",
+        "title": "Карта на весь экран",
+        "detail": "На большом экране видно больше деталей"
+      },
+      {
+        "file": "switcher",
+        "title": "Все вкладки перед глазами",
+        "detail": "Листайте открытые страницы как карточки"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Пространства на большом экране",
+        "detail": "Переключайтесь между группами вкладок на раскрытом экране"
+      },
+      {
+        "file": "lisbon",
+        "title": "Читайте на весь экран",
+        "detail": "Раскройте телефон, чтобы видеть больше текста"
+      },
+      {
+        "file": "blocker",
+        "title": "Без рекламы и трекеров",
+        "detail": "Выбирайте, что блокировать на каждом сайте"
+      },
+      {
+        "file": "map",
+        "title": "Карта на весь экран",
+        "detail": "На большом экране видно больше деталей"
+      },
+      {
+        "file": "switcher",
+        "title": "Все вкладки перед глазами",
+        "detail": "Листайте открытые страницы как карточки"
+      }
+    ]
+  },
+  "sk": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Zoskupte karty podľa pracovného priestoru",
+        "detail": "Udržujte svoje pracovné a osobné karty oddelené"
+      },
+      {
+        "file": "switcher",
+        "title": "Prepínajte medzi kartami",
+        "detail": "Kartu zatvoríte potiahnutím prstom nahor po karte"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokujte reklamy a sledovače",
+        "detail": "Vyberte, čo chcete blokovať na jednotlivých stránkach"
+      },
+      {
+        "file": "menu-display",
+        "title": "Čítajte vlastným tempom",
+        "detail": "Prekladajte, približujte alebo prepnite do režimu čítačky"
+      },
+      {
+        "file": "search",
+        "title": "Hľadajte na webe a na svojich kartách",
+        "detail": "Nájdite stránku bez toho, aby ste ju znova otvorili"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Nainštalujte rozšírenia",
+        "detail": "Pridajte tmavý režim na svoje obľúbené stránky"
+      },
+      {
+        "file": "incognito",
+        "title": "Súkromné prehliadanie",
+        "detail": "Otvorte súkromnú kartu jedným klepnutím"
+      },
+      {
+        "file": "account",
+        "title": "Synchronizácia medzi zariadeniami",
+        "detail": "Synchronizujte karty s počítačom Mac alebo ich ponechajte v tomto zariadení"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Usporiadajte si karty",
+        "detail": "Pripnite stránky a ponechajte súvisiace karty pohromade"
+      },
+      {
+        "file": "lisbon",
+        "title": "Viac priestoru na čítanie",
+        "detail": "Na čítanie stránky použite celú obrazovku"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokujte reklamy a sledovače",
+        "detail": "Vyberte, čo chcete blokovať na jednotlivých stránkach"
+      },
+      {
+        "file": "map",
+        "title": "Preskúmajte mapu",
+        "detail": "Pozrite si viac z mapy na väčšej obrazovke"
+      },
+      {
+        "file": "switcher",
+        "title": "Zobraziť všetky otvorené karty",
+        "detail": "Prejdite si karty ako karty"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Viac miesta pre karty",
+        "detail": "Rozbalením môžete prepínať medzi skupinami kariet"
+      },
+      {
+        "file": "lisbon",
+        "title": "Čítajte na celej obrazovke",
+        "detail": "Rozbaľte telefón, aby ste videli viac zo stránky"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokujte reklamy a sledovače",
+        "detail": "Vyberte, čo chcete blokovať na jednotlivých stránkach"
+      },
+      {
+        "file": "map",
+        "title": "Preskúmajte mapu",
+        "detail": "Pozrite si viac z mapy na väčšej obrazovke"
+      },
+      {
+        "file": "switcher",
+        "title": "Zobraziť všetky otvorené karty",
+        "detail": "Prejdite si karty ako karty"
+      }
+    ]
+  },
+  "sl-SI": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Združi zavihke po delovnem prostoru",
+        "detail": "Ločite službene in osebne zavihke"
+      },
+      {
+        "file": "switcher",
+        "title": "Preklapljanje med zavihki",
+        "detail": "Povlecite navzgor po kartici, da zaprete zavihek"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blokirajte oglase in sledilnike",
+        "detail": "Izberite, kaj želite blokirati na posameznem spletnem mestu"
+      },
+      {
+        "file": "menu-display",
+        "title": "Berite v svojem tempu",
+        "detail": "Prevedite, povečajte ali preklopite v način branja"
+      },
+      {
+        "file": "search",
+        "title": "Iščite po spletu in zavihkih",
+        "detail": "Poiščite stran, ne da bi jo znova odprli"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Namestite razširitve",
+        "detail": "Svojim priljubljenim spletnim mestom dodajte temni način"
+      },
+      {
+        "file": "incognito",
+        "title": "Zasebno brskanje",
+        "detail": "Odprite zasebni zavihek z enim dotikom"
+      },
+      {
+        "file": "account",
+        "title": "Sinhronizacija med napravami",
+        "detail": "Sinhronizirajte zavihke z računalnikom Mac ali jih hranite v tej napravi"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organizirajte svoje zavihke",
+        "detail": "Pripnite spletna mesta in imejte povezane zavihke skupaj"
+      },
+      {
+        "file": "lisbon",
+        "title": "Več prostora za branje",
+        "detail": "Za branje strani uporabite celoten zaslon"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokirajte oglase in sledilnike",
+        "detail": "Izberite, kaj želite blokirati na posameznem spletnem mestu"
+      },
+      {
+        "file": "map",
+        "title": "Raziščite zemljevid",
+        "detail": "Oglejte si več zemljevida na večjem zaslonu"
+      },
+      {
+        "file": "switcher",
+        "title": "Ogled vseh odprtih zavihkov",
+        "detail": "Povlecite po zavihkih kot karticah"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Več prostora za zavihke",
+        "detail": "Odprite za preklapljanje med skupinami zavihkov"
+      },
+      {
+        "file": "lisbon",
+        "title": "Preberite na celotnem zaslonu",
+        "detail": "Razprite telefon, da si ogledate večji del strani"
+      },
+      {
+        "file": "blocker",
+        "title": "Blokirajte oglase in sledilnike",
+        "detail": "Izberite, kaj želite blokirati na posameznem spletnem mestu"
+      },
+      {
+        "file": "map",
+        "title": "Raziščite zemljevid",
+        "detail": "Oglejte si več zemljevida na večjem zaslonu"
+      },
+      {
+        "file": "switcher",
+        "title": "Ogled vseh odprtih zavihkov",
+        "detail": "Povlecite po zavihkih kot karticah"
+      }
+    ]
+  },
+  "es-MX": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Agrupar pestañas por espacio de trabajo",
+        "detail": "Mantenga sus pestañas de trabajo y personales separadas"
+      },
+      {
+        "file": "switcher",
+        "title": "Cambiar entre pestañas",
+        "detail": "Desliza hacia arriba una tarjeta para cerrar la pestaña"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloquear anuncios y rastreadores",
+        "detail": "Elige qué bloquear en cada sitio"
+      },
+      {
+        "file": "menu-display",
+        "title": "Lee a tu propio ritmo",
+        "detail": "Traduce, amplía o cambia al modo lector"
+      },
+      {
+        "file": "search",
+        "title": "Busca en la web y en tus pestañas",
+        "detail": "Encuentra una página sin volver a abrirla"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Instalar extensiones",
+        "detail": "Agrega el modo oscuro a tus sitios favoritos"
+      },
+      {
+        "file": "incognito",
+        "title": "Navegación privada",
+        "detail": "Abre una pestaña privada con un toque"
+      },
+      {
+        "file": "account",
+        "title": "Sincronización entre dispositivos",
+        "detail": "Sincroniza pestañas con tu Mac o mantenlas en este dispositivo"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organiza tus pestañas",
+        "detail": "Fijar sitios y mantener juntas las pestañas relacionadas"
+      },
+      {
+        "file": "lisbon",
+        "title": "Más espacio para leer",
+        "detail": "Utilice la pantalla completa para leer una página"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anuncios y rastreadores",
+        "detail": "Elige qué bloquear en cada sitio"
+      },
+      {
+        "file": "map",
+        "title": "Explora el mapa",
+        "detail": "Ver más del mapa en una pantalla más grande"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas las pestañas abiertas",
+        "detail": "Desliza tus pestañas como tarjetas"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Más espacio para pestañas",
+        "detail": "Desplegar para cambiar entre grupos de pestañas"
+      },
+      {
+        "file": "lisbon",
+        "title": "Leer en pantalla completa",
+        "detail": "Desdobla tu teléfono para ver más de la página."
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anuncios y rastreadores",
+        "detail": "Elige qué bloquear en cada sitio"
+      },
+      {
+        "file": "map",
+        "title": "Explora el mapa",
+        "detail": "Ver más del mapa en una pantalla más grande"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas las pestañas abiertas",
+        "detail": "Desliza tus pestañas como tarjetas"
+      }
+    ]
+  },
+  "es-ES": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Agrupar pestañas por espacio de trabajo",
+        "detail": "Mantenga sus pestañas de trabajo y personales separadas"
+      },
+      {
+        "file": "switcher",
+        "title": "Cambiar entre pestañas",
+        "detail": "Desliza hacia arriba una tarjeta para cerrar la pestaña"
+      },
+      {
+        "file": "site-settings",
+        "title": "Bloquear anuncios y rastreadores",
+        "detail": "Elige qué bloquear en cada sitio"
+      },
+      {
+        "file": "menu-display",
+        "title": "Lee a tu propio ritmo",
+        "detail": "Traduce, amplía o cambia al modo lector"
+      },
+      {
+        "file": "search",
+        "title": "Busca en la web y en tus pestañas",
+        "detail": "Encuentra una página sin volver a abrirla"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Instalar extensiones",
+        "detail": "Agrega el modo oscuro a tus sitios favoritos"
+      },
+      {
+        "file": "incognito",
+        "title": "Navegación privada",
+        "detail": "Abre una pestaña privada con un toque"
+      },
+      {
+        "file": "account",
+        "title": "Sincronización entre dispositivos",
+        "detail": "Sincroniza pestañas con tu Mac o mantenlas en este dispositivo"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organiza tus pestañas",
+        "detail": "Fijar sitios y mantener juntas las pestañas relacionadas"
+      },
+      {
+        "file": "lisbon",
+        "title": "Más espacio para leer",
+        "detail": "Utilice la pantalla completa para leer una página"
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anuncios y rastreadores",
+        "detail": "Elige qué bloquear en cada sitio"
+      },
+      {
+        "file": "map",
+        "title": "Explora el mapa",
+        "detail": "Ver más del mapa en una pantalla más grande"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas las pestañas abiertas",
+        "detail": "Desliza tus pestañas como tarjetas"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Más espacio para pestañas",
+        "detail": "Desplegar para cambiar entre grupos de pestañas"
+      },
+      {
+        "file": "lisbon",
+        "title": "Leer en pantalla completa",
+        "detail": "Desdobla tu teléfono para ver más de la página."
+      },
+      {
+        "file": "blocker",
+        "title": "Bloquear anuncios y rastreadores",
+        "detail": "Elige qué bloquear en cada sitio"
+      },
+      {
+        "file": "map",
+        "title": "Explora el mapa",
+        "detail": "Ver más del mapa en una pantalla más grande"
+      },
+      {
+        "file": "switcher",
+        "title": "Ver todas las pestañas abiertas",
+        "detail": "Desliza tus pestañas como tarjetas"
+      }
+    ]
+  },
+  "sv": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Gruppera flikar efter arbetsyta",
+        "detail": "Håll flikarna för arbete och personliga åtskilda"
+      },
+      {
+        "file": "switcher",
+        "title": "Växla mellan flikar",
+        "detail": "Svep uppåt på ett kort för att stänga fliken"
+      },
+      {
+        "file": "site-settings",
+        "title": "Blockera annonser och spårare",
+        "detail": "Välj vad som ska blockeras på varje sida"
+      },
+      {
+        "file": "menu-display",
+        "title": "Läs i din egen takt",
+        "detail": "Översätt, zooma in eller växla till läsarläge"
+      },
+      {
+        "file": "search",
+        "title": "Sök på webben och dina flikar",
+        "detail": "Hitta en sida utan att öppna den igen"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Installera tillägg",
+        "detail": "Lägg till mörkt läge på dina favoritsajter"
+      },
+      {
+        "file": "incognito",
+        "title": "Privat surfning",
+        "detail": "Öppna en privat flik med ett tryck"
+      },
+      {
+        "file": "account",
+        "title": "Synkronisera mellan enheter",
+        "detail": "Synkronisera flikar med din Mac eller behåll dem på den här enheten"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Organisera dina flikar",
+        "detail": "Fäst webbplatser och håll relaterade flikar tillsammans"
+      },
+      {
+        "file": "lisbon",
+        "title": "Mer utrymme för läsning",
+        "detail": "Använd helskärm för att läsa en sida"
+      },
+      {
+        "file": "blocker",
+        "title": "Blockera annonser och spårare",
+        "detail": "Välj vad som ska blockeras på varje sida"
+      },
+      {
+        "file": "map",
+        "title": "Utforska kartan",
+        "detail": "Se mer av kartan på en större skärm"
+      },
+      {
+        "file": "switcher",
+        "title": "Visa alla öppna flikar",
+        "detail": "Svep genom dina flikar som kort"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Mer plats för flikar",
+        "detail": "Vik ut för att växla mellan grupper av flikar"
+      },
+      {
+        "file": "lisbon",
+        "title": "Läs på helskärm",
+        "detail": "Vik ut din telefon för att se mer av sidan"
+      },
+      {
+        "file": "blocker",
+        "title": "Blockera annonser och spårare",
+        "detail": "Välj vad som ska blockeras på varje sida"
+      },
+      {
+        "file": "map",
+        "title": "Utforska kartan",
+        "detail": "Se mer av kartan på en större skärm"
+      },
+      {
+        "file": "switcher",
+        "title": "Visa alla öppna flikar",
+        "detail": "Svep genom dina flikar som kort"
+      }
+    ]
+  },
+  "ta-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "பணியிடத்தின்படி தாவல்களைக் குழுவாக்கவும்",
+        "detail": "உங்கள் பணி மற்றும் தனிப்பட்ட தாவல்களை தனித்தனியாக வைத்திருங்கள்"
+      },
+      {
+        "file": "switcher",
+        "title": "தாவல்களுக்கு இடையில் மாறவும்",
+        "detail": "தாவலை மூட கார்டில் மேல்நோக்கி ஸ்வைப் செய்யவும்"
+      },
+      {
+        "file": "site-settings",
+        "title": "விளம்பரங்கள் மற்றும் டிராக்கர்களைத் தடு",
+        "detail": "ஒவ்வொரு தளத்திலும் எதைத் தடுக்க வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்"
+      },
+      {
+        "file": "menu-display",
+        "title": "உங்கள் சொந்த வேகத்தில் படியுங்கள்",
+        "detail": "மொழிபெயர்க்கவும், பெரிதாக்கவும் அல்லது ரீடர் பயன்முறைக்கு மாறவும்"
+      },
+      {
+        "file": "search",
+        "title": "இணையத்திலும் உங்கள் தாவல்களிலும் தேடவும்",
+        "detail": "மீண்டும் திறக்காமல் ஒரு பக்கத்தைக் கண்டறியவும்"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "நீட்டிப்புகளை நிறுவவும்",
+        "detail": "உங்களுக்குப் பிடித்த தளங்களில் இருண்ட பயன்முறையைச் சேர்க்கவும்"
+      },
+      {
+        "file": "incognito",
+        "title": "தனிப்பட்ட உலாவல்",
+        "detail": "ஒரே தட்டலில் தனிப்பட்ட தாவலைத் திறக்கவும்"
+      },
+      {
+        "file": "account",
+        "title": "சாதனங்கள் முழுவதும் ஒத்திசைக்கவும்",
+        "detail": "உங்கள் Mac உடன் தாவல்களை ஒத்திசைக்கவும் அல்லது அவற்றை இந்தச் சாதனத்தில் வைத்திருக்கவும்"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "உங்கள் தாவல்களை ஒழுங்கமைக்கவும்",
+        "detail": "தளங்களைப் பின் மற்றும் தொடர்புடைய தாவல்களை ஒன்றாக வைத்திருங்கள்"
+      },
+      {
+        "file": "lisbon",
+        "title": "படிக்க அதிக இடம்",
+        "detail": "ஒரு பக்கத்தைப் படிக்க முழுத் திரையைப் பயன்படுத்தவும்"
+      },
+      {
+        "file": "blocker",
+        "title": "விளம்பரங்கள் மற்றும் டிராக்கர்களைத் தடு",
+        "detail": "ஒவ்வொரு தளத்திலும் எதைத் தடுக்க வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்"
+      },
+      {
+        "file": "map",
+        "title": "வரைபடத்தை ஆராயுங்கள்",
+        "detail": "பெரிய திரையில் வரைபடத்தைப் பார்க்கவும்"
+      },
+      {
+        "file": "switcher",
+        "title": "திறந்திருக்கும் அனைத்து தாவல்களையும் காண்க",
+        "detail": "உங்கள் தாவல்களை கார்டுகளாக ஸ்வைப் செய்யவும்"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "தாவல்களுக்கு அதிக இடம்",
+        "detail": "தாவல்களின் குழுக்களுக்கு இடையே மாற விரிக்கவும்"
+      },
+      {
+        "file": "lisbon",
+        "title": "முழுத்திரையில் படியுங்கள்",
+        "detail": "மேலும் பக்கத்தைப் பார்க்க உங்கள் மொபைலை விரிக்கவும்"
+      },
+      {
+        "file": "blocker",
+        "title": "விளம்பரங்கள் மற்றும் டிராக்கர்களைத் தடு",
+        "detail": "ஒவ்வொரு தளத்திலும் எதைத் தடுக்க வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்"
+      },
+      {
+        "file": "map",
+        "title": "வரைபடத்தை ஆராயுங்கள்",
+        "detail": "பெரிய திரையில் வரைபடத்தைப் பார்க்கவும்"
+      },
+      {
+        "file": "switcher",
+        "title": "திறந்திருக்கும் அனைத்து தாவல்களையும் காண்க",
+        "detail": "உங்கள் தாவல்களை கார்டுகளாக ஸ்வைப் செய்யவும்"
+      }
+    ]
+  },
+  "te-IN": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "కార్యస్థలం ద్వారా ట్యాబ్‌లను సమూహపరచండి",
+        "detail": "మీ పని మరియు వ్యక్తిగత ట్యాబ్‌లను వేరుగా ఉంచండి"
+      },
+      {
+        "file": "switcher",
+        "title": "ట్యాబ్‌ల మధ్య మారండి",
+        "detail": "ట్యాబ్‌ను మూసివేయడానికి కార్డ్‌పై పైకి స్వైప్ చేయండి"
+      },
+      {
+        "file": "site-settings",
+        "title": "ప్రకటనలు మరియు ట్రాకర్‌లను బ్లాక్ చేయండి",
+        "detail": "ప్రతి సైట్‌లో ఏది బ్లాక్ చేయాలో ఎంచుకోండి"
+      },
+      {
+        "file": "menu-display",
+        "title": "మీ స్వంత వేగంతో చదవండి",
+        "detail": "అనువదించండి, జూమ్ ఇన్ చేయండి లేదా రీడర్ మోడ్‌కి మారండి"
+      },
+      {
+        "file": "search",
+        "title": "వెబ్ మరియు మీ ట్యాబ్‌లను శోధించండి",
+        "detail": "పేజీని మళ్లీ తెరవకుండానే కనుగొనండి"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "పొడిగింపులను ఇన్స్టాల్ చేయండి",
+        "detail": "మీకు ఇష్టమైన సైట్‌లకు డార్క్ మోడ్‌ని జోడించండి"
+      },
+      {
+        "file": "incognito",
+        "title": "ప్రైవేట్ బ్రౌజింగ్",
+        "detail": "ఒక ట్యాప్‌తో ప్రైవేట్ ట్యాబ్‌ను తెరవండి"
+      },
+      {
+        "file": "account",
+        "title": "పరికరాల అంతటా సమకాలీకరించండి",
+        "detail": "మీ Macతో ట్యాబ్‌లను సమకాలీకరించండి లేదా వాటిని ఈ పరికరంలో ఉంచండి"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "మీ ట్యాబ్‌లను నిర్వహించండి",
+        "detail": "సైట్‌లను పిన్ చేయండి మరియు సంబంధిత ట్యాబ్‌లను కలిపి ఉంచండి"
+      },
+      {
+        "file": "lisbon",
+        "title": "చదవడానికి ఎక్కువ స్థలం",
+        "detail": "పేజీని చదవడానికి పూర్తి స్క్రీన్‌ని ఉపయోగించండి"
+      },
+      {
+        "file": "blocker",
+        "title": "ప్రకటనలు మరియు ట్రాకర్‌లను బ్లాక్ చేయండి",
+        "detail": "ప్రతి సైట్‌లో ఏది బ్లాక్ చేయాలో ఎంచుకోండి"
+      },
+      {
+        "file": "map",
+        "title": "మ్యాప్‌ని అన్వేషించండి",
+        "detail": "పెద్ద స్క్రీన్‌లో మరిన్ని మ్యాప్‌లను చూడండి"
+      },
+      {
+        "file": "switcher",
+        "title": "అన్ని తెరిచిన ట్యాబ్‌లను వీక్షించండి",
+        "detail": "మీ ట్యాబ్‌ల ద్వారా కార్డ్‌లుగా స్వైప్ చేయండి"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ట్యాబ్‌ల కోసం మరింత స్థలం",
+        "detail": "ట్యాబ్‌ల సమూహాల మధ్య మారడానికి విప్పు"
+      },
+      {
+        "file": "lisbon",
+        "title": "పూర్తి స్క్రీన్‌పై చదవండి",
+        "detail": "పేజీలోని మరిన్నింటిని చూడటానికి మీ ఫోన్‌ను విప్పు"
+      },
+      {
+        "file": "blocker",
+        "title": "ప్రకటనలు మరియు ట్రాకర్‌లను బ్లాక్ చేయండి",
+        "detail": "ప్రతి సైట్‌లో ఏది బ్లాక్ చేయాలో ఎంచుకోండి"
+      },
+      {
+        "file": "map",
+        "title": "మ్యాప్‌ని అన్వేషించండి",
+        "detail": "పెద్ద స్క్రీన్‌లో మరిన్ని మ్యాప్‌లను చూడండి"
+      },
+      {
+        "file": "switcher",
+        "title": "అన్ని తెరిచిన ట్యాబ్‌లను వీక్షించండి",
+        "detail": "మీ ట్యాబ్‌ల ద్వారా కార్డ్‌లుగా స్వైప్ చేయండి"
+      }
+    ]
+  },
+  "th": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "จัดกลุ่มแท็บตามพื้นที่ทำงาน",
+        "detail": "แยกแท็บงานและส่วนตัวของคุณออกจากกัน"
+      },
+      {
+        "file": "switcher",
+        "title": "สลับระหว่างแท็บ",
+        "detail": "ปัดขึ้นบนการ์ดเพื่อปิดแท็บ"
+      },
+      {
+        "file": "site-settings",
+        "title": "บล็อกโฆษณาและเครื่องมือติดตาม",
+        "detail": "เลือกสิ่งที่จะบล็อกในแต่ละไซต์"
+      },
+      {
+        "file": "menu-display",
+        "title": "อ่านตามจังหวะของคุณเอง",
+        "detail": "แปล ซูมเข้า หรือสลับไปที่โหมดตัวอ่าน"
+      },
+      {
+        "file": "search",
+        "title": "ค้นหาเว็บและแท็บของคุณ",
+        "detail": "ค้นหาหน้าโดยไม่ต้องเปิดอีกครั้ง"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "ติดตั้งส่วนขยาย",
+        "detail": "เพิ่มโหมดมืดให้กับไซต์โปรดของคุณ"
+      },
+      {
+        "file": "incognito",
+        "title": "การท่องเว็บแบบส่วนตัว",
+        "detail": "เปิดแท็บส่วนตัวด้วยการแตะเพียงครั้งเดียว"
+      },
+      {
+        "file": "account",
+        "title": "ซิงค์ระหว่างอุปกรณ์",
+        "detail": "ซิงค์แท็บกับ Mac ของคุณหรือเก็บไว้บนอุปกรณ์นี้"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "จัดระเบียบแท็บของคุณ",
+        "detail": "ปักหมุดไซต์และเก็บแท็บที่เกี่ยวข้องไว้ด้วยกัน"
+      },
+      {
+        "file": "lisbon",
+        "title": "พื้นที่อ่านหนังสือมากขึ้น",
+        "detail": "ใช้เต็มหน้าจอเพื่ออ่านหน้า"
+      },
+      {
+        "file": "blocker",
+        "title": "บล็อกโฆษณาและเครื่องมือติดตาม",
+        "detail": "เลือกสิ่งที่จะบล็อกในแต่ละไซต์"
+      },
+      {
+        "file": "map",
+        "title": "สำรวจแผนที่",
+        "detail": "ดูแผนที่ได้มากขึ้นบนหน้าจอที่ใหญ่ขึ้น"
+      },
+      {
+        "file": "switcher",
+        "title": "ดูแท็บที่เปิดอยู่ทั้งหมด",
+        "detail": "ปัดผ่านแท็บของคุณเป็นการ์ด"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "พื้นที่มากขึ้นสำหรับแท็บ",
+        "detail": "กางออกเพื่อสลับระหว่างกลุ่มของแท็บ"
+      },
+      {
+        "file": "lisbon",
+        "title": "อ่านแบบเต็มหน้าจอ",
+        "detail": "กางโทรศัพท์ของคุณเพื่อดูหน้าเพิ่มเติม"
+      },
+      {
+        "file": "blocker",
+        "title": "บล็อกโฆษณาและเครื่องมือติดตาม",
+        "detail": "เลือกสิ่งที่จะบล็อกในแต่ละไซต์"
+      },
+      {
+        "file": "map",
+        "title": "สำรวจแผนที่",
+        "detail": "ดูแผนที่ได้มากขึ้นบนหน้าจอที่ใหญ่ขึ้น"
+      },
+      {
+        "file": "switcher",
+        "title": "ดูแท็บที่เปิดอยู่ทั้งหมด",
+        "detail": "ปัดผ่านแท็บของคุณเป็นการ์ด"
+      }
+    ]
+  },
+  "tr": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Sekmeleri çalışma alanına göre gruplandırma",
+        "detail": "İş ve kişisel sekmelerinizi ayrı tutun"
+      },
+      {
+        "file": "switcher",
+        "title": "Sekmeler arasında geçiş yapın",
+        "detail": "Sekmeyi kapatmak için kartı yukarı kaydırın"
+      },
+      {
+        "file": "site-settings",
+        "title": "Reklamları ve izleyicileri engelle",
+        "detail": "Her sitede nelerin engelleneceğini seçin"
+      },
+      {
+        "file": "menu-display",
+        "title": "Kendi hızınızda okuyun",
+        "detail": "Çevir, yakınlaştır veya okuyucu moduna geç"
+      },
+      {
+        "file": "search",
+        "title": "Web'de ve sekmelerinizde arama yapın",
+        "detail": "Bir sayfayı tekrar açmadan bulma"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Uzantıları yükle",
+        "detail": "Favori sitelerinize karanlık modu ekleyin"
+      },
+      {
+        "file": "incognito",
+        "title": "Özel tarama",
+        "detail": "Tek dokunuşla özel bir sekme açın"
+      },
+      {
+        "file": "account",
+        "title": "Cihazlar arasında senkronizasyon",
+        "detail": "Sekmeleri Mac'inizle senkronize edin veya bu cihazda tutun"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Sekmelerinizi düzenleyin",
+        "detail": "Siteleri sabitleyin ve ilgili sekmeleri bir arada tutun"
+      },
+      {
+        "file": "lisbon",
+        "title": "Okumak için daha fazla alan",
+        "detail": "Bir sayfayı okumak için tam ekranı kullanın"
+      },
+      {
+        "file": "blocker",
+        "title": "Reklamları ve izleyicileri engelle",
+        "detail": "Her sitede nelerin engelleneceğini seçin"
+      },
+      {
+        "file": "map",
+        "title": "Haritayı keşfedin",
+        "detail": "Daha büyük ekranda haritanın daha fazlasını görün"
+      },
+      {
+        "file": "switcher",
+        "title": "Tüm açık sekmeleri görüntüle",
+        "detail": "Sekmelerinizi kart olarak kaydırın"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Sekmeler için daha fazla alan",
+        "detail": "Sekme grupları arasında geçiş yapmak için açın"
+      },
+      {
+        "file": "lisbon",
+        "title": "Tam ekranda okuyun",
+        "detail": "Sayfanın daha fazlasını görmek için telefonunuzu açın"
+      },
+      {
+        "file": "blocker",
+        "title": "Reklamları ve izleyicileri engelle",
+        "detail": "Her sitede nelerin engelleneceğini seçin"
+      },
+      {
+        "file": "map",
+        "title": "Haritayı keşfedin",
+        "detail": "Daha büyük ekranda haritanın daha fazlasını görün"
+      },
+      {
+        "file": "switcher",
+        "title": "Tüm açık sekmeleri görüntüle",
+        "detail": "Sekmelerinizi kart olarak kaydırın"
+      }
+    ]
+  },
+  "uk": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Групуйте вкладки за робочою областю",
+        "detail": "Зберігайте робочі та особисті вкладки окремо"
+      },
+      {
+        "file": "switcher",
+        "title": "Перемикання між вкладками",
+        "detail": "Проведіть по картці вгору, щоб закрити вкладку"
+      },
+      {
+        "file": "site-settings",
+        "title": "Блокувати рекламу та трекери",
+        "detail": "Виберіть, що блокувати на кожному сайті"
+      },
+      {
+        "file": "menu-display",
+        "title": "Читайте у власному темпі",
+        "detail": "Перекладайте, збільшуйте або перемикайтеся в режим читання"
+      },
+      {
+        "file": "search",
+        "title": "Шукайте в Інтернеті та на своїх вкладках",
+        "detail": "Знайдіть сторінку, не відкриваючи її знову"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Встановити розширення",
+        "detail": "Додайте темний режим до своїх улюблених сайтів"
+      },
+      {
+        "file": "incognito",
+        "title": "Приватний перегляд",
+        "detail": "Відкрийте приватну вкладку одним дотиком"
+      },
+      {
+        "file": "account",
+        "title": "Синхронізація між пристроями",
+        "detail": "Синхронізуйте вкладки зі своїм Mac або зберігайте їх на цьому пристрої"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Упорядкуйте свої вкладки",
+        "detail": "Закріплюйте сайти та зберігайте пов’язані вкладки разом"
+      },
+      {
+        "file": "lisbon",
+        "title": "Більше місця для читання",
+        "detail": "Щоб прочитати сторінку, використовуйте повний екран"
+      },
+      {
+        "file": "blocker",
+        "title": "Блокувати рекламу та трекери",
+        "detail": "Виберіть, що блокувати на кожному сайті"
+      },
+      {
+        "file": "map",
+        "title": "Дослідіть карту",
+        "detail": "Дивіться більше карти на великому екрані"
+      },
+      {
+        "file": "switcher",
+        "title": "Переглянути всі відкриті вкладки",
+        "detail": "Гортайте вкладки як картки"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Більше місця для вкладок",
+        "detail": "Розгорніть, щоб переключатися між групами вкладок"
+      },
+      {
+        "file": "lisbon",
+        "title": "Читайте на весь екран",
+        "detail": "Розгорніть телефон, щоб побачити більше сторінки"
+      },
+      {
+        "file": "blocker",
+        "title": "Блокувати рекламу та трекери",
+        "detail": "Виберіть, що блокувати на кожному сайті"
+      },
+      {
+        "file": "map",
+        "title": "Дослідіть карту",
+        "detail": "Дивіться більше карти на великому екрані"
+      },
+      {
+        "file": "switcher",
+        "title": "Переглянути всі відкриті вкладки",
+        "detail": "Гортайте вкладки як картки"
+      }
+    ]
+  },
+  "ur-PK": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "ورک اسپیس کے لحاظ سے ٹیبز کو گروپ کریں۔",
+        "detail": "اپنے کام اور ذاتی ٹیبز کو الگ رکھیں"
+      },
+      {
+        "file": "switcher",
+        "title": "ٹیبز کے درمیان سوئچ کریں۔",
+        "detail": "ٹیب کو بند کرنے کے لیے کارڈ پر سوائپ کریں۔"
+      },
+      {
+        "file": "site-settings",
+        "title": "اشتہارات اور ٹریکرز کو مسدود کریں۔",
+        "detail": "منتخب کریں کہ ہر سائٹ پر کیا بلاک کرنا ہے۔"
+      },
+      {
+        "file": "menu-display",
+        "title": "اپنی رفتار سے پڑھیں",
+        "detail": "ترجمہ کریں، زوم ان کریں یا ریڈر موڈ پر سوئچ کریں۔"
+      },
+      {
+        "file": "search",
+        "title": "ویب اور اپنے ٹیبز پر تلاش کریں۔",
+        "detail": "اسے دوبارہ کھولے بغیر صفحہ تلاش کریں۔"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "ایکسٹینشنز انسٹال کریں۔",
+        "detail": "اپنی پسندیدہ سائٹوں پر ڈارک موڈ شامل کریں۔"
+      },
+      {
+        "file": "incognito",
+        "title": "نجی براؤزنگ",
+        "detail": "ایک نل کے ساتھ ایک نجی ٹیب کھولیں۔"
+      },
+      {
+        "file": "account",
+        "title": "تمام آلات پر مطابقت پذیری کریں۔",
+        "detail": "اپنے میک کے ساتھ ٹیبز کی مطابقت پذیری کریں یا انہیں اس ڈیوائس پر رکھیں"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "اپنے ٹیبز کو منظم کریں۔",
+        "detail": "سائٹس کو پن کریں اور متعلقہ ٹیبز کو ساتھ رکھیں"
+      },
+      {
+        "file": "lisbon",
+        "title": "پڑھنے کے لیے مزید جگہ",
+        "detail": "صفحہ پڑھنے کے لیے پوری اسکرین کا استعمال کریں۔"
+      },
+      {
+        "file": "blocker",
+        "title": "اشتہارات اور ٹریکرز کو مسدود کریں۔",
+        "detail": "منتخب کریں کہ ہر سائٹ پر کیا بلاک کرنا ہے۔"
+      },
+      {
+        "file": "map",
+        "title": "نقشہ دریافت کریں۔",
+        "detail": "ایک بڑی اسکرین پر مزید نقشہ دیکھیں"
+      },
+      {
+        "file": "switcher",
+        "title": "تمام کھلے ٹیبز دیکھیں",
+        "detail": "اپنے ٹیبز میں بطور کارڈ سوائپ کریں۔"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "ٹیبز کے لیے مزید گنجائش",
+        "detail": "ٹیبز کے گروپس کے درمیان سوئچ کرنے کے لیے کھولیں۔"
+      },
+      {
+        "file": "lisbon",
+        "title": "پوری سکرین پر پڑھیں",
+        "detail": "مزید صفحہ دیکھنے کے لیے اپنے فون کو کھولیں۔"
+      },
+      {
+        "file": "blocker",
+        "title": "اشتہارات اور ٹریکرز کو مسدود کریں۔",
+        "detail": "منتخب کریں کہ ہر سائٹ پر کیا بلاک کرنا ہے۔"
+      },
+      {
+        "file": "map",
+        "title": "نقشہ دریافت کریں۔",
+        "detail": "ایک بڑی اسکرین پر مزید نقشہ دیکھیں"
+      },
+      {
+        "file": "switcher",
+        "title": "تمام کھلے ٹیبز دیکھیں",
+        "detail": "اپنے ٹیبز میں بطور کارڈ سوائپ کریں۔"
+      }
+    ]
+  },
+  "vi": {
+    "iphone": [
+      {
+        "file": "spaces-travel",
+        "title": "Nhóm các tab theo không gian làm việc",
+        "detail": "Giữ các tab công việc và cá nhân của bạn tách biệt"
+      },
+      {
+        "file": "switcher",
+        "title": "Chuyển đổi giữa các tab",
+        "detail": "Vuốt lên trên thẻ để đóng tab"
+      },
+      {
+        "file": "site-settings",
+        "title": "Chặn quảng cáo và trình theo dõi",
+        "detail": "Chọn nội dung cần chặn trên mỗi trang web"
+      },
+      {
+        "file": "menu-display",
+        "title": "Đọc theo tốc độ của riêng bạn",
+        "detail": "Dịch, phóng to hoặc chuyển sang chế độ đọc"
+      },
+      {
+        "file": "search",
+        "title": "Tìm kiếm trên web và các tab của bạn",
+        "detail": "Tìm một trang mà không cần mở lại"
+      },
+      {
+        "file": "dark-reader-page",
+        "title": "Cài đặt tiện ích mở rộng",
+        "detail": "Thêm chế độ tối vào các trang web yêu thích của bạn"
+      },
+      {
+        "file": "incognito",
+        "title": "Duyệt web riêng tư",
+        "detail": "Mở tab riêng tư bằng một lần nhấn"
+      },
+      {
+        "file": "account",
+        "title": "Đồng bộ hóa trên các thiết bị",
+        "detail": "Đồng bộ hóa các tab với máy Mac của bạn hoặc giữ chúng trên thiết bị này"
+      }
+    ],
+    "ipad": [
+      {
+        "file": "spaces",
+        "title": "Sắp xếp các tab của bạn",
+        "detail": "Ghim các trang web và giữ các tab liên quan lại với nhau"
+      },
+      {
+        "file": "lisbon",
+        "title": "Nhiều không gian hơn để đọc",
+        "detail": "Sử dụng toàn màn hình để đọc một trang"
+      },
+      {
+        "file": "blocker",
+        "title": "Chặn quảng cáo và trình theo dõi",
+        "detail": "Chọn nội dung cần chặn trên mỗi trang web"
+      },
+      {
+        "file": "map",
+        "title": "Khám phá bản đồ",
+        "detail": "Xem thêm bản đồ trên màn hình lớn hơn"
+      },
+      {
+        "file": "switcher",
+        "title": "Xem tất cả các tab đang mở",
+        "detail": "Vuốt qua các tab của bạn dưới dạng thẻ"
+      }
+    ],
+    "duo": [
+      {
+        "file": "spaces",
+        "title": "Nhiều chỗ hơn cho các tab",
+        "detail": "Mở ra để chuyển giữa các nhóm tab"
+      },
+      {
+        "file": "lisbon",
+        "title": "Đọc trên toàn màn hình",
+        "detail": "Mở điện thoại của bạn để xem thêm trang"
+      },
+      {
+        "file": "blocker",
+        "title": "Chặn quảng cáo và trình theo dõi",
+        "detail": "Chọn nội dung cần chặn trên mỗi trang web"
+      },
+      {
+        "file": "map",
+        "title": "Khám phá bản đồ",
+        "detail": "Xem thêm bản đồ trên màn hình lớn hơn"
+      },
+      {
+        "file": "switcher",
+        "title": "Xem tất cả các tab đang mở",
+        "detail": "Vuốt qua các tab của bạn dưới dạng thẻ"
+      }
+    ]
+  }
+}

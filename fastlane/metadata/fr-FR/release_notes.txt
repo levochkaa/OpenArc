@@ -1,0 +1,1 @@
+Nouveau dans cette version : choisissez la langue de l'application dans Paramètres.
