@@ -648,6 +648,57 @@ import Testing
         #expect(model.selectedSpaceID == second)
     }
 
+    @Test func hoveringAnIconlessSpaceRevealsItsChevronWithoutJumping() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 224, height: 36),
+            styleMask: [.borderless], backing: .buffered, defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 224, height: 36))
+        window.contentView = row
+        func update(
+            icon: String = BrowserChromeModel.defaultSpaceIconName,
+            pinned: Bool = true,
+            renaming: Bool = false,
+        ) {
+            row.update(
+                space: .init(id: "s", title: "Home", systemImageName: icon, isPinnedSectionCollapsed: false),
+                renaming: renaming, collapsed: false, hasPinnedTabs: pinned, dropTargeted: false,
+                isResizing: false, resetID: 0,
+            )
+        }
+        func titleX() -> CGFloat {
+            row.layoutSubtreeIfNeeded()
+            return row.titleLabel.frame.minX
+        }
+        let start = BrowserChromeLayout.sidebarSpaceTitleXWithoutIcon
+        let end = BrowserChromeLayout.sidebarRowTitleX
+        update()
+        #expect(titleX() == start)
+        row.setHovered(true)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            #expect(titleX() == start)
+        }
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(titleX() == end)
+        row.setHovered(false)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            #expect(titleX() == end)
+        }
+        row.setHovered(true)
+        update(pinned: false)
+        #expect(titleX() == start)
+        update()
+        update(renaming: true)
+        #expect(titleX() == start)
+        update(icon: "house")
+        row.setHovered(true)
+        row.setHovered(false)
+        #expect(titleX() == end)
+        #expect(!window.isVisible)
+    }
+
     @Test func hoveredCloseButtonReservesSpaceAndTruncatesLongTitle() throws {
         let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 180, height: 36))
         row.update(tab: tab(), selected: true, isResizing: false, closeDescriptor: BrowserCommands.archiveTab)

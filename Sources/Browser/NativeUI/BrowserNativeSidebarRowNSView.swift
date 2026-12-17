@@ -226,7 +226,9 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     private var disclosureProgress = 1.0
 
     private var baseSymbol = ""
-    private var showsSpaceTitleAtLeadingEdge = false
+    private lazy var spaceHoverAnimation = BrowserNativeAnimation()
+    private var revealingSpaceChevron = false
+    private var spaceChevronProgress = 0.0
     private var title = ""
     private var initialRenameTitle = ""
     private var suppressNextBlur = false
@@ -248,6 +250,15 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     var contentIndent: CGFloat { indent }
 
     var showsSelected: Bool { selected }
+
+    private var iconlessSpace: Bool { kind == .space && baseSymbol == BrowserChromeModel.defaultSpaceIconName }
+    private var spaceChevronOpacity: CGFloat {
+        max(0, (spaceChevronProgress - 0.35) / 0.65)
+    }
+
+    private var showsSpaceChevron: Bool {
+        iconlessSpace ? spaceChevronProgress > 0 : hasPinnedTabs && isHovered && !isRenaming
+    }
 
     private var hasRenameChanged: Bool {
         renameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -459,7 +470,14 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
                 : kind == .newTab
                     ? (symbol.image?.size.width ?? BrowserChromeLayout.sidebarNewTabSymbolSize)
                     : BrowserChromeLayout.sidebarFaviconSize
-        let iconX = indent + (BrowserChromeLayout.sidebarRowLeadingColumnWidth - iconWidth) / 2
+        var titleX = indent + BrowserChromeLayout.sidebarRowTitleX
+        if iconlessSpace {
+            let start = BrowserChromeLayout.sidebarSpaceTitleXWithoutIcon
+            titleX = start + (titleX - start) * spaceChevronProgress
+        }
+        let centeredX = indent + (BrowserChromeLayout.sidebarRowLeadingColumnWidth - iconWidth) / 2
+        // The chevron follows the moving label without crossing its first letter.
+        let iconX = iconlessSpace ? min(centeredX, titleX - iconWidth - 1) : centeredX
         let iconHeight = kind == .newTab
             ? (symbol.image?.size.height ?? BrowserChromeLayout.sidebarNewTabSymbolSize)
             : iconWidth
@@ -474,11 +492,6 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             width: slashSize.width,
             height: slashSize.height,
         )
-        var titleX = indent + BrowserChromeLayout.sidebarRowTitleX
-        if kind == .space, showsSpaceTitleAtLeadingEdge {
-            // A Space without its own icon shows only its name, until hovered.
-            titleX = BrowserChromeLayout.sidebarSpaceTitleXWithoutIcon
-        }
         if showsPinnedSlash {
             titleX = iconFrame.maxX + Self.pinnedSlashTitleOffset
         }
@@ -1027,8 +1040,39 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             }
     }
 
+    /// Only a Space without an icon needs to make room for the chevron.
+    private func updateSpaceChevron() {
+        let canSlide = iconlessSpace && hasPinnedTabs && !isRenaming && !isResizing
+        let reveal = canSlide && isHovered
+        if !canSlide || window == nil {
+            spaceHoverAnimation.cancel()
+            revealingSpaceChevron = reveal
+            spaceChevronProgress = reveal ? 1 : 0
+        } else if reveal != revealingSpaceChevron {
+            revealingSpaceChevron = reveal
+            let from = spaceChevronProgress
+            let to = reveal ? 1.0 : 0.0
+            spaceHoverAnimation.start(.easeInOut(0.1)) { [weak self] progress in
+                guard let self else { return }
+                spaceChevronProgress = from + (to - from) * progress
+                symbol.alphaValue = spaceChevronOpacity
+                symbol.isHidden = spaceChevronOpacity == 0
+                needsLayout = true
+            }
+        }
+        let disclosure = iconlessSpace || showsSpaceChevron
+        symbol.image = Self.symbol(
+            disclosure ? "chevron.right" : baseSymbol,
+            size: BrowserChromeLayout.sidebarSpaceSymbolSize,
+        )
+        symbol.alphaValue = iconlessSpace ? spaceChevronOpacity : 1
+        symbol.isHidden = iconlessSpace && !showsSpaceChevron
+        symbol.contentTintColor = disclosure ? BrowserChromeColors.secondaryText : BrowserChromeColors.primaryText
+        updateDisclosureTransform()
+    }
+
     private func updateDisclosureTransform() {
-        let angle = kind == .space && hasPinnedTabs && isHovered && !isRenaming ? .pi / 2 * disclosureProgress : 0
+        let angle = kind == .space && showsSpaceChevron ? .pi / 2 * disclosureProgress : 0
         symbol.wantsLayer = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -1297,15 +1341,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             needsLayout = true
         }
         if kind == .space {
-            let disclosure = hasPinnedTabs && isHovered && !isRenaming
-            symbol.image = Self.symbol(
-                disclosure ? "chevron.right" : baseSymbol,
-                size: BrowserChromeLayout.sidebarSpaceSymbolSize,
-            )
-            showsSpaceTitleAtLeadingEdge = !disclosure && baseSymbol == BrowserChromeModel.defaultSpaceIconName
-            symbol.isHidden = showsSpaceTitleAtLeadingEdge
-            symbol.contentTintColor = disclosure ? BrowserChromeColors.secondaryText : BrowserChromeColors.primaryText
-            updateDisclosureTransform()
+            updateSpaceChevron()
         }
         permitsTooltip = !isRenaming && !isResizing && !pinnedIconHovered && !accessoryHovered &&
             !(kind == .newTab && selected)

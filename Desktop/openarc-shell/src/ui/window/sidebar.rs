@@ -1242,22 +1242,35 @@ impl BrowserWindow {
         let has_pinned = !rows.pinned.is_empty();
         let collapsed = space.is_pinned_section_collapsed && has_pinned;
         // The chevron turns down as the pinned rows open (spring 0.3 s / 0.6), as AppKit's header does.
-        let disclosure = self
+        let renaming_space = self
+            .renaming
+            .as_ref()
+            .is_some_and(|renaming| renaming.kind == RenameKind::Space && renaming.tab == space.id);
+        let (disclosure, reveal) = self
             .pinned_disclosure
             .entry(space.id.clone())
-            .or_insert_with(|| motion::Animated::new(if collapsed { 0. } else { 1. }));
+            .or_insert_with(|| (motion::Animated::new(if collapsed { 0. } else { 1. }), motion::Animated::new(0.)));
         disclosure.set(if collapsed { 0. } else { 1. }, Curve::DISCLOSURE);
         let turn = disclosure.value();
-        if disclosure.is_running() {
+        let iconless = space.system_image_name == openarc_core::sync::model::default_space_icon();
+        let hovered = hovered_space && has_pinned && !renaming_space;
+        if iconless && has_pinned && !renaming_space {
+            reveal.set(if hovered { 1. } else { 0. }, Curve::EaseInOut(0.1));
+        } else {
+            reveal.jump(0.);
+        }
+        let progress = if iconless { reveal.value() } else { 1. };
+        if disclosure.is_running() || reveal.is_running() {
             window.request_animation_frame();
         }
-        // Over a Space with pinned rows, the pointer shows the chevron in place of its icon.
-        let shows_chevron = hovered_space && has_pinned;
-        // A Space with an icon of its own shows it before its name.
+        let title_x = theme::SIDEBAR_SPACE_TITLE_X + (theme::row_title_x() - theme::SIDEBAR_SPACE_TITLE_X) * progress;
+        let icon_right = (theme::row_leading_column() + px(theme::SPACE_SYMBOL_SIZE + 4.)) / 2.;
+        let opacity = ((progress - 0.35) / 0.65).clamp(0., 1.);
+        let shows_chevron = if iconless { opacity > 0. } else { hovered };
         let space_icon = if shows_chevron {
             Some(symbol(&theme::themed_symbol("chevron.right"), theme::SPACE_SYMBOL_SIZE, Weight::Regular))
         } else {
-            (space.system_image_name != openarc_core::sync::model::default_space_icon()).then(|| {
+            (!iconless).then(|| {
                 symbol(&theme::themed_symbol(&space.system_image_name), theme::SPACE_SYMBOL_SIZE, Weight::Regular)
             })
         };
@@ -1288,10 +1301,12 @@ impl BrowserWindow {
                 semibold: true,
                 title_color: theme.sidebar_dim_text,
                 // A Space without its own icon shows only its name.
-                title_x: if space_icon.is_some() { theme::row_title_x() } else { theme::SIDEBAR_SPACE_TITLE_X }
-                    + px(2.),
+                title_x: title_x + px(2.),
                 icon: space_icon.as_ref().map(|glyph| {
                     div()
+                        .relative()
+                        .left((title_x - icon_right - px(1.)).min(px(0.)))
+                        .opacity(opacity)
                         .size_full()
                         .flex()
                         .items_center()
@@ -1759,10 +1774,6 @@ impl BrowserWindow {
             .child(list);
         // An incognito window shows no Space's title above its tabs.
         // Hide Space Header leaves it out too, but for the Space being renamed.
-        let renaming_space = self
-            .renaming
-            .as_ref()
-            .is_some_and(|renaming| renaming.kind == RenameKind::Space && renaming.tab == space.id);
         let shows_title = !self.is_spaceless() && (super::shows_space_header() || renaming_space);
         let title_row =
             shows_title.then_some(title_row.children(header_landing.map(|to| {

@@ -727,8 +727,8 @@ pub struct BrowserWindow {
     drag_extras: sidebar_drag::SidebarDragExtras,
     /// The note at the window's top trailing corner after a page tool or a copied capture.
     page_note: page_note::PageNoteState,
-    /// How far each Space's pinned-section chevron has turned (1 open).
-    pinned_disclosure: HashMap<String, Animated>,
+    /// The rotation and hover reveal of each Space's pinned-section chevron.
+    pinned_disclosure: HashMap<String, (Animated, Animated)>,
     /// How far each folder's icon is open.
     folder_openness: HashMap<String, Animated>,
     /// The Spaces whose rows have been laid out once.
