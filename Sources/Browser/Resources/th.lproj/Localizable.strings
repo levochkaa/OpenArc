@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "การปิดหน้าต่างนี้จะยกเลิกการดาวน์โหลดที่กำลังดำเนินการอยู่";
 "browser.incognito.tabs.title" = "แท็บที่ไม่ระบุตัวตน";
 "browser.menu.history" = "ดูประวัติ";
-"browser.menu.from_iphone" = "จากไอโฟน";
+"browser.menu.from_iphone" = "จาก iPhone และ iPad";
 "browser.menu.from_iphone.empty" = "ไม่มีแท็บบน iPhone หรือ iPad";
 "browser.menu.save_page_as" = "บันทึกหน้าเป็น";
 "browser.menu.print" = "พิมพ์";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "มือถือ";
 "browser.library.empty_mobile" = "แท็บที่คุณเปิดบน iPhone และ iPad ด้วยบัญชีนี้จะแสดงที่นี่";
 "browser.library.back" = "ออกจากห้องสมุด";
+"browser.library.device" = "อุปกรณ์";
 "browser.library.filter" = "ตัวกรอง";
 "browser.library.filter_all" = "ทั้งหมด";
 "browser.library.filter_images" = "รูปภาพ";

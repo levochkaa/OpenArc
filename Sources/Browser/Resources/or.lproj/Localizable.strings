@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "ଏହି ୱିଣ୍ଡୋ ବନ୍ଦ କରିବା ଦ୍ୱାରା ଡାଉନଲୋଡ୍ ଚାଲିଛି";
 "browser.incognito.tabs.title" = "ଗୁପ୍ତ ଟ୍ୟାବ୍ସ";
 "browser.menu.history" = "ଇତିହାସ ଦେଖନ୍ତୁ";
-"browser.menu.from_iphone" = "ଆଇଫୋନ୍ ରୁ";
+"browser.menu.from_iphone" = "iPhone ଏବଂ iPad ରୁ";
 "browser.menu.from_iphone.empty" = "ଆଇଫୋନ୍ କିମ୍ବା ଆଇପ୍ୟାଡରେ କ Tab ଣସି ଟ୍ୟାବ୍ ନାହିଁ";
 "browser.menu.save_page_as" = "ପୃଷ୍ଠା ସେଭ୍ କରନ୍ତୁ";
 "browser.menu.print" = "ମୁଦ୍ରଣ";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "ମୋବାଇଲ୍";
 "browser.library.empty_mobile" = "ଏହି ଆକାଉଣ୍ଟ୍ ସହିତ ଆପଣ ଆଇଫୋନ୍ ଏବଂ ଆଇପ୍ୟାଡରେ ଖୋଲିଥିବା ଟ୍ୟାବଗୁଡ଼ିକ ଏଠାରେ ଦେଖାଯାଏ";
 "browser.library.back" = "ଲାଇବ୍ରେରୀ ଛାଡନ୍ତୁ";
+"browser.library.device" = "ଉପକରଣ";
 "browser.library.filter" = "ଫିଲ୍ଟର୍";
 "browser.library.filter_all" = "ସମସ୍ତ";
 "browser.library.filter_images" = "ପ୍ରତିଛବିଗୁଡିକ";

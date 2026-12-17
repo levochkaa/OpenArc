@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "ਇਸ ਵਿੰਡੋ ਨੂੰ ਬੰਦ ਕਰਨ ਨਾਲ ਪ੍ਰਗਤੀ ਵਿੱਚ ਡਾਊਨਲੋਡਸ ਰੱਦ ਹੋ ਜਾਣਗੇ।";
 "browser.incognito.tabs.title" = "ਇਨਕੋਗਨਿਟੋ ਟੈਬਸ";
 "browser.menu.history" = "ਇਤਿਹਾਸ ਦੇਖੋ";
-"browser.menu.from_iphone" = "ਆਈਫੋਨ ਤੋਂ";
+"browser.menu.from_iphone" = "iPhone ਅਤੇ iPad ਤੋਂ";
 "browser.menu.from_iphone.empty" = "iPhone ਜਾਂ iPad 'ਤੇ ਕੋਈ ਟੈਬ ਨਹੀਂ ਹਨ";
 "browser.menu.save_page_as" = "ਪੰਨਾ ਇਸ ਤਰ੍ਹਾਂ ਸੁਰੱਖਿਅਤ ਕਰੋ";
 "browser.menu.print" = "ਛਾਪੋ";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "ਮੋਬਾਈਲ";
 "browser.library.empty_mobile" = "ਟੈਬਸ ਜੋ ਤੁਸੀਂ ਇਸ ਖਾਤੇ ਨਾਲ iPhone ਅਤੇ iPad 'ਤੇ ਖੋਲ੍ਹਦੇ ਹੋ ਇੱਥੇ ਦਿਖਾਈ ਦਿੰਦੇ ਹਨ।";
 "browser.library.back" = "ਲਾਇਬ੍ਰੇਰੀ ਤੋਂ ਬਾਹਰ ਜਾਓ";
+"browser.library.device" = "ਡਿਵਾਈਸ";
 "browser.library.filter" = "ਫਿਲਟਰ";
 "browser.library.filter_all" = "ਸਾਰੇ";
 "browser.library.filter_images" = "ਚਿੱਤਰ";

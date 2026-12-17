@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Tämän ikkunan sulkeminen peruuttaa käynnissä olevat lataukset.";
 "browser.incognito.tabs.title" = "Incognito-välilehdet";
 "browser.menu.history" = "Näytä historia";
-"browser.menu.from_iphone" = "iPhonesta";
+"browser.menu.from_iphone" = "iPhonesta ja iPadista";
 "browser.menu.from_iphone.empty" = "Ei välilehtiä iPhonessa tai iPadissa";
 "browser.menu.save_page_as" = "Tallenna sivu nimellä";
 "browser.menu.print" = "Tulosta";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "mobiili";
 "browser.library.empty_mobile" = "Välilehdet, jotka avaat iPhonessa ja iPadissa tällä tilillä, näkyvät tässä.";
 "browser.library.back" = "Poistu kirjastosta";
+"browser.library.device" = "Laite";
 "browser.library.filter" = "Suodata";
 "browser.library.filter_all" = "Kaikki";
 "browser.library.filter_images" = "Kuvat";

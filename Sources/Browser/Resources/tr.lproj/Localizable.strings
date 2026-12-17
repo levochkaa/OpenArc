@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Bu pencerenin kapatılması devam eden indirme işlemlerini iptal edecektir.";
 "browser.incognito.tabs.title" = "Gizli Sekmeler";
 "browser.menu.history" = "Geçmişi Görüntüle";
-"browser.menu.from_iphone" = "iPhone'dan";
+"browser.menu.from_iphone" = "iPhone ve iPad’den";
 "browser.menu.from_iphone.empty" = "iPhone veya iPad'de Sekme Yok";
 "browser.menu.save_page_as" = "Sayfayı Farklı Kaydet";
 "browser.menu.print" = "Yazdır";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobil";
 "browser.library.empty_mobile" = "Bu hesapla iPhone ve iPad'de açtığınız sekmeler burada görünür.";
 "browser.library.back" = "Kitaplıktan Çık";
+"browser.library.device" = "Cihaz";
 "browser.library.filter" = "Filtre";
 "browser.library.filter_all" = "Hepsi";
 "browser.library.filter_images" = "Görseller";

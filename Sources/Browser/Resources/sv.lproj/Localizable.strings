@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Om du stänger det här fönstret avbryts pågående nedladdningar.";
 "browser.incognito.tabs.title" = "Inkognitoflikar";
 "browser.menu.history" = "Visa historik";
-"browser.menu.from_iphone" = "Från iPhone";
+"browser.menu.from_iphone" = "Från iPhone och iPad";
 "browser.menu.from_iphone.empty" = "Inga flikar på iPhone eller iPad";
 "browser.menu.save_page_as" = "Spara sida som";
 "browser.menu.print" = "Skriv ut";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobil";
 "browser.library.empty_mobile" = "Flikar du öppnar på iPhone och iPad med det här kontot visas här.";
 "browser.library.back" = "Avsluta biblioteket";
+"browser.library.device" = "Enhet";
 "browser.library.filter" = "Filtrera";
 "browser.library.filter_all" = "Alla";
 "browser.library.filter_images" = "Bilder";

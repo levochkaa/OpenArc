@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "关闭此窗口将取消正在进行的下载。";
 "browser.incognito.tabs.title" = "隐身标签";
 "browser.menu.history" = "查看历史记录";
-"browser.menu.from_iphone" = "从 iPhone";
+"browser.menu.from_iphone" = "来自 iPhone 和 iPad";
 "browser.menu.from_iphone.empty" = "iPhone 或 iPad 上没有标签";
 "browser.menu.save_page_as" = "页面另存为";
 "browser.menu.print" = "打印";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "手机";
 "browser.library.empty_mobile" = "您使用此帐户在 iPhone 和 iPad 上打开的标签页会显示在此处。";
 "browser.library.back" = "退出图书馆";
+"browser.library.device" = "设备";
 "browser.library.filter" = "过滤器";
 "browser.library.filter_all" = "全部";
 "browser.library.filter_images" = "图片";

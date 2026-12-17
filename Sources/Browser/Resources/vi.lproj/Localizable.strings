@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Đóng cửa sổ này sẽ hủy quá trình tải xuống đang diễn ra.";
 "browser.incognito.tabs.title" = "Tab ẩn danh";
 "browser.menu.history" = "Xem lịch sử";
-"browser.menu.from_iphone" = "Từ iPhone";
+"browser.menu.from_iphone" = "Từ iPhone và iPad";
 "browser.menu.from_iphone.empty" = "Không có tab trên iPhone hoặc iPad";
 "browser.menu.save_page_as" = "Lưu trang dưới dạng";
 "browser.menu.print" = "In";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Điện thoại di động";
 "browser.library.empty_mobile" = "Các tab bạn mở trên iPhone và iPad bằng tài khoản này sẽ hiển thị ở đây.";
 "browser.library.back" = "Thoát khỏi thư viện";
+"browser.library.device" = "Thiết bị";
 "browser.library.filter" = "Lọc";
 "browser.library.filter_all" = "Tất cả";
 "browser.library.filter_images" = "Hình ảnh";

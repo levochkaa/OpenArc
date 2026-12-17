@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Menutup tetingkap ini akan membatalkan muat turun yang sedang dijalankan.";
 "browser.incognito.tabs.title" = "Tab Inkognito";
 "browser.menu.history" = "Lihat Sejarah";
-"browser.menu.from_iphone" = "Daripada iPhone";
+"browser.menu.from_iphone" = "Daripada iPhone dan iPad";
 "browser.menu.from_iphone.empty" = "Tiada Tab pada iPhone atau iPad";
 "browser.menu.save_page_as" = "Simpan Halaman Sebagai";
 "browser.menu.print" = "Cetak";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mudah alih";
 "browser.library.empty_mobile" = "Tab yang anda buka pada iPhone dan iPad dengan akaun ini dipaparkan di sini.";
 "browser.library.back" = "Keluar dari Perpustakaan";
+"browser.library.device" = "Peranti";
 "browser.library.filter" = "Penapis";
 "browser.library.filter_all" = "Semua";
 "browser.library.filter_images" = "Imej";

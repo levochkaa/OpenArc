@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "اس ونڈو کو بند کرنے سے جاری ڈاؤن لوڈز منسوخ ہو جائیں گے۔";
 "browser.incognito.tabs.title" = "پوشیدگی ٹیبز";
 "browser.menu.history" = "تاریخ دیکھیں";
-"browser.menu.from_iphone" = "آئی فون سے";
+"browser.menu.from_iphone" = "iPhone اور iPad سے";
 "browser.menu.from_iphone.empty" = "آئی فون یا آئی پیڈ پر کوئی ٹیبز نہیں۔";
 "browser.menu.save_page_as" = "صفحہ کو بطور محفوظ کریں۔";
 "browser.menu.print" = "پرنٹ";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "موبائل";
 "browser.library.empty_mobile" = "اس اکاؤنٹ کے ساتھ آپ آئی فون اور آئی پیڈ پر جو ٹیب کھولتے ہیں وہ یہاں ظاہر ہوتے ہیں۔";
 "browser.library.back" = "لائبریری سے باہر نکلیں۔";
+"browser.library.device" = "ڈیوائس";
 "browser.library.filter" = "فلٹر";
 "browser.library.filter_all" = "تمام";
 "browser.library.filter_images" = "امیجز";

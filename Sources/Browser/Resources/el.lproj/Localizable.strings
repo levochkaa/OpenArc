@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Το κλείσιμο αυτού του παραθύρου θα ακυρώσει τις λήψεις σε εξέλιξη.";
 "browser.incognito.tabs.title" = "Καρτέλες ανώνυμης περιήγησης";
 "browser.menu.history" = "Προβολή Ιστορικού";
-"browser.menu.from_iphone" = "Από iPhone";
+"browser.menu.from_iphone" = "Από iPhone και iPad";
 "browser.menu.from_iphone.empty" = "Χωρίς καρτέλες σε iPhone ή iPad";
 "browser.menu.save_page_as" = "Αποθήκευση σελίδας ως";
 "browser.menu.print" = "Εκτύπωση";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Κινητό";
 "browser.library.empty_mobile" = "Οι καρτέλες που ανοίγετε σε iPhone και iPad με αυτόν τον λογαριασμό εμφανίζονται εδώ.";
 "browser.library.back" = "Έξοδος από τη βιβλιοθήκη";
+"browser.library.device" = "Συσκευή";
 "browser.library.filter" = "Φίλτρο";
 "browser.library.filter_all" = "Όλα";
 "browser.library.filter_images" = "εικόνες";

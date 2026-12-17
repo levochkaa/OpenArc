@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Închiderea acestei ferestre va anula descărcările în curs.";
 "browser.incognito.tabs.title" = "File incognito";
 "browser.menu.history" = "Vedeți istoricul";
-"browser.menu.from_iphone" = "De pe iPhone";
+"browser.menu.from_iphone" = "De pe iPhone și iPad";
 "browser.menu.from_iphone.empty" = "Fără file pe iPhone sau iPad";
 "browser.menu.save_page_as" = "Salvați pagina ca";
 "browser.menu.print" = "Imprimați";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobil";
 "browser.library.empty_mobile" = "Filele pe care le deschideți pe iPhone și iPad cu acest cont apar aici.";
 "browser.library.back" = "Ieșiți din bibliotecă";
+"browser.library.device" = "Dispozitiv";
 "browser.library.filter" = "Filtru";
 "browser.library.filter_all" = "Toate";
 "browser.library.filter_images" = "Imagini";

@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "ഈ വിൻഡോ അടയ്‌ക്കുന്നത് പുരോഗതിയിലുള്ള ഡൗൺലോഡുകൾ റദ്ദാക്കും.";
 "browser.incognito.tabs.title" = "ആൾമാറാട്ട ടാബുകൾ";
 "browser.menu.history" = "ചരിത്രം കാണുക";
-"browser.menu.from_iphone" = "ഐഫോണിൽ നിന്ന്";
+"browser.menu.from_iphone" = "iPhone, iPad എന്നിവയിൽ നിന്ന്";
 "browser.menu.from_iphone.empty" = "iPhone അല്ലെങ്കിൽ iPad-ൽ ടാബുകളൊന്നുമില്ല";
 "browser.menu.save_page_as" = "പേജ് ഇതായി സംരക്ഷിക്കുക";
 "browser.menu.print" = "അച്ചടിക്കുക";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "മൊബൈൽ";
 "browser.library.empty_mobile" = "ഈ അക്കൗണ്ട് ഉപയോഗിച്ച് iPhone, iPad എന്നിവയിൽ നിങ്ങൾ തുറക്കുന്ന ടാബുകൾ ഇവിടെ കാണിക്കും.";
 "browser.library.back" = "ലൈബ്രറിയിൽ നിന്ന് പുറത്തുകടക്കുക";
+"browser.library.device" = "ഉപകരണം";
 "browser.library.filter" = "ഫിൽട്ടർ ചെയ്യുക";
 "browser.library.filter_all" = "എല്ലാം";
 "browser.library.filter_images" = "ചിത്രങ്ങൾ";

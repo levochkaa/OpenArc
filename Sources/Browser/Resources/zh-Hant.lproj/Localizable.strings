@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "關閉此視窗將取消正在進行的下載。";
 "browser.incognito.tabs.title" = "隱身標籤";
 "browser.menu.history" = "查看歷史記錄";
-"browser.menu.from_iphone" = "從 iPhone";
+"browser.menu.from_iphone" = "來自 iPhone 和 iPad";
 "browser.menu.from_iphone.empty" = "iPhone 或 iPad 上沒有標籤";
 "browser.menu.save_page_as" = "頁面另存為";
 "browser.menu.print" = "列印";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "智慧型手機";
 "browser.library.empty_mobile" = "您使用此帳號在 iPhone 和 iPad 上開啟的標籤頁會顯示在此。";
 "browser.library.back" = "退出圖書館";
+"browser.library.device" = "裝置";
 "browser.library.filter" = "過濾器";
 "browser.library.filter_all" = "全部";
 "browser.library.filter_images" = "圖片";

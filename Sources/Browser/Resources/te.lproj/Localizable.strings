@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "ఈ విండోను మూసివేయడం వలన ప్రోగ్రెస్‌లో ఉన్న డౌన్‌లోడ్‌లు రద్దు చేయబడతాయి.";
 "browser.incognito.tabs.title" = "అజ్ఞాత ట్యాబ్‌లు";
 "browser.menu.history" = "చరిత్రను వీక్షించండి";
-"browser.menu.from_iphone" = "ఐఫోన్ నుండి";
+"browser.menu.from_iphone" = "iPhone మరియు iPad నుండి";
 "browser.menu.from_iphone.empty" = "iPhone లేదా iPadలో ట్యాబ్‌లు లేవు";
 "browser.menu.save_page_as" = "పేజీని ఇలా సేవ్ చేయండి";
 "browser.menu.print" = "ముద్రించు";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "మొబైల్";
 "browser.library.empty_mobile" = "మీరు ఈ ఖాతాతో iPhone మరియు iPadలో తెరిచిన ట్యాబ్‌లు ఇక్కడ చూపబడతాయి.";
 "browser.library.back" = "లైబ్రరీ నుండి నిష్క్రమించండి";
+"browser.library.device" = "పరికరం";
 "browser.library.filter" = "ఫిల్టర్ చేయండి";
 "browser.library.filter_all" = "అన్నీ";
 "browser.library.filter_images" = "చిత్రాలు";

@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Als u dit venster sluit, worden lopende downloads geannuleerd.";
 "browser.incognito.tabs.title" = "Incognitotabbladen";
 "browser.menu.history" = "Geschiedenis bekijken";
-"browser.menu.from_iphone" = "Van iPhone";
+"browser.menu.from_iphone" = "Van iPhone en iPad";
 "browser.menu.from_iphone.empty" = "Geen tabbladen op iPhone of iPad";
 "browser.menu.save_page_as" = "Pagina opslaan als";
 "browser.menu.print" = "Afdrukken";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobiel";
 "browser.library.empty_mobile" = "Tabbladen die u met dit account op iPhone en iPad opent, worden hier weergegeven.";
 "browser.library.back" = "Verlaat Bibliotheek";
+"browser.library.device" = "Apparaat";
 "browser.library.filter" = "Filteren";
 "browser.library.filter_all" = "Allemaal";
 "browser.library.filter_images" = "Afbeeldingen";

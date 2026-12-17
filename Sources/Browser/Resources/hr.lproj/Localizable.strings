@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Zatvaranjem ovog prozora otkazat će se preuzimanja koja su u tijeku.";
 "browser.incognito.tabs.title" = "Anonimne kartice";
 "browser.menu.history" = "Pogledaj povijest";
-"browser.menu.from_iphone" = "S iPhonea";
+"browser.menu.from_iphone" = "S iPhonea i iPada";
 "browser.menu.from_iphone.empty" = "Nema kartica na iPhoneu ili iPadu";
 "browser.menu.save_page_as" = "Spremi stranicu kao";
 "browser.menu.print" = "Ispis";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobilni";
 "browser.library.empty_mobile" = "Kartice koje otvorite na iPhoneu i iPadu s ovim računom prikazuju se ovdje.";
 "browser.library.back" = "Izlaz iz knjižnice";
+"browser.library.device" = "Uređaj";
 "browser.library.filter" = "Filter";
 "browser.library.filter_all" = "sve";
 "browser.library.filter_images" = "Slike";

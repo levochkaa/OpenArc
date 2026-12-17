@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "ಈ ವಿಂಡೋವನ್ನು ಮುಚ್ಚುವುದರಿಂದ ಪ್ರಗತಿಯಲ್ಲಿರುವ ಡೌನ್‌ಲೋಡ್‌ಗಳನ್ನು ರದ್ದುಗೊಳಿಸುತ್ತದೆ.";
 "browser.incognito.tabs.title" = "ಅಜ್ಞಾತ ಟ್ಯಾಬ್‌ಗಳು";
 "browser.menu.history" = "ಇತಿಹಾಸವನ್ನು ವೀಕ್ಷಿಸಿ";
-"browser.menu.from_iphone" = "iPhone ನಿಂದ";
+"browser.menu.from_iphone" = "iPhone ಮತ್ತು iPad ನಿಂದ";
 "browser.menu.from_iphone.empty" = "iPhone ಅಥವಾ iPad ನಲ್ಲಿ ಟ್ಯಾಬ್‌ಗಳಿಲ್ಲ";
 "browser.menu.save_page_as" = "ಪುಟವನ್ನು ಹೀಗೆ ಉಳಿಸಿ";
 "browser.menu.print" = "ಮುದ್ರಿಸು";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "ಮೊಬೈಲ್";
 "browser.library.empty_mobile" = "ಈ ಖಾತೆಯೊಂದಿಗೆ ನೀವು iPhone ಮತ್ತು iPad ನಲ್ಲಿ ತೆರೆಯುವ ಟ್ಯಾಬ್‌ಗಳು ಇಲ್ಲಿ ತೋರಿಸುತ್ತವೆ.";
 "browser.library.back" = "ಲೈಬ್ರರಿಯಿಂದ ನಿರ್ಗಮಿಸಿ";
+"browser.library.device" = "ಸಾಧನ";
 "browser.library.filter" = "ಫಿಲ್ಟರ್";
 "browser.library.filter_all" = "ಎಲ್ಲಾ";
 "browser.library.filter_images" = "ಚಿತ್ರಗಳು";

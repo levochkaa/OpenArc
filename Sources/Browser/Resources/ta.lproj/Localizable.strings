@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "இந்தச் சாளரத்தை மூடுவது செயலில் உள்ள பதிவிறக்கங்கள் ரத்துசெய்யப்படும்.";
 "browser.incognito.tabs.title" = "மறைநிலை தாவல்கள்";
 "browser.menu.history" = "வரலாற்றைக் காண்க";
-"browser.menu.from_iphone" = "ஐபோனில் இருந்து";
+"browser.menu.from_iphone" = "iPhone மற்றும் iPad இலிருந்து";
 "browser.menu.from_iphone.empty" = "iPhone அல்லது iPad இல் தாவல்கள் இல்லை";
 "browser.menu.save_page_as" = "பக்கத்தை இவ்வாறு சேமி";
 "browser.menu.print" = "அச்சிடுக";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "மொபைல்";
 "browser.library.empty_mobile" = "இந்தக் கணக்கைக் கொண்டு iPhone மற்றும் iPadல் நீங்கள் திறக்கும் தாவல்கள் இங்கே காட்டப்படும்.";
 "browser.library.back" = "நூலகத்திலிருந்து வெளியேறு";
+"browser.library.device" = "சாதனம்";
 "browser.library.filter" = "வடிகட்டி";
 "browser.library.filter_all" = "அனைத்து";
 "browser.library.filter_images" = "படங்கள்";

@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "এই উইন্ডোটি বন্ধ করলে প্রগতিতে থাকা ডাউনলোডগুলি বাতিল হবে৷";
 "browser.incognito.tabs.title" = "ছদ্মবেশী ট্যাব";
 "browser.menu.history" = "ইতিহাস দেখুন";
-"browser.menu.from_iphone" = "আইফোন থেকে";
+"browser.menu.from_iphone" = "iPhone ও iPad থেকে";
 "browser.menu.from_iphone.empty" = "আইফোন বা আইপ্যাডে কোনো ট্যাব নেই";
 "browser.menu.save_page_as" = "পৃষ্ঠা হিসাবে সংরক্ষণ করুন";
 "browser.menu.print" = "প্রিন্ট";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "মোবাইল";
 "browser.library.empty_mobile" = "আপনি এই অ্যাকাউন্টের মাধ্যমে iPhone এবং iPad-এ খোলেন এমন ট্যাবগুলি এখানে দেখা যাবে।";
 "browser.library.back" = "লাইব্রেরি থেকে প্রস্থান করুন";
+"browser.library.device" = "ডিভাইস";
 "browser.library.filter" = "ফিল্টার";
 "browser.library.filter_all" = "সব";
 "browser.library.filter_images" = "ছবি";

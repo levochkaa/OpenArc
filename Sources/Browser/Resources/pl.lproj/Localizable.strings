@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Zamknięcie tego okna spowoduje anulowanie trwającego pobierania.";
 "browser.incognito.tabs.title" = "Zakładki incognito";
 "browser.menu.history" = "Zobacz historię";
-"browser.menu.from_iphone" = "Z iPhone'a";
+"browser.menu.from_iphone" = "Z iPhone’a i iPada";
 "browser.menu.from_iphone.empty" = "Brak zakładek na iPhonie lub iPadzie";
 "browser.menu.save_page_as" = "Zapisz stronę jako";
 "browser.menu.print" = "Wydrukuj";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobilny";
 "browser.library.empty_mobile" = "Karty, które otwierasz na iPhonie i iPadzie przy użyciu tego konta, pojawiają się tutaj.";
 "browser.library.back" = "Wyjdź z biblioteki";
+"browser.library.device" = "Urządzenie";
 "browser.library.filter" = "Filtruj";
 "browser.library.filter_all" = "Wszystko";
 "browser.library.filter_images" = "Obrazy";

@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "ही विंडो बंद केल्याने प्रगतीत असलेले डाउनलोड रद्द होतील.";
 "browser.incognito.tabs.title" = "गुप्त टॅब";
 "browser.menu.history" = "इतिहास पहा";
-"browser.menu.from_iphone" = "आयफोन वरून";
+"browser.menu.from_iphone" = "iPhone आणि iPad वरून";
 "browser.menu.from_iphone.empty" = "iPhone किंवा iPad वर कोणतेही टॅब नाहीत";
 "browser.menu.save_page_as" = "पृष्ठ म्हणून सेव्ह करा";
 "browser.menu.print" = "छापा";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "मोबाईल";
 "browser.library.empty_mobile" = "तुम्ही या खात्यासह iPhone आणि iPad वर उघडता ते टॅब येथे दिसतात.";
 "browser.library.back" = "लायब्ररीतून बाहेर पडा";
+"browser.library.device" = "डिव्हाइस";
 "browser.library.filter" = "फिल्टर करा";
 "browser.library.filter_all" = "सर्व";
 "browser.library.filter_images" = "प्रतिमा";

@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Az ablak bezárásával a folyamatban lévő letöltések megszakadnak.";
 "browser.incognito.tabs.title" = "Inkognitólapok";
 "browser.menu.history" = "Előzmények megtekintése";
-"browser.menu.from_iphone" = "iPhone-ról";
+"browser.menu.from_iphone" = "iPhone-ról és iPadről";
 "browser.menu.from_iphone.empty" = "Nincsenek lapok iPhone-on vagy iPaden";
 "browser.menu.save_page_as" = "Oldal mentése másként";
 "browser.menu.print" = "Nyomtatás";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobil";
 "browser.library.empty_mobile" = "Az iPhone-on és iPaden ezzel a fiókkal megnyitott lapok itt jelennek meg.";
 "browser.library.back" = "Lépjen ki a könyvtárból";
+"browser.library.device" = "Eszköz";
 "browser.library.filter" = "Szűrés";
 "browser.library.filter_all" = "Mind";
 "browser.library.filter_images" = "Képek";

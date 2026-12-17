@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "このウィンドウを閉じると、進行中のダウンロードがキャンセルされます。";
 "browser.incognito.tabs.title" = "シークレットタブ";
 "browser.menu.history" = "履歴を見る";
-"browser.menu.from_iphone" = "iPhoneから";
+"browser.menu.from_iphone" = "iPhoneとiPadから";
 "browser.menu.from_iphone.empty" = "iPhone または iPad にはタブがありません";
 "browser.menu.save_page_as" = "ページに名前を付けて保存";
 "browser.menu.print" = "印刷する";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "モバイル";
 "browser.library.empty_mobile" = "このアカウントを使用して iPhone および iPad で開いたタブがここに表示されます。";
 "browser.library.back" = "ライブラリを出る";
+"browser.library.device" = "デバイス";
 "browser.library.filter" = "フィルター";
 "browser.library.filter_all" = "すべて";
 "browser.library.filter_images" = "画像";

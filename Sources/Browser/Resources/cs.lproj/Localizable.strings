@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Zavřením tohoto okna zrušíte probíhající stahování.";
 "browser.incognito.tabs.title" = "Inkognito karty";
 "browser.menu.history" = "Zobrazit historii";
-"browser.menu.from_iphone" = "Z iPhone";
+"browser.menu.from_iphone" = "Z iPhonu a iPadu";
 "browser.menu.from_iphone.empty" = "Žádné karty na iPhonu nebo iPadu";
 "browser.menu.save_page_as" = "Uložit stránku jako";
 "browser.menu.print" = "Tisk";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobilní";
 "browser.library.empty_mobile" = "Zde se zobrazí karty, které otevřete na iPhonu a iPadu pomocí tohoto účtu.";
 "browser.library.back" = "Ukončit knihovnu";
+"browser.library.device" = "Zařízení";
 "browser.library.filter" = "Filtr";
 "browser.library.filter_all" = "všechny";
 "browser.library.filter_images" = "Obrázky";

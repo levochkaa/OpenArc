@@ -332,7 +332,8 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             (shownSection == .mobile && mobileDevices.count > 1)
         let searchX = BrowserLibraryLayout.searchX
         let trailing = BrowserLibraryLayout.width - 8
-        let searchWidth = trailing - searchX - (showsFilter ? BrowserLibraryLayout.filterWidth + 3 : 0)
+        let filterWidth = max(BrowserLibraryLayout.filterWidth, ceil(filterButton.intrinsicContentSize.width))
+        let searchWidth = trailing - searchX - (showsFilter ? filterWidth + 3 : 0)
         searchPill.frame = NSRect(x: searchX, y: 10, width: searchWidth, height: BrowserLibraryLayout.searchHeight)
         searchIcon.frame = NSRect(x: 13.5, y: (BrowserLibraryLayout.searchHeight - 17) / 2, width: 17, height: 17)
         searchField.frame = NSRect(
@@ -342,9 +343,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             height: 18,
         )
         filterPill.frame = NSRect(
-            x: trailing - BrowserLibraryLayout.filterWidth,
+            x: trailing - filterWidth,
             y: 10,
-            width: BrowserLibraryLayout.filterWidth,
+            width: filterWidth,
             height: BrowserLibraryLayout.searchHeight,
         )
         // The pop-up cell pads its leading side; the icon starts 10 pt into the pill.

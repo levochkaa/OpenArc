@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Fechar esta janela cancelará os downloads em andamento.";
 "browser.incognito.tabs.title" = "Guias anônimas";
 "browser.menu.history" = "Ver histórico";
-"browser.menu.from_iphone" = "Do iPhone";
+"browser.menu.from_iphone" = "Do iPhone e do iPad";
 "browser.menu.from_iphone.empty" = "Sem guias no iPhone ou iPad";
 "browser.menu.save_page_as" = "Salvar página como";
 "browser.menu.print" = "Imprimir";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Móvel";
 "browser.library.empty_mobile" = "As guias que você abre no iPhone e iPad com esta conta aparecem aqui.";
 "browser.library.back" = "Sair da biblioteca";
+"browser.library.device" = "Dispositivo";
 "browser.library.filter" = "Filtro";
 "browser.library.filter_all" = "Todos";
 "browser.library.filter_images" = "Imagens";

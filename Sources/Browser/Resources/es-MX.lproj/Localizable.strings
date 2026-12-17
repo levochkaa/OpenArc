@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Al cerrar esta ventana se cancelarán las descargas en curso.";
 "browser.incognito.tabs.title" = "Pestañas de incógnito";
 "browser.menu.history" = "Ver historial";
-"browser.menu.from_iphone" = "Desde iPhone";
+"browser.menu.from_iphone" = "Desde iPhone y iPad";
 "browser.menu.from_iphone.empty" = "Sin pestañas en iPhone o iPad";
 "browser.menu.save_page_as" = "Guardar página como";
 "browser.menu.print" = "Imprimir";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Móvil";
 "browser.library.empty_mobile" = "Las pestañas que abres en iPhone y iPad con esta cuenta aparecen aquí.";
 "browser.library.back" = "Salir de la biblioteca";
+"browser.library.device" = "Dispositivo";
 "browser.library.filter" = "Filtrar";
 "browser.library.filter_all" = "Todos";
 "browser.library.filter_images" = "Imágenes";

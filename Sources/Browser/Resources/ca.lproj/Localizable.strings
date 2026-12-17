@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "En tancar aquesta finestra, es cancel·laran les descàrregues en curs.";
 "browser.incognito.tabs.title" = "Pestanyes d'incògnit";
 "browser.menu.history" = "Visualitza l'historial";
-"browser.menu.from_iphone" = "Des de l'iPhone";
+"browser.menu.from_iphone" = "Des de l’iPhone i l’iPad";
 "browser.menu.from_iphone.empty" = "Sense pestanyes a iPhone o iPad";
 "browser.menu.save_page_as" = "Desa la pàgina com a";
 "browser.menu.print" = "Imprimeix";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mòbil";
 "browser.library.empty_mobile" = "Les pestanyes que obriu a l'iPhone i l'iPad amb aquest compte es mostren aquí.";
 "browser.library.back" = "Sortida de la biblioteca";
+"browser.library.device" = "Dispositiu";
 "browser.library.filter" = "Filtre";
 "browser.library.filter_all" = "Tots";
 "browser.library.filter_images" = "Imatges";

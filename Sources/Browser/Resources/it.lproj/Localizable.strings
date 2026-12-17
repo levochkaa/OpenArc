@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "La chiusura di questa finestra annullerà i download in corso.";
 "browser.incognito.tabs.title" = "Schede in incognito";
 "browser.menu.history" = "Visualizza cronologia";
-"browser.menu.from_iphone" = "Dall'iPhone";
+"browser.menu.from_iphone" = "Da iPhone e iPad";
 "browser.menu.from_iphone.empty" = "Nessuna scheda su iPhone o iPad";
 "browser.menu.save_page_as" = "Salva pagina con nome";
 "browser.menu.print" = "Stampa";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Cellulare";
 "browser.library.empty_mobile" = "Le schede che apri su iPhone e iPad con questo account vengono visualizzate qui.";
 "browser.library.back" = "Esci dalla Biblioteca";
+"browser.library.device" = "Dispositivo";
 "browser.library.filter" = "Filtra";
 "browser.library.filter_all" = "Tutto";
 "browser.library.filter_images" = "Immagini";

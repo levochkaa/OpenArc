@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "سيؤدي إغلاق هذه النافذة إلى إلغاء التنزيلات الجارية.";
 "browser.incognito.tabs.title" = "علامات تبويب التصفح المتخفي";
 "browser.menu.history" = "عرض التاريخ";
-"browser.menu.from_iphone" = "من ايفون";
+"browser.menu.from_iphone" = "من iPhone وiPad";
 "browser.menu.from_iphone.empty" = "لا توجد علامات تبويب على iPhone أو iPad";
 "browser.menu.save_page_as" = "حفظ الصفحة باسم";
 "browser.menu.print" = "طباعة";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "الجوال";
 "browser.library.empty_mobile" = "تظهر هنا علامات التبويب التي تفتحها على iPhone وiPad باستخدام هذا الحساب.";
 "browser.library.back" = "الخروج من المكتبة";
+"browser.library.device" = "الجهاز";
 "browser.library.filter" = "تصفية";
 "browser.library.filter_all" = "الكل";
 "browser.library.filter_images" = "الصور";

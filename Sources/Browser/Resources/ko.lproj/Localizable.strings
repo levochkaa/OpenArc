@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "이 창을 닫으면 진행 중인 다운로드가 취소됩니다.";
 "browser.incognito.tabs.title" = "시크릿 탭";
 "browser.menu.history" = "기록 보기";
-"browser.menu.from_iphone" = "아이폰에서";
+"browser.menu.from_iphone" = "iPhone 및 iPad에서";
 "browser.menu.from_iphone.empty" = "iPhone 또는 iPad에는 탭이 없습니다.";
 "browser.menu.save_page_as" = "다른 이름으로 페이지 저장";
 "browser.menu.print" = "인쇄";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "모바일";
 "browser.library.empty_mobile" = "이 계정으로 iPhone 및 iPad에서 연 탭이 여기에 표시됩니다.";
 "browser.library.back" = "도서관 나가기";
+"browser.library.device" = "장치";
 "browser.library.filter" = "필터";
 "browser.library.filter_all" = "모두";
 "browser.library.filter_images" = "이미지";

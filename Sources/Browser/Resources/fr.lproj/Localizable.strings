@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "La fermeture de cette fenêtre annulera les téléchargements en cours.";
 "browser.incognito.tabs.title" = "Onglets de navigation privée";
 "browser.menu.history" = "Afficher l'historique";
-"browser.menu.from_iphone" = "Depuis l'iPhone";
+"browser.menu.from_iphone" = "Depuis l’iPhone et l’iPad";
 "browser.menu.from_iphone.empty" = "Aucun onglet sur iPhone ou iPad";
 "browser.menu.save_page_as" = "Enregistrer la page sous";
 "browser.menu.print" = "Imprimer";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobile";
 "browser.library.empty_mobile" = "Les onglets que vous ouvrez sur iPhone et iPad avec ce compte s'affichent ici.";
 "browser.library.back" = "Quitter la bibliothèque";
+"browser.library.device" = "Appareil";
 "browser.library.filter" = "Filtrer";
 "browser.library.filter_all" = "Tout";
 "browser.library.filter_images" = "Images";

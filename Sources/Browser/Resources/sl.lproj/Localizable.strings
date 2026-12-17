@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Če zaprete to okno, boste preklicali tekoče prenose.";
 "browser.incognito.tabs.title" = "Zavihki brez beleženja zgodovine";
 "browser.menu.history" = "Ogled zgodovine";
-"browser.menu.from_iphone" = "Iz iPhona";
+"browser.menu.from_iphone" = "Iz iPhona in iPada";
 "browser.menu.from_iphone.empty" = "Brez zavihkov v iPhonu ali iPadu";
 "browser.menu.save_page_as" = "Shrani stran kot";
 "browser.menu.print" = "Tiskanje";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobilni";
 "browser.library.empty_mobile" = "Zavihki, ki jih odprete v iPhonu in iPadu s tem računom, se prikažejo tukaj.";
 "browser.library.back" = "Izhod iz knjižnice";
+"browser.library.device" = "Naprava";
 "browser.library.filter" = "Filter";
 "browser.library.filter_all" = "Vse";
 "browser.library.filter_images" = "Slike";

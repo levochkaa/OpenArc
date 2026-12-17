@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Закрытие этого окна приведет к отмене текущих загрузок.";
 "browser.incognito.tabs.title" = "Вкладки инкогнито";
 "browser.menu.history" = "Просмотреть историю";
-"browser.menu.from_iphone" = "С iPhone";
+"browser.menu.from_iphone" = "С iPhone и iPad";
 "browser.menu.from_iphone.empty" = "Нет вкладок на iPhone или iPad";
 "browser.menu.save_page_as" = "Сохранить страницу как";
 "browser.menu.print" = "Распечатать";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "мобильный";
 "browser.library.empty_mobile" = "Здесь отображаются вкладки, которые вы открываете на iPhone и iPad с помощью этой учетной записи.";
 "browser.library.back" = "Выйти из библиотеки";
+"browser.library.device" = "Устройство";
 "browser.library.filter" = "Фильтр";
 "browser.library.filter_all" = "Все";
 "browser.library.filter_images" = "Изображения";

@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Lukning af dette vindue vil annullere igangværende downloads.";
 "browser.incognito.tabs.title" = "Inkognitofaner";
 "browser.menu.history" = "Se historik";
-"browser.menu.from_iphone" = "Fra iPhone";
+"browser.menu.from_iphone" = "Fra iPhone og iPad";
 "browser.menu.from_iphone.empty" = "Ingen faner på iPhone eller iPad";
 "browser.menu.save_page_as" = "Gem side som";
 "browser.menu.print" = "Udskriv";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Mobil";
 "browser.library.empty_mobile" = "Faner, du åbner på iPhone og iPad med denne konto, vises her.";
 "browser.library.back" = "Afslut bibliotek";
+"browser.library.device" = "Enhed";
 "browser.library.filter" = "Filter";
 "browser.library.filter_all" = "Alle";
 "browser.library.filter_images" = "Billeder";

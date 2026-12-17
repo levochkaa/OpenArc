@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "סגירת חלון זה תבטל הורדות שמתבצעות.";
 "browser.incognito.tabs.title" = "כרטיסיות גלישה בסתר";
 "browser.menu.history" = "הצג היסטוריה";
-"browser.menu.from_iphone" = "מהאייפון";
+"browser.menu.from_iphone" = "מ-iPhone ומ-iPad";
 "browser.menu.from_iphone.empty" = "אין כרטיסיות באייפון או אייפד";
 "browser.menu.save_page_as" = "שמור עמוד בשם";
 "browser.menu.print" = "הדפס";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "נייד";
 "browser.library.empty_mobile" = "כרטיסיות שאתה פותח באייפון ובאייפד עם חשבון זה מופיעות כאן.";
 "browser.library.back" = "צא מהספרייה";
+"browser.library.device" = "מכשיר";
 "browser.library.filter" = "מסנן";
 "browser.library.filter_all" = "הכל";
 "browser.library.filter_images" = "תמונות";

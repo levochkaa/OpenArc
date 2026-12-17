@@ -819,7 +819,13 @@ impl BrowserWindow {
             || (section == LibrarySection::Mobile
                 && crate::ui::sync::mobile_groups(self.session.window_profile()).len() > 1);
         let trailing = WIDTH - 8.;
-        let search_width = trailing - SEARCH_X - if shows_filter { FILTER_WIDTH + 3. } else { 0. };
+        let filter = shows_filter.then(|| {
+            let label =
+                t(if section == LibrarySection::Mobile { "browser.library.device" } else { "browser.library.filter" });
+            let text = crate::ui::settings::controls::text_width(&label, 14., FontWeight::MEDIUM, window);
+            (label, (f32::from(text).ceil() + 34.).max(FILTER_WIDTH))
+        });
+        let search_width = trailing - SEARCH_X - filter.as_ref().map_or(0., |(_, width)| width + 3.);
         let magnifier = symbol("magnifyingglass", 17., Weight::Medium);
         root = root.child(
             div()
@@ -869,12 +875,7 @@ impl BrowserWindow {
                     // SEARCH_FIELD_MARK
                 })),
         );
-        if shows_filter {
-            let label = if section == LibrarySection::Mobile {
-                t("browser.library.device")
-            } else {
-                t("browser.library.filter")
-            };
+        if let Some((label, filter_width)) = filter {
             let icon = symbol("line.3.horizontal.decrease.circle", 15., Weight::Regular);
             root = root.child(
                 div()
@@ -883,9 +884,9 @@ impl BrowserWindow {
                     .accessibility_id("browser.library.filter")
                     .aria_label(label.clone())
                     .absolute()
-                    .left(px(trailing - FILTER_WIDTH))
+                    .left(px(trailing - filter_width))
                     .top(px(10.))
-                    .w(px(FILTER_WIDTH))
+                    .w(px(filter_width))
                     .h(px(SEARCH_HEIGHT))
                     .rounded(px(12.))
                     .bg(theme.current_url_row)

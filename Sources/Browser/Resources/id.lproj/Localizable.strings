@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Menutup jendela ini akan membatalkan pengunduhan yang sedang berlangsung.";
 "browser.incognito.tabs.title" = "Tab Penyamaran";
 "browser.menu.history" = "Lihat Riwayat";
-"browser.menu.from_iphone" = "Dari iPhone";
+"browser.menu.from_iphone" = "Dari iPhone dan iPad";
 "browser.menu.from_iphone.empty" = "Tidak Ada Tab di iPhone atau iPad";
 "browser.menu.save_page_as" = "Simpan Halaman Sebagai";
 "browser.menu.print" = "Cetak";
@@ -879,6 +879,7 @@
 "browser.library.mobile" = "Seluler";
 "browser.library.empty_mobile" = "Tab yang Anda buka di iPhone dan iPad dengan akun ini muncul di sini.";
 "browser.library.back" = "Keluar dari Perpustakaan";
+"browser.library.device" = "Perangkat";
 "browser.library.filter" = "Menyaring";
 "browser.library.filter_all" = "Semua";
 "browser.library.filter_images" = "Gambar";
