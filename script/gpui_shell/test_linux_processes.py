@@ -92,6 +92,18 @@ class LinuxProcessTests(unittest.TestCase):
         self.assertEqual(len(self.closed), 4 * len(commands) + 2)
         self.assertFalse(host.LOCK.exists())
 
+    def test_stop_includes_only_the_chat_worker_of_this_session(self):
+        self.process(21, self.chrome + " --openarc-shell=test")
+        self.leader(21)
+        for pid, sid in [(22, 21), (23, 88)]:
+            self.process(pid, f"{host.ROOT}/test-data/chat/ChatAgent/pi-1.8.0/pi/pi --mode rpc")
+            self.browser(pid, sid, flat=False)
+            child = self.process(pid + 10, f"{host.ROOT}/linux/openarc mcp")
+            (child / "stat").write_text(f"{pid + 10} (mcp) S {pid} {pid + 10} {pid + 10}")
+        host.control(self.token, "stop")
+        self.assertCountEqual(self.sent, [(1022, signal.SIGTERM), (1032, signal.SIGTERM), (1021, signal.SIGTERM)])
+        self.assertEqual(self.sent[-1][0], 1021)
+
     def test_web_and_cursor_have_narrower_targets(self):
         self.process(21, self.chrome + " --openarc-shell=test")
         self.leader(21)

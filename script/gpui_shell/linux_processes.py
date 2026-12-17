@@ -15,6 +15,8 @@ LOCK = ROOT / ".linux-check"
 PROC = Path("/proc")
 # Restrict reads of environ to plausible helpers and shell processes of this user.
 BROWSER = rf"({re.escape(str(ROOT))}/linux/(chrome-engine/chrome|openarc)|\./openarc)"
+# The chat worker starts its own MCP server and can keep the browser's pipes open after shutdown.
+CHAT_WORKER = rf"{re.escape(str(ROOT))}/[^ /]+/chat/ChatAgent/pi-[0-9.]+/pi/pi"
 SERVICES = (rf"(python3 (-m http.server|auth_server.py|{re.escape(str(ROOT))}/chat_stub.py)"
             r"|([^ ]*/)?(dbus-daemon|dbus-monitor|ibus-daemon|oo7-daemon))")
 CURSOR = r"dbus-monitor --address unix:path=/tmp/openarc-parity-ibus"
@@ -121,6 +123,16 @@ def arguments(pid):
     return raw.split(b"\0") if b"\0" in raw else raw.split()
 
 
+def chat_server(pid, owner):
+    # The worker waits for its MCP child, which starts a session of its own. Verify the parent while it is alive.
+    try:
+        stat = (PROC / str(pid) / "stat").read_text()
+        parent = int(stat.rpartition(") ")[2].split()[1])
+        return belongs(parent, owner) and re.fullmatch(CHAT_WORKER, os.fsdecode(arguments(parent)[0]))
+    except (FileNotFoundError, ProcessLookupError, PermissionError, ValueError, IndexError):
+        return False
+
+
 def control(token, action):
     if LOCK.read_text() != token:
         raise SystemExit("different Linux test owns the fixture")
@@ -138,7 +150,7 @@ def control(token, action):
             except (ProcessLookupError, FileNotFoundError):
                 continue
         return
-    pattern = {"cursor": CURSOR, "web": BROWSER, "stop": f"({BROWSER}|{SERVICES})"}[action]
+    pattern = {"cursor": CURSOR, "web": BROWSER, "stop": f"({BROWSER}|{CHAT_WORKER}|{SERVICES})"}[action]
     pending = select.poll()
     waiting = set()
     handles = set()
@@ -155,7 +167,10 @@ def control(token, action):
                 if action == "web" and not any(a.startswith(b"--web-app-bundle=") for a in args):
                     continue
                 try:
-                    if re.fullmatch(BROWSER, os.fsdecode(args[0])):
+                    if action == "stop" and args == [os.fsencode(ROOT / "linux/openarc"), b"mcp"]:
+                        if not chat_server(pid, owner):
+                            continue
+                    elif re.fullmatch(f"({BROWSER}|{CHAT_WORKER})", os.fsdecode(args[0])):
                         if not belongs(pid, owner):
                             continue
                     elif not marked(pid, f"OPENARC_TEST_RUN={token}"):
