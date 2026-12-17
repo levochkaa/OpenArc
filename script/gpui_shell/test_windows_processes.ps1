@@ -45,6 +45,22 @@ try {
   $parents = @([pscustomobject]@{ProcessId=2; ParentProcessId=1})
   $record = @("1", $time.ToFileTimeUtc().ToString(), "$folder\check-data")
   Assert-Owner $ours $record $parents
+  $originalSamples = $samples
+  $samples += @(
+    [pscustomobject]@{Id=5; Path="$folder\check-chat\ChatAgent\pi-1.8.0\pi\pi.exe"; StartTime=$time.AddSeconds(2)}
+    [pscustomobject]@{Id=6; Path="$folder\openarc.exe"; StartTime=$time.AddSeconds(3)}
+    [pscustomobject]@{Id=7; Path="$folder\other\ChatAgent\pi-1.8.0\pi\pi.exe"; StartTime=$time}
+  )
+  $withChat = @(Shell-Processes)
+  if ($withChat.Count -ne 4) { throw "wrong chat worker filter" }
+  $chatParents = $parents + @(
+    [pscustomobject]@{ProcessId=5; ParentProcessId=2}
+    [pscustomobject]@{ProcessId=6; ParentProcessId=5}
+  )
+  Assert-Owner $withChat $record $chatParents
+  $chatParents[1].ParentProcessId = 7
+  Expect-Refusal { Assert-Owner $withChat $record $chatParents }
+  $samples = $originalSamples
   Expect-Refusal { Assert-Owner $ours $record @() }
   Expect-Refusal { Assert-Owner $samples $record $parents }
   $env:OPENARC_DATA_DIR = "$folder\run-data"

@@ -81,8 +81,10 @@ $ErrorActionPreference = "Stop"
 $folder = Split-Path $PSCommandPath
 $receipt = Join-Path $folder "check-owner.txt"
 function Shell-Processes {
-  Get-Process -Name openarc, chrome -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -in @("$folder\openarc.exe", "$folder\chrome-engine\chrome.exe") }
+  # The test chat worker is the parent of the shell's "openarc mcp" child.
+  $worker = '^' + [regex]::Escape("$folder\check-chat\ChatAgent\") + 'pi-[^\\]+\\pi\\pi\.exe$'
+  Get-Process -Name openarc, chrome, pi -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -in @("$folder\openarc.exe", "$folder\chrome-engine\chrome.exe") -or $_.Path -match $worker }
   Get-Process -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith("$folder\ladybird\", [StringComparison]::OrdinalIgnoreCase) }
 }
