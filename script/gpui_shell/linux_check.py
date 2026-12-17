@@ -149,6 +149,7 @@ class Linux(Driver):
         time.sleep(3)
 
     def stop(self) -> None:
+        self.close_control()
         if self.started:
             self.processes("stop")
             self.started = False
@@ -178,11 +179,8 @@ class Linux(Driver):
             ssh(f"mkdir -p {shlex.quote(target.rsplit('/', 1)[0])} && printf '%s' {shlex.quote(text)} > {shlex.quote(target)}")
         return home
 
-    def append_control(self, line: str) -> None:
-        ssh(f"printf '%s\\n' {shlex.quote(line)} >> {CONTROL}")
-
-    def read_answers(self) -> str:
-        return ssh(f"cat {CONTROL}.out 2>/dev/null", check=False)
+    control_host = HOST
+    control_file = CONTROL
 
     def shot(self, name: str) -> None:
         self.report.mkdir(parents=True, exist_ok=True)
@@ -302,8 +300,14 @@ class Linux(Driver):
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
             f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng", check=False)
 
+    def dialog_windows(self, title: str) -> list[str]:
+        # xdotool search misses UTF-8 titles such as Archive's em dash. getwindowname reads the full title.
+        matches = x("for w in $(xdotool search --onlyvisible --name ''); do "
+                    f'if [ "$(xdotool getwindowname "$w")" = {shlex.quote(title)} ]; then echo "$w"; fi; done')
+        return [window for window in matches.splitlines() if window.isdecimal()]
+
     def system_dialog(self, title: str) -> bool:
-        return bool(x(f"xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}").strip())
+        return bool(self.dialog_windows(title))
 
     def system_dialog_shot(self, title: str, name: str) -> None:
         # The whole screen, which the dialog is on.
@@ -314,8 +318,8 @@ class Linux(Driver):
         # through the keyboard while the window has the focus and releases it with an event sent to the window once
         # the press took the focus away (a dialog that closes on the press): the server then holds Escape down and
         # repeats it into whatever window has the keyboard next, which closed the next step's location bar.
-        x(f"for w in $(xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}); do "
-          f"xdotool windowfocus $w; sleep 0.2; xdotool key Escape; done")
+        for window in self.dialog_windows(title):
+            x(f"xdotool windowfocus {window} && sleep 0.2 && xdotool key Escape")
         # Chrome gives its page the keyboard once the dialog is gone, a moment after it closes.
         wait(lambda: not self.system_dialog(title), 5)
         time.sleep(2)

@@ -222,6 +222,7 @@ class Windows(Driver):
         time.sleep(3)
 
     def stop(self) -> list[str]:
+        self.close_control()
         if self.server_run is None:
             return []
         try:
@@ -320,12 +321,8 @@ class Windows(Driver):
                             # A desktop program: PowerShell waits for it and takes what it prints only through a pipe.
                             f"& '{FOLDER}\\openarc.exe' {arguments} 2>&1 | Out-String"]
 
-    def append_control(self, line: str) -> None:
-        ssh(WSL, f"printf '%s\\r\\n' '{line.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' "
-                 f">> {MOUNT}/{CONTROL}")
-
-    def read_answers(self) -> str:
-        return ssh(WSL, f"cat {MOUNT}/check-control.out 2>/dev/null", check=False)
+    control_host = WSL
+    control_file = f"{MOUNT}/{CONTROL}"
 
     def shot(self, name: str) -> None:
         self.report.mkdir(parents=True, exist_ok=True)

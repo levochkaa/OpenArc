@@ -13,8 +13,11 @@ its tabs, and the renderers run sandboxed.
 
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 import re
+import select
+import shlex
 import subprocess
 import sys
 import time
@@ -53,11 +56,22 @@ class Driver:
     def stop(self) -> list[str] | None:
         pass
 
-    def append_control(self, line: str) -> None:
-        raise NotImplementedError
+    control_file: str
+    control_host: str
+    control_process: subprocess.Popen | None = None
 
-    def read_answers(self) -> str:
-        raise NotImplementedError
+    def close_control(self) -> None:
+        process = self.control_process
+        self.control_process = None
+        if process is not None:
+            with suppress(BrokenPipeError):
+                process.stdin.close()
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            process.stdout.close()
 
     def shot(self, name: str) -> None:
         raise NotImplementedError
@@ -217,17 +231,25 @@ class Driver:
         raise NotImplementedError
 
     def command(self, line: str, timeout: float = 10) -> str:
+        # Opening two SSH sessions per command outlasts the five-second Undo and Show buttons.
+        if self.control_process is None:
+            source = (HERE / "check_control.py").read_text()
+            command = shlex.join(["python3", "-u", "-c", source, self.control_file])
+            self.control_process = subprocess.Popen(["ssh", self.control_host, command], stdin=subprocess.PIPE,
+                                                    stdout=subprocess.PIPE, text=True)
+        process = self.control_process
         self.sent += 1
-        number = self.sent
-        self.append_control(line)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            for answer in self.read_answers().splitlines():
-                head, _, rest = answer.partition(" ")
-                if head == str(number):
-                    return rest
-            time.sleep(0.2)
-        raise RuntimeError(f"no answer to {line}")
+        print(json.dumps([self.sent, line, timeout]), file=process.stdin, flush=True)
+        if not select.select([process.stdout], [], [], timeout + 5)[0]:
+            self.close_control()
+            raise RuntimeError("control connection timed out")
+        response = process.stdout.readline()
+        if not response:
+            raise RuntimeError("control connection closed")
+        answer = json.loads(response)
+        if answer is None:
+            raise RuntimeError(f"no answer to {line}")
+        return answer
 
     def state(self) -> dict:
         try:
@@ -523,6 +545,12 @@ def chat_steps(driver: Driver) -> list[Step]:
         # The agent starts once the signed-in panel shows; the message waits for it.
         wait(lambda: chat(driver.state()).get("state") == "Ready", 60)
         driver.take_keyboard()
+        if driver.name == "windows" and driver.state().get("chat_shown"):
+            # Reopen the panel after sign-in so the newly installed editor takes the keyboard
+            # even when the test window is in the background.
+            driver.command("action openarc::ToggleChat")
+            if not wait(lambda: driver.state().get("chat_shown") is False, 5):
+                raise RuntimeError("chat panel did not close after sign-in")
         driver.command("action openarc::NewChat")
         time.sleep(1.5)
         driver.type_text(f"Please open http://{site}/blue.html")
@@ -895,9 +923,9 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         driver.command("action openarc::CloseWindow")
         wait(lambda: driver.state().get("incognito") is False, 15)
 
-    def own_profile():
+    def change_profile(directory: str):
         driver.command("pref-flag browser.settings.confirmsProfileMoves 0")
-        driver.command("space-profile Parity Profile")
+        driver.command(f"space-profile {directory}")
         time.sleep(3)
 
     return [
@@ -918,8 +946,10 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         ("incognito-paste-closed", close_incognito, dict(incognito=False, command_bar=False)),
         # A Space moved to a profile of its own loads its pages again there: the site reads none of the window
         # profile's data, and the new profile keeps its own.
-        ("profile-space", own_profile, dict(shown="Storage none")),
+        ("profile-space", lambda: change_profile("Parity Profile"), dict(shown="Storage none")),
         ("profile-space-storage", open_location(storage), dict(shown="Storage kept")),
+        # Ladybird can switch live only when every open Space uses the default profile.
+        ("profile-space-restored", lambda: change_profile("Default"), dict(shown="Storage kept")),
     ]
 
 
@@ -1109,6 +1139,10 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         if "id" in extension:
             driver.command(f"pin-extension {extension['id']}")
             driver.command("action openarc::ToggleSiteToolbar")
+            if driver.name == "windows":
+                # An occluded window can defer layout until its next input. Give the shell
+                # focus before asking for the newly pinned button's screen coordinates.
+                driver.take_keyboard()
 
     def pinned(state: dict) -> list[str]:
         if "id" not in extension:
@@ -2007,11 +2041,15 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
             return [f"no {item!r} in the menu {menu!r}" for item in items if item not in menu]
         return check
 
-    def choose_in_menu(title: str):
-        # Down to the item through those before it (all enabled in the menus this is used on), then Return.
+    def choose_in_menu(title: str, *, from_bottom: bool = False):
+        # Traverse the enabled end of the menu. Back and Forward may be disabled at the top.
         menu = [item for item in (driver.state().get("menu") or []) if item != "-"]
+        if title not in menu:
+            raise RuntimeError(f"no {title!r} in the menu {menu!r}")
+        if from_bottom:
+            menu.reverse()
         for _ in range(menu.index(title) + 1):
-            driver.key("Down")
+            driver.key("Up" if from_bottom else "Down")
             time.sleep(0.2)
         driver.key("Return")
 
@@ -2051,12 +2089,22 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
             return []
         return ["no tab switcher shows"]
 
+    archive = "Archive — Default"
+
+    def close_archive():
+        if not driver.system_dialog(archive):
+            raise RuntimeError("missing Archive window after cancelling Clear Archive")
+        driver.close_system_dialog(archive)
+
+    def archive_closed(state: dict) -> list[str]:
+        if driver.system_dialog(archive):
+            return ["the Archive window still covers the page"]
+        return expect(state, library=None, dialog=None)
+
     return [
         ("page-menu-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
         ("page-menu", lambda: driver.right_click_page(0.6, 0.5), menu_has("Back", "Reload", "View Page Source", "Inspect")),
-        # The keyboard chooses: Down past Back, Reload (Forward is disabled), Save As…, Print… and Translate to View
-        # Page Source, then Return.
-        ("page-menu-chosen", lambda: ([(driver.key("Down"), time.sleep(0.2)) for _ in range(6)], driver.key("Return")),
+        ("page-menu-chosen", lambda: choose_in_menu("View Page Source", from_bottom=True),
          dict(menu=None, url=lambda url: (url or "").startswith("view-source:"))),
         # A link's menu lays out the window's items first, as the Mac app's does.
         ("page-menu-link-page", open_location(f"{site}/peek.html"), dict(shown="Peek")),
@@ -2080,7 +2128,7 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
         ("app-dialog", lambda: driver.command("action openarc::ClearArchive"),
          dict(dialog=lambda title: bool(title))),
         ("app-dialog-cancelled", lambda: driver.key("Escape"), dict(dialog=None)),
-        ("app-dialog-library-closed", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None)),
+        ("app-dialog-library-closed", close_archive, archive_closed),
         # The pointer over a link: its address in the pill at the page's bottom corner, over the page.
         ("link-status-page", open_location(f"{site}/peek.html"), dict(shown="Peek")),
         ("link-status", lambda: (driver.hover_page(0.6, 0.45), time.sleep(0.3), driver.hover_page(0.62, 0.5)),
