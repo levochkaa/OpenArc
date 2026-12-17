@@ -414,12 +414,11 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         return media.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 
-    /// Downloads and Archived Tabs combine recent dates into weeks. Mobile keeps one heading per day.
+    /// Downloads and Archived Tabs combine recent dates into weeks.
     static func dayHeader(
         for date: Date,
         calendar: Calendar = .current,
         now: Date = Date(),
-        groupWeeks: Bool = false,
     ) -> String {
         let days = calendar.dateComponents(
             [.day],
@@ -429,7 +428,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         .day
         if days == 0 { return BrowserStrings.libraryToday }
         if days == 1 { return BrowserStrings.libraryYesterday }
-        if groupWeeks, let days, let weeks = coreLibraryWeeksAgo(daysAgo: Int64(days)) {
+        if let days, let weeks = coreLibraryWeeksAgo(daysAgo: Int64(days)) {
             return BrowserStrings.libraryWeeksAgo(weeks)
         }
         let formatter = DateFormatter()
@@ -753,7 +752,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let icons = model.pageIcons(for: archiveEntries.map(\.tab.urlString))
         for entry in archiveEntries {
             let date = Date(timeIntervalSince1970: entry.archivedAt)
-            let header = Self.dayHeader(for: date, now: now, groupWeeks: true)
+            let header = Self.dayHeader(for: date, now: now)
             if header != lastHeader {
                 result.append(.header(header))
                 lastHeader = header
@@ -807,7 +806,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             let name = item.fileName
             if !query.isEmpty, !name.lowercased().contains(query) { continue }
             if let filter, !Self.matches(fileName: name, kind: filter) { continue }
-            let header = Self.dayHeader(for: item.finishedAt ?? item.startedAt, now: now, groupWeeks: true)
+            let header = Self.dayHeader(for: item.finishedAt ?? item.startedAt, now: now)
             if header != lastHeader {
                 result.append(.header(header))
                 lastHeader = header
@@ -939,7 +938,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         }
     }
 
-    /// The account's phone and tablet tabs under the day each was last used, the latest
+    /// One section per device, with its most recently used tabs
     /// first. Opening one makes an ordinary tab here; the phone keeps its own.
     private func mobileTabRows() -> [Row] {
         let model = model
@@ -949,15 +948,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let tabs = groups.flatMap(\.1)
         let icons = model.pageIcons(for: tabs.map(\.record.urlString))
         var result = [Row]()
-        for (name, tabs) in groups {
-            var lastHeader: String?
+        for (name, tabs) in groups where !tabs.isEmpty {
+            if let name { result.append(.header(name)) }
             for tab in tabs {
-                let day = Self.dayHeader(for: tab.record.lastActivityAt ?? tab.record.createdAt)
-                let header = name.map { "\($0) · \(day)" } ?? day
-                if header != lastHeader {
-                    result.append(.header(header))
-                    lastHeader = header
-                }
                 let urlString = tab.record.urlString
                 let detail = Self.archiveDetail(for: urlString)
                 let open = { [weak model] in

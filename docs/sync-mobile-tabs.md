@@ -52,7 +52,7 @@ The Space snapshot still syncs on v4 and feeds the Spaces sheet. Tapping a Space
 
 ### Computers
 
-Library › Mobile groups open tabs by device and day of last use, most recent first. Device selects one list. The Archive menu and command bar also open a copy of a page. AppKit and GPUI use the same feed. GPUI converts Foundation seconds since 2001 to Unix time before grouping by local day.
+Library › Mobile shows one section per device. The most recently used tabs appear first within each section. Device selects one list. The Archive menu and command bar also open a copy of a page. AppKit and GPUI use the same feed.
 
 Until the first device publishes, computers show the legacy shared list. Once a device-scoped entry exists, even a tombstone, the feed hides legacy rows to avoid duplicates and stale tabs. A device still running the old version needs to upgrade before its own list appears.
 

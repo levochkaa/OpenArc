@@ -78,11 +78,19 @@ import Testing
         let now = Date()
         let tab = BrowserSyncMobileTabRecord(urlString: "https://example.org", createdAt: now)
         let phone = "m1:\(UUID()):iPhone19,4:one"
+        let olderID = phone + "-old"
+        let older = BrowserSyncMobileTabRecord(
+            urlString: "https://example.org/old",
+            createdAt: now.addingTimeInterval(-86400),
+        )
         let tablet = "m1:\(UUID()):iPad17,4:two"
-        var state = BrowserSyncMobileTabState(live: [phone: tab, tablet: tab, "legacy": tab], deleted: [])
+        var state = BrowserSyncMobileTabState(
+            live: [phone: tab, olderID: older, tablet: tab, "legacy": tab],
+            deleted: [],
+        )
         let feed = BrowserMobileTabsFeed(load: { state })
         #expect(Set(feed.groups.compactMap(\.name)) == ["iPhone Duo", "iPad Pro 13″"])
-        #expect(feed.groups.allSatisfy { $0.tabs.count == 1 })
+        #expect(feed.groups.first { $0.name == "iPhone Duo" }?.tabs.map(\.id) == [phone, olderID])
         #expect(feed.tabs.first?.record.createdAt == tab.createdAt)
         let f = SidebarDragFixture(temporary: ["x"])
         let previous = BrowserMobileTabsFeed.current
@@ -95,18 +103,22 @@ import Testing
         library.layoutSubtreeIfNeeded()
         let button = try #require(library.subviews.flatMap(\.subviews).compactMap { $0 as? NSPopUpButton }.first)
         let menu = try #require(button.menu)
-        #expect(Self.rows(in: library).count == 2)
+        let rows = Self.rows(in: library)
+        #expect(rows.count == 3)
+        let document = try #require(rows.first?.superview)
+        let headers = document.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
+        #expect(headers.sorted() == ["iPad Pro 13″", "iPhone Duo"])
         let index = menu.indexOfItem(withTitle: "iPhone Duo")
         try #require(index > 0)
         menu.performActionForItem(at: index)
         library.layoutSubtreeIfNeeded()
-        #expect(Self.rows(in: library).count == 1)
-        state = .init(live: [tablet: tab, "legacy": tab], deleted: [phone])
+        #expect(Self.rows(in: library).count == 2)
+        state = .init(live: [tablet: tab, "legacy": tab], deleted: [phone, olderID])
         feed.syncMobileTabsDidChange()
         library.refresh()
         library.layoutSubtreeIfNeeded()
         #expect(Self.rows(in: library).count == 1, "Removing the selected device resets the filter")
-        state = .init(live: ["legacy": tab], deleted: [phone, tablet])
+        state = .init(live: ["legacy": tab], deleted: [phone, olderID, tablet])
         feed.syncMobileTabsDidChange()
         #expect(feed.tabs.isEmpty && feed.groups.isEmpty)
     }

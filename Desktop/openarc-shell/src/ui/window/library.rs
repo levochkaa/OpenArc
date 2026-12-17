@@ -1,6 +1,6 @@
 //! The Library, as the AppKit interface's `BrowserLibraryNSView`: it takes the sidebar's place (sliding in on
 //! a critically damped 0.2 s spring while the sidebar fades), with a column of sections, Exit Library, a search
-//! field and, for Mobile, Downloads and Archived Tabs, a filter; rows grouped by date or week; and for Spaces a card
+//! field and, for Mobile, Downloads and Archived Tabs, a filter; rows grouped by device or date; and for Spaces a card
 //! per Space drawn like its sidebar; Boosts lists each Boost on its site's tile with its switch. Sections the shell
 //! has nothing for yet show the Library's empty state.
 
@@ -256,15 +256,13 @@ fn local_day(time: SystemTime) -> i64 {
     })
 }
 
-fn day_header(day: i64, today: i64, section: LibrarySection) -> String {
+fn day_header(day: i64, today: i64) -> String {
     use crate::ui::settings::t;
     match today - day {
         0 => t("browser.library.today"),
         1 => t("browser.library.yesterday"),
         days => {
-            if matches!(section, LibrarySection::Archive | LibrarySection::Downloads)
-                && let Some(weeks) = openarc_core::library::weeks_ago(days)
-            {
+            if let Some(weeks) = openarc_core::library::weeks_ago(days) {
                 return if weeks == 1 {
                     t("browser.library.one_week_ago")
                 } else {
@@ -292,10 +290,25 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
-fn mobile_tab_time(record: &openarc_core::sync::model::CoreSyncMobileTabRecord) -> SystemTime {
-    let used = record.last_activity_at.unwrap_or(record.created_at);
-    let unix = used + openarc_core::sync::mobile_tabs::REFERENCE_DATE_SINCE_1970;
-    SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(unix.max(0.))
+fn append_mobile_rows(
+    rows: &mut Vec<Row>,
+    group: openarc_core::sync::mobile_tabs::devices::CoreMobileTabGroup,
+    query: &str,
+) {
+    let mut heading = group.name;
+    for tab in group.tabs {
+        let record = &tab.record;
+        if !query.is_empty()
+            && !record.title.as_deref().is_some_and(|title| title.to_lowercase().contains(query))
+            && !record.url_string.to_lowercase().contains(query)
+        {
+            continue;
+        }
+        if let Some(name) = heading.take() {
+            rows.push(Row::Header(name));
+        }
+        rows.push(Row::Mobile(tab));
+    }
 }
 
 /// Whether a file's name says it is of the filter's kind.
@@ -662,7 +675,7 @@ impl BrowserWindow {
             let mut last: Option<String> = None;
             for entry in self.archived_entries(&query) {
                 let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(entry.archived_at.max(0.));
-                let day = day_header(local_day(time), today, section);
+                let day = day_header(local_day(time), today);
                 if last.as_ref() != Some(&day) {
                     rows.push(Row::Header(day.clone()));
                     last = Some(day);
@@ -679,25 +692,7 @@ impl BrowserWindow {
                 if self.library.filter.as_ref().is_some_and(|id| id != &group.id) {
                     continue;
                 }
-                let mut last: Option<String> = None;
-                for tab in group.tabs {
-                    let record = &tab.record;
-                    if !query.is_empty()
-                        && !record.title.as_deref().is_some_and(|title| title.to_lowercase().contains(&query))
-                        && !record.url_string.to_lowercase().contains(&query)
-                    {
-                        continue;
-                    }
-                    let day = day_header(local_day(mobile_tab_time(record)), today, section);
-                    if last.as_ref() != Some(&day) {
-                        rows.push(Row::Header(match &group.name {
-                            Some(name) => format!("{name} · {day}"),
-                            None => day.clone(),
-                        }));
-                        last = Some(day);
-                    }
-                    rows.push(Row::Mobile(tab));
-                }
+                append_mobile_rows(&mut rows, group, &query);
             }
         }
         if section == LibrarySection::Media {
@@ -736,7 +731,7 @@ impl BrowserWindow {
                 {
                     continue;
                 }
-                let day = day_header(local_day(download.date), today, section);
+                let day = day_header(local_day(download.date), today);
                 if last.as_ref() != Some(&day) {
                     rows.push(Row::Header(day.clone()));
                     last = Some(day);
@@ -2451,19 +2446,31 @@ mod tests {
     }
 
     #[test]
-    fn mobile_dates_use_the_foundation_epoch() {
-        let mut record = openarc_core::sync::model::CoreSyncMobileTabRecord {
-            url_string: "https://example.org".into(),
-            title: None,
-            created_at: 0.,
-            last_activity_at: openarc_core::sync::mobile_tabs::date("2026-12-17T12:00:00Z"),
+    fn mobile_groups_have_one_heading_across_dates_and_none_for_empty_search_results() {
+        use openarc_core::sync::{
+            mobile_tabs::devices::CoreMobileTabGroup,
+            model::{CoreSyncMobileTabEntry, CoreSyncMobileTabRecord},
         };
-        let unix = |r: &openarc_core::sync::model::CoreSyncMobileTabRecord| {
-            mobile_tab_time(r).duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs()
+        let tab = |id: &str, created_at| CoreSyncMobileTabEntry {
+            id: id.into(),
+            record: CoreSyncMobileTabRecord {
+                url_string: format!("https://example.org/{id}"),
+                title: None,
+                created_at,
+                last_activity_at: None,
+            },
         };
-        assert_eq!(unix(&record), 1797508800);
-        record.last_activity_at = None;
-        assert_eq!(unix(&record), 978307200);
+        let group = CoreMobileTabGroup {
+            id: "phone".into(),
+            name: Some("iPhone Duo".into()),
+            tabs: vec![tab("recent", 86400.), tab("old", 0.)],
+        };
+        let mut rows = Vec::new();
+        append_mobile_rows(&mut rows, group.clone(), "missing");
+        assert!(rows.is_empty());
+        append_mobile_rows(&mut rows, group, "");
+        assert!(matches!(&rows[..], [Row::Header(name), Row::Mobile(a), Row::Mobile(b)]
+            if name == "iPhone Duo" && a.id == "recent" && b.id == "old"));
     }
 
     #[test]
@@ -2532,20 +2539,17 @@ mod tests {
     }
 
     #[test]
-    fn archive_and_downloads_group_weeks_but_mobile_keeps_calendar_dates() {
+    fn archive_and_downloads_group_weeks() {
         let today = 20_428; // Dec 6, 2025
-        for section in [LibrarySection::Archive, LibrarySection::Downloads] {
-            let heading = |age| day_header(today - age, today, section);
-            assert_eq!(heading(1), "Yesterday");
-            assert_eq!(heading(6), "Nov 30, 2025");
-            assert_eq!(heading(7), "1 week ago");
-            assert_eq!(heading(13), heading(7));
-            assert_eq!(heading(14), "2 weeks ago");
-            assert_eq!(heading(21), "3 weeks ago");
-            assert_eq!(heading(34), "4 weeks ago");
-            assert_eq!(heading(35), "Nov 1, 2025");
-        }
-        assert_eq!(day_header(today - 7, today, LibrarySection::Mobile), "Nov 29, 2025");
+        let heading = |age| day_header(today - age, today);
+        assert_eq!(heading(1), "Yesterday");
+        assert_eq!(heading(6), "Nov 30, 2025");
+        assert_eq!(heading(7), "1 week ago");
+        assert_eq!(heading(13), heading(7));
+        assert_eq!(heading(14), "2 weeks ago");
+        assert_eq!(heading(21), "3 weeks ago");
+        assert_eq!(heading(34), "4 weeks ago");
+        assert_eq!(heading(35), "Nov 1, 2025");
     }
 
     #[test]
@@ -2553,7 +2557,7 @@ mod tests {
         assert_eq!(civil_from_days(0), (1970, 1, 1));
         assert_eq!(civil_from_days(20_428), (2025, 12, 6));
         let today = local_day(SystemTime::now());
-        assert_eq!(day_header(today, today, LibrarySection::Downloads), "Today");
+        assert_eq!(day_header(today, today), "Today");
         assert!(matches_kind("photo.JPG", "image"));
         assert!(matches_kind("paper.pdf", "document"));
         assert!(!matches_kind("paper.pdf", "archive"));
