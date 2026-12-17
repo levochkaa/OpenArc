@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, Context, InteractiveElement as _, Pixels, Role, Window, WindowControlArea, div, point, prelude::*, px,
     svg,
 };
-use openarc_core::toolbar::{toolbar_items, toolbar_spans, toolbar_standard, toolbar_symbol};
+use openarc_core::toolbar::{toolbar_items, toolbar_mirror_pairs, toolbar_spans, toolbar_standard, toolbar_symbol};
 
 use super::{
     BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload,
@@ -91,11 +91,21 @@ fn command_ids() -> Vec<String> {
 }
 
 /// The toolbar's items: the stored ones this version knows, or the standard toolbar when none were stored.
-pub(super) fn stored_items() -> Vec<String> {
+fn stored_items() -> Vec<String> {
     if !prefs::defaults_has(CONFIGURATION_KEY) {
         return toolbar_standard();
     }
     toolbar_items(openarc_native::defaults_strings(CONFIGURATION_KEY), command_ids())
+}
+
+pub(super) fn layout_items(mirrored: bool) -> Vec<String> {
+    let items = stored_items();
+    if mirrored { toolbar_mirror_pairs(items) } else { items }
+}
+
+pub(super) fn save_layout(items: Vec<String>, mirrored: bool) {
+    let items = if mirrored { toolbar_mirror_pairs(items) } else { items };
+    store_items(&items);
 }
 
 pub(super) fn store_items(items: &[String]) {
@@ -352,7 +362,7 @@ impl BrowserWindow {
     /// customizing), and given at the end to the plugins' buttons when the toolbar has none.
     fn shown_toolbar_items(&self, plugins: usize) -> Vec<String> {
         let customizing = self.bars.customizing;
-        let configured = stored_items();
+        let configured = layout_items(self.sidebar_on_right);
         let has_slot = configured.iter().any(|item| item == PINNED_EXTENSIONS);
         let extras = self.pinned_extensions.len() + plugins;
         let mut items: Vec<String> =
@@ -444,7 +454,7 @@ impl BrowserWindow {
                 if customizing { FLEXIBLE_MINIMUM as f64 } else { 0. },
             )
         };
-        // Keep the saved order (including both flexible spaces) while reflecting each slot.
+        // Paired controls already have their internal order adjusted in layout_items.
         if self.sidebar_on_right {
             for span in &mut spans {
                 span.start = f64::from(f32::from(width)) - span.start - span.width;

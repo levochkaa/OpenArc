@@ -61,3 +61,16 @@ import Testing
             .dropEdge(index: index, frames: frames, width: 80, mirrored: true) == CGFloat(edge))
     }
 }
+
+@Test func mirroredToolbarKeepsNavigationAndAddressPairsInReadingOrder() {
+    let original = BrowserToolbarConfiguration.standard
+    var layout = original.mirroringPairs()
+    #expect(Array(layout.items.reversed().suffix(3)) == [.reload, .back, .forward])
+    #expect(Array(layout.items.reversed().dropFirst(4).prefix(2)) == [.copyLink, .address])
+    #expect(layout.mirroringPairs() == original)
+    layout.remove(at: 1)
+    let saved = layout.mirroringPairs()
+    #expect(!saved.items.contains(.back))
+    #expect(saved.items.contains(.forward))
+    #expect(saved.mirroringPairs() == layout)
+}

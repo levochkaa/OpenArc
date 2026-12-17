@@ -54072,6 +54072,18 @@ public func coreToolbarItems(stored: [String], commands: [String]) -> [String]  
 })
 }
 /**
+ * Reflect groups with the bar, preserving the order inside adjacent pairs.
+ * This conversion works in both directions, including after a drag or removal.
+ */
+public func coreToolbarMirrorPairs(items: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_mirror_pairs(
+        FfiConverterSequenceString.lower(items),uniffiCallStatus
+    )
+})
+}
+/**
  * The item at `from` moved to `to`, which counts the current items as the drop indicator shows them.
  */
 public func coreToolbarMoving(items: [String], from: Int64, to: Int64) -> [String]  {
@@ -56871,6 +56883,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_toolbar_items() != 64630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_mirror_pairs() != 60239) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_toolbar_moving() != 62675) {

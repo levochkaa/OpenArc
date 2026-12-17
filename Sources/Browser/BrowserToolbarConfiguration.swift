@@ -98,8 +98,6 @@ struct BrowserToolbarConfiguration: Equatable {
         ))
     }
 
-    // MARK: Layout
-
     /// Places items along a bar: fixed widths in order, and flexible spaces sharing
     /// what remains. Two flexible spaces center what stands between them, as far
     /// as the items on either side allow (`Core/openarc-core/src/toolbar.rs`).
@@ -121,6 +119,15 @@ struct BrowserToolbarConfiguration: Equatable {
 
     private static func items(_ values: [String]) -> [BrowserToolbarItem] {
         values.compactMap(BrowserToolbarItem.init(rawValue:))
+    }
+
+    // MARK: Layout
+
+    /// Use the same conversion to save a customization made on the mirrored toolbar.
+    func mirroringPairs() -> Self {
+        var result = self
+        result.items = Self.items(coreToolbarMirrorPairs(items: storedValues))
+        return result
     }
 
     /// `index` counts the current items, as the drop indicator shows them.

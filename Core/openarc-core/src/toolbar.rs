@@ -40,6 +40,21 @@ pub fn toolbar_unique(items: Vec<String>) -> Vec<String> {
     deduplicated(items)
 }
 
+/// Reflect groups with the bar, preserving the order inside adjacent pairs.
+/// This conversion works in both directions, including after a drag or removal.
+#[uniffi::export(name = "core_toolbar_mirror_pairs")]
+pub fn toolbar_mirror_pairs(mut items: Vec<String>) -> Vec<String> {
+    for i in 1..items.len() {
+        if matches!(
+            (items[i - 1].as_str(), items[i].as_str()),
+            ("back", "forward") | ("forward", "back") | ("copyLink", "address") | ("address", "copyLink")
+        ) {
+            items.swap(i - 1, i);
+        }
+    }
+    items
+}
+
 /// Palette items not on the toolbar; a flexible space stays available.
 #[uniffi::export(name = "core_toolbar_available")]
 pub fn toolbar_available(items: Vec<String>, palette: Vec<String>) -> Vec<String> {
@@ -249,7 +264,7 @@ pub fn page_toolbar_spans(
         .windows(2)
         .map(|pair| match (pair[0].as_str(), pair[1].as_str()) {
             ("translation", "siteControls") | ("siteControls", "splitView") => 4.,
-            ("copyLink", "address") => 3.,
+            ("copyLink", "address") | ("address", "copyLink") => 3.,
             _ => 5.,
         })
         .collect::<Vec<_>>();
@@ -305,6 +320,23 @@ mod tests {
 
     fn strings(value: &Value) -> Vec<String> {
         value.as_array().unwrap().iter().map(|item| item.as_str().unwrap().to_owned()).collect()
+    }
+
+    #[test]
+    fn mirrored_pairs_preserve_direction_and_drag_indices() {
+        let saved = toolbar_standard();
+        let mut slots = toolbar_mirror_pairs(saved.clone());
+        assert_eq!(&slots[..3], ["forward", "back", "reload"]);
+        assert_eq!(&slots[4..6], ["address", "copyLink"]);
+        let spans = page_toolbar_spans(slots.clone(), 1200., 112., 0.);
+        assert_eq!(spans[4].start + spans[4].width + 3., spans[5].start);
+        assert_eq!(spans[4].start + spans[4].width / 2., 600.);
+        assert_eq!(toolbar_mirror_pairs(slots.clone()), saved);
+        slots = toolbar_moving(slots, 1, 3);
+        let edited = toolbar_mirror_pairs(slots.clone());
+        assert_eq!(&edited[..3], ["forward", "reload", "back"]);
+        assert_eq!(toolbar_mirror_pairs(edited), slots);
+        assert!(!toolbar_mirror_pairs(toolbar_removing(slots, 5)).iter().any(|item| item == "copyLink"));
     }
 
     #[test]

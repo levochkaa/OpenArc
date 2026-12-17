@@ -12,7 +12,7 @@ use openarc_core::toolbar::{toolbar_available, toolbar_inserting, toolbar_moving
 
 use super::{
     BrowserWindow,
-    site_toolbar::{BAR_HEIGHT, FLEXIBLE_SPACE, item_title, store_items, stored_items},
+    site_toolbar::{BAR_HEIGHT, FLEXIBLE_SPACE, item_title, layout_items, save_layout, store_items},
 };
 use crate::ui::{
     settings::{controls, strings::t},
@@ -140,13 +140,12 @@ impl BrowserWindow {
                 }) else {
                     return;
                 };
-                let items = stored_items();
-                // Customization shows every stored slot, including repeated flexible spaces.
+                let items = layout_items(this.sidebar_on_right);
                 let changed = match dragged.source {
                     Some(source) => toolbar_moving(items, source as i64, index as i64),
                     None => toolbar_inserting(items, dragged.item.clone(), index as i64),
                 };
-                store_items(&changed);
+                save_layout(changed, this.sidebar_on_right);
                 super::windows::redraw_all(cx);
             }))
             .children(items)
@@ -169,7 +168,7 @@ impl BrowserWindow {
             (Some(first), Some(last)) => (first.1.origin.x, last.1.right(), first.1.bottom()),
             _ => return None,
         };
-        let available = toolbar_available(stored_items(), toolbar_palette());
+        let available = toolbar_available(layout_items(self.sidebar_on_right), toolbar_palette());
         let columns = (((PALETTE_WIDTH - PALETTE_PADDING * 2.) / TILE_WIDTH) as usize).max(1);
         let rows = available.len().div_ceil(columns);
         let height = HEADER_HEIGHT + rows as f32 * TILE_HEIGHT + FOOTER_HEIGHT;
@@ -299,11 +298,11 @@ impl BrowserWindow {
             cx.notify();
             return;
         };
-        let items = stored_items();
+        let items = layout_items(self.sidebar_on_right);
         if !self.bars.laid_out.get(source).is_some_and(|(item, _)| items.get(source) == Some(item)) {
             return;
         }
-        store_items(&toolbar_removing(items, source as i64));
+        save_layout(toolbar_removing(items, source as i64), self.sidebar_on_right);
         super::windows::redraw_all(cx);
     }
 

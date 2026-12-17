@@ -158,7 +158,7 @@ final class BrowserSiteControlsNSView: NSView {
             + BrowserChromeLayout.sidebarCurrentURLButtonTrailingPadding
     }
 
-    private var toolbarItems: [BrowserToolbarItem] { model.userPreferencesStore.toolbarConfiguration.items }
+    private var toolbarItems: [BrowserToolbarItem] { model.userPreferencesStore.toolbarLayout.items }
 
     init(model: BrowserChromeModel, mode: Mode) {
         self.model = model
@@ -939,7 +939,7 @@ final class BrowserSiteControlsNSView: NSView {
                 length: length,
                 flexibleMinimum: customizing ? 28 : 0,
             )
-        // Mirror the physical slots only. Customization keeps the saved item order.
+        // The layout already accounts for the order inside paired controls.
         let mirrored = model.userPreferencesStore.sidebarPosition == .right
         if mirrored {
             spans = spans.map { (start: bounds.width - $0.start - $0.width, width: $0.width) }
@@ -1079,9 +1079,9 @@ final class BrowserSiteControlsNSView: NSView {
         let preferences = model.userPreferencesStore
         if toolbarOverlay == nil {
             let overlay = BrowserToolbarEditOverlay(frame: bounds)
-            overlay.onMove = { from, to in preferences.toolbarConfiguration.move(from: from, to: to) }
-            overlay.onInsert = { item, index in preferences.toolbarConfiguration.insert(item, at: index) }
-            overlay.onRemove = { index in preferences.toolbarConfiguration.remove(at: index) }
+            overlay.onMove = { from, to in preferences.toolbarLayout.move(from: from, to: to) }
+            overlay.onInsert = { item, index in preferences.toolbarLayout.insert(item, at: index) }
+            overlay.onRemove = { index in preferences.toolbarLayout.remove(at: index) }
             addSubview(overlay, positioned: .above, relativeTo: nil)
             toolbarOverlay = overlay
         } else if let toolbarOverlay, subviews.last !== toolbarOverlay {
@@ -1092,7 +1092,7 @@ final class BrowserSiteControlsNSView: NSView {
                 shortcutStore: model.shortcutStore,
                 onReset: { preferences.toolbarConfiguration = .standard },
                 onDone: { [weak model] in model?.endToolbarCustomization() },
-                onRemove: { index in preferences.toolbarConfiguration.remove(at: index) },
+                onRemove: { index in preferences.toolbarLayout.remove(at: index) },
             )
             panel.update(available: preferences.toolbarConfiguration.availableItems)
             window.addChildWindow(panel, ordered: .above)
@@ -1452,5 +1452,12 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
             slide(placeholderIcon, from: 0, to: -shift, fadeFrom: 1, fadeTo: 0)
         }
         CATransaction.commit()
+    }
+}
+
+private extension BrowserUserPreferencesStore {
+    var toolbarLayout: BrowserToolbarConfiguration {
+        get { sidebarPosition == .right ? toolbarConfiguration.mirroringPairs() : toolbarConfiguration }
+        set { toolbarConfiguration = sidebarPosition == .right ? newValue.mirroringPairs() : newValue }
     }
 }

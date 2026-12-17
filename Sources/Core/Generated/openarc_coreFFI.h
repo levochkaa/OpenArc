@@ -5095,6 +5095,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_toolbar_inserting(RustBuffer items, 
 RustBuffer uniffi_openarc_core_fn_func_core_toolbar_items(RustBuffer stored, RustBuffer commands, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_MIRROR_PAIRS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_MIRROR_PAIRS
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_mirror_pairs(RustBuffer items, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_MOVING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_MOVING
 RustBuffer uniffi_openarc_core_fn_func_core_toolbar_moving(RustBuffer items, int64_t from, int64_t to, RustCallStatus *_Nonnull out_status
@@ -9621,6 +9626,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_toolbar_inserting(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_ITEMS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_ITEMS
 uint16_t uniffi_openarc_core_checksum_func_core_toolbar_items(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_MIRROR_PAIRS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_MIRROR_PAIRS
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_mirror_pairs(void
     
 );
 #endif
