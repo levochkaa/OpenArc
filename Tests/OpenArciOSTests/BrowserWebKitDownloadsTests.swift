@@ -1,8 +1,10 @@
 // BrowserWebKitDownloadsTests.swift
 
+import BrowserMobileTestHost
 import Foundation
 import Network
 import Testing
+import UIKit
 import WebKit
 
 // MARK: - BrowserWebKitDownloadsTests
@@ -331,6 +333,12 @@ import WebKit
 ) async throws {
     let f = try DownloadWebKitFixture(directory: directory)
     defer { f.stop() }
+    // Keep the source document visible while WebKit hands successive navigations to WKDownload.
+    let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+    f.engine.hostView.frame = window.bounds
+    window.addSubview(f.engine.hostView)
+    window.isHidden = false
+    defer { window.isHidden = true }
     try await f.start()
     try await body(f)
     _ = await f.workspace.shutdown()
