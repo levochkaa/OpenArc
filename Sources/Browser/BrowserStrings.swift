@@ -4479,6 +4479,28 @@ enum BrowserStrings {
         comment: "Beta update channel title.",
     ) }
 
+    static var updateDisabled: String { BrowserAppLanguage.localized("browser.updates.disabled", comment: "Update status window.") }
+    static var updateWaitingForWiFi: String { BrowserAppLanguage.localized(
+        "browser.updates.waiting_wifi",
+        comment: "Update status window.",
+    ) }
+    static var updateChecking: String { BrowserAppLanguage.localized("browser.updates.checking", comment: "Update status window.") }
+    static var updateDownloading: String { BrowserAppLanguage.localized("browser.updates.downloading", comment: "Update status window.") }
+    static var updatePreparing: String { BrowserAppLanguage.localized("browser.updates.preparing", comment: "Update status window.") }
+    static var updateInstalling: String { BrowserAppLanguage.localized("browser.updates.installing", comment: "Update status window.") }
+    static var updateNone: String { BrowserAppLanguage.localized("browser.updates.none", comment: "Update status window.") }
+    static var updateFinished: String { BrowserAppLanguage.localized("browser.updates.finished", comment: "Update status window.") }
+    static var updateUnavailable: String { BrowserAppLanguage.localized("browser.updates.unavailable", comment: "Update status window.") }
+    static var updateUnavailableDetail: String { BrowserAppLanguage.localized(
+        "browser.updates.unavailable_detail",
+        comment: "Update status window.",
+    ) }
+    static var updateContinueDetail: String { BrowserAppLanguage.localized(
+        "browser.updates.continue_detail",
+        comment: "Update status window.",
+    ) }
+    static var updateReadyDetail: String { BrowserAppLanguage.localized("browser.updates.ready_detail", comment: "Update status window.") }
+
     static var updateReadyTitle: String { BrowserAppLanguage.localized(
         "browser.updates.ready.title",
         comment: "Title shown when an update has been downloaded.",

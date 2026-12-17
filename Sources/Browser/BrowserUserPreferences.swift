@@ -883,6 +883,15 @@ final class BrowserUserPreferencesStore: ObservableObject {
         }
     }
 
+    func reloadUpdateFeed() {
+        let channel = userDefaults.string(forKey: Key.updateChannel)
+            .flatMap(BrowserUpdateChannel.init(rawValue:)) ?? .stable
+        let edition = userDefaults.string(forKey: Key.updateEdition)
+            .flatMap(BrowserEdition.init(storedValue:)) ?? .current
+        if channel != updateChannel { updateChannel = channel }
+        if edition != updateEdition { updateEdition = edition }
+    }
+
     /// The settings `profileID` keeps for itself; where it has none, the values set before profiles kept their own.
     func profileSettings(for profileID: String) -> BrowserProfileSettings {
         Self.profileSettings(for: profileID, userDefaults: userDefaults)

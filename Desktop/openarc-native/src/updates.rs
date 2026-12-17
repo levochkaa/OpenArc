@@ -20,7 +20,6 @@ mod mac {
         ) -> bool;
         pub fn oa_updates_perform_toast_action();
         pub fn oa_updates_check();
-        pub fn oa_updates_can_check() -> bool;
         pub fn oa_updates_installing() -> bool;
         pub fn oa_updates_set_automatic(enabled: bool);
         pub fn oa_updates_set_media_active(active: bool);
@@ -80,14 +79,6 @@ pub fn check() {
     unsafe {
         mac::oa_updates_check()
     };
-}
-
-pub fn can_check() -> bool {
-    #[cfg(target_os = "macos")]
-    // SAFETY: on the main thread.
-    return unsafe { mac::oa_updates_can_check() };
-    #[cfg(not(target_os = "macos"))]
-    false
 }
 
 /// Sparkle is quitting the app to put an update in place; nothing should ask to stay.

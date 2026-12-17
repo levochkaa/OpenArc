@@ -32,13 +32,14 @@ pub(crate) fn report_activity(cx: &mut App) {
 pub fn start(cx: &mut App) {
     #[cfg(target_os = "macos")]
     {
-        cx.on_action(|_: &CheckForUpdates, _| openarc_native::updates::check());
         let (sender, receiver) = async_channel::unbounded();
         if !openarc_native::updates::start(move |toast| {
             sender.try_send(toast).ok();
         }) {
+            cx.on_action(|_: &CheckForUpdates, cx| unavailable(cx));
             return;
         }
+        cx.on_action(|_: &CheckForUpdates, _| openarc_native::updates::check());
         cx.set_global(Updates::default());
         cx.spawn(async move |cx| {
             while let Ok(toast) = receiver.recv().await {
@@ -58,6 +59,17 @@ pub fn start(cx: &mut App) {
     }
     #[cfg(not(target_os = "macos"))]
     desktop::start(cx);
+}
+
+fn unavailable(cx: &mut App) {
+    use crate::ui::settings::strings::t;
+    crate::ui::dialogs::alert_then(
+        cx,
+        &t("browser.updates.unavailable"),
+        &t("browser.updates.unavailable_detail"),
+        &["OK"],
+        |_, _| {},
+    );
 }
 
 fn set_toast(toast: Option<Toast>, cx: &mut App) {
@@ -82,14 +94,6 @@ pub fn perform_toast_action(cx: &mut App) {
     }
     #[cfg(not(target_os = "macos"))]
     desktop::perform_toast_action(cx);
-}
-
-/// Whether OpenArc ▸ Check for Updates… can run now.
-pub fn can_check() -> bool {
-    #[cfg(target_os = "macos")]
-    return openarc_native::updates::can_check();
-    #[cfg(not(target_os = "macos"))]
-    desktop::CAN_CHECK.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The toast's Automatic Updates checkbox and Settings' switch, once the preference holds the new value.
@@ -169,7 +173,9 @@ mod desktop {
 
     enum State {
         Idle,
-        Checking,
+        Checking {
+            manual: bool,
+        },
         /// Downloaded and checked: installs on quit.
         Ready(Staged),
         /// This install cannot replace itself: the toast opens the release's page.
@@ -189,6 +195,7 @@ mod desktop {
 
     pub(super) fn start(cx: &mut App) {
         if openarc_update::asset_kinds().is_empty() {
+            cx.on_action(|_: &CheckForUpdates, cx| super::unavailable(cx));
             log::info!("no updater: this build was not installed by its installer");
             return;
         }
@@ -235,8 +242,6 @@ mod desktop {
 
     /// The toast for the state.
     fn show(cx: &mut App) {
-        let checking = cx.try_global::<Desktop>().is_none_or(|desktop| matches!(desktop.state, State::Checking));
-        CAN_CHECK.store(!checking, Ordering::Relaxed);
         let toast = cx.try_global::<Desktop>().and_then(|desktop| match &desktop.state {
             State::Ready(_) => {
                 Some(Toast { title: t("browser.updates.ready.title"), action: t("browser.updates.restart_action") })
@@ -247,13 +252,14 @@ mod desktop {
             State::Failed => {
                 Some(Toast { title: t("browser.updates.failed.title"), action: t("browser.updates.download_action") })
             }
-            State::Idle | State::Checking => None,
+            State::Idle | State::Checking { .. } => None,
         });
         set_toast(toast, cx);
     }
 
-    /// The updater runs and is not checking now (the app menu's Check for Updates…).
-    pub(super) static CAN_CHECK: AtomicBool = AtomicBool::new(false);
+    fn show_progress(cx: &mut App) {
+        crate::ui::window::windows::show_update_progress(t("browser.updates.checking"), cx);
+    }
 
     /// Reads the feed and, with a newer build, downloads it; `manual` (Check for Updates…) also says when there is
     /// none or the check failed.
@@ -262,15 +268,33 @@ mod desktop {
             return;
         }
         let desktop = cx.global_mut::<Desktop>();
-        match desktop.state {
-            State::Checking => return,
-            // Downloaded already; a newer build replaces it at the next check after its install.
-            State::Ready(_) if !manual => return,
+        match &mut desktop.state {
+            State::Checking { manual: requested } => {
+                *requested |= manual;
+                if manual {
+                    show_progress(cx);
+                }
+                return;
+            }
+            State::Ready(_) => {
+                if manual {
+                    crate::ui::dialogs::alert_then(
+                        cx,
+                        &t("browser.updates.ready.title"),
+                        &t("browser.updates.ready_detail"),
+                        &["OK"],
+                        |_, _| {},
+                    );
+                }
+                return;
+            }
             _ => {}
         }
-        let previous = std::mem::replace(&mut desktop.state, State::Checking);
+        let previous = std::mem::replace(&mut desktop.state, State::Checking { manual });
         let updater = desktop.updater.clone();
-        CAN_CHECK.store(false, Ordering::Relaxed);
+        if manual {
+            show_progress(cx);
+        }
         let channel = channel();
         let work = cx.background_executor().spawn(async move { find_and_download(&updater, &channel) });
         cx.spawn(async move |cx| {
@@ -280,22 +304,19 @@ mod desktop {
                     return;
                 }
                 let desktop = cx.global_mut::<Desktop>();
+                let manual = matches!(desktop.state, State::Checking { manual: true });
                 desktop.state = match outcome {
                     Ok(Found::Staged(staged)) => {
                         log::info!("update {} ({}) downloaded and checked", staged.version, staged.build);
                         State::Ready(staged)
                     }
                     Ok(Found::Notice(page)) => State::Notice(page),
-                    Ok(Found::Nothing) => match previous {
-                        State::Ready(staged) => State::Ready(staged),
-                        _ => State::Idle,
-                    },
+                    Ok(Found::Nothing) => State::Idle,
                     Err(error) => {
                         log::warn!("update check failed: {error:#}");
                         // As Sparkle: a check of its own fails quietly (offline, the server down) and keeps what
                         // the app had; only Check for Updates… says it failed.
                         match previous {
-                            State::Ready(staged) => State::Ready(staged),
                             State::Notice(page) if !manual => State::Notice(page),
                             _ if manual => State::Failed,
                             _ => State::Idle,
@@ -355,7 +376,7 @@ mod desktop {
                 cx.defer(move |cx| crate::ui::settings::open_url(&page, cx));
             }
             State::Failed => check(true, cx),
-            State::Idle | State::Checking => {}
+            State::Idle | State::Checking { .. } => {}
         }
     }
 

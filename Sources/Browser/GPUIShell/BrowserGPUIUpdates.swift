@@ -21,9 +21,7 @@ import Foundation
     private static var controller: BrowserUpdateController?
     private static var observation: AnyCancellable?
 
-    @objc static var canCheckForUpdates: Bool {
-        controller?.canCheckForUpdates ?? false
-    }
+    private static var feedObservation: AnyCancellable?
 
     /// Sparkle is quitting the app to put the update in place.
     @objc static var isInstallingUpdate: Bool {
@@ -41,7 +39,16 @@ import Foundation
     /// now and on the main thread each time it changes.
     @objc(startWithChanged:) static func start(changed: @escaping (String?, String?) -> Void) {
         guard controller == nil else { return }
-        let controller = BrowserUpdateController(preferencesStore: BrowserUserPreferencesStore())
+        let preferences = BrowserUserPreferencesStore()
+        // The shell writes Settings directly to standard defaults, outside the Swift store.
+        feedObservation = NotificationCenter.default
+            .publisher(
+                for: UserDefaults.didChangeNotification,
+                object: UserDefaults.standard,
+            )
+            .receive(on: DispatchQueue.main)
+            .sink { [weak preferences] _ in preferences?.reloadUpdateFeed() }
+        let controller = BrowserUpdateController(preferencesStore: preferences)
         Self.controller = controller
         controller.isMediaActive = { Self.mediaActive }
         controller.hasActiveDownloads = { Self.downloading }
@@ -65,6 +72,10 @@ import Foundation
 
     /// OpenArc ▸ Check for Updates…, with Sparkle's own window.
     @objc static func checkForUpdates() {
-        controller?.checkForUpdates(nil)
+        guard let controller else {
+            BrowserUpdateController.showUnavailable()
+            return
+        }
+        controller.checkForUpdates(nil)
     }
 }

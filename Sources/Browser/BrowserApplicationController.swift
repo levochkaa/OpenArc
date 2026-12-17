@@ -868,7 +868,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     public func checkForUpdates(_ sender: Any?) {
-        updateController?.checkForUpdates(sender)
+        guard let updateController else {
+            BrowserUpdateController.showUnavailable()
+            return
+        }
+        updateController.checkForUpdates(sender)
     }
 
     public func setAsDefaultBrowser(_: Any?) {
@@ -1737,8 +1741,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.isWebApp != true
         case #selector(setAsDefaultBrowser(_:)):
             return updateSetAsDefaultBrowserMenuItem(item as? NSMenuItem)
-        case #selector(checkForUpdates(_:)):
-            return updateController?.canCheckForUpdates ?? false
         default:
             return true
         }

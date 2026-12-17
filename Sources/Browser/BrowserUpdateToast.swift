@@ -74,3 +74,44 @@ struct BrowserUpdateToastState {
         fullArchiveURL = nil
     }
 }
+
+// MARK: - BrowserUpdateProgress
+
+enum BrowserUpdateProgress: Equatable {
+    case checking, downloading, preparing, ready, installing, noUpdate, complete
+    case disabled, waitingForWiFi
+    case failed(String)
+
+    var title: String {
+        switch self {
+        case .disabled: BrowserStrings.updateDisabled
+        case .waitingForWiFi: BrowserStrings.updateWaitingForWiFi
+        case .checking: BrowserStrings.updateChecking
+        case .downloading: BrowserStrings.updateDownloading
+        case .preparing: BrowserStrings.updatePreparing
+        case .installing: BrowserStrings.updateInstalling
+        case .ready: BrowserStrings.updateReadyTitle
+        case .noUpdate: BrowserStrings.updateNone
+        case .complete: BrowserStrings.updateFinished
+        case .failed: BrowserStrings.updateFailedTitle
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .checking, .downloading, .preparing: BrowserStrings.updateContinueDetail
+        case .ready: BrowserStrings.updateReadyDetail
+        case .failed(let reason): reason
+        case .complete, .disabled, .installing, .noUpdate, .waitingForWiFi: ""
+        }
+    }
+
+    static func finished(error: Error?, ready: Bool, installing: Bool) -> Self {
+        if installing { return .installing }
+        if let error = error as NSError? {
+            if error.domain == "SUSparkleErrorDomain", error.code == 1001 { return .noUpdate }
+            return .failed(error.localizedDescription)
+        }
+        return ready ? .ready : .complete
+    }
+}

@@ -39,15 +39,16 @@ import Sparkle
     private var idleInstallTimer: Timer?
     @Published private var toastState = BrowserUpdateToastState()
 
+    private var startError: String?
+    private var statusAlert: NSAlert?
+    private var progress = BrowserUpdateProgress.checking
+    private var pendingFeedCheck = false
+
     var toast: BrowserUpdateToast? { toastState.toast }
 
     var automaticUpdatesEnabled: Bool {
         get { preferencesStore.automaticUpdatesEnabled }
         set { preferencesStore.automaticUpdatesEnabled = newValue }
-    }
-
-    var canCheckForUpdates: Bool {
-        updaterController?.updater.canCheckForUpdates ?? false
     }
 
     /// Only the server can serve a second channel.
@@ -100,6 +101,11 @@ import Sparkle
             && !publicKey.contains("$(")
     }
 
+    private var automaticCheckPause: BrowserUpdateProgress? {
+        if !preferencesStore.automaticUpdatesEnabled { return .disabled }
+        return isWiFiAvailable ? nil : .waitingForWiFi
+    }
+
     init(preferencesStore: BrowserUserPreferencesStore) {
         self.preferencesStore = preferencesStore
         super.init()
@@ -115,6 +121,13 @@ import Sparkle
         pathMonitor?.cancel()
     }
 
+    static func showUnavailable(_ detail: String? = nil) {
+        let alert = NSAlert()
+        alert.messageText = BrowserStrings.updateUnavailable
+        alert.informativeText = detail ?? BrowserStrings.updateUnavailableDetail
+        alert.runModal()
+    }
+
     func start() {
         guard !hasStarted else {
             return
@@ -125,22 +138,33 @@ import Sparkle
             return
         }
 
-        hasStarted = true
         startNetworkPathMonitor()
         observePreferences()
         applyAutomaticUpdatePolicy()
 
         do {
             try updaterController?.updater.start()
+            hasStarted = true
         } catch {
+            startError = error.localizedDescription
             NSLog("OpenArc updates disabled: \(error.localizedDescription)")
         }
-        // After the feed's first observation, which clears the toast.
         showParityToast()
     }
 
     func checkForUpdates(_ sender: Any?) {
-        updaterController?.checkForUpdates(sender)
+        guard hasStarted, let updaterController else {
+            Self.showUnavailable(startError)
+            return
+        }
+        // Sparkle can bring a visible update window forward, but ignores a manual check
+        // during a silent session. Show that session without starting a second one.
+        if updaterController.updater.canCheckForUpdates, !isInstallingUpdate {
+            dismissStatus()
+            updaterController.checkForUpdates(sender)
+        } else {
+            showStatus(isInstallingUpdate ? .installing : progress)
+        }
     }
 
     func performToastAction() {
@@ -149,7 +173,7 @@ import Sparkle
         switch toast.action {
         case .restart:
             guard let immediateInstallHandler else {
-                updaterController?.checkForUpdates(nil)
+                checkForUpdates(nil)
                 return
             }
             self.immediateInstallHandler = nil
@@ -157,6 +181,30 @@ import Sparkle
         case .download(let url):
             NSWorkspace.shared.open(url)
         }
+    }
+
+    private func showStatus(_ status: BrowserUpdateProgress, bringForward: Bool = true) {
+        let alert = statusAlert ?? NSAlert()
+        if statusAlert == nil {
+            let button = alert.addButton(withTitle: BrowserStrings.webKitDialogOK)
+            button.target = self
+            button.action = #selector(dismissStatus)
+            statusAlert = alert
+        }
+        alert.messageText = status.title
+        alert.informativeText = status.detail
+        alert.layout()
+        if bringForward { alert.window.makeKeyAndOrderFront(nil) }
+    }
+
+    @objc private func dismissStatus() {
+        statusAlert?.window.orderOut(nil)
+        statusAlert = nil
+    }
+
+    private func report(_ status: BrowserUpdateProgress) {
+        progress = status
+        if statusAlert?.window.isVisible == true { showStatus(status, bringForward: false) }
     }
 
     /// A downloaded update installs and relaunches the app while the computer is idle (the screen saver, a locked
@@ -212,26 +260,21 @@ import Sparkle
     }
 
     private func observePreferences() {
+        // @Published emits before the store changes. Read the new values on the next main turn.
         preferencesStore.$automaticUpdatesEnabled
             .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.applyAutomaticUpdatePolicy()
-            }
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyAutomaticUpdatePolicy() }
             .store(in: &cancellables)
 
         preferencesStore.$updateChannel
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.handleUpdateFeedChange()
-            }
-            .store(in: &cancellables)
-
-        preferencesStore.$updateEdition
-            .removeDuplicates()
+            .combineLatest(preferencesStore.$updateEdition)
             .dropFirst()
-            .sink { [weak self] _ in
-                self?.handleUpdateFeedChange()
-            }
+            .receive(on: DispatchQueue.main)
+            .map { [weak self] _ in self?.selectedFeedURLString }
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.handleUpdateFeedChange() }
             .store(in: &cancellables)
     }
 
@@ -270,18 +313,12 @@ import Sparkle
     }
 
     private func handleUpdateFeedChange() {
+        // Sparkle owns an already staged installation. Keep its restart action until it finishes.
+        guard immediateInstallHandler == nil, !isInstallingUpdate else { return }
         toastState.reset()
-        immediateInstallHandler = nil
-
-        guard
-            hasStarted,
-            isAutomaticUpdatePolicyActive,
-            updaterController?.updater.canCheckForUpdates == true
-        else {
-            return
-        }
-
-        updaterController?.updater.checkForUpdatesInBackground()
+        guard hasStarted, isAutomaticUpdatePolicyActive, let updater = updaterController?.updater else { return }
+        pendingFeedCheck = updater.sessionInProgress
+        if !pendingFeedCheck { updater.checkForUpdatesInBackground() }
     }
 
     /// A parity run's copy (`--parity-background`, script/gpui_shell/parity.py) shows the toast without an update:
@@ -316,22 +353,52 @@ extension BrowserUpdateController: SPUUpdaterDelegate {
     }
 
     func updater(_: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        progress = .checking
         guard updateCheck != .updates else {
             return
         }
 
-        guard preferencesStore.automaticUpdatesEnabled, isWiFiAvailable else {
+        if let pause = automaticCheckPause {
             throw NSError(
                 domain: "com.levochkaa.OpenArc.updates",
                 code: 1,
                 userInfo: [
-                    NSLocalizedDescriptionKey: "Automatic updates are paused until Wi-Fi is available.",
+                    NSLocalizedDescriptionKey: pause.title,
                 ],
             )
         }
     }
 
+    func updater(_: SPUUpdater, willDownloadUpdate _: SUAppcastItem, with _: NSMutableURLRequest) {
+        report(.downloading)
+    }
+
+    func updater(_: SPUUpdater, didFinishUpdateCycleFor _: SPUUpdateCheck, error: (any Error)?) {
+        let retry = pendingFeedCheck && immediateInstallHandler == nil && !isInstallingUpdate
+        pendingFeedCheck = false
+        if retry {
+            // Sparkle retains the previous driver through its scheduling pass.
+            report(.checking)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self, let updater = updaterController?.updater, !updater.sessionInProgress,
+                      immediateInstallHandler == nil, !isInstallingUpdate else { return }
+                if let pause = automaticCheckPause {
+                    report(pause)
+                } else {
+                    updater.checkForUpdatesInBackground()
+                }
+            }
+        } else if let error = error as NSError?, error.domain == "com.levochkaa.OpenArc.updates",
+                  let pause = automaticCheckPause
+        {
+            report(pause)
+        } else {
+            report(.finished(error: error, ready: toast?.action == .restart, installing: isInstallingUpdate))
+        }
+    }
+
     func updater(_: SPUUpdater, willInstallUpdate _: SUAppcastItem) {
+        report(.installing)
         isInstallingUpdate = true
     }
 
@@ -340,6 +407,7 @@ extension BrowserUpdateController: SPUUpdaterDelegate {
     }
 
     func updater(_: SPUUpdater, didDownloadUpdate item: SUAppcastItem) {
+        report(.preparing)
         showDownloadedUpdateToast(for: item)
     }
 
@@ -357,6 +425,7 @@ extension BrowserUpdateController: SPUUpdaterDelegate {
         immediateInstallationBlock immediateInstallHandler: @escaping () -> Void,
     ) -> Bool {
         showDownloadedUpdateToast(for: item)
+        report(.ready)
         self.immediateInstallHandler = immediateInstallHandler
         return true
     }

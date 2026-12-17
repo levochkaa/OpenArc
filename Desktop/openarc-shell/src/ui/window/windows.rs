@@ -594,6 +594,15 @@ pub(super) fn install_command_fallbacks(cx: &mut App) {
     cx.on_action(|action: &super::menu_commands::ClearArchive, cx| forward(action, cx));
 }
 
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn show_update_progress(message: String, cx: &mut App) {
+    cx.defer(move |cx| {
+        if let Some(front) = front_browser_window(cx) {
+            front.update(cx, |view, _, cx| view.show_page_tool_note(message, cx)).ok();
+        }
+    });
+}
+
 /// The browser window highest on screen, else the one in front last.
 fn front_browser_window(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
     let windows = cx.try_global::<Windows>()?;

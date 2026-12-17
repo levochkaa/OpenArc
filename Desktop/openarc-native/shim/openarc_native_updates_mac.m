@@ -10,7 +10,6 @@
 + (void)startWithChanged:(void (^)(NSString* _Nullable title, NSString* _Nullable action))changed;
 + (void)performToastAction;
 + (void)checkForUpdates;
-+ (BOOL)canCheckForUpdates;
 + (BOOL)isInstallingUpdate;
 + (BOOL)automaticUpdatesEnabled;
 + (void)setAutomaticUpdatesEnabled:(BOOL)enabled;
@@ -45,10 +44,6 @@ void oa_updates_perform_toast_action(void) {
 
 void oa_updates_check(void) {
   [OpenArcUpdatesClass() checkForUpdates];
-}
-
-bool oa_updates_can_check(void) {
-  return [OpenArcUpdatesClass() canCheckForUpdates];
 }
 
 bool oa_updates_installing(void) {

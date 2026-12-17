@@ -270,8 +270,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action(t("browser.menu.import_from_browser"), super::onboarding::ImportFromBrowser),
             // Sparkle's, from the Mac app the shell runs in; the shell's own on Windows and Linux.
-            MenuItem::action(t("browser.menu.check_for_updates"), super::updates::CheckForUpdates)
-                .disabled(!super::updates::can_check()),
+            MenuItem::action(t("browser.menu.check_for_updates"), super::updates::CheckForUpdates),
             MenuItem::separator(),
             MenuItem::os_submenu(t("browser.menu.services"), SystemMenuType::Services),
             MenuItem::separator(),
