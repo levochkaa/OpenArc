@@ -14,16 +14,9 @@ use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refre
 pub(super) const ROOT_URL: &str = "openarc://settings/";
 pub(super) const LANGUAGE_URL: &str = "openarc://settings/languages";
 
-pub(super) fn render(
-    view: &mut SettingsWindow,
-    colors: &Colors,
-    window: &mut Window,
-    _cx: &mut Context<SettingsWindow>,
-) -> Vec<AnyElement> {
-    let performance = performance_rows(view, colors, _cx);
+pub(super) fn render(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    let performance = performance_rows(view, colors, cx);
     let owner = view.owner_window;
-    #[cfg(not(target_os = "macos"))]
-    let _ = &window;
     let switch = |id: &str, title: &str, key: &'static str, default: bool| {
         toggle(id, title, None, key, default, colors, |_, _| {})
     };
@@ -86,8 +79,6 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-        controls::section(t("browser.settings.chat.section"), chat_rows(view, colors, window, _cx), colors)
-            .into_any_element(),
         controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
         controls::section(
             t("browser.settings.protected_video.section"),
@@ -510,10 +501,10 @@ fn site_permissions(profile: &str, colors: &Colors) -> Vec<AnyElement> {
     rows
 }
 
-/// Settings › Advanced › Chat, as the Mac app's: the agent, installed on request, and the ChatGPT sign-in, worded
+/// Settings › Chat, as the Mac app's: the agent, installed on request, and the ChatGPT sign-in, worded
 /// and run by whichever chats serve (`ui::chat`); Show Chat Button; and, with the Mac app's chats, what transcribes
 /// dictation.
-fn chat_rows(
+pub(super) fn render_chat(
     view: &mut SettingsWindow,
     colors: &Colors,
     window: &mut Window,
@@ -552,10 +543,18 @@ fn chat_rows(
     #[cfg(target_os = "macos")]
     if crate::ui::chat::is_native(cx) {
         dictation_rows(&mut rows, view, colors, window, cx);
-        return rows;
+    } else {
+        shell_dictation_rows(&mut rows, view, colors, window, cx);
     }
+    #[cfg(not(target_os = "macos"))]
     shell_dictation_rows(&mut rows, view, colors, window, cx);
-    rows
+    rows.push(controls::link_row(
+        "browser.settings.chat.create-key",
+        t("browser.settings.chat.create_key"),
+        colors,
+        |_, cx| super::open_url("https://platform.openai.com/api-keys", cx),
+    ));
+    vec![controls::section(t("browser.settings.chat.section"), rows, colors).into_any_element()]
 }
 
 /// Dictation where the shell runs its own chats: Whisper transcribes it, in the language chosen here, with the
@@ -618,7 +617,7 @@ fn shell_dictation_rows(
                 .child(controls::badge("mic.fill", controls::SystemColor::Teal, colors))
                 .child(controls::title_detail(
                     t("browser.settings.chat.dictation_key"),
-                    Some("Whisper turns dictation into text. Kept in the system's credential store.".to_owned()),
+                    Some("To dictate with Whisper, create a key on OpenAI’s website and paste it here. Chat doesn’t need a key.".to_owned()),
                     colors,
                 )),
             div()

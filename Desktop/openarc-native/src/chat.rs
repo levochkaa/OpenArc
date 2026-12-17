@@ -221,7 +221,7 @@ fn row(which: i32, detail: i32) -> SettingsRow {
     }
 }
 
-/// Settings › Advanced › Chat: the agent's row, then the account's.
+/// Settings › Chat: the agent's row, then the account's.
 pub fn settings_rows() -> [SettingsRow; 2] {
     [row(1, 3), row(0, 2)]
 }

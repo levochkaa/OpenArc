@@ -40,7 +40,7 @@ final class BrowserSiteControlsNSView: NSView {
     let copyButton: BrowserNativeChromeButton
     let splitButton: BrowserNativeChromeButton
     let siteButton: BrowserNativeChromeButton
-    /// Shows or hides the window's chat, after the site controls, when Settings › Advanced › Chat turns it on.
+    /// Shows or hides the window's chat, after the site controls, when Settings › Chat turns it on.
     let chatButton: BrowserNativeChromeButton
     /// Offers to translate a page in a language the person does not read, and shows the original of a translated
     /// one. The sidebar uses a caption below the address instead of the toolbar glyph.

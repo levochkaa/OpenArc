@@ -1,5 +1,6 @@
 // BrowserMobileWhisperKeyViewController.swift
 
+import SafariServices
 import UIKit
 
 // MARK: - BrowserMobileWhisperKeyViewController
@@ -49,7 +50,7 @@ final class BrowserMobileWhisperKeyViewController: UITableViewController, UIText
         hasKey ? 2 : 1
     }
 
-    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { 1 }
+    override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int { section == 0 ? 2 : 1 }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
         section == 0 ? String(mobile: "OpenAI API Key") : nil
@@ -59,16 +60,22 @@ final class BrowserMobileWhisperKeyViewController: UITableViewController, UIText
         guard section == 0 else { return nil }
         return String(
             mobile: """
-            With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper \
-            instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings \
-            it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings.
+            Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat.
             """,
         )
     }
 
     override func tableView(_: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-        if indexPath.section == 0 {
+        if indexPath.section == 0, indexPath.row == 1 {
+            var content = cell.defaultContentConfiguration()
+            content.text = String(mobile: "Create an OpenAI API Key")
+            content.textProperties.color = view.tintColor
+            cell.contentConfiguration = content
+            cell.accessoryView = UIImageView(image: UIImage(systemName: "arrow.up.right"))
+            cell.accessibilityIdentifier = "browser.settings.whisper.create-key"
+            cell.accessibilityTraits.insert(.link)
+        } else if indexPath.section == 0 {
             cell.selectionStyle = .none
             field.translatesAutoresizingMaskIntoConstraints = false
             cell.contentView.addSubview(field)
@@ -92,7 +99,12 @@ final class BrowserMobileWhisperKeyViewController: UITableViewController, UIText
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         guard indexPath.section == 1 else {
-            field.becomeFirstResponder()
+            if indexPath.row == 1, let url = URL(string: "https://platform.openai.com/api-keys") {
+                field.resignFirstResponder()
+                present(SFSafariViewController(url: url), animated: true)
+            } else {
+                field.becomeFirstResponder()
+            }
             return
         }
         field.text = ""

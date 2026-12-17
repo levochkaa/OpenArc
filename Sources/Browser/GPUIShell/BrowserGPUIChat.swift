@@ -48,7 +48,7 @@ import Foundation
         store.isSignedIn
     }
 
-    /// Settings › Advanced › Chat's account row, as the AppKit pane words it: its title, then each button as its
+    /// Settings › Chat's account row, as the AppKit pane words it: its title, then each button as its
     /// title and what it does ("showFiles", "signOut", "cancelSignIn", "signIn"), one a line.
     @objc static var accountRow: [String] {
         switch store.account {

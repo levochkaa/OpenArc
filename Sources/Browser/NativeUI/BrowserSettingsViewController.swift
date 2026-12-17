@@ -384,6 +384,7 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
     case profiles
     case passwords
     case max
+    case chat
     case links
     case shortcuts
     case icon
@@ -409,6 +410,8 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
             BrowserStrings.settingsPasswordsTab
         case .max:
             BrowserStrings.maxPaneTitle
+        case .chat:
+            BrowserStrings.settingsChatSection
         case .shortcuts:
             BrowserStrings.settingsShortcutsTab
         case .icon:
@@ -432,6 +435,8 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
             "key"
         case .max:
             "sparkles"
+        case .chat:
+            "text.bubble"
         case .shortcuts:
             "keyboard"
         case .icon:
@@ -849,6 +854,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         case .profiles: configureProfiles()
         case .passwords: configurePasswords()
         case .max: break
+        case .chat: configureChat()
         case .shortcuts: configureShortcuts()
         case .icon: configureIcon()
         case .advanced: configureAdvanced()
@@ -1204,7 +1210,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
 
     /// The chat's account: who is signed in to ChatGPT, with Sign Out, or Sign in with ChatGPT.
     private func refreshChatAccount() {
-        guard pane == .advanced, let chatStore = model.chatStore else { return }
+        guard pane == .chat, let chatStore = model.chatStore else { return }
         let account = chatStore.account
         let installer = chatStore.installer
         if let shown = shownChatAccount, shown.0 == account, shown.1 == installer.state { return }
@@ -2212,6 +2218,51 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         refreshShortcuts()
     }
 
+    private func configureChat() {
+        let preferences = preferences
+        scrollView.setViews([
+            section(BrowserStrings.settingsChatSection, rows: [
+                chatAccountBody,
+                toggle(
+                    "chat-button",
+                    BrowserStrings.settingsChatButton,
+                    detail: BrowserStrings.settingsChatButtonDetail,
+                    get: { preferences.chatButtonShown },
+                    set: { preferences.chatButtonShown = $0 },
+                ),
+                picker(
+                    "dictation-engine",
+                    BrowserStrings.settingsDictationEngine,
+                    detail: BrowserStrings.settingsDictationEngineDetail,
+                    options: BrowserDictationEngine.offeredHere,
+                    title: { $0 == .system
+                        ? BrowserStrings.settingsDictationSystem
+                        : BrowserStrings.settingsDictationWhisper
+                    },
+                    get: { BrowserDictationEngine.isSystemAvailable ? preferences.dictationEngine : .openAI },
+                    set: { preferences.dictationEngine = $0 },
+                ),
+                picker(
+                    "dictation-language",
+                    BrowserStrings.settingsDictationLanguage,
+                    options: Self.dictationLanguages(current: preferences.dictationLanguage),
+                    title: { identifier in
+                        identifier.isEmpty
+                            ? BrowserStrings.settingsDictationLanguageAutomatic
+                            : Locale.current.localizedString(forIdentifier: identifier)?.capitalized ?? identifier
+                    },
+                    get: { preferences.dictationLanguage },
+                    set: { preferences.dictationLanguage = $0 },
+                ),
+                dictationKeyRow(),
+                link(
+                    BrowserStrings.settingsCreateDictationKey,
+                    url: URL(string: "https://platform.openai.com/api-keys")!,
+                ),
+            ]),
+        ])
+    }
+
     private func configureAdvanced() {
         let preferences = preferences
         let exportData = BrowserActionButton(BrowserStrings.settingsExportData) { [weak self] in
@@ -2281,41 +2332,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     get: { preferences.sharesThemeWithWebsites },
                     set: { preferences.sharesThemeWithWebsites = $0 },
                 ),
-            ]),
-            section(BrowserStrings.settingsChatSection, rows: [
-                chatAccountBody,
-                toggle(
-                    "chat-button",
-                    BrowserStrings.settingsChatButton,
-                    detail: BrowserStrings.settingsChatButtonDetail,
-                    get: { preferences.chatButtonShown },
-                    set: { preferences.chatButtonShown = $0 },
-                ),
-                picker(
-                    "dictation-engine",
-                    BrowserStrings.settingsDictationEngine,
-                    detail: BrowserStrings.settingsDictationEngineDetail,
-                    options: BrowserDictationEngine.offeredHere,
-                    title: { $0 == .system
-                        ? BrowserStrings.settingsDictationSystem
-                        : BrowserStrings.settingsDictationWhisper
-                    },
-                    get: { BrowserDictationEngine.isSystemAvailable ? preferences.dictationEngine : .openAI },
-                    set: { preferences.dictationEngine = $0 },
-                ),
-                picker(
-                    "dictation-language",
-                    BrowserStrings.settingsDictationLanguage,
-                    options: Self.dictationLanguages(current: preferences.dictationLanguage),
-                    title: { identifier in
-                        identifier.isEmpty
-                            ? BrowserStrings.settingsDictationLanguageAutomatic
-                            : Locale.current.localizedString(forIdentifier: identifier)?.capitalized ?? identifier
-                    },
-                    get: { preferences.dictationLanguage },
-                    set: { preferences.dictationLanguage = $0 },
-                ),
-                dictationKeyRow(),
             ]),
             section(BrowserStrings.settingsAgentsSection, rows: [
                 toggle(

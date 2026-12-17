@@ -58,6 +58,7 @@ pub enum Pane {
     Profiles,
     Passwords,
     Max,
+    Chat,
     Links,
     Shortcuts,
     Icon,
@@ -65,12 +66,13 @@ pub enum Pane {
 }
 
 impl Pane {
-    pub const ALL: [Pane; 9] = [
+    pub const ALL: [Pane; 10] = [
         Pane::Accounts,
         Pane::General,
         Pane::Profiles,
         Pane::Passwords,
         Pane::Max,
+        Pane::Chat,
         Pane::Links,
         Pane::Shortcuts,
         Pane::Icon,
@@ -89,6 +91,7 @@ impl Pane {
             Pane::Profiles => "profiles",
             Pane::Passwords => "passwords",
             Pane::Max => "max",
+            Pane::Chat => "chat",
             Pane::Links => "links",
             Pane::Shortcuts => "shortcuts",
             Pane::Icon => "icon",
@@ -103,6 +106,7 @@ impl Pane {
             Pane::Profiles => "browser.settings.profiles",
             Pane::Passwords => "browser.settings.passwords",
             Pane::Max => "browser.max.title",
+            Pane::Chat => "browser.settings.chat.section",
             Pane::Links => "browser.settings.links_tab",
             Pane::Shortcuts => "browser.settings.shortcuts",
             Pane::Icon => "browser.settings.icon_tab",
@@ -117,6 +121,7 @@ impl Pane {
             Pane::Profiles => "person.2",
             Pane::Passwords => "key",
             Pane::Max => "sparkles",
+            Pane::Chat => "text.bubble",
             Pane::Links => "link",
             Pane::Shortcuts => "keyboard",
             Pane::Icon => "app.badge",
@@ -543,10 +548,11 @@ impl Render for SettingsWindow {
             Pane::Profiles => profiles::render(self, &colors, window, cx),
             Pane::Passwords => passwords::render(self, &colors, window, cx),
             Pane::Max => max::render(self, &colors, window, cx),
+            Pane::Chat => advanced::render_chat(self, &colors, window, cx),
             Pane::Links => links::render(self, &colors, window, cx),
             Pane::Shortcuts => shortcuts::render(self, &colors, window, cx),
             Pane::Icon => icon::render(self, &colors, window, cx),
-            Pane::Advanced => advanced::render(self, &colors, window, cx),
+            Pane::Advanced => advanced::render(self, &colors, cx),
         };
         let scroll = self.scrolls.entry(pane).or_default().clone();
         div()

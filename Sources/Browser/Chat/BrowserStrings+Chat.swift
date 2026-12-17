@@ -202,6 +202,9 @@ extension BrowserStrings {
         "browser.settings.chat.dictation_key",
         comment: "Settings field for the OpenAI API key dictation uses.",
     ) }
+    static var settingsCreateDictationKey: String { BrowserAppLanguage.localized(
+        "browser.settings.chat.create_key", comment: "Link to the OpenAI API keys page",
+    ) }
     static var settingsDictationKeyDetail: String { BrowserAppLanguage.localized(
         "browser.settings.chat.dictation_key_detail",
         comment: "Under the OpenAI key field in Settings.",

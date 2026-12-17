@@ -1875,7 +1875,7 @@
 "browser.chat.dictation_cancel" = "Cancel Dictation";
 "browser.chat.dictation_done" = "Done";
 "browser.chat.dictation_transcribing" = "Transcribing…";
-"browser.chat.dictation_missing_key" = "Add your OpenAI API key in Settings › Advanced › Chat to dictate with Whisper.";
+"browser.chat.dictation_missing_key" = "Add your OpenAI API key in Settings › Chat to dictate with Whisper.";
 "browser.chat.dictation_microphone_denied" = "OpenArc may not use the microphone. Allow it in System Settings › Privacy & Security › Microphone.";
 "browser.chat.dictation_no_input" = "No microphone found.";
 "browser.chat.dictation_nothing_heard" = "No words heard.";
@@ -1888,7 +1888,8 @@
 "browser.settings.chat.dictation_language" = "Dictation Language";
 "browser.settings.chat.dictation_language_automatic" = "Automatic";
 "browser.settings.chat.dictation_key" = "OpenAI API Key";
-"browser.settings.chat.dictation_key_detail" = "For Whisper. Kept in your keychain.";
+"browser.settings.chat.dictation_key_detail" = "To dictate with Whisper, create a key on OpenAI’s website and paste it here. It stays in your keychain. Chat doesn’t need a key.";
+"browser.settings.chat.create_key" = "Create an OpenAI API Key";
 "browser.settings.chat.button" = "Show Chat Button";
 "browser.settings.chat.button_detail" = "After the site controls, in the toolbar or the sidebar. The File and View menus always have Chat.";
 "browser.chat.models_title" = "Models in the Menu";

@@ -112,7 +112,7 @@ pub struct SettingsRow {
     pub buttons: Vec<(String, String)>,
 }
 
-/// Settings › Advanced › Chat: the agent's row, then the account's.
+/// Settings › Chat: the agent's row, then the account's.
 pub fn settings_rows(cx: &App) -> Vec<SettingsRow> {
     #[cfg(target_os = "macos")]
     if is_native(cx) {
