@@ -77,10 +77,12 @@ import AppKit
         return buttons.first { $0.keyEquivalent == "\r" } ?? buttons.first
     }
 
-    override init() {
+    init(nonactivating: Bool = false) {
         self.panel = BrowserAlertPanel(
             contentRect: NSRect(x: 0, y: 0, width: BrowserChromeLayout.alertWidth, height: 200),
-            styleMask: [.titled, .fullSizeContentView, .docModalWindow],
+            styleMask: nonactivating
+                ? [.titled, .fullSizeContentView, .nonactivatingPanel]
+                : [.titled, .fullSizeContentView, .docModalWindow],
             backing: .buffered,
             defer: true,
         )
@@ -169,6 +171,23 @@ import AppKit
         return button
     }
 
+    /// Leave the keyboard with the person even when they are typing in this browser.
+    func askWithoutFocus(over parent: NSWindow, timeout: TimeInterval) async -> NSApplication.ModalResponse {
+        prepare()
+        panel.setFrameTopLeftPoint(NSPoint(x: parent.frame.midX - panel.frame.width / 2, y: parent.frame.maxY - 48))
+        parent.addChildWindow(panel, ordered: .above)
+        defer { parent.removeChildWindow(panel) }
+        let expiry = Task { @MainActor [weak self] in
+            try await Task.sleep(for: .seconds(timeout))
+            self?.finish(.abort)
+        }
+        defer { expiry.cancel() }
+        return await withCheckedContinuation { continuation in
+            completion = { continuation.resume(returning: $0) }
+            panel.orderFront(nil)
+        }
+    }
+
     /// Shows the alert as a sheet on `window` and calls `handler` with the button chosen.
     func beginSheetModal(
         for window: NSWindow,
@@ -253,6 +272,8 @@ import AppKit
             NSApp.stopModal(withCode: response)
         } else if let parent = panel.sheetParent {
             parent.endSheet(panel, returnCode: response)
+        } else {
+            finish(response)
         }
     }
 
@@ -268,7 +289,7 @@ import AppKit
 // MARK: - BrowserAlertPanel
 
 private final class BrowserAlertPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { !styleMask.contains(.nonactivatingPanel) }
 
     weak var alert: BrowserAlert?
 

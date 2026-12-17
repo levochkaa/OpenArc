@@ -156,6 +156,7 @@ private final class OneLoginStore: BrowserPasswordStoring {
 
 @Test @MainActor func aPasswordIsTypedByTheBrowserAndNeverReachesTheAgent() async throws {
     let (model, driver) = makeModel(store: OneLoginStore())
+    driver.devToolsResults["Runtime.evaluate"] = #"{"result":{"value":123}}"#
     var asked = [String]()
     let service = BrowserAgentService(models: { [model] }, approveSignIn: { user, host in
         asked.append("\(user)@\(host)")
@@ -173,6 +174,19 @@ private final class OneLoginStore: BrowserPasswordStoring {
 
     let evaluated = await service.respond(toLine: #"{"id":2,"method":"eval","params":{"script":"1"}}"#)
     #expect(evaluated.contains("Scripts are off"), "A filled page can't be read back with a script")
+}
+
+@Test @MainActor func changingTheDocumentDuringConsentCancelsSignIn() async {
+    let (model, driver) = makeModel(store: OneLoginStore())
+    var document = 1
+    driver.devToolsAnswer = { _, _ in "{\"result\":{\"value\":\(document)}}" }
+    let service = BrowserAgentService(models: { [model] }, approveSignIn: { _, _ in
+        document += 1
+        return true
+    })
+    let line = await service.respond(toLine: #"{"method":"signin"}"#)
+    #expect(line.contains("page changed"))
+    #expect(driver.mainFrameFills.isEmpty)
 }
 
 @Test @MainActor func aDeclinedSignInFillsNothing() async {

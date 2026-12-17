@@ -619,7 +619,6 @@ final class BrowserRootView: NSView {
                 nil
             }
         layoutCaptureToast()
-        layoutAgentPresence()
         layoutPasswordPrompt()
         layoutDownloadFlight()
         maxOverlays.layout(
@@ -757,6 +756,7 @@ final class BrowserRootView: NSView {
         // Keep hit regions and anchored panels on the same geometry as the page.
         let updateHitRegions = { [weak self] (page: CGRect) in
             guard let self else { return }
+            layoutAgentPresence()
             if preferences.sidebarPosition == .right {
                 let minX = min(max(page.maxX, extensionPanel?.frame.maxX ?? 0), bounds.width)
                 sidebarInteraction.frame = NSRect(x: minX, y: 0, width: bounds.width - minX, height: bounds.height)
@@ -1121,10 +1121,30 @@ final class BrowserRootView: NSView {
         layoutAgentPresence()
     }
 
-    /// The agent's pill sits at the top middle of the page, inside its corner.
+    /// Keep page controls clear when the toolbar has room beside the full address.
     private func layoutAgentPresence() {
         let page = windowGeometry.contentFrame
         let width = min(agentPresence.preferredWidth, max(page.width - 32, 0))
+        let address = toolbar.urlButton
+        let slot: CGRect? =
+            if showsDeveloperToolbar, developerToolbar.spaceAfterAddress.width >= width + 24 {
+                developerToolbar.convert(developerToolbar.spaceAfterAddress, to: self)
+            } else if showsSiteToolbar, !model.isCustomizingToolbar, !address.isHiddenOrHasHiddenAncestor,
+                      !address.isSearchPresented, address.bounds.width > address.pageTitleWidth + 2 * (width + 24)
+            {
+                address.convert(address.bounds, to: self)
+            } else {
+                nil
+            }
+        if let slot {
+            agentPresence.frame = CGRect(
+                x: slot.maxX - width - 8,
+                y: (slot.midY - BrowserAgentPresenceView.height / 2).rounded(),
+                width: width,
+                height: BrowserAgentPresenceView.height,
+            )
+            return
+        }
         agentPresence.frame = CGRect(
             x: (page.midX - width / 2).rounded(),
             y: page.minY + 10,
@@ -1274,6 +1294,7 @@ final class BrowserRootView: NSView {
     private func updateURLFrame(_ frame: CGRect?) {
         guard frame != currentURLRowWindowFrame else { return }
         currentURLRowWindowFrame = frame
+        layoutAgentPresence()
         configureCommandBars()
     }
 
@@ -1438,6 +1459,7 @@ final class BrowserRootView: NSView {
         sidebar.refresh()
         toolbarVisibility.setVisible(showsSiteToolbar, view: toolbar, curve: .sidebar)
         developerToolbar.refresh()
+        if !agentPresence.isHidden { layoutAgentPresence() }
         refreshPasswordPrompt()
         refreshDownloadFlight()
         // Incognito and blank windows use the neutral selection.

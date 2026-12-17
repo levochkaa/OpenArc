@@ -1679,6 +1679,49 @@ class SmokeTest:
             wrong["other-session"] = "another agent reached the first one's tab"
         except RuntimeError:
             pass
+        def agent(*args: str):
+            return self.instance.cli(*args, session="smoke-a")
+
+        fields = agent("form")["snapshot"]
+        self.instance.eval("document.getElementById('reveal').type = 'text'; true", opened["tab"])
+        if "fixture-marker" in fields or "fixture-marker" in agent("snapshot")["snapshot"]:
+            wrong["password"] = "the password field value was exposed"
+        if "Name" not in fields or "Open results" not in agent("find", "results")["snapshot"]:
+            wrong["filtered"] = "missing field or link"
+        agent("fill", "#name", "untouched")
+        try:
+            agent("fill", "#form", "misdirected")
+            wrong["fill"] = "accepted a non-editable target"
+        except RuntimeError:
+            pass
+        self.instance.eval("window.focus(); true", opened["tab"])
+        agent("press", "Shift+Tab")
+        for role, name, value in (("Date", "Day", "2026-11-12"), ("InputTime", "Start", "09:30")):
+            ref = re.search(rf'- {role} "{name}" \[ref=(e[0-9]+)\]', fields)
+            if not ref:
+                wrong[name] = "missing field ref"
+                continue
+            agent("fill", "@" + ref[1], value)
+        agent("mouse", "drag", "20", "210", "60", "240")
+        values = self.instance.eval("[document.querySelector('#name').value, document.querySelector('#day').value,"
+                                    "document.querySelector('#start').value, window.smoke.shiftTab, window.smoke.drag]",
+                                    opened["tab"])
+        if values != ["untouched", "2026-11-12", "09:30", True, True]:
+            wrong["input"] = values
+        steps["popup"] = agent("click", "#child")
+        children = [t for t in agent("tabs") if t.get("yours") and t["id"] != opened["tab"]]
+        if len(children) != 1 or children[0].get("selected") or children[0].get("current"):
+            wrong["popup"] = children
+        else:
+            child = children[0]["id"]
+            agent("use", child)
+            if agent("read", "h1").get("text") != "Results":
+                wrong["use"] = child
+            agent("handoff")
+            tabs = {t["id"]: t for t in agent("tabs")}
+            if tabs[child].get("yours") or not tabs[opened["tab"]].get("current") or not tabs[person].get("selected"):
+                wrong["handoff"] = tabs
+            self.instance.cli("close", child)
         here = self.instance.cli("here", session="smoke-b")
         if here.get("tab") != person:
             wrong["here"] = here.get("tab")

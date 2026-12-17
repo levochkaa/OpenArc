@@ -137,8 +137,8 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    pub(crate) fn agent_mute(&mut self, tab: &str, cx: &mut Context<Self>) {
-        self.set_tab_muted(tab, true, cx);
+    pub(crate) fn agent_mute(&mut self, tab: &str, muted: bool, cx: &mut Context<Self>) {
+        self.set_tab_muted(tab, muted, cx);
     }
 
     /// A new Space, selected, with an optional icon and theme.

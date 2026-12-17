@@ -20,9 +20,12 @@ extension BrowserAgentService {
     /// is false.
     func reportingChanges(
         _ params: [String: Any],
-        _ action: () async throws -> [String: Any],
+        _ action: @MainActor ([String: Any]) async throws -> [String: Any],
     ) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
+        guard actingTabs.insert(tab.id).inserted else {
+            throw BrowserAgentError("An action is already running on this tab. Wait for its result.")
+        }
         // The person sees who is acting in the window, and can stop it there.
         let caller = Self.caller
         if let caller { model.onAgentActivity?(caller) }
@@ -32,7 +35,6 @@ extension BrowserAgentService {
         let tabsBefore = Set(model.tabs.map(\.id))
         let before = reports ? await controls(model, tab) : nil
         // The page is drawn while the agent acts, so its input goes through the engine.
-        actingTabs.insert(tab.id)
         refreshAgentTabs()
         defer {
             actingTabs.remove(tab.id)
@@ -44,13 +46,22 @@ extension BrowserAgentService {
             focusEmulatedTabs.insert(tab.id)
         }
         // Watching starts before the action, so the requests it sends count, and so do its dialogs.
-        _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey))
+        let ownsTab = model.agentOwnedTabIDs.contains(tab.id)
+        _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey, captureLinks: ownsTab))
         _ = try? await run(model, tab.id, script: coreAgentDialogShimScript(key: dialogKey))
         var result: [String: Any]
         do {
-            result = try await action()
+            var pinned = params
+            pinned["tab"] = tab.id
+            result = try await action(pinned)
+            if ownsTab, let state = try? await run(
+                model, tab.id, script: coreAgentQuietPollScript(key: quietKey, stop: false),
+            ) as? [String: Any], let link = state["link"] as? String {
+                try await openAgentLink(link, from: tab.id, in: model)
+            }
         } catch {
             _ = try? await run(model, tab.id, script: coreAgentQuietPollScript(key: quietKey, stop: true))
+            if !model.agentOwnedTabIDs.contains(tab.id) { await restorePage(model, tab.id) }
             throw error
         }
         await settle(model, tab.id, from: startURL)
@@ -58,6 +69,9 @@ extension BrowserAgentService {
         // the action asks the page: a print() it held opens the print dialog now, and Chromium's print preview
         // holds the page until it closes, so the controls are read before.
         let agentTab = sessions.values.contains { $0.owned.contains(tab.id) }
+        if !agentTab, focusEmulatedTabs.remove(tab.id) != nil {
+            _ = try? await devTools(model, tab.id, "Emulation.setFocusEmulationEnabled", ["enabled": false])
+        }
         func takeDialogs() async -> [String] {
             guard let dialogs = try? await run(
                 model,
@@ -179,9 +193,15 @@ extension BrowserAgentService {
             guard let covered = check?["covered"] as? String else { return point }
             guard attempt == 0 else {
                 let name = params["ref"] as? String ?? params["selector"] as? String ?? "That element"
+                var buttons = ""
+                if let names = check?["buttons"] as? [String], !names.isEmpty,
+                   let tab = model.tabs.first(where: { $0.id == tabID }), let text = await controls(model, tab)
+                {
+                    buttons = coreAgentCoverButtons(outline: text, buttons: names)
+                }
                 throw BrowserAgentError(
                     "\(name) is covered by \(covered). Close or answer that first (`snapshot -i` lists its "
-                        + "controls), or scroll the page.",
+                        + "controls), or scroll the page." + buttons,
                 )
             }
             _ = try await call(

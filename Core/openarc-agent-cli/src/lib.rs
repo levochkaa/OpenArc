@@ -285,13 +285,40 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
                 params.insert("background".into(), true.into());
             }
         }
-        "select" => {
+        "mouse" => {
+            let (action, values) = args.split_first().ok_or("mouse needs an action and coordinates.")?;
+            let names: &[&str] = match *action {
+                "move" | "click" | "double" => &["x", "y"],
+                "drag" => &["x", "y", "toX", "toY"],
+                "scroll" if values.len() == 4 => &["x", "y", "dy", "dx"],
+                "scroll" => &["x", "y", "dy"],
+                _ => return Err("Use mouse move, click, double, drag or scroll.".into()),
+            };
+            if names.len() != values.len() {
+                return Err(format!("Expected mouse {action} {}.", names.join(" ")));
+            }
+            params.insert("action".into(), (*action).into());
+            for (&name, value) in names.iter().zip(values) {
+                params.insert(name.into(), number(swift_double(value).ok_or("Expected a number.")?, name)?);
+            }
+        }
+        "select" | "use" => {
             require(1)?;
             params.insert("tab".into(), args[0].into());
         }
-        "close" | "pin" => {
+        "close" | "pin" | "handoff" => {
             if let Some(tab) = args.first() {
                 params.insert("tab".into(), (*tab).into());
+            }
+        }
+        "find" => {
+            require(1)?;
+            params.insert("query".into(), joined(0).into());
+            params.insert("interactive".into(), flag("-i").into());
+        }
+        "form" => {
+            if let Some(scope) = args.first() {
+                target(&mut params, scope);
             }
         }
         "snapshot" => {
@@ -820,6 +847,7 @@ pub fn output(method: String, result: String, json: bool, diff: bool) -> String 
         return report + "\n";
     }
     match method.as_str() {
+        "form" | "find" => text("snapshot"),
         "snapshot" => text(if diff { "diff" } else { "snapshot" }),
         "here" => format!("{} — {}\n", text("title").trim_end(), text("url").trim_end()) + &text("snapshot"),
         "batch" => batch_output(&value),
@@ -1318,6 +1346,17 @@ mod tests {
         let (_, params, _) = parse(&["snapshot".into(), "-i".into(), "--full".into()]).unwrap();
         assert_eq!(params["full"], json!(true));
     }
+    #[test]
+    fn mouse_commands_check_arity_and_keep_signed_deltas() {
+        let parse_line = |line| parse(&words(line).unwrap());
+        let (_, p, _) = parse_line("mouse scroll 30 50 -200 2 --tab abc").unwrap();
+        assert_eq!(p["dy"], -200.0);
+        assert_eq!(p["tab"], "abc");
+        assert!(parse_line("mouse drag 1 2").is_err());
+        assert!(parse_line("mouse click 1 inf").is_err());
+        assert_eq!(parse_line("use xyz").unwrap().1["tab"], "xyz");
+    }
+
     #[test]
     fn sessions_come_from_the_agent() {
         let variables = |pairs: &[(&str, &str)]| {

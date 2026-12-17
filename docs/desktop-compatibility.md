@@ -73,3 +73,22 @@ On 2026-12-17, Debug builds based on `17d421f84` applied a language choice in th
 | Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | Russian to French |
 
 The macOS arm64 Release build was signed and checked at build time only. No desktop emulation was used. On the iPhone simulator the interface switched from system English to German and back, preserving all three tabs.
+
+## Background agent tabs
+
+On 2026-12-18, macOS 26.7.1 arm64 Debug builds based on `ab77280d8` ran the
+same seven smoke checks on isolated copies. The agent opened and followed a
+new tab, switched targets, entered dates and times, dragged, read changes and
+handed a tab back. The selected tab stayed put. The foreground sampler recorded
+no activations of the copy.
+
+| Platform | Mode | Engine | Checks |
+| --- | --- | --- | --- |
+| macOS arm64, AppKit | Native | Chrome 160.0.8195.45 | 7 passed |
+| macOS arm64, AppKit | Native | WebKit | 7 passed |
+| macOS arm64, AppKit | Native | Ladybird | 7 passed |
+| macOS arm64, GPUI | Build only | Chrome | Compiled with the desktop bundle |
+| Windows and Linux, GPUI | Skipped | Chrome | The remote build host reset the SSH connection |
+
+No emulated runs. The checks used fixture values for passwords and one-time
+codes. They did not authenticate a real account or exercise Touch ID.

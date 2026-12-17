@@ -50,6 +50,7 @@ enum BrowserAgentSnapshot {
         interactiveOnly: Bool,
         refs: inout [Int: String],
         scope: Int?,
+        maskedNodes: [Int64]? = [],
     ) -> String? {
         guard let outline = coreAgentOutline(
             tree: tree,
@@ -57,6 +58,7 @@ enum BrowserAgentSnapshot {
             interactiveOnly: interactiveOnly,
             refs: refs.map { CoreAgentRef(node: Int64($0.key), name: $0.value) },
             scope: scope.map(Int64.init),
+            maskedNodes: maskedNodes,
         ) else { return nil }
         refs = Dictionary(outline.refs.map { (Int($0.node), $0.name) }) { $1 }
         return outline.text

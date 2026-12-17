@@ -12,10 +12,19 @@ use crate::import::foundation::{
 };
 use crate::sync::text::{same, trim};
 
+/// Match by field metadata. The client needs only DOM IDs, never the contents of the controls.
+#[uniffi::export(name = "core_agent_sensitive_selector")]
+pub fn sensitive_selector() -> String {
+    "input:is([type=password i],[autocomplete~=current-password i],[autocomplete~=new-password i],[autocomplete~=one-time-code i],[autocomplete~=cc-number i],[autocomplete~=cc-csc i],[name*=password i],[name=otp i],[name=cvv i],[name=cvc i])".to_owned()
+}
+
 /// The longest outline, in characters; the rest is left out with a note.
 pub const MAXIMUM_LENGTH: usize = 120_000;
 
-const INTERACTIVE_ROLES: [&str; 17] = [
+const INTERACTIVE_ROLES: [&str; 20] = [
+    "Date",
+    "DateTime",
+    "InputTime",
     "button",
     "checkbox",
     "combobox",
@@ -72,6 +81,10 @@ impl CoreAgentTree {
     /// The tree's nodes, of any kind.
     pub fn node_count(&self) -> u64 {
         array(self.json.get("nodes")).map_or(0, Vec::len) as u64
+    }
+
+    pub fn has_text_field(&self) -> bool {
+        nodes(&self.json).into_iter().any(|n| matches!(role(n), "textbox" | "searchbox" | "spinbutton"))
     }
 
     /// The DOM nodes of the tree's frame elements, in tree order.
@@ -245,6 +258,7 @@ struct Outliner<'a> {
     lines: Vec<String>,
     length: usize,
     path: Vec<&'a str>,
+    masked: Option<std::collections::HashSet<i64>>,
 }
 
 impl<'a> Outliner<'a> {
@@ -253,6 +267,12 @@ impl<'a> Outliner<'a> {
             return;
         }
         let Some(node) = self.index.by_id.get(id) else { return };
+        // A text field's value can also appear in StaticText under its shadow root.
+        // If the DOM lookup failed, keep field labels and refs but omit their contents.
+        let masked = match &self.masked {
+            Some(ids) => node.backend.is_some_and(|id| ids.contains(&id)),
+            None => matches!(node.role.as_str(), "textbox" | "searchbox" | "spinbutton"),
+        };
         let mut child_depth = depth;
         let is_interactive = INTERACTIVE_ROLES.contains(&node.role.as_str());
         let is_shown = !node.ignored
@@ -274,7 +294,9 @@ impl<'a> Outliner<'a> {
                 line += &format!(" [ref={reference}]");
                 self.refs.insert(backend, reference);
             }
-            if let Some(value) = node.value.as_deref().filter(|value| !value.is_empty() && !same(&node.name, value)) {
+            if !masked
+                && let Some(value) = node.value.as_deref().filter(|value| !value.is_empty() && !same(&node.name, value))
+            {
                 line += &format!(" value=\"{}\"", prefix(value, 200));
             }
             for (key, flag, text) in &node.states {
@@ -287,6 +309,13 @@ impl<'a> Outliner<'a> {
             self.length += characters(&line).len() + 1;
             self.lines.push(line);
             child_depth += 1;
+        }
+        // Chromium also exposes individual segments and a picker from the UA
+        // shadow tree. Only the containing input accepts an ISO value.
+        if masked
+            || is_shown && node.backend.is_some() && matches!(node.role.as_str(), "Date" | "DateTime" | "InputTime")
+        {
+            return;
         }
         self.path.push(id);
         for child in &node.children {
@@ -316,6 +345,7 @@ pub fn outline(
     interactive_only: bool,
     refs: Vec<CoreAgentRef>,
     scope: Option<i64>,
+    masked_nodes: Option<Vec<i64>>,
 ) -> Option<CoreAgentOutline> {
     let mut known: HashMap<i64, String> = refs.into_iter().map(|reference| (reference.node, reference.name)).collect();
     let next_ref =
@@ -343,6 +373,7 @@ pub fn outline(
         lines: Vec::new(),
         length: 0,
         path: Vec::new(),
+        masked: masked_nodes.map(|ids| ids.into_iter().collect()),
     };
     outliner.visit(&root, 0);
     if outliner.length >= MAXIMUM_LENGTH {
@@ -748,14 +779,34 @@ pub fn click_script() -> String {
 /// Focuses a field and empties it, so typed text replaces what it held.
 #[uniffi::export(name = "core_agent_clear_field_function")]
 pub fn clear_field_function() -> String {
-    r"function() {
+    // InsertText goes to the focused field. A non-editable target (e.g. an option)
+    // can silently leave focus on the previous input, even after focus() succeeds.
+    r"function(text) {
+  const typed = this.localName === 'input';
+  const editable = this.isContentEditable;
+  const structured = typed && ['date','time','datetime-local','month','week','color','range'].includes(this.type);
+  if (this.matches(':disabled') || this.readOnly || !(editable || this.localName === 'textarea' ||
+      structured || (typed && ['text','password','number','email','url','tel','search'].includes(this.type))))
+    throw new Error('Choose an editable field from form. For a list box use choose on its combobox.');
   this.focus();
-  if ('value' in this) {
-    this.value = '';
-    this.dispatchEvent(new Event('input', {bubbles: true}));
-  } else if (this.isContentEditable) {
-    this.textContent = '';
+  const check = () => {
+    if (!this.isConnected || this.getRootNode().activeElement !== this)
+      throw new Error('The field lost focus. Check form before filling it.');
+  };
+  check();
+  if (structured) {
+    const probe = this.cloneNode(false);
+    probe.value = text;
+    if (probe.value !== text) throw new Error('Invalid value for ' + this.type + ' field.');
+    this.value = text;
+    for (const name of ['input','change']) this.dispatchEvent(new Event(name, {bubbles: true}));
+    return true;
   }
+  if (editable) this.textContent = '';
+  else this.value = '';
+  this.dispatchEvent(new Event('input', {bubbles: true}));
+  check();
+  return false;
 }"
     .to_owned()
 }
@@ -817,7 +868,7 @@ fn swift_debug_literal(text: &str) -> String {
 pub fn page_outline_script(store_key: String, interactive_only: bool, root: Option<String>) -> String {
     let interactive = INTERACTIVE_ROLES.iter().map(|role| format!("\"{role}\"")).collect::<Vec<_>>().join(",");
     let template = include_str!("agent_page_outline.js");
-    template.replace("__INTERACTIVE__", &interactive)
+    template.replace("__INTERACTIVE__", &interactive).replace("__SENSITIVE__", &sensitive_selector())
         + &format!(
             "({}, {interactive_only}, {MAXIMUM_LENGTH}, {})",
             swift_debug_literal(&store_key),
@@ -831,6 +882,7 @@ pub fn maximum_length() -> u32 {
 }
 
 pub mod caller;
+pub mod input;
 pub mod report;
 pub mod sessions;
 

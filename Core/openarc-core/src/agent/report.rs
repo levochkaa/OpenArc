@@ -292,12 +292,24 @@ fn changed(before: &str, after: &str) -> Option<String> {
 /// `XMLHttpRequest` until they finish. Run before an action, so the requests it sends count. The platform polls
 /// `quiet_poll_script` from outside, as a hidden tab's own timers run late.
 #[uniffi::export(name = "core_agent_quiet_watch_script")]
-pub fn quiet_watch_script(key: String) -> String {
+pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
     let key = super::javascript_literal(key);
     format!(
         r"(() => {{
   if (window[{key}]) window[{key}].stop();
   const state = {{last: performance.now(), pending: 0}};
+  // A new tab with no opener loses its source before Chromium hands it to the shell.
+  // Let page handlers run first. Capture only ordinary web links, never form submissions.
+  const follow = (event) => {{
+    if (event.defaultPrevented || !event.cancelable || event.button !== 0 || state.link) return;
+    const a = event.composedPath().find(e => e instanceof HTMLAnchorElement);
+    if (!a || a.hasAttribute('download') || a.relList.contains('opener') ||
+        (a.target || document.querySelector('base[target]')?.target || '').toLowerCase() !== '_blank' ||
+        !['https:', 'http:'].includes(a.protocol)) return;
+    event.preventDefault();
+    state.link = a.href;
+  }};
+  if ({capture_links}) window.addEventListener('click', follow);
   const settled = () => {{ state.pending = Math.max(0, state.pending - 1); state.last = performance.now(); }};
   // Style alone changes with every animation frame of a carousel or a spinner; it says nothing about the page.
   const observer = new MutationObserver((records) => {{
@@ -321,6 +333,7 @@ pub fn quiet_watch_script(key: String) -> String {
   }};
   if (send) prototype.send = watchedSend;
   state.stop = () => {{
+    window.removeEventListener('click', follow);
     observer.disconnect();
     if (window.fetch === watchedFetch) window.fetch = fetch;
     if (send && prototype.send === watchedSend) prototype.send = send;
@@ -341,7 +354,7 @@ pub fn quiet_poll_script(key: String, stop: bool) -> String {
         r"(() => {{
   const state = window[{key}];
   if (!state) return null;
-  const answer = {{quiet: performance.now() - state.last, pending: state.pending}};
+  const answer = {{quiet: performance.now() - state.last, pending: state.pending, link: state.link || null}};
   if ({stop}) state.stop();
   return answer;
 }})()"
@@ -532,9 +545,58 @@ pub fn click_check_function() -> String {
   const blocker = hit.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]') || hit;
   const role = blocker.getAttribute('role') || (blocker.tagName === 'DIALOG' ? 'dialog' : blocker.tagName.toLowerCase());
   const name = (blocker.getAttribute('aria-label') || blocker.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  return {covered: name ? role + ' "' + name + '"' : role};
+  const buttons = [...blocker.querySelectorAll('button,[role=button]')].filter(b => b.offsetWidth || b.offsetHeight)
+    .slice(0, 8).map(b => (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 100)).filter(Boolean);
+  return {covered: name ? role + ' "' + name + '"' : role, buttons};
 }"#
     .to_owned()
+}
+
+/// Find and form preserve the page's refs and run before the snapshot budget is applied.
+#[uniffi::export(name = "core_agent_filtered_outline")]
+pub fn filtered_outline(outline: String, query: Option<String>, form: bool) -> String {
+    let query = query.unwrap_or_default().to_lowercase();
+    outline
+        .lines()
+        .filter(|text| {
+            let field = !form
+                || matches!(
+                    Line::read(text).role,
+                    "textbox"
+                        | "searchbox"
+                        | "combobox"
+                        | "listbox"
+                        | "checkbox"
+                        | "switch"
+                        | "radio"
+                        | "slider"
+                        | "spinbutton"
+                        | "option"
+                        | "button"
+                        | "Date"
+                        | "DateTime"
+                        | "InputTime"
+                );
+            field && (query.is_empty() || text.to_lowercase().contains(&query))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Show only unambiguous buttons on the cover. A ref belongs to this exact outline.
+#[uniffi::export(name = "core_agent_cover_buttons")]
+pub fn cover_buttons(outline: String, buttons: Vec<String>) -> String {
+    let refs = ref_labels(outline);
+    let mut result = String::new();
+    for button in buttons {
+        let mut found = refs.iter().filter(|r| r.role == "button" && r.name == button);
+        if let Some(label) = found.next()
+            && found.next().is_none()
+        {
+            result.push_str(&format!("\n- button {:?} [ref={}]", label.name, label.reference));
+        }
+    }
+    result
 }
 
 /// What a snapshot showed for a ref, to tell later whether the element it names is still the same control.
@@ -736,6 +798,15 @@ mod tests {
             ["[ref=e1]", "value=\"a b [c]\"", "[required]"]
         );
     }
+    #[test]
+    fn narrow_before_budget_and_avoid_ambiguous_cover_buttons() {
+        let text = "- link \"Details\" [ref=e9]\n- button \"Next\" [ref=e2]\n- textbox \"Name\" [ref=e3]";
+        assert_eq!(filtered_outline(text.into(), Some("NAME".into()), true), "- textbox \"Name\" [ref=e3]");
+        assert!(!filtered_outline(text.into(), None, true).contains("Details"));
+        assert!(cover_buttons(text.into(), vec!["Next".into()]).contains("ref=e2"));
+        assert!(cover_buttons(format!("{text}\n{text}"), vec!["Next".into()]).is_empty());
+    }
+
     #[test]
     fn refs_keep_their_labels() {
         let labels =

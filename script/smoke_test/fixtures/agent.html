@@ -7,12 +7,28 @@
   <input id="name" aria-label="Name" autocomplete="off">
   <button id="go" type="button">Go</button>
   <label><input id="keep" type="checkbox"> Keep</label>
+  <input type="password" aria-label="Password" autocomplete="current-password" value="fixture-marker">
+  <input type="password" id="reveal" aria-label="Reveal" value="fixture-marker-revealed">
+  <input type="text" autocomplete="one-time-code" aria-label="Verify" value="fixture-marker-code">
+  <input type="date" id="day" aria-label="Day">
+  <input type="time" id="start" aria-label="Start">
 </form>
+<a id="child" target="_blank" href="read.html">Open results</a>
 <div style="height: 3000px"></div>
 <button id="far" type="button">Far</button>
 <script>
   // What the agent CLI's actions did, read back by the smoke test.
   window.smoke = {keys: []};
+  document.addEventListener("keydown", e => {
+    if (e.key === "Tab") window.smoke.shiftTab = e.shiftKey && e.isTrusted;
+  });
+  let start = null;
+  document.addEventListener("mousedown", e => { start = e.isTrusted && e.clientX; });
+  document.addEventListener("mousemove", e => {
+    // WKWebView reports which=1 during mouseDragged but reads buttons from the hardware.
+    if (start === 20 && e.clientX > start && (e.buttons === 1 || e.which === 1)) window.smoke.drag = e.isTrusted;
+  });
+  document.addEventListener("mouseup", () => { start = null; });
   const name = document.getElementById("name");
   const activation = () => !!(navigator.userActivation && navigator.userActivation.isActive);
   name.addEventListener("keydown", (e) => {

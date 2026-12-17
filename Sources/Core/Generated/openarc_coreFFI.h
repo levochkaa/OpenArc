@@ -442,6 +442,11 @@ void uniffi_openarc_core_fn_free_coreagenttree(uint64_t handle, RustCallStatus *
 RustBuffer uniffi_openarc_core_fn_method_coreagenttree_frame_elements(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREAGENTTREE_HAS_TEXT_FIELD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREAGENTTREE_HAS_TEXT_FIELD
+int8_t uniffi_openarc_core_fn_method_coreagenttree_has_text_field(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREAGENTTREE_NODE_COUNT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREAGENTTREE_NODE_COUNT
 uint64_t uniffi_openarc_core_fn_method_coreagenttree_node_count(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1862,7 +1867,7 @@ uint32_t uniffi_openarc_core_fn_func_core_agent_maximum_length(RustCallStatus *_
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_OUTLINE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_OUTLINE
-RustBuffer uniffi_openarc_core_fn_func_core_agent_outline(uint64_t tree, RustBuffer frames, int8_t interactive_only, RustBuffer refs, RustBuffer scope, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_openarc_core_fn_func_core_agent_outline(uint64_t tree, RustBuffer frames, int8_t interactive_only, RustBuffer refs, RustBuffer scope, RustBuffer masked_nodes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_PAGE_OUTLINE_SCRIPT
@@ -1873,6 +1878,12 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_page_outline_script(RustBuffer
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_REMOVE_LABELS_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_REMOVE_LABELS_SCRIPT
 RustBuffer uniffi_openarc_core_fn_func_core_agent_remove_labels_script(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_SENSITIVE_SELECTOR
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_SENSITIVE_SELECTOR
+RustBuffer uniffi_openarc_core_fn_func_core_agent_sensitive_selector(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -1889,6 +1900,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_tree(RustBuffer json, RustCall
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_CALLER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_CALLER
 RustBuffer uniffi_openarc_core_fn_func_core_agent_caller(RustBuffer executables, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_INPUT_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_INPUT_EVENTS
+RustBuffer uniffi_openarc_core_fn_func_core_agent_input_events(RustBuffer method, RustBuffer params_json, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_BUDGET
@@ -1911,6 +1927,11 @@ uint32_t uniffi_openarc_core_fn_func_core_agent_changes_budget(RustCallStatus *_
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_CLICK_CHECK_FUNCTION
 RustBuffer uniffi_openarc_core_fn_func_core_agent_click_check_function(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_COVER_BUTTONS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_COVER_BUTTONS
+RustBuffer uniffi_openarc_core_fn_func_core_agent_cover_buttons(RustBuffer outline, RustBuffer buttons, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_DIALOG_ARM_SCRIPT
@@ -1948,6 +1969,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_file_field_function(RustBuffer
 RustBuffer uniffi_openarc_core_fn_func_core_agent_file_fill_script(RustBuffer key, RustBuffer files_json, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_FILTERED_OUTLINE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_FILTERED_OUTLINE
+RustBuffer uniffi_openarc_core_fn_func_core_agent_filtered_outline(RustBuffer outline, RustBuffer query, int8_t form, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_PAGE_CHANGE_BUDGET
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_PAGE_CHANGE_BUDGET
 uint32_t uniffi_openarc_core_fn_func_core_agent_page_change_budget(RustCallStatus *_Nonnull out_status
@@ -1961,7 +1987,7 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_quiet_poll_script(RustBuffer k
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_QUIET_WATCH_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_QUIET_WATCH_SCRIPT
-RustBuffer uniffi_openarc_core_fn_func_core_agent_quiet_watch_script(RustBuffer key, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_openarc_core_fn_func_core_agent_quiet_watch_script(RustBuffer key, int8_t capture_links, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_READ_BUDGET
@@ -5813,6 +5839,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_remove_labels_script(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_SENSITIVE_SELECTOR
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_SENSITIVE_SELECTOR
+uint16_t uniffi_openarc_core_checksum_func_core_agent_sensitive_selector(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_SHOW_LABELS_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_SHOW_LABELS_SCRIPT
 uint16_t uniffi_openarc_core_checksum_func_core_agent_show_labels_script(void
@@ -5828,6 +5860,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_tree(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_CALLER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_CALLER
 uint16_t uniffi_openarc_core_checksum_func_core_agent_caller(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_INPUT_EVENTS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_INPUT_EVENTS
+uint16_t uniffi_openarc_core_checksum_func_core_agent_input_events(void
     
 );
 #endif
@@ -5852,6 +5890,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_changes_budget(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_CLICK_CHECK_FUNCTION
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_CLICK_CHECK_FUNCTION
 uint16_t uniffi_openarc_core_checksum_func_core_agent_click_check_function(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_COVER_BUTTONS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_COVER_BUTTONS
+uint16_t uniffi_openarc_core_checksum_func_core_agent_cover_buttons(void
     
 );
 #endif
@@ -5894,6 +5938,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_file_field_function(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_FILE_FILL_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_FILE_FILL_SCRIPT
 uint16_t uniffi_openarc_core_checksum_func_core_agent_file_fill_script(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_FILTERED_OUTLINE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_FILTERED_OUTLINE
+uint16_t uniffi_openarc_core_checksum_func_core_agent_filtered_outline(void
     
 );
 #endif
@@ -10052,6 +10102,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_whats_new_after_launch(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREAGENTTREE_FRAME_ELEMENTS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREAGENTTREE_FRAME_ELEMENTS
 uint16_t uniffi_openarc_core_checksum_method_coreagenttree_frame_elements(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREAGENTTREE_HAS_TEXT_FIELD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREAGENTTREE_HAS_TEXT_FIELD
+uint16_t uniffi_openarc_core_checksum_method_coreagenttree_has_text_field(void
     
 );
 #endif

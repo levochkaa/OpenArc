@@ -2,6 +2,7 @@
 
 `openarc` lets a shell or an AI agent drive a running OpenArc with the person's sign-ins. It is off until the person turns on Settings > Advanced > Agents > Let agents control OpenArc; a Mac where OpenArc had already linked the `openarc` tool, from when it was on by default, keeps it on. While on, OpenArc opens a Unix socket that only this user can reach (`~/Library/Application Support/OpenArc/agent.sock`) and links the command into `~/.local/bin`. Nothing listens on the network.
 
+    export OPENARC_SESSION="$(uuidgen)"
     openarc open https://example.com
     openarc snapshot -i
     openarc click @e3
@@ -11,14 +12,14 @@
 
 Spaces and layout: `openarc spaces`, `openarc space new Work --color '#5B5BF0' --icon briefcase.fill`, `openarc space select Work`, `openarc pin`, `openarc split <url>`, `openarc commandbar <text>`. The website's videos were recorded this way, with the window in the background and no pointer or keyboard input.
 
-An agent's commands carry its session: `OPENARC_SESSION`, else its coding agent's own id (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `T3CODE_THREAD_ID`, `CURSOR_TRACE_ID`; `core_agent_cli_session`). A session's commands go to its own tab, never to the page the person has in front: the last tab it opened, took with `openarc here` or showed with `select`, and a session with none is told how to get one. Its `open` always opens in the background and mutes the tab; `close` closes only tabs it opened, and those close by themselves after 15 minutes without a command from it, unless the person is looking at one. `tabs` marks its tab `>` and its other tabs `+`. `--tab <id>` still reaches any tab. A plain shell has no session, and its commands go to the shown tab (`BrowserAgentService+Sessions.swift`). The pages agents drive, a session's own tabs and any tab an action runs in, are kept drawn below the shown page as the other Spaces' shown tabs are (`setAgentTabIDs`), and told to act as focused (`Emulation.setFocusEmulationEnabled`), so an agent's clicks and keys in a background tab go through the engine's input and arrive trusted, as a person's do, while the person's page stays in front. With several panes on screen a background page stays hidden, as it would show in the gaps between them; a click there is sent as the page's own pointer and mouse events from a script instead.
+An agent's commands carry its session: `OPENARC_SESSION`, else its coding agent's own id (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `T3CODE_THREAD_ID`, `CURSOR_TRACE_ID`; `core_agent_cli_session`). A session's commands go to its own tab, never to the page the person has in front: the last tab it opened, targeted with `use <id>`, borrowed with `openarc here` or showed with `select`, and a session with none is told how to get one. Its `open` always opens in the background and mutes the tab; `close` closes only tabs it opened, and those close by themselves after 15 minutes without a command from it, unless the person is looking at one. `tabs` marks its tab `>` and its other tabs `+`. `--tab <id>` still reaches any tab. A plain shell has no session, and its commands go to the shown tab (`BrowserAgentService+Sessions.swift`). The pages agents drive, a session's own tabs and any tab an action runs in, are kept drawn below the shown page as the other Spaces' shown tabs are (`setAgentTabIDs`), and told to act as focused (`Emulation.setFocusEmulationEnabled`), so an agent's clicks and keys in a background tab go through the engine's input and arrive trusted, as a person's do, while the person's page stays in front. With several panes on screen a background page stays hidden, as it would show in the gaps between them; a click there is sent as the page's own pointer and mouse events from a script instead.
 
-The first time a program connects, OpenArc asks the person: "Let “Claude Code in Terminal” use OpenArc?" with Allow, Allow Once and Don't Allow, naming the agent and the app it runs in as the pill below does. Allow is remembered by the agent and its app's bundle id and listed in Settings > Advanced > Agents, each with Forget; Allow Once lasts while that process runs, and Don't Allow refuses that process until it exits. Requests wait for the answer; one left unanswered for 2 minutes is refused and asked again next time. The question doesn't bring OpenArc forward in a copy started with `--no-activate`. Let agents in without asking skips it, as `script/smoke_test.sh` presets (`BrowserAgentGate`).
+The first time a program connects, OpenArc asks the person: "Let “Claude Code in Terminal” use OpenArc?" with Allow, Allow Once and Don't Allow, naming the agent and the app it runs in as the pill below does. Allow is remembered by the agent and its app's bundle id and listed in Settings > Advanced > Agents, each with Forget; Allow Once lasts while that process runs, and Don't Allow refuses that process until it exits. Requests wait for the answer; one left unanswered for 2 minutes is refused and asked again next time. The AppKit question sits over an existing browser window without activating the app or taking keyboard focus. If no window is available, the request fails. Let agents in without asking skips it, as `script/smoke_test.sh` presets (`BrowserAgentGate`).
 
-Return and Escape decline new requests. To grant access, choose Allow or Allow Once explicitly. On macOS, using a
+The AppKit prompt has no keyboard focus. Choose Allow or Allow Once explicitly to grant access. On macOS, using a
 saved login also requires an explicit choice.
 
-While an agent clicks, types or otherwise acts in a page, that window shows a pill at the top of the page naming it, such as "Claude Code in Terminal is using OpenArc", with the app's icon and Stop. It fades 4 seconds after the last action; reading pages and listing tabs don't show it. Stop turns Settings > Let agents control OpenArc off, which closes the socket and every agent's connection until the person turns it on again. The name comes from the processes between the socket's client (`LOCAL_PEERPID`) and launchd: the first known coding agent among them (`Core/openarc-core/src/agent/caller.rs`) and the outermost app bundle, skipping the `openarc` tool itself, which lives in OpenArc's bundle (`BrowserAgentCaller`, `BrowserAgentPresenceView`).
+While an agent clicks, types or otherwise acts in a page, that window shows a pill beside the address when there is room, or over the page, naming it, such as "Claude Code in Terminal is using OpenArc", with the app's icon and Stop. It fades 4 seconds after the last action; reading pages and listing tabs don't show it. Stop turns Settings > Let agents control OpenArc off, which closes the socket and every agent's connection until the person turns it on again. The name comes from the processes between the socket's client (`LOCAL_PEERPID`) and launchd: the first known coding agent among them (`Core/openarc-core/src/agent/caller.rs`) and the outermost app bundle, skipping the `openarc` tool itself, which lives in OpenArc's bundle (`BrowserAgentCaller`, `BrowserAgentPresenceView`).
 
 Every action (`click`, `fill`, `type`, `press`, `choose`, `check`, `upload`, `hover`, `scroll`) waits for the page to settle, then answers with what it changed, so an agent goes on without another snapshot:
 
@@ -52,9 +53,35 @@ Customizing: `openarc scripts new|test|install|list|uninstall` for userscripts, 
 
 The app's own chat drives the browser through these commands on a socket of its own, without the question below; see [chat.md](chat.md).
 
+## Background work on macOS
+
+The AppKit sidebar groups temporary tabs owned by sessions under Agents. Ordinary HTTP(S) links with `target="_blank"` open in the background with the
+same owner. This path opens the URL as a new navigation after page handlers
+have run. It does not preserve the opener or a referrer. Scripted windows,
+links with an explicit opener, downloads, external schemes and form submissions
+use the engine's own path. A window with no identifiable source may fall outside
+the session.
+Use `openarc tabs` and `openarc use <id>` to follow it. `handoff [id]` releases an
+owned tab, restores normal sound, page dialogs and focus handling, and leaves
+selection alone. Use it for a result the person should keep or a manual step.
+The session resumes on its previous remaining tab. The idle timer leaves displayed
+panes and pinned tabs open. Sessions route work and restrict closing tabs. Explicit
+tab IDs can target other pages, so sessions do not isolate untrusted agents.
+
+`find <text>` and `form [target]` filter the outline before clipping it. For a canvas,
+`--json screenshot page.png` includes viewport dimensions when available. Scale the
+viewport image to CSS pixels before using `mouse move|click|double|drag|scroll`.
+`press` accepts modifier chords such as Shift+Tab. Page input targets the engine.
+
+`openarc computer` passes local arguments to the separately installed
+[Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver) in /Applications. The Linux CLI looks for `cua-driver` on PATH. It has its own
+macOS permissions and runs independently of the browser socket and its access
+setting. It is not exposed to browser MCP clients. Use window-scoped operations
+and inspect the result. Native controls may require the person to take over.
+
 ## MCP
 
-Run `openarc mcp` as a stdio server. For Claude Code:
+Run `openarc mcp` as a stdio server. It assigns a session for its lifetime if the caller supplies none. For Claude Code:
 
     claude mcp add openarc -- ~/.local/bin/openarc mcp
 
@@ -62,9 +89,15 @@ Every command has a tool (`browser_snapshot`, `browser_click`, `browser_history`
 
 ## Passwords
 
-`openarc logins` returns site and username only. `openarc signin` shows the person a prompt, then the browser fills the saved password into the page's main frame. The agent never receives it. Scripts through `eval` stay refused on that page until it navigates, and `open` and `navigate` refuse `javascript:` addresses.
+`openarc logins` returns site and username only. `openarc signin` shows the person a prompt, then the browser fills the saved password into the page's main frame. The agent never receives it. AppKit checks that the URL and document still match after approval. Scripts through `eval` stay refused on the filled document, including after a fragment change, and `open` and `navigate` refuse `javascript:` addresses.
 
-Limits: a program that can already read this user's files can also talk to the socket, so the setting trusts everything the user runs; that includes the history, notes and cookies above. Incognito windows are out of reach, their history and notes too. A tab must be on screen for a screenshot to be reliable.
+The text outlines omit values of recognized sensitive fields, including passwords
+and inputs marked for one-time codes and card numbers. An input already seen as
+sensitive stays masked if its type changes. The Chrome lookup uses DOM IDs from
+the top document. This is not a general redaction layer for nested frames, custom
+controls, visible text, page screenshots or arbitrary scripts.
+
+Limits: a program that can already read this user's files can also talk to the socket, so the setting trusts everything the user runs; that includes the history, notes and cookies above. Incognito windows are out of reach, their history and notes too. Chrome can capture a background viewport while the page is drawn. A hidden or occluded page may fail to produce a screenshot. Do not bring it forward without the person's request.
 
 ## The GPUI shell
 
@@ -84,3 +117,29 @@ page.
 ## Protocol
 
 One JSON object per line: `{"id":1,"method":"snapshot","params":{"interactive":true}}`, answered by `{"id":1,"result":...}` or `{"id":1,"error":"..."}`. See `BrowserAgentService.handle`.
+
+## Local evaluation on Apple silicon
+
+Use a trusted checkout of [Ardia's browser-agent fixtures](https://github.com/ardia-browser/plugins/tree/main/plugins/cli/bench)
+and a local MLX instruction model (tested with Qwen3-4B-Instruct-2507-4bit).
+Install `mlx-lm` in a virtual environment, then run from this checkout.
+
+    python script/agent_eval.py .build/local-release/OpenArc.app /path/to/plugins/cli/bench /path/to/model
+
+Run both app versions with the same model, fixture revision, step budget and flags.
+The default is 48 replies per task. Add `--guided` to test `form`, `find`, field
+instructions and a history of attempted actions. This changes the prompt.
+To check the browser independently of the model, replace the model path with
+`--calendar-replay`. It sends the five events from the calendar task as CLI
+batches. This mode uses only Python's standard library. Report it separately.
+The runner starts a disposable copy, uses the local calendar, shop and news
+servers and records their own JSON grades. A failed task or a foreground sample
+makes the runner exit nonzero. The runner never passes model output to a shell.
+It tests the text command loop, not the full browser benchmark or native apps.
+
+For the calendar alone, add `--calendar-plan` to the model invocation. The model
+chooses the opening button from `form`, then maps all requested events to the
+live field refs in one JSON reply. The runner validates refs, chooses the CLI
+action by control type and caps the number of actions at `--steps`. This measures
+a task-specific planning strategy separately from the single-command loop.
+The runner assumes this fixture keeps its refs when the form reopens.

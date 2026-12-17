@@ -1415,8 +1415,17 @@ final class BrowserNativeSidebarNSView: NSView {
         let groupsByTabID = model.todayGroupsByTabID(inSpaceID: space.id)
         var previousGroupID: String?
         var runs = [String: Int]()
-        for (offset, tab) in temporary.enumerated() where showsRow(for: tab) {
-            let group = groupsByTabID[tab.id]
+        let agents = snapshot.agentOwnedTabIDs
+        let agentGroup = BrowserTodayGroup(
+            id: "agent",
+            spaceID: space.id,
+            title: BrowserStrings.settingsAgentsSection,
+            tabSyncIDs: [],
+        )
+        let ordered = temporary.enumerated().filter { !agents.contains($0.element.id) }
+            + temporary.enumerated().filter { agents.contains($0.element.id) }
+        for (offset, tab) in ordered where showsRow(for: tab) {
+            let group = agents.contains(tab.id) ? agentGroup : groupsByTabID[tab.id]
             if let group, group.id != previousGroupID {
                 if group.showsAsFolder {
                     entries.append(.todayFolder(group))
@@ -1458,6 +1467,10 @@ final class BrowserNativeSidebarNSView: NSView {
                 return header
             }()
             header.update(title: group.title)
+            if group.id == agentGroup.id {
+                header.menuProvider = nil
+                continue
+            }
             header.menuProvider = { [weak model] in
                 BrowserSidebarTodayGroupHeader.menu(
                     onUngroup: { model?.ungroupTodayGroup(id: group.id) },

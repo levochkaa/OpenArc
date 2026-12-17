@@ -20,10 +20,20 @@ final class BrowserDeveloperToolbarView: NSView {
     private let siteButton = NSButton()
     private var siteSymbol = ""
     private let address = NSTextField(labelWithString: "")
+
     private let actions: [[BrowserNativeChromeButton]]
     private var separators = [NSView]()
 
     private let paneID: String?
+
+    /// Space after the full URL and before the first toolbar button.
+    var spaceAfterAddress: NSRect {
+        let used = ceil(address.intrinsicContentSize.width)
+        return NSRect(
+            x: address.frame.minX + used, y: 0,
+            width: max(address.frame.width - used, 0), height: Self.height,
+        )
+    }
 
     // MARK: Private
 

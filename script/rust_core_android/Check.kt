@@ -78,7 +78,7 @@ fun main() {
     // Objects.
     val tree = coreAgentTree("""{"nodes": [{"nodeId": "1", "role": {"value": "button"}, "name": {"value": "Go"},
         "backendDOMNodeId": 7}]}""")
-    val outline = coreAgentOutline(tree!!, listOf(), false, listOf(), null)
+    val outline = coreAgentOutline(tree!!, listOf(), false, listOf(), null, listOf())
     check(outline?.text == "- button \"Go\" [ref=e1]", "agent outline")
 
     println("Kotlin bindings call openarc-core: OK")

@@ -2359,7 +2359,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   record.hasIssuedNavigation = true;
   record.openedByPage = true;
   _tabRecords[ToStdString(tabID)] = record;
-  const BOOL isActive = !inBackground || _activeTabID == nil;
+  const BOOL isActive = (!inBackground && ![_agentTabIDs containsObject:openerID]) || _activeTabID == nil;
   if (isActive) {
     _activeTabID = [tabID copy];
   }
@@ -2638,7 +2638,19 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
      openURLString:(NSString *)urlString
        disposition:(NSInteger)disposition
        userGesture:(BOOL)userGesture {
-  if ([self tabIDForWebKitPage:page] == nil) {
+  NSString *openerID = [self tabIDForWebKitPage:page];
+  if (openerID == nil) {
+    return NO;
+  }
+  // A target=_blank link can lose its opener before Chrome hands the new page
+  // back. Route a user-initiated web link while its source is still known.
+  if ([_agentTabIDs containsObject:openerID]) {
+    if (userGesture && (disposition == kDispositionNewForegroundTab ||
+                        disposition == kDispositionNewBackgroundTab || disposition == kDispositionNewWindow) &&
+        ([urlString hasPrefix:@"https://"] || [urlString hasPrefix:@"http://"])) {
+      [self openTabWithURLString:urlString fromTabID:openerID makeActive:NO];
+      return YES;
+    }
     return NO;
   }
   if (disposition == kDispositionNewWindow && userGesture && BrowserPeekSettings.isEnabled) {
@@ -2842,6 +2854,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)chromePageRequestsActivation:(id)page {
   NSString *tabID = [self tabIDForWebKitPage:page];
+  if (tabID && [_agentTabIDs containsObject:tabID]) {
+    return;
+  }
   auto it = _tabRecords.find(ToStdString(tabID));
   if (tabID == nil || it == _tabRecords.end() || it->second.isClosing) {
     return;
@@ -2938,7 +2953,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   record.hasIssuedNavigation = true;
   record.openedByPage = true;
   _tabRecords[ToStdString(tabID)] = record;
-  const BOOL isActive = !inBackground || _activeTabID == nil;
+  const BOOL isActive = (!inBackground && ![_agentTabIDs containsObject:openerID]) || _activeTabID == nil;
   if (isActive) {
     _activeTabID = [tabID copy];
   }
@@ -4818,6 +4833,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (BOOL)shouldPeekNavigationFromTabID:(NSString *)tabID toURLString:(NSString *)urlString {
+  if ([_agentTabIDs containsObject:tabID]) {
+    return NO;
+  }
   id<BrowserTabControllerDelegate> delegate = self.delegate;
   if (_hostView.window == nil ||
       ![delegate respondsToSelector:@selector(browserTabController:shouldPeekNavigationFromTabWithID:toURLString:)]) {
@@ -6129,7 +6147,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 /// A tab a page opens; the window learns which tab it came from, to place it there.
 - (NSString *)openTabWithURLString:(NSString *)urlString fromTabID:(NSString *)openerTabID makeActive:(BOOL)makeActive {
-  NSString *tabID = [self createTabWithURLString:urlString makeActive:makeActive];
+  NSString *tabID = [self createTabWithURLString:urlString
+                                      makeActive:makeActive && ![_agentTabIDs containsObject:openerTabID]];
   id<BrowserTabControllerDelegate> delegate = self.delegate;
   if (openerTabID.length > 0 &&
       [delegate respondsToSelector:@selector(browserTabController:didOpenTabWithID:fromTabWithID:)]) {

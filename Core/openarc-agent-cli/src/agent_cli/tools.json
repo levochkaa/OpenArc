@@ -5,6 +5,98 @@
   },
   "tools" : [
     {
+      "description" : "Match text in the full outline and return matching lines with refs.",
+      "method" : "find",
+      "name" : "browser_find",
+      "properties" : {
+        "tab" : {"type" : "string"},
+        "interactive" : {"type" : "boolean"},
+        "query" : {"type" : "string"}
+      },
+      "required" : ["query"]
+    },
+    {
+      "description" : "List fields, options and buttons with refs and states.",
+      "method" : "form",
+      "name" : "browser_form",
+      "properties" : {
+        "tab" : {"type" : "string"},
+        "ref" : {"type" : "string"},
+        "selector" : {"type" : "string"}
+      },
+      "required" : []
+    },
+    {
+      "description" : "Target a tab for this session without showing it or taking ownership.",
+      "method" : "use",
+      "name" : "browser_use",
+      "properties" : {
+        "tab" : {
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "tab"
+      ]
+    },
+    {
+      "description" : "Leave an owned tab for the person. Stops automatic cleanup without changing selection.",
+      "method" : "handoff",
+      "name" : "browser_handoff",
+      "properties" : {
+        "tab" : {
+          "type" : "string"
+        }
+      },
+      "required" : []
+    },
+    {
+      "description" : "Move, click, double click, drag to toX/toY, or scroll by dy and optional dx in viewport CSS pixels. Use after a viewport screenshot.",
+      "method" : "mouse",
+      "name" : "browser_mouse",
+      "properties" : {
+        "tab" : {
+          "type" : "string"
+        },
+        "action" : {
+          "type" : "string",
+          "enum" : [
+            "move",
+            "click",
+            "double",
+            "drag",
+            "scroll"
+          ]
+        },
+        "changes" : {
+          "type" : "boolean"
+        },
+        "x" : {
+          "type" : "number"
+        },
+        "y" : {
+          "type" : "number"
+        },
+        "toX" : {
+          "type" : "number"
+        },
+        "toY" : {
+          "type" : "number"
+        },
+        "dx" : {
+          "type" : "number"
+        },
+        "dy" : {
+          "type" : "number"
+        }
+      },
+      "required" : [
+        "action",
+        "x",
+        "y"
+      ]
+    },
+    {
       "description" : "List open tabs with their ids, titles and addresses.",
       "method" : "tabs",
       "name" : "browser_tabs",

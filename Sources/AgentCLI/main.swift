@@ -86,6 +86,7 @@ final class AgentClient {
 
 /// The agent conversation this command belongs to, which keeps its own tabs (`core_agent_cli_session`).
 let agentSession = coreAgentCliSession(variables: ProcessInfo.processInfo.environment)
+    ?? (CommandLine.arguments.dropFirst().first == "mcp" ? UUID().uuidString : nil)
 
 let socketPath: String = {
     if let path = ProcessInfo.processInfo.environment["OPENARC_AGENT_SOCKET"], !path.isEmpty { return path }
@@ -242,6 +243,20 @@ func preparedScript(at path: String) throws -> String {
 }
 
 // MARK: - Entry
+
+// Native automation is a separate, locally installed program with its own OS permissions.
+// Never forward a browser socket request to the driver.
+if CommandLine.arguments.dropFirst().first == "computer" {
+    let driver = "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
+    let arguments = [driver] + CommandLine.arguments.dropFirst(2)
+    let strings = arguments.map { strdup($0) } + [nil]
+    strings.withUnsafeBufferPointer { buffer in
+        _ = execv(driver, buffer.baseAddress!)
+    }
+    FileHandle.standardError
+        .write(Data("Cannot run \(driver). Install Cua Driver from https://cua.ai/docs/cua-driver.\n".utf8))
+    exit(127)
+}
 
 signal(SIGPIPE, SIG_IGN)
 // The Rust core (`agent_cli`) reads the command line and words the output.

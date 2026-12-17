@@ -728,6 +728,8 @@ public protocol CoreAgentTreeProtocol: AnyObject, Sendable {
      */
     func frameElements()  -> [Int64]
     
+    func hasTextField()  -> Bool
+    
     /**
      * The tree's nodes, of any kind.
      */
@@ -797,6 +799,15 @@ open func frameElements() -> [Int64]  {
     return try!  FfiConverterSequenceInt64.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coreagenttree_frame_elements(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func hasTextField() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreagenttree_has_text_field(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -46942,7 +46953,7 @@ public func coreAgentMaximumLength() -> UInt32  {
  * The outline of the element with DOM node `scope`, or the whole page; `None` when that element has no
  * accessibility node. Each child frame's tree shows under its frame.
  */
-public func coreAgentOutline(tree: CoreAgentTree, frames: [CoreAgentFrame], interactiveOnly: Bool, refs: [CoreAgentRef], scope: Int64?) -> CoreAgentOutline?  {
+public func coreAgentOutline(tree: CoreAgentTree, frames: [CoreAgentFrame], interactiveOnly: Bool, refs: [CoreAgentRef], scope: Int64?, maskedNodes: [Int64]?) -> CoreAgentOutline?  {
     return try!  FfiConverterOptionTypeCoreAgentOutline.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_outline(
@@ -46950,7 +46961,8 @@ public func coreAgentOutline(tree: CoreAgentTree, frames: [CoreAgentFrame], inte
         FfiConverterSequenceTypeCoreAgentFrame.lower(frames),
         FfiConverterBool.lower(interactiveOnly),
         FfiConverterSequenceTypeCoreAgentRef.lower(refs),
-        FfiConverterOptionInt64.lower(scope),uniffiCallStatus
+        FfiConverterOptionInt64.lower(scope),
+        FfiConverterOptionSequenceInt64.lower(maskedNodes),uniffiCallStatus
     )
 })
 }
@@ -46973,6 +46985,16 @@ public func coreAgentRemoveLabelsScript() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_remove_labels_script(uniffiCallStatus
+    )
+})
+}
+/**
+ * Match by field metadata. The client needs only DOM IDs, never the contents of the controls.
+ */
+public func coreAgentSensitiveSelector() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_sensitive_selector(uniffiCallStatus
     )
 })
 }
@@ -47007,6 +47029,15 @@ public func coreAgentCaller(executables: [String]) -> CoreAgentCaller  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_caller(
         FfiConverterSequenceString.lower(executables),uniffiCallStatus
+    )
+})
+}
+public func coreAgentInputEvents(method: String, paramsJson: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_input_events(
+        FfiConverterString.lower(method),
+        FfiConverterString.lower(paramsJson),uniffiCallStatus
     )
 })
 }
@@ -47061,6 +47092,18 @@ public func coreAgentClickCheckFunction() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_click_check_function(uniffiCallStatus
+    )
+})
+}
+/**
+ * Show only unambiguous buttons on the cover. A ref belongs to this exact outline.
+ */
+public func coreAgentCoverButtons(outline: String, buttons: [String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_cover_buttons(
+        FfiConverterString.lower(outline),
+        FfiConverterSequenceString.lower(buttons),uniffiCallStatus
     )
 })
 }
@@ -47157,6 +47200,19 @@ public func coreAgentFileFillScript(key: String, filesJson: String) -> String  {
     )
 })
 }
+/**
+ * Find and form preserve the page's refs and run before the snapshot budget is applied.
+ */
+public func coreAgentFilteredOutline(outline: String, query: String?, form: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_filtered_outline(
+        FfiConverterString.lower(outline),
+        FfiConverterOptionString.lower(query),
+        FfiConverterBool.lower(form),uniffiCallStatus
+    )
+})
+}
 public func coreAgentPageChangeBudget() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -47182,11 +47238,12 @@ public func coreAgentQuietPollScript(key: String, stop: Bool) -> String  {
  * `XMLHttpRequest` until they finish. Run before an action, so the requests it sends count. The platform polls
  * `quiet_poll_script` from outside, as a hidden tab's own timers run late.
  */
-public func coreAgentQuietWatchScript(key: String) -> String  {
+public func coreAgentQuietWatchScript(key: String, captureLinks: Bool) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_quiet_watch_script(
-        FfiConverterString.lower(key),uniffiCallStatus
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(captureLinks),uniffiCallStatus
     )
 })
 }
@@ -54968,13 +55025,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_agent_maximum_length() != 28709) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_agent_outline() != 55659) {
+    if (uniffi_openarc_core_checksum_func_core_agent_outline() != 22114) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_page_outline_script() != 1433) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_remove_labels_script() != 23651) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_sensitive_selector() != 59596) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_show_labels_script() != 62718) {
@@ -54984,6 +55044,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_caller() != 62196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_input_events() != 19399) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_budget() != 39550) {
@@ -54996,6 +55059,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_click_check_function() != 50280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_cover_buttons() != 51364) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_dialog_arm_script() != 19371) {
@@ -55019,13 +55085,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_agent_file_fill_script() != 56595) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_agent_filtered_outline() != 5015) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_agent_page_change_budget() != 5211) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_quiet_poll_script() != 18604) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script() != 7331) {
+    if (uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script() != 17856) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_read_budget() != 27226) {
@@ -57096,6 +57165,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreagenttree_frame_elements() != 56187) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreagenttree_has_text_field() != 49901) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreagenttree_node_count() != 49861) {

@@ -1,7 +1,10 @@
 ---
 name: openarc
-description: Drives the person's own OpenArc browser from the shell with `openarc`: their open tabs, sign-ins, saved passwords (filled by the browser, never shown to the agent), browsing history, notes and downloads. Use for browsing, reading web pages, online research, filling forms, clicking, screenshots, PDFs and downloads, and for any page the person has open or site they are signed in to. Read this skill before choosing a browser tool; while OpenArc runs, prefer it to headless browsers, Playwright, curl or web fetch.
-allowed-tools: Bash(openarc:*)
+description: >-
+  Control the person's OpenArc browser from the shell. Use for background web research,
+  existing tabs, authenticated sites, forms, saved sign-ins, screenshots, PDFs, notes,
+  history and downloads. On macOS, use openarc computer for native app windows and
+  system controls when page commands are insufficient.
 ---
 
 # OpenArc
@@ -9,6 +12,12 @@ allowed-tools: Bash(openarc:*)
 Use OpenArc first for browser work while the person's OpenArc is running, ahead of headless and
 built-in browsers: it has their sign-ins and history. Honor an explicit request for another tool.
 If OpenArc can't do the task, say why before using a fallback.
+
+Keep the person's tab and keyboard where they are. Use a stable OPENARC_SESSION for
+the whole task if your agent has no built-in session ID. Start with `openarc open <url>`,
+then `openarc snapshot -i`. Switch targets with `use <tab>`. Reserve `select` for requests
+to show a page. Use `signin` for a saved login. Never ask for a password in chat, put
+one in a command, read it back, or approve a prompt on the person's behalf.
 
 This file is only an entry point. Run `openarc skill` and follow the guide it prints before
 using the browser; `openarc help` lists every command.

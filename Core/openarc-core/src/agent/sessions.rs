@@ -91,6 +91,15 @@ impl AgentSessions {
         state.current = Some(tab.to_owned());
     }
 
+    /// A link opened another tab. Further actions still address its opener.
+    pub fn adopt_child(&mut self, tab: &str, session: &str) {
+        if let Some(state) = self.sessions.get_mut(session)
+            && !state.owned.iter().any(|owned| owned == tab)
+        {
+            state.owned.push(tab.to_owned());
+        }
+    }
+
     /// Forgets a tab the session closed; its latest other tab that still `exists` becomes its current one.
     pub fn release(&mut self, tab: &str, session: &str, exists: impl Fn(&str) -> bool) {
         let Some(state) = self.sessions.get_mut(session) else { return };

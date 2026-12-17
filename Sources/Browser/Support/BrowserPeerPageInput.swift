@@ -51,6 +51,14 @@ import AppKit
             completion(nil)
             return
         }
+        // A background engine may claim first responder while handling a synthetic event.
+        let previous = window.firstResponder
+        func restoreResponder() {
+            guard let previous, previous !== window.firstResponder,
+                  let current = window.firstResponder as? NSView, current.isDescendant(of: view),
+                  (previous as? NSView)?.isDescendant(of: view) != true else { return }
+            window.makeFirstResponder(previous)
+        }
         switch method {
         case "Page.reload":
             reload(params["ignoreCache"] as? Bool ?? false)
@@ -61,9 +69,11 @@ import AppKit
                 params["text"] as? String ?? "",
                 replacementRange: NSRange(location: NSNotFound, length: 0),
             )
+            restoreResponder()
             completion("{}")
         case "Input.dispatchKeyEvent":
             dispatchKey(params, view: view, target: target, window: window)
+            restoreResponder()
             completion("{}")
         default:
             viewport(devTools) { size in
@@ -72,6 +82,7 @@ import AppKit
                     return
                 }
                 dispatchMouse(params, viewport: size, view: target, window: window, devTools: devTools)
+                restoreResponder()
                 completion("{}")
             }
         }
@@ -169,6 +180,7 @@ import AppKit
         let button = params["button"] as? String ?? "left"
         let kind: NSEvent.EventType? =
             switch (type, button) {
+            case ("mouseMoved", "left") where params["buttons"] as? Int == 1: .leftMouseDragged
             case ("mouseMoved", _): .mouseMoved
             case ("mousePressed", "right"): .rightMouseDown
             case ("mouseReleased", "right"): .rightMouseUp
@@ -191,6 +203,7 @@ import AppKit
         ) else { return }
         switch kind {
         case .mouseMoved: view.mouseMoved(with: event)
+        case .leftMouseDragged: view.mouseDragged(with: event)
         case .leftMouseDown: view.mouseDown(with: event)
         case .leftMouseUp: view.mouseUp(with: event)
         case .rightMouseDown: view.rightMouseDown(with: event)

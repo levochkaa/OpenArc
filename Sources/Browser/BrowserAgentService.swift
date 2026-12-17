@@ -34,10 +34,11 @@ struct BrowserAgentError: Error {
     /// Windows an agent may reach. Incognito windows are left out.
     var models: () -> [BrowserChromeModel]
     /// Asks the person before a saved password goes into a page.
-    var approveSignIn: (_ username: String, _ host: String) -> Bool
+    var approveSignIn: @MainActor (_ username: String, _ host: String) async -> Bool
 
     /// Each agent session's tabs: the ones it opened, and the one its commands go to.
     var sessions = [String: BrowserAgentSession]()
+    var idleCleanup: Task<Void, Never>?
     /// Tabs an action is running in now; with the sessions' own tabs, they are kept drawn (`refreshAgentTabs`).
     var actingTabs = Set<String>()
     /// Tabs told to act as focused, so a page in the background takes keys as the front one does.
@@ -52,23 +53,24 @@ struct BrowserAgentError: Error {
     var refFloor = [String: Int]()
     /// Refs of a tab's earlier documents, to say so when an agent uses one.
     var retiredRefs = [String: Set<String>]()
-    var sealedTabs = [String: String]()
+    var sealedTabs = [String: Set<String>]()
     /// Each tab's last outline per scope, so the next snapshot can say what changed.
     var outlinesByTab = [String: (urlString: String, outlines: [String: String])]()
     /// Tabs whose last snapshot came from the page's own DOM, by document: their refs live in the page, in
     /// `window[scriptRefsKey]`.
     var scriptRefTabs = [String: String]()
     let scriptRefsKey = "__openArcAgentRefs" + UUID().uuidString.prefix(8)
-
     /// Whether the person lets this caller in; asked before its first request is answered.
     var admit: (BrowserAgentCaller, pid_t) async -> Bool = { _, _ in true }
+
+    private var sensitiveFields = [String: Set<Int64>]()
 
     /// Callers by the process on the other end of the socket.
     private var callers = [pid_t: BrowserAgentCaller]()
 
     init(
         models: @escaping () -> [BrowserChromeModel],
-        approveSignIn: @escaping (_ username: String, _ host: String) -> Bool,
+        approveSignIn: @escaping @MainActor (_ username: String, _ host: String) async -> Bool,
     ) {
         self.models = models
         self.approveSignIn = approveSignIn
@@ -159,14 +161,16 @@ struct BrowserAgentError: Error {
 
     func target(_ params: [String: Any]) throws -> (model: BrowserChromeModel, tab: BrowserChromeModel.Tab) {
         if let id = params["tab"] as? String {
-            if let found = tab(id) {
+            if let found = tab(id), try windows(params).contains(where: { $0 === found.model }) {
                 return found
             }
             throw BrowserAgentError("No tab \(id). Run `openarc tabs`.")
         }
         // An agent's commands go to its own tab, never to whatever the person has in front.
         if let session = session(params) {
-            guard let id = sessions[session]?.current, let found = tab(id) else {
+            guard let id = sessions[session]?.current, let found = tab(id),
+                  try windows(params).contains(where: { $0 === found.model })
+            else {
                 throw BrowserAgentError(
                     "This agent has no tab yet. `openarc open <url>` opens one in the background; `openarc here` "
                         + "takes the page the person is looking at; `--tab <id>` picks one from `openarc tabs`.",
@@ -183,13 +187,17 @@ struct BrowserAgentError: Error {
     /// The tab, with its page created, as a dormant pin has none yet.
     func loadedTarget(_ params: [String: Any]) async throws -> (BrowserChromeModel, BrowserChromeModel.Tab) {
         let (model, tab) = try target(params)
-        if tab.creationState == .ready {
+        if tab.creationState == .ready, !model.hasNoPage(tab.id) {
+            model.wakeTabIfFrozen(tab.id)
             return (model, tab)
         }
-        model.selectTab(id: tab.id)
+        model.loadAgentPageIfNeeded(id: tab.id)
         for _ in 0..<75 {
             try? await Task.sleep(for: .milliseconds(200))
-            if let current = model.tabs.first(where: { $0.urlString == tab.urlString && $0.creationState == .ready }) {
+            if let current = model.tabs.first(where: { $0.syncID == tab.syncID && $0.creationState == .ready }) {
+                if current.id != tab.id, let session = session(params), sessions[session]?.current == tab.id {
+                    adopt(current.id, by: session, opened: false)
+                }
                 return (model, current)
             }
         }
@@ -271,6 +279,16 @@ struct BrowserAgentError: Error {
             throw BrowserAgentError("\(text) is not an address OpenArc will open for an agent.")
         }
         return url
+    }
+
+    func filteredSnapshot(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+        let (model, tab) = try await loadedTarget(params)
+        let query = method == "find" ? try requiredString(params, "query") : nil
+        let text = try await outline(params, model, tab).outline
+        let filtered = coreAgentFilteredOutline(outline: text, query: query, form: method == "form")
+        var result = pageSummary(model, tab.id)
+        result["snapshot"] = coreAgentBudget(text: filtered, limit: coreAgentSnapshotBudget())
+        return result
     }
 
     func snapshot(_ params: [String: Any]) async throws -> [String: Any] {
@@ -459,6 +477,17 @@ struct BrowserAgentError: Error {
         return nil
     }
 
+    /// Preserve the opener as the session target when a link requests a separate tab.
+    func openAgentLink(_ link: String, from opener: String, in model: BrowserChromeModel) async throws {
+        guard let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased()),
+              let owner = sessions.first(where: { $0.value.owned.contains(opener) })?.key,
+              let child = model.openURLInBackgroundTab(url)
+        else { throw BrowserAgentError("Could not open the link in a background tab.") }
+        sessions[owner]?.owned.append(child)
+        refreshAgentTabs()
+        try await waitForNewTab(child, in: model)
+    }
+
     private func answer(method: String, params: [String: Any]) async throws -> Any {
         switch method {
         case "status": status()
@@ -466,27 +495,32 @@ struct BrowserAgentError: Error {
         case "profiles": profileList()
         case "open": try await open(params)
         case "select": try select(params)
+        case "use": try use(params)
+        case "handoff": try await handoff(params)
+        case "mouse": try await reportingChanges(params) { params in try await self.input("mouse", params) }
         case "close": try close(params)
         case "navigate": try await navigate(params)
         case "back": try await history(params, forward: false)
         case "forward": try await history(params, forward: true)
         case "reload": try await reload(params)
         case "read": try await read(params)
+        case "find", "form":
+            try await filteredSnapshot(method, params)
         case "snapshot": try await snapshot(params)
-        case "click": try await reportingChanges(params) { try await self.click(params) }
-        case "fill": try await reportingChanges(params) { try await self.fill(params) }
-        case "type": try await reportingChanges(params) { try await self.type(params) }
-        case "press": try await reportingChanges(params) { try await self.press(params) }
-        case "scroll": try await reportingChanges(params) { try await self.scroll(params) }
+        case "click": try await reportingChanges(params) { params in try await self.click(params) }
+        case "fill": try await reportingChanges(params) { params in try await self.fill(params) }
+        case "type": try await reportingChanges(params) { params in try await self.type(params) }
+        case "press": try await reportingChanges(params) { params in try await self.input("press", params) }
+        case "scroll": try await reportingChanges(params) { params in try await self.scroll(params) }
         case "screenshot": try await screenshot(params)
         case "eval": try await evaluate(params)
         case "wait": try await wait(params)
-        case "hover": try await reportingChanges(params) { try await self.hover(params) }
-        case "dblclick": try await reportingChanges(params) { try await self.click(params, count: 2) }
-        case "choose": try await reportingChanges(params) { try await self.choose(params) }
-        case "check": try await reportingChanges(params) { try await self.check(params, on: true) }
-        case "uncheck": try await reportingChanges(params) { try await self.check(params, on: false) }
-        case "upload": try await reportingChanges(params) { try await self.upload(params) }
+        case "hover": try await reportingChanges(params) { params in try await self.hover(params) }
+        case "dblclick": try await reportingChanges(params) { params in try await self.click(params, count: 2) }
+        case "choose": try await reportingChanges(params) { params in try await self.choose(params) }
+        case "check": try await reportingChanges(params) { params in try await self.check(params, on: true) }
+        case "uncheck": try await reportingChanges(params) { params in try await self.check(params, on: false) }
+        case "upload": try await reportingChanges(params) { params in try await self.upload(params) }
         case "pdf": try await pdf(params)
         case "viewport": try await viewport(params)
         case "history": try history(params)
@@ -553,6 +587,21 @@ struct BrowserAgentError: Error {
     }
 
     /// The outline of Chromium's accessibility tree, with refs kept by DOM node.
+    /// Remember a password input even when the site changes its type to show the password.
+    private func maskedFields(_ model: BrowserChromeModel, _ id: String) async throws -> [Int64]? {
+        let document = try await devTools(model, id, "DOM.getDocument", ["depth": 0])
+        guard let root = (document["root"] as? [String: Any])?["nodeId"] as? Int else { return nil }
+        let found = try await devTools(model, id, "DOM.querySelectorAll", [
+            "nodeId": root, "selector": coreAgentSensitiveSelector(),
+        ])
+        guard let ids = found["nodeIds"] as? [Int] else { return nil }
+        for nodeID in ids {
+            let backend = try await backendID(of: ["nodeId": nodeID], model, id)
+            sensitiveFields[id, default: []].insert(Int64(backend))
+        }
+        return Array(sensitiveFields[id] ?? [])
+    }
+
     private func accessibilityOutline(
         _ params: [String: Any],
         interactive: Bool,
@@ -576,12 +625,14 @@ struct BrowserAgentError: Error {
             }
         var refs = known?.refs ?? [:]
         let frames = await frameTrees(in: tree, model, tab.id)
+        let masked: [Int64]? = tree.hasTextField() ? try? await maskedFields(model, tab.id) : []
         guard let outline = BrowserAgentSnapshot.outline(
             tree: tree,
             frames: frames,
             interactiveOnly: interactive,
             refs: &refs,
             scope: scope,
+            maskedNodes: masked,
         ) else { throw BrowserAgentError("That element is not in the page's accessibility tree.") }
         refsByTab[tab.id] = (document, refs)
         return outline
@@ -628,24 +679,27 @@ struct BrowserAgentError: Error {
         let model = try window(params)
         let session = session(params)
         // A background tab leaves the page the person is looking at on screen; an agent's tabs always open there.
-        var opened = params["background"] as? Bool == true || session != nil ? model.openURLInBackgroundTab(url) : nil
-        if opened == nil, !model.lastTabOpeningStopped {
-            opened = model.openURLInNewTab(url)
-        }
+        let background = params["background"] as? Bool == true || session != nil
+        let opened = background ? model.openURLInBackgroundTab(url) : model.openURLInNewTab(url)
         if model.lastTabOpeningStopped {
             throw BrowserAgentError("A plugin's tab.opening hook stopped this tab.")
         }
         // A deferred starter tab can open alongside the requested tab and become ready first.
         guard let opened else { throw BrowserAgentError("The new tab could not be opened.") }
+        if let session {
+            adopt(opened, by: session, opened: true)
+        }
+        try await waitForNewTab(opened, in: model)
+        return pageSummary(model, opened)
+    }
+
+    private func waitForNewTab(_ id: String, in model: BrowserChromeModel) async throws {
         for _ in 0..<75 {
-            if let tab = model.tabs.first(where: { $0.id == opened && $0.creationState == .ready }) {
-                if let session {
-                    adopt(tab.id, by: session, opened: true)
-                    // An agent's page plays no sound over the person's.
-                    model.setTabMuted(true, id: tab.id)
-                }
-                await waitForLoad(model, tab.id)
-                return pageSummary(model, tab.id)
+            if model.tabs.contains(where: { $0.id == id && $0.creationState == .ready }) {
+                refreshAgentTabs()
+                if model.agentOwnedTabIDs.contains(id) { model.setTabMuted(true, id: id) }
+                await waitForLoad(model, id)
+                return
             }
             try? await Task.sleep(for: .milliseconds(200))
         }
@@ -663,25 +717,30 @@ struct BrowserAgentError: Error {
 
     private func close(_ params: [String: Any]) throws -> [String: Any] {
         let (model, tab) = try target(params)
-        if let session = session(params) {
-            guard sessions[session]?.owned.contains(tab.id) == true else {
-                throw BrowserAgentError("That is the person's tab. An agent closes only the tabs it opened.")
-            }
-            release(tab.id, from: session)
+        let owner = session(params)
+        if let owner, sessions[owner]?.owned.contains(tab.id) != true {
+            throw BrowserAgentError("That is the person's tab. An agent closes only the tabs it opened.")
         }
-        model.closeTab(id: tab.id)
+        guard model.closeTab(id: tab.id) else { throw BrowserAgentError("The tab could not be closed.") }
+        if let owner { release(tab.id, from: owner) }
         refsByTab[tab.id] = nil
         refLabels[tab.id] = nil
         focusEmulatedTabs.remove(tab.id)
         scriptRefTabs[tab.id] = nil
-        sealedTabs[tab.id] = nil
+        // A beforeunload prompt can still cancel this close. A surviving page stays protected.
+        if self.tab(tab.id) == nil {
+            sealedTabs[tab.id] = nil
+            sensitiveFields[tab.id] = nil
+        }
         return ["closed": tab.id]
     }
 
     private func navigate(_ params: [String: Any]) async throws -> [String: Any] {
         let url = try webURL(requiredString(params, "url"))
         let (model, tab) = try await loadedTarget(params)
-        model.navigateTab(id: tab.id, toURLString: url.absoluteString)
+        guard model.navigateAgentTab(id: tab.id, toURLString: url.absoluteString) else {
+            throw BrowserAgentError("Could not navigate this tab in the background.")
+        }
         await waitForLoad(model, tab.id)
         return pageSummary(model, tab.id)
     }
@@ -729,13 +788,18 @@ struct BrowserAgentError: Error {
             var opened = params
             opened["url"] = address
             opened["background"] = true
-            // A plain read: no session takes this tab as its own.
-            opened["session"] = nil
+            // An ephemeral session keeps this page and any popups quiet without retargeting the caller.
+            let reader = UUID().uuidString
+            opened["session"] = reader
+            defer {
+                let owned = sessions.removeValue(forKey: reader)?.owned ?? []
+                for id in owned {
+                    tab(id)?.model.closeTab(id: id)
+                }
+                refreshAgentTabs()
+            }
             let page = try await open(opened)
             guard let id = page["tab"] as? String else { continue }
-            defer {
-                if let (model, _) = tab(id) { model.closeTab(id: id) }
-            }
             var reading = params
             reading["urls"] = nil
             reading["tab"] = id
@@ -775,6 +839,15 @@ struct BrowserAgentError: Error {
         try data.write(to: URL(fileURLWithPath: path))
         var result = pageSummary(model, tab.id)
         result["path"] = path
+        if let viewport = try? await run(
+            model,
+            tab.id,
+            script: "[innerWidth, innerHeight, devicePixelRatio]",
+        ) as? [Double],
+           viewport.count == 3
+        {
+            result["viewport"] = ["width": viewport[0], "height": viewport[1], "scale": viewport[2]]
+        }
         if annotated {
             result["refs"] = labels
         }
@@ -786,13 +859,13 @@ struct BrowserAgentError: Error {
 
     private func evaluate(_ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
-        if let sealedURL = sealedTabs[tab.id] {
-            guard sealedURL != tab.urlString else {
+        if let sealed = sealedTabs[tab.id] {
+            let origin = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
+            guard let origin, !sealed.contains(String(origin)) else {
                 throw BrowserAgentError(
                     "Scripts are off on this page after a sign-in filled its password. Load another page first.",
                 )
             }
-            sealedTabs[tab.id] = nil
         }
         let value = try await run(model, tab.id, script: requiredString(params, "script"))
         return ["value": value ?? NSNull()]
@@ -827,8 +900,16 @@ struct BrowserAgentError: Error {
     private func fill(_ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
         let text = params["text"] as? String ?? ""
-        _ = try await call(Self.clearFieldFunction, on: node(params, model, tab), model, tab.id)
-        _ = try await devTools(model, tab.id, "Input.insertText", ["text": text])
+        let filled = try await call(
+            Self.clearFieldFunction,
+            arguments: [text],
+            on: node(params, model, tab),
+            model,
+            tab.id,
+        )
+        if filled as? Bool != true, !text.isEmpty {
+            _ = try await devTools(model, tab.id, "Input.insertText", ["text": text])
+        }
         return pageSummary(model, tab.id)
     }
 
@@ -838,24 +919,23 @@ struct BrowserAgentError: Error {
         return pageSummary(model, tab.id)
     }
 
-    private func press(_ params: [String: Any]) async throws -> [String: Any] {
+    private func input(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
-        let name = try requiredString(params, "key")
-        guard let key = BrowserAgentSnapshot.keyEvent(named: name) else {
-            throw BrowserAgentError("Unknown key \(name).")
+        guard let json = coreAgentInputEvents(method: method, paramsJson: Self.encode(params)),
+              let events = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]
+        else { throw BrowserAgentError("Invalid \(method) input. See openarc help.") }
+        let command = method == "press" ? "Input.dispatchKeyEvent" : "Input.dispatchMouseEvent"
+        for (index, event) in events.enumerated() {
+            do {
+                _ = try await devTools(model, tab.id, command, event)
+            } catch {
+                // Never leave a button held if a drag fails halfway through.
+                if index > 1, index < events.count - 1, let release = events.last {
+                    _ = try? await devTools(model, tab.id, command, release)
+                }
+                throw error
+            }
         }
-        var event: [String: Any] = [
-            "type": key.text == nil ? "rawKeyDown" : "keyDown",
-            "key": key.key,
-            "code": key.code,
-            "windowsVirtualKeyCode": key.virtualCode,
-            "nativeVirtualKeyCode": key.virtualCode,
-        ]
-        if let text = key.text { event["text"] = text }
-        _ = try await devTools(model, tab.id, "Input.dispatchKeyEvent", event)
-        event["type"] = "keyUp"
-        event["text"] = nil
-        _ = try await devTools(model, tab.id, "Input.dispatchKeyEvent", event)
         return pageSummary(model, tab.id)
     }
 
@@ -894,8 +974,15 @@ struct BrowserAgentError: Error {
             let names = saved.map(\.username).joined(separator: ", ")
             throw BrowserAgentError("Several sign-ins for \(origin): \(names). Pass one as username.")
         }
-        guard approveSignIn(login.username, login.host) else {
+        let document = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
+        guard await approveSignIn(login.username, login.host) else {
             throw BrowserAgentError("The person declined this sign-in.")
+        }
+        let current = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
+        guard let document, document == current, let live = model.tabs.first(where: { $0.id == tab.id }),
+              live.urlString == tab.urlString
+        else {
+            throw BrowserAgentError("The page changed while waiting for sign-in approval.")
         }
         guard let password = store.password(for: login) else {
             throw BrowserAgentError("The password could not be read.")
@@ -909,7 +996,7 @@ struct BrowserAgentError: Error {
             throw BrowserAgentError("This page has no frame to sign in on.")
         }
         // The value now sits in the page, so scripts can't read it back from here.
-        sealedTabs[tab.id] = tab.urlString
+        sealedTabs[tab.id, default: []].insert(String(document))
         return ["signedInAs": login.username, "origin": origin]
     }
 

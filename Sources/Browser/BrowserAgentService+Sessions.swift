@@ -25,24 +25,47 @@ extension BrowserAgentService {
     /// Notes that `params`' session is active, and closes the tabs of sessions that went quiet.
     func touchSession(_ params: [String: Any]) {
         let now = Date()
+        for (name, state) in sessions where now.timeIntervalSince(state.lastUsed) >= Self.idleTabLifetime {
+            sessions[name] = nil
+            for id in state.owned {
+                guard let (model, tab) = tab(id) else { continue }
+                let visible = model.selectedTabID == id || model.selectedTabID.map {
+                    model.splitPaneTabIDs(forTabID: $0).contains(id)
+                } == true
+                if visible || tab.placement != .temporary {
+                    model.setTabMuted(false, id: id)
+                    Task { await restorePage(model, id) }
+                } else {
+                    model.closeTab(id: id)
+                }
+            }
+        }
         if let session = session(params) {
             sessions[session, default: BrowserAgentSession()].lastUsed = now
         }
-        for (name, session) in sessions where now.timeIntervalSince(session.lastUsed) > Self.idleTabLifetime {
-            for id in session.owned {
-                guard let (model, _) = tab(id), model.selectedTabID != id else { continue }
-                model.closeTab(id: id)
+        if idleCleanup == nil, let oldest = sessions.values.map(\.lastUsed).min() {
+            let delay = max(1, Self.idleTabLifetime - now.timeIntervalSince(oldest))
+            idleCleanup = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                self?.idleCleanup = nil
+                self?.touchSession([:])
             }
-            sessions[name] = nil
         }
         refreshAgentTabs()
     }
 
     /// Tells each window which of its pages agents drive: the sessions' own tabs and those an action runs in.
     func refreshAgentTabs() {
-        let driven = Set(sessions.values.flatMap(\.owned)).union(actingTabs)
+        let owned = Set(sessions.values.flatMap(\.owned))
         for model in models() {
-            model.setAgentTabs(driven)
+            model.onAgentChildTab = { [weak self, weak model] child, opener in
+                guard let self, let owner = sessions.first(where: { $0.value.owned.contains(opener) })?.key
+                else { return }
+                sessions[owner]?.owned.append(child)
+                model?.setTabMuted(true, id: child)
+                refreshAgentTabs()
+            }
+            model.setAgentTabs(owned.union(actingTabs), owned: owned)
         }
     }
 
@@ -66,6 +89,33 @@ extension BrowserAgentService {
         }
         sessions[session] = state
         refreshAgentTabs()
+    }
+
+    func use(_ params: [String: Any]) throws -> [String: Any] {
+        guard let session = session(params), params["tab"] is String else {
+            throw BrowserAgentError("use needs an agent session and a tab id.")
+        }
+        let (model, tab) = try target(params)
+        adopt(tab.id, by: session, opened: false)
+        return pageSummary(model, tab.id)
+    }
+
+    func handoff(_ params: [String: Any]) async throws -> [String: Any] {
+        let (model, tab) = try target(params)
+        guard let session = session(params), sessions[session]?.owned.contains(tab.id) == true else {
+            throw BrowserAgentError("Only the agent that opened this tab can hand it off.")
+        }
+        release(tab.id, from: session)
+        model.setTabMuted(false, id: tab.id)
+        await restorePage(model, tab.id)
+        return pageSummary(model, tab.id)
+    }
+
+    func restorePage(_ model: BrowserChromeModel, _ id: String) async {
+        if focusEmulatedTabs.remove(id) != nil {
+            _ = try? await devTools(model, id, "Emulation.setFocusEmulationEnabled", ["enabled": false])
+        }
+        _ = try? await run(model, id, script: coreAgentDialogTakeScript(key: dialogKey, restore: true))
     }
 
     /// Takes the page the person is looking at as the session's tab, and answers with what can be acted on there.

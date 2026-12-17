@@ -35,7 +35,8 @@ fn the_agent_snapshot_matches_the_swift_one() {
             .iter()
             .map(|(node, name)| CoreAgentRef { node: node.parse().unwrap(), name: name.as_str().unwrap().to_owned() })
             .collect();
-        let got = outline(tree, frames, case["interactive"].as_bool().unwrap(), refs, case["scope"].as_i64());
+        let got =
+            outline(tree, frames, case["interactive"].as_bool().unwrap(), refs, case["scope"].as_i64(), Some(vec![]));
         let got_refs: serde_json::Map<String, Value> = got
             .as_ref()
             .map(|outline| {
@@ -108,4 +109,24 @@ fn the_agent_snapshot_matches_the_swift_one() {
         failures.push("constant scripts differ".to_owned());
     }
     assert!(failures.is_empty(), "{} mismatches:\n{}", failures.len(), failures[..failures.len().min(20)].join("\n"));
+}
+
+#[test]
+fn hidden_field_values_do_not_reappear_as_child_text() {
+    let tree = agent_tree(
+        json!({"nodes": [
+            {"nodeId":"1","role":{"value":"textbox"},"backendDOMNodeId":9,"name":{"value":"Code"},
+             "value":{"value":"sample"},"childIds":["2"]},
+            {"nodeId":"2","parentId":"1","role":{"value":"StaticText"},"name":{"value":"sample"}}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    assert!(tree.has_text_field());
+    for masked in [None, Some(vec![9])] {
+        let result = outline(tree.clone(), vec![], false, vec![], None, masked).unwrap();
+        assert_eq!(result.text, r#"- textbox "Code" [ref=e1]"#);
+    }
+    let public = outline(tree, vec![], false, vec![], None, Some(vec![])).unwrap();
+    assert!(public.text.contains("sample"));
 }

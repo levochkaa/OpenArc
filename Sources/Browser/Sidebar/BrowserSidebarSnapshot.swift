@@ -30,6 +30,7 @@ struct BrowserSidebarSnapshot: Equatable {
     var splitNames = [[String]: BrowserSidebarSplitName]()
     /// Runtime IDs of muted tabs; their rows show a speaker that unmutes.
     var mutedTabIDs = Set<String>()
+    var agentOwnedTabIDs = Set<String>()
     /// Runtime IDs of tabs with sound; their rows show a speaker that mutes.
     var audibleTabIDs = Set<String>()
     /// Tabs using the camera, the microphone or screen capture.

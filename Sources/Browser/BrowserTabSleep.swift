@@ -167,7 +167,7 @@ extension BrowserChromeModel {
                 url: tab.urlString,
                 idleSeconds: now.timeIntervalSince(tab.lastActivityAt),
                 shown: shown.contains(tab.id),
-                busy: tab.isLoading || mediaKeepsTabAwake(tab.id),
+                busy: agentOwnedTabIDs.contains(tab.id) || tab.isLoading || mediaKeepsTabAwake(tab.id),
                 hasPage: tab.placement != .app && tab.creationState == .ready && !hasNoPage(tab.id)
                     && !closingTabIDs.contains(tab.id) && tab.urlString.hasPrefix("http"),
                 cpu: pid == nil ? [] : tabSleep.cpuSamples[tab.id] ?? [],

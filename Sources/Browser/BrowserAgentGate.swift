@@ -31,34 +31,38 @@ struct BrowserAgentApproval: Codable, Equatable {
     /// How long a question stays up before the request is refused, so an agent isn't left waiting.
     static let answerTimeout: TimeInterval = 120
 
+    private static var asking = false
+
     // MARK: Private
 
     private let preferences: BrowserUserPreferencesStore
-    private let ask: @MainActor (BrowserAgentCaller) -> Answer
+    private let ask: @MainActor (BrowserAgentCaller) async -> Answer
     private var allowedProcesses = Set<pid_t>()
     private var deniedProcesses = Set<pid_t>()
     private var pending = [String: Task<Bool, Never>]()
 
-    init(preferences: BrowserUserPreferencesStore, ask: @escaping @MainActor (BrowserAgentCaller) -> Answer) {
+    init(preferences: BrowserUserPreferencesStore, ask: @escaping @MainActor (BrowserAgentCaller) async -> Answer) {
         self.preferences = preferences
         self.ask = ask
     }
 
     /// Return and Escape both refuse access. Only an explicit choice can grant it.
     static func approvalAlert(allow: String, once: String? = nil, deny: String) -> BrowserAlert {
-        let alert = BrowserAlert()
+        let alert = BrowserAlert(nonactivating: true)
         alert.addButton(withTitle: deny, role: .cancel)
         if let once { alert.addButton(withTitle: once) }
         alert.addButton(withTitle: allow)
         return alert
     }
 
-    /// The question as an alert in front of every app, since the person is usually in their terminal or editor.
-    static func askWithAlert(_ caller: BrowserAgentCaller) -> Answer {
-        // A copy an automated check runs stays behind the person's apps.
-        if BrowserWindowPresentation.current.activatesApplication {
-            NSApp.activate(ignoringOtherApps: true)
-        }
+    static func prompt(_ alert: BrowserAlert, over window: NSWindow?) async -> NSApplication.ModalResponse {
+        guard !asking, let window, window.isVisible, !window.isMiniaturized else { return .abort }
+        asking = true
+        defer { asking = false }
+        return await alert.askWithoutFocus(over: window, timeout: answerTimeout)
+    }
+
+    static func askWithAlert(_ caller: BrowserAgentCaller, over window: NSWindow?) async -> Answer {
         let alert = approvalAlert(
             allow: BrowserStrings.agentConsentAllow,
             once: BrowserStrings.agentConsentAllowOnce,
@@ -69,12 +73,7 @@ struct BrowserAgentApproval: Codable, Equatable {
         if let icon = caller.icon {
             alert.icon = icon
         }
-        let timeout = Timer(timeInterval: answerTimeout, repeats: false) { _ in
-            MainActor.assumeIsolated { NSApp.abortModal() }
-        }
-        RunLoop.main.add(timeout, forMode: .modalPanel)
-        defer { timeout.invalidate() }
-        switch alert.runModal() {
+        switch await prompt(alert, over: window) {
         case .alertThirdButtonReturn: return .always
         case .alertSecondButtonReturn: return .once
         case .abort: return .unanswered
@@ -94,14 +93,14 @@ struct BrowserAgentApproval: Codable, Equatable {
         }
         let question = pending[caller.key] ?? Task { @MainActor in
             defer { pending[caller.key] = nil }
-            return answer(caller, pid: pid)
+            return await answer(caller, pid: pid)
         }
         pending[caller.key] = question
         return await question.value
     }
 
-    private func answer(_ caller: BrowserAgentCaller, pid: pid_t) -> Bool {
-        switch ask(caller) {
+    private func answer(_ caller: BrowserAgentCaller, pid: pid_t) async -> Bool {
+        switch await ask(caller) {
         case .always:
             preferences.agentApprovals.removeAll { $0.key == caller.key }
             preferences.agentApprovals.append(BrowserAgentApproval(

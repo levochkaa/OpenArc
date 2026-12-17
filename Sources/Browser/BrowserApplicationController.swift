@@ -160,7 +160,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// Asks the person about each new agent; it outlives the server, so a turned-off switch keeps the answers.
     private lazy var agentGate = BrowserAgentGate(
         preferences: userPreferencesStore,
-        ask: BrowserAgentGate.askWithAlert,
+        ask: { [weak self] caller in
+            await BrowserAgentGate.askWithAlert(caller, over: self?.frontmostProfileWindowSession?.window)
+        },
     )
     private var siteDarkModeObservations = [Any]()
 
@@ -176,15 +178,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 let key = sessions.first { $0.window === lastKeyProfileWindow }
                 return ([key].compactMap(\.self) + sessions.filter { $0 !== key }).map(\.chromeModel)
             },
-            approveSignIn: { username, host in
-                NSApp.activate(ignoringOtherApps: true)
+            approveSignIn: { [weak self] username, host in
                 let alert = BrowserAgentGate.approvalAlert(
                     allow: BrowserStrings.agentSignInAllow,
                     deny: BrowserStrings.agentSignInDeny,
                 )
                 alert.messageText = BrowserStrings.agentSignInPrompt(username: username, host: host)
                 alert.informativeText = BrowserStrings.agentSignInDetail
-                return alert.runModal() == .alertSecondButtonReturn
+                return await BrowserAgentGate
+                    .prompt(alert, over: self?.frontmostProfileWindowSession?.window) == .alertSecondButtonReturn
             },
         )
         let gate = agentGate

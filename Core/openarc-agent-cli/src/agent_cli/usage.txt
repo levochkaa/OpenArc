@@ -9,6 +9,8 @@ Pages
   back | forward | reload
   tabs                     List tabs; * marks the selected one, > an agent's own tab and + the
                            other tabs it opened
+  use <tab>                Target a tab in your session without showing it
+  handoff [tab]            Leave your tab for the person without switching to it
   select <tab>             Show a tab
   close [tab]              Close a tab
 
@@ -18,6 +20,8 @@ Reading
                            target narrows it to one element, --diff prints what changed
                            since the last snapshot. A long page is cut to about 12,000
                            characters, controls first; --full prints all of it
+  find <text> [-i]         Matching outline lines and refs, before clipping
+  form [target]            Fields, options and buttons with their current states
   read [selector] [--links] [--full]
                            The page's main content: headings, lists, a table row per line,
                            menus folded; --links keeps addresses. A selector prints that
@@ -39,7 +43,10 @@ the new page's controls after a navigation; --no-changes leaves that out
   check <target> | uncheck <target>
   upload <target> <file...>    Put files into a file field
   type <text>              Type at the focus
-  press <key>              Enter, Tab, Escape, ArrowDown, a...
+  press <key>              Enter, Tab, Escape, ArrowDown, Shift+Tab, Control+Enter
+  mouse move|click|double <x> <y>    Viewport CSS pixels, relative to the page
+  mouse drag <x> <y> <toX> <toY>
+  mouse scroll <x> <y> <dy> [dx]
   dialog accept [text] | dialog dismiss
                            Answer the page's next confirm or prompt; an alert is accepted
                            by itself, and an unarmed confirm or prompt is dismissed
@@ -82,12 +89,13 @@ Customizing
                            Plugins; openarc plugins help explains them
 
 Agents
+  computer <args...>       Run the installed Cua Driver for native apps (macOS, Linux)
   mcp                      Run as an MCP server on stdin and stdout
   skill                    Print a guide for agents
   skill install [--path <dir>]  Add the openarc skill to the coding agents on this Mac
 
 An agent's commands (OPENARC_SESSION, or its coding agent's session id) go to its own tab:
-the last one it opened, took with `here` or showed with `select`. `open` always opens in the
+the last one it opened, targeted with `use` or took with `here` or `select`. `open` always opens in the
 background and mutes the tab; `close` closes only tabs the agent opened, and they close by
 themselves after 15 minutes without a command. From a plain shell, commands go to the shown tab.
 

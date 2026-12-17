@@ -1,7 +1,8 @@
 ((key, interactiveOnly, maximum, root) => {
   const store = window[key] || (window[key] = {byRef: new Map(), refOf: new WeakMap(), next: 1});
   const interactive = new Set([__INTERACTIVE__]);
-  const inputRoles = {button: "button", submit: "button", reset: "button", image: "button",
+  const inputRoles = {date: "Date", time: "InputTime", "datetime-local": "DateTime",
+    button: "button", submit: "button", reset: "button", image: "button",
     checkbox: "checkbox", radio: "radio", range: "slider", number: "spinbutton", search: "searchbox"};
   const tagRoles = {BUTTON: "button", SELECT: "combobox", TEXTAREA: "textbox", H1: "heading", H2: "heading",
     H3: "heading", H4: "heading", H5: "heading", H6: "heading", IMG: "img", NAV: "navigation", MAIN: "main",
@@ -66,7 +67,10 @@
           }
           line += " [ref=" + ref + "]";
         }
-        const value = "value" in child && typeof child.value === "string" ? clean(child.value) : "";
+        store.sensitive ??= new WeakSet();
+        if (child.matches('__SENSITIVE__')) store.sensitive.add(child);
+        const secret = store.sensitive.has(child);
+        const value = !secret && "value" in child && typeof child.value === "string" ? clean(child.value) : "";
         if (value && value !== name && role !== "button") line += " value=" + JSON.stringify(value);
         if (child.checked) line += " [checked]";
         if (child.selected) line += " [selected]";

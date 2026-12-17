@@ -128,7 +128,9 @@ fn run_mcp() {
             CoreAgentMcpStep::Call { id, method, arguments, path_keys, show_diff } => {
                 let answer = (|| {
                     if client.is_none() {
-                        client = Some(Client::connect(&socket_path())?);
+                        let mut connection = Client::connect(&socket_path())?;
+                        connection.session.get_or_insert_with(|| format!("mcp-{}", std::process::id()));
+                        client = Some(connection);
                     }
                     let result =
                         client.as_mut().map(|client| client.call(&method, absolutized(&arguments, &path_keys)));
@@ -186,6 +188,25 @@ pub fn run(arguments: &[String]) -> Option<i32> {
     let first = arguments.first()?;
     if first.starts_with('-') && !matches!(first.as_str(), "--help" | "-h" | "--json") {
         return None;
+    }
+    if first == "computer" {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let driver = if cfg!(target_os = "macos") {
+                "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
+            } else {
+                "cua-driver"
+            };
+            let error = std::process::Command::new(driver).args(&arguments[1..]).exec();
+            eprintln!("Cannot run {driver}: {error}. Install Cua Driver for this platform.");
+            return Some(127);
+        }
+        #[cfg(not(unix))]
+        {
+            eprintln!("openarc computer needs Cua Driver on macOS or Linux.");
+            return Some(1);
+        }
     }
     let command = openarc_agent_cli::command(arguments.to_vec());
     // A word the command line does not know, such as an address to open, starts the browser.

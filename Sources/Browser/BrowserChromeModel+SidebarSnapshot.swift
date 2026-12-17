@@ -28,6 +28,7 @@ extension BrowserChromeModel {
             splitGroups: validatedSplitGroups().map { splitPaneTabIDs(of: $0) }.filter { $0.count > 1 },
             mutedTabIDs: Set(tabs.filter { mutedTabSyncIDs.contains($0.syncID) }.map(\.id)),
         )
+        snapshot.agentOwnedTabIDs = agentOwnedTabIDs
         snapshot.audibleTabIDs = audibleTabIDs
         snapshot.recordingTabIDs = recordingTabIDs
         snapshot.shareTabInsteadTabIDs = shareTabInsteadTabIDs

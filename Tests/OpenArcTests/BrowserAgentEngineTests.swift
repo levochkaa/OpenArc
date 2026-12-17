@@ -260,6 +260,57 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
         #expect(closing?.message.hasPrefix("That is the person's tab.") == true)
     }
 
+    @Test func aPopupBelongsToItsOpenerAndHandoffKeepsSelection() async throws {
+        let (service, driver) = makeAgent(.devTools)
+        let model = try #require(service.models().first)
+        let shown = model.selectedTabID
+        func background() throws -> String {
+            let url = try #require(URL(string: "https://example.com/"))
+            let id = try #require(model.openURLInBackgroundTab(url))
+            driver.flushPendingCreateEvents()
+            driver.emitTabCreationState(id: id, state: .ready)
+            return id
+        }
+        let opener = try background()
+        service.adopt(opener, by: "a", opened: true)
+        let popup = try background()
+        driver.onTabOpenedFromTab?(popup, opener)
+        #expect(model.sidebarSnapshot.agentOwnedTabIDs == [opener, popup])
+        #expect(model.isTabMuted(id: popup))
+        #expect(service.sessions["a"]?.current == opener)
+        _ = try await service.handle(method: "use", params: ["session": "a", "tab": popup])
+        #expect(service.sessions["a"]?.current == popup)
+        await #expect(throws: BrowserAgentError.self) {
+            _ = try await service.handle(method: "handoff", params: ["session": "b", "tab": popup])
+        }
+        _ = try await service.handle(method: "handoff", params: ["session": "a"])
+        #expect(model.sidebarSnapshot.agentOwnedTabIDs == [opener])
+        #expect(!model.isTabMuted(id: popup))
+        #expect(service.sessions["a"]?.current == opener)
+        #expect(model.selectedTabID == shown)
+        driver.targetedNavigationAdmissionResult = false
+        await #expect(throws: BrowserAgentError.self) {
+            _ = try await service.handle(
+                method: "navigate",
+                params: ["url": "https://example.com/next", "session": "a"],
+            )
+        }
+        #expect(model.selectedTabID == shown)
+    }
+
+    @Test(arguments: AgentPage.allCases) func coordinateInputIsScopedToThePage(page: AgentPage) async throws {
+        let (service, driver) = makeAgent(page)
+        _ = try await service.handle(method: "mouse", params: [
+            "action": "drag", "x": 11, "y": 15, "toX": 50, "toY": 20, "changes": false,
+        ])
+        let events = mouseEvents(driver)
+        #expect(events.first?["type"] as? String == "mouseMoved")
+        #expect(events.last?["type"] as? String == "mouseReleased")
+        #expect(events.last?["x"] as? Int == 50)
+        #expect(events.dropFirst(2).first?["buttons"] as? Int == 1)
+        #expect(service.focusEmulatedTabs.isEmpty)
+    }
+
     @Test func aBatchStopsAtTheFirstFailure() async throws {
         let (service, _) = makeAgent(.devTools, script: elementCenter)
         let answers = try await service.handle(method: "batch", params: ["steps": [
@@ -345,6 +396,7 @@ private final class RecordingEngineView: NSView, @MainActor NSTextInputClient {
         let (window, engineView) = makePage()
         defer { window.close() }
         let page = try #require(window.contentView)
+        let original = window.firstResponder
         _ = await perform("Input.insertText", ["text": "hello"], in: page)
         _ = await perform(
             "Input.dispatchKeyEvent",
@@ -363,7 +415,7 @@ private final class RecordingEngineView: NSView, @MainActor NSTextInputClient {
         #expect(engineView.events.first?.characters == "\r")
         #expect(try engineView.events.last?
             .characters == String(Character(#require(UnicodeScalar(NSDownArrowFunctionKey)))))
-        #expect(window.firstResponder === engineView)
+        #expect(window.firstResponder === original)
     }
 
     @Test func aPageOutOfAWindowTakesNoInput() async {

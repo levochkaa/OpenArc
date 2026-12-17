@@ -564,7 +564,8 @@ enum BrowserWindowMode: Equatable {
     /// Sites and keys whose kept shortcut this window already noted, so a page that keeps
     /// a key for itself (an editor's ⌘K) tells it once.
     var notedPageShortcuts = Set<String>()
-    /// An agent acts in one of this window's pages: the window shows who, with a way to stop it.
+    @Published private(set) var agentOwnedTabIDs = Set<String>()
+    var onAgentChildTab: ((String, String) -> Void)?
     var onAgentActivity: ((BrowserAgentCaller) -> Void)?
 
     /// The page's zoom changed through a command; the window shows the new value.
@@ -1421,6 +1422,7 @@ enum BrowserWindowMode: Equatable {
         tabDriver.searchEngineName = { [weak self] in self?.userPreferencesStore.searchEngine.title }
         tabDriver.onTabOpenedFromTab = { [weak self] tabID, openerTabID in
             self?.placeTabOpened(id: tabID, fromTabID: openerTabID)
+            self?.onAgentChildTab?(tabID, openerTabID)
         }
         tabDriver.onPageFullscreenChanged = { [weak self] tabID, fullscreen in
             guard let self else { return }
@@ -1697,8 +1699,22 @@ enum BrowserWindowMode: Equatable {
         return userPreferencesStore.searchEngineSuggestionsEnabled && userPreferencesStore.searchEngine == .google
     }
 
-    /// Keeps the pages agents drive drawn, so their input goes through the engine as a person's does.
-    func setAgentTabs(_ ids: Set<String>) {
+    func loadAgentPageIfNeeded(id: String) {
+        wakeTabIfFrozen(id)
+        if hasNoPage(id) { loadUnloadedTabInPlace(id: id) }
+    }
+
+    func navigateAgentTab(id: String, toURLString url: String) -> Bool {
+        if id == selectedTabID {
+            navigateSelectedTab(toURLString: url)
+            return true
+        }
+        return tabDriver.navigateTab(withID: id, toURLString: resolvedBrowserURLString(url))
+    }
+
+    func setAgentTabs(_ ids: Set<String>, owned: Set<String>) {
+        let local = owned.intersection(tabs.map(\.id))
+        if local != agentOwnedTabIDs { agentOwnedTabIDs = local }
         tabDriver.setAgentTabs(tabs.map(\.id).filter(ids.contains))
     }
 
@@ -3577,7 +3593,7 @@ enum BrowserWindowMode: Equatable {
             : selectedTabID
         let temporaryTabIDs = temporaryTabs
             .map(\.id)
-            .filter { $0 != activeTemporaryTabID && !closingTabIDs.contains($0) }
+            .filter { $0 != activeTemporaryTabID && !closingTabIDs.contains($0) && !agentOwnedTabIDs.contains($0) }
         guard !temporaryTabIDs.isEmpty else { return }
         // One Undo brings back every tab this Clear closes.
         let batch = UUID()
@@ -6785,7 +6801,8 @@ enum BrowserWindowMode: Equatable {
     private func isLocalAutomaticArchiveEligible(_ tab: Tab) -> Bool {
         let now = dateProvider().timeIntervalSince1970
         let activity = tab.lastActivityAt.timeIntervalSince1970
-        return now.isFinite && activity.isFinite && tab.spaceID == selectedSpaceID &&
+        return !agentOwnedTabIDs.contains(tab.id) && now.isFinite && activity.isFinite && tab
+            .spaceID == selectedSpaceID &&
             tab.placement == .temporary && tab.id != selectedTabID &&
             !(selectedTabID.map { splitPaneTabIDs(forTabID: $0).contains(tab.id) } ?? false) &&
             activity <= now - temporaryTabLifetime.timeInterval
