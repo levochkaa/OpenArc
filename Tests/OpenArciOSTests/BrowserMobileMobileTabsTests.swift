@@ -33,10 +33,11 @@ import UIKit
         f.document.flushMobileTabSync()
         let operations = try f.queuedOperations()
         #expect(operations.count == 1)
-        guard case .upsert(id, let record) = operations.first else {
+        guard case .upsert(let wireID, let record) = operations.first else {
             Issue.record("The pause queues one upsert")
             return
         }
+        #expect(wireID != id && wireID == f.document.localSyncMobileTabs().first?.id)
         #expect(record.urlString == "https://example.com/b")
         #expect(record.title == nil, "A new address drops the old page's title")
         f.document.flushMobileTabSync()
@@ -46,7 +47,7 @@ import UIKit
         #expect(reopened.mobileTabs == f.document.mobileTabs)
     }
 
-    @Test func syncedTabsJoinChangeAndLeaveTheList() throws {
+    @Test func remoteChangesNeverOpenNavigateOrCloseLocalTabs() throws {
         let f = try MobileTabsFixture()
         defer { f.cleanup() }
         let local = try #require(f.document.createMobileTab(urlString: "https://example.com/local"))
@@ -54,7 +55,7 @@ import UIKit
         try f.acknowledgeQueue()
         let remote = MobileTabsFixture.record("https://example.com/remote", created: 1_800_000_100)
         try f.applyRemote([MobileTabsFixture.event(seq: f.nextSeq(), id: "remote", record: remote)])
-        #expect(f.document.mobileTabs.map(\.id) == [local, "remote"], "A tab from another device joins the end")
+        #expect(f.document.mobileTabs.map(\.id) == [local])
 
         let renamed = MobileTabsFixture.record("https://example.com/moved", created: 1_800_000_000)
         try f.applyRemote([
@@ -62,19 +63,20 @@ import UIKit
             MobileTabsFixture.event(seq: f.nextSeq(), id: "remote", record: nil),
         ])
         #expect(f.document.mobileTabs.map(\.id) == [local])
-        #expect(f.document.mobileTab(id: local)?.record.urlString == "https://example.com/moved")
+        #expect(f.document.mobileTab(id: local)?.record.urlString == "https://example.com/local")
         #expect(try f.queuedOperations().isEmpty, "Synced changes are not sent back")
     }
 
-    @Test func closingArchivesTheTabEverywhereAndRestoringOpensANewOne() throws {
+    @Test func closingArchivesLocallyAndRemovesOnlyThisDevicesPublishedTab() throws {
         let f = try MobileTabsFixture()
         defer { f.cleanup() }
         let id = try #require(f.document.createMobileTab(urlString: "https://example.com/a", title: "A"))
         f.document.flushMobileTabSync()
         try f.acknowledgeQueue()
+        let wireID = try #require(f.document.localSyncMobileTabs().first?.id)
         let archiveID = try #require(f.document.closeMobileTab(id: id))
         #expect(f.document.mobileTab(id: id) == nil)
-        #expect(try f.queuedOperations() == [.delete(id: id)])
+        #expect(try f.queuedOperations() == [.delete(id: wireID)])
         let restored = try #require(f.document.restoreArchivedMobileTab(archiveID: archiveID))
         #expect(restored != id, "A deleted identity never comes back")
         #expect(f.document.mobileTab(id: restored)?.record.urlString == "https://example.com/a")
@@ -83,6 +85,27 @@ import UIKit
         let blank = try #require(f.document.createMobileTab())
         #expect(f.document.closeMobileTab(id: blank) == nil, "A blank tab leaves no archive entry")
         #expect(f.document.mobileTab(id: blank) == nil)
+    }
+
+    @Test func existingV7ProfilePublishesItsSavedTabsOnceAndKeepsLocalIDs() throws {
+        let f = try MobileTabsFixture()
+        defer { f.cleanup() }
+        let record = MobileTabsFixture.record("https://example.com/old", created: 1_800_000_000)
+        let legacy = BrowserSyncMobileTabEntry(id: "shared", record: record)
+        try f.sqlite.saveMobileTabs([legacy])
+        try f.applyRemote([MobileTabsFixture.event(seq: f.nextSeq(), id: legacy.id, record: record)])
+        let updated = try BrowserMobileProfileDocument(store: f.sqlite, initialSnapshot: f.sqlite.loadSnapshotStrict())
+        updated.syncMobileTabsDidChange()
+        updated.syncMobileTabsDidChange()
+        #expect(updated.mobileTabs == [legacy])
+        let published = try #require(updated.localSyncMobileTabs().first)
+        #expect(published.id != legacy.id)
+        #expect(try f.queuedOperations() == [.upsert(id: published.id, record: record)])
+        try f.acknowledgeQueue()
+        let reopened = try BrowserMobileProfileDocument(store: f.sqlite, initialSnapshot: f.sqlite.loadSnapshotStrict())
+        reopened.syncMobileTabsDidChange()
+        #expect(reopened.localSyncMobileTabs() == [published])
+        #expect(try f.queuedOperations().isEmpty)
     }
 
     @Test func spaceTabsOpenAsMobileTabsAndStayOutOfTheSwitcher() async throws {

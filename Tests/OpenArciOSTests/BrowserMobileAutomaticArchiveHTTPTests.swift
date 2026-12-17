@@ -116,14 +116,17 @@ extension BrowserMobileSyncHTTPIntegrationTests {
         #expect(second.document.snapshot.tabs.first { $0.id == "recently-used" }?.lastActivityTimestamp == state.now
             .addingTimeInterval(-1)
             .timeIntervalSince1970)
-        // On a phone the archived Space tab comes back as a mobile tab, which
-        // the other phone receives over v7.
+        // Restoration publishes a tab without opening it on the other phone.
         let restoredID = try #require(first.workspace.restoreArchivedTab(id: archived.id))
         #expect(restoredID != "expired" && first.document.mobileTab(id: restoredID) != nil)
         first.document.flushMobileTabSync()
         try await first.pull()
         try await second.pull()
-        #expect(second.document.mobileTab(id: restoredID)?.record.urlString == pageURL.absoluteString)
+        let published = try #require(first.document
+            .localSyncMobileTabs()
+            .first { $0.record.urlString == pageURL.absoluteString })
+        #expect(try second.store.loadSyncMobileTabState()?.live[published.id] != nil)
+        #expect(second.document.mobileTab(id: restoredID) == nil)
         for document in [first.document, second.document] {
             #expect(!document.snapshot.tabs.contains { $0.id == "expired" || $0.id == restoredID })
         }
@@ -146,7 +149,7 @@ extension BrowserMobileSyncHTTPIntegrationTests {
         #expect(afterReplay.eventCount == beforeReplay.eventCount && afterReplay.receiptCount == beforeReplay
             .receiptCount)
         #expect(afterReplay.tabs.first { $0.id == "expired" }?.tombstoned == true)
-        #expect(second.document.mobileTab(id: restoredID) != nil)
+        #expect(second.document.mobileTab(id: restoredID) == nil)
         #expect(try first.store.loadArchivePage().entries.isEmpty)
         try await first.stop()
         try await second.stop()

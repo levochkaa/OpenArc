@@ -236,7 +236,7 @@ import WebKit
         try await fixture.complete(account)
     }
 
-    @Test func mobileV7TabsJoinEveryPhoneAndClosingOneClosesItEverywhere() async throws {
+    @Test func mobileV7PublishesBothPhonesButEachKeepsItsOwnTabs() async throws {
         let fixture = try await MobileHTTPFixture.load()
         let account = try fixture.account("mobile-v7-tabs")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -252,28 +252,36 @@ import WebKit
         let early = try #require(first.document.createMobileTab(urlString: page, title: "Mobile sync fixture"))
         try await first.start(expectedPullProtocolVersion: 7)
         try await second.start(expectedPullProtocolVersion: 7)
-        #expect(second.document.mobileTab(id: early)?.record.urlString == page)
-        #expect(second.document.mobileTab(id: early)?.record.title == "Mobile sync fixture")
-        #expect(second.workspace.tabs.contains { $0.id == early })
+        #expect(second.document.mobileTab(id: early) == nil)
+        #expect(!second.workspace.tabs.contains { $0.id == early })
+        let firstID = try #require(first.document.localSyncMobileTabs().first?.id)
+        #expect(try second.store.loadSyncMobileTabState()?.live[firstID]?.urlString == page)
 
         let later = try #require(second.document.createMobileTab(urlString: other))
         second.document.flushMobileTabSync()
         try await second.pull()
         try await first.pull()
-        #expect(first.document.mobileTab(id: later)?.record.urlString == other)
-        #expect(first.workspace.tabs.contains { $0.id == later })
+        #expect(first.document.mobileTab(id: later) == nil)
+        #expect(!first.workspace.tabs.contains { $0.id == later })
+        let secondID = try #require(second.document.localSyncMobileTabs().first?.id)
+        let both = try #require(try first.store.loadSyncMobileTabState())
+        #expect(both.live[firstID] != nil && both.live[secondID]?.urlString == other)
+        #expect(coreMobileTabGroups(tabs: coreMobileTabFeed(state: both.core)).count == 2)
 
-        // Closing archives the tab on this phone only and closes it on the others.
+        // Closing removes just this phone's publication.
         #expect(first.workspace.closeTab(id: early) != nil)
         try await first.pull()
         try await second.pull()
         #expect(second.document.mobileTab(id: early) == nil)
         #expect(!second.workspace.tabs.contains { $0.id == early })
+        let remaining = try #require(try second.store.loadSyncMobileTabState())
+        #expect(remaining.deleted.contains(firstID) && remaining.live[secondID] != nil)
+        #expect(second.document.mobileTab(id: later)?.record.urlString == other)
         #expect(try first.store.loadArchivePage().entries.map(\.tab.urlString) == [page])
         #expect(try second.store.loadArchivePage().entries.isEmpty)
         #expect(first.document.snapshot.tabs.isEmpty && second.document.snapshot.tabs.isEmpty, "No Space was touched")
 
-        // A reopened phone keeps the synced list.
+        // A reopened phone keeps its own list.
         let saved = second.document.mobileTabs
         try await second.stop()
         let reopened = try MobileHTTPProfile(fixture: fixture, device: account.devices[1], directory: directory)
@@ -794,6 +802,7 @@ struct MobileHTTPFixture: Decodable {
         let document = try BrowserMobileProfileDocument(
             store: store, initialSnapshot: store.loadSnapshotStrict(), dateProvider: dateProvider,
             automaticArchivalCheckInterval: automaticArchivalCheckInterval,
+            mobileTabDevice: .init(id: device.deviceID, model: "iPhone19,4"),
         )
         self.document = document
         self.owner = BrowserSyncOwner(baseURL: fixture.baseURL, userID: device.userID)

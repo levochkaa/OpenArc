@@ -1,9 +1,10 @@
-//! Mobile tabs in sync (protocol version 7): the tabs of the account's phones and tablets, one list apart
-//! from the Spaces. Every mobile device shows the same tabs; computers only read them. A deleted identity
-//! never comes back.
+//! Mobile tabs in sync (protocol version 7), apart from Spaces. Phones and tablets publish their
+//! own lists; computers only read them. A deleted identity never comes back.
 //!
 //! Dates are seconds since 2001, as `Date` keeps them, so a record crosses to Swift without rounding. On
 //! the wire they are ISO 8601 strings: whole seconds out, and in also the server's fractional seconds.
+
+pub mod devices;
 
 use std::collections::{HashMap, HashSet};
 

@@ -1,6 +1,6 @@
 //! The Library, as the AppKit interface's `BrowserLibraryNSView`: it takes the sidebar's place (sliding in on
 //! a critically damped 0.2 s spring while the sidebar fades), with a column of sections, Exit Library, a search
-//! field and, for Downloads and Archived Tabs, a filter; rows grouped by date or week; and for Spaces a card
+//! field and, for Mobile, Downloads and Archived Tabs, a filter; rows grouped by date or week; and for Spaces a card
 //! per Space drawn like its sidebar; Boosts lists each Boost on its site's tile with its switch. Sections the shell
 //! has nothing for yet show the Library's empty state.
 
@@ -182,7 +182,7 @@ pub struct LibraryState {
     /// 1 while Spaces show: they are wider than the other sections, and moving to or from them springs the width.
     pub spaces: crate::ui::motion::Animated,
     search: Option<Entity<TextInput>>,
-    /// The filter's value: a file kind for Downloads, a Space for Archived Tabs.
+    /// The filter's value: a file kind for Downloads, a Space or close kind for Archived Tabs, a device for Mobile.
     filter: Option<String>,
     /// Bumped by every archive and restore, so the archived rows read again.
     pub archive_revision: u64,
@@ -290,6 +290,12 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     (yoe + era * 400 + i64::from(month <= 2), month, day)
+}
+
+fn mobile_tab_time(record: &openarc_core::sync::model::CoreSyncMobileTabRecord) -> SystemTime {
+    let used = record.last_activity_at.unwrap_or(record.created_at);
+    let unix = used + openarc_core::sync::mobile_tabs::REFERENCE_DATE_SINCE_1970;
+    SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(unix.max(0.))
 }
 
 /// Whether a file's name says it is of the filter's kind.
@@ -665,24 +671,33 @@ impl BrowserWindow {
             }
         }
         if section == LibrarySection::Mobile {
-            // The account's phone and tablet tabs under the day each was last used, the latest first.
-            let mut last: Option<String> = None;
-            for tab in crate::ui::sync::mobile_tabs(self.session.window_profile()) {
-                let record = &tab.record;
-                if !query.is_empty()
-                    && !record.title.as_deref().is_some_and(|title| title.to_lowercase().contains(&query))
-                    && !record.url_string.to_lowercase().contains(&query)
-                {
+            let groups = crate::ui::sync::mobile_groups(self.session.window_profile());
+            if !groups.iter().any(|group| Some(&group.id) == self.library.filter.as_ref()) {
+                self.library.filter = None;
+            }
+            for group in groups {
+                if self.library.filter.as_ref().is_some_and(|id| id != &group.id) {
                     continue;
                 }
-                let used = record.last_activity_at.unwrap_or(record.created_at).max(0.);
-                let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(used);
-                let day = day_header(local_day(time), today, section);
-                if last.as_ref() != Some(&day) {
-                    rows.push(Row::Header(day.clone()));
-                    last = Some(day);
+                let mut last: Option<String> = None;
+                for tab in group.tabs {
+                    let record = &tab.record;
+                    if !query.is_empty()
+                        && !record.title.as_deref().is_some_and(|title| title.to_lowercase().contains(&query))
+                        && !record.url_string.to_lowercase().contains(&query)
+                    {
+                        continue;
+                    }
+                    let day = day_header(local_day(mobile_tab_time(record)), today, section);
+                    if last.as_ref() != Some(&day) {
+                        rows.push(Row::Header(match &group.name {
+                            Some(name) => format!("{name} · {day}"),
+                            None => day.clone(),
+                        }));
+                        last = Some(day);
+                    }
+                    rows.push(Row::Mobile(tab));
                 }
-                rows.push(Row::Mobile(tab));
             }
         }
         if section == LibrarySection::Media {
@@ -804,7 +819,10 @@ impl BrowserWindow {
         if section == LibrarySection::Spaces {
             return root.child(self.render_library_spaces(width, height, theme, window, cx)).into_any_element();
         }
-        let shows_filter = !section.filters().is_empty() || section == LibrarySection::Archive;
+        let shows_filter = !section.filters().is_empty()
+            || section == LibrarySection::Archive
+            || (section == LibrarySection::Mobile
+                && crate::ui::sync::mobile_groups(self.session.window_profile()).len() > 1);
         let trailing = WIDTH - 8.;
         let search_width = trailing - SEARCH_X - if shows_filter { FILTER_WIDTH + 3. } else { 0. };
         let magnifier = symbol("magnifyingglass", 17., Weight::Medium);
@@ -857,13 +875,18 @@ impl BrowserWindow {
                 })),
         );
         if shows_filter {
+            let label = if section == LibrarySection::Mobile {
+                t("browser.library.device")
+            } else {
+                t("browser.library.filter")
+            };
             let icon = symbol("line.3.horizontal.decrease.circle", 15., Weight::Regular);
             root = root.child(
                 div()
                     .id("browser.library.filter")
                     .role(Role::Button)
                     .accessibility_id("browser.library.filter")
-                    .aria_label(crate::ui::settings::strings::t("browser.library.filter"))
+                    .aria_label(label.clone())
                     .absolute()
                     .left(px(trailing - FILTER_WIDTH))
                     .top(px(10.))
@@ -884,7 +907,7 @@ impl BrowserWindow {
                     .child(
                         svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(theme.current_url_text),
                     )
-                    .child(crate::ui::settings::strings::t("browser.library.filter"))
+                    .child(label)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
@@ -1761,6 +1784,14 @@ impl BrowserWindow {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let mut options: Vec<(String, Option<String>)> =
             section.filters().iter().map(|(title, value)| ((*title).to_owned(), value.map(str::to_owned))).collect();
+        if section == LibrarySection::Mobile {
+            options.push((t("browser.library.filter_all"), None));
+            options.extend(
+                crate::ui::sync::mobile_groups(self.session.window_profile())
+                    .into_iter()
+                    .filter_map(|group| Some((group.name?, Some(group.id)))),
+            );
+        }
         if section == LibrarySection::Archive {
             // The Spaces, then how the tabs closed, apart from them.
             options = std::iter::once(("All".to_owned(), None))
@@ -2417,6 +2448,22 @@ mod tests {
         assert!(close_swipe_closes(-WIDTH / 2., 0.8));
         // One that went back to where it began leaves the Library open.
         assert!(!close_swipe_closes(0., 0.1));
+    }
+
+    #[test]
+    fn mobile_dates_use_the_foundation_epoch() {
+        let mut record = openarc_core::sync::model::CoreSyncMobileTabRecord {
+            url_string: "https://example.org".into(),
+            title: None,
+            created_at: 0.,
+            last_activity_at: openarc_core::sync::mobile_tabs::date("2026-12-17T12:00:00Z"),
+        };
+        let unix = |r: &openarc_core::sync::model::CoreSyncMobileTabRecord| {
+            mobile_tab_time(r).duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs()
+        };
+        assert_eq!(unix(&record), 1797508800);
+        record.last_activity_at = None;
+        assert_eq!(unix(&record), 978307200);
     }
 
     #[test]

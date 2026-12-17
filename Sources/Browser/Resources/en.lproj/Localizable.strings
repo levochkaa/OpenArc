@@ -326,7 +326,7 @@
 "browser.incognito.close.message" = "Closing this window will cancel downloads in progress.";
 "browser.incognito.tabs.title" = "Incognito Tabs";
 "browser.menu.history" = "View History";
-"browser.menu.from_iphone" = "From iPhone";
+"browser.menu.from_iphone" = "From iPhone and iPad";
 "browser.menu.from_iphone.empty" = "No Tabs on iPhone or iPad";
 "browser.menu.save_page_as" = "Save Page As";
 "browser.menu.print" = "Print";
@@ -883,6 +883,7 @@
 "browser.library.mobile" = "Mobile";
 "browser.library.empty_mobile" = "Tabs you open on iPhone and iPad with this account show up here.";
 "browser.library.back" = "Exit Library";
+"browser.library.device" = "Device";
 "browser.library.filter" = "Filter";
 "browser.library.filter_all" = "All";
 "browser.library.filter_images" = "Images";

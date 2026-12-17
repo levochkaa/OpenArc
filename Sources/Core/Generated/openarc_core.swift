@@ -15705,6 +15705,172 @@ public func FfiConverterTypeCoreMobileTabActivity_lift(_ buf: RustBuffer) throws
 }
 
 
+public struct CoreMobileTabDevice: Equatable, Hashable {
+    public var id: String
+    public var model: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, model: String) {
+        self.id = id
+        self.model = model
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMobileTabDevice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileTabDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileTabDevice {
+        return
+            try CoreMobileTabDevice(
+                id: FfiConverterString.read(from: &buf), 
+                model: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMobileTabDevice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.model, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileTabDevice_lift(_ buf: RustBuffer) throws -> CoreMobileTabDevice {
+    return try FfiConverterTypeCoreMobileTabDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileTabDevice_lower(_ value: CoreMobileTabDevice) -> RustBuffer {
+    return FfiConverterTypeCoreMobileTabDevice.lower(value)
+}
+
+
+public struct CoreMobileTabGroup: Equatable, Hashable {
+    public var id: String
+    public var name: String?
+    public var tabs: [CoreSyncMobileTabEntry]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String?, tabs: [CoreSyncMobileTabEntry]) {
+        self.id = id
+        self.name = name
+        self.tabs = tabs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMobileTabGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileTabGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileTabGroup {
+        return
+            try CoreMobileTabGroup(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                tabs: FfiConverterSequenceTypeCoreSyncMobileTabEntry.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMobileTabGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.write(value.tabs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileTabGroup_lift(_ buf: RustBuffer) throws -> CoreMobileTabGroup {
+    return try FfiConverterTypeCoreMobileTabGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileTabGroup_lower(_ value: CoreMobileTabGroup) -> RustBuffer {
+    return FfiConverterTypeCoreMobileTabGroup.lower(value)
+}
+
+
+public struct CoreMobileTabPublication: Equatable, Hashable {
+    public var entries: [CoreSyncMobileTabEntry]
+    public var operations: [CoreSyncMobileTabOperation]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(entries: [CoreSyncMobileTabEntry], operations: [CoreSyncMobileTabOperation]) {
+        self.entries = entries
+        self.operations = operations
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMobileTabPublication: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileTabPublication: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileTabPublication {
+        return
+            try CoreMobileTabPublication(
+                entries: FfiConverterSequenceTypeCoreSyncMobileTabEntry.read(from: &buf), 
+                operations: FfiConverterSequenceTypeCoreSyncMobileTabOperation.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMobileTabPublication, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.write(value.entries, into: &buf)
+        FfiConverterSequenceTypeCoreSyncMobileTabOperation.write(value.operations, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileTabPublication_lift(_ buf: RustBuffer) throws -> CoreMobileTabPublication {
+    return try FfiConverterTypeCoreMobileTabPublication.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileTabPublication_lower(_ value: CoreMobileTabPublication) -> RustBuffer {
+    return FfiConverterTypeCoreMobileTabPublication.lower(value)
+}
+
+
 /**
  * A tab open on one of the account's phones or tablets.
  */
@@ -43690,6 +43856,31 @@ fileprivate struct FfiConverterSequenceTypeCoreMobileDownload: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreMobileTabGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreMobileTabGroup]
+
+    public static func write(_ value: [CoreMobileTabGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreMobileTabGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreMobileTabGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreMobileTabGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreMobileTabGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreMobileTabText: FfiConverterRustBuffer {
     typealias SwiftType = [CoreMobileTabText]
 
@@ -53384,6 +53575,54 @@ public func coreSyncMobileTabState(baseline: CoreSyncMobileTabBaseline, pending:
     )
 })
 }
+/**
+ * Older versions could have imported another installation's published rows into the local list.
+ */
+public func coreMobileLocalTabs(tabs: [CoreSyncMobileTabEntry]) -> [CoreSyncMobileTabEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncMobileTabEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_local_tabs(
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(tabs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Keep the legacy list available until the account has published a per-device list.
+ * Count tombstones too, so closing the last tab cannot bring back the old shared list.
+ */
+public func coreMobileTabFeed(state: CoreSyncMobileTabState) -> [CoreSyncMobileTabEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncMobileTabEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tab_feed(
+        FfiConverterTypeCoreSyncMobileTabState_lower(state),uniffiCallStatus
+    )
+})
+}
+/**
+ * Groups and rows both follow last use. Number identical models in stable UUID order.
+ */
+public func coreMobileTabGroups(tabs: [CoreSyncMobileTabEntry]) -> [CoreMobileTabGroup]  {
+    return try!  FfiConverterSequenceTypeCoreMobileTabGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tab_groups(
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(tabs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Compare against the baseline *including* queued writes. This also catches a change saved
+ * just before termination, a close while sync was suspended, and the first upgrade on v7.
+ */
+public func coreMobileTabPublication(device: CoreMobileTabDevice, tabs: [CoreSyncMobileTabEntry], state: CoreSyncMobileTabState?) -> CoreMobileTabPublication  {
+    return try!  FfiConverterTypeCoreMobileTabPublication_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tab_publication(
+        FfiConverterTypeCoreMobileTabDevice_lower(device),
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(tabs),
+        FfiConverterOptionTypeCoreSyncMobileTabState.lower(state),uniffiCallStatus
+    )
+})
+}
 public func coreDefaultSpaceIcon() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -56506,6 +56745,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_state() != 60080) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_local_tabs() != 31257) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tab_feed() != 33303) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tab_groups() != 49224) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tab_publication() != 8972) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_default_space_icon() != 30404) {

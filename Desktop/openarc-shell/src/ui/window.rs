@@ -2646,13 +2646,19 @@ impl BrowserWindow {
             can_edit_boost: self.current_boost_host().is_some(),
             site_has_boost: self.current_site_has_boost(),
             recently_closed: self.recently_closed(),
-            mobile_tabs: crate::ui::sync::mobile_tabs(self.session.window_profile())
+            mobile_tabs: crate::ui::sync::mobile_groups(self.session.window_profile())
                 .into_iter()
-                .take(50)
-                .map(|tab| {
-                    let url = tab.record.url_string;
-                    let address = openarc_core::search::text::page_address(url.clone());
-                    (tab.record.title.or(address).unwrap_or_else(|| url.clone()), url)
+                .flat_map(|group| {
+                    group.tabs.into_iter().take(50).map(move |tab| {
+                        let url = tab.record.url_string;
+                        let address = openarc_core::search::text::page_address(url.clone());
+                        let title = tab.record.title.or(address).unwrap_or_else(|| url.clone());
+                        let label = match &group.name {
+                            Some(name) => format!("{name} · {title}"),
+                            None => title,
+                        };
+                        (label, url)
+                    })
                 })
                 .collect(),
             can_watch_page: self.can_watch_page(),

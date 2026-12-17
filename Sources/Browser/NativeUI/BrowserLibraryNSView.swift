@@ -169,6 +169,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     private var shownSection: BrowserLibrarySection?
     private var shownDownloadLaunchID: String?
     private var filter: String?
+    private var mobileDevices = [CoreMobileTabGroup]()
     private var rows = [Row]() {
         didSet { rowsGeneration &+= 1 }
     }
@@ -327,7 +328,8 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         listBackground.fillColor = showsSpaces
             ? BrowserChromeColors.solidBackground
             : BrowserLibraryLayout.listShade
-        let showsFilter = shownSection == .archive || shownSection == .downloads
+        let showsFilter = shownSection == .archive || shownSection == .downloads ||
+            (shownSection == .mobile && mobileDevices.count > 1)
         let searchX = BrowserLibraryLayout.searchX
         let trailing = BrowserLibraryLayout.width - 8
         let searchWidth = trailing - searchX - (showsFilter ? BrowserLibraryLayout.filterWidth + 3 : 0)
@@ -564,6 +566,14 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         // Leave an active search alone. A closed Library prepares the first row for the next visit.
         let newDownload = section == .downloads && shownDownloadLaunchID != model.downloadLaunch?.id
             && (model.librarySection == nil || section != shownSection)
+        if section == .mobile {
+            let groups = BrowserMobileTabsFeed.current?.groups ?? []
+            if groups != mobileDevices {
+                mobileDevices = groups
+                if !groups.contains(where: { $0.id == filter }) { filter = nil }
+                if shownSection == .mobile { reloadFilterMenu() }
+            }
+        }
         if section != shownSection || newDownload {
             if newDownload {
                 shownDownloadLaunchID = model.downloadLaunch?.id
@@ -646,7 +656,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
 
     private func reloadFilterMenu() {
         filterButton.removeAllItems()
-        filterButton.addItem(withTitle: BrowserStrings.libraryFilter)
+        filterButton.addItem(withTitle: shownSection == .mobile
+            ? BrowserStrings.libraryDevice
+            : BrowserStrings.libraryFilter)
         filterButton.menu?.items.first?.image = NSImage(
             systemSymbolName: "line.3.horizontal.decrease.circle",
             accessibilityDescription: nil,
@@ -654,6 +666,10 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         let options: [(title: String, value: String?)] =
             switch shownSection {
+            case .mobile:
+                [(BrowserStrings.libraryFilterAll, nil)] + mobileDevices.compactMap { group in
+                    group.name.map { ($0, group.id) }
+                }
             case .archive:
                 [(BrowserStrings.libraryFilterAll, nil)] + model.spaces.map { ($0.title, "space:" + $0.id) }
                     + [
@@ -927,41 +943,47 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     /// first. Opening one makes an ordinary tab here; the phone keeps its own.
     private func mobileTabRows() -> [Row] {
         let model = model
-        let tabs = Self.mobileTabs(BrowserMobileTabsFeed.current?.tabs ?? [], matching: query)
+        let groups = mobileDevices.filter { filter == nil || filter == $0.id }.map { group in
+            (group.name, Self.mobileTabs(group.tabs.map(BrowserSyncMobileTabEntry.init), matching: query))
+        }
+        let tabs = groups.flatMap(\.1)
         let icons = model.pageIcons(for: tabs.map(\.record.urlString))
         var result = [Row]()
-        var lastHeader: String?
-        for tab in tabs {
-            let header = Self.dayHeader(for: tab.record.lastActivityAt ?? tab.record.createdAt)
-            if header != lastHeader {
-                result.append(.header(header))
-                lastHeader = header
+        for (name, tabs) in groups {
+            var lastHeader: String?
+            for tab in tabs {
+                let day = Self.dayHeader(for: tab.record.lastActivityAt ?? tab.record.createdAt)
+                let header = name.map { "\($0) · \(day)" } ?? day
+                if header != lastHeader {
+                    result.append(.header(header))
+                    lastHeader = header
+                }
+                let urlString = tab.record.urlString
+                let detail = Self.archiveDetail(for: urlString)
+                let open = { [weak model] in
+                    guard let model, let url = URL(string: urlString), model.canCreateTab else { return }
+                    model.openURLInNewTab(url)
+                    model.closeLibrary()
+                }
+                result.append(.item(BrowserLibraryRowContent(
+                    title: tab.record.title ?? detail,
+                    detail: detail,
+                    faviconPageURL: urlString,
+                    faviconImage: archiveFavicon(for: urlString, data: icons[urlString]),
+                    fileIcon: nil,
+                    progress: nil,
+                    onOpen: open,
+                    menu: { [weak model] in
+                        let menu = BrowserNativeMenus.menu()
+                        BrowserNativeMenus.add(BrowserStrings.bookmarksOpenInNewTab, to: menu, action: open)
+                        BrowserNativeMenus.add(BrowserStrings.libraryCaptureCopyURL, to: menu) {
+                            model?.copyPageLink(urlString)
+                        }
+                        return menu
+                    },
+                    identity: "mobile.\(tab.id)",
+                )))
             }
-            let urlString = tab.record.urlString
-            let detail = Self.archiveDetail(for: urlString)
-            let open = { [weak model] in
-                guard let model, let url = URL(string: urlString), model.canCreateTab else { return }
-                model.openURLInNewTab(url)
-                model.closeLibrary()
-            }
-            result.append(.item(BrowserLibraryRowContent(
-                title: tab.record.title ?? detail,
-                detail: detail,
-                faviconPageURL: urlString,
-                faviconImage: archiveFavicon(for: urlString, data: icons[urlString]),
-                fileIcon: nil,
-                progress: nil,
-                onOpen: open,
-                menu: { [weak model] in
-                    let menu = BrowserNativeMenus.menu()
-                    BrowserNativeMenus.add(BrowserStrings.bookmarksOpenInNewTab, to: menu, action: open)
-                    BrowserNativeMenus.add(BrowserStrings.libraryCaptureCopyURL, to: menu) {
-                        model?.copyPageLink(urlString)
-                    }
-                    return menu
-                },
-                identity: "mobile.\(tab.id)",
-            )))
         }
         return result
     }

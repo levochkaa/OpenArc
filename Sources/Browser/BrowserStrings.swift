@@ -3375,6 +3375,11 @@ enum BrowserStrings {
         comment: "Button that leaves the Library.",
     ) }
 
+    static var libraryDevice: String { BrowserAppLanguage.localized(
+        "browser.library.device",
+        comment: "Filter open tabs by mobile device.",
+    ) }
+
     static var libraryFilter: String { BrowserAppLanguage.localized(
         "browser.library.filter",
         comment: "Pop-up button that filters a Library section.",

@@ -268,18 +268,15 @@ pub(crate) fn mobile_tabs(profile: &str) -> Vec<CoreSyncMobileTabEntry> {
     MOBILE_TABS.with(|tabs| tabs.borrow().clone())
 }
 
-/// The latest used first, then by ID (`BrowserMobileTabsFeed.ordered`).
-fn ordered_mobile_tabs(mut tabs: Vec<CoreSyncMobileTabEntry>) -> Vec<CoreSyncMobileTabEntry> {
-    let used = |tab: &CoreSyncMobileTabEntry| tab.record.last_activity_at.unwrap_or(tab.record.created_at);
-    tabs.sort_by(|left, right| used(right).total_cmp(&used(left)).then_with(|| left.id.cmp(&right.id)));
-    tabs
+pub(crate) fn mobile_groups(profile: &str) -> Vec<openarc_core::sync::mobile_tabs::devices::CoreMobileTabGroup> {
+    openarc_core::sync::mobile_tabs::devices::groups(mobile_tabs(profile))
 }
 
 /// Reads the mobile tabs again after sync changed them; the windows and menus show them.
 fn reload_mobile_tabs(cx: &mut App) {
     let Some(runtime) = cx.try_global::<SyncRuntime>() else { return };
     let tabs = match runtime.store.load_sync_mobile_tab_state() {
-        Ok(state) => ordered_mobile_tabs(state.map(|state| state.entries()).unwrap_or_default()),
+        Ok(state) => state.map(openarc_core::sync::mobile_tabs::devices::feed).unwrap_or_default(),
         Err(error) => {
             log::error!("cannot read the mobile tabs: {error:#}");
             return;
@@ -739,7 +736,15 @@ mod tests {
 
     #[test]
     fn mobile_tabs_list_the_latest_used_first() {
-        let tabs = ordered_mobile_tabs(vec![tab("a", 10., None), tab("c", 1., Some(30.)), tab("b", 10., None)]);
+        let live = [tab("a", 10., None), tab("c", 1., Some(30.)), tab("b", 10., None)]
+            .into_iter()
+            .map(|tab| (tab.id, tab.record))
+            .collect();
+        let tabs =
+            openarc_core::sync::mobile_tabs::devices::feed(openarc_core::sync::mobile_tabs::CoreSyncMobileTabState {
+                live,
+                deleted: vec![],
+            });
         let ids: Vec<&str> = tabs.iter().map(|tab| tab.id.as_str()).collect();
         assert_eq!(ids, ["c", "a", "b"]);
     }

@@ -5,7 +5,7 @@ import Foundation
 // MARK: - BrowserSyncMobileTabRecord
 
 /// A tab of the account's phones and tablets. Mobile tabs are their own list,
-/// apart from Spaces: every mobile device shows the same tabs, and computers
+/// apart from Spaces: each device publishes its own tabs, and computers
 /// only read them. Identity lives beside the record, and a deleted identity
 /// never comes back.
 struct BrowserSyncMobileTabRecord: Codable, Equatable {
@@ -284,8 +284,7 @@ struct BrowserSyncMobileTabState: Equatable {
 
 // MARK: - BrowserSyncMobileTabApplying
 
-/// Shows synced mobile tabs: a phone or tablet keeps them as its tabs, a
-/// computer lists them.
+/// Shows synced mobile tabs: a phone or tablet publishes its tabs, a computer lists them.
 @MainActor protocol BrowserSyncMobileTabApplying: AnyObject {
     /// This device's mobile tabs, for the first upload when mobile tab sync starts.
     func localSyncMobileTabs() -> [BrowserSyncMobileTabEntry]

@@ -1,14 +1,14 @@
 # Mobile tab sync
 
-Phones and tablets (iPhone, iPad, later Android) keep their own tab list, apart from desktop Spaces. They sync it through the account as mobile tabs, so every mobile device signed in to the account shows the same tabs. Desktops only read the list; they never write it.
+Each phone or tablet keeps its own open tabs, separate from desktop Spaces. Windows on one device share the list. Other phones and tablets never open, navigate or close those tabs. Computers read each device’s list and can open a copy of a page.
 
 ## Identity and conflicts
 
-A mobile tab's identity is the `entityID` the device made with the tab. Server deletions are permanent tombstones, so a page opened again after its tab was closed takes a fresh identity.
+Each installation stores a random UUID outside the backed-up profile. The local tab ID stays stable across upgrades and scene restores. On the wire, `sync::mobile_tabs::devices` uses `m1:<installation UUID>:<hardware model>:<base64url SHA-256 of local ID>`. The hash bounds the length. A generation suffix skips identities tombstoned by older clients. The model supplies a display label only. Two phones of the same model have separate UUIDs. Server deletions are permanent tombstones, so a page opened again after its tab was closed takes a fresh identity.
 
 - An upsert carries the whole tab and replaces it: URL, title and `createdAt`. The last write the server commits wins; there is no field merge, so an upsert without a title clears it.
 - `lastActivityAt` is the one exception. The server keeps the maximum of the stored and the incoming instant, as it does for desktop tabs ([monotonic tab activity](sync-protocol.md#monotonic-tab-activity)). An older or omitted value never lowers or erases a known one.
-- A delete is permanent. An upsert of a deleted tab is rejected with reason `deleted` and the tombstone; the device then drops its copy. An edit made offline does not bring a closed tab back.
+- A delete is permanent. An upsert of a deleted identity is rejected with reason `deleted` and the tombstone.
 - Mobile tabs and desktop tabs are separate entities: the same ID in both names two records.
 
 ## Protocol version 7
@@ -45,13 +45,16 @@ The coordinator climbs one version at a time, from v6 to v7 as from v5 to v6, re
 
 - Creating a tab, a new URL, a page title and selection activity save the list at once and queue a whole-record upsert after one second without another change, since a loading page changes its URL and title several times. A scene going inactive queues pending changes first.
 - Closing a tab queues its delete in the same transaction as the list and a local Archive entry; `window.close()` closes without an entry. Restoring an Archive entry opens a new mobile tab with a fresh ID.
-- Remote changes replace each known tab's record, keeping the later activity, drop tabs deleted elsewhere and append new ones. A remote URL change navigates a page loaded here. A window left without tabs opens a blank one.
+- On startup and after sync, compare the local list against this installation’s published entries, including pending writes. Queue missing or changed records and remove closed ones. Leave other installations alone. Private and blank tabs stay local.
+- On upgrade, keep the previously shared tabs already saved on this device. Each device starts with its own copy. Ignore device-scoped rows imported by older versions. An old client still reads all v7 records into one list, so update all mobile devices together.
 
 The Space snapshot still syncs on v4 and feeds the Spaces sheet. Tapping a Space tab opens its address as a mobile tab, or selects the mobile tab already showing it; the Space keeps its tab. Pin in the page menu adds the page to a Space as a pinned tab or Favorite and leaves the mobile tab. A fresh mobile profile creates no Space. Updating from a version that showed Space tabs starts the mobile list empty, with one blank tab.
 
 ### Computers
 
-The Mac's default profile sets a `BrowserMobileTabsFeed` as the applier. It uploads nothing and lists the synced tabs, the latest used first, in Archive › From iPhone and in the command bar's results (marked From iPhone). Choosing one opens its address in a new tab.
+Library › Mobile groups open tabs by device and day of last use, most recent first. Device selects one list. The Archive menu and command bar also open a copy of a page. AppKit and GPUI use the same feed. GPUI converts Foundation seconds since 2001 to Unix time before grouping by local day.
+
+Until the first device publishes, computers show the legacy shared list. Once a device-scoped entry exists, even a tombstone, the feed hides legacy rows to avoid duplicates and stale tabs. A device still running the old version needs to upgrade before its own list appears.
 
 ## Server
 

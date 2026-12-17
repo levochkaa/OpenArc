@@ -1,6 +1,37 @@
 // BrowserMobileProfileDocument.swift
 
 import Foundation
+import UIKit
+
+@MainActor extension CoreMobileTabDevice {
+    /// A random ID for this installation. Restoring a backup onto a second phone must
+    /// not give both phones write access to the same tab list.
+    static func current() throws -> Self {
+        var url = try FileManager.default
+            .url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true,
+            )
+            .appendingPathComponent("MobileTabDevice")
+        let id: UUID
+        if let saved = try? String(contentsOf: url, encoding: .utf8), let existing = UUID(uuidString: saved) {
+            id = existing
+        } else {
+            id = UUID()
+            try id.uuidString.write(to: url, atomically: true, encoding: .utf8)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try url.setResourceValues(values)
+        }
+        #if targetEnvironment(simulator)
+        let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? UIDevice.current.model
+        #else
+        var info = utsname()
+        uname(&info)
+        let model = withUnsafeBytes(of: info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        #endif
+        return Self(id: id.uuidString, model: model)
+    }
+}
 
 // MARK: - BrowserMobileProfileDocument
 
@@ -33,8 +64,7 @@ import Foundation
     /// The Spaces of the account's computers. This device opens their tabs
     /// as mobile tabs; it shows no Space tab as its own.
     private(set) var snapshot: BrowserTabSessionSnapshot
-    /// This device's tabs, the oldest first. Every phone and tablet of the
-    /// account shows the same mobile tabs; they are no Space's.
+    /// This installation's tabs, shared only by its own scenes.
     private(set) var mobileTabs = [BrowserSyncMobileTabEntry]()
     private(set) var mobileTabError: String?
     private(set) var archiveError: String?
@@ -61,7 +91,8 @@ import Foundation
     private var needsNotification = false
     /// Mobile tabs changed here and not queued yet: a page changes its URL
     /// and title several times while it loads, so writes wait for a pause.
-    private var changedMobileTabIDs = Set<String>()
+    private let mobileTabDevice: CoreMobileTabDevice
+    private var mobileTabsNeedSync = false
     private var mobileTabFlushTask: Task<Void, Never>?
     private let mobileTabDebounce: Duration
 
@@ -93,6 +124,7 @@ import Foundation
         dateProvider: @escaping () -> Date = Date.init,
         automaticArchivalCheckInterval: Duration? = .seconds(60),
         mobileTabDebounce: Duration = .seconds(1),
+        mobileTabDevice: CoreMobileTabDevice? = nil,
         maximumBufferedWrites: Int = 32,
         maximumBufferedBytes: Int = 32 * 1024 * 1024,
     ) throws {
@@ -107,7 +139,9 @@ import Foundation
         self.automaticArchivalCheckInterval = automaticArchivalCheckInterval
         self.mobileTabDebounce = mobileTabDebounce
         self.writeBuffer = .init(maximumCount: maximumBufferedWrites, maximumBytes: maximumBufferedBytes)
-        self.mobileTabs = try (store as? any BrowserMobileTabStoring)?.loadMobileTabs() ?? []
+        self.mobileTabDevice = try mobileTabDevice ?? .current()
+        let saved = try (store as? any BrowserMobileTabStoring)?.loadMobileTabs() ?? []
+        self.mobileTabs = coreMobileLocalTabs(tabs: saved.map(\.core)).map(BrowserSyncMobileTabEntry.init)
         reloadAutomaticTabArchivalSettings()
     }
 
@@ -378,8 +412,7 @@ import Foundation
         service.setSnapshotApplier(self)
         service.setExpiryScheduler(self)
         service.setLocalPersistenceBlocked(hasUncommittedWrites)
-        // Tabs changed elsewhere while this device was closed come down;
-        // tabs made here while it could not queue them go up at bootstrap.
+        // Publish the saved list even when v7 was already enabled before the upgrade.
         syncMobileTabsDidChange()
     }
 
@@ -554,7 +587,7 @@ import Foundation
         let entry = BrowserSyncMobileTabEntry(id: id, record: .init(
             urlString: urlString, title: Self.nonempty(title), createdAt: now, lastActivityAt: now,
         ))
-        guard saveMobileTabs(mobileTabs + [entry], changed: [id]) else { return nil }
+        guard saveMobileTabs(mobileTabs + [entry]) else { return nil }
         return id
     }
 
@@ -565,7 +598,7 @@ import Foundation
         tabs[index].record = BrowserSyncMobileTabRecord(coreMobileTabNavigated(
             record: tabs[index].record.core, urlString: urlString, now: dateProvider().timeIntervalSinceReferenceDate,
         ))
-        return saveMobileTabs(tabs, changed: [id])
+        return saveMobileTabs(tabs)
     }
 
     @discardableResult func setMobileTabTitle(id: String, title: String) -> Bool {
@@ -574,10 +607,10 @@ import Foundation
         else { return false }
         var tabs = mobileTabs
         tabs[index].record.title = title
-        return saveMobileTabs(tabs, changed: [id])
+        return saveMobileTabs(tabs)
     }
 
-    /// Closes a mobile tab on every device. A closed tab goes to this
+    /// Closes a mobile tab in all scenes on this device. A closed tab goes to this
     /// device's Archive; returns the archive entry's ID, to restore it by,
     /// or nil when nothing was archived.
     @discardableResult func closeMobileTab(id: String, archives: Bool = true, displayTitle: String? = nil) -> String? {
@@ -600,10 +633,7 @@ import Foundation
             }
         }
         let tabs = mobileTabs.filter { $0.id != id }
-        let state = try? mobileTabStore?.loadSyncMobileTabState()
-        // A tab sync never heard of has nothing to delete there.
-        let operations: [BrowserSyncMobileTabOperation] = state?.live[id] != nil ? [.delete(id: id)] : []
-        guard saveMobileTabs(tabs, operations: operations, archiving: archived) else { return nil }
+        guard saveMobileTabs(tabs, closing: true, archiving: archived) else { return nil }
         if archived != nil {
             archiveRevision &+= 1
             notify()
@@ -628,7 +658,7 @@ import Foundation
                 lastActivityAt: now,
             ))
             archiveError = nil
-            guard saveMobileTabs(mobileTabs + [restored], changed: [id], restoringArchiveID: archiveID) else {
+            guard saveMobileTabs(mobileTabs + [restored], restoringArchiveID: archiveID) else {
                 return nil
             }
             archiveRevision &+= 1
@@ -646,14 +676,11 @@ import Foundation
     func flushMobileTabSync() {
         mobileTabFlushTask?.cancel()
         mobileTabFlushTask = nil
-        guard !changedMobileTabIDs.isEmpty, let mobileTabStore else { return }
-        let changed = changedMobileTabIDs
-        changedMobileTabIDs = []
+        guard mobileTabsNeedSync, let mobileTabStore else { return }
+        mobileTabsNeedSync = false
         do {
             guard let state = try mobileTabStore.loadSyncMobileTabState() else { return }
-            let operations = coreMobileTabsPendingUpserts(
-                tabs: mobileTabs.map(\.core), changed: Array(changed), state: state.core,
-            ).map(BrowserSyncMobileTabOperation.init)
+            let operations = publication(mobileTabs, state: state).operations.map(BrowserSyncMobileTabOperation.init)
             guard !operations.isEmpty else { return }
             if try mobileTabStore.saveMobileTabs(
                 mobileTabs,
@@ -664,57 +691,48 @@ import Foundation
                 (syncCoordinator as? BrowserSyncService)?.scheduleQueuedPush()
             }
         } catch {
-            changedMobileTabIDs.formUnion(changed)
+            mobileTabsNeedSync = true
             mobileTabError = String(mobile: "Tabs could not be saved. Try again.")
             notify()
         }
     }
 
     func localSyncMobileTabs() -> [BrowserSyncMobileTabEntry] {
-        changedMobileTabIDs = []
-        mobileTabFlushTask?.cancel()
-        mobileTabFlushTask = nil
-        return mobileTabs.filter(\.record.isSyncable)
+        publication(mobileTabs, state: nil).entries.map(BrowserSyncMobileTabEntry.init)
     }
 
-    /// Shows the synced tabs: a tab changed elsewhere takes the synced
-    /// record, one closed elsewhere goes, and a new one joins the end. A tab
-    /// sync has not heard of yet stays.
+    /// Only this installation edits its tabs. A pull never navigates or closes a local page.
     func syncMobileTabsDidChange() {
+        mobileTabsNeedSync = true
         flushMobileTabSync()
-        guard let mobileTabStore else { return }
-        do {
-            guard let state = try mobileTabStore.loadSyncMobileTabState() else { return }
-            let merged = coreMobileTabsMerge(tabs: mobileTabs.map(\.core), state: state.core)
-                .map(BrowserSyncMobileTabEntry.init)
-            guard merged != mobileTabs else { return }
-            try mobileTabStore.saveMobileTabs(merged, operations: [], archiving: nil, restoringArchiveID: nil)
-            mobileTabs = merged
-            mobileTabError = nil
-            notify()
-        } catch {
-            mobileTabError = String(mobile: "Tabs could not be loaded. Try again.")
-            notify()
-        }
+    }
+
+    private func publication(
+        _ tabs: [BrowserSyncMobileTabEntry],
+        state: BrowserSyncMobileTabState?,
+    ) -> CoreMobileTabPublication {
+        coreMobileTabPublication(device: mobileTabDevice, tabs: tabs.map(\.core), state: state?.core)
     }
 
     private func recordMobileTabActivity(ids: Set<String>) -> Bool {
         guard let activity = coreMobileTabsRecordActivity(
             tabs: mobileTabs.map(\.core), ids: Array(ids), now: dateProvider().timeIntervalSinceReferenceDate,
         ) else { return false }
-        return saveMobileTabs(activity.tabs.map(BrowserSyncMobileTabEntry.init), changed: Set(activity.changed))
+        return saveMobileTabs(activity.tabs.map(BrowserSyncMobileTabEntry.init))
     }
 
-    /// Saves the list at once; sync writes for `changed` wait for a pause,
-    /// while `operations` (deletes) queue in the same transaction.
+    /// A close queues the new list in the same transaction. Other edits wait for a pause.
     private func saveMobileTabs(
-        _ tabs: [BrowserSyncMobileTabEntry], changed: Set<String> = [],
-        operations: [BrowserSyncMobileTabOperation] = [], archiving entry: BrowserTabArchiveEntry? = nil,
+        _ tabs: [BrowserSyncMobileTabEntry], closing: Bool = false, archiving entry: BrowserTabArchiveEntry? = nil,
         restoringArchiveID: String? = nil,
     ) -> Bool {
         guard canEdit else { return false }
         if let mobileTabStore {
             do {
+                var operations = [BrowserSyncMobileTabOperation]()
+                if closing, let state = try mobileTabStore.loadSyncMobileTabState() {
+                    operations = publication(tabs, state: state).operations.map(BrowserSyncMobileTabOperation.init)
+                }
                 if try mobileTabStore.saveMobileTabs(
                     tabs, operations: operations, archiving: entry, restoringArchiveID: restoringArchiveID,
                 ) {
@@ -736,9 +754,8 @@ import Foundation
         }
         mobileTabs = tabs
         mobileTabError = nil
-        changedMobileTabIDs.formUnion(changed)
-        changedMobileTabIDs.formIntersection(Set(tabs.map(\.id)))
-        if !changedMobileTabIDs.isEmpty {
+        mobileTabsNeedSync = !closing
+        if mobileTabsNeedSync {
             scheduleMobileTabFlush()
         }
         notify()

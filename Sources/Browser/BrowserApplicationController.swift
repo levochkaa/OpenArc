@@ -3639,22 +3639,26 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// One item per mobile tab, the latest used first; choosing one opens it here.
     private func updateMobileTabsMenu(_ menu: NSMenu) {
         menu.removeAllItems()
-        let tabs = mobileTabsFeed?.tabs ?? []
-        guard !tabs.isEmpty else {
+        let groups = mobileTabsFeed?.groups ?? []
+        guard !groups.isEmpty else {
             let empty = NSMenuItem(title: BrowserStrings.menuFromIPhoneEmpty, action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
             return
         }
-        for tab in tabs.prefix(50) {
-            let address = BrowserCommandSuggestion.address(for: tab.record.urlString) ?? tab.record.urlString
-            let item = NSMenuItem(
-                title: tab.record.title ?? address, action: #selector(openMobileTabFromMenu(_:)), keyEquivalent: "",
-            )
-            item.toolTip = tab.record.urlString
-            item.representedObject = tab.record.urlString
-            item.target = self
-            menu.addItem(item)
+        for group in groups {
+            for tab in group.tabs.prefix(50) {
+                let address = BrowserCommandSuggestion.address(for: tab.record.urlString) ?? tab.record.urlString
+                let title = tab.record.title ?? address
+                let item = NSMenuItem(
+                    title: group.name.map { "\($0) · \(title)" } ?? title, action: #selector(openMobileTabFromMenu(_:)),
+                    keyEquivalent: "",
+                )
+                item.toolTip = tab.record.urlString
+                item.representedObject = tab.record.urlString
+                item.target = self
+                menu.addItem(item)
+            }
         }
     }
 

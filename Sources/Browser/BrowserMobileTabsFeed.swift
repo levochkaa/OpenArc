@@ -12,10 +12,12 @@ import Foundation
 
     static let didChange = Notification.Name("BrowserMobileTabsFeed.didChange")
     /// The default profile's feed: mobile tabs follow that profile's account, as boosts do.
-    static weak var current: BrowserMobileTabsFeed?
+    weak static var current: BrowserMobileTabsFeed?
 
     /// The latest used first.
     private(set) var tabs = [BrowserSyncMobileTabEntry]()
+
+    private(set) var groups = [CoreMobileTabGroup]()
 
     // MARK: Private
 
@@ -32,11 +34,8 @@ import Foundation
     }
 
     static func ordered(_ state: BrowserSyncMobileTabState?) -> [BrowserSyncMobileTabEntry] {
-        (state?.entries ?? []).sorted { lhs, rhs in
-            let left = lhs.record.lastActivityAt ?? lhs.record.createdAt
-            let right = rhs.record.lastActivityAt ?? rhs.record.createdAt
-            return left == right ? lhs.id < rhs.id : left > right
-        }
+        guard let state else { return [] }
+        return coreMobileTabFeed(state: state.core).map(BrowserSyncMobileTabEntry.init)
     }
 
     /// A computer has no mobile tabs of its own to upload.
@@ -48,6 +47,7 @@ import Foundation
         let next = Self.ordered(try? load())
         guard next != tabs else { return }
         tabs = next
+        groups = coreMobileTabGroups(tabs: next.map(\.core))
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 }

@@ -74,6 +74,43 @@ import Testing
         #expect(state.live.count == 2, "The phone keeps its tab")
     }
 
+    @Test func openTabsAreGroupedByDeviceAndTheSharedListDoesNotReturnAfterClose() throws {
+        let now = Date()
+        let tab = BrowserSyncMobileTabRecord(urlString: "https://example.org", createdAt: now)
+        let phone = "m1:\(UUID()):iPhone19,4:one"
+        let tablet = "m1:\(UUID()):iPad17,4:two"
+        var state = BrowserSyncMobileTabState(live: [phone: tab, tablet: tab, "legacy": tab], deleted: [])
+        let feed = BrowserMobileTabsFeed(load: { state })
+        #expect(Set(feed.groups.compactMap(\.name)) == ["iPhone Duo", "iPad Pro 13″"])
+        #expect(feed.groups.allSatisfy { $0.tabs.count == 1 })
+        #expect(feed.tabs.first?.record.createdAt == tab.createdAt)
+        let f = SidebarDragFixture(temporary: ["x"])
+        let previous = BrowserMobileTabsFeed.current
+        BrowserMobileTabsFeed.current = feed
+        defer { BrowserMobileTabsFeed.current = previous }
+        let library = BrowserLibraryNSView(model: f.model)
+        library.frame = NSRect(x: 0, y: 0, width: 400, height: 700)
+        f.model.openLibrary(section: .mobile)
+        library.refresh()
+        library.layoutSubtreeIfNeeded()
+        let button = try #require(library.subviews.flatMap(\.subviews).compactMap { $0 as? NSPopUpButton }.first)
+        let menu = try #require(button.menu)
+        #expect(Self.rows(in: library).count == 2)
+        let index = menu.indexOfItem(withTitle: "iPhone Duo")
+        try #require(index > 0)
+        menu.performActionForItem(at: index)
+        library.layoutSubtreeIfNeeded()
+        #expect(Self.rows(in: library).count == 1)
+        state = .init(live: [tablet: tab, "legacy": tab], deleted: [phone])
+        feed.syncMobileTabsDidChange()
+        library.refresh()
+        library.layoutSubtreeIfNeeded()
+        #expect(Self.rows(in: library).count == 1, "Removing the selected device resets the filter")
+        state = .init(live: ["legacy": tab], deleted: [phone, tablet])
+        feed.syncMobileTabsDidChange()
+        #expect(feed.tabs.isEmpty && feed.groups.isEmpty)
+    }
+
     @Test func searchMatchesTitlesAndAddresses() {
         let tabs = [
             BrowserSyncMobileTabEntry(
