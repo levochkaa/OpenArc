@@ -45,3 +45,15 @@ On WebView2 and WebKitGTK, run `download`, `download-library`, and `download-lib
 The `check` column preserves the exact runner name. Related checks share a `scenario`, including `find-in-page`, `find-matches` and `ladybird-find`. Their assertions can differ. Desktop steps follow the engine under test, including switches back.
 
 Smoke checks keep `pass`, `warn`, `fail` and `skip`. Desktop checks use `ok` and `problems`. Missing activation evidence and captures without assertions need `review`. Mac UI comparisons get one joint result. Fields such as `run_problem` and explicit mismatches give `fail`. Screenshots, motion and background notices need `review`, including at zero pixel difference. A missing check is a `skip` with a `reason`. Inspect failures, warnings, reviews and skips before drawing conclusions.
+
+## Interface language and sign-in
+
+Run `settings-language` with the system language, then with an explicit language. Relaunch before reading the translated pane. Keep the voice search and website language choices independent. For `email-sign-in`, use an isolated profile with providers configured. Verify that email is a button and that the server editor is absent. For `email-entry`, press the button and verify the field and code request action without sending a message.
+
+| Platform | Runtime | Language | Initial account view | Email entry |
+| --- | --- | --- | --- | --- |
+| macOS 26.7.1 arm64 | Native AppKit, WebKit | Russian | Button visible | Field and code request visible after click |
+| Windows 11 x86_64 | Native GPUI, Chrome | German override | Button visible | Skipped, capture covered the initial pane |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | Russian from system preferences | Button visible | Skipped, capture covered the initial pane |
+
+Observed on 2026-12-17 with Debug build `93ea48c5d`. The macOS arm64 Release bundle was built and signed. No emulated desktop run was performed. The iPhone Duo simulator additionally verified switching to German and back to the system language after relaunch.
