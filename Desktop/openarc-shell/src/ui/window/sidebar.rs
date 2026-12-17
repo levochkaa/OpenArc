@@ -513,9 +513,7 @@ impl BrowserWindow {
         // curve (0.12 s), up as the page comes and down as it goes.
         let creating = self.space_draft.is_some();
         if self.pager_was_creating.is_some_and(|was| was != creating) {
-            let hidden = theme::SIDEBAR_SECTION_SPACING
-                + theme::row_height()
-                + self.favorites_height().map_or(px(0.), |height| theme::SIDEBAR_LIST_TOP_SPACING + height);
+            let hidden = hidden_on_space_creation(self.shows_site_toolbar(), self.favorites_height());
             self.pager_drop.jump(f32::from(if creating { hidden } else { -hidden }));
             self.pager_drop.set(0., Curve::ROW_LIST);
         }
@@ -4753,6 +4751,12 @@ pub(super) struct PagerSwipe {
     pull: Option<f32>,
 }
 
+/// Only rows actually present in the sidebar change the top of the pager.
+fn hidden_on_space_creation(toolbar: bool, favorites: Option<Pixels>) -> Pixels {
+    let address = if toolbar { px(0.) } else { theme::SIDEBAR_SECTION_SPACING + theme::row_height() };
+    address + favorites.map_or(px(0.), |height| theme::SIDEBAR_LIST_TOP_SPACING + height)
+}
+
 /// How far the pages show moved for a swipe of `translation`: freely to a neighbor, then held back by a rubber band
 /// past the first or last Space (`constrainedSpacePagerTranslation`).
 fn constrained_translation(translation: f32, index: usize, count: usize, page: f32) -> f32 {
@@ -5208,7 +5212,17 @@ impl BrowserWindow {
 
 #[cfg(test)]
 mod pager_tests {
-    use super::{constrained_translation, pager_translation};
+    use super::{constrained_translation, hidden_on_space_creation, pager_translation, px, theme};
+
+    #[test]
+    fn creating_a_space_only_moves_the_pager_for_rows_it_hides() {
+        let address = theme::SIDEBAR_SECTION_SPACING + theme::row_height();
+        let favorites = theme::SIDEBAR_LIST_TOP_SPACING + px(54.);
+        assert_eq!(hidden_on_space_creation(true, None), px(0.));
+        assert_eq!(hidden_on_space_creation(false, None), address);
+        assert_eq!(hidden_on_space_creation(true, Some(px(54.))), favorites);
+        assert_eq!(hidden_on_space_creation(false, Some(px(54.))), address + favorites);
+    }
 
     #[test]
     fn the_pages_follow_to_a_neighbor_and_resist_past_the_ends() {
