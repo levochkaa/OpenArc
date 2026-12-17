@@ -1562,17 +1562,10 @@ extension BrowserWebKitEngine {
         return "\(version.majorVersion).\(version.minorVersion)"
     }
 
-    /// A window regular in both directions, an iPad's or an unfolded
-    /// iPhone Duo's, gets desktop sites, as Safari gives an iPad: Google
-    /// and others otherwise serve it the phone layout stretched to its
-    /// width. Phones, a folded Duo, a large iPhone turned sideways and
-    /// narrow windows in Split View or Stage Manager get mobile sites.
+    /// Only wide iPad windows default to desktop sites. An unfolded iPhone
+    /// Duo can be regular in both directions and still uses mobile sites.
     static func defaultsToDesktopSite(idiom: UIUserInterfaceIdiom, traits: UITraitCollection?) -> Bool {
-        switch (traits?.horizontalSizeClass ?? .unspecified, traits?.verticalSizeClass ?? .unspecified) {
-        case (_, .compact), (.compact, _): false
-        case (.regular, .regular): true
-        default: idiom == .pad
-        }
+        idiom == .pad && traits?.horizontalSizeClass != .compact && traits?.verticalSizeClass != .compact
     }
 
     private func prefersDesktopSite(_ record: Record) -> Bool {

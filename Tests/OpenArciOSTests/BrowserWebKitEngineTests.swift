@@ -512,12 +512,12 @@ import WebKit
                 $0.verticalSizeClass = height
             }
         }
-        // iPad and unfolded iPhone Duo.
         #expect(BrowserWebKitEngine.defaultsToDesktopSite(idiom: .pad, traits: traits(.regular, .regular)))
-        #expect(BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: traits(.regular, .regular)))
         #expect(BrowserWebKitEngine.defaultsToDesktopSite(idiom: .pad, traits: nil))
-        // Narrow iPad window, phone, folded Duo, large iPhone in landscape.
         #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .pad, traits: traits(.compact, .regular)))
+        #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .pad, traits: traits(.regular, .compact)))
+        // Unfolded Duo, folded Duo or portrait iPhone, and landscape iPhone.
+        #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: traits(.regular, .regular)))
         #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: traits(.compact, .regular)))
         #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: traits(.regular, .compact)))
         #expect(!BrowserWebKitEngine.defaultsToDesktopSite(idiom: .phone, traits: nil))
@@ -531,7 +531,8 @@ import WebKit
         try engine.createTab(id: "tab", url: fixture.url(path: "agent"))
         engine.selectTab(id: "tab")
         let windowTraits = try #require(BrowserMobileTestScene.windowScene).traitCollection
-        let expectsDesktop = windowTraits.horizontalSizeClass == .regular && windowTraits.verticalSizeClass == .regular
+        let expectsDesktop = UIDevice.current.userInterfaceIdiom == .pad
+            && windowTraits.horizontalSizeClass == .regular && windowTraits.verticalSizeClass == .regular
         #expect(await eventually { recorder.states["tab"]?.title.contains("Mozilla") == true })
         let defaultAgent = try #require(recorder.states["tab"]?.title)
         #expect(defaultAgent.contains("Macintosh") == expectsDesktop)
