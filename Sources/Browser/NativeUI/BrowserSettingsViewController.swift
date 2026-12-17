@@ -924,14 +924,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 updateEditionRow,
                 engineRow(),
                 interfaceRow(),
-                picker(
-                    "app-language", BrowserAppLanguage.title,
-                    detail: BrowserAppLanguage.detail,
-                    options: BrowserAppLanguage.options,
-                    title: BrowserAppLanguage.name,
-                    get: { BrowserAppLanguage.selected(.standard) },
-                    set: { BrowserAppLanguage.select($0, in: .standard) },
-                ),
+                appLanguageRow(),
                 picker(
                     "appearance",
                     BrowserStrings.settingsAppearance,
@@ -3529,6 +3522,29 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         control.onChange = set
         updateBindings.append { [weak control] in control?.state = get() ? .on : .off }
         return row(title, detail: detail, icon: id, control: control)
+    }
+
+    private func appLanguageRow() -> NSView {
+        let button = BrowserActionButton("") {}
+        button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        button.imagePosition = .imageTrailing
+        button.setAccessibilityLabel(BrowserAppLanguage.title)
+        button.setAccessibilityIdentifier("browser.settings.app-language")
+        let popover = NSPopover()
+        popover.behavior = .transient
+        button.onAction = { [weak button, popover] in
+            guard let button else { return }
+            popover.contentViewController = BrowserAppLanguagePicker { [weak button, weak popover] code in
+                BrowserAppLanguage.select(code, in: .standard)
+                button?.title = BrowserAppLanguage.name(code)
+                popover?.close()
+            }
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
+        }
+        updateBindings.append { [weak button] in
+            button?.title = BrowserAppLanguage.name(BrowserAppLanguage.selected(.standard))
+        }
+        return row(BrowserAppLanguage.title, detail: BrowserAppLanguage.detail, icon: "app-language", control: button)
     }
 
     private func picker<Value: Equatable>(

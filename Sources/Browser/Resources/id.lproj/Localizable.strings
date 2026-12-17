@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Tautan Meet kini terbuka di Space Anda saat ini!";
 "browser.toast.meet_settings" = "Pilih di mana mereka buka";
 "browser.settings.app_language" = "Bahasa Aplikasi";
-"browser.settings.app_language.system" = "Bawaan Sistem";
+"browser.settings.app_language.system" = "Sistem (%@)";
 "browser.settings.app_language.detail" = "Berlaku saat berikutnya Anda membuka OpenArc.";
 "browser.sync.account.continue_email" = "Masuk dengan Email";
 "browser.capture.area" = "Daerah Penangkapan";

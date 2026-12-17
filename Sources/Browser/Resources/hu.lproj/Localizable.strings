@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "A Meet linkek megnyílnak a jelenlegi tereden!";
 "browser.toast.meet_settings" = "Válassza ki, hol nyílik meg";
 "browser.settings.app_language" = "Alkalmazás nyelve";
-"browser.settings.app_language.system" = "Rendszer alapértelmezett";
+"browser.settings.app_language.system" = "Rendszer (%@)";
 "browser.settings.app_language.detail" = "Az OpenArc következő megnyitásakor érvényes.";
 "browser.sync.account.continue_email" = "Jelentkezzen be e-mailben";
 "browser.capture.area" = "Felvételi terület";

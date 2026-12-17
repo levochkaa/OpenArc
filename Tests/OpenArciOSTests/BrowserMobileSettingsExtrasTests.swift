@@ -179,3 +179,21 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(BrowserAppLanguage.selected(defaults).isEmpty)
     #expect(BrowserMobileVoiceSearchLanguages.preferred(defaults) == "de-DE")
 }
+
+@Test func systemLanguageMatchesTheAvailableRegionOrFallsBackToEnglish() {
+    let available = ["Base", "en", "en-GB", "zh-Hant", "ru"]
+    #expect(BrowserAppLanguage.systemLanguage(preferences: ["en-GB"], available: available) == "en-GB")
+    #expect(BrowserAppLanguage.systemLanguage(preferences: ["xx", "ru-RU"], available: available) == "ru")
+    #expect(BrowserAppLanguage.systemLanguage(preferences: ["zh-TW"], available: available) == "zh-Hant")
+    #expect(BrowserAppLanguage.systemLanguage(preferences: ["xx"], available: available) == "en")
+}
+
+@Test func appLanguageSearchMatchesNativeNamesEnglishAndRegionCodes() {
+    let languages = ["de", "es", "ru", "fr-CA", "fr"]
+    #expect(BrowserAppLanguage.filtered("  РУС ", options: languages) == ["ru"])
+    #expect(BrowserAppLanguage.filtered("german", options: languages) == ["de"])
+    #expect(BrowserAppLanguage.filtered("espanol", options: languages) == ["es"])
+    #expect(BrowserAppLanguage.filtered("FR-ca", options: languages) == ["fr-CA"])
+    #expect(BrowserAppLanguage.filtered("zzzz", options: languages).isEmpty)
+    #expect(BrowserAppLanguage.filtered(" ", options: languages) == languages)
+}

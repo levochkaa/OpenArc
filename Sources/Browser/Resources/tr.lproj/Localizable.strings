@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Meet bağlantıları artık mevcut Alanınızda açık!";
 "browser.toast.meet_settings" = "Nerede açıldıklarını seçin";
 "browser.settings.app_language" = "Uygulama Dili";
-"browser.settings.app_language.system" = "Sistem Varsayılanı";
+"browser.settings.app_language.system" = "Sistem (%@)";
 "browser.settings.app_language.detail" = "OpenArc'ı bir sonraki açışınızda uygulanır.";
 "browser.sync.account.continue_email" = "E-posta ile Giriş Yapın";
 "browser.capture.area" = "Yakalama Alanı";

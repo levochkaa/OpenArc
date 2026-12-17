@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "మీట్ లింక్‌లు ఇప్పుడు మీ ప్రస్తుత స్పేస్‌లో తెరిచి ఉన్నాయి!";
 "browser.toast.meet_settings" = "అవి ఎక్కడ తెరవాలో ఎంచుకోండి";
 "browser.settings.app_language" = "యాప్ భాష";
-"browser.settings.app_language.system" = "సిస్టమ్ డిఫాల్ట్";
+"browser.settings.app_language.system" = "సిస్టమ్ (%@)";
 "browser.settings.app_language.detail" = "మీరు తదుపరిసారి OpenArcని తెరిచినప్పుడు వర్తిస్తుంది.";
 "browser.sync.account.continue_email" = "ఇమెయిల్‌తో సైన్ ఇన్ చేయండి";
 "browser.capture.area" = "క్యాప్చర్ ప్రాంతం";

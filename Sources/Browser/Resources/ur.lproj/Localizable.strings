@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Meet کے لنکس اب آپ کی موجودہ جگہ میں کھلے ہیں!";
 "browser.toast.meet_settings" = "منتخب کریں کہ وہ کہاں کھلتے ہیں۔";
 "browser.settings.app_language" = "ایپ کی زبان";
-"browser.settings.app_language.system" = "سسٹم ڈیفالٹ";
+"browser.settings.app_language.system" = "سسٹم (%@)";
 "browser.settings.app_language.detail" = "اگلی بار جب آپ OpenArc کھولتے ہیں تو لاگو ہوتا ہے۔";
 "browser.sync.account.continue_email" = "ای میل کے ساتھ سائن ان کریں۔";
 "browser.capture.area" = "کیپچر ایریا";

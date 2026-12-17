@@ -6,8 +6,15 @@ use std::{collections::HashMap, sync::OnceLock};
 pub(super) const PREFERENCE: &str = "browser.settings.appLanguage";
 
 macro_rules! catalogs {
-    ($($code:literal => $name:literal),+ $(,)?) => {
+    ($($code:literal => $name:literal, $english:literal),+ $(,)?) => {
         pub(super) const LANGUAGES: &[(&str, &str)] = &[$(($code, $name)),+];
+        pub(super) fn matches_language(code: &str, name: &str, query: &str) -> bool {
+            let english = match code {
+                $($code => $english,)+
+                _ => "",
+            };
+            [code, name, english].iter().any(|text| text.to_lowercase().contains(query))
+        }
         fn catalog(code: &str) -> &'static str {
             match code {
                 $($code => include_str!(concat!("../../../../../Sources/Browser/Resources/", $code, ".lproj/Localizable.strings")),)+
@@ -18,56 +25,62 @@ macro_rules! catalogs {
 }
 
 catalogs! {
-    "ms" => "Bahasa Melayu",
-    "ca" => "Català",
-    "da" => "Dansk",
-    "de" => "Deutsch",
-    "en" => "English",
-    "en-AU" => "English (Australia)",
-    "en-CA" => "English (Canada)",
-    "en-GB" => "English (United Kingdom)",
-    "es" => "Español",
-    "es-MX" => "Español (México)",
-    "fr" => "Français",
-    "fr-CA" => "Français (Canada)",
-    "hr" => "Hrvatski",
-    "id" => "Indonesia",
-    "it" => "Italiano",
-    "hu" => "Magyar",
-    "nl" => "Nederlands",
-    "nb" => "Norsk Bokmål",
-    "pl" => "Polski",
-    "pt-BR" => "Português (Brasil)",
-    "pt-PT" => "Português (Portugal)",
-    "ro" => "Română",
-    "sk" => "Slovenčina",
-    "sl" => "Slovenščina",
-    "fi" => "Suomi",
-    "sv" => "Svenska",
-    "vi" => "Tiếng Việt",
-    "tr" => "Türkçe",
-    "cs" => "Čeština",
-    "el" => "Ελληνικά",
-    "ru" => "Русский",
-    "uk" => "Українська",
-    "he" => "עברית",
-    "ur" => "اردو",
-    "ar" => "العربية",
-    "mr" => "मराठी",
-    "hi" => "हिन्दी",
-    "bn" => "বাংলা",
-    "pa" => "ਪੰਜਾਬੀ",
-    "gu" => "ગુજરાતી",
-    "or" => "ଓଡ଼ିଆ",
-    "ta" => "தமிழ்",
-    "te" => "తెలుగు",
-    "kn" => "ಕನ್ನಡ",
-    "ml" => "മലയാളം",
-    "th" => "ไทย",
-    "ja" => "日本語",
-    "zh-Hans" => "简体中文",
-    "zh-Hant" => "繁體中文",
-    "ko" => "한국어",
+    "ms" => "Bahasa Melayu", "Malay",
+    "ca" => "Català", "Catalan",
+    "da" => "Dansk", "Danish",
+    "de" => "Deutsch", "German",
+    "en" => "English", "English",
+    "en-AU" => "English (Australia)", "English (Australia)",
+    "en-CA" => "English (Canada)", "English (Canada)",
+    "en-GB" => "English (United Kingdom)", "English (United Kingdom)",
+    "es" => "Español", "Spanish",
+    "es-MX" => "Español (México)", "Spanish (Mexico)",
+    "fr" => "Français", "French",
+    "fr-CA" => "Français (Canada)", "French (Canada)",
+    "hr" => "Hrvatski", "Croatian",
+    "id" => "Indonesia", "Indonesian",
+    "it" => "Italiano", "Italian",
+    "hu" => "Magyar", "Hungarian",
+    "nl" => "Nederlands", "Dutch",
+    "nb" => "Norsk Bokmål", "Norwegian Bokmål",
+    "pl" => "Polski", "Polish",
+    "pt-BR" => "Português (Brasil)", "Portuguese (Brazil)",
+    "pt-PT" => "Português (Portugal)", "Portuguese (Portugal)",
+    "ro" => "Română", "Romanian",
+    "sk" => "Slovenčina", "Slovak",
+    "sl" => "Slovenščina", "Slovenian",
+    "fi" => "Suomi", "Finnish",
+    "sv" => "Svenska", "Swedish",
+    "vi" => "Tiếng Việt", "Vietnamese",
+    "tr" => "Türkçe", "Turkish",
+    "cs" => "Čeština", "Czech",
+    "el" => "Ελληνικά", "Greek",
+    "ru" => "Русский", "Russian",
+    "uk" => "Українська", "Ukrainian",
+    "he" => "עברית", "Hebrew",
+    "ur" => "اردو", "Urdu",
+    "ar" => "العربية", "Arabic",
+    "mr" => "मराठी", "Marathi",
+    "hi" => "हिन्दी", "Hindi",
+    "bn" => "বাংলা", "Bangla",
+    "pa" => "ਪੰਜਾਬੀ", "Punjabi",
+    "gu" => "ગુજરાતી", "Gujarati",
+    "or" => "ଓଡ଼ିଆ", "Odia",
+    "ta" => "தமிழ்", "Tamil",
+    "te" => "తెలుగు", "Telugu",
+    "kn" => "ಕನ್ನಡ", "Kannada",
+    "ml" => "മലയാളം", "Malayalam",
+    "th" => "ไทย", "Thai",
+    "ja" => "日本語", "Japanese",
+    "zh-Hans" => "简体中文", "Chinese, Simplified",
+    "zh-Hant" => "繁體中文", "Chinese, Traditional",
+    "ko" => "한국어", "Korean",
+}
+
+pub(super) fn system_label() -> String {
+    let system = preferred(&openarc_native::page_tools::system_languages());
+    let name = LANGUAGES.iter().find(|(code, _)| *code == system).map_or(system, |(_, name)| *name);
+    tf("browser.settings.app_language.system", &[name])
 }
 
 fn preferred(codes: &[String]) -> &'static str {
@@ -238,6 +251,14 @@ mod tests {
         assert_eq!(preferred(&["es-MX".into()]), "es-MX");
         assert_eq!(preferred(&["zz".into()]), "en");
         assert_eq!(parse(catalog("ru"))["browser.tab.new"], "Новая вкладка");
+    }
+
+    #[test]
+    fn language_search_matches_the_code_native_name_or_english_name() {
+        assert!(matches_language("ru", "Русский", "рус"));
+        assert!(matches_language("de", "Deutsch", "germ"));
+        assert!(matches_language("fr-CA", "Français (Canada)", "fr-ca"));
+        assert!(!matches_language("fr", "Français", "fr-ca"));
     }
 
     #[test]

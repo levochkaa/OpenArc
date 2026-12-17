@@ -10,14 +10,46 @@ enum BrowserAppLanguage {
         "browser.settings.app_language.detail",
         comment: "When the choice takes effect",
     )
-    static let system = NSLocalizedString("browser.settings.app_language.system", comment: "Follow the system language")
+    /// Locale.preferredLanguages can already include the app's AppleLanguages override.
+    static let systemCode = systemLanguage(
+        preferences: UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"]
+            as? [String] ?? Locale.preferredLanguages,
+        available: Bundle.main.localizations,
+    )
 
     static let options = [""] + Bundle.main.localizations.filter { $0 != "Base" }.sorted {
         name($0).localizedStandardCompare(name($1)) == .orderedAscending
     }
 
+    static func systemLanguage(preferences: [String], available: [String]) -> String {
+        let codes = ["en"] + available.filter { $0 != "Base" && $0 != "en" }
+        return Bundle.preferredLocalizations(from: codes, forPreferences: preferences).first ?? "en"
+    }
+
+    static func filtered(_ query: String, options: [String] = options) -> [String] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return options }
+        let english = Locale(identifier: "en")
+        return options.filter { code in
+            if code.isEmpty { return name(code).localizedStandardContains(query) }
+            return [
+                code,
+                name(code),
+                Locale.current.localizedString(forIdentifier: code),
+                english.localizedString(forIdentifier: code),
+            ]
+                .contains { $0?.localizedStandardContains(query) == true }
+        }
+    }
+
     static func name(_ code: String) -> String {
-        guard !code.isEmpty else { return system }
+        guard !code.isEmpty else {
+            let format = NSLocalizedString(
+                "browser.settings.app_language.system",
+                comment: "System language with its name",
+            )
+            return String(format: format, name(systemCode))
+        }
         let locale = Locale(identifier: code)
         return (locale.localizedString(forIdentifier: code) ?? code).capitalized(with: locale)
     }

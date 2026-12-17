@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "会议链接现已在您当前的空间中打开！";
 "browser.toast.meet_settings" = "选择他们打开的位置";
 "browser.settings.app_language" = "应用程序语言";
-"browser.settings.app_language.system" = "跟随系统";
+"browser.settings.app_language.system" = "系统（%@）";
 "browser.settings.app_language.detail" = "下次打开 OpenArc 时应用。";
 "browser.sync.account.continue_email" = "使用邮箱登录";
 "browser.capture.area" = "捕获区域";

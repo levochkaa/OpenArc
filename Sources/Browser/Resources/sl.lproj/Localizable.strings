@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Povezave Meet so zdaj odprte v vašem trenutnem prostoru!";
 "browser.toast.meet_settings" = "Izberite, kje se odprejo";
 "browser.settings.app_language" = "Jezik aplikacije";
-"browser.settings.app_language.system" = "Sistemsko privzeto";
+"browser.settings.app_language.system" = "Sistem (%@)";
 "browser.settings.app_language.detail" = "Uporabi naslednjič, ko odprete OpenArc.";
 "browser.sync.account.continue_email" = "Prijavite se z e-pošto";
 "browser.capture.area" = "Območje zajemanja";

@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Tapaamislinkit ovat nyt auki nykyisessä Space-tilassasi!";
 "browser.toast.meet_settings" = "Valitse, missä ne avautuvat";
 "browser.settings.app_language" = "Sovelluksen kieli";
-"browser.settings.app_language.system" = "Järjestelmän oletusarvo";
+"browser.settings.app_language.system" = "Järjestelmä (%@)";
 "browser.settings.app_language.detail" = "Koskee, kun seuraavan kerran avaat OpenArcin.";
 "browser.sync.account.continue_email" = "Kirjaudu sisään sähköpostilla";
 "browser.capture.area" = "Capture Area";

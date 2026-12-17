@@ -71,6 +71,14 @@ char* oa_page_tools_preferred_languages(void) {
   }
 }
 
+/// Ignore this app's own AppleLanguages override when labeling the system choice.
+char* oa_page_tools_system_languages(void) {
+  @autoreleasepool {
+    NSDictionary* global = [NSUserDefaults.standardUserDefaults persistentDomainForName:NSGlobalDomain];
+    return OpenArcCopyString([global[@"AppleLanguages"] componentsJoinedByString:@"\n"]);
+  }
+}
+
 /// A time of day, in minutes from midnight, as the locale writes a short time ("4:10 PM").
 char* oa_page_tools_short_time(int minute_of_day) {
   @autoreleasepool {

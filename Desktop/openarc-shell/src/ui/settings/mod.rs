@@ -280,6 +280,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
 pub struct SettingsWindow {
     pub(crate) pane: Pane,
     scrolls: HashMap<Pane, ScrollHandle>,
+    choosing_language: bool,
     /// Text fields by their place, kept across renders so typing survives a refresh.
     fields: HashMap<String, Entity<TextInput>>,
     /// Pictures by name (app icons), drawn once.
@@ -344,6 +345,7 @@ impl SettingsWindow {
         let mut view = Self {
             pane,
             scrolls: HashMap::new(),
+            choosing_language: false,
             fields: HashMap::new(),
             pictures: HashMap::new(),
             recording: None,
@@ -379,6 +381,7 @@ impl SettingsWindow {
             return;
         }
         self.pane = pane;
+        self.choosing_language = false;
         self.recording = None;
         // Leaving the tab locks the passwords again.
         self.passwords_unlocked = false;

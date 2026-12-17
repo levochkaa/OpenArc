@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Odkazy na Meet sa teraz otvárajú vo vašom aktuálnom priestore!";
 "browser.toast.meet_settings" = "Vyberte, kde sa otvoria";
 "browser.settings.app_language" = "Jazyk aplikácie";
-"browser.settings.app_language.system" = "Predvolené nastavenie systému";
+"browser.settings.app_language.system" = "Systém (%@)";
 "browser.settings.app_language.detail" = "Použije sa pri ďalšom otvorení OpenArc.";
 "browser.sync.account.continue_email" = "Prihláste sa e-mailom";
 "browser.capture.area" = "Oblasť snímania";

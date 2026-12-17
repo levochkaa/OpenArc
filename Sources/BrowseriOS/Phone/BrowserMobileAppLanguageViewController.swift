@@ -2,7 +2,8 @@
 
 import UIKit
 
-final class BrowserMobileAppLanguageViewController: UITableViewController {
+final class BrowserMobileAppLanguageViewController: UITableViewController, UISearchResultsUpdating {
+    private var shown = BrowserAppLanguage.options
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
@@ -15,12 +16,23 @@ final class BrowserMobileAppLanguageViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        let search = UISearchController(searchResultsController: nil)
+        search.searchResultsUpdater = self
+        search.obscuresBackgroundDuringPresentation = false
+        navigationItem.searchController = search
+        navigationItem.preferredSearchBarPlacement = .stacked
+        navigationItem.hidesSearchBarWhenScrolling = false
+        tableView.keyboardDismissMode = .interactive
         tableView.accessibilityIdentifier = "browser.appLanguages"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Language")
     }
 
+    override func updateContentUnavailableConfiguration(using _: UIContentUnavailableConfigurationState) {
+        contentUnavailableConfiguration = shown.isEmpty ? UIContentUnavailableConfiguration.search() : nil
+    }
+
     override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
-        BrowserAppLanguage.options.count
+        shown.count
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection _: Int) -> String? {
@@ -28,7 +40,7 @@ final class BrowserMobileAppLanguageViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let code = BrowserAppLanguage.options[indexPath.row]
+        let code = shown[indexPath.row]
         let cell = tableView.dequeueReusableCell(withIdentifier: "Language", for: indexPath)
         var content = UIListContentConfiguration.cell()
         content.text = BrowserAppLanguage.name(code)
@@ -39,7 +51,14 @@ final class BrowserMobileAppLanguageViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        BrowserAppLanguage.select(BrowserAppLanguage.options[indexPath.row], in: defaults)
+        tableView.deselectRow(at: indexPath, animated: true)
+        BrowserAppLanguage.select(shown[indexPath.row], in: defaults)
         tableView.reloadData()
+    }
+
+    func updateSearchResults(for searchController: UISearchController) {
+        shown = BrowserAppLanguage.filtered(searchController.searchBar.text ?? "")
+        tableView.reloadData()
+        setNeedsUpdateContentUnavailableConfiguration()
     }
 }

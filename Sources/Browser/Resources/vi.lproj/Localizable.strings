@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Liên kết cuộc họp hiện đã mở trong Không gian hiện tại của bạn!";
 "browser.toast.meet_settings" = "Chọn nơi họ mở";
 "browser.settings.app_language" = "Ngôn ngữ ứng dụng";
-"browser.settings.app_language.system" = "Mặc định hệ thống";
+"browser.settings.app_language.system" = "Hệ thống (%@)";
 "browser.settings.app_language.detail" = "Áp dụng vào lần tiếp theo bạn mở OpenArc.";
 "browser.sync.account.continue_email" = "Đăng nhập bằng email";
 "browser.capture.area" = "Khu vực chụp";

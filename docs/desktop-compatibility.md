@@ -57,3 +57,7 @@ Run `settings-language` with the system language, then with an explicit language
 | Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | Russian from system preferences | Button visible | Skipped, capture covered the initial pane |
 
 Observed on 2026-12-17 with Debug build `93ea48c5d`. The macOS arm64 Release bundle was built and signed. No emulated desktop run was performed. The iPhone Duo simulator additionally verified switching to German and back to the system language after relaunch.
+
+### App language search
+
+On 2026-12-17, the Debug builds with the language picker changes on top of `a5309bfcd` returned both Français and Français (Canada) for `fren` on all three native desktops above. On macOS, the Russian interface showed `Система (English)` and clearing the search restored the list. On Linux, the picker showed `Система (Русский)` with the system option selected. Windows used a German app override. The macOS Release build was signed but was not used for UI checks. No emulated desktop run was needed.

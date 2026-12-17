@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Linkurile Meet sunt deschise acum în spațiul dvs. actual!";
 "browser.toast.meet_settings" = "Alegeți unde se deschid";
 "browser.settings.app_language" = "Limba aplicației";
-"browser.settings.app_language.system" = "Implicit sistem";
+"browser.settings.app_language.system" = "Sistem (%@)";
 "browser.settings.app_language.detail" = "Se aplică data viitoare când deschideți OpenArc.";
 "browser.sync.account.continue_email" = "Conectați-vă cu e-mail";
 "browser.capture.area" = "Zona de captare";

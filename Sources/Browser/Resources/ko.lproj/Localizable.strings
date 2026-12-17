@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "이제 현재 Space에서 Meet 링크가 열립니다!";
 "browser.toast.meet_settings" = "영업하는 곳을 선택하세요";
 "browser.settings.app_language" = "앱 언어";
-"browser.settings.app_language.system" = "시스템 기본값";
+"browser.settings.app_language.system" = "시스템 (%@)";
 "browser.settings.app_language.detail" = "다음에 OpenArc를 열 때 적용됩니다.";
 "browser.sync.account.continue_email" = "이메일로 로그인";
 "browser.capture.area" = "캡처 영역";

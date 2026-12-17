@@ -1973,7 +1973,7 @@
 "browser.toast.meet_link" = "Mød links nu åbne i dit nuværende rum!";
 "browser.toast.meet_settings" = "Vælg, hvor de åbner";
 "browser.settings.app_language" = "App sprog";
-"browser.settings.app_language.system" = "Systemstandard";
+"browser.settings.app_language.system" = "System (%@)";
 "browser.settings.app_language.detail" = "Gælder næste gang du åbner OpenArc.";
 "browser.sync.account.continue_email" = "Log ind med e-mail";
 "browser.capture.area" = "Fangsområde";

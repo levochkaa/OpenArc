@@ -14,6 +14,7 @@ mod ffi {
         pub fn oa_page_tools_uses_fahrenheit() -> bool;
         pub fn oa_page_tools_time_zone() -> *mut c_char;
         pub fn oa_page_tools_language() -> *mut c_char;
+        pub fn oa_page_tools_system_languages() -> *mut c_char;
         pub fn oa_page_tools_preferred_languages() -> *mut c_char;
         pub fn oa_page_tools_short_time(minute_of_day: i32) -> *mut c_char;
         pub fn oa_page_tools_set_activity(
@@ -171,6 +172,16 @@ pub fn language() -> String {
         }
     }
     std::env::var("LANG").ok().and_then(|lang| lang.get(..2).map(str::to_owned)).unwrap_or_else(|| "en".to_owned())
+}
+
+/// System preferences without an app-specific language.
+pub fn system_languages() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; take frees the returned string.
+    if let Some(text) = take(unsafe { ffi::oa_page_tools_system_languages() }) {
+        return text.lines().map(str::to_owned).collect();
+    }
+    preferred_languages()
 }
 
 /// The person's languages, first first, as BCP 47 codes ("en-US", "ru"): the system's preferred languages on macOS
