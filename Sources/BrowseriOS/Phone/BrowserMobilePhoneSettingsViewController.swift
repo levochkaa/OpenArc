@@ -268,7 +268,19 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 )
                     { [weak self] in self?.showSearchEngines() },
                 .init(
-                    title: String(localized: "Languages", table: "Mobile"),
+                    title: BrowserAppLanguage.title,
+                    symbol: "globe",
+                    color: .systemBlue,
+                    id: "browser.settings.app-language",
+                    isEnabled: true,
+                ) { [weak self] in
+                    guard let self else { return }
+                    navigationController?.pushViewController(
+                        BrowserMobileAppLanguageViewController(defaults: defaults), animated: true,
+                    )
+                },
+                .init(
+                    title: String(localized: "Voice Search", table: "Mobile"),
                     symbol: "character.bubble.fill",
                     color: .systemGreen,
                     id: "browser.settings.languages",

@@ -1681,7 +1681,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let navigation = UINavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
-        navigation.sheetPresentationController?.detents = [.medium(), .large()]
+        // Enough room for the blocker, adaptive appearance, bottom bar and app settings.
+        navigation.sheetPresentationController?.detents = [
+            .custom { context in min(context.maximumDetentValue, max(540, context.maximumDetentValue * 0.5)) },
+            .large(),
+        ]
         navigation.sheetPresentationController?.prefersGrabberVisible = true
         navigation.sheetPresentationController?.preferredCornerRadius = 36
         navigation.view.backgroundColor = BrowserMobileSiteSettingsViewController.sheetBackground

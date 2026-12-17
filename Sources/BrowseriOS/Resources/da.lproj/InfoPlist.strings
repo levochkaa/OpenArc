@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Websteder, du tillader, kan bruge dit kamera.";
+"NSLocationWhenInUseUsageDescription" = "Websteder, du tillader, kan kende din placering.";
+"NSMicrophoneUsageDescription" = "Diktering i søgning, og websteder, du tillader, kan bruge din mikrofon.";
+"NSSpeechRecognitionUsageDescription" = "Diktering i søgning forvandler det, du siger, til tekst.";
+"NSPhotoLibraryAddUsageDescription" = "Billeder, du gemmer fra websteder, går til dit fotobibliotek.";

@@ -571,7 +571,7 @@ impl BrowserWindow {
                     div()
                         .id(SharedString::from(format!("browser.sidebar.downloads-tray.cancel.{download}")))
                         .role(Role::Button)
-                        .aria_label("Cancel Download")
+                        .aria_label(crate::ui::settings::strings::t("browser.downloads.cancel"))
                         .absolute()
                         .left(width - px(12. + cancel_size))
                         .top(px((ROW_HEIGHT - cancel_size) / 2.))

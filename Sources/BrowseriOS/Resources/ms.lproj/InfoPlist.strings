@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Tapak web yang anda benarkan boleh menggunakan kamera anda.";
+"NSLocationWhenInUseUsageDescription" = "Tapak web yang anda benarkan boleh mengetahui lokasi anda.";
+"NSMicrophoneUsageDescription" = "Imlak dalam carian, dan tapak web yang anda benarkan, boleh menggunakan mikrofon anda.";
+"NSSpeechRecognitionUsageDescription" = "Imlak dalam carian menukar apa yang anda katakan menjadi teks.";
+"NSPhotoLibraryAddUsageDescription" = "Imej yang anda simpan daripada tapak web pergi ke pustaka foto anda.";

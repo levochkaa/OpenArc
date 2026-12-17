@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Các trang web bạn cho phép có thể đăng nhập bằng mật mã trên điện thoại hoặc máy tính bảng của bạn.";
+"NSScreenCaptureUsageDescription" = "Các trang web bạn cho phép có thể hiển thị màn hình hoặc cửa sổ của bạn, như trong cuộc gọi điện video.";
+"NSCameraUsageDescription" = "Các trang web bạn cho phép có thể sử dụng máy ảnh của bạn.";
+"NSMicrophoneUsageDescription" = "Các trang web mà bạn cho phép có thể sử dụng micrô của bạn và tính năng đọc chính tả trong Trò chuyện sẽ lắng nghe micrô đó khi bạn đọc chính tả.";
+"NSLocalNetworkUsageDescription" = "Truyền tìm kiếm TV và loa trên mạng của bạn để phát một trang hoặc video.";
+"NSLocationUsageDescription" = "Các trang web bạn cho phép có thể biết vị trí của bạn.";
+"NSLocationWhenInUseUsageDescription" = "Các trang web bạn cho phép có thể biết vị trí của bạn.";

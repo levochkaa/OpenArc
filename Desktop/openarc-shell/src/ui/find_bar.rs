@@ -171,7 +171,7 @@ impl Render for FindBar {
         let close = chrome_button("browser.find.close", "xmark", style, PressEffect::None, true, &theme, window, cx)
             .role(Role::Button)
             .accessibility_id("browser.find.close")
-            .aria_label("Close Find")
+            .aria_label(crate::ui::settings::strings::t("browser.find_bar.close"))
             .absolute()
             .left(centered(15.75))
             .top((HEIGHT - px(22.)) / 2.)
@@ -225,7 +225,7 @@ impl Render for FindBar {
                 chrome_button("browser.find.previous", "arrow.up", style, PressEffect::None, true, &theme, window, cx)
                     .role(Role::Button)
                     .accessibility_id("browser.find.previous")
-                    .aria_label("Previous Match")
+                    .aria_label(crate::ui::settings::strings::t("browser.find_bar.previous_match"))
                     .absolute()
                     .left(centered(74.25))
                     .top((HEIGHT - px(22.)) / 2.)
@@ -234,7 +234,7 @@ impl Render for FindBar {
                 chrome_button("browser.find.next", "arrow.down", style, PressEffect::None, true, &theme, window, cx)
                     .role(Role::Button)
                     .accessibility_id("browser.find.next")
-                    .aria_label("Next Match")
+                    .aria_label(crate::ui::settings::strings::t("browser.find_bar.next_match"))
                     .absolute()
                     .left(centered(48.25))
                     .top((HEIGHT - px(22.)) / 2.)
@@ -266,7 +266,7 @@ impl Render for FindBar {
                     .text_size(px(10.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(theme.find_bar_not_found)
-                    .child("NOT FOUND"),
+                    .child(crate::ui::settings::strings::t("browser.find_bar.not_found").to_uppercase()),
             );
         }
         if self.result != FindResult::None {

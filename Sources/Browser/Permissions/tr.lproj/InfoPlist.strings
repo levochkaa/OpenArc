@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "İzin verdiğiniz web siteleri, telefonunuzda veya tabletinizde bir şifre anahtarıyla oturum açabilir.";
+"NSScreenCaptureUsageDescription" = "İzin verdiğiniz web siteleri, video görüşmesinde olduğu gibi ekranınızı veya bir pencereyi gösterebilir.";
+"NSCameraUsageDescription" = "İzin verdiğiniz web siteleri kameranızı kullanabilir.";
+"NSMicrophoneUsageDescription" = "İzin verdiğiniz web siteleri mikrofonunuzu kullanabilir ve siz dikte ederken Sohbet'teki dikte de onu dinler.";
+"NSLocalNetworkUsageDescription" = "Cast, ağınızdaki bir sayfayı veya videoyu oynatmak için TV'leri ve hoparlörleri arar.";
+"NSLocationUsageDescription" = "İzin verdiğiniz web siteleri konumunuzu bilebilir.";
+"NSLocationWhenInUseUsageDescription" = "İzin verdiğiniz web siteleri konumunuzu bilebilir.";

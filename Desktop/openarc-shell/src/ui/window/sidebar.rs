@@ -2734,7 +2734,7 @@ impl BrowserWindow {
         row_frame(
             RowLook {
                 id: key.clone(),
-                title: "New Tab".into(),
+                title: crate::ui::settings::strings::t("browser.sidebar.new_tab").into(),
                 title_size: theme::row_font_size(),
                 semibold: false,
                 title_color: theme.new_tab_text(selected),
@@ -2756,7 +2756,7 @@ impl BrowserWindow {
         )
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label("New Tab")
+        .aria_label(crate::ui::settings::strings::t("browser.dock_menu.new_tab"))
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
         .on_mouse_down(MouseButton::Left, {
             let motion = motion.clone();
@@ -2885,7 +2885,7 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.create-space".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.create-space")
-        .aria_label("New Space")
+        .aria_label(crate::ui::settings::strings::t("browser.dock_menu.new_space"))
         .on_click(cx.listener(|this, _, window, cx| this.toggle_create_menu(window, cx)));
         let selected = self.session.selected_space().id.clone();
         let default_icon = openarc_core::sync::model::default_space_icon();
@@ -4204,7 +4204,7 @@ impl BrowserWindow {
                     .id("browser.sidebar.clear-temporary")
                     .role(Role::Button)
                     .accessibility_id("browser.sidebar.clear-temporary")
-                    .aria_label("Clear")
+                    .aria_label(crate::ui::settings::strings::t("browser.weather.clear"))
                     .absolute()
                     .left(px(button_x))
                     .top(px(0.))
@@ -4241,7 +4241,7 @@ impl BrowserWindow {
                             .line_height(px(16.))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(color)
-                            .child("Clear"),
+                            .child(crate::ui::settings::strings::t("browser.weather.clear")),
                     ),
             );
         }

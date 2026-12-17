@@ -3071,7 +3071,7 @@ impl EaselView {
         let tool = self.editor.as_ref().map_or(Tool::Pointer, |editor| editor.tool);
         let mut panel = panel("browser.easel.toolbar", dark)
             .role(Role::Toolbar)
-            .aria_label("Easel Tools")
+            .aria_label(crate::ui::settings::strings::t("browser.easel.tools"))
             .left(px(PANEL_INSET))
             .w(px(Tool::ALL.len() as f32 * TOOL_PITCH + 51.));
         // The panel's edge takes no room in AppKit; here its children sit inside it.
@@ -3169,7 +3169,7 @@ impl EaselView {
         let mut picker = div()
             .id("browser.easel.color-picker")
             .role(Role::Group)
-            .aria_label("Color")
+            .aria_label(crate::ui::settings::strings::t("browser.easel.undo.color"))
             .absolute()
             .left(px(x))
             .top(px(y))
@@ -3310,7 +3310,7 @@ impl EaselView {
             .justify_center()
             .text_size(px(13.))
             .text_color(if dark { gpui::hsla(0., 0., 1., 0.55) } else { gpui::hsla(0., 0., 0., 0.5) })
-            .child("This Easel's drawing is on another Mac.")
+            .child(crate::ui::settings::strings::t("browser.easel.missing"))
             .into_any_element()
     }
 }
@@ -3749,7 +3749,7 @@ impl Render for EaselView {
                             .id("browser.easel.canvas")
                             .role(Role::Group)
                             .accessibility_id("browser.easel.canvas")
-                            .aria_label("Easel Canvas")
+                            .aria_label(crate::ui::settings::strings::t("browser.easel.canvas_label"))
                             .relative()
                             .w(width)
                             .flex_none()

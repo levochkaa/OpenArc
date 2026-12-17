@@ -596,7 +596,7 @@ impl Render for AreaCaptureOverlay {
             .id("browser.capture-area")
             .role(gpui::Role::Group)
             .accessibility_id("browser.capture-area")
-            .aria_label("Capture Area")
+            .aria_label(crate::ui::settings::strings::t("browser.capture.area"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
@@ -751,7 +751,7 @@ impl CaptureCard {
         let mut panel = div()
             .id("browser.capture-card.menu")
             .role(gpui::Role::Menu)
-            .aria_label("Send To…")
+            .aria_label(crate::ui::settings::strings::t("browser.capture.card.send_to"))
             .absolute()
             .left(px(frame.origin.x))
             .top(px(frame.origin.y))
@@ -763,7 +763,7 @@ impl CaptureCard {
             // Clicks between its rows never reach the gray page.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let field_text = if self.menu.filter.is_empty() {
-            div().text_color(srgb(156, 154, 167)).child("Send To…")
+            div().text_color(srgb(156, 154, 167)).child(crate::ui::settings::strings::t("browser.capture.card.send_to"))
         } else {
             div().text_color(text_color).child(self.menu.filter.clone())
         };
@@ -887,7 +887,7 @@ impl Render for CaptureCard {
             .id("browser.capture-card")
             .role(gpui::Role::Group)
             .accessibility_id("browser.capture-card")
-            .aria_label("Capture")
+            .aria_label(crate::ui::settings::strings::t("browser.capture.card.accessibility"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .relative()

@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Els llocs web que permeteu poden utilitzar la vostra càmera.";
+"NSLocationWhenInUseUsageDescription" = "Els llocs web que permeteu poden conèixer la vostra ubicació.";
+"NSMicrophoneUsageDescription" = "El dictat a la cerca i els llocs web que permeteu poden utilitzar el vostre micròfon.";
+"NSSpeechRecognitionUsageDescription" = "El dictat a la cerca converteix el que dius en text.";
+"NSPhotoLibraryAddUsageDescription" = "Les imatges que deseu dels llocs web van a la vostra biblioteca de fotos.";

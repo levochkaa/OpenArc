@@ -20,7 +20,13 @@ import UIKit
         #expect(sheet.isVisible("account.signIn"))
         #expect(sheet.isVisible("account.continue.google"))
         #expect(!sheet.isVisible("account.continue.github"))
+        #expect(sheet.view("account.server") == nil)
+        #expect(sheet.isVisible("account.continue.email"))
+        #expect(!sheet.isVisible("account.email") && !sheet.isVisible("account.sendCode"))
+        try sheet.press("account.continue.email")
+        #expect(!sheet.isVisible("account.continue.email"))
         #expect(sheet.isVisible("account.email") && sheet.isVisible("account.sendCode"))
+        #expect(f.remote.emailRequests.isEmpty)
         #expect(!sheet.isVisible("account.code") && !sheet.isVisible("account.signInWithCode"))
         #expect(!sheet.isVisible("account.loadProviders"))
 
@@ -85,6 +91,7 @@ import UIKit
         f.runtime.setSceneActive(true, sceneID: sheet.sceneID)
         await until { f.runtime.account.providers != nil }
         await sheet.drain()
+        try sheet.press("account.continue.email")
         let email = try #require(sheet.view("account.email") as? UITextField)
         email.text = " first@example.com "
         try sheet.press("account.sendCode")
@@ -130,6 +137,7 @@ import UIKit
         f.runtime.setSceneActive(true, sceneID: sheet.sceneID)
         await until { f.runtime.account.providers != nil }
         await sheet.drain()
+        try sheet.press("account.continue.email")
         (sheet.view("account.email") as? UITextField)?.text = "user@example.com"
         try sheet.press("account.sendCode")
         await until { f.remote.emailRequests.count == 1 }

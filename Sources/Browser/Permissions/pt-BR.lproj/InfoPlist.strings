@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Os sites permitidos por você podem fazer login com uma chave de acesso no seu telefone ou tablet.";
+"NSScreenCaptureUsageDescription" = "Os sites que você permite podem mostrar sua tela ou janela, como em uma videochamada.";
+"NSCameraUsageDescription" = "Os sites permitidos por você podem usar sua câmera.";
+"NSMicrophoneUsageDescription" = "Os sites permitidos por você podem usar seu microfone, e o ditado no Chat escuta enquanto você dita.";
+"NSLocalNetworkUsageDescription" = "O Cast procura TVs e alto-falantes na sua rede para reproduzir uma página ou um vídeo.";
+"NSLocationUsageDescription" = "Os sites que você permite podem saber sua localização.";
+"NSLocationWhenInUseUsageDescription" = "Os sites que você permite podem saber sua localização.";

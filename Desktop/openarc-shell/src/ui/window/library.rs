@@ -794,7 +794,7 @@ impl BrowserWindow {
         )
         .role(Role::Button)
         .accessibility_id("browser.library.back")
-        .aria_label("Exit Library")
+        .aria_label(crate::ui::settings::strings::t("browser.library.back"))
         .absolute()
         .left(px(8.))
         .top(height - px(40.))
@@ -863,7 +863,7 @@ impl BrowserWindow {
                     .id("browser.library.filter")
                     .role(Role::Button)
                     .accessibility_id("browser.library.filter")
-                    .aria_label("Filter")
+                    .aria_label(crate::ui::settings::strings::t("browser.library.filter"))
                     .absolute()
                     .left(px(trailing - FILTER_WIDTH))
                     .top(px(10.))
@@ -884,7 +884,7 @@ impl BrowserWindow {
                     .child(
                         svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(theme.current_url_text),
                     )
-                    .child("Filter")
+                    .child(crate::ui::settings::strings::t("browser.library.filter"))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
@@ -1345,7 +1345,7 @@ impl BrowserWindow {
                     .id(SharedString::from(format!("browser.library.download-more.{}", more_download.id)))
                     .role(Role::Button)
                     .accessibility_id(format!("browser.library.download-more.{}", more_download.id))
-                    .aria_label("More")
+                    .aria_label(crate::ui::settings::strings::t("browser.library.more_actions"))
                     .absolute()
                     // Its dots center 28 pt in from the row's end.
                     .left(px(row_width - MORE_SIZE / 2. - 28.25))
@@ -1828,7 +1828,7 @@ impl BrowserWindow {
                     .id("browser.library.new-space")
                     .role(Role::Button)
                     .accessibility_id("browser.library.new-space")
-                    .aria_label("New Space")
+                    .aria_label(crate::ui::settings::strings::t("browser.dock_menu.new_space"))
                     .absolute()
                     .top((height - px(NEW_SPACE_SIZE)) / 2.)
                     .size(px(NEW_SPACE_SIZE))
@@ -2378,7 +2378,7 @@ fn render_empty_state(section: LibrarySection, width: f32, height: Pixels, theme
                 .line_height(line(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.sidebar_row_text)
-                .child("Nothing here yet!"),
+                .child(crate::ui::settings::strings::t("browser.library.empty_title")),
         )
         .child(
             div()

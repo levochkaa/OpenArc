@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Situs web yang Anda izinkan dapat masuk dengan kunci sandi di ponsel atau tablet Anda.";
+"NSScreenCaptureUsageDescription" = "Situs web yang Anda izinkan dapat menampilkan layar atau jendela Anda, seperti dalam panggilan video.";
+"NSCameraUsageDescription" = "Situs web yang Anda izinkan dapat menggunakan kamera Anda.";
+"NSMicrophoneUsageDescription" = "Situs web yang Anda izinkan dapat menggunakan mikrofon Anda, dan dikte di Chat akan mendengarkannya saat Anda mendiktekan.";
+"NSLocalNetworkUsageDescription" = "Cast mencari TV dan speaker di jaringan Anda untuk memutar halaman atau video.";
+"NSLocationUsageDescription" = "Situs web yang Anda izinkan dapat mengetahui lokasi Anda.";
+"NSLocationWhenInUseUsageDescription" = "Situs web yang Anda izinkan dapat mengetahui lokasi Anda.";

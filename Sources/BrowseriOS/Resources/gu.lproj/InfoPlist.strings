@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "તમે પરવાનગી આપે છે તે વેબસાઇટ્સ તમારા કેમેરાનો ઉપયોગ કરી શકે છે.";
+"NSLocationWhenInUseUsageDescription" = "તમે પરવાનગી આપે છે તે વેબસાઇટ્સ તમારું સ્થાન જાણી શકે છે.";
+"NSMicrophoneUsageDescription" = "શોધમાં શ્રુતલેખન, અને તમે મંજૂરી આપો છો તે વેબસાઇટ, તમારા માઇક્રોફોનનો ઉપયોગ કરી શકે છે.";
+"NSSpeechRecognitionUsageDescription" = "શોધમાં શ્રુતલેખન તમે જે બોલો છો તેને ટેક્સ્ટમાં ફેરવે છે.";
+"NSPhotoLibraryAddUsageDescription" = "તમે વેબસાઇટ પરથી સાચવો છો તે છબીઓ તમારી ફોટો લાઇબ્રેરીમાં જાય છે.";

@@ -134,12 +134,8 @@ UNIVERSAL_LIBRARY_DIR="$DESKTOP_DIR/target/universal"
 SYNC_PATHS=(project.yml Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
   Support/ChatAgent/extensions/openarc-chat.ts
   Sources/Browser/BrowserPageHistory.h Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
-  Sources/Browser/Resources/OpenArcToolbarColor.js Sources/Browser/Resources/TranslationBubble.svg
-  Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/OpenArcJSONViewer.js
-  Sources/Browser/Resources/en.lproj/Localizable.strings Sources/Browser/Resources/Credits.html
-  Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
-  Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
-  Sources/Browser/Resources/filter-list-easylist-cookie.txt Sources/Browser/Resources/filter-list-ruadlist.txt)
+  Sources/Browser/Resources
+  Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js)
 
 # Whether this Mac's builds go to the build host: it is set and answers.
 remote_mac_build() {

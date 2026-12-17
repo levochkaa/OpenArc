@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Os sites permitidos por você podem usar sua câmera.";
+"NSLocationWhenInUseUsageDescription" = "Os sites que você permite podem saber sua localização.";
+"NSMicrophoneUsageDescription" = "O ditado na pesquisa e os sites permitidos podem usar seu microfone.";
+"NSSpeechRecognitionUsageDescription" = "O ditado na pesquisa transforma o que você diz em texto.";
+"NSPhotoLibraryAddUsageDescription" = "As imagens que você salva de sites vão para sua biblioteca de fotos.";

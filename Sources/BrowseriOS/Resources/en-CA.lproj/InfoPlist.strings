@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Websites you allow can use your camera.";
+"NSLocationWhenInUseUsageDescription" = "Websites you allow can know your location.";
+"NSMicrophoneUsageDescription" = "Dictation in search, and websites you allow, can use your microphone.";
+"NSSpeechRecognitionUsageDescription" = "Dictation in search turns what you say into text.";
+"NSPhotoLibraryAddUsageDescription" = "Images you save from websites go to your photo library.";

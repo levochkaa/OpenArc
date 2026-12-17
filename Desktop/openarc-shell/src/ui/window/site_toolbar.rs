@@ -540,7 +540,7 @@ impl BrowserWindow {
                     .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
                     .role(Role::Button)
                     .accessibility_id(id)
-                    .aria_label("Show Chat")
+                    .aria_label(crate::ui::settings::strings::t("browser.menu.show_chat"))
                     .absolute()
                     .left(width - px(PADDING + size))
                     .top(offset(PINNED_EXTENSIONS))

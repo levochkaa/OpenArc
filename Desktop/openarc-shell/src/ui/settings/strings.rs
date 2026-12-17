@@ -1,13 +1,120 @@
-//! The interface's words for Settings, About and the welcome window: the Mac app's English strings
-//! (`Sources/Browser/Resources/en.lproj/Localizable.strings`), by the same keys, so both interfaces read the same.
+//! Native and GPUI windows share the same localized string tables. The running process
+//! keeps its language until restart, like Foundation's main bundle.
 
 use std::{collections::HashMap, sync::OnceLock};
 
-const ENGLISH: &str = include_str!("../../../../../Sources/Browser/Resources/en.lproj/Localizable.strings");
+pub(super) const PREFERENCE: &str = "browser.settings.appLanguage";
+
+macro_rules! catalogs {
+    ($($code:literal => $name:literal),+ $(,)?) => {
+        pub(super) const LANGUAGES: &[(&str, &str)] = &[$(($code, $name)),+];
+        fn catalog(code: &str) -> &'static str {
+            match code {
+                $($code => include_str!(concat!("../../../../../Sources/Browser/Resources/", $code, ".lproj/Localizable.strings")),)+
+                _ => catalog("en"),
+            }
+        }
+    };
+}
+
+catalogs! {
+    "ms" => "Bahasa Melayu",
+    "ca" => "Català",
+    "da" => "Dansk",
+    "de" => "Deutsch",
+    "en" => "English",
+    "en-AU" => "English (Australia)",
+    "en-CA" => "English (Canada)",
+    "en-GB" => "English (United Kingdom)",
+    "es" => "Español",
+    "es-MX" => "Español (México)",
+    "fr" => "Français",
+    "fr-CA" => "Français (Canada)",
+    "hr" => "Hrvatski",
+    "id" => "Indonesia",
+    "it" => "Italiano",
+    "hu" => "Magyar",
+    "nl" => "Nederlands",
+    "nb" => "Norsk Bokmål",
+    "pl" => "Polski",
+    "pt-BR" => "Português (Brasil)",
+    "pt-PT" => "Português (Portugal)",
+    "ro" => "Română",
+    "sk" => "Slovenčina",
+    "sl" => "Slovenščina",
+    "fi" => "Suomi",
+    "sv" => "Svenska",
+    "vi" => "Tiếng Việt",
+    "tr" => "Türkçe",
+    "cs" => "Čeština",
+    "el" => "Ελληνικά",
+    "ru" => "Русский",
+    "uk" => "Українська",
+    "he" => "עברית",
+    "ur" => "اردو",
+    "ar" => "العربية",
+    "mr" => "मराठी",
+    "hi" => "हिन्दी",
+    "bn" => "বাংলা",
+    "pa" => "ਪੰਜਾਬੀ",
+    "gu" => "ગુજરાતી",
+    "or" => "ଓଡ଼ିଆ",
+    "ta" => "தமிழ்",
+    "te" => "తెలుగు",
+    "kn" => "ಕನ್ನಡ",
+    "ml" => "മലയാളം",
+    "th" => "ไทย",
+    "ja" => "日本語",
+    "zh-Hans" => "简体中文",
+    "zh-Hant" => "繁體中文",
+    "ko" => "한국어",
+}
+
+fn preferred(codes: &[String]) -> &'static str {
+    for code in codes {
+        let normalized = code.replace('_', "-").to_ascii_lowercase();
+        let mut parts = normalized.split('-');
+        let base = parts.next().unwrap_or_default();
+        let suffixes: Vec<_> = parts.collect();
+        if base == "zh" {
+            return if !suffixes.contains(&"hans")
+                && suffixes.iter().any(|part| matches!(*part, "hant" | "tw" | "hk" | "mo"))
+            {
+                "zh-Hant"
+            } else {
+                "zh-Hans"
+            };
+        }
+        if let Some(&(code, _)) = LANGUAGES.iter().find(|(code, _)| code.eq_ignore_ascii_case(&normalized)) {
+            return code;
+        }
+        match base {
+            "no" | "nn" => return "nb",
+            "pt" => return "pt-BR",
+            _ => {}
+        }
+        if let Some(&(code, _)) = LANGUAGES.iter().find(|(code, _)| *code == base) {
+            return code;
+        }
+    }
+    "en"
+}
 
 fn table() -> &'static HashMap<String, String> {
     static TABLE: OnceLock<HashMap<String, String>> = OnceLock::new();
-    TABLE.get_or_init(|| parse(ENGLISH))
+    TABLE.get_or_init(|| {
+        let mut table = parse(catalog("en"));
+        if !cfg!(test) {
+            let codes = super::prefs::text(PREFERENCE)
+                .map(|code| vec![code])
+                .unwrap_or_else(openarc_native::page_tools::preferred_languages);
+            let selected = preferred(&codes);
+            if selected != "en" {
+                table.extend(parse(catalog(selected)));
+            }
+        }
+        table
+    })
 }
 
 /// A `.strings` file's `"key" = "value";` lines; comments and blank lines skipped.
@@ -117,6 +224,21 @@ fn format(template: &str, arguments: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matches_language_region_and_script_in_preference_order() {
+        for (code, _) in LANGUAGES {
+            assert_eq!(preferred(&[code.to_string()]), *code);
+            assert_eq!(parse(catalog(code)).len(), parse(catalog("en")).len(), "{code}");
+        }
+        assert_eq!(preferred(&["zz".into(), "ru_RU".into()]), "ru");
+        assert_eq!(preferred(&["zh-HK".into()]), "zh-Hant");
+        assert_eq!(preferred(&["zh-Hans-TW".into()]), "zh-Hans");
+        assert_eq!(preferred(&["no".into()]), "nb");
+        assert_eq!(preferred(&["es-MX".into()]), "es-MX");
+        assert_eq!(preferred(&["zz".into()]), "en");
+        assert_eq!(parse(catalog("ru"))["browser.tab.new"], "Новая вкладка");
+    }
 
     #[test]
     fn reads_the_mac_apps_strings() {

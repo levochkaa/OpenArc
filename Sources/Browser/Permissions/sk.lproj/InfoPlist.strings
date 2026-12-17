@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Webové stránky, ktorým to povolíte, sa môžu na vašom telefóne alebo tablete prihlásiť pomocou prístupového kľúča.";
+"NSScreenCaptureUsageDescription" = "Webové stránky, ktoré povolíte, môžu zobrazovať vašu obrazovku alebo okno, ako pri videohovore.";
+"NSCameraUsageDescription" = "Webové stránky, ktorým to povolíte, môžu používať váš fotoaparát.";
+"NSMicrophoneUsageDescription" = "Webové stránky, ktorým to povolíte, môžu používať váš mikrofón a diktovanie v rozhovore ho počúva, zatiaľ čo vy diktujete.";
+"NSLocalNetworkUsageDescription" = "Cast vyhľadá televízory a reproduktory vo vašej sieti, na ktorých sa dá prehrať stránka alebo video.";
+"NSLocationUsageDescription" = "Webové stránky, ktoré povolíte, môžu poznať vašu polohu.";
+"NSLocationWhenInUseUsageDescription" = "Webové stránky, ktoré povolíte, môžu poznať vašu polohu.";

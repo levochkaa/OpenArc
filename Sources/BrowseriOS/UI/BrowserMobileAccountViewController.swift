@@ -70,16 +70,24 @@ private extension UIFont {
 @MainActor final class BrowserMobileAccountViewController: UIViewController, UIAdaptivePresentationControllerDelegate,
     UITextFieldDelegate
 {
+    #if DEBUG
+        var showsServerSettings = ProcessInfo.processInfo.arguments.contains("--show-sync-server")
+    #endif
+
     // MARK: Private
 
     private let session: any BrowserMobileAccountSessionPresenting
+    #if DEBUG
     private let serverField = BrowserMobileAccountField()
+    #endif
     private let titleLabel = UILabel()
     private let statusLabel = UILabel()
     private let orLabel = UILabel()
     private let errorLabel = UILabel()
     private let consentLabel = UILabel()
+    #if DEBUG
     private let serverButton = UIButton(type: .system)
+    #endif
     private lazy var signInButton = ASAuthorizationAppleIDButton(
         authorizationButtonType: .signIn,
         authorizationButtonStyle: traitCollection.userInterfaceStyle == .dark ? .white : .black,
@@ -89,6 +97,8 @@ private extension UIFont {
         .github: UIButton(type: .system),
     ]
     private let loadProvidersButton = UIButton(type: .system)
+    private let emailButton = UIButton(type: .system)
+    private var enteringEmail = false
     private let emailField = BrowserMobileAccountField()
     private let sendCodeButton = UIButton(type: .system)
     private let codeSentLabel = UILabel()
@@ -109,7 +119,9 @@ private extension UIFont {
     private var signInAttempt: UUID?
     private var deleteTask: Task<Void, Never>?
     private var localError: String?
+    #if DEBUG
     private var renderedServerURL: URL?
+    #endif
     /// The account whose sign-in methods this screen asked for; a new server
     /// brings a new account.
     private weak var providersAccount: BrowserAccountStore?
@@ -167,9 +179,10 @@ private extension UIFont {
             requestEmailCode()
         } else if textField === codeField {
             signInWithCode()
-        } else {
-            configureServer()
         }
+        #if DEBUG
+            if textField === serverField { configureServer() }
+        #endif
         return true
     }
 
@@ -261,10 +274,13 @@ private extension UIFont {
         stack.addArrangedSubview(deleteAccountButton)
         // People use the app's own server; only development builds pick another.
         #if DEBUG
-            makeServerSection(in: stack)
+            if showsServerSettings {
+                makeServerSection(in: stack)
+            }
         #endif
     }
 
+    #if DEBUG
     private func makeServerSection(in stack: UIStackView) {
         // Whatever shows above, the server keeps its distance.
         let gap = UIView()
@@ -304,6 +320,7 @@ private extension UIFont {
         }
         stack.addArrangedSubview(serverButton)
     }
+    #endif
 
     /// The server's other sign-in methods: a button per web provider, then a
     /// code sent by email.
@@ -330,6 +347,15 @@ private extension UIFont {
         stack.addArrangedSubview(loadProvidersButton)
         orLabel.text = Self.localized("or")
         stack.addArrangedSubview(orLabel)
+        configure(emailButton, title: "Sign In with Email", id: "account.continue.email") { [weak self] in
+            guard let self else { return }
+            enteringEmail = true
+            render()
+            emailField.becomeFirstResponder()
+        }
+        emailButton.configuration?.image = UIImage(systemName: "envelope.fill")
+        emailButton.configuration?.imagePadding = 10
+        stack.addArrangedSubview(emailButton)
         for (field, placeholder, id) in [
             (emailField, "Email", "account.email"),
             (codeField, "6-digit code", "account.code"),
@@ -442,12 +468,15 @@ private extension UIFont {
 
     private func render() {
         let account = session.account
+    #if DEBUG
         if renderedServerURL != session.serverURL {
             renderedServerURL = session.serverURL
             serverField.text = session.serverURL?.absoluteString
         }
         serverField.isEnabled = !account.isAuthenticated && !account.isSigningIn
         serverButton.isEnabled = serverField.isEnabled
+    #endif
+
         // Native Sign in with Apple works whether or not the server lists
         // its web flow among the providers.
         signInButton.isHidden = account.isAuthenticated
@@ -482,7 +511,10 @@ private extension UIFont {
         } else if account.isSigningIn {
             statusLabel.text = Self.localized("Signing in…")
         } else if !account.isConfigured {
-            statusLabel.text = Self.localized("Enter your sync server to sign in.")
+            statusLabel.text = BrowserStrings.syncAccountServerNotConfigured
+            #if DEBUG
+                if showsServerSettings { statusLabel.text = Self.localized("Enter your sync server to sign in.") }
+            #endif
         } else if !account.isAuthenticated {
             statusLabel.text = Self.localized("Sign in to keep your Spaces and tabs in step with OpenArc on your Mac.")
         } else {
@@ -513,14 +545,23 @@ private extension UIFont {
         loadProvidersButton.isHidden = !offersSignIn || account.providers != nil || account.lastError == nil
         loadProvidersButton.isEnabled = isEnabled
         let request = providers.contains(.email) ? account.emailSignIn : nil
-        let showsEmail = providers.contains(.email) && request == nil
+        if !providers.contains(.email) {
+            enteringEmail = false
+            emailField.text = nil
+            codeField.text = nil
+        } else if request != nil {
+            enteringEmail = true
+        }
+        let showsEmail = enteringEmail && request == nil
+        emailButton.isHidden = !providers.contains(.email) || enteringEmail
+        emailButton.isEnabled = isEnabled
         let showsCode = request != nil
         let emailViews: [UIView] = [emailField, sendCodeButton]
         for view in emailViews {
             view.isHidden = !showsEmail
         }
         // "or" splits the one-tap sign-ins from the email code.
-        orLabel.isHidden = !showsEmail || account.isAuthenticated
+        orLabel.isHidden = !providers.contains(.email) || showsCode
         let codeViews: [UIView] = [
             codeSentLabel,
             codeField,
@@ -565,6 +606,7 @@ private extension UIFont {
         }
     }
 
+    #if DEBUG
     private func configureServer() {
         do {
             try session.configureServer(serverField.text ?? "")
@@ -575,6 +617,7 @@ private extension UIFont {
         }
         render()
     }
+    #endif
 
     /// What deletion removes and what stays. Website data goes only when the
     /// user picks the second button.

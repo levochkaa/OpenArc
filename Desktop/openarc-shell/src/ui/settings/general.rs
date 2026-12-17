@@ -69,6 +69,7 @@ pub(super) fn render(
     general.push(super::engines::engine_row(colors, window));
     #[cfg(target_os = "macos")]
     general.push(super::engines::interface_row(colors, window));
+    general.push(language_row(colors, window));
     general.push(appearance_row(colors, window));
     general.push(toggle(
         "adaptive-dark-mode",
@@ -241,6 +242,33 @@ fn offered_editions() -> Vec<(&'static str, &'static str)> {
 #[cfg(target_os = "macos")]
 fn chosen_edition() -> String {
     if prefs::text(key::UPDATE_EDITION).as_deref() == Some("cef") { "chrome".to_owned() } else { installed_edition() }
+}
+
+fn language_row(colors: &Colors, window: &Window) -> AnyElement {
+    use super::strings::{LANGUAGES, PREFERENCE};
+    let mut options = vec![(String::new(), t("browser.settings.app_language.system"))];
+    options.extend(LANGUAGES.iter().map(|(code, name)| (code.to_string(), name.to_string())));
+    let current = prefs::text(PREFERENCE).unwrap_or_default();
+    let selected = options.iter().position(|(code, _)| *code == current).unwrap_or(0);
+    picker(
+        "app-language",
+        "browser.settings.app_language",
+        Some("browser.settings.app_language.detail"),
+        options,
+        Some(selected),
+        true,
+        colors,
+        window,
+        |code, _| {
+            prefs::set_text(PREFERENCE, (!code.is_empty()).then_some(code));
+            #[cfg(target_os = "macos")]
+            if code.is_empty() {
+                prefs::set_text("AppleLanguages", None);
+            } else {
+                openarc_native::set_defaults_strings("AppleLanguages", &[code.to_owned()]);
+            }
+        },
+    )
 }
 
 fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {

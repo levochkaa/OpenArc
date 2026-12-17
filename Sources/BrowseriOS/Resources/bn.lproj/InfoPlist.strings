@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "আপনার অনুমতি দেওয়া ওয়েবসাইটগুলি আপনার ক্যামেরা ব্যবহার করতে পারে৷";
+"NSLocationWhenInUseUsageDescription" = "আপনার অনুমতি দেওয়া ওয়েবসাইটগুলি আপনার অবস্থান জানতে পারে৷";
+"NSMicrophoneUsageDescription" = "অনুসন্ধানে শ্রুতিলিপি, এবং আপনার অনুমতি দেওয়া ওয়েবসাইটগুলি আপনার মাইক্রোফোন ব্যবহার করতে পারে৷";
+"NSSpeechRecognitionUsageDescription" = "অনুসন্ধানে শ্রুতিবদ্ধতা আপনি যা বলেন তা পাঠ্যে পরিণত করে।";
+"NSPhotoLibraryAddUsageDescription" = "ওয়েবসাইটগুলি থেকে আপনার সংরক্ষণ করা ছবিগুলি আপনার ফটো লাইব্রেরিতে যায়৷";

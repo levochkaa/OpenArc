@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Websites die u toestaat, kunnen inloggen met een toegangssleutel op uw telefoon of tablet.";
+"NSScreenCaptureUsageDescription" = "Websites die u toestaat, kunnen uw scherm of een venster weergeven, zoals bij een videogesprek.";
+"NSCameraUsageDescription" = "Websites die u toestaat, kunnen uw camera gebruiken.";
+"NSMicrophoneUsageDescription" = "Websites die u toestaat, kunnen uw microfoon gebruiken en het dictaat in Chat luistert ernaar terwijl u dicteert.";
+"NSLocalNetworkUsageDescription" = "Cast zoekt naar tv's en luidsprekers in uw netwerk waarop u een pagina of video kunt afspelen.";
+"NSLocationUsageDescription" = "Websites die u toestaat, kunnen uw locatie kennen.";
+"NSLocationWhenInUseUsageDescription" = "Websites die u toestaat, kunnen uw locatie kennen.";

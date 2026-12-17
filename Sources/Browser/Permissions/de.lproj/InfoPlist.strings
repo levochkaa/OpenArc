@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Von Ihnen zugelassene Websites können sich mit einem Passkey auf Ihrem Telefon oder Tablet anmelden.";
+"NSScreenCaptureUsageDescription" = "Von Ihnen zugelassene Websites können Ihren Bildschirm oder ein Fenster anzeigen, wie bei einem Videoanruf.";
+"NSCameraUsageDescription" = "Von Ihnen zugelassene Websites dürfen Ihre Kamera verwenden.";
+"NSMicrophoneUsageDescription" = "Websites, die Sie zulassen, können Ihr Mikrofon verwenden, und Diktat im Chat hört es ab, während Sie diktieren.";
+"NSLocalNetworkUsageDescription" = "Cast sucht in Ihrem Netzwerk nach Fernsehern und Lautsprechern, auf denen eine Seite oder ein Video abgespielt werden kann.";
+"NSLocationUsageDescription" = "Websites, die Sie zulassen, können Ihren Standort kennen.";
+"NSLocationWhenInUseUsageDescription" = "Websites, die Sie zulassen, können Ihren Standort kennen.";

@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Site-urile web pe care le permiteți vă pot folosi camera.";
+"NSLocationWhenInUseUsageDescription" = "Site-urile web pe care le permiteți vă pot cunoaște locația.";
+"NSMicrophoneUsageDescription" = "Dictarea în căutare și site-urile web pe care le permiteți vă pot folosi microfonul.";
+"NSSpeechRecognitionUsageDescription" = "Dictarea în căutare transformă ceea ce spui în text.";
+"NSPhotoLibraryAddUsageDescription" = "Imaginile pe care le salvați de pe site-uri web ajung în biblioteca dvs. de fotografii.";

@@ -1996,7 +1996,7 @@ impl NoteEditor {
             .id("browser.note.missing")
             .role(Role::Group)
             .accessibility_id("browser.note.missing")
-            .aria_label("This note isn’t on this Mac")
+            .aria_label(crate::ui::settings::strings::t("browser.notes.missing_title"))
             .size_full()
             .flex()
             .flex_col()
@@ -2008,13 +2008,13 @@ impl NoteEditor {
                     .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.primary_text)
-                    .child("This note isn’t on this Mac"),
+                    .child(crate::ui::settings::strings::t("browser.notes.missing_title")),
             )
             .child(
                 div()
                     .text_size(px(13.))
                     .text_color(theme.secondary_text)
-                    .child("Notes stay on the Mac where they were written."),
+                    .child(crate::ui::settings::strings::t("browser.notes.missing_message")),
             )
             .into_any_element()
     }
@@ -2192,7 +2192,7 @@ impl Render for NoteEditor {
             chrome_button("browser.note.menu", "ellipsis", menu_style, PressEffect::None, true, &theme, window, cx)
                 .role(Role::Button)
                 .accessibility_id("browser.note.menu")
-                .aria_label("Note Menu")
+                .aria_label(crate::ui::settings::strings::t("browser.note.menu"))
                 .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                     let position = point(this.size.width - px(44.), px(44.));
                     let _ = event;

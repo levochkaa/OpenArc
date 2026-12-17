@@ -256,7 +256,6 @@
 "This page is already in %@." = "This page is already in %@.";
 "This page's language can't be translated on this device." = "This page's language can't be translated on this device.";
 "Couldn't Translate" = "Couldn't Translate";
-"OK" = "OK";
 "Open Link" = "Open Link";
 "Open in New Tab" = "Open in New Tab";
 "Open in Background Tab" = "Open in Background Tab";
@@ -377,3 +376,4 @@
 "Swipe %@ in from the left edge of the screen" = "Swipe %@ in from the left edge of the screen";
 "Switch between your Spaces" = "Switch between your Spaces";
 "Hold the %@ to see every Space" = "Hold the %@ to see every Space";
+"Sign In with Email" = "Sign In with Email";

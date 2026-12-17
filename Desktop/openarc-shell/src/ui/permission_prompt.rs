@@ -329,7 +329,7 @@ impl Render for PermissionPrompt {
         )
         .role(Role::Button)
         .accessibility_id("browser.site-permission.dismiss")
-        .aria_label("Close")
+        .aria_label(crate::ui::settings::strings::t("browser.reader.close"))
         .absolute()
         .right(px(PADDING))
         .top(px(PADDING + 2.))

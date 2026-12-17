@@ -82,6 +82,7 @@ import UIKit
     @Test func accountSheetRequiresExplicitServerAndPreservesUnsubmittedDraft() async throws {
         let session = MobileAccountSession(configured: false)
         let controller = BrowserMobileAccountViewController(session: session)
+        controller.showsServerSettings = true
         let host = try MobileAccountHost(controller: UINavigationController(rootViewController: controller))
         defer { host.close() }
         let field = try #require(controller.view.accountView("account.server") as? UITextField)

@@ -133,13 +133,8 @@ build="${build:-$(project_value CURRENT_PROJECT_VERSION)}"
 SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
   Support/ChatAgent/extensions/openarc-chat.ts
   Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
-  Sources/Browser/Resources/OpenArcToolbarColor.js Sources/Browser/Resources/TranslationBubble.svg
-  Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/OpenArcJSONViewer.js
-  Sources/Browser/Resources/en.lproj/Localizable.strings
+  Sources/Browser/Resources
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
-  Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
-  Sources/Browser/Resources/filter-list-easylist-cookie.txt Sources/Browser/Resources/filter-list-ruadlist.txt
-  Sources/Browser/Resources/Credits.html
   Sources/Browser/Assets.xcassets/AppIcon.appiconset project.yml LICENSE Chromium/VERSION script/release_linux.sh
   script/release_linux)
 

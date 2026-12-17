@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Websites die u toestaat, kunnen uw camera gebruiken.";
+"NSLocationWhenInUseUsageDescription" = "Websites die u toestaat, kunnen uw locatie kennen.";
+"NSMicrophoneUsageDescription" = "Dicteren in zoekopdrachten en websites die u toestaat, kunnen uw microfoon gebruiken.";
+"NSSpeechRecognitionUsageDescription" = "Door te dicteren tijdens het zoeken, wordt wat u zegt omgezet in tekst.";
+"NSPhotoLibraryAddUsageDescription" = "Afbeeldingen die u van websites opslaat, gaan naar uw fotobibliotheek.";

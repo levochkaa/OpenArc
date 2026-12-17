@@ -64,12 +64,22 @@ enum BrowserMobileVoiceSearchLanguages {
 /// Settings ▸ Languages: the languages Voice Search may listen in. Tapping one
 /// makes it the one in use; Keyboard Language follows the keyboard.
 final class BrowserMobileLanguagesViewController: UITableViewController {
-    // MARK: Lifecycle
+    // MARK: Private
+
+    private enum Row {
+        case keyboard
+        case language(String)
+        case add
+    }
+
+    private let defaults: UserDefaults
+
+    private var languages: [String] { BrowserMobileVoiceSearchLanguages.list(defaults) }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(style: .insetGrouped)
-        title = String(localized: "Languages", table: "Mobile")
+        title = String(localized: "Voice Search", table: "Mobile")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -114,7 +124,7 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
             content.text = String(localized: "Keyboard Language", table: "Mobile")
             cell.accessoryType = preferred == nil ? .checkmark : .none
             cell.accessibilityIdentifier = "browser.languages.keyboard"
-        case let .language(language):
+        case .language(let language):
             content.text = BrowserMobileVoiceSearchLanguages.name(language)
             content.secondaryText = BrowserMobileVoiceSearchLanguages.nativeName(language)
             cell.accessoryType = preferred == language ? .checkmark : .none
@@ -134,7 +144,7 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
         switch row(at: indexPath) {
         case .keyboard:
             BrowserMobileVoiceSearchLanguages.setPreferred(nil, defaults: defaults)
-        case let .language(language):
+        case .language(let language):
             BrowserMobileVoiceSearchLanguages.setPreferred(language, defaults: defaults)
         case .add:
             navigationController?.pushViewController(
@@ -148,7 +158,7 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
     override func tableView(
         _: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath,
     ) -> UISwipeActionsConfiguration? {
-        guard case let .language(language) = row(at: indexPath) else { return nil }
+        guard case .language(let language) = row(at: indexPath) else { return nil }
         let remove = UIContextualAction(
             style: .destructive, title: String(localized: "Remove", table: "Mobile"),
         ) { [weak self] _, _, done in
@@ -159,18 +169,6 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
         }
         return UISwipeActionsConfiguration(actions: [remove])
     }
-
-    // MARK: Private
-
-    private enum Row {
-        case keyboard
-        case language(String)
-        case add
-    }
-
-    private let defaults: UserDefaults
-
-    private var languages: [String] { BrowserMobileVoiceSearchLanguages.list(defaults) }
 
     private func row(at indexPath: IndexPath) -> Row {
         let languages = languages
@@ -184,7 +182,11 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
 
 /// Every language the speech recognizer knows, to search and add.
 final class BrowserMobileAddLanguageViewController: UITableViewController, UISearchResultsUpdating {
-    // MARK: Lifecycle
+    // MARK: Private
+
+    private let defaults: UserDefaults
+    private var all = [String]()
+    private var shown = [String]()
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -193,22 +195,6 @@ final class BrowserMobileAddLanguageViewController: UITableViewController, UISea
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    // MARK: Internal
-
-    /// The recognizer's languages by name, leaving out those already added.
-    nonisolated static func choices(
-        supported: Set<Locale>, added: [String], name: (String) -> String,
-    ) -> [String] {
-        Set(supported.map(\.identifier)).subtracting(added)
-            .sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
-    }
-
-    nonisolated static func matches(_ language: String, query: String, name: String, nativeName: String) -> Bool {
-        let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return true }
-        return [name, nativeName, language].contains { $0.localizedStandardContains(query) }
-    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -248,6 +234,23 @@ final class BrowserMobileAddLanguageViewController: UITableViewController, UISea
         navigationController?.popViewController(animated: true)
     }
 
+    // MARK: Internal
+
+    /// The recognizer's languages by name, leaving out those already added.
+    nonisolated static func choices(
+        supported: Set<Locale>, added: [String], name: (String) -> String,
+    ) -> [String] {
+        Set(supported.map(\.identifier))
+            .subtracting(added)
+            .sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+    }
+
+    nonisolated static func matches(_ language: String, query: String, name: String, nativeName: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return true }
+        return [name, nativeName, language].contains { $0.localizedStandardContains(query) }
+    }
+
     func updateSearchResults(for searchController: UISearchController) {
         let query = searchController.searchBar.text ?? ""
         shown = all.filter {
@@ -258,10 +261,4 @@ final class BrowserMobileAddLanguageViewController: UITableViewController, UISea
         }
         tableView.reloadData()
     }
-
-    // MARK: Private
-
-    private let defaults: UserDefaults
-    private var all = [String]()
-    private var shown = [String]()
 }

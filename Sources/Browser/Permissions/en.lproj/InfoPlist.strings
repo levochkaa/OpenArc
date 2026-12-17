@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Websites you allow can sign in with a passkey on your phone or tablet.";
+"NSScreenCaptureUsageDescription" = "Websites you allow can show your screen or a window, as in a video call.";
+"NSCameraUsageDescription" = "Websites you allow can use your camera.";
+"NSMicrophoneUsageDescription" = "Websites you allow can use your microphone, and dictation in Chat listens to it while you dictate.";
+"NSLocalNetworkUsageDescription" = "Cast looks for TVs and speakers on your network to play a page or a video on.";
+"NSLocationUsageDescription" = "Websites you allow can know your location.";
+"NSLocationWhenInUseUsageDescription" = "Websites you allow can know your location.";

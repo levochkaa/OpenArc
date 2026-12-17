@@ -213,7 +213,7 @@ impl BrowserWindow {
         )
         .role(gpui::Role::Button)
         .accessibility_id("browser.extension-panel.close")
-        .aria_label("Close Side Panel")
+        .aria_label(crate::ui::settings::strings::t("browser.extensions.close_side_panel"))
         .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
         let page_height = (height - px(HEADER_HEIGHT)).max(px(0.));
         // Only the page's bottom corners are the panel's; its top meets the header.

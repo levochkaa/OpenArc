@@ -443,7 +443,7 @@ impl SiteControls {
                 .id("browser.extensions.manage")
                 .role(gpui::Role::Button)
                 .accessibility_id("browser.extensions.manage")
-                .aria_label("Manage")
+                .aria_label(crate::ui::settings::strings::t("browser.extensions.manage"))
                 .absolute()
                 // A borderless button's text keeps its cell's 2 pt inset from the button's frame.
                 .right(px(PADDING + LABEL_INSET))
@@ -454,7 +454,7 @@ impl SiteControls {
                 .text_size(px(12.))
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(Rgba { r: 0.255, g: 0.612, b: 1., a: 1. })
-                .child("Manage")
+                .child(crate::ui::settings::strings::t("browser.extensions.manage"))
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(SiteControlsEvent::ManageExtensions)))
                 .into_any_element(),
         );
@@ -507,7 +507,7 @@ impl SiteControls {
                     .id("browser.extensions.add")
                     .role(gpui::Role::Button)
                     .accessibility_id("browser.extensions.add")
-                    .aria_label("Add Extension…")
+                    .aria_label(crate::ui::settings::strings::t("browser.extensions.add"))
                     .child(centered_glyph("plus", 16., Weight::Semibold, label(dark), 16.))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SiteControlsEvent::AddExtension))),
             };
@@ -552,7 +552,7 @@ impl SiteControls {
                         keycap(edit_id.clone(), 0.21, false, true, 12.)
                             .role(gpui::Role::Button)
                             .accessibility_id(edit_id)
-                            .aria_label("Edit Boost")
+                            .aria_label(crate::ui::settings::strings::t("browser.boost.edit"))
                             .absolute()
                             .right(px(4.))
                             .top(px((ROW - 24.) / 2.))
@@ -677,7 +677,7 @@ impl SiteControls {
             keycap("browser.site-control.more".into(), 0.21, false, snapshot.can_open_more, ITEM / 2.)
                 .role(gpui::Role::Button)
                 .accessibility_id("browser.site-control.more")
-                .aria_label("More")
+                .aria_label(crate::ui::settings::strings::t("browser.library.more_actions"))
                 .absolute()
                 .left(px(WIDTH - PADDING - ITEM))
                 .top(px(y))

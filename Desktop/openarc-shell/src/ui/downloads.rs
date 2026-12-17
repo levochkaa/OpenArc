@@ -291,7 +291,7 @@ impl Render for DownloadsTray {
             .id("browser.downloads.popover")
             .role(Role::Group)
             .accessibility_id("browser.downloads.popover")
-            .aria_label("Downloads")
+            .aria_label(crate::ui::settings::strings::t("browser.library.media_source.downloads"))
             .occlude()
             .relative()
             .w(WIDTH)
@@ -314,14 +314,14 @@ impl Render for DownloadsTray {
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.primary_text)
-                    .child("Downloads"),
+                    .child(crate::ui::settings::strings::t("browser.library.media_source.downloads")),
             )
             .child(
                 div()
                     .id("browser.downloads.clear-finished")
                     .role(Role::Button)
                     .accessibility_id("browser.downloads.clear-finished")
-                    .aria_label("Clear Finished")
+                    .aria_label(crate::ui::settings::strings::t("browser.downloads.clear_finished"))
                     .absolute()
                     .right(px(INSET))
                     .top(px(14.))
@@ -333,7 +333,7 @@ impl Render for DownloadsTray {
                             .cursor_pointer()
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(DownloadsEvent::ClearFinished)))
                     })
-                    .child("Clear Finished"),
+                    .child(crate::ui::settings::strings::t("browser.downloads.clear_finished")),
             )
             .map(|tray| {
                 if self.downloads.is_empty() {
@@ -349,7 +349,7 @@ impl Render for DownloadsTray {
                             .justify_center()
                             .text_size(px(13.))
                             .text_color(theme.secondary_text)
-                            .child("No downloads yet"),
+                            .child(crate::ui::settings::strings::t("browser.downloads.empty")),
                     )
                 } else {
                     tray.child(

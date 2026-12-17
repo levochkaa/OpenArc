@@ -603,7 +603,7 @@ impl ThemeEditor {
             .id("browser.space-theme.pad")
             .role(Role::Group)
             .accessibility_id("browser.space-theme.pad")
-            .aria_label("Tap to pick a color for this space")
+            .aria_label(crate::ui::settings::strings::t("browser.space.theme.empty"))
             .absolute()
             .left(px(PAD))
             .top(px(PAD))
@@ -666,7 +666,7 @@ impl ThemeEditor {
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(white(0.92))
-                    .child("Tap to pick a color for this space"),
+                    .child(crate::ui::settings::strings::t("browser.space.theme.empty")),
             );
         }
         // The key knob on top, the others under it.
@@ -789,7 +789,7 @@ impl ThemeEditor {
             .id("browser.space-theme.intensity")
             .role(Role::Slider)
             .accessibility_id("browser.space-theme.intensity")
-            .aria_label("Intensity")
+            .aria_label(crate::ui::settings::strings::t("browser.space.theme.intensity"))
             .absolute()
             .left(px(SLIDER[0]))
             .top(px(SLIDER[1]))
@@ -882,7 +882,7 @@ impl ThemeEditor {
             .id("browser.space-theme.texture")
             .role(Role::Button)
             .accessibility_id("browser.space-theme.texture")
-            .aria_label("Cycle noise texture")
+            .aria_label(crate::ui::settings::strings::t("browser.space.theme.cycle_texture"))
             .absolute()
             .left(px(DIAL[0]))
             .top(px(DIAL[1]))
@@ -982,7 +982,7 @@ impl Render for ThemeEditor {
             .on_action(cx.listener(Self::dismiss))
             .role(Role::Group)
             .accessibility_id("browser.space-theme")
-            .aria_label("Edit Theme Color")
+            .aria_label(crate::ui::settings::strings::t("browser.space.edit_theme_action"))
             .relative()
             .w(WIDTH)
             .h(HEIGHT)

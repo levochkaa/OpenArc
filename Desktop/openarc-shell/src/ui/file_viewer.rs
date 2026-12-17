@@ -529,7 +529,7 @@ impl Render for FileViewer {
             .id("browser.file-viewer.menu")
             .role(Role::Button)
             .accessibility_id("browser.file-viewer.menu")
-            .aria_label("More")
+            .aria_label(crate::ui::settings::strings::t("browser.library.more_actions"))
             .flex_none()
             .size(px(BUTTON))
             .rounded(px(9.))

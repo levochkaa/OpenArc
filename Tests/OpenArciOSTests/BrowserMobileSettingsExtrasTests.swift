@@ -167,3 +167,15 @@ private func scratchDefaults() throws -> UserDefaults {
     }
     #expect(!review.claimRequest(now: start + 3 * 86400))
 }
+
+@Test func appLanguageCanReturnToSystemWithoutChangingVoiceSearch() throws {
+    let defaults = try scratchDefaults()
+    BrowserMobileVoiceSearchLanguages.add("de-DE", defaults: defaults)
+    #expect(BrowserAppLanguage.selected(defaults).isEmpty)
+    BrowserAppLanguage.select("zh-Hant", in: defaults)
+    #expect(BrowserAppLanguage.selected(defaults) == "zh-Hant")
+    #expect(defaults.stringArray(forKey: "AppleLanguages") == ["zh-Hant"])
+    BrowserAppLanguage.select("", in: defaults)
+    #expect(BrowserAppLanguage.selected(defaults).isEmpty)
+    #expect(BrowserMobileVoiceSearchLanguages.preferred(defaults) == "de-DE")
+}

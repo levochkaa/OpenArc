@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "ನೀವು ಅನುಮತಿಸುವ ವೆಬ್‌ಸೈಟ್‌ಗಳು ನಿಮ್ಮ ಕ್ಯಾಮರಾವನ್ನು ಬಳಸಬಹುದು.";
+"NSLocationWhenInUseUsageDescription" = "ನೀವು ಅನುಮತಿಸುವ ವೆಬ್‌ಸೈಟ್‌ಗಳು ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ತಿಳಿದುಕೊಳ್ಳಬಹುದು.";
+"NSMicrophoneUsageDescription" = "ಹುಡುಕಾಟದಲ್ಲಿ ಡಿಕ್ಟೇಶನ್ ಮತ್ತು ನೀವು ಅನುಮತಿಸುವ ವೆಬ್‌ಸೈಟ್‌ಗಳು ನಿಮ್ಮ ಮೈಕ್ರೊಫೋನ್ ಅನ್ನು ಬಳಸಬಹುದು.";
+"NSSpeechRecognitionUsageDescription" = "ಹುಡುಕಾಟದಲ್ಲಿ ಡಿಕ್ಟೇಶನ್ ನೀವು ಹೇಳುವುದನ್ನು ಪಠ್ಯವಾಗಿ ಪರಿವರ್ತಿಸುತ್ತದೆ.";
+"NSPhotoLibraryAddUsageDescription" = "ವೆಬ್‌ಸೈಟ್‌ಗಳಿಂದ ನೀವು ಉಳಿಸುವ ಚಿತ್ರಗಳು ನಿಮ್ಮ ಫೋಟೋ ಲೈಬ್ರರಿಗೆ ಹೋಗುತ್ತವೆ.";

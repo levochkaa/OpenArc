@@ -3856,6 +3856,10 @@ enum BrowserStrings {
         comment: "Placeholder of the email field for signing in with a code.",
     )
 
+    static let syncAccountContinueEmail = NSLocalizedString(
+        "browser.sync.account.continue_email",
+        comment: "Button revealing the email sign-in form.",
+    )
     static let syncAccountSendCode = NSLocalizedString(
         "browser.sync.account.send_code",
         comment: "Button title that emails a sign-in code.",

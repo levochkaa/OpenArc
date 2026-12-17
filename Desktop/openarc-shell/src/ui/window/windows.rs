@@ -3108,7 +3108,7 @@ impl BrowserWindow {
                 .id("browser.content.moved-page")
                 .role(gpui::Role::Button)
                 .accessibility_id("browser.content.moved-page")
-                .aria_label("Shown in Another Window")
+                .aria_label(crate::ui::settings::strings::t("browser.content.moved_page_show_here"))
                 .relative()
                 .size_full()
                 .children(picture.map(|picture| {

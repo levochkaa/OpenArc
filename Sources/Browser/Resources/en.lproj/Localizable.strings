@@ -601,7 +601,7 @@
 "browser.settings.default_browser_section" = "Default Browser";
 "browser.sync.account.sign_out" = "Sign Out";
 "browser.sync.account.signed_in" = "Signed in";
-"browser.sync.account.server_not_configured" = "Set OPENARC_SYNC_BASE_URL to enable sync.";
+"browser.sync.account.server_not_configured" = "Sign-in is unavailable. Please try again later.";
 "browser.sync.account.device" = "Device %@";
 "browser.sync.account.enable" = "Enable Sync for This Profile";
 "browser.sync.account.enable_detail" = "Sync this profile’s Spaces and tabs with this account. Existing local and account data will be combined. This profile will remain linked to this account after signing out.";
@@ -1663,11 +1663,6 @@
 "browser.today_folder.remove" = "Remove Folder";
 "browser.today_folder.archive" = "Archive Tabs in Folder";
 
-"browser.today_folder.move_to" = "Move to Folder";
-"browser.today_folder.remove_tab" = "Remove from Folder";
-"browser.today_folder.remove_from_group" = "Remove from Group";
-"browser.today_folder.remove" = "Remove Folder";
-"browser.today_folder.archive" = "Archive Tabs in Folder";
 
 /* Max */
 "browser.max.title" = "Max";
@@ -1739,11 +1734,6 @@
 "browser.max.picture.tab_title" = "Interior Design Book";
 "browser.max.picture.renamed_file" = "Trip to Lisbon.pdf";
 "browser.max.picture.ask" = "Ask anything";
-"browser.today_folder.move_to" = "Move to Folder";
-"browser.today_folder.remove_tab" = "Remove from Folder";
-"browser.today_folder.remove_from_group" = "Remove from Group";
-"browser.today_folder.remove" = "Remove Folder";
-"browser.today_folder.archive" = "Archive Tabs in Folder";
 
 /* Page tools: instant answers, reader, page watches and the rest (BrowserStrings+PageTools.swift). */
 "browser.instant_answer.high_low" = "H %1$@ L %2$@";
@@ -2006,3 +1996,12 @@
 "browser.toast.site_how" = "Type %@ in the command bar and press Tab to search this site.";
 "browser.toast.meet_link" = "Meet links now open in your current Space!";
 "browser.toast.meet_settings" = "Choose where they open";
+"browser.settings.app_language" = "App Language";
+"browser.settings.app_language.system" = "System Default";
+"browser.settings.app_language.detail" = "Applies the next time you open OpenArc.";
+"browser.sync.account.continue_email" = "Sign In with Email";
+"browser.capture.area" = "Capture Area";
+"browser.split.close_pane" = "Close Split Pane";
+"browser.easel.tools" = "Easel Tools";
+"browser.split.move_pane" = "Move Pane";
+"browser.note.menu" = "Note Menu";

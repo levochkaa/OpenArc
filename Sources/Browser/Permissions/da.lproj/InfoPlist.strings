@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Websteder, du tillader, kan logge ind med en adgangsnøgle på din telefon eller tablet.";
+"NSScreenCaptureUsageDescription" = "Websteder, du tillader, kan vise din skærm eller et vindue, som i et videoopkald.";
+"NSCameraUsageDescription" = "Websteder, du tillader, kan bruge dit kamera.";
+"NSMicrophoneUsageDescription" = "Websteder, du tillader, kan bruge din mikrofon, og diktering i Chat lytter til den, mens du dikterer.";
+"NSLocalNetworkUsageDescription" = "Cast leder efter tv'er og højttalere på dit netværk til at afspille en side eller en video på.";
+"NSLocationUsageDescription" = "Websteder, du tillader, kan kende din placering.";
+"NSLocationWhenInUseUsageDescription" = "Websteder, du tillader, kan kende din placering.";

@@ -56,6 +56,7 @@ struct BrowserSettingsIcon {
         "update-edition": .init("square.stack.3d.up.fill", .systemGray),
         "engine": .init("cpu.fill", .systemOrange),
         "interface": .init("sidebar.left", .systemIndigo),
+        "app-language": .init("globe", .systemTeal),
         "appearance": .init("circle.lefthalf.filled", .systemIndigo),
         "adaptive-dark-mode": .init("moon.fill", .systemIndigo),
         "theme": .init("paintpalette.fill", .systemIndigo),
@@ -492,6 +493,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private let sharedLinksBody = NSStackView()
     private var sharedLinksSection: NSView?
     /// Kept across refreshes, so typing survives the account store's updates.
+    private var enteringAccountEmail = false
     private let accountEmailField = NSTextField()
     private let accountCodeField = NSTextField()
     private var isShowingEmailCodeEntry = false
@@ -706,7 +708,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         case .apple: BrowserStrings.syncAccountContinueWithApple
         case .google: BrowserStrings.syncAccountContinueWithGoogle
         case .github: BrowserStrings.syncAccountContinueWithGitHub
-        case .email: BrowserStrings.syncAccountSendCode
+        case .email: BrowserStrings.syncAccountContinueEmail
         }
     }
 
@@ -922,6 +924,14 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 updateEditionRow,
                 engineRow(),
                 interfaceRow(),
+                picker(
+                    "app-language", BrowserAppLanguage.title,
+                    detail: BrowserAppLanguage.detail,
+                    options: BrowserAppLanguage.options,
+                    title: BrowserAppLanguage.name,
+                    get: { BrowserAppLanguage.selected(.standard) },
+                    set: { BrowserAppLanguage.select($0, in: .standard) },
+                ),
                 picker(
                     "appearance",
                     BrowserStrings.settingsAppearance,
@@ -2603,6 +2613,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         guard pane == .accounts else { return }
         var rows = [NSView]()
         if let accountStore, let session = accountStore.session {
+            enteringAccountEmail = false
+            accountEmailField.stringValue = ""
+            accountCodeField.stringValue = ""
             rows.append(signedInRow(email: session.userEmail, deviceID: session.deviceID, accountStore: accountStore))
             switch accountStore.bindingState {
             case .needsConsent:
@@ -2983,6 +2996,19 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         guard providers.contains(.email) else { return rows }
         if !rows.isEmpty {
             rows.append(orDivider())
+        }
+        if accountStore.emailSignIn != nil { enteringAccountEmail = true }
+        guard enteringAccountEmail else {
+            let button = BrowserActionButton(BrowserStrings.syncAccountContinueEmail) { [weak self] in
+                guard let self else { return }
+                enteringAccountEmail = true
+                refreshAccounts()
+                view.window?.makeFirstResponder(accountEmailField)
+            }
+            button.isEnabled = isEnabled
+            button.setAccessibilityIdentifier("browser.settings.account.continue-with-email")
+            rows.append(signInWidth(button))
+            return rows
         }
         accountEmailField.isEnabled = isEnabled
         accountCodeField.isEnabled = isEnabled

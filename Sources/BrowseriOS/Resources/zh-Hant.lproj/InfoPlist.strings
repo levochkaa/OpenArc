@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "您允許的網站可以使用您的相機。";
+"NSLocationWhenInUseUsageDescription" = "您允許的網站可以知道您的位置。";
+"NSMicrophoneUsageDescription" = "搜尋中的聽寫以及您允許的網站可以使用您的麥克風。";
+"NSSpeechRecognitionUsageDescription" = "搜尋中的聽寫功能會將您所說的內容轉換為文字。";
+"NSPhotoLibraryAddUsageDescription" = "您從網站保存的圖像將轉到您的照片庫。";

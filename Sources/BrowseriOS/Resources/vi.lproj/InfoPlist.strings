@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Các trang web bạn cho phép có thể sử dụng máy ảnh của bạn.";
+"NSLocationWhenInUseUsageDescription" = "Các trang web bạn cho phép có thể biết vị trí của bạn.";
+"NSMicrophoneUsageDescription" = "Đọc chính tả trong tìm kiếm và các trang web bạn cho phép có thể sử dụng micrô của bạn.";
+"NSSpeechRecognitionUsageDescription" = "Đọc chính tả trong tìm kiếm sẽ biến những gì bạn nói thành văn bản.";
+"NSPhotoLibraryAddUsageDescription" = "Hình ảnh bạn lưu từ trang web sẽ được chuyển đến thư viện ảnh của bạn.";

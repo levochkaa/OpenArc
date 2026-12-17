@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Site-urile web pe care le permiteți se pot conecta cu o cheie de acces pe telefon sau tabletă.";
+"NSScreenCaptureUsageDescription" = "Site-urile web pe care le permiteți vă pot afișa ecranul sau o fereastră, ca într-un apel video.";
+"NSCameraUsageDescription" = "Site-urile web pe care le permiteți vă pot folosi camera.";
+"NSMicrophoneUsageDescription" = "Site-urile web pe care le permiteți vă pot folosi microfonul, iar dictarea din Chat îl ascultă în timp ce dictați.";
+"NSLocalNetworkUsageDescription" = "Cast caută televizoare și difuzoare în rețeaua dvs. pentru a reda o pagină sau un videoclip.";
+"NSLocationUsageDescription" = "Site-urile web pe care le permiteți vă pot cunoaște locația.";
+"NSLocationWhenInUseUsageDescription" = "Site-urile web pe care le permiteți vă pot cunoaște locația.";

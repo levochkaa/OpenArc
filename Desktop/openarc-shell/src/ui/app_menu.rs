@@ -5,6 +5,7 @@
 use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 
 use super::{
+    settings::strings::{t, tf},
     text_input,
     window::{
         AddSplitView, BackToSearchResults, BringAllToFront, CaptureArea, ChangeSpaceProfile, ClearToday,
@@ -137,15 +138,18 @@ pub struct OpenMobileTab(pub String);
 /// File ▸ New Chat (⌘⇧O) or View ▸ Show Chat (⌘B), as the Mac app has them.
 fn chat_item(toggle: bool, extra: &super::window::menu_commands::MenuExtras) -> Option<MenuItem> {
     Some(if toggle {
-        MenuItem::action(if extra.chat_shown { "Hide Chat" } else { "Show Chat" }, super::chat::ToggleChat)
-            .disabled(!extra.supports_chats)
+        MenuItem::action(
+            if extra.chat_shown { t("browser.menu.hide_chat") } else { t("browser.menu.show_chat") },
+            super::chat::ToggleChat,
+        )
+        .disabled(!extra.supports_chats)
     } else {
-        MenuItem::action("New Chat", super::chat::NewChat).disabled(!extra.supports_chats)
+        MenuItem::action(t("browser.menu.new_chat"), super::chat::NewChat).disabled(!extra.supports_chats)
     })
 }
 
 fn unavailable(title: &'static str) -> MenuItem {
-    MenuItem::action(title, Unavailable(title)).disabled(true)
+    MenuItem::action(t(title), Unavailable(title)).disabled(true)
 }
 
 /// The keys of the items that have them, as AppKit's `BrowserKeyboardShortcuts` gives them: the working items' and
@@ -195,7 +199,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         use super::window::menu_commands as commands;
         bindings.push(KeyBinding::new("ctrl-cmd-n", super::window::windows::NewBlankWindow, None));
         // Find and Replace has no action for a browser window.
-        bindings.push(KeyBinding::new("cmd-alt-f", Unavailable("Find and Replace"), None));
+        bindings.push(KeyBinding::new("cmd-alt-f", Unavailable("browser.menu.find_and_replace"), None));
         bindings.extend([
             KeyBinding::new("cmd-shift-t", commands::RestoreLastClosedTab, None),
             KeyBinding::new("cmd-shift-s", commands::SavePageAs, None),
@@ -256,115 +260,140 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         MenuItem::action(title, SelectSpace(id.clone())).checked(state.extra.selected_space == Some(index))
     });
     vec![
-        Menu::new("OpenArc").items([
-            MenuItem::action("About OpenArc", super::about::OpenAbout),
+        Menu::new(t("browser.settings.general.theme.default")).items([
+            MenuItem::action(tf("browser.menu.about", &["OpenArc"]), super::about::OpenAbout),
             MenuItem::separator(),
-            MenuItem::action("Settings…", super::settings::OpenSettings),
-            MenuItem::action("Set as Default Browser", commands::SetAsDefaultBrowser)
+            MenuItem::action(t("browser.menu.settings"), super::settings::OpenSettings),
+            MenuItem::action(t("browser.menu.set_as_default_browser"), commands::SetAsDefaultBrowser)
                 .checked(extra.default_browser)
                 .disabled(extra.default_browser),
             MenuItem::separator(),
-            MenuItem::action("Import from Another Browser…", super::onboarding::ImportFromBrowser),
+            MenuItem::action(t("browser.menu.import_from_browser"), super::onboarding::ImportFromBrowser),
             // Sparkle's, from the Mac app the shell runs in; the shell's own on Windows and Linux.
-            MenuItem::action("Check for Updates…", super::updates::CheckForUpdates)
+            MenuItem::action(t("browser.menu.check_for_updates"), super::updates::CheckForUpdates)
                 .disabled(!super::updates::can_check()),
             MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::os_submenu(t("browser.menu.services"), SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Hide OpenArc", HideApp),
-            MenuItem::action("Hide Others", HideOtherApps),
-            MenuItem::action("Show All", ShowAllApps),
+            MenuItem::action(tf("browser.menu.hide", &["OpenArc"]), HideApp),
+            MenuItem::action(t("browser.menu.hide_others"), HideOtherApps),
+            MenuItem::action(t("browser.menu.show_all"), ShowAllApps),
             MenuItem::separator(),
-            MenuItem::action("Quit OpenArc", Quit),
+            MenuItem::action(tf("browser.menu.quit", &["OpenArc"]), Quit),
         ]),
-        Menu::new("File").items(
+        Menu::new(t("browser.menu.file")).items(
             [
-                MenuItem::action("New Tab…", NewTab),
-                MenuItem::action("New Window", super::window::windows::NewWindow),
-                MenuItem::action("Blank Window", super::window::windows::NewBlankWindow),
-                MenuItem::action("New Incognito Window", super::window::windows::NewIncognitoWindow),
-                MenuItem::action("New Small Window", super::small_window::NewSmallWindow),
-                MenuItem::action("New Easel", NewEasel),
-                MenuItem::action("Restore Last Closed Tab", commands::RestoreLastClosedTab)
+                MenuItem::action(t("browser.menu.new_tab"), NewTab),
+                MenuItem::action(t("browser.menu.new_window"), super::window::windows::NewWindow),
+                MenuItem::action(t("browser.menu.blank_window"), super::window::windows::NewBlankWindow),
+                MenuItem::action(t("browser.menu.new_incognito_window"), super::window::windows::NewIncognitoWindow),
+                MenuItem::action(t("browser.menu.new_little_window"), super::small_window::NewSmallWindow),
+                MenuItem::action(t("browser.menu.new_easel"), NewEasel),
+                MenuItem::action(t("browser.menu.restore_last_closed_tab"), commands::RestoreLastClosedTab)
                     .disabled(!extra.can_restore_closed),
                 MenuItem::separator(),
-                MenuItem::action("Open Command Bar", OpenLocation),
+                MenuItem::action(t("browser.menu.open_location"), OpenLocation),
                 MenuItem::separator(),
-                MenuItem::action("New Profile", commands::NewProfile),
-                MenuItem::action("New Note", NewNote),
-                MenuItem::action("New Note in Split View", NewNoteInSplitView).disabled(!state.can_add_split),
-                MenuItem::action("Import Notes…", commands::ImportNotes).disabled(!extra.supports_notes),
-                MenuItem::action("Export Notes…", commands::ExportNotes).disabled(!extra.can_export_notes),
-                MenuItem::action("Import Easel…", commands::ImportEasel),
+                MenuItem::action(t("browser.menu.new_profile"), commands::NewProfile),
+                MenuItem::action(t("browser.menu.new_note"), NewNote),
+                MenuItem::action(t("browser.menu.new_note_in_split"), NewNoteInSplitView)
+                    .disabled(!state.can_add_split),
+                MenuItem::action(t("browser.menu.import_notes"), commands::ImportNotes).disabled(!extra.supports_notes),
+                MenuItem::action(t("browser.menu.export_notes"), commands::ExportNotes)
+                    .disabled(!extra.can_export_notes),
+                MenuItem::action(t("browser.menu.import_easel"), commands::ImportEasel),
             ]
             .into_iter()
             .chain(chat_item(false, extra))
             .chain([
                 MenuItem::separator(),
-                MenuItem::action("Close Window", CloseWindow),
-                MenuItem::action("Close Tab", CloseTab),
+                MenuItem::action(t("browser.web_app.close_window_action"), CloseWindow),
+                MenuItem::action(t("browser.menu.close_tab"), CloseTab),
                 MenuItem::separator(),
-                MenuItem::action("Share…", commands::ShareTab).disabled(!extra.has_tab || !crate::platform::SHARES),
-                MenuItem::action("Capture…", CaptureArea).disabled(!state.can_capture_area),
-                MenuItem::action("Capture Full Page", commands::CaptureFullPage).disabled(!extra.has_tab),
-                MenuItem::action("Capture in Portrait Mode", super::window::CaptureInPortraitMode)
+                MenuItem::action(t("browser.menu.share_tab"), commands::ShareTab)
+                    .disabled(!extra.has_tab || !crate::platform::SHARES),
+                MenuItem::action(t("browser.menu.capture_area"), CaptureArea).disabled(!state.can_capture_area),
+                MenuItem::action(t("browser.site.capture_full_page"), commands::CaptureFullPage)
+                    .disabled(!extra.has_tab),
+                MenuItem::action(t("browser.capture.portrait"), super::window::CaptureInPortraitMode)
                     .disabled(!state.can_capture_area || !cfg!(target_os = "macos")),
-                MenuItem::action("Save Page As", commands::SavePageAs).disabled(!extra.has_tab),
-                MenuItem::action("Print", commands::PrintPage).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.menu.save_page_as"), commands::SavePageAs).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.menu.print"), commands::PrintPage).disabled(!extra.has_tab),
                 MenuItem::separator(),
-                MenuItem::action("Add Bookmark", super::window::ToggleBookmark),
+                MenuItem::action(t("browser.bookmarks.add_page_title"), super::window::ToggleBookmark),
             ])
             // Only for a website with a web app manifest, as AppKit hides it otherwise.
             .chain(state.can_install_site.then(|| {
                 MenuItem::action(super::settings::strings::t("browser.web_app.install_action"), InstallCurrentSiteAsApp)
             })),
         ),
-        Menu::new("Edit").items(
+        Menu::new(t("browser.menu.edit")).items(
             vec![
                 // A page undoes its own typing; the shell's editors undo theirs.
                 undo,
                 redo,
                 MenuItem::separator(),
-                MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
-                MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
-                MenuItem::action("Copy URL", CopyUrl),
-                MenuItem::action("Copy URL as Markdown", CopyUrlAsMarkdown),
-                MenuItem::action("Copy URL as Quote", commands::CopyUrlAsQuote).disabled(!extra.web_page),
-                MenuItem::action("Highlight Selection", HighlightSelection).disabled(!state.can_highlight_selection),
-                MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
+                MenuItem::os_action(t("browser.menu.cut"), text_input::Cut, OsAction::Cut),
+                MenuItem::os_action(t("browser.menu.copy"), text_input::Copy, OsAction::Copy),
+                MenuItem::action(t("browser.library.capture.copy_url"), CopyUrl),
+                MenuItem::action(t("browser.menu.copy_link_as_markdown"), CopyUrlAsMarkdown),
+                MenuItem::action(t("browser.menu.copy_link_as_quote"), commands::CopyUrlAsQuote)
+                    .disabled(!extra.web_page),
+                MenuItem::action(t("browser.menu.highlight_selection"), HighlightSelection)
+                    .disabled(!state.can_highlight_selection),
+                MenuItem::os_action(t("browser.menu.paste"), text_input::Paste, OsAction::Paste),
                 text_services::paste_and_match_style(),
-                MenuItem::action("Paste URL as New Tab", commands::PasteUrlAsNewTab).disabled(!extra.can_paste_url),
+                MenuItem::action(t("browser.menu.paste_url_as_new_tab"), commands::PasteUrlAsNewTab)
+                    .disabled(!extra.can_paste_url),
                 text_services::delete(),
-                MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+                MenuItem::os_action(t("browser.menu.select_all"), text_input::SelectAll, OsAction::SelectAll),
                 MenuItem::separator(),
-                MenuItem::submenu(Menu::new("Find").items([
-                    MenuItem::action("Find…", FindInPage),
-                    // AppKit's has no action for a browser window either.
-                    unavailable("Find and Replace"),
-                    MenuItem::action("Find Next", commands::FindNext).disabled(!extra.can_step_find),
-                    MenuItem::action("Find Previous", commands::FindPrevious).disabled(!extra.can_step_find),
-                    MenuItem::action("Use Selection to Find", commands::UseSelectionToFind).disabled(!extra.has_tab),
-                    MenuItem::action("Jump to Selection", commands::JumpToSelection).disabled(!extra.has_tab),
-                ])),
+                MenuItem::submenu(
+                    Menu::new(t("browser.menu.find.title")).items([
+                        MenuItem::action(t("browser.menu.find"), FindInPage),
+                        // AppKit's has no action for a browser window either.
+                        unavailable("browser.menu.find_and_replace"),
+                        MenuItem::action(t("browser.menu.find_next"), commands::FindNext)
+                            .disabled(!extra.can_step_find),
+                        MenuItem::action(t("browser.menu.find_previous"), commands::FindPrevious)
+                            .disabled(!extra.can_step_find),
+                        MenuItem::action(t("browser.menu.use_selection_to_find"), commands::UseSelectionToFind)
+                            .disabled(!extra.has_tab),
+                        MenuItem::action(t("browser.menu.jump_to_selection"), commands::JumpToSelection)
+                            .disabled(!extra.has_tab),
+                    ]),
+                ),
             ]
             .into_iter()
             .chain(text_services::submenus())
             .chain([MenuItem::separator()]),
         ),
-        Menu::new("View").items(
+        Menu::new(t("browser.menu.view")).items(
             [
                 MenuItem::submenu(
-                    Menu::new("Appearance").items([
-                        MenuItem::action("Automatic", commands::UseAutomaticAppearance)
-                            .checked(extra.appearance == "system"),
-                        MenuItem::action("Light", commands::UseLightAppearance).checked(extra.appearance == "light"),
-                        MenuItem::action("Dark", commands::UseDarkAppearance).checked(extra.appearance == "dark"),
+                    Menu::new(t("browser.menu.appearance")).items([
+                        MenuItem::action(
+                            t("browser.settings.chat.dictation_language_automatic"),
+                            commands::UseAutomaticAppearance,
+                        )
+                        .checked(extra.appearance == "system"),
+                        MenuItem::action(t("browser.reader.theme.light"), commands::UseLightAppearance)
+                            .checked(extra.appearance == "light"),
+                        MenuItem::action(t("browser.reader.theme.dark"), commands::UseDarkAppearance)
+                            .checked(extra.appearance == "dark"),
                     ]),
                 ),
                 MenuItem::separator(),
-                MenuItem::action(if state.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" }, ToggleSidebar),
                 MenuItem::action(
-                    if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" },
+                    if state.sidebar_visible { t("browser.menu.hide_sidebar") } else { t("browser.menu.show_sidebar") },
+                    ToggleSidebar,
+                ),
+                MenuItem::action(
+                    if state.sidebar_on_right {
+                        t("browser.menu.move_sidebar_left")
+                    } else {
+                        t("browser.menu.move_sidebar_right")
+                    },
                     ToggleSidebarPosition,
                 ),
             ]
@@ -372,96 +401,121 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             .chain(chat_item(true, extra))
             .chain([
                 MenuItem::action(
-                    if state.site_toolbar { "Hide Toolbar" } else { "Show Toolbar" },
+                    if state.site_toolbar { t("browser.menu.hide_toolbar") } else { t("browser.menu.show_toolbar") },
                     super::window::ToggleSiteToolbar,
                 ),
-                MenuItem::action("Customize Toolbar…", super::window::CustomizeToolbar),
-                MenuItem::action("Show Bookmarks Bar", super::window::ToggleBookmarksBar).checked(state.bookmarks_bar),
+                MenuItem::action(t("browser.menu.customize_toolbar"), super::window::CustomizeToolbar),
+                MenuItem::action(t("browser.settings.content.show_bookmarks_bar"), super::window::ToggleBookmarksBar)
+                    .checked(state.bookmarks_bar),
                 MenuItem::action(
-                    if state.pinned_collapsed { "Expand Pinned Tabs" } else { "Collapse Pinned Tabs" },
+                    if state.pinned_collapsed {
+                        t("browser.menu.expand_pinned")
+                    } else {
+                        t("browser.menu.collapse_pinned")
+                    },
                     ToggleOpenPinnedTabs,
                 ),
                 MenuItem::separator(),
-                MenuItem::action("Stop Loading", StopLoading),
-                MenuItem::action("Refresh the Page", Reload),
-                MenuItem::action("Force Refresh the Page", commands::ForceReload).disabled(!extra.has_tab),
-                MenuItem::action("Clear Cookies and Refresh", commands::ClearCookiesAndRefresh)
+                MenuItem::action(t("browser.navigation.stop_loading"), StopLoading),
+                MenuItem::action(t("browser.menu.refresh_page"), Reload),
+                MenuItem::action(t("browser.menu.force_refresh"), commands::ForceReload).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.menu.clear_cookies_and_refresh"), commands::ClearCookiesAndRefresh)
                     .disabled(!extra.has_tab),
-                MenuItem::action("Clear Cache and Refresh", commands::ClearCacheAndRefresh).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.menu.clear_cache_and_refresh"), commands::ClearCacheAndRefresh)
+                    .disabled(!extra.has_tab),
                 MenuItem::separator(),
-                MenuItem::action("Add Split View", AddSplitView).disabled(!state.can_add_split),
-                MenuItem::action("Close this Split Pane", CloseSplitPane).disabled(!state.in_split),
-                MenuItem::action("Separate Page from Split View", SeparateFromSplit).disabled(!state.in_split),
-                MenuItem::action("Separate All Tabs", SeparateSplit).disabled(!state.in_split),
+                MenuItem::action(t("browser.menu.add_split_view"), AddSplitView).disabled(!state.can_add_split),
+                MenuItem::action(t("browser.menu.close_split_pane"), CloseSplitPane).disabled(!state.in_split),
+                MenuItem::action(t("browser.menu.separate_page_from_split_view"), SeparateFromSplit)
+                    .disabled(!state.in_split),
+                MenuItem::action(t("browser.split.separate_all_tabs"), SeparateSplit).disabled(!state.in_split),
                 MenuItem::action(
                     if state.split_vertical {
-                        "Convert to Horizontal Split View"
+                        t("browser.split.convert_to_horizontal")
                     } else {
-                        "Convert to Vertical Split View"
+                        t("browser.split.convert_to_vertical")
                     },
                     ToggleSplitOrientation,
                 )
                 .disabled(!state.in_split),
                 MenuItem::action(
-                    if state.split_expanded { "Show All Split Panes" } else { "Expand Current Split" },
+                    if state.split_expanded {
+                        t("browser.menu.show_all_split_panes")
+                    } else {
+                        t("browser.menu.expand_current_split")
+                    },
                     ExpandCurrentSplit,
                 )
                 .disabled(!state.in_split),
                 MenuItem::separator(),
-                MenuItem::action("Zoom to Actual Size", super::zoom::ZoomToActualSize),
-                MenuItem::action("Zoom In", super::zoom::ZoomIn),
-                MenuItem::action("Zoom Out", super::zoom::ZoomOut),
+                MenuItem::action(t("browser.web_app.zoom_reset_action"), super::zoom::ZoomToActualSize),
+                MenuItem::action(t("browser.web_app.zoom_in_action"), super::zoom::ZoomIn),
+                MenuItem::action(t("browser.web_app.zoom_out_action"), super::zoom::ZoomOut),
                 MenuItem::separator(),
-                MenuItem::action("Show Reader", ToggleReader)
+                MenuItem::action(t("browser.menu.toggle_reader"), ToggleReader)
                     .checked(state.reader_shown)
                     .disabled(!state.can_use_page_tools),
-                MenuItem::action("Summarize Page", SummarizePage).disabled(!state.can_use_page_tools),
-                MenuItem::action("Show Video Viewer", ToggleVideoViewer).disabled(!state.can_use_page_tools),
-                MenuItem::action("Dark Mode for This Site", ToggleSiteDarkMode)
+                MenuItem::action(t("browser.menu.summarize_page"), SummarizePage).disabled(!state.can_use_page_tools),
+                MenuItem::action(t("browser.menu.toggle_video_viewer"), ToggleVideoViewer)
+                    .disabled(!state.can_use_page_tools),
+                MenuItem::action(t("browser.menu.toggle_site_dark_mode"), ToggleSiteDarkMode)
                     .checked(state.site_dark_mode_on)
                     .disabled(!state.can_use_page_tools),
-                MenuItem::action("Hide Distracting Items", HideDistractingItems).disabled(!state.can_edit_boost),
-                MenuItem::action("Notify Me…", WatchPage).disabled(!state.can_watch_page),
-                MenuItem::action("New Boost from Description…", DescribeBoost).disabled(!state.can_describe_boost),
+                MenuItem::action(t("browser.menu.hide_distracting_items"), HideDistractingItems)
+                    .disabled(!state.can_edit_boost),
+                MenuItem::action(t("browser.menu.watch_page"), WatchPage).disabled(!state.can_watch_page),
+                MenuItem::action(t("browser.menu.describe_boost"), DescribeBoost).disabled(!state.can_describe_boost),
                 MenuItem::separator(),
                 MenuItem::action(
-                    if extra.in_picture_in_picture { "Close Picture in Picture" } else { "Open Picture in Picture" },
+                    if extra.in_picture_in_picture {
+                        t("browser.menu.close_picture_in_picture")
+                    } else {
+                        t("browser.menu.open_picture_in_picture")
+                    },
                     commands::TogglePictureInPicture,
                 )
                 .disabled(!extra.can_picture_in_picture),
                 MenuItem::action(crate::ui::settings::t("browser.calendar.join_meeting"), JoinMeeting)
                     .disabled(!extra.can_join_meeting),
-                MenuItem::action("Cast", commands::CastPage).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.menu.cast"), commands::CastPage).disabled(!extra.has_tab),
                 MenuItem::action(
                     page_engine_title(extra.page_engine_switch == Some(true)),
                     crate::ui::window::OpenPageInOtherEngine,
                 )
                 .disabled(extra.page_engine_switch.is_none()),
-                MenuItem::action("Add Add-on to WebKit Pages", crate::ui::window::AddAddonToWebKitPages)
+                MenuItem::action(t("browser.menu.add_addon_to_webkit"), crate::ui::window::AddAddonToWebKitPages)
                     .disabled(!extra.webkit_addon_page),
-                MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items(if extra.webkit_addons.is_empty() {
-                    vec![unavailable("No Add-ons")]
-                } else {
-                    extra
-                        .webkit_addons
-                        .iter()
-                        .map(|(id, title)| {
-                            MenuItem::action(title.clone(), crate::ui::window::RemoveWebKitAddon(id.clone()))
-                        })
-                        .collect()
-                })),
-                MenuItem::action(if state.site_has_boost { "Edit Boost" } else { "New Boost" }, EditBoost)
-                    .disabled(!state.can_edit_boost),
+                MenuItem::submenu(Menu::new(t("browser.menu.webkit_addons")).items(
+                    if extra.webkit_addons.is_empty() {
+                        vec![unavailable("browser.menu.webkit_addons.empty")]
+                    } else {
+                        extra
+                            .webkit_addons
+                            .iter()
+                            .map(|(id, title)| {
+                                MenuItem::action(title.clone(), crate::ui::window::RemoveWebKitAddon(id.clone()))
+                            })
+                            .collect()
+                    },
+                )),
+                MenuItem::action(
+                    if state.site_has_boost { t("browser.menu.edit_boost") } else { t("browser.menu.boost_this_site") },
+                    EditBoost,
+                )
+                .disabled(!state.can_edit_boost),
                 MenuItem::separator(),
                 MenuItem::submenu(
-                    Menu::new("Developer").items(
+                    Menu::new(t("browser.menu.developer")).items(
                         [
-                            MenuItem::action("View Source", commands::ViewSource).disabled(!extra.web_page),
-                            MenuItem::action("Developer Tools", commands::ShowDeveloperTools).disabled(!extra.has_tab),
-                            MenuItem::action("Inspect Elements", commands::InspectElements).disabled(!extra.has_tab),
-                            MenuItem::action("JavaScript Console", commands::ShowJavaScriptConsole)
+                            MenuItem::action(t("browser.menu.view_source"), commands::ViewSource)
+                                .disabled(!extra.web_page),
+                            MenuItem::action(t("browser.menu.developer_tools"), commands::ShowDeveloperTools)
                                 .disabled(!extra.has_tab),
-                            MenuItem::action("Network Inspector", commands::ShowNetworkInspector)
+                            MenuItem::action(t("browser.menu.inspect_elements"), commands::InspectElements)
+                                .disabled(!extra.has_tab),
+                            MenuItem::action(t("browser.menu.javascript_console"), commands::ShowJavaScriptConsole)
+                                .disabled(!extra.has_tab),
+                            MenuItem::action(t("browser.menu.network_inspector"), commands::ShowNetworkInspector)
                                 .disabled(!extra.has_tab),
                             MenuItem::action(
                                 "Allow JavaScript from Apple Events",
@@ -482,22 +536,22 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                         // Only while the tools open in a window of their own: the way back to docking them, whose edge menu
                         // is gone then.
                         .chain(extra.devtools_undocked.then(|| {
-                            MenuItem::action("Dock Developer Tools to Right", commands::DockDeveloperToolsAgain)
+                            MenuItem::action(t("browser.devtools.dock_back"), commands::DockDeveloperToolsAgain)
                         })),
                     ),
                 ),
-                MenuItem::action("Open Extensions", super::window::OpenExtensions),
+                MenuItem::action(t("browser.menu.open_extensions"), super::window::OpenExtensions),
                 MenuItem::separator(),
-                MenuItem::os_action("Enter Full Screen", EnterFullScreen, OsAction::ToggleFullScreen),
+                MenuItem::os_action(t("browser.menu.enter_full_screen"), EnterFullScreen, OsAction::ToggleFullScreen),
             ]),
         ),
-        Menu::new("Spaces").items(
+        Menu::new(t("browser.menu.spaces")).items(
             [
-                MenuItem::action("New Space…", NewSpace),
-                MenuItem::action("Edit Theme…", EditSpaceTheme),
-                MenuItem::action("Rename Space", RenameSpace),
-                MenuItem::submenu(Menu::new("Change Profile").items(if state.profiles.is_empty() {
-                    vec![unavailable("Default")]
+                MenuItem::action(t("browser.menu.new_space_ellipsis"), NewSpace),
+                MenuItem::action(t("browser.menu.edit_theme"), EditSpaceTheme),
+                MenuItem::action(t("browser.menu.rename_space"), RenameSpace),
+                MenuItem::submenu(Menu::new(t("browser.menu.change_profile")).items(if state.profiles.is_empty() {
+                    vec![unavailable("browser.context.direction_default")]
                 } else {
                     state
                         .profiles
@@ -509,50 +563,57 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                         .collect()
                 })),
                 MenuItem::separator(),
-                MenuItem::action("Next Space", NextSpace),
-                MenuItem::action("Previous Space", PreviousSpace),
+                MenuItem::action(t("browser.menu.select_next_space"), NextSpace),
+                MenuItem::action(t("browser.menu.select_previous_space"), PreviousSpace),
                 MenuItem::separator(),
             ]
             .into_iter()
             .chain(spaces)
-            .chain([MenuItem::separator(), MenuItem::action("Manage Spaces…", ManageSpaces)]),
+            .chain([MenuItem::separator(), MenuItem::action(t("browser.menu.manage_spaces"), ManageSpaces)]),
         ),
-        Menu::new("Tabs").items([
-            MenuItem::action("New Tab…", NewTab),
-            MenuItem::action(if state.shown_pinned { "Unpin Tab" } else { "Pin Tab" }, commands::TogglePinTab)
-                .disabled(!state.shown_pinned && !extra.can_toggle_pin),
-            MenuItem::action("New Folder…", NewFolder),
-            MenuItem::action("Duplicate Tab", DuplicateTab),
-            MenuItem::action("Rename Tab", RenameTab),
-            MenuItem::action("Reset Tab to Original URL", ResetTab),
+        Menu::new(t("browser.menu.tabs")).items([
+            MenuItem::action(t("browser.menu.new_tab"), NewTab),
+            MenuItem::action(
+                if state.shown_pinned { t("browser.menu.unpin_tab") } else { t("browser.menu.pin_tab") },
+                commands::TogglePinTab,
+            )
+            .disabled(!state.shown_pinned && !extra.can_toggle_pin),
+            MenuItem::action(t("browser.menu.new_folder_ellipsis"), NewFolder),
+            MenuItem::action(t("browser.menu.duplicate_tab"), DuplicateTab),
+            MenuItem::action(t("browser.menu.rename_tab"), RenameTab),
+            MenuItem::action(t("browser.menu.reset_tab_to_pinned_url"), ResetTab),
             MenuItem::separator(),
-            MenuItem::action("Next Tab", NextTab),
-            MenuItem::action("Previous Tab", PreviousTab),
-            MenuItem::action("Reveal Tab in Sidebar", RevealCurrentTab),
+            MenuItem::action(t("browser.menu.select_next_tab"), NextTab),
+            MenuItem::action(t("browser.menu.select_previous_tab"), PreviousTab),
+            MenuItem::action(t("browser.menu.reveal_current_tab"), RevealCurrentTab),
             MenuItem::separator(),
-            MenuItem::action("Collapse All Folders", CollapseAllFolders),
-            MenuItem::action("Expand All Folders", ExpandAllFolders),
+            MenuItem::action(t("browser.menu.collapse_all_folders"), CollapseAllFolders),
+            MenuItem::action(t("browser.menu.expand_all_folders"), ExpandAllFolders),
             MenuItem::separator(),
-            MenuItem::action("Clear Today", ClearToday),
-            MenuItem::action("Reset all tabs in this Space", commands::ResetSpaceTabs).disabled(!extra.can_reset_space),
+            MenuItem::action(t("browser.menu.clear_temporary_tabs"), ClearToday),
+            MenuItem::action(t("browser.menu.reset_space_tabs"), commands::ResetSpaceTabs)
+                .disabled(!extra.can_reset_space),
         ]),
-        Menu::new("Archive").items([
-            MenuItem::action("Go Back", GoBack),
-            MenuItem::action("Go Forward", GoForward),
-            MenuItem::action("Back to Search Results", BackToSearchResults).disabled(!state.can_go_back),
+        Menu::new(t("browser.menu.archive")).items([
+            MenuItem::action(t("browser.menu.go_back"), GoBack),
+            MenuItem::action(t("browser.menu.go_forward"), GoForward),
+            MenuItem::action(t("browser.menu.back_to_search_results"), BackToSearchResults)
+                .disabled(!state.can_go_back),
             MenuItem::separator(),
-            MenuItem::action("View History", commands::ViewHistory),
-            MenuItem::submenu(Menu::new("Recently Closed").items(if state.recently_closed.is_empty() {
-                vec![unavailable("No Closed Tabs")]
-            } else {
-                state
-                    .recently_closed
-                    .iter()
-                    .map(|(id, title)| MenuItem::action(title.clone(), ReopenClosedTab(id.clone())))
-                    .collect()
-            })),
-            MenuItem::submenu(Menu::new("From iPhone").items(if state.mobile_tabs.is_empty() {
-                vec![unavailable("No Tabs on iPhone or iPad")]
+            MenuItem::action(t("browser.menu.history"), commands::ViewHistory),
+            MenuItem::submenu(Menu::new(t("browser.menu.recently_closed")).items(
+                if state.recently_closed.is_empty() {
+                    vec![unavailable("browser.menu.recently_closed_empty")]
+                } else {
+                    state
+                        .recently_closed
+                        .iter()
+                        .map(|(id, title)| MenuItem::action(title.clone(), ReopenClosedTab(id.clone())))
+                        .collect()
+                },
+            )),
+            MenuItem::submenu(Menu::new(t("browser.menu.from_iphone")).items(if state.mobile_tabs.is_empty() {
+                vec![unavailable("browser.menu.from_iphone.empty")]
             } else {
                 state
                     .mobile_tabs
@@ -560,52 +621,52 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     .map(|(title, url)| MenuItem::action(title.clone(), OpenMobileTab(url.clone())))
                     .collect()
             })),
-            MenuItem::action("View Archive…", commands::ViewArchive).disabled(!extra.can_browse_archive),
-            MenuItem::action("Clear Archive…", commands::ClearArchive).disabled(!extra.can_browse_archive),
+            MenuItem::action(t("browser.archive.view"), commands::ViewArchive).disabled(!extra.can_browse_archive),
+            MenuItem::action(t("browser.archive.clear"), commands::ClearArchive).disabled(!extra.can_browse_archive),
         ]),
-        Menu::new("Extensions").items(
+        Menu::new(t("browser.menu.extensions")).items(
             extra
                 .extensions
                 .iter()
                 .map(|(id, name)| MenuItem::action(name.clone(), commands::OpenExtensionFromMenu(id.clone())))
                 .chain((!extra.extensions.is_empty()).then(MenuItem::separator))
                 .chain([
-                    MenuItem::action("Add Extension…", commands::AddExtension),
-                    MenuItem::action("Manage Extensions…", commands::ManageExtensions),
+                    MenuItem::action(t("browser.extensions.add"), commands::AddExtension),
+                    MenuItem::action(t("browser.menu.manage_extensions"), commands::ManageExtensions),
                 ])
                 .collect::<Vec<_>>(),
         ),
         window_menu(extra),
-        Menu::new("Help").items([
-            MenuItem::action("Welcome to OpenArc…", commands::ShowWelcome),
-            MenuItem::action("Getting Started", commands::GettingStarted),
+        Menu::new(t("browser.menu.help")).items([
+            MenuItem::action(t("browser.menu.show_welcome"), commands::ShowWelcome),
+            MenuItem::action(t("browser.menu.getting_started"), commands::GettingStarted),
             MenuItem::action(super::settings::strings::t("browser.menu.whats_new"), commands::WhatsNew),
-            MenuItem::action("Essential Keyboard Shortcuts", commands::KeyboardShortcuts),
-            MenuItem::action("Contact the Team", commands::ContactTeam),
-            MenuItem::action("Report an Issue", commands::ReportIssue),
-            MenuItem::action("Restore Data", commands::RestoreData),
+            MenuItem::action(t("browser.menu.keyboard_shortcuts"), commands::KeyboardShortcuts),
+            MenuItem::action(t("browser.menu.contact_team"), commands::ContactTeam),
+            MenuItem::action(t("browser.menu.report_issue"), commands::ReportIssue),
+            MenuItem::action(t("browser.menu.restore_data"), commands::RestoreData),
             MenuItem::separator(),
-            MenuItem::action("Privacy Policy", commands::PrivacyPolicy),
-            MenuItem::action("Terms of Use", commands::TermsOfUse),
+            MenuItem::action(t("browser.menu.privacy_policy"), commands::PrivacyPolicy),
+            MenuItem::action(t("browser.menu.terms_of_use"), commands::TermsOfUse),
             MenuItem::separator(),
-            MenuItem::submenu(Menu::new("Troubleshooting").items([
-                unavailable("Record Trace…"),
-                MenuItem::action("Open Task Manager", super::task_manager::OpenTaskManager),
-                MenuItem::action("Reveal OpenArc Data", commands::RevealData),
-                MenuItem::action("Copy OpenArc Info", commands::CopyInfo),
+            MenuItem::submenu(Menu::new(t("browser.menu.troubleshooting")).items([
+                unavailable("browser.menu.record_trace"),
+                MenuItem::action(t("browser.menu.task_manager"), super::task_manager::OpenTaskManager),
+                MenuItem::action(t("browser.menu.reveal_data"), commands::RevealData),
+                MenuItem::action(t("browser.menu.copy_info"), commands::CopyInfo),
             ])),
         ]),
     ]
 }
 
 fn window_menu(extra: &super::window::menu_commands::MenuExtras) -> Menu {
-    use super::{settings::strings::t, window::menu_commands as commands};
+    use super::window::menu_commands as commands;
     let library = if extra.library_open { "browser.menu.close_library" } else { "browser.menu.open_library" };
-    Menu::new("Window").items([
-        MenuItem::action("Stay On Top", commands::ToggleStayOnTop).checked(extra.stay_on_top),
+    Menu::new(t("browser.menu.window")).items([
+        MenuItem::action(t("browser.menu.stay_on_top"), commands::ToggleStayOnTop).checked(extra.stay_on_top),
         // AppKit adds Minimize All and Zoom All as their Option alternates.
-        MenuItem::os_action("Minimize Window", MinimizeWindow, OsAction::Minimize),
-        MenuItem::os_action("Zoom", ZoomWindow, OsAction::Zoom),
+        MenuItem::os_action(t("browser.menu.minimize"), MinimizeWindow, OsAction::Minimize),
+        MenuItem::os_action(t("browser.menu.zoom"), ZoomWindow, OsAction::Zoom),
         MenuItem::separator(),
         MenuItem::action(t(library), ViewLibrary),
         MenuItem::action(t("browser.menu.view_downloads_ellipsis"), ViewDownloads).disabled(!extra.can_view_downloads),
@@ -613,7 +674,7 @@ fn window_menu(extra: &super::window::menu_commands::MenuExtras) -> Menu {
         MenuItem::action(t("browser.menu.view_media"), ViewMedia),
         MenuItem::action(t("browser.menu.view_boosts_ellipsis"), ViewBoosts).disabled(!extra.can_view_boosts),
         MenuItem::separator(),
-        MenuItem::os_action("Bring All to Front", BringAllToFront, OsAction::BringAllToFront),
+        MenuItem::os_action(t("browser.menu.bring_all_to_front"), BringAllToFront, OsAction::BringAllToFront),
     ])
 }
 

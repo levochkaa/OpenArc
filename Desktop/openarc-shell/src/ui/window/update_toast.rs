@@ -125,7 +125,7 @@ impl BrowserWindow {
                 .id("browser.update.automatic")
                 .role(Role::CheckBox)
                 .accessibility_id("browser.update.automatic")
-                .aria_label("Automatic Updates")
+                .aria_label(crate::ui::settings::strings::t("browser.settings.general.automatic_updates"))
                 .aria_toggled(if automatic { gpui::Toggled::True } else { gpui::Toggled::False })
                 .flex()
                 .items_center()

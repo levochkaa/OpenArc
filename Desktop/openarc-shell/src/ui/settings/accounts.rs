@@ -46,6 +46,7 @@ struct AccountModel {
     loading_providers: bool,
     /// The last load of the sign-in methods failed: the pane offers Show Sign-In Options instead of loading again.
     providers_failed: bool,
+    entering_email: bool,
     /// The email a code went to, while the code is typed.
     email_sign_in: Option<String>,
     can_resend: bool,
@@ -527,6 +528,7 @@ fn sign_out(cx: &mut App) {
     state.generation += 1;
     state.signing_in = false;
     state.email_sign_in = None;
+    state.entering_email = false;
     state.session = None;
     state.binding_state = None;
     state.last_error = None;
@@ -1208,6 +1210,7 @@ fn sign_in_rows(
         )];
     };
     let enabled = !state.signing_in;
+    let entering_email = state.entering_email;
     let email_sign_in = state.email_sign_in.clone();
     let can_resend = state.can_resend;
     let mut rows = Vec::new();
@@ -1240,6 +1243,19 @@ fn sign_in_rows(
                 .child(div().flex_1().h(px(1.)).bg(colors.separator))
                 .into_any_element(),
         );
+    }
+    if !entering_email && email_sign_in.is_none() {
+        rows.push(sign_in_button(
+            "continue-with-email",
+            t("browser.sync.account.continue_email"),
+            enabled,
+            colors,
+            |_, cx| {
+                model(cx).entering_email = true;
+                refresh(cx);
+            },
+        ));
+        return rows;
     }
     let Some(email) = email_sign_in else {
         let (field, entity) = sign_in_field(view, "email", &t("browser.sync.account.email_placeholder"), colors, cx);

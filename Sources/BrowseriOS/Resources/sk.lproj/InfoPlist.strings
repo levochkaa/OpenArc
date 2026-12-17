@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Webové stránky, ktorým to povolíte, môžu používať váš fotoaparát.";
+"NSLocationWhenInUseUsageDescription" = "Webové stránky, ktoré povolíte, môžu poznať vašu polohu.";
+"NSMicrophoneUsageDescription" = "Diktovanie vo vyhľadávaní a webové stránky, ktoré povolíte, môžu používať váš mikrofón.";
+"NSSpeechRecognitionUsageDescription" = "Diktovanie pri vyhľadávaní zmení to, čo hovoríte, na text.";
+"NSPhotoLibraryAddUsageDescription" = "Obrázky, ktoré uložíte z webových stránok, idú do vašej knižnice fotografií.";

@@ -587,7 +587,7 @@ impl BrowserWindow {
             .id("browser.sidebar.create-space-icon")
             .role(Role::Button)
             .accessibility_id("browser.sidebar.create-space-icon")
-            .aria_label("Change Space Icon")
+            .aria_label(crate::ui::settings::strings::t("browser.space.change_icon_action"))
             .absolute()
             .left(px(8.))
             .top(px(7.))
@@ -658,7 +658,7 @@ impl BrowserWindow {
                     .line_height(line(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.sidebar_row_text)
-                    .child("Create a Space"),
+                    .child(crate::ui::settings::strings::t("browser.space.creation.title")),
             )
             .child(
                 div()
@@ -671,7 +671,7 @@ impl BrowserWindow {
                     .line_height(line(13.))
                     .text_center()
                     .text_color(theme.sidebar_row_text)
-                    .child("Separate your tabs for life, work, projects, and more."),
+                    .child(crate::ui::settings::strings::t("browser.space.creation.detail")),
             )
             .child(
                 row("browser.sidebar.create-space-name-row").top(px(190.)).child(icon_button).child(
@@ -679,7 +679,7 @@ impl BrowserWindow {
                         .id("browser.sidebar.create-space-name")
                         .role(Role::TextInput)
                         .accessibility_id("browser.sidebar.create-space-name")
-                        .aria_label("Space name…")
+                        .aria_label(crate::ui::settings::strings::t("browser.space.creation.name_placeholder"))
                         .aria_value(name.read(cx).text().to_owned())
                         .absolute()
                         .left(px(34.))
@@ -695,7 +695,7 @@ impl BrowserWindow {
                     row("browser.sidebar.create-space-profile")
                         .role(Role::ComboBox)
                         .accessibility_id("browser.sidebar.create-space-profile")
-                        .aria_label("Profile")
+                        .aria_label(crate::ui::settings::strings::t("browser.small_window.profile"))
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                             this.choose_draft_profile(event.position(), window, cx);
@@ -710,7 +710,7 @@ impl BrowserWindow {
                                 .line_height(line(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.sidebar_row_text)
-                                .child("Profile"),
+                                .child(crate::ui::settings::strings::t("browser.small_window.profile")),
                         )
                         .child(
                             div()
@@ -740,7 +740,7 @@ impl BrowserWindow {
                 row("browser.sidebar.create-space-theme")
                     .role(Role::Button)
                     .accessibility_id("browser.sidebar.create-space-theme")
-                    .aria_label("Choose a Theme")
+                    .aria_label(crate::ui::settings::strings::t("browser.space.creation.theme"))
                     .top(px(278.))
                     .child(
                         div()
@@ -769,7 +769,7 @@ impl BrowserWindow {
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.sidebar_row_text)
-                            .child("Choose a Theme"),
+                            .child(crate::ui::settings::strings::t("browser.space.creation.theme")),
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_theme_editor(DRAFT_SPACE, window, cx);
@@ -780,7 +780,7 @@ impl BrowserWindow {
                     .id("browser.sidebar.create-space-confirm")
                     .role(Role::Button)
                     .accessibility_id("browser.sidebar.create-space-confirm")
-                    .aria_label("Create Space")
+                    .aria_label(crate::ui::settings::strings::t("browser.space.creation.create"))
                     .absolute()
                     .left(px(14.))
                     .bottom(px(46.))
@@ -798,7 +798,7 @@ impl BrowserWindow {
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(gpui::hsla(0., 0., 1., if title_empty { 0.6 } else { 1. }))
-                    .child("Create Space")
+                    .child(crate::ui::settings::strings::t("browser.space.creation.create"))
                     .when(!title_empty, |button| {
                         button.on_click(cx.listener(|this, _, window, cx| this.commit_creating_space(window, cx)))
                     }),
@@ -808,7 +808,7 @@ impl BrowserWindow {
                     .id("browser.sidebar.create-space-cancel")
                     .role(Role::Button)
                     .accessibility_id("browser.sidebar.create-space-cancel")
-                    .aria_label("Cancel")
+                    .aria_label(crate::ui::settings::strings::t("browser.chat.sign_in_cancel"))
                     .absolute()
                     .left(px(14.))
                     .bottom(px(12.))
@@ -820,7 +820,7 @@ impl BrowserWindow {
                     .text_size(px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.sidebar_dim_text)
-                    .child("Cancel")
+                    .child(crate::ui::settings::strings::t("browser.chat.sign_in_cancel"))
                     .on_click(cx.listener(|this, _, window, cx| this.cancel_creating_space(window, cx))),
             )
             .into_any_element()

@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Разрешенные вами веб-сайты могут использовать вашу камеру.";
+"NSLocationWhenInUseUsageDescription" = "Разрешенные вами веб-сайты могут знать ваше местоположение.";
+"NSMicrophoneUsageDescription" = "Диктовка в поиске и разрешенные вами веб-сайты могут использовать ваш микрофон.";
+"NSSpeechRecognitionUsageDescription" = "Диктовка в поиске превращает сказанное вами в текст.";
+"NSPhotoLibraryAddUsageDescription" = "Изображения, которые вы сохраняете с веб-сайтов, попадают в вашу библиотеку фотографий.";

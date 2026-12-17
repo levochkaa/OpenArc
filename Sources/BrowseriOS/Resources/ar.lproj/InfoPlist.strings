@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "يمكن لمواقع الويب التي تسمح بها استخدام الكاميرا الخاصة بك.";
+"NSLocationWhenInUseUsageDescription" = "يمكن لمواقع الويب التي تسمح بها معرفة موقعك.";
+"NSMicrophoneUsageDescription" = "يمكن للإملاء في البحث ومواقع الويب التي تسمح بها استخدام الميكروفون الخاص بك.";
+"NSSpeechRecognitionUsageDescription" = "الإملاء في البحث يحول ما تقوله إلى نص.";
+"NSPhotoLibraryAddUsageDescription" = "الصور التي تحفظها من مواقع الويب تنتقل إلى مكتبة الصور الخاصة بك.";

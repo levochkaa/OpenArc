@@ -594,7 +594,7 @@ impl BrowserWindow {
             cx,
             copy_tip,
         )
-        .aria_label("Copy Link")
+        .aria_label(crate::ui::settings::strings::t("browser.settings.shared_links.copy"))
         .on_click(cx.listener(|this, _, _, cx| {
             cx.stop_propagation();
             // The link turns into a check, held 1.2 s, then back.
@@ -706,7 +706,7 @@ impl BrowserWindow {
                 .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
                 .role(Role::Button)
                 .accessibility_id(id)
-                .aria_label("Show Chat")
+                .aria_label(crate::ui::settings::strings::t("browser.menu.show_chat"))
                 .absolute()
                 .right(px(5.))
                 .top((theme::row_height() - action_size) / 2.)
@@ -729,7 +729,7 @@ impl BrowserWindow {
             cx,
             site_tip,
         )
-        .aria_label("Site Control Center")
+        .aria_label(crate::ui::settings::strings::t("browser.site_control_center.action"))
         .on_click(cx.listener(|this, _, window, cx| {
             cx.stop_propagation();
             this.toggle_site_controls(window, cx);

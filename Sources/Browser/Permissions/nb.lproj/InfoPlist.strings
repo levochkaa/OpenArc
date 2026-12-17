@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Nettsteder du tillater, kan logge på med en passordnøkkel på telefonen eller nettbrettet.";
+"NSScreenCaptureUsageDescription" = "Nettsteder du tillater, kan vise skjermen din eller et vindu, som i en videosamtale.";
+"NSCameraUsageDescription" = "Nettsteder du tillater kan bruke kameraet ditt.";
+"NSMicrophoneUsageDescription" = "Nettsteder du tillater kan bruke mikrofonen din, og diktering i Chat lytter til den mens du dikterer.";
+"NSLocalNetworkUsageDescription" = "Cast ser etter TV-er og høyttalere på nettverket ditt å spille av en side eller en video på.";
+"NSLocationUsageDescription" = "Nettsteder du tillater, kan vite posisjonen din.";
+"NSLocationWhenInUseUsageDescription" = "Nettsteder du tillater, kan vite posisjonen din.";

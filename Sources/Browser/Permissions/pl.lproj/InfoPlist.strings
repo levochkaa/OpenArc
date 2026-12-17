@@ -1,0 +1,7 @@
+"NSBluetoothAlwaysUsageDescription" = "Witryny, na które zezwalasz, mogą logować się za pomocą hasła na telefonie lub tablecie.";
+"NSScreenCaptureUsageDescription" = "Witryny, na które zezwalasz, mogą wyświetlać Twój ekran lub okno, tak jak podczas rozmowy wideo.";
+"NSCameraUsageDescription" = "Witryny internetowe, na które zezwalasz, mogą korzystać z Twojego aparatu.";
+"NSMicrophoneUsageDescription" = "Witryny, na które zezwolisz, mogą korzystać z Twojego mikrofonu, a funkcja dyktowania w aplikacji Chat będzie go słuchać, gdy dyktujesz.";
+"NSLocalNetworkUsageDescription" = "Cast wyszukuje telewizory i głośniki w Twojej sieci, na których można odtworzyć stronę lub film.";
+"NSLocationUsageDescription" = "Witryny internetowe, na które zezwalasz, mogą znać Twoją lokalizację.";
+"NSLocationWhenInUseUsageDescription" = "Witryny internetowe, na które zezwalasz, mogą znać Twoją lokalizację.";
