@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -279,6 +280,21 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self) -> None:
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
+
+    def do_POST(self) -> None:
+        expected = b"test=confirm"
+        if self.path != "/agent-submit" or self.headers.get("Content-Length") != str(len(expected)):
+            self.send_error(400)
+            return
+        if self.rfile.read(len(expected)) != expected:
+            self.send_error(400)
+            return
+        body = b"<h1>Submitted</h1>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self) -> None:
         # `/slow?ms=N` answers after N ms, as a slow API does.
@@ -1679,6 +1695,7 @@ class SmokeTest:
             wrong["other-session"] = "another agent reached the first one's tab"
         except RuntimeError:
             pass
+
         def agent(*args: str):
             return self.instance.cli(*args, session="smoke-a")
 
@@ -1722,6 +1739,54 @@ class SmokeTest:
             if tabs[child].get("yours") or not tabs[opened["tab"]].get("current") or not tabs[person].get("selected"):
                 wrong["handoff"] = tabs
             self.instance.cli("close", child)
+
+        if self.instance.engine == "chrome":
+            # With noopener Chrome may hand the popup to the last focused page in the profile.
+            # Even with two agents open, the real initiator must get it, with its request intact.
+            self.instance.eval("""document.getElementById('go').onclick = () => {
+                window.pendingClick = true; fetch('/slow?ms=1200');
+            }; true""", opened["tab"])
+            with ThreadPoolExecutor(1) as pool:
+                action = pool.submit(agent, "click", "#go")
+                if not wait_until(lambda: self.instance.eval("!!window.pendingClick", opened["tab"]), 4, 0.1):
+                    wrong["parallel"] = "click did not start"
+                other = self.instance.cli("open", self.server.url("agent.html"), session="smoke-b")["tab"]
+                changes = action.result().get("changes", "")
+                if other in changes:
+                    wrong["parallel"] = changes
+            self.instance.eval("""document.body.insertAdjacentHTML('afterbegin',
+                `<button id="async">Delayed</button>
+                <form action="agent-submit" target="_blank" method="post">
+                <input name="test" value="confirm"><button id="post">Submit</button></form>
+                <a id="explicit" href="read.html" rel="opener" target="_blank">With opener</a>`);
+                document.querySelector('#async').onclick = () =>
+                  setTimeout(() => window.open('read.html','_blank','noopener'), 50); true""", opened["tab"])
+            for selector, heading, opener in (("#async", "Results", False), ("#post", "Submitted", False),
+                                               ("#explicit", "Results", True), ("#child", "Results", False)):
+                ids = {t["id"] for t in agent("tabs")}
+                agent("click", selector)
+                created = wait_until(lambda: [t for t in agent("tabs") if t["id"] not in ids], 3, 0.1)
+                if not created or len(created) != 1:
+                    wrong[selector] = created
+                    continue
+                popup = created[0]
+                child = popup["id"]
+                if not popup.get("yours") or popup.get("selected") or popup.get("current"):
+                    wrong[selector] = popup
+                    self.instance.cli("close", child)
+                    continue
+                agent("use", child)
+                agent("wait", "h1")
+                actual = self.instance.eval(
+                    "[document.querySelector('h1').textContent, !!window.opener, document.referrer]", child)
+                steps[selector] = actual
+                if actual != [heading, opener, self.server.url("agent.html")]:
+                    wrong[selector] = actual
+                agent("close")
+                tabs = {t["id"]: t for t in self.instance.cli("tabs", session="smoke-b")}
+                if not tabs[person].get("selected") or not tabs[other].get("current"):
+                    wrong[selector] = "changed the selected tab or the other session's target"
+            self.instance.cli("close", session="smoke-b")
         here = self.instance.cli("here", session="smoke-b")
         if here.get("tab") != person:
             wrong["here"] = here.get("tab")

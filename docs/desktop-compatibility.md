@@ -92,3 +92,17 @@ no activations of the copy.
 
 No emulated runs. The checks used fixture values for passwords and one-time
 codes. They did not authenticate a real account or exercise Touch ID.
+
+### Popup ownership and concurrent sessions
+
+The 2026-12-18 rerun on macOS 26.7.1 arm64 used Debug build
+`37b9e01e60067509ec6084e4ff7051c46546bd400f0bcf2f4f3ced72a8ad609d`
+based on `c4f82e1f4`. Each native AppKit run passed the seven checks above.
+The agent copy was never frontmost in 34 samples on Chrome 160.0.8195.45,
+33 on WebKit and 50 on Ladybird. Chrome also preserved the POST body,
+referrer and opener policy when a form opened another tab. A delayed popup
+went to its initiating session. A concurrent session's tab stayed out of
+the first session's change report. A click on the visible page opened a
+selected tab outside Agents. A separate background press on Stop closed
+the agent socket. GPUI on macOS was build-only. No emulated runs.
+The Linux and Windows build host remained unavailable over SSH.

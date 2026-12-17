@@ -2251,7 +2251,7 @@ async fn reporting(
     run(cx, page, &report::dialog_shim_script(dialog_key())).await.ok();
     let mut result = action.await;
     if result.is_ok()
-        && let Some(owner) = owner
+        && let Some(owner) = owner.as_deref()
         && let Ok(state) = run(cx, page, &report::quiet_poll_script(quiet_key(), false)).await
         && let Some(link) = state.get("link").and_then(Value::as_str)
         && (link.starts_with("https://") || link.starts_with("http://"))
@@ -2264,7 +2264,7 @@ async fn reporting(
             })
         });
         if let Ok(child) = child {
-            cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt_child(&child, &owner));
+            cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt_child(&child, owner));
         } else {
             result = Err("Could not open the link in a background tab.".into());
         }
@@ -2309,7 +2309,15 @@ async fn reporting(
     }
     let mut report_lines = Vec::new();
     for opened in cx.update(|cx| all_tabs(cx)) {
-        if !tabs_before.contains(&opened.tab.id) {
+        if !tabs_before.contains(&opened.tab.id)
+            && cx.update(|cx| {
+                let sessions = &cx.global::<Agents>().service.sessions;
+                match &owner {
+                    Some(owner) => sessions.owns(owner, &opened.tab.id),
+                    None => !sessions.is_agent_tab(&opened.tab.id),
+                }
+            })
+        {
             report_lines.push(format!("opened tab {}: {}", opened.tab.id, opened.tab.url));
         }
     }

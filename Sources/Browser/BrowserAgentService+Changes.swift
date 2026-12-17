@@ -32,6 +32,7 @@ extension BrowserAgentService {
         defer { if let caller { model.onAgentActivity?(caller) } }
         let reports = params["changes"] as? Bool ?? true
         let startURL = tab.urlString
+        let initialOwner = owner(of: tab.id)
         let tabsBefore = Set(model.tabs.map(\.id))
         let before = reports ? await controls(model, tab) : nil
         // The page is drawn while the agent acts, so its input goes through the engine.
@@ -46,8 +47,7 @@ extension BrowserAgentService {
             focusEmulatedTabs.insert(tab.id)
         }
         // Watching starts before the action, so the requests it sends count, and so do its dialogs.
-        let ownsTab = model.agentOwnedTabIDs.contains(tab.id)
-        _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey, captureLinks: ownsTab))
+        _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey, captureLinks: false))
         _ = try? await run(model, tab.id, script: coreAgentDialogShimScript(key: dialogKey))
         var result: [String: Any]
         do {
@@ -55,11 +55,6 @@ extension BrowserAgentService {
             pinned["tab"] = tab.id
             try Task.checkCancellation()
             result = try await action(pinned)
-            if ownsTab, let state = try? await run(
-                model, tab.id, script: coreAgentQuietPollScript(key: quietKey, stop: false),
-            ) as? [String: Any], let link = state["link"] as? String {
-                try await openAgentLink(link, from: tab.id, in: model)
-            }
         } catch {
             _ = try? await run(model, tab.id, script: coreAgentQuietPollScript(key: quietKey, stop: true))
             if !model.agentOwnedTabIDs.contains(tab.id) { await restorePage(model, tab.id) }
@@ -89,6 +84,7 @@ extension BrowserAgentService {
         }
         var report = [String]()
         for opened in model.tabs where !tabsBefore.contains(opened.id) {
+            guard owner(of: opened.id) == initialOwner else { continue }
             report.append("opened tab \(opened.id): \(opened.urlString)")
         }
         guard let current = model.tabs.first(where: { $0.id == tab.id }) else {

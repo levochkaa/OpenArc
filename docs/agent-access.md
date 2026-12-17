@@ -55,12 +55,16 @@ The app's own chat drives the browser through these commands on a socket of its 
 
 ## Background work on macOS
 
-The AppKit sidebar groups temporary tabs owned by sessions under Agents. Ordinary HTTP(S) links with `target="_blank"` open in the background with the
-same owner. This path opens the URL as a new navigation after page handlers
-have run. It does not preserve the opener or a referrer. Scripted windows,
-links with an explicit opener, downloads, external schemes and form submissions
-use the engine's own path. A window with no identifiable source may fall outside
-the session.
+The AppKit sidebar groups temporary tabs owned by sessions under Agents.
+When a site opens a tab from an agent page, the new tab stays in that session,
+muted and in the background. On macOS Chrome the tab controller uses the
+DevTools target's opener ID even when the site specifies `noopener`. The engine
+still handles the navigation, so form submissions keep their POST bodies and
+the site's referrer and opener policies apply. This also covers deferred
+`window.open` calls while the session owns the source. A popup with no
+identifiable source may fall outside the session. The GPUI shell routes
+ordinary HTTP(S) links with `target="_blank"` by reopening the URL instead.
+
 Use `openarc tabs` and `openarc use <id>` to follow it. `handoff [id]` releases an
 owned tab, restores normal sound, page dialogs and focus handling, and leaves
 selection alone. Use it for a result the person should keep or a manual step.
@@ -85,7 +89,7 @@ Run `openarc mcp` as a stdio server. It assigns a session for its lifetime if th
 
     claude mcp add openarc -- ~/.local/bin/openarc mcp
 
-Every command has a tool (`browser_snapshot`, `browser_click`, `browser_history`, `browser_notes`, `browser_download` and so on). Each takes an optional `profile` from `browser_profiles`.
+The browser tools include `browser_snapshot`, `browser_click`, `browser_history`, `browser_notes`, and `browser_download`. Each takes an optional `profile` from `browser_profiles`.
 
 ## Passwords
 

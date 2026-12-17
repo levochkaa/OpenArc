@@ -478,17 +478,6 @@ struct BrowserAgentError: Error {
         return nil
     }
 
-    /// Preserve the opener as the session target when a link requests a separate tab.
-    func openAgentLink(_ link: String, from opener: String, in model: BrowserChromeModel) async throws {
-        guard let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased()),
-              let owner = sessions.first(where: { $0.value.owned.contains(opener) })?.key,
-              let child = model.openURLInBackgroundTab(url)
-        else { throw BrowserAgentError("Could not open the link in a background tab.") }
-        sessions[owner]?.owned.append(child)
-        refreshAgentTabs()
-        try await waitForNewTab(child, in: model)
-    }
-
     private func answer(method: String, params: [String: Any]) async throws -> Any {
         switch method {
         case "status": status()
@@ -587,7 +576,6 @@ struct BrowserAgentError: Error {
         return result
     }
 
-    /// The outline of Chromium's accessibility tree, with refs kept by DOM node.
     /// Remember a password input even when the site changes its type to show the password.
     private func maskedFields(_ model: BrowserChromeModel, _ id: String) async throws -> [Int64]? {
         let document = try await devTools(model, id, "DOM.getDocument", ["depth": 0])
@@ -603,6 +591,7 @@ struct BrowserAgentError: Error {
         return Array(sensitiveFields[id] ?? [])
     }
 
+    /// The outline of Chromium's accessibility tree, with refs kept by DOM node.
     private func accessibilityOutline(
         _ params: [String: Any],
         interactive: Bool,

@@ -492,6 +492,22 @@ BOOL BrowserPeekShowsEngine() {
   return BrowserActivePageEngine() == BrowserEngineChrome && BrowserUsesChromium();
 }
 
+// Chrome can deliver a noopener popup to the profile's last focused window.
+// Its DevTools openerId still identifies the page that actually opened it.
+// Keep only live agent pages, including those in other windows of the profile.
+NSMapTable<id<BrowserChromePage>, NSString *> *AgentChromeTargets() {
+  static NSMapTable *targets = [NSMapTable weakToStrongObjectsMapTable];
+  return targets;
+}
+
+void ReadTargetInfo(id<BrowserChromePage> page, void (^done)(NSDictionary *)) {
+  [page executeDevToolsMethod:@"Target.getTargetInfo" params:@"{}" completion:^(NSString *answer) {
+    NSData *data = [answer dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *reply = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    done(reply[@"targetInfo"]);
+  }];
+}
+
 /// The tab ID a Peek card's or small window's requests use.
 NSString *PeekSitePermissionTabID(int sessionID) {
   return [NSString stringWithFormat:@"peek:%d", sessionID];
@@ -1797,6 +1813,9 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
     return;
   }
   it->second.peerPage = page;
+  if ([_agentTabIDs containsObject:tabID]) {
+    [self trackAgentPageForTabID:tabID];
+  }
   it->second.creationState = BrowserTabEngineCreationStateCreating;
   [self.delegate browserTabController:self
        didChangeCreationStateForTabWithID:tabID
@@ -2642,15 +2661,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (openerID == nil) {
     return NO;
   }
-  // A target=_blank link can lose its opener before Chrome hands the new page
-  // back. Route a user-initiated web link while its source is still known.
+  // Let Chrome create the real page, including its referrer, POST body and opener policy.
   if ([_agentTabIDs containsObject:openerID]) {
-    if (userGesture && (disposition == kDispositionNewForegroundTab ||
-                        disposition == kDispositionNewBackgroundTab || disposition == kDispositionNewWindow) &&
-        ([urlString hasPrefix:@"https://"] || [urlString hasPrefix:@"http://"])) {
-      [self openTabWithURLString:urlString fromTabID:openerID makeActive:NO];
-      return YES;
-    }
     return NO;
   }
   if (disposition == kDispositionNewWindow && userGesture && BrowserPeekSettings.isEnabled) {
@@ -2926,6 +2938,37 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 #pragma mark - BrowserChromePageDelegate
 
 - (void)chromePage:(id)page didOpenPage:(id<BrowserPeerPage>)opened inBackground:(BOOL)inBackground {
+  if (AgentChromeTargets().count && BrowserUsesChromium() &&
+      ![(id)opened isKindOfClass:NSClassFromString(@"OpenArcLadybirdPage")]) {
+    __weak BrowserTabController *weakSelf = self;
+    ReadTargetInfo((id<BrowserChromePage>)opened, ^(NSDictionary *info) {
+      NSString *source = info[@"openerId"];
+      if (source.length) {
+        for (id<BrowserChromePage> candidate in AgentChromeTargets()) {
+          if (![source isEqualToString:[AgentChromeTargets() objectForKey:candidate]]) {
+            continue;
+          }
+          BrowserTabController *owner = (BrowserTabController *)candidate.delegate;
+          if ([owner isKindOfClass:BrowserTabController.class] &&
+              [owner->_agentTabIDs containsObject:[owner tabIDForWebKitPage:candidate]]) {
+            [owner adoptPage:opened fromPage:candidate inBackground:YES];
+            return;
+          }
+        }
+      }
+      BrowserTabController *controller = weakSelf;
+      if (controller) {
+        [controller adoptPage:opened fromPage:page inBackground:inBackground];
+      } else {
+        [opened close];
+      }
+    });
+    return;
+  }
+  [self adoptPage:opened fromPage:page inBackground:inBackground];
+}
+
+- (void)adoptPage:(id<BrowserPeerPage>)opened fromPage:(id)page inBackground:(BOOL)inBackground {
   NSString *openerID = [self tabIDForWebKitPage:page];
   auto opener = _tabRecords.find(ToStdString(openerID));
   if (openerID == nil || opener == _tabRecords.end()) {
@@ -5712,10 +5755,41 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self updateBrowserVisibilityFocusingActiveTab:NO];
 }
 
+- (void)trackAgentPageForTabID:(NSString *)tabID {
+  auto it = _tabRecords.find(ToStdString(tabID));
+  if (it == _tabRecords.end() || !it->second.peerPage ||
+      EngineOfRecordPage(it->second) != BrowserEngineChrome || !BrowserUsesChromium()) {
+    return;
+  }
+  id<BrowserChromePage> page = ChromePageOfRecord(it->second);
+  [AgentChromeTargets() setObject:@"" forKey:page];
+  __weak id<BrowserChromePage> weakPage = page;
+  ReadTargetInfo(page, ^(NSDictionary *info) {
+    id<BrowserChromePage> current = weakPage;
+    NSString *target = info[@"targetId"];
+    if (current && target.length && [AgentChromeTargets() objectForKey:current]) {
+      [AgentChromeTargets() setObject:target forKey:current];
+    }
+  });
+}
+
 - (void)setAgentTabIDs:(NSArray<NSString *> *)tabIDs {
   NSSet<NSString *> *next = [NSSet setWithArray:tabIDs];
   if ([_agentTabIDs isEqualToSet:next]) {
     return;
+  }
+  for (NSString *tabID in _agentTabIDs) {
+    if (![next containsObject:tabID]) {
+      auto it = _tabRecords.find(ToStdString(tabID));
+      if (it != _tabRecords.end() && it->second.peerPage) {
+        [AgentChromeTargets() removeObjectForKey:(id<BrowserChromePage>)it->second.peerPage];
+      }
+    }
+  }
+  for (NSString *tabID in next) {
+    if (![_agentTabIDs containsObject:tabID]) {
+      [self trackAgentPageForTabID:tabID];
+    }
   }
   _agentTabIDs = next;
   [self updateBrowserVisibilityFocusingActiveTab:NO];

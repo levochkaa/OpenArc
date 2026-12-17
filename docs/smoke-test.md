@@ -83,6 +83,7 @@ when esbuild is found (`OPENARC_ESBUILD` or `PATH`).
 | engine-version | `navigator.userAgent` and `userAgentData` report the Chromium major version pinned in `Chromium/VERSION` (or, if that file is absent, the version named by the bundled engine framework). |
 | page-load-js-navigation | A fixture page runs its script; `navigate`, `back` and `forward` land on the right titles. |
 | webassembly | A page compiles a WebAssembly module and runs it, and no process of the copy wrote a crash report meanwhile. |
+| agent-sessions | Acts on a background tab, masks fixture secrets, checks the visible tab and hands back a result. Chrome also runs two sessions concurrently and checks delayed popups, opener and referrer policies, and a POST into a new tab. |
 | agent-actions | On `fixtures/agent.html`, `openarc snapshot -i` gives refs for a field, two buttons and a checkbox; `fill`, `type`, `press Enter`, `click` by ref and by selector act on them, one 3000 px down, and the page records each event as trusted. |
 | proprietary-codecs | `canPlayType` is `probably` for H.264 (`avc1.42E01E`) and AAC (`mp4a.40.2`); `fixtures/h264-aac.mp4` (2 s, 96x64, made with ffmpeg's `testsrc` and `sine` sources) plays and `currentTime` advances. |
 | extension-sees-tabs | The test extension's service worker answers `chrome.tabs.query({})`; the count matches `openarc tabs`, including a tab that was never shown. |
