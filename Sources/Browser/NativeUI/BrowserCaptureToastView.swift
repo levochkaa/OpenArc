@@ -168,7 +168,10 @@ final class BrowserCaptureToastView: NSView {
     /// "Copied Current URL" and Share, after Copy URL from the menu or its shortcut.
     func showCopiedURL(_ url: URL, cleaned: Bool = false) {
         let title = cleaned
-            ? NSLocalizedString("browser.toast.copied_clean_url", comment: "Copied a link after removing trackers.")
+            ? BrowserAppLanguage.localized(
+                "browser.toast.copied_clean_url",
+                comment: "Copied a link after removing trackers.",
+            )
             : BrowserStrings.copiedCurrentURLToast
         showCopiedLinks(title, item: url)
     }
@@ -213,10 +216,10 @@ final class BrowserCaptureToastView: NSView {
             preferredHeight = 47
             labelLeading = 10
             label.stringValue = String.localizedStringWithFormat(
-                NSLocalizedString("browser.toast.undo_leading", comment: "Before the Undo shortcut."),
+                BrowserAppLanguage.localized("browser.toast.undo_leading", comment: "Before the Undo shortcut."),
                 text,
             )
-            trailingLabel.stringValue = NSLocalizedString(
+            trailingLabel.stringValue = BrowserAppLanguage.localized(
                 "browser.toast.undo_trailing",
                 comment: "After the Undo shortcut.",
             )
@@ -366,7 +369,7 @@ final class BrowserCaptureToastView: NSView {
     }
 
     private func showSaveFailure() {
-        showNote(NSLocalizedString(
+        showNote(BrowserAppLanguage.localized(
             "browser.toast.capture_save_failed",
             value: "Couldn’t save capture",
             comment: "Writing a capture failed.",

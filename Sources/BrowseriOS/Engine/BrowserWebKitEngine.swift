@@ -366,7 +366,7 @@ import WebKit
     private static func dialogOrigin(_ frame: WKFrameInfo) -> String {
         let origin = frame.securityOrigin
         guard !origin.host.isEmpty, !origin.protocol.isEmpty else {
-            return String(localized: "Unknown origin", table: "Mobile")
+            return String(mobile: "Unknown origin")
         }
         var components = URLComponents()
         components.scheme = origin.protocol
@@ -666,7 +666,7 @@ import WebKit
             webView.callAsyncJavaScript(
                 "__openArcPageTools.restoreText(); return __openArcPageTools.enterReader(title, host, size)",
                 arguments: [
-                    "title": String(localized: "View Normal Page", table: "Mobile"),
+                    "title": String(mobile: "View Normal Page"),
                     "host": host,
                     "size": size,
                 ],
@@ -1326,7 +1326,7 @@ import WebKit
 
     private func navigate(record: Record, url: URL) {
         guard Self.isAllowed(url) else {
-            record.state.error = NSLocalizedString(
+            record.state.error = BrowserAppLanguage.localized(
                 "This address is not supported. Enter an http or https address.", comment: "Unsupported mobile URL.",
             )
             emit(record)
@@ -1482,7 +1482,7 @@ import WebKit
         configuration.image = UIImage(systemName: "puzzlepiece.extension.fill")
         configuration.imagePadding = 8
         configuration.contentInsets = .init(top: 12, leading: 18, bottom: 12, trailing: 18)
-        configuration.title = String(localized: "Add to OpenArc", table: "Mobile")
+        configuration.title = String(mobile: "Add to OpenArc")
         storeButton.configuration = configuration
         storeButton.accessibilityIdentifier = "browser.addExtension"
         storeButton.isHidden = true
@@ -1655,7 +1655,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
                 return
             }
             if isMainFrame {
-                record.state.error = NSLocalizedString(
+                record.state.error = BrowserAppLanguage.localized(
                     "This link requires an unsupported app or browser page. Open another web address.",
                     comment: "Unsupported mobile navigation.",
                 )
@@ -1834,7 +1834,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         let failedAgain = record.lastTerminationReload.map { $0.duration(to: now) < terminationRetryInterval } ?? false
         if failedAgain, isShown(record) {
             record.needsReloadAfterTermination = false
-            record.state.error = NSLocalizedString(
+            record.state.error = BrowserAppLanguage.localized(
                 "The page stopped responding. Tap Reload to try again.", comment: "WebKit process recovery.",
             )
             emit(record)
@@ -1971,21 +1971,21 @@ extension BrowserWebKitEngine: WKUIDelegate {
             weak webView,
         ] _ in
             let open = UIAction(
-                title: String(localized: "Open Link", table: "Mobile"), image: UIImage(systemName: "safari"),
+                title: String(mobile: "Open Link"), image: UIImage(systemName: "safari"),
             ) { _ in webView?.load(URLRequest(url: url)) }
             let newTab = UIAction(
-                title: String(localized: "Open in New Tab", table: "Mobile"),
+                title: String(mobile: "Open in New Tab"),
                 image: UIImage(systemName: "plus.square.on.square"),
             ) { _ in self?.openInNewTab(url, preview: previewController.webView) }
             let background = UIAction(
-                title: String(localized: "Open in Background Tab", table: "Mobile"),
+                title: String(mobile: "Open in Background Tab"),
                 image: UIImage(systemName: "square.badge.plus"),
             ) { _ in self?.onEvent?(.openInNewTab(url, inBackground: true)) }
             let copy = UIAction(
-                title: String(localized: "Copy Link", table: "Mobile"), image: UIImage(systemName: "link"),
+                title: String(mobile: "Copy Link"), image: UIImage(systemName: "link"),
             ) { _ in UIPasteboard.general.url = url }
             let share = UIAction(
-                title: String(localized: "Share Link", table: "Mobile"), image: UIImage(systemName: "paperplane"),
+                title: String(mobile: "Share Link"), image: UIImage(systemName: "paperplane"),
             ) { _ in
                 guard let webView, var presenter = webView.window?.rootViewController else { return }
                 while let presented = presenter.presentedViewController {

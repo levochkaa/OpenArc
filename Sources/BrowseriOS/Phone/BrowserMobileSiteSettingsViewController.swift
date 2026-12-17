@@ -29,9 +29,9 @@ extension BrowserFilterListKind {
 
     var mobileTitle: String {
         switch self {
-        case .ads: String(localized: "Block Ads", table: "Mobile")
-        case .cookieBanners: String(localized: "Block Cookie Banners", table: "Mobile")
-        case .trackers: String(localized: "Block Trackers", table: "Mobile")
+        case .ads: String(mobile: "Block Ads")
+        case .cookieBanners: String(mobile: "Block Cookie Banners")
+        case .trackers: String(mobile: "Block Trackers")
         }
     }
 
@@ -80,9 +80,9 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = String(localized: "Site Settings", table: "Mobile")
+        title = String(mobile: "Site Settings")
         navigationItem.rightBarButtonItem = UIBarButtonItem(
-            title: String(localized: "Done", table: "Mobile"), style: .plain, target: self, action: #selector(done),
+            title: String(mobile: "Done"), style: .plain, target: self, action: #selector(done),
         )
         tableView.backgroundColor = Self.sheetBackground
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
@@ -129,7 +129,7 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 0 ? String(localized: "\(host) Settings", table: "Mobile").uppercased() : nil
+        section == 0 ? String(mobile: "\(host) Settings").uppercased() : nil
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -143,19 +143,19 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
             cell.accessoryType = .none
             cell.selectionStyle = .none
         } else if indexPath.section == 1, indexPath.row == 0 {
-            content.text = String(localized: "Adaptive Dark Mode", table: "Mobile")
+            content.text = String(mobile: "Adaptive Dark Mode")
             content.image = Self.tile("moon.fill", color: .systemIndigo)
             cell.accessoryView = darkModeSwitch
             cell.accessoryType = .none
             cell.selectionStyle = .none
         } else if indexPath.section == 1 {
-            content.text = String(localized: "Collapse Bottom Bar", table: "Mobile")
+            content.text = String(mobile: "Collapse Bottom Bar")
             content.image = Self.tile("iphone.gen3", color: .systemPurple)
             cell.accessoryView = collapseSwitch
             cell.accessoryType = .none
             cell.selectionStyle = .none
         } else {
-            content.text = String(localized: "App Settings", table: "Mobile")
+            content.text = String(mobile: "App Settings")
             content.image = Self.tile("gearshape.fill", color: .systemGray)
             cell.accessoryView = nil
             cell.accessoryType = .disclosureIndicator

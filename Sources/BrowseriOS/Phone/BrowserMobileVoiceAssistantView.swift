@@ -44,7 +44,7 @@ final class BrowserMobileVoiceAssistantView: UIView {
         label.textColor = UIColor(red: 0.88, green: 0.78, blue: 0.94, alpha: 0.9)
         label.textAlignment = .center
         label.numberOfLines = 0
-        label.text = String(localized: "Hi! How can I help?", table: "Mobile")
+        label.text = String(mobile: "Hi! How can I help?")
         addSubview(label)
         capsule.backgroundColor = UIColor(white: 0, alpha: 0.17)
         capsule.layer.cornerRadius = Self.capsuleSize.height / 2

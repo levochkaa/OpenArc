@@ -21,22 +21,22 @@ import Foundation
 
     static func copiedMessage(_ kind: BrowserShareKind) -> String {
         switch kind {
-        case .boost: NSLocalizedString(
+        case .boost: BrowserAppLanguage.localized(
                 "browser.toast.copied_boost_url",
                 value: "Copied Boost URL",
                 comment: "A Boost link.",
             )
-        case .easel: NSLocalizedString(
+        case .easel: BrowserAppLanguage.localized(
                 "browser.toast.copied_easel_url",
                 value: "Copied Easel URL",
                 comment: "An Easel link.",
             )
-        case .folder: NSLocalizedString(
+        case .folder: BrowserAppLanguage.localized(
                 "browser.toast.copied_folder_url",
                 value: "Copied Folder URL",
                 comment: "A folder link.",
             )
-        case .quote, .space, .split: NSLocalizedString(
+        case .quote, .space, .split: BrowserAppLanguage.localized(
                 "browser.toast.copied_shared_url",
                 value: "Copied Shared URL",
                 comment: "A shared link.",
@@ -404,7 +404,7 @@ import Foundation
                 pasteboard.setString(link.url.absoluteString, forType: .URL)
                 guard pasteboard.setString(link.url.absoluteString, forType: .string) else {
                     tell(
-                        NSLocalizedString(
+                        BrowserAppLanguage.localized(
                             "browser.toast.link_copy_failed",
                             comment: "Published link unavailable on clipboard.",
                         ),

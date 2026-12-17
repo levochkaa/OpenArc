@@ -7,7 +7,31 @@ import UIKit
 /// One icon to pick: its picture rounded like the Home Screen's, and a mark
 /// under it when it is the chosen one.
 final class BrowserMobileAppIconTile: UIControl {
-    // MARK: Lifecycle
+    // MARK: Private
+
+    private static let markGap: CGFloat = 8
+    private static let markSide: CGFloat = 22
+
+    override var isSelected: Bool {
+        didSet { updateSelection() }
+    }
+
+    override var isHighlighted: Bool {
+        didSet { picture.alpha = isHighlighted ? 0.6 : 1 }
+    }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: side + 12, height: side + 12 + Self.markGap + Self.markSide)
+    }
+
+    // MARK: Internal
+
+    let icon: BrowserMobileAppIcon
+
+    private let side: CGFloat
+    private let picture = UIImageView()
+    private let ring = UIView()
+    private let mark = UIImageView()
 
     init(icon: BrowserMobileAppIcon, side: CGFloat) {
         self.icon = icon
@@ -36,22 +60,6 @@ final class BrowserMobileAppIconTile: UIControl {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    // MARK: Internal
-
-    let icon: BrowserMobileAppIcon
-
-    override var isSelected: Bool {
-        didSet { updateSelection() }
-    }
-
-    override var isHighlighted: Bool {
-        didSet { picture.alpha = isHighlighted ? 0.6 : 1 }
-    }
-
-    override var intrinsicContentSize: CGSize {
-        CGSize(width: side + 12, height: side + 12 + Self.markGap + Self.markSide)
-    }
-
     override func layoutSubviews() {
         super.layoutSubviews()
         let x = (bounds.width - side) / 2
@@ -67,16 +75,6 @@ final class BrowserMobileAppIconTile: UIControl {
         super.tintColorDidChange()
         updateSelection()
     }
-
-    // MARK: Private
-
-    private static let markGap: CGFloat = 8
-    private static let markSide: CGFloat = 22
-
-    private let side: CGFloat
-    private let picture = UIImageView()
-    private let ring = UIView()
-    private let mark = UIImageView()
 
     private func updateSelection() {
         ring.layer.borderColor = isSelected ? tintColor.cgColor : UIColor.clear.cgColor
@@ -94,28 +92,17 @@ final class BrowserMobileAppIconTile: UIControl {
 /// Settings ▸ Change App Icon: the icons in a row to scroll, the Home
 /// Screen's one marked.
 final class BrowserMobileAppIconViewController: UIViewController {
-    // MARK: Lifecycle
+    // MARK: Private
+
+    private let scroll = UIScrollView()
+    private let row = UIStackView()
 
     init() {
         super.init(nibName: nil, bundle: nil)
-        title = String(localized: "App Icon", table: "Mobile")
+        title = String(mobile: "App Icon")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    // MARK: Internal
-
-    /// Shows the picker as a short sheet over `presenter`.
-    static func present(from presenter: UIViewController) {
-        let navigation = UINavigationController(rootViewController: BrowserMobileAppIconViewController())
-        // Over Settings, it keeps Settings' look.
-        navigation.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
-        if let sheet = navigation.sheetPresentationController {
-            sheet.detents = [.custom(identifier: .init("appIcon")) { _ in 236 }]
-            sheet.prefersGrabberVisible = false
-        }
-        presenter.present(navigation, animated: true)
-    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -152,10 +139,19 @@ final class BrowserMobileAppIconViewController: UIViewController {
         ])
     }
 
-    // MARK: Private
+    // MARK: Internal
 
-    private let scroll = UIScrollView()
-    private let row = UIStackView()
+    /// Shows the picker as a short sheet over `presenter`.
+    static func present(from presenter: UIViewController) {
+        let navigation = UINavigationController(rootViewController: BrowserMobileAppIconViewController())
+        // Over Settings, it keeps Settings' look.
+        navigation.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
+        if let sheet = navigation.sheetPresentationController {
+            sheet.detents = [.custom(identifier: .init("appIcon")) { _ in 236 }]
+            sheet.prefersGrabberVisible = false
+        }
+        presenter.present(navigation, animated: true)
+    }
 
     private func choose(_ icon: BrowserMobileAppIcon) {
         Task { [weak self] in

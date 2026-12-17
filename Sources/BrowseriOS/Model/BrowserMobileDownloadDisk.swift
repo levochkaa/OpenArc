@@ -84,7 +84,7 @@ actor BrowserMobileDownloadDisk: BrowserMobileDownloadStoring {
                 _ = try checkedFile(for: entry)
             } catch {
                 result.status = .failed
-                result.error = String(localized: "downloads.error.missingFile", table: "Mobile")
+                result.error = String(mobile: "downloads.error.missingFile")
             }
             return result
         }

@@ -437,11 +437,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             if hasNoSpaces {
                 var empty = UIContentUnavailableConfiguration.empty()
                 empty.image = UIImage(systemName: "square.stack")
-                empty.text = String(localized: "No Spaces Yet", table: "Mobile")
-                empty.secondaryText = String(
-                    localized: "Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above.",
-                    table: "Mobile",
-                )
+                empty.text = String(mobile: "No Spaces Yet")
+                empty
+                    .secondaryText =
+                    String(
+                        mobile: "Sign in to sync Spaces from your Mac, or choose New Space from the Spaces button above.",
+                    )
                 contentUnavailableConfiguration = empty
             } else {
                 contentUnavailableConfiguration = nil
@@ -653,7 +654,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         guard let tab = listedTabs.first(where: { $0.id == id }) else { return nil }
         guard let document = workspace.profileDocument else {
             return UIMenu(children: [UIAction(
-                title: String(localized: "Close Tab", table: "Mobile"),
+                title: String(mobile: "Close Tab"),
                 image: UIImage(systemName: "xmark"),
                 attributes: .destructive,
             ) { [weak self] _ in self?.removeTab(id: id) }])
@@ -663,8 +664,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         if tab.placement != .app {
             actions.append(UIAction(
                 title: tab.placement == .spacePinned
-                    ? String(localized: "Unpin", table: "Mobile")
-                    : String(localized: "Pin", table: "Mobile"),
+                    ? String(mobile: "Unpin")
+                    : String(mobile: "Pin"),
                 image: UIImage(systemName: tab.placement == .spacePinned ? "pin.slash" : "pin"),
                 attributes: disabled,
             ) { [weak document] _ in
@@ -673,8 +674,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         actions.append(UIAction(
             title: tab.placement == .app
-                ? String(localized: "Remove from Favorites", table: "Mobile")
-                : String(localized: "Add to Favorites", table: "Mobile"),
+                ? String(mobile: "Remove from Favorites")
+                : String(mobile: "Add to Favorites"),
             image: UIImage(systemName: "star"),
             attributes: disabled,
         ) { [weak self, weak document] _ in
@@ -685,13 +686,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             )
         })
         actions.append(UIAction(
-            title: String(localized: "Rename", table: "Mobile"),
+            title: String(mobile: "Rename"),
             image: UIImage(systemName: "pencil"),
             attributes: disabled,
         ) { [weak self, weak document] _ in
             let latest = self?.listedTabs.first { $0.id == id }
             self?.prompt(
-                title: String(localized: "Rename", table: "Mobile"),
+                title: String(mobile: "Rename"),
                 value: latest?.userTitleOverride ?? latest?.title ?? "",
                 allowsEmpty: true,
             ) { [weak document] in
@@ -701,8 +702,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         actions.append(moveMenu(item: .init(entityType: .tab, entityID: id), document: document))
         actions.append(UIAction(
             title: tab.placement == .temporary
-                ? String(localized: "Close Tab", table: "Mobile")
-                : String(localized: "Remove", table: "Mobile"),
+                ? String(mobile: "Close Tab")
+                : String(mobile: "Remove"),
             image: UIImage(systemName: "xmark"),
             attributes: disabled.union(.destructive),
         ) { [weak self] _ in self?.removeTab(id: id) })
@@ -715,14 +716,14 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let disabled: UIMenuElement.Attributes = document.canEdit ? [] : .disabled
         return UIMenu(children: [
             UIAction(
-                title: String(localized: "Rename", table: "Mobile"),
+                title: String(mobile: "Rename"),
                 image: UIImage(systemName: "pencil"),
                 attributes: disabled,
             ) { [weak self, weak document] _ in
                 guard let value = document?.snapshot.pinnedTabFolders?.first(where: { $0.id == id })?.title
                 else { return }
                 self?
-                    .prompt(title: String(localized: "Rename", table: "Mobile"), value: value) { [weak document] in
+                    .prompt(title: String(mobile: "Rename"), value: value) { [weak document] in
                         document?.renameFolder(
                             id: id,
                             title: $0,
@@ -730,7 +731,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                     }
             },
             UIAction(
-                title: String(localized: "New Folder", table: "Mobile"),
+                title: String(mobile: "New Folder"),
                 image: UIImage(systemName: "folder.badge.plus"),
                 attributes: disabled,
             ) { [weak self, weak document] _ in
@@ -739,7 +740,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             },
             moveMenu(item: .init(entityType: .folder, entityID: id), document: document),
             UIAction(
-                title: String(localized: "Delete Folder and Contents", table: "Mobile"),
+                title: String(mobile: "Delete Folder and Contents"),
                 image: UIImage(systemName: "trash"),
                 attributes: disabled.union(.destructive),
             ) { [weak self, weak document] _ in
@@ -887,7 +888,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     private func phoneSpaceTitle(_ id: String?) -> String {
-        workspace.spaces.first { $0.id == id }?.title ?? String(localized: "Spaces", table: "Mobile")
+        workspace.spaces.first { $0.id == id }?.title ?? String(mobile: "Spaces")
     }
 
     @objc private func phoneSpacePanned(_ gesture: UIPanGestureRecognizer) {
@@ -1203,12 +1204,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     private func dragLabel(for item: BrowserSyncEntityReference) -> String {
         switch item.entityType {
-        case .tab: renderedTabs[item.entityID].map(displayTitle) ?? String(localized: "Tabs", table: "Mobile")
-        case .folder: renderedSnapshot?.pinnedTabFolders?.first(where: { $0.id == item.entityID })?.title ?? String(
-                localized: "Tabs",
-                table: "Mobile",
-            )
-        case .space: String(localized: "Spaces", table: "Mobile")
+        case .tab: renderedTabs[item.entityID].map(displayTitle) ?? String(mobile: "Tabs")
+        case .folder: renderedSnapshot?.pinnedTabFolders?
+            .first(where: { $0.id == item.entityID })?
+            .title ?? String(mobile: "Tabs")
+        case .space: String(mobile: "Spaces")
         }
     }
 
@@ -1252,8 +1252,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 .image = UIImage(systemName: folder.systemImageName ?? (isExpanded ? "folder.fill" : "folder"))
             cell.accessibilityIdentifier = "browser.folder." + id
             cell.accessibilityValue = isExpanded
-                ? String(localized: "Expanded", table: "Mobile")
-                : String(localized: "Collapsed", table: "Mobile")
+                ? String(mobile: "Expanded")
+                : String(mobile: "Collapsed")
         case nil: break
         }
         let folderIcon = stylePhoneSheet(cell, content: &content, row: row, selectedTabID: selectedTabID)
@@ -1868,7 +1868,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             return tab.title
         }
         return tab.urlString == "about:blank"
-            ? String(localized: "New Tab", table: "Mobile")
+            ? String(mobile: "New Tab")
             : URL(string: tab.urlString)?.host ?? tab.urlString
     }
 
@@ -1902,11 +1902,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         let disabled: UIMenuElement.Attributes = document.canEdit ? [] : .disabled
         var edits: [UIMenuElement] = [UIAction(
-            title: String(localized: "New Space", table: "Mobile"),
+            title: String(mobile: "New Space"),
             image: UIImage(systemName: "plus"),
             attributes: disabled,
         ) { [weak self, weak document] _ in
-            self?.prompt(title: String(localized: "New Space", table: "Mobile"), value: "") { [
+            self?.prompt(title: String(mobile: "New Space"), value: "") { [
                 weak self,
                 weak document,
             ] name in
@@ -1916,21 +1916,21 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }]
         if let id = workspace.selectedSpaceID {
             edits.append(UIAction(
-                title: String(localized: "Rename Space", table: "Mobile"),
+                title: String(mobile: "Rename Space"),
                 image: UIImage(systemName: "pencil"),
                 attributes: disabled,
             ) { [weak self, weak document] _ in
                 guard let title = document?.snapshot.spaces?.first(where: { $0.id == id })?.title else { return }
                 self?
                     .prompt(
-                        title: String(localized: "Rename Space", table: "Mobile"),
+                        title: String(mobile: "Rename Space"),
                         value: title,
                     ) { [weak document] in
                         document?.renameSpace(id: id, title: $0)
                     }
             })
             edits.append(UIAction(
-                title: String(localized: "New Folder", table: "Mobile"),
+                title: String(mobile: "New Folder"),
                 image: UIImage(systemName: "folder.badge.plus"),
                 attributes: disabled,
             ) { [weak self] _ in
@@ -1947,12 +1947,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private func spaceItemMenu(spaceID: String, document: BrowserMobileProfileDocument) -> UIMenu {
         let disabled: UIMenuElement.Attributes = document.canEdit ? [] : .disabled
         let rename = UIAction(
-            title: String(localized: "Rename Space", table: "Mobile"),
+            title: String(mobile: "Rename Space"),
             image: UIImage(systemName: "pencil"),
             attributes: disabled,
         ) { [weak self, weak document] _ in
             guard let title = document?.snapshot.spaces?.first(where: { $0.id == spaceID })?.title else { return }
-            self?.prompt(title: String(localized: "Rename Space", table: "Mobile"), value: title) { [weak document] in
+            self?.prompt(title: String(mobile: "Rename Space"), value: title) { [weak document] in
                 document?.renameSpace(id: spaceID, title: $0)
             }
         }
@@ -1971,23 +1971,22 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             attributes.insert(.disabled)
         }
         return UIAction(
-            title: String(localized: "Delete Space", table: "Mobile"),
+            title: String(mobile: "Delete Space"),
             image: UIImage(systemName: "trash"),
             attributes: attributes,
         ) { [weak self, weak document] _ in
             guard let self, presentedViewController == nil else { return }
             workspace.dismissFindInPage()
             let alert = UIAlertController(
-                title: String(localized: "Delete Space", table: "Mobile"),
+                title: String(mobile: "Delete Space"),
                 message: String(
-                    localized: "Deleting \(phoneSpaceTitle(spaceID)) removes its pinned tabs, folders, and Today tabs. Favorites are kept.",
-                    table: "Mobile",
+                    mobile: "Deleting \(phoneSpaceTitle(spaceID)) removes its pinned tabs, folders, and Today tabs. Favorites are kept.",
                 ),
                 preferredStyle: .alert,
             )
-            alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel))
+            alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
             alert.addAction(UIAlertAction(
-                title: String(localized: "Delete", table: "Mobile"), style: .destructive,
+                title: String(mobile: "Delete"), style: .destructive,
             ) { [weak self, weak document] _ in
                 guard let self, let document else { return }
                 let spaces = workspace.spaces
@@ -2035,14 +2034,14 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         let spaces = workspace.spaces.map { space -> UIMenu in
             var children: [UIMenuElement] = [moveAction(
-                String(localized: "Pinned", table: "Mobile"),
+                String(mobile: "Pinned"),
                 spaceID: space.id,
                 placement: .spacePinned,
                 parent: nil,
             )]
             if item.entityType == .tab {
                 children.append(moveAction(
-                    String(localized: "Today", table: "Mobile"),
+                    String(mobile: "Today"),
                     spaceID: space.id,
                     placement: .temporary,
                     parent: nil,
@@ -2066,14 +2065,14 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             return UIMenu(title: space.title, image: UIImage(systemName: space.systemImageName), children: children)
         }
         return UIMenu(
-            title: String(localized: "Move To", table: "Mobile"),
+            title: String(mobile: "Move To"),
             image: UIImage(systemName: "folder"),
             children: spaces,
         )
     }
 
     private func createFolder(spaceID: String, parent: String?) {
-        prompt(title: String(localized: "New Folder", table: "Mobile"), value: "") { [weak self] name in
+        prompt(title: String(mobile: "New Folder"), value: "") { [weak self] name in
             self?.workspace.profileDocument?.createFolder(spaceID: spaceID, parentFolderID: parent, title: name)
         }
     }
@@ -2085,10 +2084,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         alert.addTextField { field in field.text = value
             field.autocapitalizationType = .sentences
         }
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
         alert
             .addAction(UIAlertAction(
-                title: String(localized: "Save", table: "Mobile"),
+                title: String(mobile: "Save"),
                 style: .default,
             ) { [weak alert] _ in
                 let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -2102,13 +2101,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         guard presentedViewController == nil else { return }
         workspace.dismissFindInPage()
         let alert = UIAlertController(
-            title: String(localized: "Delete Folder and Contents", table: "Mobile"),
+            title: String(mobile: "Delete Folder and Contents"),
             message: title,
             preferredStyle: .alert,
         )
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
         alert
-            .addAction(UIAlertAction(title: String(localized: "Delete", table: "Mobile"), style: .destructive) { _ in
+            .addAction(UIAlertAction(title: String(mobile: "Delete"), style: .destructive) { _ in
                 apply()
             })
         present(alert, animated: true)

@@ -70,9 +70,7 @@ final class BrowserMobilePhoneBarView: UIView {
         accessibilityIdentifier = "browser.phoneBar"
         clipsToBounds = false
         tabStack.accessibilityIdentifier = "browser.showTabs"
-        tabStack.accessibilityLabel = String(localized: "Tabs", table: "Mobile")
         plusButton.accessibilityIdentifier = "browser.newTab"
-        plusButton.accessibilityLabel = String(localized: "New Tab", table: "Mobile")
         plusButton.setImage(
             UIImage(
                 systemName: "plus",
@@ -83,7 +81,6 @@ final class BrowserMobilePhoneBarView: UIView {
         plusButton.layer.cornerRadius = Self.controlHeight / 2
         plusButton.layer.cornerCurve = .continuous
         moreButton.accessibilityIdentifier = "browser.pageMenu"
-        moreButton.accessibilityLabel = String(localized: "Page Menu", table: "Mobile")
         moreButton.setImage(
             UIImage(
                 systemName: "chevron.up",
@@ -109,17 +106,17 @@ final class BrowserMobilePhoneBarView: UIView {
         lock.center = CGPoint(x: 18.7 / 2, y: 18.7 / 2)
         insecureBadge.addSubview(lock)
         moreButton.addSubview(insecureBadge)
-        for (button, symbol, size, title, id) in [
-            (spacesButton, "desktopcomputer", 16, String(localized: "Spaces", table: "Mobile"), "browser.spaces"),
-            (settingsButton, "gear", 18, String(localized: "Settings", table: "Mobile"), "browser.settings"),
-        ] as [(UIButton, String, CGFloat, String, String)] {
+        refreshLanguage()
+        for (button, symbol, size, id) in [
+            (spacesButton, "desktopcomputer", 16, "browser.spaces"),
+            (settingsButton, "gear", 18, "browser.settings"),
+        ] as [(UIButton, String, CGFloat, String)] {
             button.setImage(
                 UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(
                     pointSize: size, weight: .medium,
                 )),
                 for: .normal,
             )
-            button.accessibilityLabel = title
             button.accessibilityIdentifier = id
             button.layer.cornerRadius = Self.roundButtonSide / 2
             button.alpha = 0
@@ -194,6 +191,14 @@ final class BrowserMobilePhoneBarView: UIView {
     static func height(safeBottom: CGFloat, collapsed: Bool) -> CGFloat {
         let strip = max(safeBottom, 12)
         return collapsed ? strip : controlTopInset + controlHeight + max(safeBottom - 10, 12)
+    }
+
+    func refreshLanguage() {
+        tabStack.accessibilityLabel = String(mobile: "Tabs")
+        plusButton.accessibilityLabel = String(mobile: "New Tab")
+        moreButton.accessibilityLabel = String(mobile: "Page Menu")
+        spacesButton.accessibilityLabel = String(mobile: "Spaces")
+        settingsButton.accessibilityLabel = String(mobile: "Settings")
     }
 
     /// Swaps the tab stack and the page menu for Spaces and Settings; call it

@@ -410,7 +410,10 @@ impl SettingsWindow {
     ) -> Entity<TextInput> {
         if let Some(field) = self.fields.get(key) {
             let colors = *colors;
-            field.update(cx, |field, _| style_field(field, &colors));
+            field.update(cx, |field, _| {
+                field.set_placeholder(placeholder.to_owned());
+                style_field(field, &colors);
+            });
             return field.clone();
         }
         let placeholder = placeholder.to_owned();

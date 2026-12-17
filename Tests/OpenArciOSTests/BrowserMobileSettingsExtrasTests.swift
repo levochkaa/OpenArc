@@ -168,7 +168,7 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(!review.claimRequest(now: start + 3 * 86400))
 }
 
-@Test func appLanguageCanReturnToSystemWithoutChangingVoiceSearch() throws {
+@Test @MainActor func appLanguageCanReturnToSystemWithoutChangingVoiceSearch() throws {
     let defaults = try scratchDefaults()
     BrowserMobileVoiceSearchLanguages.add("de-DE", defaults: defaults)
     #expect(BrowserAppLanguage.selected(defaults).isEmpty)
@@ -196,4 +196,13 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(BrowserAppLanguage.filtered("FR-ca", options: languages) == ["fr-CA"])
     #expect(BrowserAppLanguage.filtered("zzzz", options: languages).isEmpty)
     #expect(BrowserAppLanguage.filtered(" ", options: languages) == languages)
+}
+
+@Test func appLanguageResolvesBothTablesWithoutRelaunch() throws {
+    for (code, title, settings) in [("ru", "Язык приложения", "Настройки"), ("en", "App Language", "Settings")] {
+        let bundle = try #require(BrowserAppLanguage.languageBundle(for: code))
+        #expect(bundle.localizedString(forKey: "browser.settings.app_language", value: nil, table: nil) == title)
+        #expect(String(localized: "Settings", table: "Mobile", bundle: bundle) == settings)
+    }
+    #expect(BrowserAppLanguage.languageBundle(for: "invalid") == nil)
 }

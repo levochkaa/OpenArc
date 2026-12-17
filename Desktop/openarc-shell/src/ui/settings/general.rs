@@ -275,13 +275,7 @@ fn language_row(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Set
             }
         },
     );
-    let row = controls::setting_row(
-        Some("app-language"),
-        t("browser.settings.app_language"),
-        Some(t("browser.settings.app_language.detail")),
-        control,
-        colors,
-    );
+    let row = controls::setting_row(Some("app-language"), t("browser.settings.app_language"), None, control, colors);
     if !view.choosing_language {
         return row.into_any_element();
     }
@@ -312,7 +306,7 @@ fn language_row(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Set
             name.to_owned(),
             true,
             colors,
-            move |_, cx| {
+            move |window, cx| {
                 prefs::set_text(PREFERENCE, (!code.is_empty()).then_some(code));
                 #[cfg(target_os = "macos")]
                 if code.is_empty() {
@@ -320,9 +314,12 @@ fn language_row(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Set
                 } else {
                     openarc_native::set_defaults_strings("AppleLanguages", &[code.to_owned()]);
                 }
+                super::strings::apply_language(code);
                 owner
                     .update(cx, |view, cx| {
+                        window.set_window_title(&view.pane.title());
                         view.choosing_language = false;
+                        cx.refresh_windows();
                         cx.notify();
                     })
                     .ok();

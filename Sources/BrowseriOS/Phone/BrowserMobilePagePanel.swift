@@ -157,7 +157,7 @@ final class BrowserMobilePagePanel: UIView {
         // The warning is a step smaller and lighter than the host.
         insecureLabel.font = .systemFont(ofSize: 16, weight: .regular)
         insecureLabel.textColor = .secondaryLabel
-        insecureLabel.text = String(localized: "Not Secure", table: "Mobile") + " - "
+        insecureLabel.text = String(mobile: "Not Secure") + " - "
         hostLabel.font = hostFont
         hostClip.clipsToBounds = true
         hostFade.startPoint = CGPoint(x: 0, y: 0.5)
@@ -170,12 +170,12 @@ final class BrowserMobilePagePanel: UIView {
         addressContent.addSubview(addressText)
         configureDisplayOptions()
         siteSettingsRow.configure(
-            title: String(localized: "Site Settings", table: "Mobile"), symbol: "gear",
+            title: String(mobile: "Site Settings"), symbol: "gear",
             identifier: "browser.siteSettings",
         )
         siteSettingsRow.addAction(UIAction { [weak self] _ in self?.onSiteSettings?() }, for: .touchUpInside)
         extensionsRow.configure(
-            title: String(localized: "Extensions", table: "Mobile"), symbol: "puzzlepiece.extension",
+            title: String(mobile: "Extensions"), symbol: "puzzlepiece.extension",
             identifier: "browser.extensions",
         )
         extensionsRow.addAction(UIAction { [weak self] _ in self?.onExtensions?() }, for: .touchUpInside)
@@ -260,13 +260,13 @@ final class BrowserMobilePagePanel: UIView {
         // The button keeps only the placeholder; a host is drawn by the
         // labels over it, so a long one can fade out at its start.
         hostButton.setTitle(
-            host.isEmpty ? String(localized: "Search or enter address", table: "Mobile") : nil,
+            host.isEmpty ? String(mobile: "Search or enter address") : nil,
             for: .normal,
         )
         hostButton.setTitleColor(.secondaryLabel, for: .normal)
         hostButton.accessibilityLabel = host.isEmpty
             ? nil
-            : (isInsecure ? String(localized: "Not Secure", table: "Mobile") + ", " + host : host)
+            : (isInsecure ? String(mobile: "Not Secure") + ", " + host : host)
         addressText.isHidden = host.isEmpty
         insecureLabel.isHidden = !isInsecure
         hostLabel.text = host
@@ -278,8 +278,8 @@ final class BrowserMobilePagePanel: UIView {
         reloadButton.isEnabled = canReload
         reloadButton.setImage(symbol(isLoading ? "xmark" : "arrow.clockwise"), for: .normal)
         reloadButton.accessibilityLabel = isLoading
-            ? String(localized: "Stop Loading", table: "Mobile")
-            : String(localized: "Reload", table: "Mobile")
+            ? String(mobile: "Stop Loading")
+            : String(mobile: "Reload")
         addressRow.backgroundColor = fill
         addressRow.layer.borderColor = border
         for button in [backButton, forwardButton, copyButton, reloadButton] {
@@ -384,22 +384,22 @@ final class BrowserMobilePagePanel: UIView {
             zoomInButton.accessibilityValue = "\(display.zoomPercent)%"
             desktopRow.configure(
                 title: display.prefersDesktop
-                    ? String(localized: "Request Mobile Site", table: "Mobile")
-                    : String(localized: "Request Desktop Site", table: "Mobile"),
+                    ? String(mobile: "Request Mobile Site")
+                    : String(mobile: "Request Desktop Site"),
                 symbol: display.prefersDesktop ? "iphone" : "laptopcomputer", identifier: "browser.desktopSite",
             )
             translateRow.configure(
                 title: display.isTranslated
-                    ? String(localized: "View Original Site", table: "Mobile")
-                    : String(localized: "Translate", table: "Mobile"),
+                    ? String(mobile: "View Original Site")
+                    : String(mobile: "Translate"),
                 symbol: "globe.americas.fill", identifier: "browser.translate",
             )
             translateRow.isEnabled = display.canTranslate || display.isTranslated
             translateRow.alpha = translateRow.isEnabled ? 1 : 0.45
             readerRow.configure(
                 title: display.isReading
-                    ? String(localized: "Hide Reader Mode", table: "Mobile")
-                    : String(localized: "Reader Mode", table: "Mobile"),
+                    ? String(mobile: "Hide Reader Mode")
+                    : String(mobile: "Reader Mode"),
                 symbol: display.isReading ? "doc.plaintext.fill" : "doc.plaintext", identifier: "browser.readerMode",
             )
             readerRow.isEnabled = display.canRead || display.isReading
@@ -444,7 +444,7 @@ final class BrowserMobilePagePanel: UIView {
         displayGroup.clipsToBounds = true
         body.addSubview(displayGroup)
         displayHeader.configure(
-            title: String(localized: "Display Options", table: "Mobile"), symbol: "doc.richtext",
+            title: String(mobile: "Display Options"), symbol: "doc.richtext",
             identifier: "browser.displayOptions",
         )
         displayHeader.addAction(UIAction { [weak self] _ in self?.toggleDisplayOptions() }, for: .touchUpInside)
@@ -455,7 +455,7 @@ final class BrowserMobilePagePanel: UIView {
         displayChevron.contentMode = .center
         displayHeader.addSubview(displayChevron)
         zoomRow.configure(
-            title: String(localized: "Page Zoom", table: "Mobile"), symbol: "textformat.size",
+            title: String(mobile: "Page Zoom"), symbol: "textformat.size",
             identifier: "browser.pageZoom",
         )
         // Its two buttons speak for themselves.
@@ -468,14 +468,14 @@ final class BrowserMobilePagePanel: UIView {
             (
                 zoomOutButton,
                 "minus",
-                String(localized: "Smaller Text", table: "Mobile"),
+                String(mobile: "Smaller Text"),
                 "browser.zoomOut",
                 { [weak self] in self?.onZoomOut?() },
             ),
             (
                 zoomInButton,
                 "plus",
-                String(localized: "Larger Text", table: "Mobile"),
+                String(mobile: "Larger Text"),
                 "browser.zoomIn",
                 { [weak self] in self?.onZoomIn?() },
             ),
@@ -548,7 +548,11 @@ final class BrowserMobilePagePanel: UIView {
     {
         let button = UIButton(type: .system)
         button.setImage(symbol(symbolName), for: .normal)
-        button.accessibilityLabel = NSLocalizedString(title, tableName: "Mobile", comment: "Page menu action")
+        button.accessibilityLabel = BrowserAppLanguage.localized(
+            title,
+            tableName: "Mobile",
+            comment: "Page menu action",
+        )
         button.accessibilityIdentifier = id
         button.addAction(UIAction { _ in action() }, for: .touchUpInside)
         return button

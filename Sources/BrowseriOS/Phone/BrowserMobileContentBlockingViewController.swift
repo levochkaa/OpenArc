@@ -25,7 +25,7 @@ final class BrowserMobileContentBlockingViewController: UITableViewController {
 
     init() {
         super.init(style: .insetGrouped)
-        title = String(localized: "Global Site Settings", table: "Mobile")
+        title = String(mobile: "Global Site Settings")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -69,26 +69,22 @@ final class BrowserMobileContentBlockingViewController: UITableViewController {
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 2 ? String(localized: "Sites with Exceptions", table: "Mobile") : nil
+        section == 2 ? String(mobile: "Sites with Exceptions") : nil
     }
 
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
         switch section {
         case 0:
             String(
-                localized: "Blocks ads, trackers and cookie consent banners on every site. Turn a list off for one site in its Site Settings.",
-                table: "Mobile",
+                mobile: "Blocks ads, trackers and cookie consent banners on every site. Turn a list off for one site in its Site Settings.",
             )
         case 1:
             if BrowserFilterListUpdater.shared.isUpdating {
-                String(localized: "Updating filter lists…", table: "Mobile")
+                String(mobile: "Updating filter lists…")
             } else if let date = BrowserFilterListUpdater.shared.lastDownloaded {
-                String(
-                    localized: "Filter lists updated \(date.formatted(.relative(presentation: .named))).",
-                    table: "Mobile",
-                )
+                String(mobile: "Filter lists updated \(date.formatted(.relative(presentation: .named))).")
             } else {
-                String(localized: "Using the filter lists that came with the app.", table: "Mobile")
+                String(mobile: "Using the filter lists that came with the app.")
             }
         default:
             nil
@@ -112,7 +108,7 @@ final class BrowserMobileContentBlockingViewController: UITableViewController {
         case 1:
             let updater = BrowserFilterListUpdater.shared
             let isEnabled = !updater.isUpdating && BrowserMobileContentBlocking.settings(defaults).isEnabled
-            content.text = String(localized: "Update Filter Lists", table: "Mobile")
+            content.text = String(mobile: "Update Filter Lists")
             content.textProperties.color = isEnabled ? tableView.tintColor : .secondaryLabel
             cell.selectionStyle = isEnabled ? .default : .none
             cell.accessibilityIdentifier = "browser.contentBlocking.update"
@@ -121,7 +117,7 @@ final class BrowserMobileContentBlockingViewController: UITableViewController {
             let exception = exceptions[indexPath.row]
             content.text = exception.site
             content.secondaryText = exception.kinds.count == BrowserFilterListKind.allCases.count
-                ? String(localized: "Nothing blocked", table: "Mobile")
+                ? String(mobile: "Nothing blocked")
                 : exception.kinds.map(\.mobileAllowedTitle).joined(separator: ", ")
             content.secondaryTextProperties.color = .secondaryLabel
             cell.selectionStyle = .none
@@ -145,7 +141,7 @@ final class BrowserMobileContentBlockingViewController: UITableViewController {
         guard indexPath.section == 2 else { return nil }
         let site = exceptions[indexPath.row].site
         let remove = UIContextualAction(
-            style: .destructive, title: String(localized: "Block", table: "Mobile"),
+            style: .destructive, title: String(mobile: "Block"),
         ) { [weak self] _, _, done in
             guard let self else { return done(false) }
             BrowserMobileContentBlocking.update(defaults) { $0.removeAllowedSite(site) }
@@ -187,9 +183,9 @@ extension BrowserFilterListKind {
     /// What a site's exception lets through, in the list of exceptions.
     var mobileAllowedTitle: String {
         switch self {
-        case .ads: String(localized: "Ads allowed", table: "Mobile")
-        case .cookieBanners: String(localized: "Cookie banners allowed", table: "Mobile")
-        case .trackers: String(localized: "Trackers allowed", table: "Mobile")
+        case .ads: String(mobile: "Ads allowed")
+        case .cookieBanners: String(mobile: "Cookie banners allowed")
+        case .trackers: String(mobile: "Trackers allowed")
         }
     }
 }

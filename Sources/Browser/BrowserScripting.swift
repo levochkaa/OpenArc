@@ -305,7 +305,7 @@ extension BrowserChromeModel: BrowserScriptModel {
 @MainActor @objc(BrowserScriptTab) final class BrowserScriptTab: NSObject {
     // MARK: Internal
 
-    static let javaScriptTurnedOffMessage = BrowserStrings.scriptJavaScriptTurnedOff
+    static var javaScriptTurnedOffMessage: String { BrowserStrings.scriptJavaScriptTurnedOff }
 
     override var objectSpecifier: NSScriptObjectSpecifier? {
         guard let containerSpecifier, let scriptID, let description = containerSpecifier.keyClassDescription else {

@@ -278,9 +278,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         fieldBackground.layer.borderWidth = 1 / 3
         addSubview(fieldBackground)
         field.accessibilityIdentifier = "browser.searchField"
-        field.accessibilityLabel = String(localized: "Address", table: "Mobile")
+        field.accessibilityLabel = String(mobile: "Address")
         field.attributedPlaceholder = NSAttributedString(
-            string: String(localized: "Search…", table: "Mobile"),
+            string: String(mobile: "Search…"),
             attributes: [
                 .foregroundColor: UIColor(white: 1, alpha: 0.45),
                 .font: UIFont.systemFont(ofSize: 19, weight: .semibold),
@@ -335,7 +335,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         holdGesture.addTarget(self, action: #selector(heldSuggestion(_:)))
         holdGesture.delegate = self
         table.addGestureRecognizer(holdGesture)
-        incognitoNote.text = String(localized: "You’re browsing Incognito", table: "Mobile")
+        incognitoNote.text = String(mobile: "You’re browsing Incognito")
         incognitoNote.font = .systemFont(ofSize: 20, weight: .medium)
         incognitoNote.textColor = UIColor(white: 1, alpha: 0.5)
         incognitoNote.textAlignment = .center
@@ -611,7 +611,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             UIMenu(title: item.iconPage ?? "", children: [
                 UIAction(
-                    title: String(localized: "Remove Suggestion", table: "Mobile"), image: UIImage(systemName: "trash"),
+                    title: String(mobile: "Remove Suggestion"), image: UIImage(systemName: "trash"),
                 ) { _ in
                     self?.onRemove?(item)
                 },
@@ -645,9 +645,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         micButton.accessibilityIdentifier = "browser.searchDictation"
         micButton.addAction(UIAction { [weak self] _ in self?.toggleDictation() }, for: .touchUpInside)
         eyesButton.accessibilityIdentifier = "browser.searchIncognito"
-        eyesButton.accessibilityLabel = String(localized: "Incognito", table: "Mobile")
+        eyesButton.accessibilityLabel = String(mobile: "Incognito")
         eyesButton.addAction(UIAction { [weak self] _ in self?.toggleIncognito() }, for: .touchUpInside)
-        incognitoLabel.text = String(localized: "Incognito", table: "Mobile")
+        incognitoLabel.text = String(mobile: "Incognito")
         incognitoLabel.font = .systemFont(ofSize: 13)
         incognitoLabel.textColor = UIColor(white: 1, alpha: 0.55)
         incognitoLabel.isAccessibilityElement = false
@@ -661,7 +661,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         ), for: .normal)
         clearButton.tintColor = UIColor(white: 1, alpha: 0.75)
         clearButton.accessibilityIdentifier = "browser.searchClear"
-        clearButton.accessibilityLabel = String(localized: "Clear text", table: "Mobile")
+        clearButton.accessibilityLabel = String(mobile: "Clear text")
         clearButton.addAction(UIAction { [weak self] _ in self?.clearText() }, for: .touchUpInside)
         accessories.addSubview(clearButton)
         dictation.onListeningChange = { [weak self] _ in self?.updateAccessories(animated: false) }
@@ -686,8 +686,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         micButton.setImage(symbol(listening ? "mic.fill" : "mic"), for: .normal)
         micButton.tintColor = listening ? .systemRed : UIColor(white: 1, alpha: 0.55)
         micButton.accessibilityLabel = listening
-            ? String(localized: "Stop Dictation", table: "Mobile")
-            : String(localized: "Dictate", table: "Mobile")
+            ? String(mobile: "Stop Dictation")
+            : String(mobile: "Dictate")
         eyesButton.accessibilityTraits = isIncognito ? [.button, .selected] : .button
         let incognito = isIncognito
         let text = hasText

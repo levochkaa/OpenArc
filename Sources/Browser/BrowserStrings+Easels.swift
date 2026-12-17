@@ -5,419 +5,419 @@ import Foundation
 // MARK: - BrowserStrings + Easels
 
 extension BrowserStrings {
-    static let menuNewEasel = NSLocalizedString(
+    static var menuNewEasel: String { BrowserAppLanguage.localized(
         "browser.menu.new_easel",
         comment: "Command and menu: create an Easel, a drawing canvas pinned in the sidebar.",
-    )
+    ) }
 
-    static let menuViewEasels = NSLocalizedString(
+    static var menuViewEasels: String { BrowserAppLanguage.localized(
         "browser.menu.view_easels",
         comment: "Command and menu: open the Library's Easels.",
-    )
+    ) }
 
-    static let libraryEasels = NSLocalizedString(
+    static var libraryEasels: String { BrowserAppLanguage.localized(
         "browser.library.easels",
         comment: "Library section with Easels.",
-    )
+    ) }
 
-    static let libraryEmptyEasels = NSLocalizedString(
+    static var libraryEmptyEasels: String { BrowserAppLanguage.localized(
         "browser.library.empty_easels",
         comment: "Detail of the empty Easels section of the Library.",
-    )
+    ) }
 
-    static let easelUntitled = NSLocalizedString(
+    static var easelUntitled: String { BrowserAppLanguage.localized(
         "browser.easel.untitled",
         comment: "Name of an Easel whose title is empty.",
-    )
+    ) }
 
-    static let easelTextPlaceholder = NSLocalizedString(
+    static var easelTextPlaceholder: String { BrowserAppLanguage.localized(
         "browser.easel.text_placeholder",
         comment: "Placeholder of an empty text box on an Easel.",
-    )
+    ) }
 
-    static let easelPaletteVibrant = NSLocalizedString(
+    static var easelPaletteVibrant: String { BrowserAppLanguage.localized(
         "browser.easel.palette.vibrant",
         comment: "Easel color palette.",
-    )
+    ) }
 
-    static let easelPaletteChill = NSLocalizedString(
+    static var easelPaletteChill: String { BrowserAppLanguage.localized(
         "browser.easel.palette.chill",
         comment: "Easel color palette.",
-    )
+    ) }
 
-    static let easelToolPointer = NSLocalizedString(
+    static var easelToolPointer: String { BrowserAppLanguage.localized(
         "browser.easel.tool.pointer",
         comment: "Easel tool tooltip.",
-    )
+    ) }
 
-    static let easelToolImage = NSLocalizedString(
+    static var easelToolImage: String { BrowserAppLanguage.localized(
         "browser.easel.tool.image",
         comment: "Easel tool tooltip.",
-    )
+    ) }
 
-    static let easelToolText = NSLocalizedString(
+    static var easelToolText: String { BrowserAppLanguage.localized(
         "browser.easel.tool.text",
         comment: "Easel tool tooltip.",
-    )
+    ) }
 
-    static let easelToolCircle = NSLocalizedString(
+    static var easelToolCircle: String { BrowserAppLanguage.localized(
         "browser.easel.tool.circle",
         comment: "Easel tool tooltip.",
-    )
+    ) }
 
-    static let easelToolRectangle = NSLocalizedString(
+    static var easelToolRectangle: String { BrowserAppLanguage.localized(
         "browser.easel.tool.rectangle",
         comment: "Easel tool tooltip.",
-    )
+    ) }
 
-    static let easelToolArrow = NSLocalizedString(
+    static var easelToolArrow: String { BrowserAppLanguage.localized(
         "browser.easel.tool.arrow",
         comment: "Easel tool tooltip.",
-    )
+    ) }
 
-    static let easelToolPen = NSLocalizedString(
+    static var easelToolPen: String { BrowserAppLanguage.localized(
         "browser.easel.tool.pen",
         comment: "Easel tool tooltip.",
-    )
+    ) }
 
-    static let easelToolCapture = NSLocalizedString(
+    static var easelToolCapture: String { BrowserAppLanguage.localized(
         "browser.easel.tool.capture",
         comment: "Easel toolbar button that captures part of a page into the Easel.",
-    )
+    ) }
 
-    static let easelUndoInsert = NSLocalizedString(
+    static var easelUndoInsert: String { BrowserAppLanguage.localized(
         "browser.easel.undo.insert",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoDelete = NSLocalizedString(
+    static var easelUndoDelete: String { BrowserAppLanguage.localized(
         "browser.easel.undo.delete",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoArrange = NSLocalizedString(
+    static var easelUndoArrange: String { BrowserAppLanguage.localized(
         "browser.easel.undo.arrange",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoMove = NSLocalizedString(
+    static var easelUndoMove: String { BrowserAppLanguage.localized(
         "browser.easel.undo.move",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoResize = NSLocalizedString(
+    static var easelUndoResize: String { BrowserAppLanguage.localized(
         "browser.easel.undo.resize",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoColor = NSLocalizedString(
+    static var easelUndoColor: String { BrowserAppLanguage.localized(
         "browser.easel.undo.color",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoTyping = NSLocalizedString(
+    static var easelUndoTyping: String { BrowserAppLanguage.localized(
         "browser.easel.undo.typing",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoTextStyle = NSLocalizedString(
+    static var easelUndoTextStyle: String { BrowserAppLanguage.localized(
         "browser.easel.undo.text_style",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoTitle = NSLocalizedString(
+    static var easelUndoTitle: String { BrowserAppLanguage.localized(
         "browser.easel.undo.title",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoLive = NSLocalizedString(
+    static var easelUndoLive: String { BrowserAppLanguage.localized(
         "browser.easel.undo.live",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoPalette = NSLocalizedString(
+    static var easelUndoPalette: String { BrowserAppLanguage.localized(
         "browser.easel.undo.palette",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelUndoGuides = NSLocalizedString(
+    static var easelUndoGuides: String { BrowserAppLanguage.localized(
         "browser.easel.undo.guides",
         comment: "Undo action name on an Easel.",
-    )
+    ) }
 
-    static let easelBringToFront = NSLocalizedString(
+    static var easelBringToFront: String { BrowserAppLanguage.localized(
         "browser.easel.bring_to_front",
         comment: "Easel object menu item.",
-    )
+    ) }
 
-    static let easelSendToBack = NSLocalizedString(
+    static var easelSendToBack: String { BrowserAppLanguage.localized(
         "browser.easel.send_to_back",
         comment: "Easel object menu item.",
-    )
+    ) }
 
-    static let easelDuplicate = NSLocalizedString(
+    static var easelDuplicate: String { BrowserAppLanguage.localized(
         "browser.easel.duplicate",
         comment: "Easel object menu item.",
-    )
+    ) }
 
-    static let easelDeleteObject = NSLocalizedString(
+    static var easelDeleteObject: String { BrowserAppLanguage.localized(
         "browser.easel.delete_object",
         comment: "Easel object menu item.",
-    )
+    ) }
 
-    static let easelMakeTitle = NSLocalizedString(
+    static var easelMakeTitle: String { BrowserAppLanguage.localized(
         "browser.easel.make_title",
         comment: "Easel text menu item: the text names the Easel.",
-    )
+    ) }
 
-    static let easelAddDescription = NSLocalizedString(
+    static var easelAddDescription: String { BrowserAppLanguage.localized(
         "browser.easel.add_description",
         comment: "Easel picture menu item: give the picture a text description.",
-    )
+    ) }
 
-    static let easelEditDescription = NSLocalizedString(
+    static var easelEditDescription: String { BrowserAppLanguage.localized(
         "browser.easel.edit_description",
         comment: "Easel picture menu item: change the picture's text description.",
-    )
+    ) }
 
-    static let easelDescriptionTitle = NSLocalizedString(
+    static var easelDescriptionTitle: String { BrowserAppLanguage.localized(
         "browser.easel.description_title",
         comment: "Title of the sheet that asks for a picture's text description.",
-    )
+    ) }
 
-    static let easelDescriptionMessage = NSLocalizedString(
+    static var easelDescriptionMessage: String { BrowserAppLanguage.localized(
         "browser.easel.description_message",
         comment: "Explanation in the sheet that asks for a picture's text description.",
-    )
+    ) }
 
-    static let easelDescriptionPlaceholder = NSLocalizedString(
+    static var easelDescriptionPlaceholder: String { BrowserAppLanguage.localized(
         "browser.easel.description_placeholder",
         comment: "Placeholder of the picture description field.",
-    )
+    ) }
 
-    static let easelDescriptionSave = NSLocalizedString(
+    static var easelDescriptionSave: String { BrowserAppLanguage.localized(
         "browser.easel.description_save",
         comment: "Button that saves a picture's text description.",
-    )
+    ) }
 
-    static let easelUndoDescription = NSLocalizedString(
+    static var easelUndoDescription: String { BrowserAppLanguage.localized(
         "browser.easel.undo_description",
         comment: "Undo action name for changing a picture's text description.",
-    )
+    ) }
 
-    static let easelPicture = NSLocalizedString(
+    static var easelPicture: String { BrowserAppLanguage.localized(
         "browser.easel.picture",
         comment: "Accessibility label of an Easel picture without a text description.",
-    )
+    ) }
 
-    static let easelLiveCapture = NSLocalizedString(
+    static var easelLiveCapture: String { BrowserAppLanguage.localized(
         "browser.easel.live_capture",
         comment: "Easel capture menu item: refresh the picture from its open page while the Easel is shown.",
-    )
+    ) }
 
-    static let easelOpenPage = NSLocalizedString(
+    static var easelOpenPage: String { BrowserAppLanguage.localized(
         "browser.easel.open_page",
         comment: "Easel capture menu item.",
-    )
+    ) }
 
-    static let easelCopyPageLink = NSLocalizedString(
+    static var easelCopyPageLink: String { BrowserAppLanguage.localized(
         "browser.easel.copy_page_link",
         comment: "Easel capture menu item.",
-    )
+    ) }
 
-    static let easelLinkTitle = NSLocalizedString(
+    static var easelLinkTitle: String { BrowserAppLanguage.localized(
         "browser.easel.link_title",
         comment: "Title of the dialog that links the selected Easel text (Command-K).",
-    )
+    ) }
 
-    static let easelLinkDone = NSLocalizedString(
+    static var easelLinkDone: String { BrowserAppLanguage.localized(
         "browser.easel.link_done",
         comment: "Button that links the selected Easel text to the typed address.",
-    )
+    ) }
 
-    static let easelLinkRemove = NSLocalizedString(
+    static var easelLinkRemove: String { BrowserAppLanguage.localized(
         "browser.easel.link_remove",
         comment: "Button that removes the link from the selected Easel text.",
-    )
+    ) }
 
-    static let easelShowLivePage = NSLocalizedString(
+    static var easelShowLivePage: String { BrowserAppLanguage.localized(
         "browser.easel.show_live_page",
         comment: "Easel link card menu item: show the live page on the canvas instead of the card.",
-    )
+    ) }
 
-    static let easelPlayVideo = NSLocalizedString(
+    static var easelPlayVideo: String { BrowserAppLanguage.localized(
         "browser.easel.play_video",
         comment: "Easel link card menu item: embed the page's video on the canvas.",
-    )
+    ) }
 
-    static let easelShowAsCard = NSLocalizedString(
+    static var easelShowAsCard: String { BrowserAppLanguage.localized(
         "browser.easel.show_as_card",
         comment: "Easel menu item: show a live page or video as its link card again.",
-    )
+    ) }
 
-    static let easelOpenLink = NSLocalizedString(
+    static var easelOpenLink: String { BrowserAppLanguage.localized(
         "browser.easel.open_link",
         comment: "Easel text menu item that opens a link in the text; the argument is its address.",
-    )
+    ) }
 
-    static let easelColorPalette = NSLocalizedString(
+    static var easelColorPalette: String { BrowserAppLanguage.localized(
         "browser.easel.color_palette",
         comment: "Easel canvas menu item with the palettes.",
-    )
+    ) }
 
-    static let easelUseAlignmentGuides = NSLocalizedString(
+    static var easelUseAlignmentGuides: String { BrowserAppLanguage.localized(
         "browser.easel.use_alignment_guides",
         comment: "Easel canvas menu toggle.",
-    )
+    ) }
 
-    static let easelShare = NSLocalizedString(
+    static var easelShare: String { BrowserAppLanguage.localized(
         "browser.easel.share",
         comment: "Easel share button tooltip.",
-    )
+    ) }
 
-    static let easelShareVia = NSLocalizedString(
+    static var easelShareVia: String { BrowserAppLanguage.localized(
         "browser.easel.share_via",
         comment: "Easel share menu item.",
-    )
+    ) }
 
-    static let easelSaveImage = NSLocalizedString(
+    static var easelSaveImage: String { BrowserAppLanguage.localized(
         "browser.easel.save_image",
         comment: "Easel share menu item.",
-    )
+    ) }
 
-    static let easelExportPage = NSLocalizedString(
+    static var easelExportPage: String { BrowserAppLanguage.localized(
         "browser.easel.export_page",
         comment: "Easel share and Library menu item: save the Easel as a web page folder.",
-    )
+    ) }
 
-    static let easelExportAll = NSLocalizedString(
+    static var easelExportAll: String { BrowserAppLanguage.localized(
         "browser.easel.export_all",
         comment: "Library and File menu item: save every Easel in one ZIP.",
-    )
+    ) }
 
-    static let easelExportPageMessage = NSLocalizedString(
+    static var easelExportPageMessage: String { BrowserAppLanguage.localized(
         "browser.easel.export_page_message",
         comment: "Message in the save panel of Export as Web Page.",
-    )
+    ) }
 
-    static let easelExportPrompt = NSLocalizedString(
+    static var easelExportPrompt: String { BrowserAppLanguage.localized(
         "browser.easel.export_prompt",
         comment: "Button of the Easel export save panels.",
-    )
+    ) }
 
-    static let easelExportArchiveName = NSLocalizedString(
+    static var easelExportArchiveName: String { BrowserAppLanguage.localized(
         "browser.easel.export_archive_name",
         comment: "Suggested file name of the ZIP with every Easel.",
-    )
+    ) }
 
-    static let easelExportFooter = NSLocalizedString(
+    static var easelExportFooter: String { BrowserAppLanguage.localized(
         "browser.easel.export_footer",
         comment: "Footer of an exported Easel page; the argument is the date.",
-    )
+    ) }
 
-    static let easelExportAllEasels = NSLocalizedString(
+    static var easelExportAllEasels: String { BrowserAppLanguage.localized(
         "browser.easel.export_all_easels",
         comment: "Link from an exported Easel back to the list of all of them.",
-    )
+    ) }
 
-    static let easelExportIndexTitle = NSLocalizedString(
+    static var easelExportIndexTitle: String { BrowserAppLanguage.localized(
         "browser.easel.export_index_title",
         comment: "Heading of the exported list of Easels.",
-    )
+    ) }
 
-    static let easelExportIndexSummaryOne = NSLocalizedString(
+    static var easelExportIndexSummaryOne: String { BrowserAppLanguage.localized(
         "browser.easel.export_index_summary_one",
         comment: "Under the heading of an exported list with one Easel; the argument is the date.",
-    )
+    ) }
 
-    static let easelExportIndexSummary = NSLocalizedString(
+    static var easelExportIndexSummary: String { BrowserAppLanguage.localized(
         "browser.easel.export_index_summary",
         comment: "Under the heading of the exported list of Easels; the arguments are the count and the date.",
-    )
+    ) }
 
-    static let easelExportFailed = NSLocalizedString(
+    static var easelExportFailed: String { BrowserAppLanguage.localized(
         "browser.easel.export_failed",
         comment: "Title of the alert when an Easel export fails.",
-    )
+    ) }
 
-    static let easelCopyImage = NSLocalizedString(
+    static var easelCopyImage: String { BrowserAppLanguage.localized(
         "browser.easel.copy_image",
         comment: "Easel share menu item.",
-    )
+    ) }
 
-    static let easelMissing = NSLocalizedString(
+    static var easelMissing: String { BrowserAppLanguage.localized(
         "browser.easel.missing",
         comment: "Shown on an Easel tab that came through sync without its drawing.",
-    )
+    ) }
 
-    static let easelLiveBadge = NSLocalizedString(
+    static var easelLiveBadge: String { BrowserAppLanguage.localized(
         "browser.easel.live_badge",
         comment: "Badge on a capture that updates from its page.",
-    )
+    ) }
 
-    static let easelCanvasLabel = NSLocalizedString(
+    static var easelCanvasLabel: String { BrowserAppLanguage.localized(
         "browser.easel.canvas_label",
         comment: "Accessibility label of the Easel canvas.",
-    )
+    ) }
 
-    static let easelRemoveFromSidebar = NSLocalizedString(
+    static var easelRemoveFromSidebar: String { BrowserAppLanguage.localized(
         "browser.easel.remove_from_sidebar",
         comment: "Sidebar row menu item; the Easel stays in the Library.",
-    )
+    ) }
 
-    static let easelDeleteMenu = NSLocalizedString(
+    static var easelDeleteMenu: String { BrowserAppLanguage.localized(
         "browser.easel.delete_menu",
         comment: "Sidebar row and Library menu item.",
-    )
+    ) }
 
-    static let easelDeleteTitle = NSLocalizedString(
+    static var easelDeleteTitle: String { BrowserAppLanguage.localized(
         "browser.easel.delete_title",
         comment: "Delete Easel confirmation title.",
-    )
+    ) }
 
-    static let easelDeleteMessage = NSLocalizedString(
+    static var easelDeleteMessage: String { BrowserAppLanguage.localized(
         "browser.easel.delete_message",
         comment: "Delete Easel confirmation message.",
-    )
+    ) }
 
-    static let easelDeleteConfirm = NSLocalizedString(
+    static var easelDeleteConfirm: String { BrowserAppLanguage.localized(
         "browser.easel.delete_confirm",
         comment: "Delete Easel confirmation button.",
-    )
+    ) }
 
-    static let easelOpenMenu = NSLocalizedString(
+    static var easelOpenMenu: String { BrowserAppLanguage.localized(
         "browser.easel.open_menu",
         comment: "Library Easel menu item.",
-    )
+    ) }
 
-    static let captureToastNewEasel = NSLocalizedString(
+    static var captureToastNewEasel: String { BrowserAppLanguage.localized(
         "browser.capture.toast_new_easel",
         comment: "Tooltip of the capture note's Easel button.",
-    )
+    ) }
 
-    static let easelTextLarger = NSLocalizedString(
+    static var easelTextLarger: String { BrowserAppLanguage.localized(
         "browser.easel.text_larger",
         comment: "Easel text menu button.",
-    )
+    ) }
 
-    static let easelTextSmaller = NSLocalizedString(
+    static var easelTextSmaller: String { BrowserAppLanguage.localized(
         "browser.easel.text_smaller",
         comment: "Easel text menu button.",
-    )
+    ) }
 
-    static let easelTextFont = NSLocalizedString(
+    static var easelTextFont: String { BrowserAppLanguage.localized(
         "browser.easel.text_font",
         comment: "Easel text menu button.",
-    )
+    ) }
 
-    static let easelFileName = NSLocalizedString(
+    static var easelFileName: String { BrowserAppLanguage.localized(
         "browser.easel.file_name",
         comment: "Default file name of a saved Easel picture.",
-    )
+    ) }
 
     static func easelEdited(_ date: Date) -> String {
         String(
-            format: NSLocalizedString(
+            format: BrowserAppLanguage.localized(
                 "browser.easel.edited",
                 comment: "Library Easel detail with the date it was last edited.",
             ),

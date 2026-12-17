@@ -83,27 +83,27 @@ import Combine
 }
 
 extension BrowserStrings {
-    static let whatsNewMenu = NSLocalizedString(
+    static var whatsNewMenu: String { BrowserAppLanguage.localized(
         "browser.menu.whats_new",
         comment: "Help menu item and command: open the release notes page in a new tab.",
-    )
-    static let whatsNewCardTitle = NSLocalizedString(
+    ) }
+    static var whatsNewCardTitle: String { BrowserAppLanguage.localized(
         "browser.whats_new.card_title",
         comment: "Sidebar card after an update, first line, beside the app's icon. The argument is the new version, "
             + "such as 0.5.12. Keep it short: the sidebar is narrow.",
-    )
-    static let whatsNewCardAction = NSLocalizedString(
+    ) }
+    static var whatsNewCardAction: String { BrowserAppLanguage.localized(
         "browser.whats_new.card_action",
         comment: "Sidebar card after an update, second line: clicking the card opens the release notes.",
-    )
-    static let whatsNewCardLabel = NSLocalizedString(
+    ) }
+    static var whatsNewCardLabel: String { BrowserAppLanguage.localized(
         "browser.whats_new.card_label",
         comment: "Accessibility label of the sidebar card after an update. The argument is the new version.",
-    )
-    static let whatsNewCardClose = NSLocalizedString(
+    ) }
+    static var whatsNewCardClose: String { BrowserAppLanguage.localized(
         "browser.whats_new.card_close",
         comment: "Tooltip and accessibility label of the sidebar card's close button.",
-    )
+    ) }
 
     static func whatsNewCardTitle(version: String) -> String {
         String(format: whatsNewCardTitle, version)

@@ -90,7 +90,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = String(localized: "Archive", table: "Mobile")
+        title = String(mobile: "Archive")
         tableView.accessibilityIdentifier = "browser.archive.list"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Archive")
         tableView.rowHeight = UITableView.automaticDimension
@@ -98,17 +98,17 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         doneButton.accessibilityIdentifier = "browser.archive.done"
         timingButton = UIBarButtonItem(
-            title: String(localized: "Auto-Archive", table: "Mobile"),
+            title: String(mobile: "Auto-Archive"),
             menu: UIMenu(children: []),
         )
         timingButton.accessibilityIdentifier = "browser.archive.timing"
         placeBarButtons()
         newerButton = UIBarButtonItem(
-            title: String(localized: "Newer", table: "Mobile"), style: .plain,
+            title: String(mobile: "Newer"), style: .plain,
             target: self, action: #selector(showNewer),
         )
         olderButton = UIBarButtonItem(
-            title: String(localized: "Older", table: "Mobile"), style: .plain,
+            title: String(mobile: "Older"), style: .plain,
             target: self, action: #selector(showOlder),
         )
         newerButton.accessibilityIdentifier = "browser.archive.newer"
@@ -117,7 +117,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
             image: UIImage(systemName: "trash"), style: .plain,
             target: self, action: #selector(requestClear),
         )
-        clearButton.title = String(localized: "Clear Archive", table: "Mobile")
+        clearButton.title = String(mobile: "Clear Archive")
         clearButton.tintColor = .systemRed
         clearButton.accessibilityIdentifier = "browser.archive.clear"
         toolbarItems = [
@@ -132,7 +132,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         searchController.searchBar.delegate = self
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.hidesNavigationBarDuringPresentation = false
-        searchController.searchBar.placeholder = String(localized: "Search Archive", table: "Mobile")
+        searchController.searchBar.placeholder = String(mobile: "Search Archive")
         searchController.searchBar.searchTextField.accessibilityIdentifier = "browser.archive.search"
         navigationItem.searchController = searchController
         tableView.keyboardDismissMode = .interactive
@@ -142,7 +142,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         errorLabel.adjustsFontForContentSizeCategory = true
         errorLabel.numberOfLines = 0
         errorLabel.textColor = .secondaryLabel
-        retryButton.setTitle(String(localized: "Retry", table: "Mobile"), for: .normal)
+        retryButton.setTitle(String(mobile: "Retry"), for: .normal)
         retryButton.accessibilityIdentifier = "browser.archive.retry"
         retryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         retryButton.addTarget(self, action: #selector(retry), for: .touchUpInside)
@@ -190,7 +190,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         cell.contentConfiguration = content
         cell.accessoryType = .disclosureIndicator
         cell.accessibilityIdentifier = "browser.archive.entry." + entry.id
-        cell.accessibilityHint = String(localized: "Restore Tab", table: "Mobile")
+        cell.accessibilityHint = String(mobile: "Restore Tab")
         cell.selectionStyle = mayRestore ? .default : .none
         cell.contentView.alpha = mayRestore ? 1 : 0.5
         return cell
@@ -209,7 +209,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         guard mayRestore, entries.indices.contains(indexPath.row) else { return nil }
         let id = entries[indexPath.row].id
         let action = UIContextualAction(
-            style: .destructive, title: String(localized: "Delete", table: "Mobile"),
+            style: .destructive, title: String(mobile: "Delete"),
         ) { [weak self] _, _, completion in
             guard let self, mayRestore else { completion(false)
                 return
@@ -328,8 +328,8 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
                 isLoading = false
                 isQueryInvalid = error as? BrowserTabArchiveError == .invalidQuery
                 loadError = isQueryInvalid
-                    ? String(localized: "Use a shorter search.", table: "Mobile")
-                    : String(localized: "The archive could not be loaded. Try again.", table: "Mobile")
+                    ? String(mobile: "Use a shorter search.")
+                    : String(mobile: "The archive could not be loaded. Try again.")
                 updatePresentation()
             }
         }
@@ -378,9 +378,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
             isChangingArchive = false
             if !succeeded {
                 failedRemoval = action
-                actionError = workspace.archiveError ?? String(
-                    localized: "The archive could not be changed. Try again.", table: "Mobile",
-                )
+                actionError = workspace.archiveError ?? String(mobile: "The archive could not be changed. Try again.")
             }
             lastRevision = workspace.archiveRevision
             cursors = [nil]
@@ -406,12 +404,12 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         if entries.isEmpty, errorLabel.text == nil {
             var empty = UIContentUnavailableConfiguration.empty()
             if isLoading || isCapturingBoundary {
-                empty.text = String(localized: "Loading Archive…", table: "Mobile")
+                empty.text = String(mobile: "Loading Archive…")
             } else if !query.isEmpty {
-                empty.text = String(localized: "No Matching Tabs", table: "Mobile")
+                empty.text = String(mobile: "No Matching Tabs")
             } else {
-                empty.text = String(localized: "No Archived Tabs", table: "Mobile")
-                empty.secondaryText = String(localized: "Tabs you close appear here.", table: "Mobile")
+                empty.text = String(mobile: "No Archived Tabs")
+                empty.secondaryText = String(mobile: "Tabs you close appear here.")
             }
             contentUnavailableConfiguration = empty
         } else {
@@ -427,17 +425,17 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         timingButton.isEnabled = workspace.canConfigureAutomaticTabArchival && mayManage
         let enabled = workspace.automaticTabArchivalEnabled
         var actions = [UIAction(
-            title: String(localized: "Off", table: "Mobile"), identifier: .init("browser.archive.timing.off"),
+            title: String(mobile: "Off"), identifier: .init("browser.archive.timing.off"),
             state: enabled ? .off : .on,
         ) { [weak self] _ in self?.chooseAutomaticArchival(nil) }]
         for lifetime in BrowserTemporaryTabLifetime.allCases {
             let title =
                 switch lifetime {
-                case .twelveHours: String(localized: "After 12 Hours", table: "Mobile")
-                case .twentyFourHours: String(localized: "After 1 Day", table: "Mobile")
-                case .threeDays: String(localized: "After 3 Days", table: "Mobile")
-                case .sevenDays: String(localized: "After 7 Days", table: "Mobile")
-                case .thirtyDays: String(localized: "After 30 Days", table: "Mobile")
+                case .twelveHours: String(mobile: "After 12 Hours")
+                case .twentyFourHours: String(mobile: "After 1 Day")
+                case .threeDays: String(mobile: "After 3 Days")
+                case .sevenDays: String(mobile: "After 7 Days")
+                case .thirtyDays: String(mobile: "After 30 Days")
                 }
             actions.append(UIAction(
                 title: title, identifier: .init("browser.archive.timing." + lifetime.rawValue),
@@ -445,7 +443,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
             ) { [weak self] _ in self?.chooseAutomaticArchival(lifetime) })
         }
         timingButton.menu = UIMenu(
-            title: String(localized: "Auto-Archive Today Tabs", table: "Mobile"),
+            title: String(mobile: "Auto-Archive Today Tabs"),
             children: actions,
         )
     }
@@ -513,20 +511,20 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
                 }
                 pendingClearBoundary = boundary
                 let picker = UIAlertController(
-                    title: String(localized: "Clear Archive?", table: "Mobile"),
+                    title: String(mobile: "Clear Archive?"),
                     message: String(
-                        localized: "Remove all currently archived tabs, including those hidden by search? Tabs archived after this confirmation opens will be kept.",
-                        table: "Mobile",
-                    ), preferredStyle: .actionSheet,
+                        mobile: "Remove all currently archived tabs, including those hidden by search? Tabs archived after this confirmation opens will be kept.",
+                    ),
+                    preferredStyle: .actionSheet,
                 )
                 picker.addAction(UIAlertAction(
-                    title: String(localized: "Clear Archive", table: "Mobile"), style: .destructive,
+                    title: String(mobile: "Clear Archive"), style: .destructive,
                 ) { [weak self, weak picker] _ in
                     guard let picker else { return }
                     self?.chooseClearBoundary(boundary, dismissing: picker)
                 })
                 picker.addAction(UIAlertAction(
-                    title: String(localized: "Cancel", table: "Mobile"), style: .cancel,
+                    title: String(mobile: "Cancel"), style: .cancel,
                 ) { [weak self, weak picker] _ in
                     guard let picker else { return }
                     self?.cancelClear(dismissing: picker)
@@ -538,7 +536,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
                 guard let self, !isClosing else { return }
                 isCapturingBoundary = false
                 boundaryLoadFailed = true
-                actionError = String(localized: "The archive could not be loaded. Try again.", table: "Mobile")
+                actionError = String(mobile: "The archive could not be loaded. Try again.")
                 updatePresentation()
             }
         }

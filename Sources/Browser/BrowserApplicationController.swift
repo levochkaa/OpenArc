@@ -400,6 +400,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.presentSettingsWindow(pane: .passwords) }
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(languageChanged), name: BrowserAppLanguage.didChange, object: nil,
+        )
         // The command bar's Open Settings ▸ <pane>.
         NotificationCenter.default.addObserver(
             forName: BrowserChromeModel.openSettingsPaneNotification,
@@ -3231,7 +3234,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         troubleshooting.addItem(BrowserNativeMenuItem(BrowserStrings.menuCopyInfo) { [weak self] in
             NSPasteboard.general.clearContents()
             if NSPasteboard.general.setString(Self.applicationInfo, forType: .string) {
-                self?.activeChromeModel?.noteAction(NSLocalizedString(
+                self?.activeChromeModel?.noteAction(BrowserAppLanguage.localized(
                     "browser.toast.basic_info_copied",
                     value: "Copied Build Info",
                     comment: "The build information was copied.",
@@ -4601,19 +4604,19 @@ NSMenuDelegate, NSUserInterfaceValidations {
                   let model = (activeProfileWindowSession ?? frontmostProfileWindowSession)?.chromeModel
             else { return }
             let text = active
-                ? NSLocalizedString(
+                ? BrowserAppLanguage.localized(
                     "browser.toast.battery_saver_on",
                     value: "Battery Saver Mode Activated",
                     comment: "Battery Saver started.",
                 )
-                : NSLocalizedString(
+                : BrowserAppLanguage.localized(
                     "browser.toast.battery_saver_off",
                     value: "Battery Saver Mode Deactivated",
                     comment: "Battery Saver stopped.",
                 )
             model.onActionToast?(BrowserActionToast(
                 text: text,
-                actionTitle: NSLocalizedString(
+                actionTitle: BrowserAppLanguage.localized(
                     "browser.toast.edit_setting",
                     value: "Edit this setting",
                     comment: "Open General settings.",
@@ -4631,7 +4634,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
               session.accountStore === account, let notify = session.chromeModel.onActionToast,
               account.shouldNotifySyncFailure(phase) else { return }
         notify(BrowserActionToast(
-            text: NSLocalizedString("browser.toast.sync_issue", value: "Unable to Sync", comment: "Sync failed."),
+            text: BrowserAppLanguage.localized(
+                "browser.toast.sync_issue",
+                value: "Unable to Sync",
+                comment: "Sync failed.",
+            ),
             actionTitle: BrowserStrings.settingsWindowTitle,
             action: { [weak self, weak account] in
                 guard let self, let account,
@@ -4642,10 +4649,29 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ))
     }
 
-    private func presentSettingsWindow(pane: BrowserSettingsPane? = nil) {
+    @objc private func languageChanged() {
+        // The sidebar, address bar and page controls each observe their own model.
+        for model in allChromeModels {
+            model.objectWillChange.send()
+        }
+        installMainMenu(for: NSApp)
+        // Settings builds the toolbar and pane labels once. Keep its profile
+        // and position while replacing those controllers, leaving browser windows intact.
+        guard let settings = settingsWindowController?.window, settings.isVisible,
+              let session = profileWindowSession(containing: settings) else { return }
+        let origin = settings.frame.origin
+        settings.close()
+        presentSettingsWindow(pane: .general, for: session)
+        settingsWindowController?.window?.setFrameOrigin(origin)
+    }
+
+    private func presentSettingsWindow(
+        pane: BrowserSettingsPane? = nil,
+        for session: BrowserProfileWindowSession? = nil,
+    ) {
         guard
             let profileStore,
-            let profileSession = activeProfileWindowSession ?? frontmostProfileWindowSession
+            let profileSession = session ?? activeProfileWindowSession ?? frontmostProfileWindowSession
         else {
             return
         }
@@ -5330,14 +5356,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
             let store = model.notesStore
             let notes = store.notes
             guard !notes.isEmpty else {
-                model.noteAction(NSLocalizedString(
+                model.noteAction(BrowserAppLanguage.localized(
                     "browser.toast.no_notes",
                     value: "No Notes found to export",
                     comment: "No notes left after picking a folder.",
                 ))
                 return
             }
-            model.noteAction(NSLocalizedString(
+            model.noteAction(BrowserAppLanguage.localized(
                 "browser.toast.exporting_notes",
                 value: "Exporting Notes…",
                 comment: "Export started.",
@@ -5349,12 +5375,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
                     NSWorkspace.shared.activateFileViewerSelecting(files.isEmpty ? [folder] : [files[0]])
                 } catch {
                     model.onActionToast?(BrowserActionToast(
-                        text: NSLocalizedString(
+                        text: BrowserAppLanguage.localized(
                             "browser.toast.export_failed",
                             value: "Notes export failed",
                             comment: "Notes export failed.",
                         ),
-                        actionTitle: NSLocalizedString(
+                        actionTitle: BrowserAppLanguage.localized(
                             "browser.toast.show_details",
                             value: "Details",
                             comment: "Show the export error.",
@@ -6155,8 +6181,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
             bringLinkWindowForward(targetSession.window)
             if !targetSession.chromeModel.windowMode.isIncognito, userPreferencesStore.takeTip("meetLink") {
                 targetSession.chromeModel.onActionToast?(BrowserActionToast(
-                    text: NSLocalizedString("browser.toast.meet_link", comment: "Where the meeting opened."),
-                    actionTitle: NSLocalizedString("browser.toast.meet_settings", comment: "Edit link rules."),
+                    text: BrowserAppLanguage.localized("browser.toast.meet_link", comment: "Where the meeting opened."),
+                    actionTitle: BrowserAppLanguage.localized(
+                        "browser.toast.meet_settings",
+                        comment: "Edit link rules.",
+                    ),
                     action: { [weak self] in self?.presentSettingsWindow(pane: .links) },
                 ))
             }

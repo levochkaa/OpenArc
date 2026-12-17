@@ -631,12 +631,12 @@ extension BrowserMobileTabSwitcherView {
         func show(_ entry: Entry) {
             self.entry = entry
             let title = entry.title.isEmpty
-                ? BrowserMobileFavicons.host(forPage: entry.urlString) ?? String(localized: "New Tab", table: "Mobile")
+                ? BrowserMobileFavicons.host(forPage: entry.urlString) ?? String(mobile: "New Tab")
                 : entry.title
             titleLabel.text = title
             privateGlyph.isHidden = !entry.isPrivate
             accessibilityLabel = entry.isPrivate
-                ? String(localized: "\(title), Incognito", table: "Mobile")
+                ? String(mobile: "\(title), Incognito")
                 : title
             accessibilityIdentifier = "browser.tabCard." + entry.id
             setNeedsLayout()

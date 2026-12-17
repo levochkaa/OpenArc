@@ -96,9 +96,24 @@ struct BrowserKeyboardShortcut: Codable, Equatable, Hashable {
 // MARK: - BrowserCommandDescriptor
 
 struct BrowserCommandDescriptor {
-    let menuTitle: String
-    let helpTitle: String
     let shortcut: BrowserKeyboardShortcut
+
+    // Descriptors outlive the language in which their shortcut was first used.
+    private let menu: @Sendable () -> String
+    private let help: @Sendable () -> String
+
+    var menuTitle: String { menu() }
+    var helpTitle: String { help() }
+
+    init(
+        menuTitle: @autoclosure @escaping @Sendable () -> String,
+        helpTitle: @autoclosure @escaping @Sendable () -> String,
+        shortcut: BrowserKeyboardShortcut,
+    ) {
+        self.menu = menuTitle
+        self.help = helpTitle
+        self.shortcut = shortcut
+    }
 }
 
 // MARK: - BrowserCommands

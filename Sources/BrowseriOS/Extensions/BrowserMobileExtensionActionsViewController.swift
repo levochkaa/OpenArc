@@ -27,7 +27,7 @@ final class BrowserMobileExtensionActionsViewController: UITableViewController {
         self.extensions = extensions
         self.anchor = anchor
         super.init(style: .insetGrouped)
-        title = String(localized: "Extensions", table: "Mobile")
+        title = String(mobile: "Extensions")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -52,8 +52,7 @@ final class BrowserMobileExtensionActionsViewController: UITableViewController {
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
         guard section == 0, rows.isEmpty else { return nil }
         return String(
-            localized: "Open an extension’s page in the Chrome Web Store or on addons.mozilla.org and tap Add to OpenArc.",
-            table: "Mobile",
+            mobile: "Open an extension’s page in the Chrome Web Store or on addons.mozilla.org and tap Add to OpenArc.",
         )
     }
 
@@ -62,12 +61,12 @@ final class BrowserMobileExtensionActionsViewController: UITableViewController {
         var content = UIListContentConfiguration.valueCell()
         cell.accessoryView = nil
         if indexPath.section == 1 {
-            content.text = String(localized: "Manage Extensions", table: "Mobile")
+            content.text = String(mobile: "Manage Extensions")
             content.image = UIImage(systemName: "gearshape")
             cell.accessibilityIdentifier = "browser.extensionActions.manage"
             cell.accessoryType = .disclosureIndicator
         } else if rows.isEmpty {
-            content.text = String(localized: "No Extensions", table: "Mobile")
+            content.text = String(mobile: "No Extensions")
             content.textProperties.color = .secondaryLabel
             cell.accessoryType = .none
             cell.selectionStyle = .none

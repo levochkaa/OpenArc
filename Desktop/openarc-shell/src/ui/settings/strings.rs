@@ -1,7 +1,9 @@
-//! Native and GPUI windows share the same localized string tables. The running process
-//! keeps its language until restart, like Foundation's main bundle.
+//! Native and GPUI windows share the same localized string tables.
 
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{OnceLock, RwLock},
+};
 
 pub(super) const PREFERENCE: &str = "browser.settings.appLanguage";
 
@@ -113,21 +115,34 @@ fn preferred(codes: &[String]) -> &'static str {
     "en"
 }
 
-fn table() -> &'static HashMap<String, String> {
-    static TABLE: OnceLock<HashMap<String, String>> = OnceLock::new();
+type Table = HashMap<String, String>;
+
+fn translations(code: &str) -> Table {
+    let mut table = parse(catalog("en"));
+    if code != "en" {
+        table.extend(parse(catalog(code)));
+    }
+    table
+}
+
+fn table() -> &'static RwLock<Table> {
+    static TABLE: OnceLock<RwLock<Table>> = OnceLock::new();
     TABLE.get_or_init(|| {
-        let mut table = parse(catalog("en"));
-        if !cfg!(test) {
-            let codes = super::prefs::text(PREFERENCE)
+        let codes = if cfg!(test) {
+            vec!["en".to_owned()]
+        } else {
+            super::prefs::text(PREFERENCE)
                 .map(|code| vec![code])
-                .unwrap_or_else(openarc_native::page_tools::preferred_languages);
-            let selected = preferred(&codes);
-            if selected != "en" {
-                table.extend(parse(catalog(selected)));
-            }
-        }
-        table
+                .unwrap_or_else(openarc_native::page_tools::preferred_languages)
+        };
+        RwLock::new(translations(preferred(&codes)))
     })
+}
+
+pub(super) fn apply_language(code: &str) {
+    let code = if code.is_empty() { preferred(&openarc_native::page_tools::system_languages()) } else { code };
+    let next = translations(code);
+    *table().write().expect("language table") = next;
 }
 
 /// A `.strings` file's `"key" = "value";` lines; comments and blank lines skipped.
@@ -169,7 +184,7 @@ fn quoted(rest: &mut &str) -> Option<String> {
 /// The text of `key`, or the key itself when the table lacks it. On Windows and Linux a `key.windows` or `key.linux`
 /// beside it (a text that names macOS or the Mac) is read instead.
 pub fn t(key: &str) -> String {
-    let table = table();
+    let table = table().read().expect("language table");
     SYSTEM
         .and_then(|system| table.get(&format!("{key}.{system}")))
         .or_else(|| table.get(key))

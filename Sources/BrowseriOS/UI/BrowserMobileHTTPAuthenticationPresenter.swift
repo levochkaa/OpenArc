@@ -93,7 +93,7 @@ import UIKit
             return
         }
 
-        var lines = [String(localized: "Authentication required", table: "Mobile")]
+        var lines = [String(mobile: "Authentication required")]
         if let realm = request.realm, !realm.isEmpty {
             // A realm is server-supplied text, never the trusted origin/title.
             let plain = realm.unicodeScalars.filter {
@@ -114,11 +114,11 @@ import UIKit
             }
             let bounded = String(String.UnicodeScalarView(plain)).prefix(200)
             if !bounded.isEmpty {
-                lines.append(String(format: String(localized: "Realm: %@", table: "Mobile"), String(bounded)))
+                lines.append(String(format: String(mobile: "Realm: %@"), String(bounded)))
             }
         }
         if request.previousFailureCount > 0 {
-            lines.append(String(localized: "The username or password was not accepted. Try again.", table: "Mobile"))
+            lines.append(String(mobile: "The username or password was not accepted. Try again."))
         }
         let alert = UIAlertController(
             title: request.origin,
@@ -127,7 +127,7 @@ import UIKit
         )
         alert.view.accessibilityIdentifier = "browser.httpAuthentication"
         alert.addTextField { field in
-            field.placeholder = String(localized: "Username", table: "Mobile")
+            field.placeholder = String(mobile: "Username")
             field.accessibilityLabel = field.placeholder
             field.accessibilityIdentifier = "browser.httpAuthentication.username"
             field.textContentType = .username
@@ -137,7 +137,7 @@ import UIKit
             field.smartDashesType = .no
         }
         alert.addTextField { field in
-            field.placeholder = String(localized: "Password", table: "Mobile")
+            field.placeholder = String(mobile: "Password")
             field.accessibilityLabel = field.placeholder
             field.accessibilityIdentifier = "browser.httpAuthentication.password"
             field.textContentType = .password
@@ -147,10 +147,10 @@ import UIKit
             field.smartQuotesType = .no
             field.smartDashesType = .no
         }
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel) {
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel) {
             [weak self] _ in self?.cancel(id: request.id)
         })
-        let accept = UIAlertAction(title: String(localized: "Sign In", table: "Mobile"), style: .default) {
+        let accept = UIAlertAction(title: String(mobile: "Sign In"), style: .default) {
             [weak self] _ in self?.accept(id: request.id)
         }
         alert.addAction(accept)

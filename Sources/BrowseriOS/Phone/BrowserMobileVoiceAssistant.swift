@@ -173,7 +173,7 @@ import Speech
             do {
                 answer = try await session.respond(to: question).content
             } catch {
-                answer = String(localized: "Sorry, I can’t answer that.", table: "Mobile")
+                answer = String(mobile: "Sorry, I can’t answer that.")
             }
             guard let self, isRunning, !Task.isCancelled else { return }
             speak(answer)

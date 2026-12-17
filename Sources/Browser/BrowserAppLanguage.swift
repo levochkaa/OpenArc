@@ -1,15 +1,13 @@
 // BrowserAppLanguage.swift
 
 import Foundation
+import os
 
-/// Bundle chooses the app's localization at launch. Leave the language list inherited
-/// unless the user explicitly asks for an app-specific language.
+// MARK: - BrowserAppLanguage
+
 enum BrowserAppLanguage {
-    static let title = NSLocalizedString("browser.settings.app_language", comment: "Language of the browser interface")
-    static let detail = NSLocalizedString(
-        "browser.settings.app_language.detail",
-        comment: "When the choice takes effect",
-    )
+    static let didChange = Notification.Name("BrowserAppLanguage.didChange")
+
     /// Locale.preferredLanguages can already include the app's AppleLanguages override.
     static let systemCode = systemLanguage(
         preferences: UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"]
@@ -19,6 +17,27 @@ enum BrowserAppLanguage {
 
     static let options = [""] + Bundle.main.localizations.filter { $0 != "Base" }.sorted {
         name($0).localizedStandardCompare(name($1)) == .orderedAscending
+    }
+
+    /// Start with the localization Foundation resolved at launch. A switch replaces
+    /// just the string resources, including for lookups outside the main actor.
+    private static let resources = OSAllocatedUnfairLock(initialState: Bundle.main)
+
+    static var bundle: Bundle { resources.withLock { $0 } }
+
+    static var title: String {
+        localized("browser.settings.app_language", comment: "Language of the browser interface")
+    }
+
+    static func localized(_ key: String, tableName: String? = nil, value: String = "", comment _: String) -> String {
+        bundle.localizedString(forKey: key, value: value, table: tableName)
+    }
+
+    static func languageBundle(for code: String) -> Bundle? {
+        let language = code.isEmpty ? systemCode : code
+        guard options.contains(language),
+              let url = Bundle.main.url(forResource: language, withExtension: "lproj") else { return nil }
+        return Bundle(url: url)
     }
 
     static func systemLanguage(preferences: [String], available: [String]) -> String {
@@ -44,7 +63,7 @@ enum BrowserAppLanguage {
 
     static func name(_ code: String) -> String {
         guard !code.isEmpty else {
-            let format = NSLocalizedString(
+            let format = BrowserAppLanguage.localized(
                 "browser.settings.app_language.system",
                 comment: "System language with its name",
             )
@@ -58,7 +77,8 @@ enum BrowserAppLanguage {
         defaults.string(forKey: "browser.settings.appLanguage") ?? ""
     }
 
-    static func select(_ code: String, in defaults: UserDefaults) {
+    @MainActor static func select(_ code: String, in defaults: UserDefaults) {
+        guard let next = languageBundle(for: code) else { return }
         if code.isEmpty {
             defaults.removeObject(forKey: "browser.settings.appLanguage")
             defaults.removeObject(forKey: "AppleLanguages")
@@ -66,5 +86,16 @@ enum BrowserAppLanguage {
             defaults.set(code, forKey: "browser.settings.appLanguage")
             defaults.set([code], forKey: "AppleLanguages")
         }
+        guard defaults === UserDefaults.standard else { return }
+        resources.withLock { $0 = next }
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 }
+
+#if os(iOS)
+    extension String {
+        init(mobile key: LocalizationValue) {
+            self.init(localized: key, table: "Mobile", bundle: BrowserAppLanguage.bundle)
+        }
+    }
+#endif

@@ -59,7 +59,7 @@ final class BrowserMobileLoadErrorView: UIView {
         accessibilityIdentifier = "browser.loadError"
         backgroundColor = Self.background
         face.color = Self.faceColor
-        titleLabel.text = String(localized: "Loading Error", table: "Mobile")
+        refreshLanguage()
         titleLabel.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(
             ofSize: 28,
             weight: .semibold,
@@ -123,6 +123,10 @@ final class BrowserMobileLoadErrorView: UIView {
             y += messageGap
             messageLabel.frame = CGRect(x: centerX - width / 2, y: y, width: width, height: messageHeight)
         }
+    }
+
+    func refreshLanguage() {
+        titleLabel.text = String(mobile: "Loading Error")
     }
 
     func setMessage(_ message: String?) {

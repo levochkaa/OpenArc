@@ -213,7 +213,7 @@ extension BrowserChromeModel {
 
     func noteTranslationError(tabID: String, language: String) {
         guard currentTab?.id == tabID else { return }
-        let format = NSLocalizedString(
+        let format = BrowserAppLanguage.localized(
             "browser.toast.translation_error",
             value: "Translation error (%@)",
             comment: "Failed to translate to the given language.",

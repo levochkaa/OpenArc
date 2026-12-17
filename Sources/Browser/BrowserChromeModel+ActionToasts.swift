@@ -80,7 +80,7 @@ extension BrowserChromeModel {
     }
 
     func noteAutomaticArchive(count: Int) {
-        let format = NSLocalizedString(
+        let format = BrowserAppLanguage.localized(
             "browser.toast.auto_archived", value: "Auto archived %d tabs",
             comment: "Number of tabs archived automatically.",
         )
@@ -91,21 +91,29 @@ extension BrowserChromeModel {
         guard id != selectedSpaceID || !sidebarShowsTabChanges,
               let space = spaces.first(where: { $0.id == id }) else { return }
         let format = pinned
-            ? NSLocalizedString("browser.toast.pinned", value: "Pinned Tab to “%@”", comment: "Destination Space.")
-            : NSLocalizedString("browser.toast.unpinned", value: "Un-Pinned Tab from “%@”", comment: "Source Space.")
+            ? BrowserAppLanguage.localized(
+                "browser.toast.pinned",
+                value: "Pinned Tab to “%@”",
+                comment: "Destination Space.",
+            )
+            : BrowserAppLanguage.localized(
+                "browser.toast.unpinned",
+                value: "Un-Pinned Tab from “%@”",
+                comment: "Source Space.",
+            )
         noteAction(String.localizedStringWithFormat(format, space.title))
     }
 
     func noteRestoredTab(syncID: String, spaceID: String) {
         guard let space = spaces.first(where: { $0.id == spaceID }) else { return }
-        let format = NSLocalizedString(
+        let format = BrowserAppLanguage.localized(
             "browser.toast.restored_in_space",
             value: "Tab restored to %@.",
             comment: "Destination Space.",
         )
         onActionToast?(BrowserActionToast(
             text: String.localizedStringWithFormat(format, space.title),
-            actionTitle: NSLocalizedString(
+            actionTitle: BrowserAppLanguage.localized(
                 "browser.toast.view_restored_tab",
                 value: "Click to view.",
                 comment: "Show the restored tab.",
@@ -122,14 +130,14 @@ extension BrowserChromeModel {
 
     func noteRestoredFolder(inSpaceID spaceID: String, folderID: String) {
         guard let space = spaces.first(where: { $0.id == spaceID }) else {
-            noteAction(NSLocalizedString(
+            noteAction(BrowserAppLanguage.localized(
                 "browser.toast.restored_folder",
                 value: "Restored Folder",
                 comment: "Archive restore.",
             ))
             return
         }
-        let format = NSLocalizedString(
+        let format = BrowserAppLanguage.localized(
             "browser.toast.restored_folder_to",
             value: "Folder restored to %@",
             comment: "Destination Space.",
@@ -152,7 +160,7 @@ extension BrowserChromeModel {
 
     func noteSplitLimit(forTabID id: String?) {
         guard let id, splitPaneTabIDs(forTabID: id).count >= Self.maximumSplitPaneCount else { return }
-        noteAction(NSLocalizedString(
+        noteAction(BrowserAppLanguage.localized(
             "browser.toast.cannot_add_pane", value: "Cannot Add New Pane", comment: "Split View is full.",
         ))
     }
@@ -183,7 +191,7 @@ extension BrowserChromeModel {
             return
         }
         guard let space = spaces.first(where: { $0.id == tab.spaceID }) else { return }
-        let format = NSLocalizedString(
+        let format = BrowserAppLanguage.localized(
             "browser.toast.new_tab_in", value: "New Tab Created in %@", comment: "Destination Space.",
         )
         onActionToast?(BrowserActionToast(
@@ -218,21 +226,21 @@ extension BrowserChromeModel {
         else { return }
         onActionToast?(BrowserActionToast(
             text: String(
-                format: NSLocalizedString(
+                format: BrowserAppLanguage.localized(
                     "browser.toast.site_tip",
                     value: "Search %@ faster with Site Search",
                     comment: "Search a site from the command bar.",
                 ),
                 site.displayName,
             ),
-            actionTitle: NSLocalizedString(
+            actionTitle: BrowserAppLanguage.localized(
                 "browser.toast.site_learn",
                 value: "Learn More",
                 comment: "Show the shortcut.",
             ),
             action: { [weak self] in
                 self?.noteAction(String(
-                    format: NSLocalizedString(
+                    format: BrowserAppLanguage.localized(
                         "browser.toast.site_how",
                         value: "Type %@ in the command bar and press Tab to search this site.",
                         comment: "Search by keyword.",
@@ -251,7 +259,7 @@ extension BrowserChromeModel {
         let keys = shortcutStore.shortcut(for: .copyLink)
         if !keys.keyEquivalent.isEmpty, userPreferencesStore.takeTip("copyShortcut") {
             noteAction(String(
-                format: NSLocalizedString(
+                format: BrowserAppLanguage.localized(
                     "browser.toast.copy_tip",
                     value: "Copy links faster by pressing %@",
                     comment: "Copy link shortcut.",
@@ -271,12 +279,12 @@ extension BrowserChromeModel {
                   pasteboard.changeCount == count, userPreferencesStore.takeTip("quote")
             else { return }
             onActionToast?(BrowserActionToast(
-                text: NSLocalizedString(
+                text: BrowserAppLanguage.localized(
                     "browser.toast.quote_tip",
                     value: "Share a link directly to this text instead?",
                     comment: "Link to the selection.",
                 ),
-                actionTitle: NSLocalizedString(
+                actionTitle: BrowserAppLanguage.localized(
                     "browser.menu.copy_link_as_quote",
                     value: "Copy URL as Quote",
                     comment: "Copy the quote link.",

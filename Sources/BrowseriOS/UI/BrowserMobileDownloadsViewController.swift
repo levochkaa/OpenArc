@@ -232,7 +232,7 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     }
 
     private static func localized(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Mobile", comment: "Downloads")
+        BrowserAppLanguage.localized(key, tableName: "Mobile", comment: "Downloads")
     }
 
     func confirmDeletion(id: UUID, dismissing alert: UIAlertController) {
@@ -768,7 +768,7 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
     private static func localized(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Mobile", comment: "Downloads")
+        BrowserAppLanguage.localized(key, tableName: "Mobile", comment: "Downloads")
     }
 
     func configure(entry: BrowserMobileDownload, exportPending: Bool, exportAvailable: Bool, deleting: Bool) {

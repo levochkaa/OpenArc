@@ -7,32 +7,26 @@ import UIKit
 /// Settings ▸ Add to Home Screen: the widgets as they look, and how to add one.
 /// iOS lets only the person add a widget, so this shows the way.
 final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollViewDelegate {
-    // MARK: Lifecycle
+    /// The steps that add the widget, in order.
+    static var steps: [String] {
+        [
+            String(mobile: "Touch and hold an empty spot on your Home Screen."),
+            String(mobile: "Tap Edit in the corner, then Add Widget."),
+            String(mobile: "Find OpenArc in the list, pick a size and tap Add Widget."),
+        ]
+    }
+
+    // MARK: Private
+
+    private let pages = UIScrollView()
+    private let pageRow = UIStackView()
+    private let pageControl = UIPageControl()
 
     init() {
         super.init(nibName: nil, bundle: nil)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    // MARK: Internal
-
-    static func present(from presenter: UIViewController) {
-        let navigation = UINavigationController(rootViewController: BrowserMobileHomeScreenViewController())
-        // Over Settings, it keeps Settings' look.
-        navigation.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
-        navigation.sheetPresentationController?.detents = [.large()]
-        presenter.present(navigation, animated: true)
-    }
-
-    /// The steps that add the widget, in order.
-    static var steps: [String] {
-        [
-            String(localized: "Touch and hold an empty spot on your Home Screen.", table: "Mobile"),
-            String(localized: "Tap Edit in the corner, then Add Widget.", table: "Mobile"),
-            String(localized: "Find OpenArc in the list, pick a size and tap Add Widget.", table: "Mobile"),
-        ]
-    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -44,7 +38,7 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "browser.homeScreen.close"
 
         let title = UILabel()
-        title.text = String(localized: "Bring OpenArc to your Home Screen", table: "Mobile")
+        title.text = String(mobile: "Bring OpenArc to your Home Screen")
         title.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 28, weight: .bold))
         title.adjustsFontForContentSizeCategory = true
         title.textAlignment = .center
@@ -85,7 +79,7 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
 
         let done = UIButton(configuration: {
             var configuration = UIButton.Configuration.filled()
-            configuration.title = String(localized: "Done", table: "Mobile")
+            configuration.title = String(mobile: "Done")
             configuration.cornerStyle = .capsule
             configuration.buttonSize = .large
             return configuration
@@ -129,16 +123,15 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
         ])
     }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === pages, scrollView.bounds.width > 0 else { return }
-        pageControl.currentPage = Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded())
+    // MARK: Internal
+
+    static func present(from presenter: UIViewController) {
+        let navigation = UINavigationController(rootViewController: BrowserMobileHomeScreenViewController())
+        // Over Settings, it keeps Settings' look.
+        navigation.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
+        navigation.sheetPresentationController?.detents = [.large()]
+        presenter.present(navigation, animated: true)
     }
-
-    // MARK: Private
-
-    private let pages = UIScrollView()
-    private let pageRow = UIStackView()
-    private let pageControl = UIPageControl()
 
     private static func stepRow(number: Int, text: String) -> UIView {
         let badge = UILabel()
@@ -166,14 +159,17 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
         row.accessibilityLabel = "\(number). \(text)"
         return row
     }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === pages, scrollView.bounds.width > 0 else { return }
+        pageControl.currentPage = Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded())
+    }
 }
 
 // MARK: - WidgetPreview
 
 /// The widget drawn as the Home Screen shows it, for the guide only.
 private final class WidgetPreview: UIView {
-    // MARK: Lifecycle
-
     init(isWide: Bool) {
         super.init(frame: .zero)
         backgroundColor = .secondarySystemGroupedBackground
@@ -181,8 +177,8 @@ private final class WidgetPreview: UIView {
         layer.cornerCurve = .continuous
         isAccessibilityElement = true
         accessibilityLabel = isWide
-            ? String(localized: "Medium widget: search, Voice Search and New Tab", table: "Mobile")
-            : String(localized: "Small widget: search, Voice Search and New Tab", table: "Mobile")
+            ? String(mobile: "Medium widget: search, Voice Search and New Tab")
+            : String(mobile: "Small widget: search, Voice Search and New Tab")
 
         let mark = UIImageView(image: BrowserMobileAppIcon.original.preview)
         mark.layer.cornerRadius = 7
@@ -190,7 +186,7 @@ private final class WidgetPreview: UIView {
         mark.clipsToBounds = true
         let field = Self.capsule()
         let fieldLabel = UILabel()
-        fieldLabel.text = String(localized: "Search", table: "Mobile")
+        fieldLabel.text = String(mobile: "Search")
         fieldLabel.font = .systemFont(ofSize: 16, weight: .medium)
         fieldLabel.textColor = .secondaryLabel
         let fieldRow = UIStackView(arrangedSubviews: [fieldLabel])
@@ -206,8 +202,10 @@ private final class WidgetPreview: UIView {
         top.spacing = isWide ? 10 : 8
         top.alignment = .center
         let buttons = isWide
-            ? [Self.button(symbol: "mic.fill", title: String(localized: "Voice Search", table: "Mobile")),
-               Self.button(symbol: "plus", title: String(localized: "New Tab", table: "Mobile"))]
+            ? [
+                Self.button(symbol: "mic.fill", title: String(mobile: "Voice Search")),
+                Self.button(symbol: "plus", title: String(mobile: "New Tab")),
+            ]
             : [Self.button(symbol: "mic.fill", title: nil), Self.button(symbol: "plus", title: nil)]
         let bottom = UIStackView(arrangedSubviews: buttons)
         bottom.spacing = 10

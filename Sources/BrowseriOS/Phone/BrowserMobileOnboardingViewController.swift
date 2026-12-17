@@ -29,19 +29,6 @@ enum BrowserMobileOnboarding {
 /// cream type, working steps on paper, one red action on each. Every step
 /// can be skipped, and what it sets is in Settings later.
 final class BrowserMobileOnboardingViewController: UIViewController {
-    // MARK: Lifecycle
-
-    init(defaults: UserDefaults = .standard, canBeDefaultBrowser: Bool = BrowserMobileDefaultBrowser.isAvailable) {
-        self.defaults = defaults
-        steps = BrowserMobileOnboarding.steps(canBeDefaultBrowser: canBeDefaultBrowser)
-        super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .fullScreen
-        modalTransitionStyle = .crossDissolve
-        overrideUserInterfaceStyle = .light
-    }
-
-    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
-
     // MARK: Internal
 
     enum Step: Equatable {
@@ -51,6 +38,45 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         case blocking
         case defaultBrowser
         case done
+    }
+
+    // MARK: Private
+
+    private enum Palette {
+        static let brandBlue = UIColor(red: 0x31 / 255, green: 0x39 / 255, blue: 0xFB / 255, alpha: 1)
+        static let cream = UIColor(red: 0xFF / 255, green: 0xFA / 255, blue: 0xDD / 255, alpha: 1)
+        static let paper = UIColor(red: 0xFF / 255, green: 0xFC / 255, blue: 0xEC / 255, alpha: 1)
+        static let ink = UIColor(red: 0x1B / 255, green: 0x1D / 255, blue: 0x3A / 255, alpha: 1)
+        static let muted = UIColor(red: 0x5B / 255, green: 0x5B / 255, blue: 0x6B / 255, alpha: 1)
+        static let actionRed = UIColor(red: 0xE5 / 255, green: 0x26 / 255, blue: 0x2B / 255, alpha: 1)
+        static let tile = UIColor(red: 0xF3 / 255, green: 0xEF / 255, blue: 0xD6 / 255, alpha: 1)
+    }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        step == .welcome || step == .done ? .lightContent : .darkContent
+    }
+
+    private(set) var step = Step.welcome
+
+    private let defaults: UserDefaults
+    private let steps: [Step]
+    private var stepView: UIView?
+
+    init(defaults: UserDefaults = .standard, canBeDefaultBrowser: Bool = BrowserMobileDefaultBrowser.isAvailable) {
+        self.defaults = defaults
+        self.steps = BrowserMobileOnboarding.steps(canBeDefaultBrowser: canBeDefaultBrowser)
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .fullScreen
+        modalTransitionStyle = .crossDissolve
+        overrideUserInterfaceStyle = .light
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.accessibilityIdentifier = "browser.onboarding"
+        show(steps[0], animated: false)
     }
 
     /// Shows the welcome over whatever `controller` shows.
@@ -68,18 +94,6 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         present(over: controller, defaults: defaults)
     }
 
-    private(set) var step: Step = .welcome
-
-    override var preferredStatusBarStyle: UIStatusBarStyle {
-        step == .welcome || step == .done ? .lightContent : .darkContent
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.accessibilityIdentifier = "browser.onboarding"
-        show(steps[0], animated: false)
-    }
-
     /// Goes to the next step, or closes after the last.
     func advance() {
         guard let index = steps.firstIndex(of: step), index + 1 < steps.count else {
@@ -93,22 +107,6 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         BrowserMobileOnboarding.markDone(defaults)
         dismiss(animated: true)
     }
-
-    // MARK: Private
-
-    private enum Palette {
-        static let brandBlue = UIColor(red: 0x31 / 255, green: 0x39 / 255, blue: 0xFB / 255, alpha: 1)
-        static let cream = UIColor(red: 0xFF / 255, green: 0xFA / 255, blue: 0xDD / 255, alpha: 1)
-        static let paper = UIColor(red: 0xFF / 255, green: 0xFC / 255, blue: 0xEC / 255, alpha: 1)
-        static let ink = UIColor(red: 0x1B / 255, green: 0x1D / 255, blue: 0x3A / 255, alpha: 1)
-        static let muted = UIColor(red: 0x5B / 255, green: 0x5B / 255, blue: 0x6B / 255, alpha: 1)
-        static let actionRed = UIColor(red: 0xE5 / 255, green: 0x26 / 255, blue: 0x2B / 255, alpha: 1)
-        static let tile = UIColor(red: 0xF3 / 255, green: 0xEF / 255, blue: 0xD6 / 255, alpha: 1)
-    }
-
-    private let defaults: UserDefaults
-    private let steps: [Step]
-    private var stepView: UIView?
 
     private func show(_ step: Step, animated: Bool) {
         self.step = step
@@ -136,31 +134,27 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         case .welcome:
             blueStep(
                 title: BrowserStrings.onboardingWelcomeTitle,
-                subtitle: String(
-                    localized: "Your Spaces and pinned tabs, now in your pocket. A few steps set it up.",
-                    table: "Mobile",
-                ),
+                subtitle: String(mobile: "Your Spaces and pinned tabs, now in your pocket. A few steps set it up."),
                 action: BrowserStrings.onboardingGetStarted,
                 showsSkip: true,
             )
         case .tour:
             paperStep(
-                title: String(localized: "Made for one hand", table: "Mobile"),
+                title: String(mobile: "Made for one hand"),
                 subtitle: nil,
                 body: tourBody(),
             )
         case .icon:
             paperStep(
-                title: String(localized: "Pick an icon for your Home Screen", table: "Mobile"),
-                subtitle: String(localized: "You can change it later in Settings.", table: "Mobile"),
+                title: String(mobile: "Pick an icon for your Home Screen"),
+                subtitle: String(mobile: "You can change it later in Settings."),
                 body: iconBody(),
             )
         case .blocking:
             paperStep(
-                title: String(localized: "Pages without the noise", table: "Mobile"),
+                title: String(mobile: "Pages without the noise"),
                 subtitle: String(
-                    localized: "OpenArc blocks these on every site. Allow one back for a site from its menu.",
-                    table: "Mobile",
+                    mobile: "OpenArc blocks these on every site. Allow one back for a site from its menu.",
                 ),
                 body: blockingBody(),
             )
@@ -179,10 +173,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         case .done:
             blueStep(
                 title: BrowserStrings.onboardingDoneTitle,
-                subtitle: String(
-                    localized: "Swipe the bar at the bottom to switch tabs, or tap it to search.",
-                    table: "Mobile",
-                ),
+                subtitle: String(mobile: "Swipe the bar at the bottom to switch tabs, or tap it to search."),
                 action: BrowserStrings.onboardingStart,
                 showsSkip: false,
             )
@@ -246,7 +237,9 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         let paper = UIView()
         paper.backgroundColor = Palette.paper
         paper.accessibilityIdentifier = "browser.onboarding.\(step)"
-        let skip = quietButton(BrowserStrings.onboardingSkip, color: Palette.brandBlue) { [weak self] in self?.finish() }
+        let skip = quietButton(BrowserStrings.onboardingSkip, color: Palette.brandBlue) { [weak self] in
+            self?.finish()
+        }
         skip.accessibilityIdentifier = "browser.onboarding.skip"
         let titleLabel = label(title, style: .title1, size: 30, weight: .heavy, rounded: true, color: Palette.brandBlue)
         titleLabel.accessibilityTraits = .header
@@ -264,7 +257,11 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         scroll.alwaysBounceVertical = false
         scroll.addSubview(column)
         var actions: [UIView] = [primaryButton(action) { [weak self] in
-            if let perform { perform() } else { self?.advance() }
+            if let perform {
+                perform()
+            } else {
+                self?.advance()
+            }
         }]
         if let quietAction {
             actions.append(quietButton(quietAction, color: Palette.brandBlue) { [weak self] in self?.advance() })
@@ -300,23 +297,20 @@ final class BrowserMobileOnboardingViewController: UIViewController {
     private func tourBody() -> UIView {
         let items: [(String, String)] = [
             (
-                String(localized: "Swipe the bar", table: "Mobile"),
-                String(localized: "Sideways to step through your tabs, up to bring back the last one.", table: "Mobile"),
+                String(mobile: "Swipe the bar"),
+                String(mobile: "Sideways to step through your tabs, up to bring back the last one."),
             ),
             (
-                String(localized: "Your Spaces come along", table: "Mobile"),
-                String(
-                    localized: "Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here.",
-                    table: "Mobile",
-                ),
+                String(mobile: "Your Spaces come along"),
+                String(mobile: "Sign in with your OpenArc account and your Mac's Spaces and pinned tabs are here."),
             ),
             (
-                String(localized: "Tabs tidy themselves", table: "Mobile"),
-                String(localized: "Tabs you leave go to Archive after a while, ready to bring back.", table: "Mobile"),
+                String(mobile: "Tabs tidy themselves"),
+                String(mobile: "Tabs you leave go to Archive after a while, ready to bring back."),
             ),
             (
-                String(localized: "Back from anywhere", table: "Mobile"),
-                String(localized: "Swipe from the left edge of a page to go back.", table: "Mobile"),
+                String(mobile: "Back from anywhere"),
+                String(mobile: "Swipe from the left edge of a page to go back."),
             ),
         ]
         let cards = items.map { title, detail in
@@ -462,7 +456,10 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         configuration.baseForegroundColor = color
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
-            attributes.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 17, weight: .medium))
+            attributes.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(
+                ofSize: 17,
+                weight: .medium,
+            ))
             return attributes
         }
         configuration.title = title
@@ -484,20 +481,6 @@ final class BrowserMobileOnboardingViewController: UIViewController {
 
 /// The brand's blue with fine grain, as on the site's hero: printed, not glowing.
 final class BrowserMobileOnboardingBlueField: UIView {
-    // MARK: Lifecycle
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = UIColor(red: 0x31 / 255, green: 0x39 / 255, blue: 0xFB / 255, alpha: 1)
-        grain.backgroundColor = UIColor(patternImage: Self.grain)
-        grain.isUserInteractionEnabled = false
-        grain.frame = bounds
-        grain.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(grain)
-    }
-
-    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
-
     // MARK: Private
 
     /// White noise at up to 7% alpha, at half size so each grain is a device pixel or two.
@@ -523,13 +506,27 @@ final class BrowserMobileOnboardingBlueField: UIView {
     }()
 
     private let grain = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(red: 0x31 / 255, green: 0x39 / 255, blue: 0xFB / 255, alpha: 1)
+        grain.backgroundColor = UIColor(patternImage: Self.grain)
+        grain.isUserInteractionEnabled = false
+        grain.frame = bounds
+        grain.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(grain)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
 // MARK: - BrowserMobileOnboardingArchMark
 
 /// The `^` arch from the app icon and the site's top bar.
 final class BrowserMobileOnboardingArchMark: UIView {
-    // MARK: Lifecycle
+    // MARK: Private
+
+    private let color: UIColor
 
     init(color: UIColor) {
         self.color = color
@@ -548,24 +545,44 @@ final class BrowserMobileOnboardingArchMark: UIView {
         // The site's 40 × 36 logo path.
         let path = UIBezierPath()
         path.move(to: CGPoint(x: 20, y: 3))
-        path.addCurve(to: CGPoint(x: 27.5, y: 10), controlPoint1: CGPoint(x: 24, y: 3), controlPoint2: CGPoint(x: 26, y: 6))
+        path.addCurve(
+            to: CGPoint(x: 27.5, y: 10),
+            controlPoint1: CGPoint(x: 24, y: 3),
+            controlPoint2: CGPoint(x: 26, y: 6),
+        )
         path.addLine(to: CGPoint(x: 35, y: 28))
-        path.addCurve(to: CGPoint(x: 32, y: 33), controlPoint1: CGPoint(x: 36, y: 30.5), controlPoint2: CGPoint(x: 34.5, y: 33))
-        path.addCurve(to: CGPoint(x: 28, y: 29.6), controlPoint1: CGPoint(x: 30, y: 33), controlPoint2: CGPoint(x: 29, y: 31.8))
+        path.addCurve(
+            to: CGPoint(x: 32, y: 33),
+            controlPoint1: CGPoint(x: 36, y: 30.5),
+            controlPoint2: CGPoint(x: 34.5, y: 33),
+        )
+        path.addCurve(
+            to: CGPoint(x: 28, y: 29.6),
+            controlPoint1: CGPoint(x: 30, y: 33),
+            controlPoint2: CGPoint(x: 29, y: 31.8),
+        )
         path.addLine(to: CGPoint(x: 20, y: 12))
         path.addLine(to: CGPoint(x: 12, y: 29.6))
-        path.addCurve(to: CGPoint(x: 8, y: 33), controlPoint1: CGPoint(x: 11, y: 31.8), controlPoint2: CGPoint(x: 10, y: 33))
-        path.addCurve(to: CGPoint(x: 5, y: 28), controlPoint1: CGPoint(x: 5.5, y: 33), controlPoint2: CGPoint(x: 4, y: 30.5))
+        path.addCurve(
+            to: CGPoint(x: 8, y: 33),
+            controlPoint1: CGPoint(x: 11, y: 31.8),
+            controlPoint2: CGPoint(x: 10, y: 33),
+        )
+        path.addCurve(
+            to: CGPoint(x: 5, y: 28),
+            controlPoint1: CGPoint(x: 5.5, y: 33),
+            controlPoint2: CGPoint(x: 4, y: 30.5),
+        )
         path.addLine(to: CGPoint(x: 12.5, y: 10))
-        path.addCurve(to: CGPoint(x: 20, y: 3), controlPoint1: CGPoint(x: 14, y: 6), controlPoint2: CGPoint(x: 16, y: 3))
+        path.addCurve(
+            to: CGPoint(x: 20, y: 3),
+            controlPoint1: CGPoint(x: 14, y: 6),
+            controlPoint2: CGPoint(x: 16, y: 3),
+        )
         path.close()
         let scale = min(bounds.width / 40, bounds.height / 36)
         path.apply(CGAffineTransform(scaleX: scale, y: scale))
         color.setFill()
         path.fill()
     }
-
-    // MARK: Private
-
-    private let color: UIColor
 }

@@ -29,14 +29,14 @@ enum BrowserMobileAppIcon: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .original: String(localized: "Original", table: "Mobile")
-        case .candy: String(localized: "Candy", table: "Mobile")
-        case .neon: String(localized: "Neon", table: "Mobile")
-        case .hologram: String(localized: "Hologram", table: "Mobile")
-        case .sunset: String(localized: "Sunset", table: "Mobile")
-        case .sticker: String(localized: "Sticker", table: "Mobile")
-        case .monochrome: String(localized: "Monochrome", table: "Mobile")
-        case .hologramMonochrome: String(localized: "Hologram Monochrome", table: "Mobile")
+        case .original: String(mobile: "Original")
+        case .candy: String(mobile: "Candy")
+        case .neon: String(mobile: "Neon")
+        case .hologram: String(mobile: "Hologram")
+        case .sunset: String(mobile: "Sunset")
+        case .sticker: String(mobile: "Sticker")
+        case .monochrome: String(mobile: "Monochrome")
+        case .hologramMonochrome: String(mobile: "Hologram Monochrome")
         }
     }
 

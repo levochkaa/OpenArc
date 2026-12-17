@@ -16,7 +16,11 @@ final class BrowserMobileAppLanguageViewController: UITableViewController, UISea
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(languageChanged), name: BrowserAppLanguage.didChange, object: nil,
+        )
         let search = UISearchController(searchResultsController: nil)
+        search.searchBar.placeholder = BrowserStrings.settingsSearch
         search.searchResultsUpdater = self
         search.obscuresBackgroundDuringPresentation = false
         navigationItem.searchController = search
@@ -33,10 +37,6 @@ final class BrowserMobileAppLanguageViewController: UITableViewController, UISea
 
     override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
         shown.count
-    }
-
-    override func tableView(_: UITableView, titleForHeaderInSection _: Int) -> String? {
-        BrowserAppLanguage.detail
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -60,5 +60,12 @@ final class BrowserMobileAppLanguageViewController: UITableViewController, UISea
         shown = BrowserAppLanguage.filtered(searchController.searchBar.text ?? "")
         tableView.reloadData()
         setNeedsUpdateContentUnavailableConfiguration()
+    }
+
+    @objc private func languageChanged() {
+        title = BrowserAppLanguage.title
+        guard let search = navigationItem.searchController else { return }
+        search.searchBar.placeholder = BrowserStrings.settingsSearch
+        updateSearchResults(for: search)
     }
 }

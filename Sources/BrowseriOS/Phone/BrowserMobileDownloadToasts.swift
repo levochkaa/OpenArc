@@ -74,16 +74,16 @@ import UIKit
         switch download.status {
         case .completed,
              .saving:
-            return String(localized: "downloads.toast.open", table: "Mobile")
+            return String(mobile: "downloads.toast.open")
         case .cancelled:
-            return String(localized: "downloads.toast.cancelled", table: "Mobile")
+            return String(mobile: "downloads.toast.cancelled")
         case .failed:
-            return download.error ?? String(localized: "downloads.error.transfer", table: "Mobile")
+            return download.error ?? String(mobile: "downloads.error.transfer")
         case .downloading:
             let received = ByteCountFormatter.string(fromByteCount: download.receivedBytes, countStyle: .file)
             guard let total = download.totalBytes else { return received }
             return String(
-                format: String(localized: "downloads.toast.progress", table: "Mobile"), received,
+                format: String(mobile: "downloads.toast.progress"), received,
                 ByteCountFormatter.string(fromByteCount: total, countStyle: .file),
             )
         }
@@ -163,7 +163,7 @@ extension BrowserMobileDownloadToasts {
                 for: .normal,
             )
             close.tintColor = .white
-            close.accessibilityLabel = String(localized: "Close", table: "Mobile")
+            close.accessibilityLabel = String(mobile: "Close")
             open.isAccessibilityElement = true
             open.accessibilityTraits = .button
             for view in [open, mark, title, subtitle, close] as [UIView] {

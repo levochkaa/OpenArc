@@ -1998,7 +1998,6 @@
 "browser.toast.meet_settings" = "Choose where they open";
 "browser.settings.app_language" = "App Language";
 "browser.settings.app_language.system" = "System (%@)";
-"browser.settings.app_language.detail" = "Applies the next time you open OpenArc.";
 "browser.sync.account.continue_email" = "Sign In with Email";
 "browser.capture.area" = "Capture Area";
 "browser.split.close_pane" = "Close Split Pane";

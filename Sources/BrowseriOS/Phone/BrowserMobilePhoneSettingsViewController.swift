@@ -169,8 +169,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     private static var whisperValue: String {
         BrowserDictationKey.read()?.isEmpty == false
-            ? String(localized: "On", table: "Mobile")
-            : String(localized: "Off", table: "Mobile")
+            ? String(mobile: "On")
+            : String(mobile: "Off")
     }
 
     // MARK: Internal
@@ -194,247 +194,21 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     init(workspace: BrowserMobileWorkspace) {
         self.workspace = workspace
         super.init(style: .insetGrouped)
-        title = String(localized: "Settings", table: "Mobile")
+        title = String(mobile: "Settings")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reloadLanguage), name: BrowserAppLanguage.didChange, object: nil,
+        )
         tableView.accessibilityIdentifier = "browser.settingsList"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Row")
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "MenuRow")
         tableView.rowHeight = 52
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            title: String(localized: "Done", table: "Mobile"), style: .plain,
-            target: self, action: #selector(close),
-        )
-        navigationItem.rightBarButtonItem?.accessibilityIdentifier = "browser.settings.done"
-        tableView.tableHeaderView = makeShortcuts()
-        rows = [
-            [
-                .init(
-                    title: String(localized: "Global Site Settings", table: "Mobile"),
-                    symbol: "hand.raised.fill",
-                    color: .systemRed,
-                    id: "browser.settings.globalSiteSettings",
-                    isEnabled: true,
-                ) { [weak self] in
-                    guard let self else { return }
-                    let controller = BrowserMobileContentBlockingViewController()
-                    controller.defaults = defaults
-                    navigationController?.pushViewController(controller, animated: true)
-                },
-                .init(
-                    title: String(localized: "Extensions", table: "Mobile"),
-                    symbol: "puzzlepiece.extension.fill",
-                    color: .systemTeal,
-                    id: "browser.settings.extensions",
-                    isEnabled: true,
-                ) { [weak self] in self?.showExtensions(animated: true) },
-            ],
-            [
-                .init(
-                    title: String(localized: "Change App Icon", table: "Mobile"),
-                    symbol: "app.badge.fill",
-                    color: .systemBlue,
-                    id: "browser.settings.appIcon",
-                    isEnabled: UIApplication.shared.supportsAlternateIcons,
-                    opensPage: false,
-                ) { [weak self] in
-                    guard let self else { return }
-                    BrowserMobileAppIconViewController.present(from: self)
-                },
-                .init(
-                    title: String(localized: "Add to Home Screen", table: "Mobile"),
-                    symbol: "apps.iphone",
-                    color: .systemPurple,
-                    id: "browser.settings.addToHomeScreen",
-                    isEnabled: true,
-                    opensPage: false,
-                ) { [weak self] in
-                    guard let self else { return }
-                    BrowserMobileHomeScreenViewController.present(from: self)
-                },
-            ],
-            [
-                .init(
-                    title: String(localized: "Search Engine", table: "Mobile"),
-                    symbol: "magnifyingglass",
-                    color: .systemBlue,
-                    id: "browser.settings.searchEngine",
-                    isEnabled: true,
-                    value: BrowserMobileSearchEngineSetting.current(defaults).title,
-                )
-                    { [weak self] in self?.showSearchEngines() },
-                .init(
-                    title: BrowserAppLanguage.title,
-                    symbol: "globe",
-                    color: .systemBlue,
-                    id: "browser.settings.app-language",
-                    isEnabled: true,
-                ) { [weak self] in
-                    guard let self else { return }
-                    navigationController?.pushViewController(
-                        BrowserMobileAppLanguageViewController(defaults: defaults), animated: true,
-                    )
-                },
-                .init(
-                    title: String(localized: "Voice Search", table: "Mobile"),
-                    symbol: "character.bubble.fill",
-                    color: .systemGreen,
-                    id: "browser.settings.languages",
-                    isEnabled: true,
-                ) { [weak self] in
-                    guard let self else { return }
-                    navigationController?.pushViewController(
-                        BrowserMobileLanguagesViewController(defaults: defaults), animated: true,
-                    )
-                },
-            ],
-            [
-                .init(
-                    title: String(localized: "Auto-Open Keyboard", table: "Mobile"),
-                    symbol: "keyboard.fill",
-                    color: .systemYellow,
-                    id: "browser.settings.autoOpenKeyboard",
-                    isEnabled: true,
-                    opensPage: false,
-                    toggle: autoOpenSwitch(),
-                ) {},
-                .init(
-                    title: String(localized: "Always Use System Player", table: "Mobile"),
-                    subtitle: String(
-                        localized: "Videos fill the screen in the iOS player, not the site's",
-                        table: "Mobile",
-                    ),
-                    symbol: "play.rectangle.fill",
-                    color: .systemIndigo,
-                    id: "browser.settings.systemPlayer",
-                    isEnabled: true,
-                    opensPage: false,
-                    toggle: systemPlayerSwitch(),
-                ) {},
-                .init(
-                    title: String(localized: "Adaptive Dark Mode", table: "Mobile"),
-                    subtitle: String(localized: "Light websites turn dark in Dark Mode", table: "Mobile"),
-                    symbol: "moon.fill",
-                    color: .systemPurple,
-                    id: "browser.settings.adaptiveDarkMode",
-                    isEnabled: true,
-                    opensPage: false,
-                    toggle: adaptiveDarkModeSwitch(),
-                ) {},
-                whisperRow(),
-            ] + archivalRows() + [
-                appLinksRow(),
-                .init(
-                    title: String(localized: "Clear Website Data", table: "Mobile"),
-                    symbol: "trash.fill",
-                    color: .systemRed,
-                    id: "browser.settings.clearWebsiteData",
-                    isEnabled: true,
-                    opensPage: false,
-                )
-                    { [weak self] in self?.confirmClearWebsiteData() },
-                .init(
-                    title: String(localized: "Export Data", table: "Mobile"),
-                    subtitle: String(localized: "Share your open tab URLs", table: "Mobile"),
-                    symbol: "square.and.arrow.up",
-                    color: .systemBlue,
-                    id: Self.exportRowID,
-                    isEnabled: true,
-                    opensPage: false,
-                )
-                    { [weak self] in self?.exportTabURLs() },
-            ],
-        ]
-        if BrowserMobileDefaultBrowser.isAvailable {
-            rows[1].insert(
-                .init(
-                    title: String(localized: "Default Browser", table: "Mobile"),
-                    symbol: "safari.fill",
-                    color: .systemBlue,
-                    id: Self.defaultBrowserRowID,
-                    isEnabled: true,
-                    value: BrowserMobileDefaultBrowser.isDefault() ? "OpenArc" : nil,
-                ) { BrowserMobileDefaultBrowser.openSystemSettings() },
-                at: 0,
-            )
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(refreshDefaultBrowser),
-                name: UIApplication.didBecomeActiveNotification, object: nil,
-            )
-        }
-        if let session = workspace.syncSession {
-            rows.append([
-                .init(
-                    title: String(localized: "Account", table: "Mobile"),
-                    symbol: "person.crop.circle.fill",
-                    color: .systemIndigo,
-                    id: "browser.settings.account",
-                    isEnabled: true,
-                ) { [weak self] in
-                    self?.navigationController?.pushViewController(
-                        BrowserMobileAccountViewController(session: session), animated: true,
-                    )
-                },
-            ])
-        }
-        rows.append([
-            .init(
-                title: String(localized: "Rate OpenArc", table: "Mobile"),
-                symbol: "star.fill",
-                color: .systemGray,
-                id: "browser.settings.rate",
-                isEnabled: true,
-                opensPage: false,
-            ) {
-                UIApplication.shared.open(BrowserMobileReview.url) { opened in
-                    if opened { BrowserMobileReview().recordRequest() }
-                }
-            },
-            .init(
-                title: String(localized: "Contact the Team", table: "Mobile"),
-                symbol: "envelope.fill",
-                color: .systemGray,
-                id: "browser.settings.contact",
-                isEnabled: true,
-                opensPage: false,
-            ) { UIApplication.shared.open(BrowserMobileSupport.contactURL()) },
-            .init(
-                title: String(localized: "Show Onboarding", table: "Mobile"),
-                symbol: "hand.wave.fill",
-                color: .systemGray,
-                id: "browser.settings.onboarding",
-                isEnabled: true,
-                opensPage: false,
-            ) { [weak self] in self?.showOnboarding() },
-            .init(
-                title: String(localized: "Privacy Policy", table: "Mobile"),
-                symbol: "hand.raised.fill",
-                color: .systemGray,
-                id: "browser.settings.privacyPolicy",
-                isEnabled: true,
-                opensPage: false,
-            ) { [weak self] in self?.openInNewTab(BrowserMobileSupport.privacyPolicyURL) },
-            .init(
-                title: String(localized: "Terms of Use", table: "Mobile"),
-                symbol: "doc.plaintext.fill",
-                color: .systemGray,
-                id: "browser.settings.terms",
-                isEnabled: true,
-                opensPage: false,
-            ) { [weak self] in self?.openInNewTab(BrowserMobileSupport.termsURL) },
-            .init(
-                title: String(localized: "Open Source Licenses", table: "Mobile"),
-                symbol: "doc.text.fill",
-                color: .systemGray,
-                id: "browser.settings.licenses",
-                isEnabled: true,
-            )
-                { [weak self] in self?.showLicenses() },
-        ])
+        reloadLanguage()
     }
 
     override func numberOfSections(in _: UITableView) -> Int { rows.count }
@@ -551,17 +325,17 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     private static func archivalTitle(_ lifetime: BrowserTemporaryTabLifetime?) -> String {
         switch lifetime {
-        case nil: String(localized: "Off", table: "Mobile")
-        case .twelveHours: String(localized: "After 12 Hours", table: "Mobile")
-        case .twentyFourHours: String(localized: "After 1 Day", table: "Mobile")
-        case .threeDays: String(localized: "After 3 Days", table: "Mobile")
-        case .sevenDays: String(localized: "After 7 Days", table: "Mobile")
-        case .thirtyDays: String(localized: "After 30 Days", table: "Mobile")
+        case nil: String(mobile: "Off")
+        case .twelveHours: String(mobile: "After 12 Hours")
+        case .twentyFourHours: String(mobile: "After 1 Day")
+        case .threeDays: String(mobile: "After 3 Days")
+        case .sevenDays: String(mobile: "After 7 Days")
+        case .thirtyDays: String(mobile: "After 30 Days")
         }
     }
 
     private static func appLinksTitle(inApps: Bool) -> String {
-        inApps ? String(localized: "Native App", table: "Mobile") : "OpenArc"
+        inApps ? String(mobile: "Native App") : "OpenArc"
     }
 
     /// Settings › Extensions; a store link closes Settings and opens in a new tab.
@@ -569,6 +343,238 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         let controller = BrowserMobileExtensionsViewController()
         controller.openURL = { [weak self] url in self?.openInNewTab(url) }
         navigationController?.pushViewController(controller, animated: animated)
+    }
+
+    @objc private func reloadLanguage() {
+        title = String(mobile: "Settings")
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: String(mobile: "Done"), style: .plain,
+            target: self, action: #selector(close),
+        )
+        navigationItem.rightBarButtonItem?.accessibilityIdentifier = "browser.settings.done"
+        tableView.tableHeaderView = makeShortcuts()
+        rows = [
+            [
+                .init(
+                    title: String(mobile: "Global Site Settings"),
+                    symbol: "hand.raised.fill",
+                    color: .systemRed,
+                    id: "browser.settings.globalSiteSettings",
+                    isEnabled: true,
+                ) { [weak self] in
+                    guard let self else { return }
+                    let controller = BrowserMobileContentBlockingViewController()
+                    controller.defaults = defaults
+                    navigationController?.pushViewController(controller, animated: true)
+                },
+                .init(
+                    title: String(mobile: "Extensions"),
+                    symbol: "puzzlepiece.extension.fill",
+                    color: .systemTeal,
+                    id: "browser.settings.extensions",
+                    isEnabled: true,
+                ) { [weak self] in self?.showExtensions(animated: true) },
+            ],
+            [
+                .init(
+                    title: String(mobile: "Change App Icon"),
+                    symbol: "app.badge.fill",
+                    color: .systemBlue,
+                    id: "browser.settings.appIcon",
+                    isEnabled: UIApplication.shared.supportsAlternateIcons,
+                    opensPage: false,
+                ) { [weak self] in
+                    guard let self else { return }
+                    BrowserMobileAppIconViewController.present(from: self)
+                },
+                .init(
+                    title: String(mobile: "Add to Home Screen"),
+                    symbol: "apps.iphone",
+                    color: .systemPurple,
+                    id: "browser.settings.addToHomeScreen",
+                    isEnabled: true,
+                    opensPage: false,
+                ) { [weak self] in
+                    guard let self else { return }
+                    BrowserMobileHomeScreenViewController.present(from: self)
+                },
+            ],
+            [
+                .init(
+                    title: String(mobile: "Search Engine"),
+                    symbol: "magnifyingglass",
+                    color: .systemBlue,
+                    id: "browser.settings.searchEngine",
+                    isEnabled: true,
+                    value: BrowserMobileSearchEngineSetting.current(defaults).title,
+                )
+                    { [weak self] in self?.showSearchEngines() },
+                .init(
+                    title: BrowserAppLanguage.title,
+                    symbol: "globe",
+                    color: .systemBlue,
+                    id: "browser.settings.app-language",
+                    isEnabled: true,
+                ) { [weak self] in
+                    guard let self else { return }
+                    navigationController?.pushViewController(
+                        BrowserMobileAppLanguageViewController(defaults: defaults), animated: true,
+                    )
+                },
+                .init(
+                    title: String(mobile: "Voice Search"),
+                    symbol: "character.bubble.fill",
+                    color: .systemGreen,
+                    id: "browser.settings.languages",
+                    isEnabled: true,
+                ) { [weak self] in
+                    guard let self else { return }
+                    navigationController?.pushViewController(
+                        BrowserMobileLanguagesViewController(defaults: defaults), animated: true,
+                    )
+                },
+            ],
+            [
+                .init(
+                    title: String(mobile: "Auto-Open Keyboard"),
+                    symbol: "keyboard.fill",
+                    color: .systemYellow,
+                    id: "browser.settings.autoOpenKeyboard",
+                    isEnabled: true,
+                    opensPage: false,
+                    toggle: autoOpenSwitch(),
+                ) {},
+                .init(
+                    title: String(mobile: "Always Use System Player"),
+                    subtitle: String(mobile: "Videos fill the screen in the iOS player, not the site's"),
+                    symbol: "play.rectangle.fill",
+                    color: .systemIndigo,
+                    id: "browser.settings.systemPlayer",
+                    isEnabled: true,
+                    opensPage: false,
+                    toggle: systemPlayerSwitch(),
+                ) {},
+                .init(
+                    title: String(mobile: "Adaptive Dark Mode"),
+                    subtitle: String(mobile: "Light websites turn dark in Dark Mode"),
+                    symbol: "moon.fill",
+                    color: .systemPurple,
+                    id: "browser.settings.adaptiveDarkMode",
+                    isEnabled: true,
+                    opensPage: false,
+                    toggle: adaptiveDarkModeSwitch(),
+                ) {},
+                whisperRow(),
+            ] + archivalRows() + [
+                appLinksRow(),
+                .init(
+                    title: String(mobile: "Clear Website Data"),
+                    symbol: "trash.fill",
+                    color: .systemRed,
+                    id: "browser.settings.clearWebsiteData",
+                    isEnabled: true,
+                    opensPage: false,
+                )
+                    { [weak self] in self?.confirmClearWebsiteData() },
+                .init(
+                    title: String(mobile: "Export Data"),
+                    subtitle: String(mobile: "Share your open tab URLs"),
+                    symbol: "square.and.arrow.up",
+                    color: .systemBlue,
+                    id: Self.exportRowID,
+                    isEnabled: true,
+                    opensPage: false,
+                )
+                    { [weak self] in self?.exportTabURLs() },
+            ],
+        ]
+        if BrowserMobileDefaultBrowser.isAvailable {
+            rows[1].insert(
+                .init(
+                    title: String(mobile: "Default Browser"),
+                    symbol: "safari.fill",
+                    color: .systemBlue,
+                    id: Self.defaultBrowserRowID,
+                    isEnabled: true,
+                    value: BrowserMobileDefaultBrowser.isDefault() ? "OpenArc" : nil,
+                ) { BrowserMobileDefaultBrowser.openSystemSettings() },
+                at: 0,
+            )
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(refreshDefaultBrowser),
+                name: UIApplication.didBecomeActiveNotification, object: nil,
+            )
+        }
+        if let session = workspace.syncSession {
+            rows.append([
+                .init(
+                    title: String(mobile: "Account"),
+                    symbol: "person.crop.circle.fill",
+                    color: .systemIndigo,
+                    id: "browser.settings.account",
+                    isEnabled: true,
+                ) { [weak self] in
+                    self?.navigationController?.pushViewController(
+                        BrowserMobileAccountViewController(session: session), animated: true,
+                    )
+                },
+            ])
+        }
+        rows.append([
+            .init(
+                title: String(mobile: "Rate OpenArc"),
+                symbol: "star.fill",
+                color: .systemGray,
+                id: "browser.settings.rate",
+                isEnabled: true,
+                opensPage: false,
+            ) {
+                UIApplication.shared.open(BrowserMobileReview.url) { opened in
+                    if opened { BrowserMobileReview().recordRequest() }
+                }
+            },
+            .init(
+                title: String(mobile: "Contact the Team"),
+                symbol: "envelope.fill",
+                color: .systemGray,
+                id: "browser.settings.contact",
+                isEnabled: true,
+                opensPage: false,
+            ) { UIApplication.shared.open(BrowserMobileSupport.contactURL()) },
+            .init(
+                title: String(mobile: "Show Onboarding"),
+                symbol: "hand.wave.fill",
+                color: .systemGray,
+                id: "browser.settings.onboarding",
+                isEnabled: true,
+                opensPage: false,
+            ) { [weak self] in self?.showOnboarding() },
+            .init(
+                title: String(mobile: "Privacy Policy"),
+                symbol: "hand.raised.fill",
+                color: .systemGray,
+                id: "browser.settings.privacyPolicy",
+                isEnabled: true,
+                opensPage: false,
+            ) { [weak self] in self?.openInNewTab(BrowserMobileSupport.privacyPolicyURL) },
+            .init(
+                title: String(mobile: "Terms of Use"),
+                symbol: "doc.plaintext.fill",
+                color: .systemGray,
+                id: "browser.settings.terms",
+                isEnabled: true,
+                opensPage: false,
+            ) { [weak self] in self?.openInNewTab(BrowserMobileSupport.termsURL) },
+            .init(
+                title: String(mobile: "Open Source Licenses"),
+                symbol: "doc.text.fill",
+                color: .systemGray,
+                id: "browser.settings.licenses",
+                isEnabled: true,
+            )
+                { [weak self] in self?.showLicenses() },
+        ])
+        tableView.reloadData()
     }
 
     /// Closes Settings and opens the page in a new tab.
@@ -599,7 +605,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private func archivalRows() -> [Row] {
         guard workspace.supportsArchive else { return [] }
         return [.init(
-            title: String(localized: "Archive Inactive Tabs", table: "Mobile"),
+            title: String(mobile: "Archive Inactive Tabs"),
             symbol: "archivebox.fill",
             color: .systemPurple,
             id: Self.archivalRowID,
@@ -629,7 +635,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     /// Where a tapped link to a site with its own app opens, picked in place.
     private func appLinksRow() -> Row {
         .init(
-            title: String(localized: "Open App Links in…", table: "Mobile"),
+            title: String(mobile: "Open App Links in…"),
             symbol: "arrow.up.forward.app.fill",
             color: .systemBlue,
             id: Self.appLinksRowID,
@@ -694,11 +700,11 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         }
         let stack = UIStackView(arrangedSubviews: [
             button(
-                String(localized: "Downloads", table: "Mobile"), "folder", "browser.settings.downloads",
+                String(mobile: "Downloads"), "folder", "browser.settings.downloads",
                 enabled: workspace.downloads != nil,
             ) { [weak self] in self?.openDownloads() },
             button(
-                String(localized: "Archive", table: "Mobile"), "archivebox", "browser.settings.archive",
+                String(mobile: "Archive"), "archivebox", "browser.settings.archive",
                 enabled: workspace.supportsArchive,
             ) { [weak self] in self?.openArchive() },
         ])
@@ -744,7 +750,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     /// Dictation through OpenAI's Whisper, with the person's own key.
     private func whisperRow() -> Row {
         .init(
-            title: String(localized: "Whisper Dictation", table: "Mobile"),
+            title: String(mobile: "Whisper Dictation"),
             symbol: "waveform",
             color: .systemTeal,
             id: Self.whisperRowID,
@@ -823,17 +829,16 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     private func confirmClearWebsiteData() {
         let alert = UIAlertController(
-            title: String(localized: "Clear Website Data?", table: "Mobile"),
+            title: String(mobile: "Clear Website Data?"),
             message: String(
-                localized: "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay.",
-                table: "Mobile",
+                mobile: "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay.",
             ),
             preferredStyle: .actionSheet,
         )
         alert.addAction(UIAlertAction(
-            title: String(localized: "Clear Website Data", table: "Mobile"), style: .destructive,
+            title: String(mobile: "Clear Website Data"), style: .destructive,
         ) { [weak self] _ in self?.clearWebsiteData() })
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
         if let index = rows.indices
             .first(where: { rows[$0].contains { $0.id == "browser.settings.clearWebsiteData" } }),
            let row = rows[index].firstIndex(where: { $0.id == "browser.settings.clearWebsiteData" }),
@@ -854,7 +859,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private func showLicenses() {
         guard let url = Bundle.main.url(forResource: "Credits", withExtension: "html") else { return }
         let controller = UIViewController()
-        controller.title = String(localized: "Open Source Licenses", table: "Mobile")
+        controller.title = String(mobile: "Open Source Licenses")
         let webView = WKWebView(frame: .zero, configuration: {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
@@ -877,7 +882,7 @@ final class BrowserMobileSearchEnginesViewController: UITableViewController {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(style: .insetGrouped)
-        title = String(localized: "Search Engine", table: "Mobile")
+        title = String(mobile: "Search Engine")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }

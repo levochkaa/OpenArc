@@ -69,7 +69,7 @@ import WebKit
 
     static func showError(_ error: Error, title: String, on presenter: UIViewController) {
         let alert = UIAlertController(title: title, message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "OK", table: "Mobile"), style: .default))
+        alert.addAction(UIAlertAction(title: String(mobile: "OK"), style: .default))
         presenter.present(alert, animated: true)
     }
 
@@ -133,7 +133,7 @@ import WebKit
         }
         actionChanges.send()
         let progress = UIAlertController(
-            title: String(localized: "Downloading Extension…", table: "Mobile"), message: nil, preferredStyle: .alert,
+            title: String(mobile: "Downloading Extension…"), message: nil, preferredStyle: .alert,
         )
         let task = Task { [weak self] in
             guard let self else { return }
@@ -150,13 +150,13 @@ import WebKit
                 await progress.dismissAsync()
             } catch {
                 await progress.dismissAsync()
-                Self.showError(error, title: String(localized: "Extension Not Added", table: "Mobile"), on: presenter)
+                Self.showError(error, title: String(mobile: "Extension Not Added"), on: presenter)
             }
             installsInFlight.remove(item.identifier)
             actionChanges.send()
             completion()
         }
-        progress.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel) { _ in
+        progress.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel) { _ in
             task.cancel()
         })
         presenter.present(progress, animated: true)
@@ -377,14 +377,14 @@ import WebKit
         guard let presenter = Self.presenter(for: focusedEngine?.hostView) else { return completion(false) }
         let name = library.record(for: context)?.name ?? context.webExtension.displayName ?? ""
         let alert = UIAlertController(
-            title: String(localized: "Allow “\(name)” to:", table: "Mobile"),
+            title: String(mobile: "Allow “\(name)” to:"),
             message: lines.map { "• " + $0 }.joined(separator: "\n"),
             preferredStyle: .alert,
         )
-        alert.addAction(UIAlertAction(title: String(localized: "Don’t Allow", table: "Mobile"), style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: String(mobile: "Don’t Allow"), style: .cancel) { _ in
             completion(false)
         })
-        alert.addAction(UIAlertAction(title: String(localized: "Allow", table: "Mobile"), style: .default) { _ in
+        alert.addAction(UIAlertAction(title: String(mobile: "Allow"), style: .default) { _ in
             completion(true)
         })
         presenter.present(alert, animated: true)

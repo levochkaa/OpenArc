@@ -78,9 +78,12 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
             model.toggleSidebar()
             let shortcut = model.shortcutStore.shortcut(for: .toggleSidebar)
             let message = shortcut.keyEquivalent.isEmpty
-                ? NSLocalizedString("browser.toast.sidebar_hidden", comment: "The resize gesture hid the sidebar.")
+                ? BrowserAppLanguage.localized(
+                    "browser.toast.sidebar_hidden",
+                    comment: "The resize gesture hid the sidebar.",
+                )
                 : String(
-                    format: NSLocalizedString(
+                    format: BrowserAppLanguage.localized(
                         "browser.toast.sidebar_tip",
                         comment: "Show the configured sidebar shortcut.",
                     ),

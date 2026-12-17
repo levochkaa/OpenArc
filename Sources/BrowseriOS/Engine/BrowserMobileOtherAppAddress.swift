@@ -33,14 +33,14 @@ enum BrowserMobileOtherAppAddress {
         let app: String? =
             switch url.scheme?.lowercased() {
             case "itms-apps", "itms-appss", "macappstore", "macappstores": "App Store"
-            case "tel": String(localized: "Phone", table: "Mobile")
+            case "tel": String(mobile: "Phone")
             case "facetime", "facetime-audio": "FaceTime"
-            case "mailto": String(localized: "Mail", table: "Mobile")
-            case "sms": String(localized: "Messages", table: "Mobile")
-            case "maps": String(localized: "Maps", table: "Mobile")
+            case "mailto": String(mobile: "Mail")
+            case "sms": String(mobile: "Messages")
+            case "maps": String(mobile: "Maps")
             default: nil
             }
-        guard let app else { return String(localized: "Open this page in another app?", table: "Mobile") }
-        return String(format: String(localized: "Open this page in “%@”?", table: "Mobile"), app)
+        guard let app else { return String(mobile: "Open this page in another app?") }
+        return String(format: String(mobile: "Open this page in “%@”?"), app)
     }
 }

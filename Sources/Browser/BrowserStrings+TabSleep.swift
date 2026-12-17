@@ -4,36 +4,36 @@ import Foundation
 
 /// Settings ▸ Advanced ▸ Performance.
 extension BrowserStrings {
-    static let settingsPerformanceSection = NSLocalizedString(
+    static var settingsPerformanceSection: String { BrowserAppLanguage.localized(
         "browser.settings.performance",
         comment: "Settings section with the background tab sleep switches.",
-    )
-    static let settingsTabSleepUnload = NSLocalizedString(
+    ) }
+    static var settingsTabSleepUnload: String { BrowserAppLanguage.localized(
         "browser.settings.tab_sleep.unload",
         comment: "Settings switch: background tabs unload under memory pressure.",
-    )
-    static let settingsTabSleepUnloadDetail = NSLocalizedString(
+    ) }
+    static var settingsTabSleepUnloadDetail: String { BrowserAppLanguage.localized(
         "browser.settings.tab_sleep.unload.detail",
         comment: "Settings detail under the unload switch.",
-    )
-    static let settingsTabSleepFreeze = NSLocalizedString(
+    ) }
+    static var settingsTabSleepFreeze: String { BrowserAppLanguage.localized(
         "browser.settings.tab_sleep.freeze",
         comment: "Settings switch: background tabs that burn the CPU pause.",
-    )
-    static let settingsTabSleepFreezeDetail = NSLocalizedString(
+    ) }
+    static var settingsTabSleepFreezeDetail: String { BrowserAppLanguage.localized(
         "browser.settings.tab_sleep.freeze.detail",
         comment: "Settings detail under the pause switch.",
-    )
-    static let settingsTabSleepExceptions = NSLocalizedString(
+    ) }
+    static var settingsTabSleepExceptions: String { BrowserAppLanguage.localized(
         "browser.settings.tab_sleep.exceptions",
         comment: "Settings field: sites whose tabs never sleep.",
-    )
-    static let settingsTabSleepExceptionsDetail = NSLocalizedString(
+    ) }
+    static var settingsTabSleepExceptionsDetail: String { BrowserAppLanguage.localized(
         "browser.settings.tab_sleep.exceptions.detail",
         comment: "Settings detail under the sites field.",
-    )
-    static let settingsTabSleepExceptionsPlaceholder = NSLocalizedString(
+    ) }
+    static var settingsTabSleepExceptionsPlaceholder: String { BrowserAppLanguage.localized(
         "browser.settings.tab_sleep.exceptions.placeholder",
         comment: "Placeholder of the sites field.",
-    )
+    ) }
 }

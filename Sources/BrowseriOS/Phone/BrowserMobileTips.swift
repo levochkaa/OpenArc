@@ -32,32 +32,32 @@ enum BrowserMobileTips {
     static var all: [Tip] {
         [
             Tip(
-                title: String(localized: "Swipe the bar to switch tabs", table: "Mobile"),
+                title: String(mobile: "Swipe the bar to switch tabs"),
                 subtitle: glyphLine("Swipe the %@ sideways for your last tab"),
                 symbol: "plus", target: .plus,
             ),
             Tip(
-                title: String(localized: "Search from anywhere", table: "Mobile"),
+                title: String(mobile: "Search from anywhere"),
                 subtitle: glyphLine("Swipe up on the bar or tap the %@"),
                 symbol: "plus", target: .plus,
             ),
             Tip(
-                title: String(localized: "Pin your favorite sites for quick access", table: "Mobile"),
+                title: String(mobile: "Pin your favorite sites for quick access"),
                 subtitle: glyphLine("Tap the %@ to create a shortcut"),
                 symbol: "pin", target: .more,
             ),
             Tip(
-                title: String(localized: "Ask about the page out loud", table: "Mobile"),
+                title: String(mobile: "Ask about the page out loud"),
                 subtitle: glyphLine("Hold the %@ and speak"),
                 symbol: "plus", target: .plus,
             ),
             Tip(
-                title: String(localized: "Close a tab with a swipe", table: "Mobile"),
+                title: String(mobile: "Close a tab with a swipe"),
                 subtitle: glyphLine("Swipe %@ in from the left edge of the screen"),
                 symbol: "arrow.right", target: .leftEdge,
             ),
             Tip(
-                title: String(localized: "Switch between your Spaces", table: "Mobile"),
+                title: String(mobile: "Switch between your Spaces"),
                 subtitle: glyphLine("Hold the %@ to see every Space"),
                 symbol: "square.on.square", target: .tabStack,
             ),
@@ -88,7 +88,7 @@ enum BrowserMobileTips {
 
     /// A line with `%@` for a glyph: looked up as it is, never formatted.
     private static func glyphLine(_ key: String) -> String {
-        Bundle.main.localizedString(forKey: key, value: nil, table: "Mobile")
+        BrowserAppLanguage.bundle.localizedString(forKey: key, value: nil, table: "Mobile")
     }
 }
 
@@ -207,7 +207,7 @@ final class BrowserMobileTipView: UIView {
         )
         closeButton.tintColor = UIColor(white: 1, alpha: 0.6)
         closeButton.accessibilityIdentifier = "browser.tip.close"
-        closeButton.accessibilityLabel = String(localized: "Close", table: "Mobile")
+        closeButton.accessibilityLabel = String(mobile: "Close")
         closeButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
         card.addSubview(closeButton)
     }

@@ -205,12 +205,12 @@ private final class BrowserDownloadPreviewSource: NSObject, QLPreviewPanelDataSo
         }
         guard pasteboard.writeObjects(objects) else { return }
         onNote?(objects.count > 1
-            ? NSLocalizedString(
+            ? BrowserAppLanguage.localized(
                 "browser.toast.copied_image",
                 value: "Copied Image",
                 comment: "Copied a downloaded image.",
             )
-            : NSLocalizedString(
+            : BrowserAppLanguage.localized(
                 "browser.toast.copied_file",
                 value: "Copied File",
                 comment: "Copied a downloaded file.",

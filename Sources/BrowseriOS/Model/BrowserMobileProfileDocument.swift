@@ -129,21 +129,21 @@ import Foundation
         switch error {
         case .archiveAlreadyRestored,
              .entryMissing:
-            return String(localized: "This archived tab is no longer available.", table: "Mobile")
+            return String(mobile: "This archived tab is no longer available.")
         case .unsupportedStore:
-            return String(localized: "Archive is unavailable for this profile.", table: "Mobile")
+            return String(mobile: "Archive is unavailable for this profile.")
         case .invalidCursor,
              .invalidLimit:
-            return String(localized: "The archive could not be loaded. Try again.", table: "Mobile")
+            return String(mobile: "The archive could not be loaded. Try again.")
         case .invalidQuery:
-            return String(localized: "Use a shorter search.", table: "Mobile")
+            return String(mobile: "Use a shorter search.")
         case .archiveIDConflict,
              .invalidBoundary,
              .invalidEntry,
              .invalidTransition,
              .requiresLocalWrite,
              .restoredTabIDNotFresh:
-            return String(localized: "This archive action could not be completed. Try again.", table: "Mobile")
+            return String(mobile: "This archive action could not be completed. Try again.")
         }
     }
 
@@ -167,10 +167,7 @@ import Foundation
             requestAutomaticArchivalCheck()
             return true
         } catch {
-            automaticTabArchivalError = String(
-                localized: "Auto-Archive settings could not be saved. Try again.",
-                table: "Mobile",
-            )
+            automaticTabArchivalError = String(mobile: "Auto-Archive settings could not be saved. Try again.")
             notify()
             return false
         }
@@ -186,10 +183,7 @@ import Foundation
             automaticTabArchivalError = nil
         } catch {
             automaticArchivalSettingsLoaded = false
-            automaticTabArchivalError = String(
-                localized: "Auto-Archive settings could not be loaded. Try again.",
-                table: "Mobile",
-            )
+            automaticTabArchivalError = String(mobile: "Auto-Archive settings could not be loaded. Try again.")
         }
         notify()
     }
@@ -260,10 +254,7 @@ import Foundation
                       try sqlite.syncOwner() == nil, archiveTab(id: id), !hasUncommittedWrites else { return }
             }
         } catch {
-            automaticTabArchivalError = String(
-                localized: "Auto-Archive could not check this profile. Try again.",
-                table: "Mobile",
-            )
+            automaticTabArchivalError = String(mobile: "Auto-Archive could not check this profile. Try again.")
             notify()
         }
     }
@@ -340,7 +331,7 @@ import Foundation
             guard let destination = toSpaceID ?? entry.tab.spaceID,
                   snapshot.spaces?.contains(where: { $0.id == destination }) == true
             else {
-                archiveError = String(localized: "Choose an existing Space to restore this tab.", table: "Mobile")
+                archiveError = String(mobile: "Choose an existing Space to restore this tab.")
                 notify()
                 return nil
             }
@@ -674,7 +665,7 @@ import Foundation
             }
         } catch {
             changedMobileTabIDs.formUnion(changed)
-            mobileTabError = String(localized: "Tabs could not be saved. Try again.", table: "Mobile")
+            mobileTabError = String(mobile: "Tabs could not be saved. Try again.")
             notify()
         }
     }
@@ -702,7 +693,7 @@ import Foundation
             mobileTabError = nil
             notify()
         } catch {
-            mobileTabError = String(localized: "Tabs could not be loaded. Try again.", table: "Mobile")
+            mobileTabError = String(mobile: "Tabs could not be loaded. Try again.")
             notify()
         }
     }
@@ -733,11 +724,11 @@ import Foundation
                 if restoringArchiveID != nil {
                     archiveError = error is BrowserTabArchiveError
                         ? Self.archiveErrorMessage(error)
-                        : String(localized: "This archive action could not be completed. Try again.", table: "Mobile")
+                        : String(mobile: "This archive action could not be completed. Try again.")
                 } else if entry != nil, error is BrowserTabArchiveError {
                     archiveError = Self.archiveErrorMessage(error)
                 } else {
-                    mobileTabError = String(localized: "Tabs could not be saved. Try again.", table: "Mobile")
+                    mobileTabError = String(mobile: "Tabs could not be saved. Try again.")
                 }
                 notify()
                 return false
@@ -816,7 +807,7 @@ import Foundation
         } catch {
             archiveError = error is BrowserTabArchiveError
                 ? Self.archiveErrorMessage(error)
-                : String(localized: "This archive action could not be completed. Try again.", table: "Mobile")
+                : String(mobile: "This archive action could not be completed. Try again.")
             return false
         }
     }

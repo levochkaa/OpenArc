@@ -25,7 +25,7 @@ final class BrowserWhatsNewCardView: BrowserNativePressableView {
     private let surface = BrowserNativeSurface()
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
-    private let detail = NSTextField(labelWithString: BrowserStrings.whatsNewCardAction)
+    private let detail = NSTextField(labelWithString: "")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -86,6 +86,8 @@ final class BrowserWhatsNewCardView: BrowserNativePressableView {
 
     func update(version: String) {
         title.stringValue = BrowserStrings.whatsNewCardTitle(version: version)
+        detail.stringValue = BrowserStrings.whatsNewCardAction
+        closeButton.configureSymbol("xmark", title: BrowserStrings.whatsNewCardClose)
         refreshIcon()
         setAccessibilityLabel(BrowserStrings.whatsNewCardLabel(version: version))
     }

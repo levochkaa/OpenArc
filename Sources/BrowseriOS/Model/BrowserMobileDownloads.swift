@@ -406,7 +406,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
     }
 
     func download(_ download: WKDownload, didFailWithError _: Error, resumeData _: Data?) {
-        fail(key: ObjectIdentifier(download), message: String(localized: "downloads.error.transfer", table: "Mobile"))
+        fail(key: ObjectIdentifier(download), message: String(mobile: "downloads.error.transfer"))
     }
 
     /// Shared by terminal WebKit callbacks and deferred cleanup Retry.
@@ -427,7 +427,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
             do {
                 url = try await disk.prepare(id: transfer.id, filename: filename)
             } catch {
-                fail(key: key, message: String(localized: "downloads.error.destination", table: "Mobile"))
+                fail(key: key, message: String(mobile: "downloads.error.destination"))
                 completionHandler(nil)
                 return
             }
@@ -490,7 +490,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
             publish(state)
             refreshError()
         } catch {
-            let message = String(localized: "downloads.error.save", table: "Mobile")
+            let message = String(mobile: "downloads.error.save")
             completionFailures.insert(entry.id)
             update(entry.id) { $0.status = .failed
                 $0.error = message
@@ -571,7 +571,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
         }
         refreshError()
         if error == nil {
-            error = String(localized: "downloads.error.cleanup", table: "Mobile")
+            error = String(mobile: "downloads.error.cleanup")
         }
         notify()
     }
@@ -609,18 +609,15 @@ enum BrowserMobileDownloadClearResult: Equatable {
     private func refreshError() {
         error =
             if loadFailed {
-                String(localized: "downloads.error.load", table: "Mobile")
+                String(mobile: "downloads.error.load")
             } else if failedClearScope != nil {
-                String(localized: "downloads.error.clear", table: "Mobile")
+                String(mobile: "downloads.error.clear")
             } else if !failedRemovals.isEmpty {
-                String(localized: "downloads.error.remove", table: "Mobile")
+                String(mobile: "downloads.error.remove")
             } else if !completionFailures.isEmpty {
-                String(localized: "downloads.error.save", table: "Mobile")
+                String(mobile: "downloads.error.save")
             } else if !pendingDiscards.isEmpty || !diskCleanupIDs.isEmpty {
-                String(
-                    localized: "downloads.error.cleanup",
-                    table: "Mobile",
-                )
+                String(mobile: "downloads.error.cleanup")
             } else {
                 nil
             }

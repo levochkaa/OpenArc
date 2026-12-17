@@ -335,159 +335,162 @@ enum BrowserNoteMarkdownText {
 // MARK: - BrowserStrings + Notes
 
 extension BrowserStrings {
-    static let noteUntitled = NSLocalizedString(
+    static var noteUntitled: String { BrowserAppLanguage.localized(
         "browser.notes.untitled",
         comment: "Title of a note the user has not named.",
-    )
-    static let noteTitlePlaceholder = NSLocalizedString(
+    ) }
+    static var noteTitlePlaceholder: String { BrowserAppLanguage.localized(
         "browser.notes.title_placeholder",
         comment: "Placeholder of a note's title field.",
-    )
-    static let noteBodyPlaceholder = NSLocalizedString(
+    ) }
+    static var noteBodyPlaceholder: String { BrowserAppLanguage.localized(
         "browser.notes.body_placeholder",
         comment: "Placeholder of an empty note's text.",
-    )
-    static let menuNewNote = NSLocalizedString(
+    ) }
+    static var menuNewNote: String { BrowserAppLanguage.localized(
         "browser.menu.new_note",
         comment: "Menu, command and sidebar plus menu: create a note in a new tab.",
-    )
-    static let menuNewNoteInSplitView = NSLocalizedString(
+    ) }
+    static var menuNewNoteInSplitView: String { BrowserAppLanguage.localized(
         "browser.menu.new_note_in_split",
         comment: "Menu and command: create a note beside the page on screen.",
-    )
-    static let menuExportNotes = NSLocalizedString(
+    ) }
+    static var menuExportNotes: String { BrowserAppLanguage.localized(
         "browser.menu.export_notes",
         comment: "Menu and command: save every note as Markdown files in a folder.",
-    )
-    static let menuImportNotes = NSLocalizedString(
+    ) }
+    static var menuImportNotes: String { BrowserAppLanguage.localized(
         "browser.menu.import_notes",
         comment: "Menu and command: add notes from Markdown, text, HTML or zip files.",
-    )
-    static let notesExportPanelPrompt = NSLocalizedString(
+    ) }
+    static var notesExportPanelPrompt: String { BrowserAppLanguage.localized(
         "browser.notes.export_prompt",
         comment: "Button of the folder panel of Export Notes.",
-    )
-    static let notesExportPanelMessage = NSLocalizedString(
+    ) }
+    static var notesExportPanelMessage: String { BrowserAppLanguage.localized(
         "browser.notes.export_message",
         comment: "Message of the folder panel of Export Notes.",
-    )
-    static let notesImportPanelMessage = NSLocalizedString(
+    ) }
+    static var notesImportPanelMessage: String { BrowserAppLanguage.localized(
         "browser.notes.import_message",
         comment: "Message of the open panel of Import Notes.",
-    )
-    static let notesImportPanelPrompt = NSLocalizedString(
+    ) }
+    static var notesImportPanelPrompt: String { BrowserAppLanguage.localized(
         "browser.notes.import_prompt",
         comment: "Button of the open panel of Import Notes.",
-    )
-    static let notesNothingToImport = NSLocalizedString(
+    ) }
+    static var notesNothingToImport: String { BrowserAppLanguage.localized(
         "browser.notes.nothing_to_import",
         comment: "Alert after Import Notes found nothing.",
-    )
-    static let notesTransferFailed = NSLocalizedString(
+    ) }
+    static var notesTransferFailed: String { BrowserAppLanguage.localized(
         "browser.notes.transfer_failed",
         comment: "Alert title when Export or Import Notes fails.",
-    )
-    static let noteDeleteMenu = NSLocalizedString(
+    ) }
+    static var noteDeleteMenu: String { BrowserAppLanguage.localized(
         "browser.notes.delete",
         comment: "Note menu: delete the note for good.",
-    )
-    static let noteDeleteConfirmTitle = NSLocalizedString(
+    ) }
+    static var noteDeleteConfirmTitle: String { BrowserAppLanguage.localized(
         "browser.notes.delete_confirm_title",
         comment: "Alert title before deleting a note; the argument is its title.",
-    )
-    static let noteDeleteConfirmMessage = NSLocalizedString(
+    ) }
+    static var noteDeleteConfirmMessage: String { BrowserAppLanguage.localized(
         "browser.notes.delete_confirm_message",
         comment: "Alert message before deleting a note.",
-    )
-    static let noteDeleteButton = NSLocalizedString(
+    ) }
+    static var noteDeleteButton: String { BrowserAppLanguage.localized(
         "browser.notes.delete_button",
         comment: "Alert button: delete the note.",
-    )
-    static let noteCancelButton = NSLocalizedString(
+    ) }
+    static var noteCancelButton: String { BrowserAppLanguage.localized(
         "browser.notes.cancel_button",
         comment: "Alert button: keep the note.",
-    )
-    static let noteCopyMarkdown = NSLocalizedString(
+    ) }
+    static var noteCopyMarkdown: String { BrowserAppLanguage.localized(
         "browser.notes.copy_markdown",
         comment: "Note menu: copy the whole note as Markdown.",
-    )
-    static let noteExportMarkdown = NSLocalizedString(
+    ) }
+    static var noteExportMarkdown: String { BrowserAppLanguage.localized(
         "browser.notes.export_markdown",
         comment: "Note menu: save this note as a Markdown file.",
-    )
-    static let noteMenuButton = NSLocalizedString(
+    ) }
+    static var noteMenuButton: String { BrowserAppLanguage.localized(
         "browser.notes.menu_button",
         comment: "Accessibility label of the note's menu button.",
-    )
-    static let noteFormatText = NSLocalizedString(
+    ) }
+    static var noteFormatText: String { BrowserAppLanguage.localized(
         "browser.notes.format.text",
         comment: "Format bar: plain paragraph.",
-    )
-    static let noteFormatHeading1 = NSLocalizedString(
+    ) }
+    static var noteFormatHeading1: String { BrowserAppLanguage.localized(
         "browser.notes.format.heading1",
         comment: "Format bar: large heading.",
-    )
-    static let noteFormatHeading2 = NSLocalizedString(
+    ) }
+    static var noteFormatHeading2: String { BrowserAppLanguage.localized(
         "browser.notes.format.heading2",
         comment: "Format bar: medium heading.",
-    )
-    static let noteFormatHeading3 = NSLocalizedString(
+    ) }
+    static var noteFormatHeading3: String { BrowserAppLanguage.localized(
         "browser.notes.format.heading3",
         comment: "Format bar: small heading.",
-    )
-    static let noteFormatBold = NSLocalizedString(
+    ) }
+    static var noteFormatBold: String { BrowserAppLanguage.localized(
         "browser.notes.format.bold",
         comment: "Format bar button.",
-    )
-    static let noteFormatItalic = NSLocalizedString(
+    ) }
+    static var noteFormatItalic: String { BrowserAppLanguage.localized(
         "browser.notes.format.italic",
         comment: "Format bar button.",
-    )
-    static let noteFormatUnderline = NSLocalizedString(
+    ) }
+    static var noteFormatUnderline: String { BrowserAppLanguage.localized(
         "browser.notes.format.underline",
         comment: "Format bar button.",
-    )
-    static let noteFormatStrikethrough = NSLocalizedString(
+    ) }
+    static var noteFormatStrikethrough: String { BrowserAppLanguage.localized(
         "browser.notes.format.strikethrough",
         comment: "Format bar button.",
-    )
-    static let noteFormatBulletedList = NSLocalizedString(
+    ) }
+    static var noteFormatBulletedList: String { BrowserAppLanguage.localized(
         "browser.notes.format.bulleted_list",
         comment: "Format bar button.",
-    )
-    static let noteFormatNumberedList = NSLocalizedString(
+    ) }
+    static var noteFormatNumberedList: String { BrowserAppLanguage.localized(
         "browser.notes.format.numbered_list",
         comment: "Format bar button.",
-    )
-    static let noteFormatLink = NSLocalizedString(
+    ) }
+    static var noteFormatLink: String { BrowserAppLanguage.localized(
         "browser.notes.format.link",
         comment: "Format bar button: add or edit a link.",
-    )
-    static let noteLinkPrompt = NSLocalizedString(
+    ) }
+    static var noteLinkPrompt: String { BrowserAppLanguage.localized(
         "browser.notes.link_prompt",
         comment: "Title of the panel that asks for a link's address.",
-    )
-    static let noteLinkApply = NSLocalizedString(
+    ) }
+    static var noteLinkApply: String { BrowserAppLanguage.localized(
         "browser.notes.link_apply",
         comment: "Button that adds the typed link.",
-    )
-    static let noteLinkRemove = NSLocalizedString(
+    ) }
+    static var noteLinkRemove: String { BrowserAppLanguage.localized(
         "browser.notes.link_remove",
         comment: "Button that removes the selection's link.",
-    )
-    static let noteMissingTitle = NSLocalizedString(
+    ) }
+    static var noteMissingTitle: String { BrowserAppLanguage.localized(
         "browser.notes.missing_title",
         comment: "Shown in place of a note kept on another computer or deleted.",
-    )
-    static let noteMissingMessage = NSLocalizedString(
+    ) }
+    static var noteMissingMessage: String { BrowserAppLanguage.localized(
         "browser.notes.missing_message",
         comment: "Detail under the missing note title.",
-    )
+    ) }
     static func notesExported(_ count: Int) -> String {
         count == 1
-            ? NSLocalizedString("browser.notes.exported_one", comment: "Alert after Export Notes with one note.")
+            ? BrowserAppLanguage.localized(
+                "browser.notes.exported_one",
+                comment: "Alert after Export Notes with one note.",
+            )
             : String(
-                format: NSLocalizedString(
+                format: BrowserAppLanguage.localized(
                     "browser.notes.exported",
                     comment: "Alert after Export Notes; the argument is the number of notes.",
                 ),
@@ -497,9 +500,12 @@ extension BrowserStrings {
 
     static func notesImported(_ count: Int) -> String {
         count == 1
-            ? NSLocalizedString("browser.notes.imported_one", comment: "Alert after Import Notes with one note.")
+            ? BrowserAppLanguage.localized(
+                "browser.notes.imported_one",
+                comment: "Alert after Import Notes with one note.",
+            )
             : String(
-                format: NSLocalizedString(
+                format: BrowserAppLanguage.localized(
                     "browser.notes.imported",
                     comment: "Alert after Import Notes; the argument is the number of notes.",
                 ),

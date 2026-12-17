@@ -3534,17 +3534,16 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         popover.behavior = .transient
         button.onAction = { [weak button, popover] in
             guard let button else { return }
-            popover.contentViewController = BrowserAppLanguagePicker { [weak button, weak popover] code in
-                BrowserAppLanguage.select(code, in: .standard)
-                button?.title = BrowserAppLanguage.name(code)
+            popover.contentViewController = BrowserAppLanguagePicker { [weak popover] code in
                 popover?.close()
+                BrowserAppLanguage.select(code, in: .standard)
             }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
         }
         updateBindings.append { [weak button] in
             button?.title = BrowserAppLanguage.name(BrowserAppLanguage.selected(.standard))
         }
-        return row(BrowserAppLanguage.title, detail: BrowserAppLanguage.detail, icon: "app-language", control: button)
+        return row(BrowserAppLanguage.title, icon: "app-language", control: button)
     }
 
     private func picker<Value: Equatable>(

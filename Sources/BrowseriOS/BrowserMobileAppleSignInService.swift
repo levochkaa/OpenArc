@@ -108,9 +108,17 @@ enum BrowserMobileAppleSignInError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .inactiveWindow:
-            NSLocalizedString("Open this window to sign in.", tableName: "Mobile", comment: "Inactive sign-in window")
+            BrowserAppLanguage.localized(
+                "Open this window to sign in.",
+                tableName: "Mobile",
+                comment: "Inactive sign-in window",
+            )
         case .requestInProgress:
-            NSLocalizedString("Sign-in is already in progress.", tableName: "Mobile", comment: "Duplicate sign-in")
+            BrowserAppLanguage.localized(
+                "Sign-in is already in progress.",
+                tableName: "Mobile",
+                comment: "Duplicate sign-in",
+            )
         }
     }
 }

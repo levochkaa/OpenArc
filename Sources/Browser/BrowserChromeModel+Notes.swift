@@ -51,7 +51,7 @@ extension BrowserChromeModel {
     @discardableResult func createNote(inSplitView: Bool = false) -> Bool {
         guard canCreateNote else { return false }
         guard let note = try? notesStore.createEmptyNoteForTab() else {
-            noteAction(NSLocalizedString(
+            noteAction(BrowserAppLanguage.localized(
                 "browser.toast.note_failed",
                 value: "Unable to create note",
                 comment: "Saving a new note failed.",

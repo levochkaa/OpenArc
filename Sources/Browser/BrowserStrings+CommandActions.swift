@@ -4,42 +4,42 @@ import Foundation
 
 /// The command bar's actions on things by name; `%@` is the thing's name.
 extension BrowserStrings {
-    static let commandBarGoToSpace = NSLocalizedString(
+    static var commandBarGoToSpace: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.go_to_space",
         comment: "Command bar row that switches to the named Space; the Space's name shows in a chip after it.",
-    )
-    static let commandBarMoveToToday = NSLocalizedString(
+    ) }
+    static var commandBarMoveToToday: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.move_to_today",
         comment: "Command bar row that moves the shown tab to the temporary tabs (Today) of the named Space.",
-    )
-    static let commandBarMoveToPinned = NSLocalizedString(
+    ) }
+    static var commandBarMoveToPinned: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.move_to_pinned",
         comment: "Command bar row that pins the shown tab in the named Space.",
-    )
-    static let commandBarPinToFolder = NSLocalizedString(
+    ) }
+    static var commandBarPinToFolder: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.pin_to_folder",
         comment: "Command bar row that pins the shown tab into the named folder.",
-    )
-    static let commandBarOpenFolder = NSLocalizedString(
+    ) }
+    static var commandBarOpenFolder: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.open_folder",
         comment: "Command bar row that opens the named folder in the sidebar.",
-    )
-    static let commandBarRunExtension = NSLocalizedString(
+    ) }
+    static var commandBarRunExtension: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.run_extension",
         comment: "Command bar row that runs the named extension's toolbar action.",
-    )
-    static let commandBarUndo = NSLocalizedString(
+    ) }
+    static var commandBarUndo: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.undo",
         comment: "Command bar row that undoes the named step.",
-    )
-    static let commandBarRedo = NSLocalizedString(
+    ) }
+    static var commandBarRedo: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.redo",
         comment: "Command bar row that redoes the named step.",
-    )
-    static let commandBarOpenSettingsPane = NSLocalizedString(
+    ) }
+    static var commandBarOpenSettingsPane: String { BrowserAppLanguage.localized(
         "browser.command_bar.action.open_settings_pane",
         comment: "Command bar row that opens the named pane of Settings.",
-    )
+    ) }
 
     /// The words the core puts the names in.
     static var commandBarNamedActionTitles: CoreNamedActionTitles {

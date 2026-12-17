@@ -79,7 +79,7 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(style: .insetGrouped)
-        title = String(localized: "Voice Search", table: "Mobile")
+        title = String(mobile: "Voice Search")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -104,13 +104,12 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection _: Int) -> String? {
-        String(localized: "Voice Search", table: "Mobile")
+        String(mobile: "Voice Search")
     }
 
     override func tableView(_: UITableView, titleForFooterInSection _: Int) -> String? {
         String(
-            localized: "Voice Search listens in the checked language. Keyboard Language follows the keyboard you type with.",
-            table: "Mobile",
+            mobile: "Voice Search listens in the checked language. Keyboard Language follows the keyboard you type with.",
         )
     }
 
@@ -121,7 +120,7 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
         let preferred = BrowserMobileVoiceSearchLanguages.preferred(defaults)
         switch row(at: indexPath) {
         case .keyboard:
-            content.text = String(localized: "Keyboard Language", table: "Mobile")
+            content.text = String(mobile: "Keyboard Language")
             cell.accessoryType = preferred == nil ? .checkmark : .none
             cell.accessibilityIdentifier = "browser.languages.keyboard"
         case .language(let language):
@@ -130,7 +129,7 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
             cell.accessoryType = preferred == language ? .checkmark : .none
             cell.accessibilityIdentifier = "browser.languages.\(language)"
         case .add:
-            content.text = String(localized: "Add Language…", table: "Mobile")
+            content.text = String(mobile: "Add Language…")
             content.textProperties.color = tableView.tintColor
             cell.accessoryType = .none
             cell.accessibilityIdentifier = "browser.languages.add"
@@ -160,7 +159,7 @@ final class BrowserMobileLanguagesViewController: UITableViewController {
     ) -> UISwipeActionsConfiguration? {
         guard case .language(let language) = row(at: indexPath) else { return nil }
         let remove = UIContextualAction(
-            style: .destructive, title: String(localized: "Remove", table: "Mobile"),
+            style: .destructive, title: String(mobile: "Remove"),
         ) { [weak self] _, _, done in
             guard let self else { return done(false) }
             BrowserMobileVoiceSearchLanguages.remove(language, defaults: defaults)
@@ -191,7 +190,7 @@ final class BrowserMobileAddLanguageViewController: UITableViewController, UISea
     init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(style: .insetGrouped)
-        title = String(localized: "Add Language", table: "Mobile")
+        title = String(mobile: "Add Language")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }

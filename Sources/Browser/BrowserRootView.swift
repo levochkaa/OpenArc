@@ -314,7 +314,7 @@ final class BrowserRootView: NSView {
                 self.playCaptureSound()
                 self.model.didCopyAreaCapture(png: png)
                 if fromCard {
-                    self.model.noteAction(NSLocalizedString(
+                    self.model.noteAction(BrowserAppLanguage.localized(
                         "browser.toast.copied_image",
                         comment: "Copied the capture from its card.",
                     ))

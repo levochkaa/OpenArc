@@ -3468,7 +3468,7 @@ enum BrowserWindowMode: Equatable {
            let folder = pinnedTabFolders.first(where: { $0.id == folderID }),
            folder.spaceID != selectedSpaceID || !sidebarShowsTabChanges
         {
-            let format = NSLocalizedString(
+            let format = BrowserAppLanguage.localized(
                 "browser.toast.pinned_to_folder",
                 value: "Pinned to “%@”",
                 comment: "Destination folder.",
@@ -4097,7 +4097,7 @@ enum BrowserWindowMode: Equatable {
 
     @discardableResult func captureFullPageSelectedTabToPasteboard() -> Bool {
         guard selectedTabID != nil, tabDriver.activeTabEngine == .chromium else { return false }
-        noteAction(NSLocalizedString(
+        noteAction(BrowserAppLanguage.localized(
             "browser.toast.capturing_full_page",
             value: "Capture in Progress…",
             comment: "Full-page capture started.",
@@ -4190,7 +4190,7 @@ enum BrowserWindowMode: Equatable {
         pasteboard.setString(link, forType: .URL)
         guard pasteboard.setString(link, forType: .string) else { return false }
         if link != fragmentLink {
-            onPageToolNote?(NSLocalizedString(
+            onPageToolNote?(BrowserAppLanguage.localized(
                 "browser.toast.copied_quote",
                 value: "Copied Quote Link",
                 comment: "Copied a link to a quote.",
@@ -5890,15 +5890,19 @@ enum BrowserWindowMode: Equatable {
         guard lastNotedClearBatch != batch, !tabCloseUndoBatches.values.contains(batch),
               !hasUncommittedSessionWrites, undoManager.undoTabActionID == batch else { return }
         lastNotedClearBatch = batch
-        noteUndoableAction(NSLocalizedString(
+        noteUndoableAction(BrowserAppLanguage.localized(
             "browser.toast.cleared_tabs", value: "Cleared Tabs", comment: "The Today section was cleared.",
         ), id: batch)
     }
 
     private func noteBookmarkChange(added: Bool) {
         onPageToolNote?(added
-            ? NSLocalizedString("browser.toast.bookmark_added", value: "Bookmarked", comment: "Bookmark added.")
-            : NSLocalizedString(
+            ? BrowserAppLanguage.localized(
+                "browser.toast.bookmark_added",
+                value: "Bookmarked",
+                comment: "Bookmark added.",
+            )
+            : BrowserAppLanguage.localized(
                 "browser.toast.bookmark_removed",
                 value: "Bookmark removed",
                 comment: "Bookmark removed.",
@@ -5924,12 +5928,12 @@ enum BrowserWindowMode: Equatable {
         guard pasteboard.setString(list, forType: .string) else { return false }
         onCopiedLinks?(
             cleaned
-                ? NSLocalizedString(
+                ? BrowserAppLanguage.localized(
                     "browser.toast.copied_clean_urls",
                     value: "Copied clean links without trackers",
                     comment: "Copied links without tracking parameters.",
                 )
-                : NSLocalizedString(
+                : BrowserAppLanguage.localized(
                     "browser.toast.copied_urls",
                     value: "Copied URLs",
                     comment: "Copied the links in a folder.",
@@ -6167,8 +6171,16 @@ enum BrowserWindowMode: Equatable {
             let action = restoreDeletedContainerAction(group, archiveID: archiveID)
             undoManager.registerTabAction(action)
             let text = group.kind == .space
-                ? NSLocalizedString("browser.toast.deleted_space", value: "Deleted Space", comment: "Space deleted.")
-                : NSLocalizedString("browser.toast.deleted_folder", value: "Folder deleted", comment: "Folder deleted.")
+                ? BrowserAppLanguage.localized(
+                    "browser.toast.deleted_space",
+                    value: "Deleted Space",
+                    comment: "Space deleted.",
+                )
+                : BrowserAppLanguage.localized(
+                    "browser.toast.deleted_folder",
+                    value: "Folder deleted",
+                    comment: "Folder deleted.",
+                )
             noteUndoableAction(text, id: action.id)
         }
         return (group, archiveID)
@@ -8957,7 +8969,7 @@ extension BrowserChromeModel {
             let removed = try await archive.clearArchive(through: boundary)
             archiveRevision &+= 1
             if removed > 0 {
-                noteAction(NSLocalizedString(
+                noteAction(BrowserAppLanguage.localized(
                     "browser.toast.archive_cleared",
                     value: "Archive Cleared",
                     comment: "Archive cleared.",
@@ -8999,7 +9011,7 @@ extension BrowserChromeModel {
                     return nil
                 }
                 if group.kind == .space {
-                    noteAction(NSLocalizedString(
+                    noteAction(BrowserAppLanguage.localized(
                         "browser.toast.restored_space", value: "Restored Space", comment: "Archive restore.",
                     ))
                 } else if let folder = pinnedTabFolders.first(where: { $0.id == restored }) {

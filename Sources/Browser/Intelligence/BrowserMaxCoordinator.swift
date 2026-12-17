@@ -184,7 +184,7 @@ struct BrowserLinkPreview: Equatable {
                 guard let model = self?.model else { return }
                 guard !groups.isEmpty else {
                     if model.selectedSpaceID == spaceID {
-                        model.noteAction(NSLocalizedString(
+                        model.noteAction(BrowserAppLanguage.localized(
                             "browser.toast.no_tab_groups",
                             value: "No tab groups found",
                             comment: "No Today tabs belong together.",
@@ -234,7 +234,7 @@ struct BrowserLinkPreview: Equatable {
         ) else { return }
         downloadRename = nil
         dismissTask?.cancel()
-        model.onPageToolNote?(NSLocalizedString(
+        model.onPageToolNote?(BrowserAppLanguage.localized(
             "browser.toast.download_reverted",
             value: "Download name reverted!",
             comment: "The original file name was restored.",

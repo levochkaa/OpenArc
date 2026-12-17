@@ -48,7 +48,7 @@ Smoke checks keep `pass`, `warn`, `fail` and `skip`. Desktop checks use `ok` and
 
 ## Interface language and sign-in
 
-Run `settings-language` with the system language, then with an explicit language. Relaunch before reading the translated pane. Keep the voice search and website language choices independent. For `email-sign-in`, use an isolated profile with providers configured. Verify that email is a button and that the server editor is absent. For `email-entry`, press the button and verify the field and code request action without sending a message.
+Run `settings-language` with the system language, then with an explicit language. Check the translated pane immediately, then relaunch to check persistence. Keep the voice search and website language choices independent. For `email-sign-in`, use an isolated profile with providers configured. Verify that email is a button and that the server editor is absent. For `email-entry`, press the button and verify the field and code request action without sending a message.
 
 | Platform | Runtime | Language | Initial account view | Email entry |
 | --- | --- | --- | --- | --- |
@@ -61,3 +61,15 @@ Observed on 2026-12-17 with Debug build `93ea48c5d`. The macOS arm64 Release bun
 ### App language search
 
 On 2026-12-17, the Debug builds with the language picker changes on top of `a5309bfcd` returned both Français and Français (Canada) for `fren` on all three native desktops above. On macOS, the Russian interface showed `Система (English)` and clearing the search restored the list. On Linux, the picker showed `Система (Русский)` with the system option selected. Windows used a German app override. The macOS Release build was signed but was not used for UI checks. No emulated desktop run was needed.
+
+### Live app language changes
+
+On 2026-12-17, Debug builds based on `17d421f84` applied a language choice in the running application. The settings controls and browser navigation changed language while the current page stayed open.
+
+| Platform | Runtime | In-session switch |
+| --- | --- | --- |
+| macOS 26.7.1 arm64 | Native AppKit, WebKit | Russian to French, including the address bar translation hint and update card. French persisted on the next launch. |
+| Windows 11 x86_64 | Native GPUI, Chrome | German to French |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | Russian to French |
+
+The macOS arm64 Release build was signed and checked at build time only. No desktop emulation was used. On the iPhone simulator the interface switched from system English to German and back, preserving all three tabs.

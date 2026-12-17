@@ -22,10 +22,10 @@ def strings() -> dict:
     keys = {}
     for path in SWIFT.rglob("*.swift"):
         text = path.read_text()
-        for name, key in re.findall(r'static (?:let|var) (\w+)\s*=\s*NSLocalizedString\(\s*"([^"]+)"', text):
+        for name, key in re.findall(r'static var (\w+): String\s*\{\s*BrowserAppLanguage\.localized\(\s*"([^"]+)"', text):
             keys[name] = key
         for match in re.finditer(r"static func (\w+)\(", text):
-            key = re.search(r'NSLocalizedString\(\s*"([^"]+)"', text[match.end():match.end() + 800])
+            key = re.search(r'BrowserAppLanguage\.localized\(\s*"([^"]+)"', text[match.end():match.end() + 800])
             if key:
                 keys.setdefault(match.group(1), key.group(1))
     return keys

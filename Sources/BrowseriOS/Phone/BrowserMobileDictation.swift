@@ -65,12 +65,12 @@ import Speech
     /// Whisper's failure in a few words for a toast.
     nonisolated static func shortReason(_ error: any Error) -> String {
         if case BrowserWhisperTranscriber.Failure.service(let status, _) = error, status == 401 {
-            return String(localized: "OpenAI didn't accept the key", table: "Mobile")
+            return String(mobile: "OpenAI didn't accept the key")
         }
         if let failure = error as? BrowserDictationRecorder.Failure {
             return failure.localizedDescription
         }
-        return String(localized: "Whisper couldn't hear that", table: "Mobile")
+        return String(mobile: "Whisper couldn't hear that")
     }
 
     // MARK: Private

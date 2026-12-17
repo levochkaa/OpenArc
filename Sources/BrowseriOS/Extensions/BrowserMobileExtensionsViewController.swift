@@ -24,7 +24,7 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
     init(extensions: BrowserMobileExtensions = .shared) {
         self.extensions = extensions
         super.init(style: .insetGrouped)
-        title = String(localized: "Extensions", table: "Mobile")
+        title = String(mobile: "Extensions")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -49,8 +49,8 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch section {
-        case 0: String(localized: "Installed", table: "Mobile")
-        case 1: String(localized: "Get Extensions", table: "Mobile")
+        case 0: String(mobile: "Installed")
+        case 1: String(mobile: "Get Extensions")
         default: nil
         }
     }
@@ -59,11 +59,10 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
         switch section {
         case 1:
             String(
-                localized: "Open an extension’s page and tap Add to OpenArc. Firefox add-ons run their standard features only.",
-                table: "Mobile",
+                mobile: "Open an extension’s page and tap Add to OpenArc. Firefox add-ons run their standard features only.",
             )
         case 2:
-            String(localized: "Extensions also update about once a day when OpenArc opens.", table: "Mobile")
+            String(mobile: "Extensions also update about once a day when OpenArc opens.")
         default:
             nil
         }
@@ -77,7 +76,7 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
         switch (indexPath.section, records.isEmpty) {
         case (0, true):
             content = .cell()
-            content.text = String(localized: "No Extensions", table: "Mobile")
+            content.text = String(mobile: "No Extensions")
             content.textProperties.color = .secondaryLabel
             cell.accessoryType = .none
             cell.selectionStyle = .none
@@ -86,12 +85,12 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
             content.text = record.name
             var details = [record.sourceLabel, record.version]
             if record.isPartiallyCompatible {
-                details.append(String(localized: "Partially compatible", table: "Mobile"))
+                details.append(String(mobile: "Partially compatible"))
             }
             if extensions.library.loadErrors[record.id] != nil {
-                details.append(String(localized: "Failed to load", table: "Mobile"))
+                details.append(String(mobile: "Failed to load"))
             } else if !record.isEnabled {
-                details.append(String(localized: "Off", table: "Mobile"))
+                details.append(String(mobile: "Off"))
             }
             content.secondaryText = details.filter { !$0.isEmpty }.joined(separator: " · ")
             content.secondaryTextProperties.color = .secondaryLabel
@@ -103,8 +102,8 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
         case (1, _):
             content = .cell()
             content.text = indexPath.row == 0
-                ? String(localized: "Chrome Web Store", table: "Mobile")
-                : String(localized: "Firefox Add-ons", table: "Mobile")
+                ? String(mobile: "Chrome Web Store")
+                : String(mobile: "Firefox Add-ons")
             content.image = UIImage(systemName: "bag")
             cell.accessibilityIdentifier = indexPath.row == 0
                 ? "browser.extensions.chrome"
@@ -112,8 +111,8 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
         default:
             content = .cell()
             content.text = isChecking
-                ? String(localized: "Checking for Updates…", table: "Mobile")
-                : String(localized: "Check for Updates", table: "Mobile")
+                ? String(mobile: "Checking for Updates…")
+                : String(mobile: "Check for Updates")
             content.textProperties.color = isChecking ? .secondaryLabel : .tintColor
             cell.accessoryType = .none
             cell.accessibilityIdentifier = "browser.extensions.update"
@@ -163,11 +162,11 @@ final class BrowserMobileExtensionsViewController: UITableViewController {
             reload()
             let alert = UIAlertController(
                 title: updated.isEmpty
-                    ? String(localized: "Extensions Are Up to Date", table: "Mobile")
-                    : String(localized: "Updated \(updated.count) Extensions", table: "Mobile"),
+                    ? String(mobile: "Extensions Are Up to Date")
+                    : String(mobile: "Updated \(updated.count) Extensions"),
                 message: nil, preferredStyle: .alert,
             )
-            alert.addAction(UIAlertAction(title: String(localized: "OK", table: "Mobile"), style: .default))
+            alert.addAction(UIAlertAction(title: String(mobile: "OK"), style: .default))
             present(alert, animated: true)
         }
     }
@@ -250,18 +249,18 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
         let record = record
         switch sections[indexPath.section].rows[indexPath.row] {
         case .enabled:
-            content.text = String(localized: "Enabled", table: "Mobile")
+            content.text = String(mobile: "Enabled")
             enabledSwitch.isOn = record?.isEnabled == true
             cell.accessoryView = enabledSwitch
             cell.selectionStyle = .none
         case .source:
-            content.text = String(localized: "Source", table: "Mobile")
+            content.text = String(mobile: "Source")
             content.secondaryText = record?.isPartiallyCompatible == true
-                ? String(localized: "Firefox · Partially compatible", table: "Mobile")
+                ? String(mobile: "Firefox · Partially compatible")
                 : record?.sourceLabel
             cell.selectionStyle = .none
         case .version:
-            content.text = String(localized: "Version", table: "Mobile")
+            content.text = String(mobile: "Version")
             content.secondaryText = record?.version
             cell.selectionStyle = .none
         case .error(let message):
@@ -272,12 +271,12 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
             cell.selectionStyle = .none
         case .allSites:
             content = .cell()
-            content.text = String(localized: "All Requested Sites", table: "Mobile")
+            content.text = String(mobile: "All Requested Sites")
             cell.accessoryType = record?.siteAccess == .requested ? .checkmark : .none
             cell.accessibilityIdentifier = "browser.extensionDetail.allSites"
         case .selectedSites:
             content = .cell()
-            content.text = String(localized: "Only Selected Sites", table: "Mobile")
+            content.text = String(mobile: "Only Selected Sites")
             if case .sites = record?.siteAccess { cell.accessoryType = .checkmark }
             cell.accessibilityIdentifier = "browser.extensionDetail.selectedSites"
         case .site(let host):
@@ -287,16 +286,16 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
             cell.selectionStyle = .none
         case .addSite:
             content = .cell()
-            content.text = String(localized: "Add Site…", table: "Mobile")
+            content.text = String(mobile: "Add Site…")
             content.textProperties.color = .tintColor
         case .privateBrowsing:
-            content.text = String(localized: "Allow in Private Browsing", table: "Mobile")
+            content.text = String(mobile: "Allow in Private Browsing")
             privateSwitch.isOn = record?.allowsPrivateBrowsing == true
             cell.accessoryView = privateSwitch
             cell.selectionStyle = .none
         case .options:
             content = .cell()
-            content.text = String(localized: "Extension Options", table: "Mobile")
+            content.text = String(mobile: "Extension Options")
             cell.accessoryType = .disclosureIndicator
             cell.accessibilityIdentifier = "browser.extensionDetail.options"
         case .unsupported(let feature):
@@ -306,7 +305,7 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
             cell.selectionStyle = .none
         case .remove:
             content = .cell()
-            content.text = String(localized: "Remove Extension", table: "Mobile")
+            content.text = String(mobile: "Remove Extension")
             content.textProperties.color = .systemRed
             cell.accessibilityIdentifier = "browser.extensionDetail.remove"
         }
@@ -338,7 +337,7 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
     ) -> UISwipeActionsConfiguration? {
         guard case .site(let host) = sections[indexPath.section].rows[indexPath.row],
               case .sites(let hosts) = record?.siteAccess else { return nil }
-        let delete = UIContextualAction(style: .destructive, title: String(localized: "Remove", table: "Mobile")) {
+        let delete = UIContextualAction(style: .destructive, title: String(mobile: "Remove")) {
             [weak self] _, _, done in
             guard let self else { return done(false) }
             extensions.library.setSiteAccess(id: id, .sites(hosts.filter { $0 != host }))
@@ -374,18 +373,14 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
         sections = [
             (nil, nil, info),
             (
-                String(localized: "Site Access", table: "Mobile"),
-                String(
-                    localized: "Content scripts and blocking run only on the sites the extension may access.",
-                    table: "Mobile",
-                ),
+                String(mobile: "Site Access"),
+                String(mobile: "Content scripts and blocking run only on the sites the extension may access."),
                 access,
             ),
             (
                 nil,
                 String(
-                    localized: "Private pages keep no history or website data. An extension allowed there can still see them.",
-                    table: "Mobile",
+                    mobile: "Private pages keep no history or website data. An extension allowed there can still see them.",
                 ),
                 [.privateBrowsing],
             ),
@@ -395,12 +390,9 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
         }
         if !record.unsupportedFeatures.isEmpty {
             sections.append((
-                String(localized: "Not Supported Here", table: "Mobile"),
+                String(mobile: "Not Supported Here"),
                 record.isPartiallyCompatible
-                    ? String(
-                        localized: "Written for Firefox. WebKit runs its standard extension features.",
-                        table: "Mobile",
-                    )
+                    ? String(mobile: "Written for Firefox. WebKit runs its standard extension features.")
                     : nil,
                 record.unsupportedFeatures.map(Row.unsupported),
             ))
@@ -411,8 +403,8 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
 
     private func addSite() {
         let alert = UIAlertController(
-            title: String(localized: "Add Site", table: "Mobile"),
-            message: String(localized: "The extension runs on this site and its subdomains.", table: "Mobile"),
+            title: String(mobile: "Add Site"),
+            message: String(mobile: "The extension runs on this site and its subdomains."),
             preferredStyle: .alert,
         )
         alert.addTextField { field in
@@ -421,8 +413,8 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel))
-        alert.addAction(UIAlertAction(title: String(localized: "Add", table: "Mobile"), style: .default) {
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(mobile: "Add"), style: .default) {
             [weak self, weak alert] _ in
             guard let self, let text = alert?.textFields?.first?.text,
                   let host = Self.host(from: text), case .sites(let hosts) = record?.siteAccess else { return }
@@ -434,19 +426,19 @@ final class BrowserMobileExtensionDetailViewController: UITableViewController {
     private func confirmRemove(from cell: UIView?) {
         let name = record?.name ?? ""
         let sheet = UIAlertController(
-            title: String(localized: "Remove “\(name)”?", table: "Mobile"),
-            message: String(localized: "Its settings and data on this device are deleted.", table: "Mobile"),
+            title: String(mobile: "Remove “\(name)”?"),
+            message: String(mobile: "Its settings and data on this device are deleted."),
             preferredStyle: .actionSheet,
         )
         sheet.addAction(UIAlertAction(
-            title: String(localized: "Remove Extension", table: "Mobile"),
+            title: String(mobile: "Remove Extension"),
             style: .destructive,
         ) {
             [weak self] _ in
             guard let self else { return }
             extensions.library.remove(id: id)
         })
-        sheet.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceView = cell ?? view
         sheet.popoverPresentationController?.sourceRect = cell?.bounds ?? view.bounds
         present(sheet, animated: true)

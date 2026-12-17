@@ -33,13 +33,13 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
         self.version = pending.version
         self.isPartiallyCompatible = pending.item.source == .firefoxAddons
         self.sourceLabel = pending.item.source == .firefoxAddons
-            ? String(localized: "Firefox Add-on", table: "Mobile")
-            : String(localized: "Chrome Web Store", table: "Mobile")
+            ? String(mobile: "Firefox Add-on")
+            : String(mobile: "Chrome Web Store")
         self.icon = pending.webExtension.icon(for: CGSize(width: 64, height: 64))
         self.permissionLines = pending.permissionLines
         self.unsupported = pending.unsupportedFeatures
         super.init(style: .insetGrouped)
-        title = String(localized: "Add Extension", table: "Mobile")
+        title = String(mobile: "Add Extension")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -52,9 +52,9 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
             systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.answer(false) },
         )
         let add = UIBarButtonItem(
-            title: String(localized: "Add", table: "Mobile"), style: .prominent, target: nil, action: nil,
+            title: String(mobile: "Add"), style: .prominent, target: nil, action: nil,
         )
-        add.primaryAction = UIAction(title: String(localized: "Add", table: "Mobile")) { [weak self] _ in
+        add.primaryAction = UIAction(title: String(mobile: "Add")) { [weak self] _ in
             self?.answer(true)
         }
         add.accessibilityIdentifier = "browser.extensionInstall.add"
@@ -87,8 +87,8 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch Section(rawValue: section) {
-        case .permissions: String(localized: "It Can", table: "Mobile")
-        case .unsupported: String(localized: "Not Supported Here", table: "Mobile")
+        case .permissions: String(mobile: "It Can")
+        case .unsupported: String(mobile: "Not Supported Here")
         case nil: nil
         }
     }
@@ -96,10 +96,7 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .unsupported:
-            String(
-                localized: "The extension installs without these. Parts of it that need them may not work.",
-                table: "Mobile",
-            )
+            String(mobile: "The extension installs without these. Parts of it that need them may not work.")
         default:
             nil
         }
@@ -111,7 +108,7 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
         switch Section(rawValue: indexPath.section) {
         case .permissions:
             content.text = permissionLines.isEmpty
-                ? String(localized: "Run without access to your data", table: "Mobile")
+                ? String(mobile: "Run without access to your data")
                 : permissionLines[indexPath.row]
             content.image = UIImage(systemName: "checkmark.shield")
             content.imageProperties.tintColor = .systemBlue
@@ -159,7 +156,7 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
         title.textAlignment = .center
         let detail = UILabel()
         var parts = [sourceLabel]
-        if !version.isEmpty { parts.append(String(localized: "Version \(version)", table: "Mobile")) }
+        if !version.isEmpty { parts.append(String(mobile: "Version \(version)")) }
         detail.text = parts.joined(separator: " · ")
         detail.font = .preferredFont(forTextStyle: .subheadline)
         detail.adjustsFontForContentSizeCategory = true
@@ -169,10 +166,11 @@ final class BrowserMobileExtensionInstallViewController: UITableViewController {
         let stack = UIStackView(arrangedSubviews: [iconView, title, detail])
         if isPartiallyCompatible {
             let note = UILabel()
-            note.text = String(
-                localized: "Partially compatible: written for Firefox. Standard extension features work; Firefox’s own do not.",
-                table: "Mobile",
-            )
+            note
+                .text =
+                String(
+                    mobile: "Partially compatible: written for Firefox. Standard extension features work; Firefox’s own do not.",
+                )
             note.font = .preferredFont(forTextStyle: .footnote)
             note.adjustsFontForContentSizeCategory = true
             note.textColor = .secondaryLabel

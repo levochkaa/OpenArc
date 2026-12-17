@@ -45,26 +45,26 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     override var keyCommands: [UIKeyCommand]? {
         let find = UIKeyCommand(
-            title: String(localized: "Find in Page", table: "Mobile"),
+            title: String(mobile: "Find in Page"),
             action: #selector(findInPage), input: "f", modifierFlags: .command,
         )
         find.wantsPriorityOverSystemBehavior = true
         return [
             find,
             UIKeyCommand(
-                title: String(localized: "Open Location", table: "Mobile"),
+                title: String(mobile: "Open Location"),
                 action: #selector(editAddress), input: "l", modifierFlags: .command,
             ),
             UIKeyCommand(
-                title: String(localized: "New Tab", table: "Mobile"),
+                title: String(mobile: "New Tab"),
                 action: #selector(newTab), input: "t", modifierFlags: .command,
             ),
             UIKeyCommand(
-                title: String(localized: "Close Tab", table: "Mobile"),
+                title: String(mobile: "Close Tab"),
                 action: #selector(closeCurrentTab), input: "w", modifierFlags: .command,
             ),
             UIKeyCommand(
-                title: String(localized: "Reload", table: "Mobile"),
+                title: String(mobile: "Reload"),
                 action: #selector(reload), input: "r", modifierFlags: .command,
             ),
             UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape)),
@@ -381,6 +381,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(languageChanged), name: BrowserAppLanguage.didChange, object: nil,
+        )
         translator.install(in: self)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             if self.contentView.isHidden { self.setBackdropDark(self.traitCollection.userInterfaceStyle == .dark) }
@@ -634,6 +637,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pendingAppLink = link
         didAutoOpenSearch = true
         performPendingAppLink()
+    }
+
+    @objc private func languageChanged() {
+        bar.refreshLanguage()
+        loadError.refreshLanguage()
+        // Settings opens over the switcher or the home screen. Only replace
+        // inactive panels, never the page container or a live text field.
+        if mode != .pageMenu { pagePanel = BrowserMobilePagePanel() }
+        if mode != .search { searchPanel = BrowserMobileSearchPanel() }
+        render()
     }
 
     /// A site's own player may fill the screen in a wide window, unless
@@ -1024,31 +1037,29 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     }
                 }
             }
-            emptyTitle.text = String(localized: "Opening your tabs", table: "Mobile")
-            emptyMessage.text = workspace.sessionError ?? String(
-                localized: "Restoring this window’s session…", table: "Mobile",
-            )
+            emptyTitle.text = String(mobile: "Opening your tabs")
+            emptyMessage.text = workspace.sessionError ?? String(mobile: "Restoring this window’s session…")
             emptyAction.isHidden = workspace.sessionError == nil
-            emptyAction.setTitle(String(localized: "Retry", table: "Mobile"), for: .normal)
+            emptyAction.setTitle(String(mobile: "Retry"), for: .normal)
         } else if let error {
             emptyTitle.text = workspace.sessionError == nil
-                ? String(localized: "Page could not load", table: "Mobile")
-                : String(localized: "Changes could not be saved", table: "Mobile")
+                ? String(mobile: "Page could not load")
+                : String(mobile: "Changes could not be saved")
             emptyMessage.text = error
             emptyAction.isHidden = false
             emptyAction.setTitle(
                 workspace.sessionError == nil
-                    ? String(localized: "Try Again", table: "Mobile")
-                    : String(localized: "Retry", table: "Mobile"),
+                    ? String(mobile: "Try Again")
+                    : String(mobile: "Retry"),
                 for: .normal,
             )
             // A page's own error shows in the load error view.
             emptyState.isHidden = pageError != nil
         } else {
-            emptyTitle.text = String(localized: "Where next?", table: "Mobile")
-            emptyMessage.text = String(localized: "Search the web or enter an address.", table: "Mobile")
+            emptyTitle.text = String(mobile: "Where next?")
+            emptyMessage.text = String(mobile: "Search the web or enter an address.")
             emptyAction.isHidden = false
-            emptyAction.setTitle(String(localized: "Search or Enter Address", table: "Mobile"), for: .normal)
+            emptyAction.setTitle(String(mobile: "Search or Enter Address"), for: .normal)
         }
     }
 
@@ -1265,7 +1276,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let catcher = UIControl(frame: view.bounds)
         catcher.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         catcher.accessibilityIdentifier = "browser.dismissPanel"
-        catcher.accessibilityLabel = String(localized: "Close", table: "Mobile")
+        catcher.accessibilityLabel = String(mobile: "Close")
         catcher.addAction(UIAction { [weak self] _ in self?.closePanel() }, for: .touchUpInside)
         view.insertSubview(catcher, belowSubview: bar)
         dismissCatcher = catcher
@@ -1600,7 +1611,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let isPinned = tab.flatMap { workspace.pinnedSpaceTabID(urlString: $0.urlString) } != nil
         var tiles = [BrowserMobilePagePanel.Tile]()
         tiles.append(.init(
-            title: String(localized: "Find on Page", table: "Mobile"), symbol: "doc.text.magnifyingglass",
+            title: String(mobile: "Find on Page"), symbol: "doc.text.magnifyingglass",
             identifier: "browser.findInPage", isEnabled: isWebPage,
         ) { [weak self] in
             // The find bar comes up with the keyboard while the menu goes down.
@@ -1611,8 +1622,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let isReading = tab?.state.isReading == true
         tiles.append(.init(
             title: isReading
-                ? String(localized: "Hide Reader Mode", table: "Mobile")
-                : String(localized: "Reader Mode", table: "Mobile"),
+                ? String(mobile: "Hide Reader Mode")
+                : String(mobile: "Reader Mode"),
             symbol: isReading ? "doc.plaintext.fill" : "doc.plaintext", identifier: "browser.readerModeTile",
             isEnabled: isWebPage,
         ) { [weak self] in
@@ -1621,7 +1632,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             closePanel()
         })
         tiles.append(.init(
-            title: isPinned ? String(localized: "Unpin", table: "Mobile") : String(localized: "Pin", table: "Mobile"),
+            title: isPinned ? String(mobile: "Unpin") : String(mobile: "Pin"),
             symbol: isPinned ? "pin.slash" : "pin", identifier: "browser.pin",
             isEnabled: document?.canEdit == true && !workspace.spaces.isEmpty && tab?.isPrivate == false && isWebPage,
             menu: isPinned ? nil : pinMenu(),
@@ -1629,7 +1640,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self?.togglePin()
         })
         tiles.append(.init(
-            title: String(localized: "Share", table: "Mobile"), symbol: "square.and.arrow.up",
+            title: String(mobile: "Share"), symbol: "square.and.arrow.up",
             identifier: "browser.share", isEnabled: isWebPage,
         ) { [weak self] in
             // The sheet grows out of the tile over the menu, which closes
@@ -1726,7 +1737,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         closePanel()
         BrowserMobileToast.show(
-            String(localized: "Copied URL", table: "Mobile"), in: view, barTop: view.bounds.height - expandedBarHeight,
+            String(mobile: "Copied URL"), in: view, barTop: view.bounds.height - expandedBarHeight,
         )
     }
 
@@ -1743,7 +1754,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         var children = [UIMenuElement]()
         children.append(UIMenu(options: .displayInline, children: [
             UIAction(
-                title: String(localized: "Favorite in App", table: "Mobile"), image: UIImage(systemName: "iphone"),
+                title: String(mobile: "Favorite in App"), image: UIImage(systemName: "iphone"),
             ) { _ in pin(spaceID, .app, nil) },
         ]))
         let spaces = workspace.spaces.map { space in
@@ -1753,7 +1764,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         if !spaces.isEmpty {
             children.append(UIMenu(
-                title: String(localized: "Pin to Space:", table: "Mobile"), options: .displayInline,
+                title: String(mobile: "Pin to Space:"), options: .displayInline,
                 children: spaces,
             ))
         }
@@ -1761,7 +1772,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         if !folders.isEmpty {
             children.append(UIMenu(options: .displayInline, children: [
                 UIMenu(
-                    title: String(localized: "Pin to Folder…", table: "Mobile"),
+                    title: String(mobile: "Pin to Folder…"),
                     image: UIImage(systemName: "folder.badge.plus"),
                     children: folders.map { folder in
                         UIAction(
@@ -2122,12 +2133,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let space = workspace.spaces.first { $0.id == tab.spaceID }?.title
         let place =
             switch tab.placement {
-            case .app: String(localized: "Favorites", table: "Mobile")
-            case .temporary where tab.spaceID == nil: String(localized: "Tab", table: "Mobile")
-            case .temporary: String(localized: "Today", table: "Mobile")
-            default: String(localized: "Pinned", table: "Mobile")
+            case .app: String(mobile: "Favorites")
+            case .temporary where tab.spaceID == nil: String(mobile: "Tab")
+            case .temporary: String(mobile: "Today")
+            default: String(mobile: "Pinned")
             }
-        return space.map { String(localized: "\(place) in \($0)", table: "Mobile") } ?? place
+        return space.map { String(mobile: "\(place) in \($0)") } ?? place
     }
 
     private func submitSearch(_ text: String) {
@@ -2352,7 +2363,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func switcherEntries() -> [BrowserMobileTabSwitcherView.Entry] {
         workspace.switcherTabs.map {
             // A page that failed to load keeps the title of the one before it.
-            let title = $0.state.error == nil ? $0.title : String(localized: "Cannot Load Page", table: "Mobile")
+            let title = $0.state.error == nil ? $0.title : String(mobile: "Cannot Load Page")
             return .init(
                 id: $0.id, title: $0.userTitleOverride ?? title, urlString: $0.urlString, isPrivate: $0.isPrivate,
             )
@@ -2835,7 +2846,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             for: .normal,
         )
         close.tintColor = UIColor(white: 1, alpha: 0.25)
-        close.accessibilityLabel = String(localized: "Close", table: "Mobile")
+        close.accessibilityLabel = String(mobile: "Close")
         close.accessibilityIdentifier = "browser.spaces.close"
         // The circle sits at the button's leading edge, 31 points in from the sheet's.
         close.contentHorizontalAlignment = .leading
@@ -3071,18 +3082,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let message: String =
             switch error as? BrowserMobilePageTranslator.Failure {
             case .sameLanguage(let language):
-                String(localized: "This page is already in \(language).", table: "Mobile")
+                String(mobile: "This page is already in \(language).")
             case .unsupported:
-                String(localized: "This page's language can't be translated on this device.", table: "Mobile")
+                String(mobile: "This page's language can't be translated on this device.")
             case nil:
                 error.localizedDescription
             }
         // Closing the system's download sheet cancels; that needs no message.
         if (error as? CancellationError) != nil { return }
         let alert = UIAlertController(
-            title: String(localized: "Couldn't Translate", table: "Mobile"), message: message, preferredStyle: .alert,
+            title: String(mobile: "Couldn't Translate"), message: message, preferredStyle: .alert,
         )
-        alert.addAction(UIAlertAction(title: String(localized: "OK", table: "Mobile"), style: .default))
+        alert.addAction(UIAlertAction(title: String(mobile: "OK"), style: .default))
         guard presentedViewController == nil else { return }
         present(alert, animated: true)
     }
@@ -3209,18 +3220,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let alert = UIAlertController(
             title: String(
-                format: String(localized: "downloads.confirm.title", table: "Mobile"), download.filename,
+                format: String(mobile: "downloads.confirm.title"), download.filename,
             ),
             message: download.sourceURL?.host().map {
-                String(format: String(localized: "downloads.confirm.source", table: "Mobile"), $0)
+                String(format: String(mobile: "downloads.confirm.source"), $0)
             },
             preferredStyle: .alert,
         )
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel) { _ in
             answer(false)
         })
         let confirm = UIAlertAction(
-            title: String(localized: "downloads.confirm.download", table: "Mobile"), style: .default,
+            title: String(mobile: "downloads.confirm.download"), style: .default,
         ) { [weak self] _ in
             self?.toastDownloadIDs.insert(download.id, at: 0)
             answer(true)

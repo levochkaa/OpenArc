@@ -21,7 +21,7 @@ final class BrowserMobileWhisperKeyViewController: UITableViewController, UIText
 
     init() {
         super.init(style: .insetGrouped)
-        title = String(localized: "Whisper Dictation", table: "Mobile")
+        title = String(mobile: "Whisper Dictation")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -40,7 +40,7 @@ final class BrowserMobileWhisperKeyViewController: UITableViewController, UIText
         field.clearButtonMode = .whileEditing
         field.returnKeyType = .done
         field.accessibilityIdentifier = "browser.settings.whisper.key"
-        field.accessibilityLabel = String(localized: "OpenAI API Key", table: "Mobile")
+        field.accessibilityLabel = String(mobile: "OpenAI API Key")
         field.delegate = self
         field.addAction(UIAction { [weak self] _ in self?.save() }, for: .editingChanged)
     }
@@ -52,18 +52,17 @@ final class BrowserMobileWhisperKeyViewController: UITableViewController, UIText
     override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { 1 }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 0 ? String(localized: "OpenAI API Key", table: "Mobile") : nil
+        section == 0 ? String(mobile: "OpenAI API Key") : nil
     }
 
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
         guard section == 0 else { return nil }
         return String(
-            localized: """
+            mobile: """
             With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper \
             instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings \
             it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings.
             """,
-            table: "Mobile",
         )
     }
 
@@ -82,7 +81,7 @@ final class BrowserMobileWhisperKeyViewController: UITableViewController, UIText
             ])
         } else {
             var content = cell.defaultContentConfiguration()
-            content.text = String(localized: "Remove Key", table: "Mobile")
+            content.text = String(mobile: "Remove Key")
             content.textProperties.color = .systemRed
             cell.contentConfiguration = content
             cell.accessibilityIdentifier = "browser.settings.whisper.remove"

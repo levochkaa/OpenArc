@@ -484,6 +484,13 @@ targets:
     platform: iOS
     sources:
       - path: Tests/BrowserMobileTestHost
+      # The app resolves both language tables through Bundle.main.
+      - path: Sources/BrowseriOS/Resources
+        includes:
+          - "*.lproj/Mobile.strings"
+      - path: Sources/Browser/Resources
+        includes:
+          - "*.lproj/Localizable.strings"
     settings:
       base:
         PRODUCT_NAME: BrowserMobileTestHost
@@ -506,6 +513,7 @@ targets:
         excludes:
           - AppDelegate.swift
           - SceneDelegate.swift
+          - "Resources/*.lproj/Mobile.strings"
       - path: Sources/Browser/BrowserNavigationResolver.swift
       - path: Sources/Browser/BrowserSiteDarkMode.swift
       - path: Sources/Browser/Resources/OpenArcAdaptiveDarkMode.js
@@ -514,9 +522,6 @@ targets:
       - path: Sources/Browser/BrowserSearchEngine.swift
       - path: Sources/Browser/BrowserStrings.swift
       - path: Sources/Browser/BrowserAppLanguage.swift
-      - path: Sources/Browser/Resources
-        includes:
-          - "*.lproj/Localizable.strings"
       - path: Tests/OpenArciOSTests
       - path: Tests/OpenArcTests/BrowserWebExtensionCoreTests.swift
     dependencies:

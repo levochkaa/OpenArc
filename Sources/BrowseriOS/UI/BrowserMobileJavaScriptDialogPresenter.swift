@@ -70,20 +70,20 @@ import UIKit
         if case .prompt(let defaultText) = request.kind {
             alert.addTextField { field in
                 field.text = defaultText
-                field.accessibilityLabel = String(localized: "Response", table: "Mobile")
+                field.accessibilityLabel = String(mobile: "Response")
                 field.accessibilityIdentifier = "browser.javascriptDialog.response"
                 field.autocorrectionType = .no
                 field.autocapitalizationType = .none
             }
         }
         if request.kind != .alert {
-            alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel) {
+            alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel) {
                 [weak self] _ in self?.cancel(id: request.id)
             })
         }
         let acceptTitle = request.kind == .openApp
-            ? String(localized: "Open", table: "Mobile")
-            : String(localized: "OK", table: "Mobile")
+            ? String(mobile: "Open")
+            : String(mobile: "OK")
         let accept = UIAlertAction(title: acceptTitle, style: .default) {
             [weak self] _ in self?.accept(id: request.id)
         }

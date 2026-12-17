@@ -169,7 +169,7 @@ private extension UIFont {
     }
 
     private static func localized(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Mobile", comment: "Account and sync")
+        BrowserAppLanguage.localized(key, tableName: "Mobile", comment: "Account and sync")
     }
 
     func presentationControllerDidDismiss(_: UIPresentationController) { cancelOwnedSignIn() }

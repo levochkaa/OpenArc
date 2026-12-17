@@ -291,7 +291,7 @@ extension BrowserChromeModel {
         let boost = BrowserBoost(core)
         updateBoost(BrowserBoostTarget(id: boost.syncID, host: boost.host)) { $0 = boost }
         guard let installed = userPreferencesStore.boosts.boost(id: boost.syncID) else { return nil }
-        noteAction(NSLocalizedString(
+        noteAction(BrowserAppLanguage.localized(
             "browser.toast.boost_installed",
             value: "Boost installed!",
             comment: "A shared Boost was added.",
