@@ -482,6 +482,20 @@ fn open_profile_with_storage(
     Ok(handle)
 }
 
+// The video belongs to Chromium until it quits. Its controls alone must not keep the app alive.
+fn should_quit_after_close(windows: impl IntoIterator<Item = gpui::AnyWindowHandle>) -> bool {
+    windows.into_iter().all(|window| window.downcast::<crate::ui::pip::PipOverlay>().is_some())
+}
+
+#[test]
+fn video_controls_do_not_keep_the_last_browser_window_alive() {
+    let controls = WindowHandle::<crate::ui::pip::PipOverlay>::new(1.into()).into();
+    let browser = WindowHandle::<BrowserWindow>::new(2.into()).into();
+    assert!(should_quit_after_close([]));
+    assert!(should_quit_after_close([controls]));
+    assert!(!should_quit_after_close([controls, browser]));
+}
+
 /// What every launch sets up before its first window: the windows' list, the route of engine events to them, and
 /// quitting once the last window has closed.
 fn start(
@@ -514,7 +528,7 @@ fn start(
         if cx.has_global::<Windows>() {
             cx.global_mut::<Windows>().entries.retain(|entry| entry.handle.window_id() != closed);
         }
-        if cx.windows().is_empty() {
+        if should_quit_after_close(cx.windows()) {
             cx.quit();
             return;
         }

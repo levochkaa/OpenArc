@@ -6,7 +6,7 @@ controls over it in a clear panel of its own, through an override of Chromium's 
 
 The manual Picture in Picture command can open a paused video. Automatic Picture in Picture on a tab switch still
 requires a playing video. GPUI releases the controls when Chromium hides its video window. Chromium can reuse that
-window without keeping the shell running after the last browser window closes.
+window. Closing the last window also quits the shell when only the floating video controls remain.
 
 ## The window
 
