@@ -500,12 +500,7 @@ async fn start_session(id: &str, cx: &mut AsyncApp) -> bool {
     let result: Result<(), String> = async {
         let messages = process.send(command(json!({"type": "get_messages"}))).await?;
         let messages: Vec<Value> = messages.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
-        let available = process.send(command(json!({"type": "get_available_models"}))).await?;
-        let models: Vec<ModelChoice> = available
-            .get("models")
-            .and_then(Value::as_array)
-            .map(|models| models.iter().filter_map(ModelChoice::from_json).collect())
-            .unwrap_or_default();
+        let models = available_models(&process).await?;
         let (model, level, levels) = model_state(&process).await?;
         cx.update(|cx| {
             update(cx, |chats, _| {
@@ -534,7 +529,45 @@ async fn start_session(id: &str, cx: &mut AsyncApp) -> bool {
         });
         return false;
     }
+    // pi can return the local catalog before the network refresh completes.
+    let chat = id.to_owned();
+    let weak = Rc::downgrade(&process);
+    cx.spawn(async move |cx| {
+        for delay in [3, 12] {
+            cx.background_executor().timer(std::time::Duration::from_secs(delay)).await;
+            let Some(process) = weak.upgrade() else { return };
+            refresh_catalog(&chat, &process, cx).await;
+        }
+    })
+    .detach();
     true
+}
+
+async fn available_models(process: &AgentProcess) -> Result<Vec<ModelChoice>, String> {
+    let reply = process.send(json!({"type":"get_available_models"}).as_object().cloned().unwrap_or_default()).await?;
+    Ok(reply.get("models").and_then(Value::as_array).into_iter().flatten().filter_map(ModelChoice::from_json).collect())
+}
+
+async fn refresh_catalog(chat: &str, process: &Rc<AgentProcess>, cx: &mut AsyncApp) {
+    let Ok(models) = available_models(process).await else { return };
+    if models.is_empty() {
+        return;
+    }
+    cx.update(|cx| {
+        update(cx, |chats, _| {
+            if let Some(session) = chats.sessions.get_mut(chat)
+                && session.process.as_ref().is_some_and(|current| Rc::ptr_eq(process, current))
+            {
+                session.models = models;
+            }
+        });
+    });
+}
+
+pub fn refresh_models(chat: String, cx: &mut App) {
+    if let Some(process) = process_of(&chat, cx) {
+        cx.spawn(async move |cx| refresh_catalog(&chat, &process, cx).await).detach();
+    }
 }
 
 /// The model in use, its reasoning level and the levels it offers.

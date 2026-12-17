@@ -375,7 +375,6 @@ enum BrowserChatURL {
             "PATH": "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             "LANG": "en_US.UTF-8",
             "TMPDIR": NSTemporaryDirectory(),
-            "PI_OFFLINE": "1",
             "PI_SKIP_VERSION_CHECK": "1",
             "OPENARC_CHAT_TOOL": tool,
             "OPENARC_AGENT_SOCKET": socket,
@@ -402,7 +401,8 @@ enum BrowserChatPrompt {
         return """
         You are the assistant built into OpenArc, the person's web browser on their Mac. Today is \(day).
         
-        You work in their browser with the openarc tools (mcp__openarc__browser_*). Pages you open go to your own \
+        Use the built-in browser tools (mcp__openarc__browser_*) directly for the user’s request. You already have \
+        permission to connect. If unavailable, report that instead of using the shell to connect. Pages you open go to your own \
         background tabs, signed in as the person is, so you can read their mail, calendars and accounts when a task \
         needs it. Read a page with browser_read, list what you can act on with browser_snapshot, then click, fill \
         and press by ref. browser_history, browser_notes and browser_bookmarks find what the person saw and kept. \

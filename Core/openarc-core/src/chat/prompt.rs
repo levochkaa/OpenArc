@@ -46,7 +46,8 @@ pub fn system(work_folder: &str, day: &str, os: &str) -> String {
     format!(
         "You are the assistant built into OpenArc, the person's web browser on their {machine}. Today is {day}.
 
-You work in their browser with the openarc tools (mcp__openarc__browser_*). Pages you open go to your own background \
+Use the built-in browser tools (mcp__openarc__browser_*) directly for the user’s request. You already have \
+permission to connect. If unavailable, report that instead of using the shell to connect. Pages you open go to your own background \
 tabs, signed in as the person is, so you can read their mail, calendars and accounts when a task needs it. Read a \
 page with browser_read, list what you can act on with browser_snapshot, then click, fill and press by ref. \
 browser_history, browser_notes and browser_bookmarks find what the person saw and kept. Leave the tabs you opened \
@@ -196,7 +197,6 @@ pub fn launch(files: &ChatFiles, chat_id: &str, context: &LaunchContext) -> Laun
         .join(if windows { ";" } else { ":" });
     environment.extend([
         ("HOME".to_owned(), home),
-        ("PI_OFFLINE".to_owned(), "1".to_owned()),
         ("PI_SKIP_VERSION_CHECK".to_owned(), "1".to_owned()),
         ("OPENARC_CHAT_TOOL".to_owned(), path(context.tool)),
         ("OPENARC_AGENT_SOCKET".to_owned(), context.socket.to_owned()),
@@ -265,6 +265,8 @@ mod tests {
         assert_eq!(variable("SystemRoot"), Some("C:\\Windows"));
         assert_eq!(variable("PATH"), Some("C:\\Windows\\system32"));
         assert_eq!(variable("SECRET"), None);
+        assert_eq!(variable("PI_OFFLINE"), None);
+        assert_eq!(variable("PI_SKIP_VERSION_CHECK"), Some("1"));
         assert_eq!(variable("OPENARC_SESSION"), Some("chat-abc"));
         let roots: Vec<_> = variable("OPENARC_CHAT_READ_ROOTS").unwrap().split(';').map(Path::new).collect();
         assert_eq!(roots, [Path::new("/data/Chat/Files"), Path::new("/config/skills")]);

@@ -122,6 +122,8 @@ pub fn install(cx: &mut App) {
     app_menu::set_jump_list();
     settings::install(cx);
     dialogs::install(cx);
+    // The native chat host opens its private socket when it starts.
+    crate::agent::install(cx);
     // The chats, their agent and its sign-in, which every window's panel shows.
     chat::available(cx);
     about::install(cx);
@@ -188,7 +190,6 @@ pub fn install(cx: &mut App) {
         settings::prefs::choice(settings::prefs::key::APPEARANCE, &["system", "light", "dark"], "system"),
         cx,
     );
-    crate::agent::install(cx);
 }
 
 /// The shell's keys, then the shortcuts the person recorded over them (Settings ▸ Shortcuts).

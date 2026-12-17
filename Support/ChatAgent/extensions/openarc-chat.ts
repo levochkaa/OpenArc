@@ -53,12 +53,13 @@ function question(toolName: string, input: Record<string, unknown>, roots: strin
 
 export default function (pi: ExtensionAPI) {
 	const tool = process.env.OPENARC_CHAT_TOOL;
-	if (tool) {
+	const socket = process.env.OPENARC_AGENT_SOCKET;
+	if (tool && socket) {
 		pi.registerMcpServer("openarc", {
 			command: tool,
 			args: ["mcp"],
 			env: {
-				OPENARC_AGENT_SOCKET: process.env.OPENARC_AGENT_SOCKET ?? "",
+				OPENARC_AGENT_SOCKET: socket,
 				OPENARC_SESSION: process.env.OPENARC_SESSION ?? "",
 			},
 			exposure: "direct",

@@ -36,7 +36,7 @@ struct BrowserChatModelChoice: Equatable, Hashable {
 /// person shows them from the panel's Models button.
 enum BrowserChatModelList {
     static let defaultShown: Set<String> = Set(
-        ["chat-latest", BrowserChatAgentFiles.defaultModelID, "gpt-6.2-astra", "gpt-6.1-terra"]
+        ["chat-latest", BrowserChatAgentFiles.defaultModelID, "gpt-6.3-astra", "gpt-6.1-terra"]
             .map { "\(BrowserChatAgentFiles.openAIProvider)/\($0)" },
     )
 
@@ -142,11 +142,27 @@ enum BrowserChatModelList {
                 .compactMap { BrowserChatModelChoice($0) }
             try await refreshModelState()
             state = .ready
+            // pi first reports its cached catalog and refreshes it asynchronously.
+            Task { [weak self, weak process] in
+                for delay in [3, 12] {
+                    try? await Task.sleep(for: .seconds(delay))
+                    guard let self, let process, self.process === process else { return }
+                    await refreshCatalog()
+                }
+            }
         } catch {
             process?.stop()
             process = nil
             state = .failed(error.localizedDescription)
         }
+    }
+
+    func refreshCatalog() async {
+        guard let process,
+              let reply = try? await process.send(["type": "get_available_models"]),
+              self.process === process, let available = reply["models"] as? [[String: Any]] else { return }
+        let choices = available.compactMap { BrowserChatModelChoice($0) }
+        if !choices.isEmpty, models != choices { models = choices }
     }
 
     /// Sends the person's message. While the agent works, it goes in after the current step.

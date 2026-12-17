@@ -35,7 +35,7 @@ impl ModelChoice {
 
 /// The few current models the menu lists until the person changes it.
 pub fn default_shown() -> Vec<String> {
-    let mut shown: Vec<String> = ["chat-latest", DEFAULT_MODEL_ID, "gpt-6.2-astra", "gpt-6.1-terra"]
+    let mut shown: Vec<String> = ["chat-latest", DEFAULT_MODEL_ID, "gpt-6.3-astra", "gpt-6.1-terra"]
         .iter()
         .map(|id| format!("{OPENAI_PROVIDER}/{id}"))
         .collect();
@@ -157,6 +157,9 @@ mod tests {
     fn the_menu_keeps_the_current_model_and_falls_back_to_all() {
         let models = [model("gpt-6.2-sol", "Sol"), model("gpt-5", "Five"), model("o3", "o3")];
         let shown = default_shown();
+        let versions = [model("gpt-6.2-astra", "Previous"), model("gpt-6.3-astra", "Latest")];
+        assert_eq!(menu(&versions, &shown, None), [versions[1].clone()]);
+        assert_eq!(menu(&versions, &shown, Some(&versions[0])).len(), 2);
         let listed: Vec<String> = menu(&models, &shown, Some(&models[1])).into_iter().map(|m| m.id).collect();
         assert_eq!(listed, ["gpt-6.2-sol", "gpt-5"]);
         let other = [model("x-1", "X"), model("y-2", "Y")];
