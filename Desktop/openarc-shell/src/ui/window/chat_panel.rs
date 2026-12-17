@@ -71,8 +71,8 @@ pub(super) struct ChatPanel {
     reveal: Option<gpui::Task<()>>,
     wait_for_edge_exit: bool,
     reserve: Animated,
-    /// The whole panel moves flush with the window as the page narrows.
-    overlay: Animated,
+    /// A preview needs its own background until the page has moved out from underneath.
+    pinning_preview: bool,
     /// How far in the panel is, 0 to 1.
     progress: Animated,
     width: f32,
@@ -96,7 +96,7 @@ impl Default for ChatPanel {
             reveal: None,
             wait_for_edge_exit: false,
             reserve: Animated::new(0.),
-            overlay: Animated::new(0.),
+            pinning_preview: false,
             progress: Animated::new(0.),
             width: DEFAULT_WIDTH,
             resize: None,
@@ -113,16 +113,22 @@ impl ChatPanel {
     fn present(&mut self, preview: bool) {
         self.reveal = None;
         self.wait_for_edge_exit = false;
-        if preview {
-            self.overlay.jump(1.);
-        } else if self.presentation == Presentation::Preview {
-            self.overlay.set(0., Curve::SIDEBAR);
-        } else {
-            self.overlay.jump(0.);
-        }
+        self.pinning_preview = !preview && self.presentation == Presentation::Preview;
         self.presentation = if preview { Presentation::Preview } else { Presentation::Pinned };
         self.progress.set(1., if preview { Curve::FLOATING_SIDEBAR } else { Curve::SIDEBAR });
         self.reserve.set(if preview { 0. } else { 1. }, Curve::SIDEBAR);
+    }
+
+    fn overlay(&self) -> f32 {
+        // The page starts reserving space earlier in the frame. A separate clock
+        // can leave the preview gradient visible after the last resize frame.
+        if self.presentation.floating() {
+            1.
+        } else if self.pinning_preview {
+            1. - self.reserve.value().clamp(0., 1.)
+        } else {
+            0.
+        }
     }
 
     fn resize_to(&mut self, pointer: Pixels, on_right: bool) {
@@ -135,8 +141,7 @@ impl ChatPanel {
     fn dismiss(&mut self) {
         self.resize = None;
         self.handle = ResizeHandle::default();
-        // Keep the material on a departing preview only. The two animation clocks
-        // can differ even when the page and the pinned panel move together.
+        self.pinning_preview = false;
         let floating = self.presentation.floating();
         self.presentation = if floating { Presentation::LeavingPreview } else { Presentation::Hidden };
         self.progress.set(0., if floating { Curve::FLOATING_SIDEBAR } else { Curve::SIDEBAR });
@@ -466,7 +471,7 @@ impl BrowserWindow {
         }
         let width = px(self.chat_panel.width);
         let floating = self.chat_panel.presentation.floating();
-        let overlay = self.chat_panel.overlay.value().clamp(0., 1.);
+        let overlay = self.chat_panel.overlay();
         let inset = super::HOVER_SIDEBAR_INSET * overlay;
         let vertical_padding = self.content_edge();
         let watcher = (self.chat_panel.presentation == Presentation::Preview).then(|| {
@@ -692,9 +697,8 @@ mod tests {
         panel.present(true);
         assert!(panel.presentation.floating());
         assert_eq!(panel.reserve.target(), 0.);
-        assert_eq!(panel.overlay.target(), 1.);
+        assert_eq!(panel.overlay(), 1.);
         panel.present(false);
-        assert_eq!(panel.overlay.target(), 0.);
         assert_eq!(panel.presentation, Presentation::Pinned);
         assert_eq!(panel.progress.target(), 1.);
         assert_eq!(panel.reserve.target(), 1.);
@@ -703,6 +707,22 @@ mod tests {
         assert!(!panel.presentation.visible());
         assert_eq!(panel.progress.target(), 0.);
         assert_eq!(panel.reserve.target(), 0.);
+    }
+
+    #[test]
+    fn the_preview_background_tracks_the_page_until_it_is_docked() {
+        let mut panel = ChatPanel::default();
+        panel.present(true);
+        panel.present(false);
+        panel.reserve.jump(0.75);
+        assert_eq!(panel.overlay(), 0.25);
+        panel.reserve.jump(1.);
+        assert_eq!(panel.overlay(), 0.);
+        panel.dismiss();
+        panel.reserve.jump(0.5);
+        assert_eq!(panel.overlay(), 0.);
+        panel.present(false);
+        assert_eq!(panel.overlay(), 0.);
     }
 
     #[test]
