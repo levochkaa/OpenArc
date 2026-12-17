@@ -510,11 +510,24 @@ struct BrowserChatURLTests {
             .compactMap { $0 as? BrowserNativeChromeButton }
             .first { $0.accessibilityIdentifier() == "browser.chat-panel.toggle" })
         #expect(toggle.accessibilityLabel() == BrowserStrings.menuToggleChat)
+        let title = try #require(panel.subviews.compactMap { $0 as? NSTextField }.first)
+        let inset = BrowserChromeLayout.sidebarHoverOverlayEdgeInset
+        panel.frame = NSRect(x: 0, y: inset, width: 400, height: 800 - 2 * inset)
+        panel.layoutSubtreeIfNeeded()
+        let previewTitle = title.frame
+        let previewButton = toggle.frame
+        #expect(previewTitle.midY == previewButton.midY)
+        #expect(previewButton.midY == BrowserChromeLayout.browserContentEdgeInset + BrowserChromeLayout
+            .pageToolbarHeight / 2)
         #expect(panel.appearance?.name == BrowserChromeColors.chromeAppearance(
             incognito: false,
             palette: theme.chromePalette,
         )?.name)
         panel.setChrome(theme: theme, mode: .black, floating: false, coveringPage: true)
+        panel.frame = NSRect(x: 0, y: 0, width: 400, height: 800)
+        panel.layoutSubtreeIfNeeded()
+        #expect(title.frame == previewTitle)
+        #expect(toggle.frame == previewButton)
         #expect(!background.isHidden)
         #expect(panel.layer?.borderWidth == 0)
         #expect(toggle.accessibilityLabel() == BrowserStrings.menuHideChat)
@@ -689,22 +702,25 @@ struct BrowserChatPanelGeometryTests {
             #expect(preview.chatFrame.maxY == 800 - inset)
             #expect(preview.chatFrame.minX == (side == .left ? 1200 - 456 - inset : inset))
             #expect(preview.hiddenChatFrame.size == preview.chatFrame.size)
+            let pinned = Self.layout(side, chat: 456)
+            #expect(preview.chatFrame == pinned.chatFrame
+                .offsetBy(dx: side == .left ? -inset : inset, dy: 0)
+                .insetBy(dx: 0, dy: inset))
         }
     }
 
     @Test func theChatSitsAcrossFromTheSidebar() {
-        let inset = BrowserChromeLayout.browserContentEdgeInset
         let gap = BrowserChromeLayout.sidebarOuterPadding
         let left = Self.layout(.left, chat: 400)
-        #expect(left.chatFrame == CGRect(x: 1200 - inset - 400, y: inset, width: 400, height: 800 - inset * 2))
+        #expect(left.chatFrame == CGRect(x: 800, y: 0, width: 400, height: 800))
         #expect(left.contentFrame.maxX == left.chatFrame.minX - gap)
         #expect(left.contentFrame.minX == Self.layout(.left, chat: nil).contentFrame.minX)
         #expect(left.chatResizeFrame.maxX == left.chatFrame.minX, "The handle is on the page's side")
         #expect(left.hiddenChatFrame.minX == 1200)
 
         let right = Self.layout(.right, chat: 400)
-        #expect(right.chatFrame.minX == inset)
-        #expect(right.contentFrame.minX == inset + 400 + gap)
+        #expect(right.chatFrame.minX == 0)
+        #expect(right.contentFrame.minX == 400 + gap)
         #expect(right.contentFrame.maxX == Self.layout(.right, chat: nil).contentFrame.maxX)
         #expect(right.chatResizeFrame.minX == right.chatFrame.maxX)
         #expect(right.hiddenChatFrame.maxX == 0)

@@ -46,8 +46,8 @@ import Testing
             #expect(chrome.toolbarFrame == original.toolbarFrame)
             #expect(chrome.extensionFrame == original.extensionFrame)
             chrome.isChatOverlay = false
-            #expect(chrome.contentFrame.width + 350 + BrowserChromeLayout.sidebarOuterPadding == original.contentFrame
-                .width)
+            #expect(chrome.contentFrame.width + 350 + BrowserChromeLayout.sidebarOuterPadding - chrome
+                .edgeInset == original.contentFrame.width)
             #expect(chrome.toolbarFrame.width == chrome.contentFrame.width)
         }
     }

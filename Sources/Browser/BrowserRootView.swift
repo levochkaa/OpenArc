@@ -728,6 +728,7 @@ final class BrowserRootView: NSView {
             (chatResize, geometry.chatResizeFrame),
         ]
         if let chatPanel {
+            chatPanel.verticalPadding = geometry.edgeInset
             let hidden = chatPanel.frame.offsetBy(
                 dx: onRight ? -chatPanel.frame.maxX : bounds.width - chatPanel.frame.minX, dy: 0,
             )

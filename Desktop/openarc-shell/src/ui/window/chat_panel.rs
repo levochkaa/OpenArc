@@ -39,6 +39,7 @@ struct HostedChrome {
     blurred: bool,
     floating: bool,
     bounds: [f32; 4],
+    vertical_padding: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,7 +71,7 @@ pub(super) struct ChatPanel {
     reveal: Option<gpui::Task<()>>,
     wait_for_edge_exit: bool,
     reserve: Animated,
-    /// The overlay moves from the hover inset back to the page inset as the page narrows.
+    /// The whole panel moves flush with the window as the page narrows.
     overlay: Animated,
     /// How far in the panel is, 0 to 1.
     progress: Animated,
@@ -181,7 +182,8 @@ impl BrowserWindow {
 
     pub(super) fn chat_reserve(&self) -> Pixels {
         let panel = &self.chat_panel;
-        px(panel.width + GAP) * panel.reserve.value().clamp(0., 1.)
+        // The page already leaves its content inset on the chat side.
+        (px(panel.width + GAP) - self.content_edge()) * panel.reserve.value().clamp(0., 1.)
     }
 
     fn dismiss_chat(&mut self, cx: &mut Context<Self>) {
@@ -452,7 +454,8 @@ impl BrowserWindow {
         let width = px(self.chat_panel.width);
         let floating = self.chat_panel.presentation.floating();
         let overlay = self.chat_panel.overlay.value().clamp(0., 1.);
-        let inset = self.content_edge() + (super::HOVER_SIDEBAR_INSET - self.content_edge()) * overlay;
+        let inset = super::HOVER_SIDEBAR_INSET * overlay;
+        let vertical_padding = self.content_edge();
         let watcher = (self.chat_panel.presentation == Presentation::Preview).then(|| {
             let view = cx.entity().downgrade();
             gpui::canvas(
@@ -488,10 +491,11 @@ impl BrowserWindow {
         #[cfg(target_os = "macos")]
         let native = self.chat_panel.hosted.as_mut().map(|hosted| {
             let bounds = [-f32::from(left), -f32::from(inset), f32::from(window_width), f32::from(window_height)];
-            let style = HostedChrome { theme: space, blurred, floating, bounds };
+            let style =
+                HostedChrome { theme: space, blurred, floating, bounds, vertical_padding: vertical_padding.into() };
             if hosted.chrome.as_ref() != Some(&style) {
                 let stored = style.theme.clone().and_then(openarc_core::space_theme::stored).unwrap_or_default();
-                hosted.panel.set_chrome(&stored, blurred, style.floating, bounds);
+                hosted.panel.set_chrome(&stored, blurred, style.floating, bounds, style.vertical_padding);
                 hosted.chrome = Some(style);
             }
             // Move the native layer and its cutout in the same compositor transaction.
@@ -514,7 +518,7 @@ impl BrowserWindow {
         let content = match &self.chat_panel.view {
             Some(view) if native.is_none() => {
                 view.update(cx, |view, _| view.set_chrome(*chrome, floating));
-                div().size_full().opacity(opacity).child(view.clone()).into_any_element()
+                div().size_full().py(vertical_padding).opacity(opacity).child(view.clone()).into_any_element()
             }
             _ => native?,
         };
@@ -609,6 +613,7 @@ impl BrowserWindow {
                                     event.position.x - left,
                                     event.position.y - inset,
                                     width,
+                                    vertical_padding,
                                 )
                             {
                                 this.dismiss_command_bar(window, cx);
@@ -654,10 +659,15 @@ mod tests {
 
     #[test]
     fn the_toggle_handles_its_own_click() {
-        for width in [MIN_WIDTH, DEFAULT_WIDTH, MAX_WIDTH] {
-            assert!(super::super::chat_view::toggle_hit(px(width - 20.), px(16.), px(width)));
-            assert!(!super::super::chat_view::toggle_hit(px(width - 50.), px(16.), px(width)));
-            assert!(!super::super::chat_view::toggle_hit(px(width - 20.), px(50.), px(width)));
+        use super::super::chat_view::toggle_hit;
+        for width in [MIN_WIDTH, DEFAULT_WIDTH, MAX_WIDTH].map(px) {
+            for padding in [px(0.), crate::ui::theme::CONTENT_EDGE_INSET] {
+                let x = width - px(20.);
+                assert!(toggle_hit(x, padding + px(29.), width, padding));
+                assert!(!toggle_hit(x, padding + px(1.), width, padding));
+                assert!(!toggle_hit(x, padding + px(32.), width, padding));
+                assert!(!toggle_hit(width - px(50.), padding + px(16.), width, padding));
+            }
         }
     }
 

@@ -27,6 +27,7 @@ mod ffi {
             blurred: bool,
             floating: bool,
             bounds: *const f32,
+            vertical_padding: f32,
         );
         pub fn oa_chat_focus(panel: *mut c_void) -> bool;
         pub fn oa_chat_new_id() -> *mut c_char;
@@ -166,9 +167,18 @@ impl Panel {
     }
 
     /// The window backdrop in the panel's coordinates, or a separate material for the floating panel.
-    pub fn set_chrome(&self, theme: &str, blurred: bool, floating: bool, bounds: [f32; 4]) {
+    pub fn set_chrome(&self, theme: &str, blurred: bool, floating: bool, bounds: [f32; 4], vertical_padding: f32) {
         // SAFETY: the panel is live on the main thread. Both buffers are borrowed only for this call.
-        unsafe { ffi::oa_chat_set_chrome(self.0.as_ptr(), c(theme).as_ptr(), blurred, floating, bounds.as_ptr()) }
+        unsafe {
+            ffi::oa_chat_set_chrome(
+                self.0.as_ptr(),
+                c(theme).as_ptr(),
+                blurred,
+                floating,
+                bounds.as_ptr(),
+                vertical_padding,
+            )
+        }
     }
 
     /// Gives the message field the keyboard.

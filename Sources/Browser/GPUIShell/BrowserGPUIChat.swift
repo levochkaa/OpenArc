@@ -158,9 +158,12 @@ import Foundation
         )
     }
 
-    @objc(setPanel:theme:blurred:floating:backdrop:)
-    static func setPanel(_ panel: NSView, theme: String, blurred: Bool, floating: Bool, backdrop: NSRect) {
-        (panel as? BrowserChatPanelView)?.setChrome(
+    @objc(setPanel:theme:blurred:floating:backdrop:verticalPadding:) static func setPanel(
+        _ panel: NSView, theme: String, blurred: Bool, floating: Bool, backdrop: NSRect, verticalPadding: CGFloat,
+    ) {
+        guard let panel = panel as? BrowserChatPanelView else { return }
+        panel.verticalPadding = verticalPadding
+        panel.setChrome(
             theme: BrowserSpaceTheme(stored: theme),
             mode: blurred ? .blurred : .black,
             floating: floating,

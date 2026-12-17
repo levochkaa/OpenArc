@@ -31,7 +31,8 @@ struct BrowserWindowChromeLayout {
     var trailingReservedWidth: CGFloat { sidebarPosition == .right ? sidebarReservedWidth : 0 }
     var chatReservedWidth: CGFloat {
         if isChatOverlay { return 0 }
-        return chatPanelWidth.map { $0 + BrowserChromeLayout.sidebarOuterPadding } ?? 0
+        // The page already leaves edgeInset on the chat side.
+        return chatPanelWidth.map { $0 + BrowserChromeLayout.sidebarOuterPadding - edgeInset } ?? 0
     }
 
     var contentMinX: CGFloat {
@@ -150,7 +151,7 @@ struct BrowserWindowChromeLayout {
     /// The chat panel, the window's full height on the edge across from the sidebar.
     var chatFrame: CGRect {
         let width = chatPanelWidth ?? 0
-        let inset = isChatOverlay ? BrowserChromeLayout.sidebarHoverOverlayEdgeInset : edgeInset
+        let inset = isChatOverlay ? BrowserChromeLayout.sidebarHoverOverlayEdgeInset : 0
         let x = sidebarPosition == .left ? windowSize.width - inset - width : inset
         return CGRect(x: x, y: inset, width: width, height: max(windowSize.height - inset * 2, 0))
     }

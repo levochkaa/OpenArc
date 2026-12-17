@@ -1552,6 +1552,11 @@ final class BrowserChatPanelView: NSView {
     var onDeleteChat: (String) -> Void = { _ in }
     var onOpenLink: (URL) -> Void = { _ in }
 
+    /// Keep the header aligned with the page toolbar. The whole panel moves when pinned.
+    var verticalPadding = BrowserChromeLayout.browserContentEdgeInset {
+        didSet { if verticalPadding != oldValue { needsLayout = true } }
+    }
+
     private(set) var chatView: BrowserChatView?
 
     // MARK: Private
@@ -1635,18 +1640,21 @@ final class BrowserChatPanelView: NSView {
         let size = BrowserChromeLayout.chromeButtonSize
         let step = size + BrowserChromeLayout.sidebarChromeButtonSpacing
         let inset = BrowserChromeLayout.chatPanelHeaderHorizontalPadding
-        let y = (height - size) / 2
+        let y = verticalPadding + (height - size) / 2
         toggleButton.frame = NSRect(x: bounds.width - inset - size, y: y, width: size, height: size)
         newButton.frame = toggleButton.frame.offsetBy(dx: -step, dy: 0)
         modelsButton.frame = newButton.frame.offsetBy(dx: -step, dy: 0)
         historyButton.frame = modelsButton.frame.offsetBy(dx: -step, dy: 0)
         title.frame = NSRect(
             x: inset + 6,
-            y: (height - 17) / 2,
+            y: verticalPadding + (height - 17) / 2,
             width: max(historyButton.frame.minX - inset - 12, 0),
             height: 17,
         )
-        chatView?.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(bounds.height - height, 0))
+        chatView?.frame = NSRect(
+            x: 0, y: verticalPadding + height, width: bounds.width,
+            height: max(bounds.height - height - 2 * verticalPadding, 0),
+        )
     }
 
     func containsToggle(atWindowPoint point: NSPoint) -> Bool {

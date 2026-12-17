@@ -220,10 +220,10 @@ struct HtmlPage {
 const HEADER_HEIGHT: f32 = 32.;
 const HEADER_PADDING: f32 = 6.;
 
-pub(super) fn toggle_hit(x: gpui::Pixels, y: gpui::Pixels, width: gpui::Pixels) -> bool {
+pub(super) fn toggle_hit(x: Pixels, y: Pixels, width: Pixels, vertical_padding: Pixels) -> bool {
     let size = theme::CHROME_BUTTON_SIZE;
     let right = width - px(HEADER_PADDING);
-    let top = (px(HEADER_HEIGHT) - size) / 2.;
+    let top = vertical_padding + (px(HEADER_HEIGHT) - size) / 2.;
     (right - size..right).contains(&x) && (top..top + size).contains(&y)
 }
 /// The message field's line, and the most lines it shows before it scrolls.
