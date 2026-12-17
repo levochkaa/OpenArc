@@ -235,7 +235,8 @@
 "On" = "Päällä";
 "OpenAI didn't accept the key" = "OpenAI ei hyväksynyt avainta";
 "Whisper couldn't hear that" = "Whisper ei kuullut sitä";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Näppäimellä sanelu tallentaa, kunnes keskeytät, ja lähettää sitten tallenteen OpenAI:n Whisperille tämän laitteen puheentunnistuksen sijaan. Avain pysyy iCloud Keychainissa, joka tuo sen muihin iPhone- ja iPad-laitteisiin. Macissa, kirjoita se OpenArcin asetuksiin.";
+"Create an OpenAI API Key" = "Luo OpenAI API-avain";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Jos haluat käyttää Whisperiä, luo API-avain OpenAI-verkkosivustolle ja liitä se yllä. Kun keskeytät, sovellus lähettää tallenteen OpenAI:lle transkriptiota varten. Ilman avainta laite käyttää järjestelmän puheentunnistusta. iCloud Keychain synkronoi avaimen iPhonen ja iPadin välillä. Syötä se Macissa erikseen kohtaan Asetukset › Chat.";
 "Always Use System Player" = "Käytä aina System Playeria";
 "Videos fill the screen in the iOS player, not the site's" = "Videot täyttävät iOS-soittimen näytön, eivät sivuston";
 "Adaptive Dark Mode" = "Mukautuva tumma tila";

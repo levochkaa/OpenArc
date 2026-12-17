@@ -235,7 +235,8 @@
 "On" = "Ενεργό";
 "OpenAI didn't accept the key" = "Το OpenAI δεν αποδέχτηκε το κλειδί";
 "Whisper couldn't hear that" = "Ο Whisper δεν μπορούσε να το ακούσει αυτό";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Με ένα πλήκτρο, η υπαγόρευση καταγράφει μέχρι να κάνετε παύση και, στη συνέχεια, στέλνει την εγγραφή στο Whisper του OpenAI αντί για την αναγνώριση ομιλίας σε αυτήν τη συσκευή. Το κλειδί παραμένει στο iCloud Keychain, το οποίο το φέρνει στα άλλα iPhone και iPad σας. σε Mac, πληκτρολογήστε το στις ρυθμίσεις του OpenArc.";
+"Create an OpenAI API Key" = "Δημιουργήστε ένα κλειδί OpenAI API";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Για να χρησιμοποιήσετε το Whisper, δημιουργήστε ένα κλειδί API στον ιστότοπο OpenAI και επικολλήστε το παραπάνω. Όταν κάνετε παύση, η εφαρμογή στέλνει την εγγραφή σας στο OpenAI για μεταγραφή. Χωρίς κλειδί, η συσκευή χρησιμοποιεί σύστημα αναγνώρισης ομιλίας. Το iCloud Keychain συγχρονίζει το κλειδί μεταξύ των iPhone και των iPad σας. Σε Mac, πληκτρολογήστε το ξεχωριστά στις Ρυθμίσεις › Συνομιλία.";
 "Always Use System Player" = "Να χρησιμοποιείτε πάντα το πρόγραμμα αναπαραγωγής συστήματος";
 "Videos fill the screen in the iOS player, not the site's" = "Τα βίντεο γεμίζουν την οθόνη στο πρόγραμμα αναπαραγωγής iOS, όχι του ιστότοπου";
 "Adaptive Dark Mode" = "Προσαρμοστική σκοτεινή λειτουργία";

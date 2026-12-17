@@ -235,7 +235,8 @@
 "On" = "Aan";
 "OpenAI didn't accept the key" = "OpenAI heeft de sleutel niet geaccepteerd";
 "Whisper couldn't hear that" = "Fluister kon dat niet horen";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Met een toets wordt het dictaat opgenomen totdat u pauzeert, waarna de opname naar OpenAI's Whisper wordt verzonden in plaats van naar de spraakherkenning op dit apparaat. De sleutel blijft in iCloud-sleutelhanger, die hem naar je andere iPhones en iPads brengt; op een Mac voert u dit in de instellingen van OpenArc in.";
+"Create an OpenAI API Key" = "Maak een OpenAI API-sleutel";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Om Whisper te gebruiken, maakt u een API-sleutel op de OpenAI-website en plakt u deze hierboven. Wanneer u pauzeert, stuurt de app uw opname naar OpenAI voor transcriptie. Zonder sleutel maakt het apparaat gebruik van systeemspraakherkenning. iCloud-sleutelhanger synchroniseert de sleutel tussen uw iPhones en iPads. Op Mac: voer dit apart in Instellingen › Chat.";
 "Always Use System Player" = "Gebruik altijd Systeemspeler";
 "Videos fill the screen in the iOS player, not the site's" = "Video's vullen het scherm in de iOS-speler, niet die van de site";
 "Adaptive Dark Mode" = "Adaptieve donkere modus";

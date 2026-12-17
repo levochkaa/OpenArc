@@ -235,7 +235,8 @@
 "On" = "Pornit";
 "OpenAI didn't accept the key" = "OpenAI nu a acceptat cheia";
 "Whisper couldn't hear that" = "Whisper nu putea auzi asta";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Cu o cheie, dictarea înregistrează până când întrerupeți, apoi trimite înregistrarea către OpenAI's Whisper în loc de recunoașterea vorbirii de pe acest dispozitiv. Cheia rămâne în iCloud Keychain, care o aduce pe celelalte iPhone-uri și iPad-uri; pe un Mac, introduceți-l în setările OpenArc.";
+"Create an OpenAI API Key" = "Creați o cheie API OpenAI";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Pentru a utiliza Whisper, creați o cheie API pe site-ul web OpenAI și inserați-o mai sus. Când întrerupeți, aplicația vă trimite înregistrarea către OpenAI pentru transcriere. Fără o cheie, dispozitivul utilizează sistemul de recunoaștere a vorbirii. iCloud Keychain sincronizează cheia între iPhone-urile și iPad-urile dvs. Pe Mac, introduceți-l separat în Setări › Chat.";
 "Always Use System Player" = "Utilizați întotdeauna System Player";
 "Videos fill the screen in the iOS player, not the site's" = "Videoclipurile umplu ecranul în playerul iOS, nu în cel al site-ului";
 "Adaptive Dark Mode" = "Modul întunecat adaptiv";

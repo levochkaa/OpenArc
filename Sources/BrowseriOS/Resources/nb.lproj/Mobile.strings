@@ -235,7 +235,8 @@
 "On" = "På";
 "OpenAI didn't accept the key" = "OpenAI godtok ikke nøkkelen";
 "Whisper couldn't hear that" = "Whisper kunne ikke høre det";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Med en tast tar diktering opp til du pauser, og sender deretter opptaket til OpenAIs Whisper i stedet for talegjenkjenningen på denne enheten. Nøkkelen forblir i iCloud nøkkelring, som bringer den til dine andre iPhones og iPads; på en Mac, skriv den inn i OpenArcs innstillinger.";
+"Create an OpenAI API Key" = "Opprett en OpenAI API-nøkkel";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "For å bruke Whisper, lag en API-nøkkel på OpenAI-nettstedet og lim den inn ovenfor. Når du pauser, sender appen opptaket ditt til OpenAI for transkripsjon. Uten nøkkel bruker enheten systemtalegjenkjenning. iCloud nøkkelring synkroniserer nøkkelen mellom iPhones og iPads. På Mac skriver du det inn separat i Innstillinger › Chat.";
 "Always Use System Player" = "Bruk alltid System Player";
 "Videos fill the screen in the iOS player, not the site's" = "Videoer fyller skjermen i iOS-spilleren, ikke nettstedets";
 "Adaptive Dark Mode" = "Adaptiv mørk modus";

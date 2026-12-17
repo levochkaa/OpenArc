@@ -235,7 +235,8 @@
 "On" = "Zapnuté";
 "OpenAI didn't accept the key" = "OpenAI neprijala kľúč";
 "Whisper couldn't hear that" = "Whisper to nepočul";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Pomocou kľúča diktovanie zaznamenáva, kým sa nepozastavíte, a potom odošle nahrávku do OpenAI's Whisper namiesto rozpoznávania reči na tomto zariadení. Kľúč zostáva v iCloud Keychain, ktorý ho prenesie na vaše ďalšie iPhony a iPady; na Macu ho zadajte v nastaveniach OpenArc.";
+"Create an OpenAI API Key" = "Vytvorte kľúč OpenAI API";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Ak chcete použiť Whisper, vytvorte kľúč API na webovej stránke OpenAI a prilepte ho vyššie. Keď pozastavíte, aplikácia odošle váš záznam do OpenAI na prepis. Bez kľúča zariadenie používa systémové rozpoznávanie reči. iCloud Keychain synchronizuje kľúč medzi vašimi iPhone a iPad. Na Macu ho zadajte samostatne v časti Nastavenia › Chat.";
 "Always Use System Player" = "Vždy používajte systémový prehrávač";
 "Videos fill the screen in the iOS player, not the site's" = "Videá vypĺňajú obrazovku v prehrávači iOS, nie stránku";
 "Adaptive Dark Mode" = "Adaptívny tmavý režim";

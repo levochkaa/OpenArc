@@ -617,7 +617,7 @@ fn shell_dictation_rows(
                 .child(controls::badge("mic.fill", controls::SystemColor::Teal, colors))
                 .child(controls::title_detail(
                     t("browser.settings.chat.dictation_key"),
-                    Some("To dictate with Whisper, create a key on OpenAI’s website and paste it here. Chat doesn’t need a key.".to_owned()),
+                    Some(t("browser.settings.chat.shell_dictation_key_detail")),
                     colors,
                 )),
             div()

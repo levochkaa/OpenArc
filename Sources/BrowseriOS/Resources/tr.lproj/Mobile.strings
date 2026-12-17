@@ -235,7 +235,8 @@
 "On" = "Açık";
 "OpenAI didn't accept the key" = "OpenAI anahtarı kabul etmedi";
 "Whisper couldn't hear that" = "Whisper bunu duyamadı";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Bir tuşla dikte, siz duraklatana kadar kayıt yapar ve ardından kaydı bu cihazdaki konuşma tanıma yerine OpenAI'nin Whisper'ına gönderir. Anahtar, onu diğer iPhone'larınıza ve iPad'lerinize getiren iCloud Anahtar Zinciri'nde kalır; Mac'te bunu OpenArc'ın ayarlarına girin.";
+"Create an OpenAI API Key" = "OpenAI API anahtarı oluşturun";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Whisper'ı kullanmak için OpenAI web sitesinde bir API anahtarı oluşturun ve bunu yukarıya yapıştırın. Duraklattığınızda uygulama, kaydınızı transkripsiyon için OpenAI'ye gönderir. Anahtar olmadan cihaz konuşma tanıma sistemini kullanır. iCloud Anahtar Zinciri, anahtarı iPhone'larınız ve iPad'leriniz arasında senkronize eder. Mac'te bunu Ayarlar › Sohbet'e ayrı olarak girin.";
 "Always Use System Player" = "Her Zaman Sistem Oynatıcısını Kullan";
 "Videos fill the screen in the iOS player, not the site's" = "Videolar sitenin değil iOS oynatıcının ekranını dolduruyor";
 "Adaptive Dark Mode" = "Uyarlanabilir Karanlık Modu";

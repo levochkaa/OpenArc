@@ -235,7 +235,8 @@
 "On" = "开";
 "OpenAI didn't accept the key" = "OpenAI 不接受密钥";
 "Whisper couldn't hear that" = "耳语听不到";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "通过按键，听写会进行录音，直到您暂停为止，然后将录音发送到 OpenAI 的 Whisper，而不是该设备上的语音识别。钥匙保留在 iCloud 钥匙串中，可将其带到您的其他 iPhone 和 iPad 上；在 Mac 上，将其输入到 OpenArc 的设置中。";
+"Create an OpenAI API Key" = "创建 OpenAI API 密钥";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "要使用 Whisper，请在 OpenAI 网站上创建 API 密钥并将其粘贴到上面。当您暂停时，应用程序会将您的录音发送到 OpenAI 进行转录。没有钥匙，该设备使用系统语音识别。 iCloud 钥匙串可在您的 iPhone 和 iPad 之间同步密钥。在 Mac 上，在“设置”>“聊天”中单独输入。";
 "Always Use System Player" = "始终使用系统播放器";
 "Videos fill the screen in the iOS player, not the site's" = "视频填满了 iOS 播放器的屏幕，而不是网站的屏幕";
 "Adaptive Dark Mode" = "自适应深色模式";

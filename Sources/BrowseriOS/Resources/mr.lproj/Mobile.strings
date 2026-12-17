@@ -235,7 +235,8 @@
 "On" = "चालू";
 "OpenAI didn't accept the key" = "OpenAI ने की स्वीकारली नाही";
 "Whisper couldn't hear that" = "कुजबुज ऐकू आली नाही";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "की सह, तुम्ही थांबेपर्यंत श्रुतलेखन रेकॉर्ड केले जाते, त्यानंतर या डिव्हाइसवरील स्पीच रेकग्निशन ऐवजी OpenAI च्या Whisper वर रेकॉर्डिंग पाठवते. की iCloud Keychain मध्ये राहते, जी ती तुमच्या इतर iPhones आणि iPads वर आणते; Mac वर, OpenArc च्या सेटिंग्जमध्ये प्रविष्ट करा.";
+"Create an OpenAI API Key" = "OpenAI API की तयार करा";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Whisper वापरण्यासाठी, OpenAI वेबसाइटवर API की तयार करा आणि ती वर पेस्ट करा. तुम्ही विराम देता तेव्हा, ॲप तुमचे रेकॉर्डिंग OpenAI कडे ट्रान्सक्रिप्शनसाठी पाठवते. की शिवाय, डिव्हाइस सिस्टम स्पीच रेकग्निशन वापरते. iCloud कीचेन तुमच्या iPhones आणि iPads दरम्यान की सिंक करते. Mac वर, सेटिंग्ज › चॅटमध्ये ते स्वतंत्रपणे प्रविष्ट करा.";
 "Always Use System Player" = "नेहमी सिस्टम प्लेयर वापरा";
 "Videos fill the screen in the iOS player, not the site's" = "व्हिडिओ iOS प्लेअरमध्ये स्क्रीन भरतात, साइटची नाही";
 "Adaptive Dark Mode" = "अनुकूली गडद मोड";

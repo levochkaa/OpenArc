@@ -235,7 +235,8 @@
 "On" = "Bật";
 "OpenAI didn't accept the key" = "OpenAI không chấp nhận khóa";
 "Whisper couldn't hear that" = "Whisper không thể nghe thấy điều đó";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Với một phím, bản ghi chính tả cho đến khi bạn tạm dừng, sau đó gửi bản ghi tới Whisper của OpenAI thay vì nhận dạng giọng nói trên thiết bị này. Chìa khóa vẫn nằm trong Chuỗi khóa iCloud, mang nó đến các iPhone và iPad khác của bạn; trên máy Mac, hãy nhập nó vào cài đặt của OpenArc.";
+"Create an OpenAI API Key" = "Tạo khóa API OpenAI";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "Để sử dụng Whisper, hãy tạo khóa API trên trang web OpenAI và dán nó lên trên. Khi bạn tạm dừng, ứng dụng sẽ gửi bản ghi của bạn tới OpenAI để chép lại. Nếu không có chìa khóa, thiết bị sẽ sử dụng tính năng nhận dạng giọng nói của hệ thống. Chuỗi khóa iCloud đồng bộ khóa giữa iPhone và iPad của bạn. Trên máy Mac, hãy nhập riêng vào Cài đặt > Trò chuyện.";
 "Always Use System Player" = "Luôn sử dụng Trình phát hệ thống";
 "Videos fill the screen in the iOS player, not the site's" = "Video lấp đầy màn hình trong trình phát iOS chứ không phải trên trang web";
 "Adaptive Dark Mode" = "Chế độ tối thích ứng";

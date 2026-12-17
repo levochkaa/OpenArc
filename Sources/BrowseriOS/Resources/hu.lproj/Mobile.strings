@@ -235,7 +235,8 @@
 "On" = "Be";
 "OpenAI didn't accept the key" = "Az OpenAI nem fogadta el a kulcsot";
 "Whisper couldn't hear that" = "Suttogás ezt nem hallotta";
-"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "Egy kulccsal a diktálás addig rögzít, amíg Ön szünetet nem tart, majd az eszköz beszédfelismerése helyett az OpenAI Whisper készülékére küldi a felvételt. A kulcs az iCloud Keychainben marad, amely elviszi a többi iPhone és iPad készülékhez; Mac számítógépen adja meg az OpenArc beállításaiban.";
+"Create an OpenAI API Key" = "Hozzon létre egy OpenAI API-kulcsot";
+"Create an API key on OpenAI’s website and paste it above to use Whisper. When you pause, OpenArc sends the recording to OpenAI for transcription. Without a key, dictation uses system speech recognition. iCloud Keychain syncs the key across your iPhones and iPads. On Mac, enter it separately in Settings › Chat." = "A Whisper használatához hozzon létre egy API-kulcsot az OpenAI webhelyen, és illessze be fent. Ha szünetet tart, az alkalmazás elküldi a felvételt az OpenAI-nak átírásra. Kulcs nélkül a készülék beszédfelismerést használ. Az iCloud Keychain szinkronizálja a kulcsot iPhone és iPad között. Mac rendszeren adja meg külön a Beállítások › Csevegés menüpontban.";
 "Always Use System Player" = "Mindig használja a System Playert";
 "Videos fill the screen in the iOS player, not the site's" = "Az iOS lejátszó képernyőjét a videók töltik ki, nem a webhelyét";
 "Adaptive Dark Mode" = "Adaptív sötét mód";
