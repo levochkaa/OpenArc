@@ -169,13 +169,10 @@ impl BrowserWindow {
         self.chat_panel.view.as_ref().map(|view| view.read(cx).field_text(cx))
     }
 
-    /// The Chat button, for a window with chats and a person who turned it on (`showsChatButton`).
+    /// Keep the toolbar in place while the chat floats over the page.
     pub(super) fn shows_chat_button(&self, cx: &gpui::App) -> bool {
-        !self.chat_shown() && self.chat_preview_enabled(cx)
-    }
-
-    fn chat_preview_enabled(&self, cx: &gpui::App) -> bool {
-        crate::ui::settings::prefs::flag("browser.settings.chatButtonShown", false)
+        !self.chat_pinned()
+            && crate::ui::settings::prefs::flag("browser.settings.chatButtonShown", false)
             && !self.windows.incognito
             && crate::ui::chat::is_available(cx)
     }
@@ -441,7 +438,7 @@ impl BrowserWindow {
         let window_height = window.viewport_size().height;
         let on_right = !crate::ui::settings::prefs::sidebar_on_right();
         if self.chat_panel.presentation == Presentation::Preview
-            && (!self.chat_preview_enabled(cx) || !window.is_window_active())
+            && (!self.shows_chat_button(cx) || !window.is_window_active())
         {
             self.dismiss_chat(cx);
         }

@@ -142,9 +142,9 @@ final class BrowserSiteControlsNSView: NSView {
             .currentTab != nil
     }
 
-    /// The Chat button, for a window that has chats and a person who turned it on.
+    /// Keep the toolbar in place while the chat floats over the page.
     private var showsChatButton: Bool {
-        model.userPreferencesStore.chatButtonShown && model.supportsChats && !model.isChatPanelPresented
+        model.userPreferencesStore.chatButtonShown && model.supportsChats && model.chatPanelPresentation != .pinned
     }
 
     private var showsTranslation: Bool {
