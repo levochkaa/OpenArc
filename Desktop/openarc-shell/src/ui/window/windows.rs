@@ -11,6 +11,7 @@ use gpui::{
     Window, WindowBounds, WindowHandle, WindowOptions, actions, div, point, prelude::*, px, size,
 };
 
+use super::boosts::BoostsHost as _;
 use super::{BrowserWindow, LivePage, SuggestionOrigin, reserve_shortcuts, screen_frames};
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
@@ -3176,6 +3177,7 @@ impl BrowserWindow {
     /// quits; any other closes its pages, and the session lives on in the windows left, the next of which saves it
     /// when this was the first.
     fn window_closing(&mut self, cx: &mut Context<Self>) {
+        self.close_boost_editor_with_window(cx);
         self.close_command_bar(cx);
         self.dismiss_find_bar(cx);
         self.close_peeks(cx);
