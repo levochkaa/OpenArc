@@ -47,8 +47,8 @@ Internal testers are App Store Connect users of the team; each one gets an email
 
 ## App Store listing
 
-The listing is in App Store Connect, not in the repository: English (U.S.) only, since the app is English only. Primary category Productivity, secondary Utilities. The age rating answers "unrestricted web access", which every browser must. China mainland is left out of availability, since it needs an ICP filing.
+The English (U.S.) listing lives in App Store Connect. Keep the copy in `fastlane/metadata/en-US` in sync with the draft. Manage keywords and screenshots in App Store Connect. Primary category Productivity, secondary Utilities. The age rating answers "unrestricted web access", which every browser must. China mainland is left out of availability, since it needs an ICP filing.
 
-Screenshots come from the Debug simulator build on an iPhone 17 Pro Max (6.9-inch, 1320×2868) and an iPad Pro 13-inch (2064×2752), with the status bar set by `xcrun simctl status_bar <device> override --time 9:41 ...` and demo Spaces of public sites. Each sits on the blue field from `DESIGN.md` under a one-line caption. App Store Connect wants PNG or JPEG without an alpha channel.
+Screenshots come from the Debug simulator build on an iPhone 17 Pro Max (6.9-inch, 1320×2868) and an iPad Pro 13-inch (2064×2752), with the status bar set by `xcrun simctl status_bar <device> override --time 9:41 ...` and demo Spaces of public sites. Keep Spaces first and the ad blocker third on iPhone, iPhone Duo, and iPad. Leave the Search Results creative asset empty so the store can show screenshots. The product page header is independent. App Store Connect wants PNG or JPEG without an alpha channel.
 
 The App Privacy answers cannot be set through the API. Without an account the app collects nothing. With a sync account it collects, linked to the user and only for app functionality: email address, user ID, browsing history (the addresses and titles of synced tabs), and other user content (Space and folder names).
