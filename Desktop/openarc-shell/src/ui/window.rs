@@ -466,6 +466,76 @@ impl BrowserWindow {
     }
 }
 
+/// A panel's inner edge. Each panel owns its hover timer and snaps to its own default.
+#[derive(Default)]
+struct ResizeHandle {
+    highlighted: bool,
+    hover_task: Option<Task<()>>,
+    snapped: bool,
+}
+
+impl ResizeHandle {
+    fn snap_width(&mut self, proposed: Pixels, default: Pixels) -> Pixels {
+        let snap = (proposed - default).abs() <= theme::SIDEBAR_SNAP_THRESHOLD;
+        if snap
+            && !self.snapped
+            && cfg!(target_os = "macos")
+            && !cfg!(test)
+            && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::HAPTIC_FEEDBACK, true)
+        {
+            openarc_native::haptic_alignment();
+        }
+        self.snapped = snap;
+        if snap { default } else { proposed }
+    }
+
+    fn render(
+        &self,
+        id: &'static str,
+        line_center: Pixels,
+        theme: &Theme,
+        dragging: bool,
+        state: fn(&mut BrowserWindow) -> &mut Self,
+        cx: &mut Context<BrowserWindow>,
+    ) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id(id)
+            .role(Role::Splitter)
+            .cursor_col_resize()
+            .when(self.highlighted || dragging, |edge| {
+                edge.child(
+                    div()
+                        .absolute()
+                        .left(line_center - px(1.))
+                        .top(theme::SIDEBAR_OUTER_PADDING)
+                        .bottom(theme::SIDEBAR_OUTER_PADDING)
+                        .w(px(2.))
+                        .bg(if self.highlighted && !dragging {
+                            theme.resize_handle_hover
+                        } else {
+                            theme.resize_handle
+                        }),
+                )
+            })
+            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                if *hovered && !dragging && window.is_window_active() {
+                    state(this).hover_task = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                        this.update(cx, |this, cx| {
+                            state(this).highlighted = true;
+                            cx.notify();
+                        })
+                        .ok();
+                    }));
+                } else {
+                    state(this).hover_task = None;
+                    state(this).highlighted = false;
+                    cx.notify();
+                }
+            }))
+    }
+}
+
 pub struct BrowserWindow {
     session: Session,
     storage: Option<Rc<dyn SessionStorage>>,
@@ -761,14 +831,10 @@ pub struct BrowserWindow {
     /// The tab whose title is being renamed in its row.
     renaming: Option<sidebar::Renaming>,
     resizing_sidebar: bool,
-    /// The resize sits at the default width it snapped to.
-    sidebar_snapped: bool,
+    sidebar_handle: ResizeHandle,
     /// The interface theme put in effect last that this window took its sidebar width from
     /// (`interface_theme::generation`).
     theme_generation: u64,
-    /// The pointer has rested on the sidebar's edge for 0.5 s: its handle's line shows.
-    sidebar_edge_highlighted: bool,
-    sidebar_edge_task: Option<Task<()>>,
     focus_handle: FocusHandle,
     /// The tab `show_current_tab` last gave the keyboard: shown again, it leaves the keyboard where it is.
     keyboard_tab: Option<String>,
@@ -980,14 +1046,12 @@ impl BrowserWindow {
             loading_indicator: Default::default(),
             remote_task: None,
             resizing_sidebar: false,
-            sidebar_snapped: false,
+            sidebar_handle: ResizeHandle::default(),
             // A theme already in effect leaves the window's own width, as the Mac app's windows keep theirs.
             theme_generation: {
                 crate::ui::interface_theme::current();
                 crate::ui::interface_theme::generation()
             },
-            sidebar_edge_highlighted: false,
-            sidebar_edge_task: None,
             focus_handle: cx.focus_handle(),
             keyboard_tab: None,
             save_task: None,
@@ -4370,55 +4434,21 @@ impl BrowserWindow {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id("sidebar-edge")
-            .role(Role::Splitter)
+        self.sidebar_handle
+            .render("sidebar-edge", line_center, theme, self.resizing_sidebar, |this| &mut this.sidebar_handle, cx)
             .accessibility_id("browser.sidebar.resize")
             .absolute()
             .top(inset)
             .bottom(inset)
             .left(left)
             .w(width)
-            .cursor_col_resize()
-            .when(self.sidebar_edge_highlighted || self.resizing_sidebar, |edge| {
-                edge.child(
-                    div()
-                        .absolute()
-                        .left(line_center - px(1.))
-                        .top(theme::SIDEBAR_OUTER_PADDING)
-                        .bottom(theme::SIDEBAR_OUTER_PADDING)
-                        .w(px(2.))
-                        .bg(if self.sidebar_edge_highlighted && !self.resizing_sidebar {
-                            theme.resize_handle_hover
-                        } else {
-                            theme.resize_handle
-                        }),
-                )
-            })
-            .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
-                if *hovered && window.is_window_active() {
-                    this.sidebar_edge_task = Some(cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
-                        this.update(cx, |this, cx| {
-                            if !this.resizing_sidebar {
-                                this.sidebar_edge_highlighted = true;
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                    }));
-                } else {
-                    this.sidebar_edge_task = None;
-                    this.sidebar_edge_highlighted = false;
-                    cx.notify();
-                }
-            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                     if event.click_count == 2 {
                         this.sidebar_width = theme::SIDEBAR_WIDTH;
                     } else {
+                        this.sidebar_handle = ResizeHandle::default();
                         this.resizing_sidebar = true;
                         this.resize_grab = Some((event.position.x, this.sidebar_width));
                     }
@@ -5271,16 +5301,11 @@ impl Render for BrowserWindow {
                                         cx,
                                     );
                                 }
-                            } else if (x - theme::SIDEBAR_WIDTH).abs() <= theme::SIDEBAR_SNAP_THRESHOLD {
-                                this.sidebar_width = theme::SIDEBAR_WIDTH;
-                                // The trackpad taps as the width snaps, as AppKit's resize handle does.
-                                if !this.sidebar_snapped {
-                                    openarc_native::haptic_alignment();
-                                }
-                                this.sidebar_snapped = true;
                             } else {
-                                this.sidebar_width = x.clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
-                                this.sidebar_snapped = false;
+                                this.sidebar_width = this
+                                    .sidebar_handle
+                                    .snap_width(x, theme::SIDEBAR_WIDTH)
+                                    .clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
                             }
                             cx.notify();
                         }))

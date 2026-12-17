@@ -10,7 +10,7 @@ use gpui::{AnyElement, Context, Entity, Pixels, Window, div, prelude::*, px};
 use gpui::{Focusable as _, NativeView};
 
 use super::{
-    BrowserWindow,
+    BrowserWindow, ResizeHandle,
     chat_view::{ChatView, ChatViewEvent, HtmlPages},
 };
 use crate::ui::{
@@ -78,6 +78,7 @@ pub(super) struct ChatPanel {
     width: f32,
     /// The width when a drag of the inner edge started, and where.
     resize: Option<(f32, Pixels)>,
+    handle: ResizeHandle,
     #[cfg(target_os = "macos")]
     events: Option<async_channel::Sender<openarc_native::chat::PanelEvent>>,
     #[cfg(target_os = "macos")]
@@ -99,6 +100,7 @@ impl Default for ChatPanel {
             progress: Animated::new(0.),
             width: DEFAULT_WIDTH,
             resize: None,
+            handle: ResizeHandle::default(),
             #[cfg(target_os = "macos")]
             events: None,
             #[cfg(target_os = "macos")]
@@ -123,7 +125,16 @@ impl ChatPanel {
         self.reserve.set(if preview { 0. } else { 1. }, Curve::SIDEBAR);
     }
 
+    fn resize_to(&mut self, pointer: Pixels, on_right: bool) {
+        let Some((start_width, start_x)) = self.resize else { return };
+        let moved = pointer - start_x;
+        let proposed = px(start_width) + if on_right { -moved } else { moved };
+        self.width = f32::from(self.handle.snap_width(proposed, px(DEFAULT_WIDTH))).clamp(MIN_WIDTH, MAX_WIDTH);
+    }
+
     fn dismiss(&mut self) {
+        self.resize = None;
+        self.handle = ResizeHandle::default();
         // Keep the material on a departing preview only. The two animation clocks
         // can differ even when the page and the pinned panel move together.
         let floating = self.presentation.floating();
@@ -425,6 +436,11 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    fn end_chat_resize(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.chat_panel.resize = None;
+        cx.notify();
+    }
+
     /// The panel and its inner edge's handle in a window `window_width` by `window_height`, `inset` from its edges.
     pub(super) fn render_chat_panel(
         &mut self,
@@ -538,54 +554,45 @@ impl BrowserWindow {
         });
         let height = (window_height - inset * 2.).max(px(0.));
         let handle_left = if on_right { left - px(GAP) } else { left + width };
-        let browser = cx.entity().downgrade();
-        let handle = div()
-            .id("browser.chat-panel.resize")
+        let resizing = self.chat_panel.resize.is_some();
+        let handle = self
+            .chat_panel
+            .handle
+            .render("browser.chat-panel.resize", px(GAP / 2.), theme, resizing, |this| &mut this.chat_panel.handle, cx)
+            .accessibility_id("browser.chat-panel.resize")
             .absolute()
             .left(handle_left)
             .top(inset)
             .w(px(GAP))
             .h(height)
-            .cursor(gpui::CursorStyle::ResizeLeftRight)
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                    let panel = &mut this.chat_panel;
                     if event.click_count == 2 {
-                        this.chat_panel.width = DEFAULT_WIDTH;
-                        cx.notify();
-                        return;
+                        panel.width = DEFAULT_WIDTH;
+                    } else {
+                        panel.handle = ResizeHandle::default();
+                        panel.resize = Some((panel.width, event.position.x));
                     }
-                    this.chat_panel.resize = Some((this.chat_panel.width, event.position.x));
                     cx.stop_propagation();
+                    cx.notify();
                 }),
-            )
-            .into_any_element();
-        let resizing = self.chat_panel.resize.is_some();
+            );
         let tracking = resizing.then(|| {
-            // A held edge follows the pointer anywhere in the window.
+            // Keep the drag over the page even when the pointer leaves the snapped edge.
             div()
+                .id("chat-resize")
                 .absolute()
                 .inset_0()
-                .cursor(gpui::CursorStyle::ResizeLeftRight)
-                .on_mouse_move(move |event: &gpui::MouseMoveEvent, _, cx| {
-                    browser
-                        .update(cx, |this, cx| {
-                            let Some((start_width, start_x)) = this.chat_panel.resize else { return };
-                            let moved = f32::from(event.position.x - start_x);
-                            let width = if on_right { start_width - moved } else { start_width + moved };
-                            this.chat_panel.width = width.clamp(MIN_WIDTH, MAX_WIDTH);
-                            cx.notify();
-                        })
-                        .ok();
-                })
-                .on_mouse_up(
-                    gpui::MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.chat_panel.resize = None;
-                        cx.notify();
-                    }),
-                )
-                .into_any_element()
+                .occlude()
+                .cursor_col_resize()
+                .on_mouse_move(cx.listener(move |this, event: &gpui::MouseMoveEvent, _, cx| {
+                    this.chat_panel.resize_to(event.position.x, on_right);
+                    cx.notify();
+                }))
+                .on_mouse_up(gpui::MouseButton::Left, cx.listener(Self::end_chat_resize))
+                .on_mouse_up_out(gpui::MouseButton::Left, cx.listener(Self::end_chat_resize))
         });
         Some(
             div()
@@ -634,6 +641,46 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn either_edge_snaps_at_the_default_and_can_drag_past_it() {
+        for on_right in [true, false] {
+            let mut panel = ChatPanel { resize: Some((450., px(500.))), ..ChatPanel::default() };
+            for (proposed, expected) in [
+                (800., 720.),
+                (415., 415.),
+                (414., 400.),
+                (400., 400.),
+                (386., 400.),
+                (385., 385.),
+                (330., 330.),
+                (200., 320.),
+                (390., 400.),
+                (425., 425.),
+            ] {
+                let delta = proposed - 450.;
+                panel.resize_to(px(500. + if on_right { -delta } else { delta }), on_right);
+                assert_eq!(panel.width, expected);
+                assert_eq!(panel.handle.snapped, expected == DEFAULT_WIDTH);
+            }
+        }
+    }
+
+    #[test]
+    fn dismissing_chat_ends_a_drag_and_clears_the_line() {
+        let mut panel = ChatPanel::default();
+        panel.present(false);
+        panel.resize = Some((420., px(500.)));
+        panel.resize_to(px(510.), true);
+        panel.handle.highlighted = true;
+        panel.dismiss();
+        panel.present(false);
+        panel.resize_to(px(400.), true);
+        assert_eq!(panel.width, DEFAULT_WIDTH);
+        assert!(!panel.handle.snapped);
+        assert!(!panel.handle.highlighted);
+        assert!(panel.resize.is_none());
+    }
 
     #[test]
     fn a_preview_pins_without_sliding_out_and_leaves_without_a_border() {
