@@ -341,6 +341,7 @@ impl ChatView {
         let Some(shown) = self.html_pages.remove(id) else { return };
         if let Some(html) = &self.html {
             shown.surface.yield_focus();
+            shown.surface.hide();
             html.engine.close(shown.page);
         }
         self.closing_pages.push((shown.page, shown.surface));

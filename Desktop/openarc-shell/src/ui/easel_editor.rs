@@ -1260,6 +1260,7 @@ impl EaselView {
         let Some(live) = self.live_pages.remove(id) else { return };
         if let Some(pages) = &self.pages {
             live.surface.yield_focus();
+            live.surface.hide();
             pages.engine.close(live.page);
         }
         self.closing_pages.push((live.page, live.surface));

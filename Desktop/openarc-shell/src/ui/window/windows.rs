@@ -3029,6 +3029,7 @@ impl BrowserWindow {
             self.capture_moved_page(tab, live.page, width, cx);
         }
         self.engine.set_hidden(live.page, true);
+        live.surface.hide();
         let reported = self
             .session
             .tab(tab)

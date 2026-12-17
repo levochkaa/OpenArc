@@ -2541,6 +2541,8 @@ impl BrowserWindow {
             self.audible.remove(tab);
             page_menu::forget_tab_page(live.page);
             live.surface.yield_focus();
+            // X11 keeps the holder alive during close. An empty mapped holder covers the next page.
+            live.surface.hide();
             self.engine.close(live.page);
             if self.shown_page == Some(live.page) {
                 self.shown_page = None;
