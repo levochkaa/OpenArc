@@ -27,7 +27,7 @@ script/chromium_watch.sh log             # end of the host log
 - `result: failed`: read the log (`LINES_SHOWN=200 script/chromium_watch.sh log`; `failed_phase` and `error` in
   `--json`). Fix the cause in `script/chromium_host` (a network retry in `engine_build.sh`, a cross-build fix in
   `crossfix.py`, a changed GN argument, a new Windows toolchain); a compile error in the layer, a patch or an override
-  is fixed there. Commit it on a branch of its own, land it on `main` (SKILL.md step 6 says how), push the tools with
+  is fixed there. Commit it on a separate branch. Rebase and fast-forward `main` as in SKILL.md step 5. Push the tools with
   `script/chromium_watch.sh sync`, then `script/chromium_watch.sh retry` and `script/chromium_watch.sh check` to start
   the run again now, and keep going in this thread. A failed run holds newer versions until `retry` or `done`.
 - `result: built`: every override and patch merged cleanly and all targets built; go to step 2 and only review.
@@ -122,8 +122,8 @@ come with the engine (`about_credits.html`).
 
 ## Handover and hold (SKILL.md step 6)
 
-After landing, pull the engine into the main checkout (`"$MAIN/script/chrome_engine.sh" pull` from it, or copy this
-worktree's `ThirdParty/chrome-engine/export` there), so every checkout builds against it.
+After publishing the Beta, pull the engine into the main checkout (`"$MAIN/script/chrome_engine.sh" pull` from it,
+or copy this worktree's `ThirdParty/chrome-engine/export` there), so every checkout builds against it.
 
 Release the watcher's hold so a newer version can start: `script/chromium_watch.sh done --result released --note
 "<tag>"`.

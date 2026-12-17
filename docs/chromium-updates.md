@@ -13,7 +13,7 @@ check: newer stable?  ── yes ──> pipeline   mac-tick: push main's engine
   (Chrome's VersionHistory,      resolve      read host status ── started ──>    resolve conflicts during the build,
    mac, linux, win, win_arm64)   merge        start one thread per version,      fix failures, retry, rebuild,
                                  fetch        send it the milestones:            pull, build, test, smoke,
-                                 build mac,     conflicts, failed, built         Beta, Telegram, stop
+                                 build mac,     conflicts, failed, built         push main, build Beta, publish, `done`, Telegram, stop
                                  linux, win, ── status.json
                                  win-arm64
 ```

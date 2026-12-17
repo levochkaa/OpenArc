@@ -7,7 +7,7 @@ Mac, every 30 min                                Agent thread
 script/ladybird_watch.py tick:                   engine-update skill, Ladybird part:
   newest release tag on GitHub                     pin, fetch, build, port the layer,
   newer than main's LADYBIRD_COMMIT? ── yes ──>    package, app build, test, smoke,
-  start one thread, "started" on Telegram,         Beta, land, `done`, Telegram, stop
+  start one thread, "started" on Telegram,         push main, build Beta, publish, `done`, Telegram, stop
   hold newer releases until `done`
 ```
 

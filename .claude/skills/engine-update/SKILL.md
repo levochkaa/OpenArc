@@ -46,23 +46,58 @@ Run the engine part's smoke tests. Every FAIL is yours to fix before a release. 
 - Version text: the engine part lists the files; `git grep` the old version strings to find them all. Refresh the engine's license text in `Sources/Browser/Resources/Credits.html` if upstream changed it.
 - Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless its version already has a stable release (a GitHub release that is not a pre-release, or the iOS version released on the App Store); then raise it once, as `docs/releasing.md` describes. Another engine's update may publish in the meantime: check again right before step 5.
 
-## 5. Commit and publish the Beta
+## 5. Push main, then build and publish the Beta
 
 Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19` or `tech(ladybird): move to ladybird 2026.48.1`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
 
-Write release notes for people who use the app: which engine version OpenArc now runs, what it brings (Chromium's security fixes; Ladybird's notable fixes from its release notes), and any visible change. Then, from this worktree:
+A Beta request from the owner or either watcher authorizes landing and pushing the release changes, including the version bump. Local verification alone stops at a local commit. Repeat this step for every release fix and rebuild.
+
+Write release notes for people who use the app. Cover the engine version, what it brings (Chromium security fixes or notable Ladybird changes) and visible changes. Set `notes` to the notes file. Run both blocks in the same Bash session.
+
+From the update worktree, fetch and rebase on current `main`. Stop if the primary checkout has local edits, its `main` differs from `origin/main`, or the update includes unrelated commits. If rebasing changes the code or version, repeat the affected checks and confirm the build number is still free.
 
 ```bash
+set -euo pipefail
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
-  ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --prerelease --notes <notes.md>
+git fetch origin main
+test "$(git -C "$MAIN" branch --show-current)" = main
+base="$(git rev-parse origin/main)"
+test "$(git rev-parse main)" = "$base"
+git -C "$MAIN" diff --quiet HEAD
+git rebase "$base"
 ```
 
-`SPARKLE_UPDATES_DIR` keeps the earlier archives, so the appcast gets deltas. `--prerelease` reaches only the Beta channel. Never publish without it here.
+Fast-forward the primary checkout and verify the remote commit before building. Keep the worktree's engine export for the build. Push the tag at that exact commit so a later push to `main` cannot change what the tag points to.
 
-## 6. Land
+```bash
+set -euo pipefail
+: "${MAIN:?}" "${base:?}" "${notes:?}"
+test -s "$notes"
+test "$(git -C "$MAIN" branch --show-current)" = main
+test "$(git rev-parse main)" = "$base"
+git -C "$MAIN" diff --quiet HEAD
+git diff --quiet HEAD
+release_sha="$(git rev-parse HEAD)"
+git -C "$MAIN" merge --ff-only "$release_sha"
+test "$(git rev-parse main)" = "$release_sha"
+git -C "$MAIN" push origin "$release_sha:refs/heads/main"
+test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$release_sha"
+./build.sh build --release
+test "$(git rev-parse HEAD)" = "$release_sha"
+app="$PWD/.build/xcode/Build/Products/Release/OpenArc.app"
+version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+build="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
+tag="v$version-$build"
+git push origin "$release_sha:refs/tags/$tag"
+SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
+  ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --prerelease --app "$app" --tag "$tag" --notes "$notes"
+```
 
-Landing waits for the owner's word: until then the update stays on this branch and the watcher keeps its hold, so go on to step 7 and stop. When the owner says to land it, rebase this branch onto `main` and fast-forward `main` in the main checkout (it stays checked out on `main`): `git -C "$MAIN" merge --ff-only <branch>`. Then do the engine part's handover, which makes the new engine the shared one, and release the watcher's hold with its `done` command. Do not push unless the owner asked.
+`SPARKLE_UPDATES_DIR` keeps the earlier archives for deltas. Never omit `--prerelease` or overwrite an existing tag.
+
+## 6. Hand over the engine
+
+After the Beta is published, follow the engine part's handover instructions to share the new engine and release the watcher's hold with its `done` command.
 
 ## 7. Tell the owner, then stop
 
@@ -72,11 +107,11 @@ script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py no
 
 This is the "finished" message; the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag and that it is on Beta only, which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
 
-End with: reply OK to land it on `main` and promote it to stable. Then stop. Do not land or promote without that reply.
+Ask the owner to reply OK to promote this Beta to stable. Stop until they approve that release.
 
 ## Promote to stable (only after the owner's OK)
 
-The OK also lands the branch: do step 6's landing first.
+Promote the approved tag in place. The release commit is already on `main`.
 
 ```bash
 gh release edit <tag> --repo levochkaa/OpenArc --prerelease=false --latest
