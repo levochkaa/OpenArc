@@ -367,8 +367,9 @@ def cmd_add_build_to_group(args: argparse.Namespace) -> None:
     app = require_app(args.bundle_id)
     group = find_or_create_internal_group(app["id"], args.group)
     # A build that has just turned VALID can still be unknown to this endpoint
-    # for a minute or two, which answers 404 until it catches up.
-    for attempt in range(12):
+    # for several minutes. Retry 404s for up to half an hour.
+    attempts = 120
+    for attempt in range(attempts):
         try:
             request(
                 "POST",
@@ -376,7 +377,7 @@ def cmd_add_build_to_group(args: argparse.Namespace) -> None:
                 body={"data": [{"type": "builds", "id": args.build_id}]},
             )
         except ApiError as error:
-            if error.status == 404 and attempt < 11:
+            if error.status == 404 and attempt < attempts - 1:
                 time.sleep(15)
                 continue
             # Internal groups with access to all builds reject explicit assignment.
