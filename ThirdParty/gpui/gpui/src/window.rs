@@ -2539,31 +2539,33 @@ impl Window {
         });
         platform_window.on_hit_test_window_control({
             let mut cx = cx.to_async();
+            let mut last = None;
             Box::new(move || {
-                handle
-                    .update(&mut cx, |_, window, _cx| {
-                        // A drag area moves the window only where nothing lies over it: the system takes
-                        // the press there, and a button drawn over the area would never get its release.
-                        let frontmost = window.mouse_hit_test.ids.first();
-                        for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
-                            let hit = match area {
-                                WindowControlArea::Drag => frontmost == Some(&hitbox.id),
-                                _ => window.mouse_hit_test.ids.contains(&hitbox.id),
-                            };
-                            if hit {
-                                return Some(*area);
-                            }
+                let area = handle.update(&mut cx, |_, window, _cx| {
+                    // A drag area moves the window only where nothing lies over it: the system takes
+                    // the press there, and a button drawn over the area would never get its release.
+                    let frontmost = window.mouse_hit_test.ids.first();
+                    for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
+                        let hit = match area {
+                            WindowControlArea::Drag => frontmost == Some(&hitbox.id),
+                            _ => window.mouse_hit_test.ids.contains(&hitbox.id),
+                        };
+                        if hit {
+                            return Some(*area);
                         }
-                        None
-                    })
-                    .with_context(|| {
-                        format!(
-                            "hit-testing window controls for window {:?}",
-                            handle.window_id()
-                        )
-                    })
-                    .log_err()
-                    .unwrap_or(None)
+                    }
+                    None
+                });
+                // The system asks while the app is in the middle of an update too (a message loop
+                // run under it): the answer for the pointer's last place stands, where "no area"
+                // made a press on a drag area a press on nothing.
+                match area {
+                    Ok(area) => {
+                        last = area;
+                        area
+                    }
+                    Err(_) => last,
+                }
             })
         });
         platform_window.on_hit_test_native_view({
