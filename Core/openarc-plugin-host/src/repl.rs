@@ -173,6 +173,35 @@ mod tests {
     }
 
     #[test]
+    fn select_aliases_and_mouse_gestures_use_the_existing_page_actions() {
+        let mut expected = [
+            ("choose", json!({"ref":"@e2","values":["Q3"]})),
+            ("choose", json!({"selector":"#month","values":["Jan","Feb"]})),
+            ("mouse", json!({"action":"click","x":2,"y":3})),
+            ("mouse", json!({"action":"move","x":4,"y":5})),
+            ("mouse", json!({"action":"drag","tab":"t1","x":4,"y":5,"toX":30,"toY":20})),
+            ("mouse", json!({"action":"move","x":6,"y":7})),
+            ("use", json!({"tab":"t2"})),
+        ]
+        .into_iter();
+        let session = Session::new(move |method, params| {
+            let (action, args) = expected.next().unwrap();
+            assert_eq!(method, action);
+            assert_eq!(serde_json::from_str::<Value>(&params).unwrap(), args);
+            Ok(r#"{"result":{"tab":"t1"}}"#.into())
+        })
+        .unwrap();
+        session.eval("page.select({ref:'e2', value:'Q3'})").unwrap();
+        session.eval("page.selectOption('#month', [{label:'Jan'}, {value:'Feb'}])").unwrap();
+        assert!(session.eval("page.choose('#month')").is_err());
+        session.eval("const m = page.mouse; m.click(2,3); m.move(4,5); m.down()").unwrap();
+        session.eval("m.move(30,20,{steps:10}); m.up()").unwrap();
+        assert!(session.eval("m.up()").is_err());
+        session.eval("m.move(6,7); m.down(); page.use('t2')").unwrap();
+        assert!(session.eval("m.up()").is_err());
+    }
+
+    #[test]
     fn no_ambient_io_or_unbounded_output() {
         let session = isolated();
         assert_eq!(

@@ -88,6 +88,9 @@ openarc repl --reset
   To fill several fields, use `page.fillForm([["@e3","Ada"],["@e4","London"]])`.
   Also `page.type(text)`, `page.press(key)`, `page.wait(msOrSelector)`, `page.scroll(dy,dx)`
   and `page.mouse("drag",x,y,toX,toY)`. MCP includes the last `page.screenshot()` inline.
+- `page.selectOption(ref,value)` and `page.select({ref:"e3",values:["A"]})` also choose options.
+  Use `page.mouse.click(x,y)`, `.dblclick(x,y)`, `.move(x,y)` or `.drag(x,y,toX,toY)`.
+  A sequence of move, down, move and up sends one straight drag on up. Switching tabs cancels it.
 - Keep secrets out. Use the separate `signin` flow. The sandbox has no file, process
   or network API. A failed command does not undo earlier actions. Use `--reset` or
   MCP `{"reset":true}` to forget variables and keep tabs. Memory expires after 15

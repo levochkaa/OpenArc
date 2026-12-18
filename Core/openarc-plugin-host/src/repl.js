@@ -1,5 +1,8 @@
 ((request, print) => {
+  let pointer, drag;
   const call = (method, params = {}) => {
+    if (['open', 'navigate', 'use', 'back', 'forward', 'reload', 'close', 'mouse'].includes(method))
+      pointer = drag = undefined;
     const reply = JSON.parse(request(method, JSON.stringify(params)));
     if (reply.error) throw new Error(reply.error);
     return reply.result;
@@ -8,7 +11,11 @@
   const display = (...values) => {
     if (!print(values.map(format).join(' '))) throw new Error('Output exceeds 256 KiB. Display a smaller selection.');
   };
-  const target = ref => ref.startsWith('@') ? {ref} : {selector: ref};
+  const target = ref => {
+    if (typeof ref?.ref === 'string') return {ref: ref.ref.replace(/^e(\d+)$/, '@e$1')};
+    if (typeof ref !== 'string') throw new Error('Use an element reference like @e3 or a CSS selector.');
+    return ref.startsWith('@') ? {ref} : {selector: ref};
+  };
   const page = {
     open: url => call('open', {url}),
     goto: url => call('navigate', {url}),
@@ -25,7 +32,11 @@
         page.fill(ref, String(value));
       return page.form();
     },
-    choose: (ref, value) => call('choose', {...target(ref), values: [value].flat()}),
+    choose: (ref, value = ref?.values ?? ref?.value) => {
+      const values = [value].flat().map(v => v?.value ?? v?.label ?? v);
+      if (!values.length || values.some(v => typeof v !== 'string')) throw new Error('Supply option labels or values.');
+      return call('choose', {...target(ref), values});
+    },
     press: key => call('press', {key}),
     type: text => call('type', {text}),
     mouse: (action, x, y, toX, toY) => call('mouse', {action, x, y, toX, toY}),
@@ -39,11 +50,34 @@
   for (const method of ['back', 'forward', 'reload']) page[method] = () => call(method);
   for (const method of ['click', 'dblclick', 'hover', 'check', 'uncheck'])
     page[method] = ref => call(method, target(ref));
-  page.select = page.choose;
+  page.select = page.selectOption = page.choose;
+  const mouse = page.mouse;
+  mouse.click = (x, y) => mouse('click', x, y);
+  mouse.dblclick = (x, y) => mouse('double', x, y);
+  mouse.drag = (x, y, toX, toY) => mouse('drag', x, y, toX, toY);
+  // Only send a complete drag to the engine. An interrupted snippet cannot leave a button pressed.
+  mouse.move = (x, y) => {
+    if (drag) {
+      pointer = {x, y};
+      return;
+    }
+    const result = mouse('move', x, y);
+    pointer = {x, y, tab: result.tab};
+    return result;
+  };
+  mouse.down = () => {
+    if (!pointer || drag) throw new Error('Start a drag with mouse.move(x, y) then mouse.down().');
+    drag = pointer;
+  };
+  mouse.up = () => {
+    if (!drag) throw new Error('No pending drag. Use mouse.down() first.');
+    return call('mouse', {...drag, action: 'drag', toX: pointer.x, toY: pointer.y});
+  };
   page.here = () => page.snapshot({interactive: true});
   page.locator = ref => ({
     click: () => page.click(ref), fill: text => page.fill(ref, text), hover: () => page.hover(ref),
     check: () => page.check(ref), uncheck: () => page.uncheck(ref), select: value => page.choose(ref, value),
+    selectOption: value => page.choose(ref, value),
   });
   Object.assign(globalThis, {
     page, display, console: {log: display}, openTab: page.open, listTabs: page.tabs, useTab: page.use,
