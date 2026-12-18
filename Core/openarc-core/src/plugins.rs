@@ -765,21 +765,36 @@ impl PluginSandbox for SeatbeltSandbox {
         if !request.host.starts_with('/') || !request.plugin_folder.starts_with('/') {
             return Err(invalid("the host and the plugin's folder must be absolute paths"));
         }
-        Ok(vec![
-            "/usr/bin/sandbox-exec".into(),
-            "-D".into(),
-            format!("HOST={}", request.host),
-            "-D".into(),
-            format!("PLUGIN={}", request.plugin_folder),
-            "-p".into(),
-            SEATBELT_PROFILE.into(),
-            request.host.clone(),
+        let mut argv = mac_host(&request.host, &request.plugin_folder);
+        argv.extend([
             "--main".into(),
             format!("{}/{}", request.plugin_folder.trim_end_matches('/'), request.main),
             "--memory-mb".into(),
             request.memory_mb.clamp(16, 1024).to_string(),
-        ])
+        ]);
+        Ok(argv)
     }
+}
+
+fn mac_host(host: &str, folder: &str) -> Vec<String> {
+    vec![
+        "/usr/bin/sandbox-exec".into(),
+        "-D".into(),
+        format!("HOST={}", host),
+        "-D".into(),
+        format!("PLUGIN={}", folder),
+        "-p".into(),
+        SEATBELT_PROFILE.into(),
+        host.to_owned(),
+    ]
+}
+
+/// The agent runs only embedded code and snippets from its channel. Grant no plugin directory.
+#[uniffi::export(name = "core_agent_repl_launch_command")]
+pub fn agent_repl_launch_command(host: String) -> Vec<String> {
+    let mut argv = mac_host(&host, &host);
+    argv.push("--agent-repl".into());
+    argv
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -974,6 +989,17 @@ mod tests {
         let deep = (0..20)
             .fold(r#"{"type":"Text"}"#.to_owned(), |inner, _| format!(r#"{{"type":"List","children":[{inner}]}}"#));
         assert!(read_view(deep).is_err());
+    }
+
+    #[test]
+    fn agent_host_only_uses_the_embedded_repl() {
+        let host = "/Applications/OpenArc.app/Contents/Resources/bin/openarc-plugin-host";
+        let argv = agent_repl_launch_command(host.into());
+        assert_eq!(argv[0], "/usr/bin/sandbox-exec");
+        assert!(argv.contains(&format!("PLUGIN={host}")));
+        assert!(argv.contains(&SEATBELT_PROFILE.to_owned()));
+        assert!(argv.ends_with(&[host.into(), "--agent-repl".into()]));
+        assert!(!argv.iter().any(|arg| arg == "--main"));
     }
 
     #[test]

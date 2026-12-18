@@ -478,6 +478,55 @@ struct BrowserAgentError: Error {
         return nil
     }
 
+    func screenshot(_ params: [String: Any], save: Bool = true) async throws -> [String: Any] {
+        let (model, tab) = try await loadedTarget(params)
+        var capture: [String: Any] = [
+            "format": "png",
+            "captureBeyondViewport": params["fullPage"] as? Bool ?? false,
+        ]
+        if params["ref"] != nil || params["selector"] != nil {
+            capture["clip"] = try await clip(of: node(params, model, tab, reading: true), model, tab.id)
+            capture["captureBeyondViewport"] = true
+        }
+        let annotated = params["annotate"] as? Bool == true
+        var labels = [String]()
+        if annotated {
+            labels = try await showRefLabels(model, tab)
+        }
+        let shot = try await devTools(model, tab.id, "Page.captureScreenshot", capture)
+        if annotated {
+            _ = try? await run(model, tab.id, script: BrowserAgentSnapshot.removeLabelsScript)
+        }
+        guard let base64 = shot["data"] as? String, let data = Data(base64Encoded: base64) else {
+            throw BrowserAgentError("The page gave no picture. A background tab may need `openarc select` first.")
+        }
+        let path = params["path"] as? String ?? FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("openarc-\(UUID().uuidString.prefix(8)).png")
+            .path
+        var result = pageSummary(model, tab.id)
+        if save {
+            try data.write(to: URL(fileURLWithPath: path))
+            result["path"] = path
+        }
+        if let viewport = try? await run(
+            model,
+            tab.id,
+            script: "[innerWidth, innerHeight, devicePixelRatio]",
+        ) as? [Double],
+           viewport.count == 3
+        {
+            result["viewport"] = ["width": viewport[0], "height": viewport[1], "scale": viewport[2]]
+        }
+        if annotated {
+            result["refs"] = labels
+        }
+        if params["includeData"] as? Bool == true {
+            result["data"] = base64
+        }
+        return result
+    }
+
     private func answer(method: String, params: [String: Any]) async throws -> Any {
         switch method {
         case "status": status()
@@ -528,6 +577,7 @@ struct BrowserAgentError: Error {
         case "pin": try pin(params)
         case "split": try split(params)
         case "commandbar": try commandBar(params)
+        case "repl": try await repl(params)
         case "batch": try await batch(params)
         case "here": try await here(params)
         case "dialog": try await dialog(params)
@@ -800,53 +850,6 @@ struct BrowserAgentError: Error {
         return ["text": sections.joined(separator: "\n\n")]
     }
 
-    private func screenshot(_ params: [String: Any]) async throws -> [String: Any] {
-        let (model, tab) = try await loadedTarget(params)
-        var capture: [String: Any] = [
-            "format": "png",
-            "captureBeyondViewport": params["fullPage"] as? Bool ?? false,
-        ]
-        if params["ref"] != nil || params["selector"] != nil {
-            capture["clip"] = try await clip(of: node(params, model, tab, reading: true), model, tab.id)
-            capture["captureBeyondViewport"] = true
-        }
-        let annotated = params["annotate"] as? Bool == true
-        var labels = [String]()
-        if annotated {
-            labels = try await showRefLabels(model, tab)
-        }
-        let shot = try await devTools(model, tab.id, "Page.captureScreenshot", capture)
-        if annotated {
-            _ = try? await run(model, tab.id, script: BrowserAgentSnapshot.removeLabelsScript)
-        }
-        guard let base64 = shot["data"] as? String, let data = Data(base64Encoded: base64) else {
-            throw BrowserAgentError("The page gave no picture. A background tab may need `openarc select` first.")
-        }
-        let path = params["path"] as? String ?? FileManager.default
-            .temporaryDirectory
-            .appendingPathComponent("openarc-\(UUID().uuidString.prefix(8)).png")
-            .path
-        try data.write(to: URL(fileURLWithPath: path))
-        var result = pageSummary(model, tab.id)
-        result["path"] = path
-        if let viewport = try? await run(
-            model,
-            tab.id,
-            script: "[innerWidth, innerHeight, devicePixelRatio]",
-        ) as? [Double],
-           viewport.count == 3
-        {
-            result["viewport"] = ["width": viewport[0], "height": viewport[1], "scale": viewport[2]]
-        }
-        if annotated {
-            result["refs"] = labels
-        }
-        if params["includeData"] as? Bool == true {
-            result["data"] = base64
-        }
-        return result
-    }
-
     private func evaluate(_ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
         if let sealed = sealedTabs[tab.id] {
@@ -865,7 +868,7 @@ struct BrowserAgentError: Error {
         let (model, tab) = try await loadedTarget(params)
         let timeout = (params["timeout"] as? Double) ?? 15
         if let ms = params["ms"] as? Double {
-            try? await Task.sleep(for: .milliseconds(Int(min(ms, 60000))))
+            try? await Task.sleep(for: .milliseconds(Int(max(0, min(ms, 60000)))))
             return ["waited": ms]
         }
         let check: String

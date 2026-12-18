@@ -247,3 +247,21 @@ private final class OneLoginStore: BrowserPasswordStoring {
     let missing = await service.respond(toLine: #"{"method":"tabs","params":{"profile":"Nobody"}}"#)
     #expect(missing.contains("No open window has the profile"))
 }
+
+@Test @MainActor func replRequiresASessionAndResetKeepsTabs() async throws {
+    let service = BrowserAgentService(models: { [] }, approveSignIn: { _, _ in false })
+    let invalid = await service.respond(toLine: #"{"method":"repl","params":{"code":"1"}}"#)
+    #expect(invalid.contains("OPENARC_SESSION"))
+    service.adopt("background", by: "agent", opened: true)
+    _ = try await service.handle(method: "repl", params: ["session": "agent", "reset": true])
+    #expect(service.sessions["agent"]?.current == "background")
+    #expect(service.sessions["agent"]?.owned == ["background"])
+    #expect(service.sessions["agent"]?.repl == nil)
+    let oversized = String(repeating: "a", count: 128 * 1024 + 1)
+    do {
+        _ = try await service.handle(method: "repl", params: ["session": "agent", "code": oversized])
+        Issue.record("Oversized code reached the interpreter")
+    } catch let error as BrowserAgentError {
+        #expect(error.message.contains("128 KiB"))
+    }
+}

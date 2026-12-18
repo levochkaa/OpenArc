@@ -3763,6 +3763,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_normalized_pinned_url(RustBuffer url
 RustBuffer uniffi_openarc_core_fn_func_core_pinned_url_after_move(RustBuffer placement, RustBuffer pinned_url, RustBuffer url, RustBuffer to, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_REPL_LAUNCH_COMMAND
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_REPL_LAUNCH_COMMAND
+RustBuffer uniffi_openarc_core_fn_func_core_agent_repl_launch_command(RustBuffer host, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PLUGIN_CHECK_REQUEST
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PLUGIN_CHECK_REQUEST
 RustBuffer uniffi_openarc_core_fn_func_core_plugin_check_request(RustBuffer manifest, RustBuffer method, RustBuffer params, RustCallStatus *_Nonnull out_status
@@ -8062,6 +8067,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_normalized_pinned_url(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PINNED_URL_AFTER_MOVE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PINNED_URL_AFTER_MOVE
 uint16_t uniffi_openarc_core_checksum_func_core_pinned_url_after_move(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_REPL_LAUNCH_COMMAND
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_REPL_LAUNCH_COMMAND
+uint16_t uniffi_openarc_core_checksum_func_core_agent_repl_launch_command(void
     
 );
 #endif

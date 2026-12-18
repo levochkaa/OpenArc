@@ -51110,6 +51110,17 @@ public func corePinnedUrlAfterMove(placement: CoreTabPlacement, pinnedUrl: Strin
 })
 }
 /**
+ * The agent runs only embedded code and snippets from its channel. Grant no plugin directory.
+ */
+public func coreAgentReplLaunchCommand(host: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_repl_launch_command(
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+/**
  * Holds a request from the plugin's main to its manifest. The browser asks before doing anything; the plugin's
  * own code never decides what it may do.
  */
@@ -56145,6 +56156,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_pinned_url_after_move() != 25998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_repl_launch_command() != 65252) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_plugin_check_request() != 20295) {

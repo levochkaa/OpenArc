@@ -39,6 +39,10 @@ A click first waits up to 1.5 s for a disabled control to turn on, then checks t
 
 `openarc batch` reads command lines from standard input and runs them in order on one connection, stopping at the first that fails (`--keep-going` runs the rest); MCP's `browser_batch` takes the same lines as `commands`. Each step prints its own answer under its line.
 
+On macOS, `openarc repl 'const titles = page.tabs().map(t => t.title)'` and MCP `browser_repl` share a QuickJS global environment for the same caller and session. Run `openarc repl 'display(titles)'` after navigating to retrieve the original titles. `openarc skill` lists the page methods. `openarc repl --reset` or MCP `{"reset":true}` drops the interpreter and leaves tabs alone.
+
+Each interpreter runs in a separate sandboxed `openarc-plugin-host --agent-repl` with no plugin loaded. It only receives its own agent tabs through a restricted channel. Page evaluation follows the normal sign-in protections. The browser stops the process on session expiry, when agent access stops or on quit. Up to eight interpreters may be active, each with a 64 MiB JS heap, 128 KiB of code and 256 KiB of printed output per call. A call has three seconds of script time outside browser requests and 90 seconds overall. Calls to one interpreter cannot overlap. Actions already performed are not rolled back if a later step fails.
+
 Reading a page: `snapshot -i` lists what can be acted on, `snapshot <@ref|selector>` one part of the page, and `snapshot -i --diff` only the lines that changed since the last snapshot with the same options. A snapshot longer than 12,000 characters is cut to that: runs of three or more disabled controls fold into one line, then controls are kept first, then headings and other landmarks, then text, in page order, and a last line says what was left out. `--full` prints all of it, up to 120,000 characters. Same-site frames show under their frame; cross-site frames run in another process and are left out. `screenshot --annotate` draws each ref's box and name on the picture, `screenshot --element <target>` takes one element, `pdf [path]` prints the page.
 
 `read` prints the page's main content as an agent reads it (`core_agent_read_script`): the `main` landmark or article holding most of the text, else the body; headings marked with `#`, list items with `-`, a table row per line, each menu outside the content folded into one line naming how many links it hides, hidden text left out, and a first `scope:` line when the page says what part of a longer list it shows ("1–20 of 340"). `--links` keeps links' addresses as `[text](url)`; it prints 40,000 characters, `--full` up to 120,000. `read <selector>` prints that element's plain text. `read <url> [url…]` reads addresses in background tabs of their own, one after another, and closes them.
@@ -88,6 +92,8 @@ and inspect the result. Native controls may require the person to take over.
 Run `openarc mcp` as a stdio server. It assigns a session for its lifetime if the caller supplies none. For Claude Code:
 
     claude mcp add openarc -- ~/.local/bin/openarc mcp
+
+`browser_act` takes a single page command such as `{"command":"snapshot -i"}`. On macOS, `browser_repl` takes JavaScript such as `{"code":"const labels = page.form(); display(labels)"}`. Give the CLI and the MCP process the same `OPENARC_SESSION` to share the interpreter within one caller. Pipe a multiline snippet to `openarc repl -`.
 
 The browser tools include `browser_snapshot`, `browser_click`, `browser_history`, `browser_notes`, and `browser_download`. Each takes an optional `profile` from `browser_profiles`.
 

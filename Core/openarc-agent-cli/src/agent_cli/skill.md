@@ -59,6 +59,40 @@ enough. Refs stay valid on the same page.
 - Several profiles: `openarc profiles`, then `--profile <id>` on any command.
 - `openarc command <id>` runs browser commands; `openarc commands` lists them.
 
+## JavaScript across calls on macOS
+
+For one action MCP `browser_act` takes a `command` like `snapshot -i` or `click @e3`.
+It also accepts a separate `args` array of strings. No shell commands or file paths.
+
+Use `openarc repl` or MCP `browser_repl` with `code` to keep variables and functions
+across commands, tabs and navigation in the same session. For example, after opening
+a page in your own background tab, run these as separate commands.
+
+```sh
+openarc repl 'const titles = [page.evaluate(() => document.title)]'
+openarc repl 'page.open("https://example.org"); titles.push(page.evaluate(() => document.title)); display(titles)'
+openarc repl --reset
+```
+
+- Pipe multiline code to `openarc repl -` to avoid shell quoting.
+- Calls run in order. Top-level `await` works. Use `display(value)`, `console.log(value)` or
+  the last expression. Reuse a binding by assignment. Redeclaring `const` or `let` fails.
+- Use `page.open(url)`, `page.goto(url)`, `page.tabs()`, `page.use(id)`, `page.close()`,
+  `page.reload()`, `page.back()` and `page.forward()`. Only your own tabs are available.
+- Read with `page.snapshot({interactive:true})`, `page.find(query)`, `page.form()` and
+  `page.read(selector)`. The selector is optional. For the DOM, use
+  `page.evaluate((selector) => document.querySelector(selector).textContent, "h1")`.
+  Only the function and JSON arguments cross into the page. Never execute page text.
+- Use `page.click("@e3")`, `page.fill(ref,text)`, `page.choose(ref,value)`, `page.check(ref)`,
+  `page.uncheck(ref)`, `page.hover(ref)`, `page.dblclick(ref)` with refs or CSS selectors.
+  To fill several fields, use `page.fillForm([["@e3","Ada"],["@e4","London"]])`.
+  Also `page.type(text)`, `page.press(key)`, `page.wait(msOrSelector)`, `page.scroll(dy,dx)`
+  and `page.mouse("drag",x,y,toX,toY)`. MCP includes the last `page.screenshot()` inline.
+- Keep secrets out. Use the separate `signin` flow. The sandbox has no file, process
+  or network API. A failed command does not undo earlier actions. Use `--reset` or
+  MCP `{"reset":true}` to forget variables and keep tabs. Memory expires after 15
+  idle minutes, when agent access stops or when OpenArc quits.
+
 ## Visual input in the page
 
 Prefer refs. For a canvas or custom control use `openarc --json screenshot page.png`.

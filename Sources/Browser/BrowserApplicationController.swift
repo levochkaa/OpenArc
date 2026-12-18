@@ -2148,7 +2148,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private func updateAgentServer(enabled: Bool) {
-        if agentServer != nil { agentGate.cancelPendingApprovals() }
+        if agentServer != nil {
+            agentGate.cancelPendingApprovals()
+            agentService.stopREPLs()
+        }
         agentServer?.stop()
         agentServer = nil
         guard enabled else { return }

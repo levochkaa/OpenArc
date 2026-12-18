@@ -30,6 +30,9 @@ Reading
   screenshot [path] [--full] [--annotate] [--element <target>]
                            --annotate draws each ref's box and name on the picture
   pdf [path] [--landscape] Print the page to a PDF
+  repl <javascript>        Keep JS variables and call page.* across commands in one session (Mac)
+  repl -                   Read a multiline snippet from stdin
+  repl --reset             Forget variables and functions, keep tabs
   eval <javascript>        Run a script and print its value
   wait <selector> | --text <text> | --ms <n>
   viewport <width> <height> [--mobile] | viewport --reset

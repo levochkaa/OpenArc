@@ -196,7 +196,15 @@ pub fn command(arguments: Vec<String>) -> CoreAgentCliCommand {
             }
         }
         Some(_) => match parse(&arguments) {
-            Ok((method, params, json)) => {
+            Ok((method, mut params, json)) => {
+                if method == "repl" && params.get("code").and_then(Value::as_str) == Some("-") {
+                    use std::io::Read;
+                    let mut code = String::new();
+                    if let Err(error) = std::io::stdin().take(128 * 1024 + 1).read_to_string(&mut code) {
+                        return CoreAgentCliCommand::Failure { message: format!("Can't read JavaScript: {error}") };
+                    }
+                    params.insert("code".into(), code.into());
+                }
                 let show_diff = params.get("showDiff") == Some(&Value::Bool(true));
                 let path_keys = ["path", "files"]
                     .iter()
@@ -403,6 +411,15 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
             if let Some(path) = args.get(1) {
                 params.insert("path".into(), (*path).into());
             }
+        }
+        "repl" if flag("--reset") && args.is_empty() => {
+            params.insert("reset".into(), true.into());
+        }
+        "repl" => {
+            if args.is_empty() || flag("--reset") {
+                return Err("Use openarc repl '<javascript>' or openarc repl --reset.".into());
+            }
+            params.insert("code".into(), joined(0).into());
         }
         "eval" => {
             require(1)?;
@@ -851,7 +868,7 @@ pub fn output(method: String, result: String, json: bool, diff: bool) -> String 
         "snapshot" => text(if diff { "diff" } else { "snapshot" }),
         "here" => format!("{} — {}\n", text("title").trim_end(), text("url").trim_end()) + &text("snapshot"),
         "batch" => batch_output(&value),
-        "read" => text("text"),
+        "read" | "repl" => text("text"),
         "tabs" => lines(&|tab| {
             let mut marker = if as_bool(tab.get("selected")) == Some(true) { "*" } else { " " }.to_owned();
             // An agent's own tabs: `>` the one its commands go to, `+` the others it opened.
@@ -924,6 +941,28 @@ fn catalog() -> Value {
     serde_json::from_str(TOOLS).unwrap_or(Value::Null)
 }
 
+/// A single browser action. Parse the CLI syntax without a shell, local file access or UI selection.
+fn action(args: &Map<String, Value>) -> Result<(String, Map<String, Value>), String> {
+    let mut argv = words(args.get("command").and_then(Value::as_str).ok_or("Missing command.")?)?;
+    if let Some(extra) = args.get("args") {
+        for word in extra.as_array().ok_or("Expected an array of arguments.")? {
+            argv.push(word.as_str().ok_or("Expected string arguments.")?.to_owned());
+        }
+    }
+    let (method, mut params, _) = parse(&argv)?;
+    match method.as_str() {
+        "open" | "navigate" | "tabs" | "use" | "close" | "back" | "forward" | "reload" | "read" | "find" | "form"
+        | "snapshot" | "click" | "dblclick" | "hover" | "check" | "uncheck" | "choose" | "fill" | "type" | "press"
+        | "mouse" | "scroll" | "wait" => {}
+        "screenshot" if !params.contains_key("path") => {}
+        _ => return Err("Use a page command without files, such as snapshot -i.".into()),
+    }
+    if let Some(profile) = args.get("profile") {
+        params.insert("profile".into(), profile.clone());
+    }
+    Ok((method, params))
+}
+
 /// The answer to one line on standard input.
 #[uniffi::export(name = "core_agent_mcp_step")]
 pub fn mcp_step(line: String) -> CoreAgentMcpStep {
@@ -955,6 +994,7 @@ pub fn mcp_step(line: String) -> CoreAgentMcpStep {
                 .as_array()
                 .into_iter()
                 .flatten()
+                .filter(|tool| cfg!(target_os = "macos") || tool["method"] != "repl")
                 .map(|tool| {
                     let mut properties = tool["properties"].as_object().cloned().unwrap_or_default();
                     if !matches!(tool["name"].as_str(), Some("browser_profiles" | "browser_logins")) {
@@ -975,12 +1015,23 @@ pub fn mcp_step(line: String) -> CoreAgentMcpStep {
             let Some(tool) = catalog["tools"].as_array().into_iter().flatten().find(|tool| tool["name"] == name) else {
                 return CoreAgentMcpStep::Reply { line: error_reply(id, -32602, format!("Unknown tool {name}")) };
             };
-            let method = tool["method"].as_str().unwrap_or_default().to_owned();
+            let mut method = tool["method"].as_str().unwrap_or_default().to_owned();
             let mut arguments = params
                 .and_then(|params| params.get("arguments"))
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
+            // A tool cannot choose another conversation's browser state.
+            arguments.remove("session");
+            if method == "act" {
+                match action(&arguments) {
+                    Ok(parsed) => (method, arguments) = parsed,
+                    Err(message) => return CoreAgentMcpStep::Reply { line: error_reply(id, -32602, message) },
+                }
+                if let Some(diff) = arguments.remove("showDiff") {
+                    arguments.insert("diff".into(), diff);
+                }
+            }
             if method == "screenshot" {
                 arguments.insert("includeData".into(), true.into());
             }
@@ -1355,6 +1406,40 @@ mod tests {
         assert!(parse_line("mouse drag 1 2").is_err());
         assert!(parse_line("mouse click 1 inf").is_err());
         assert_eq!(parse_line("use xyz").unwrap().1["tab"], "xyz");
+    }
+
+    #[test]
+    fn browser_act_only_forwards_page_actions() {
+        let act = |command: &str| action(json!({"command":command}).as_object().unwrap());
+        assert_eq!(act("fill @e3 'a b'").unwrap().1["text"], "a b");
+        assert!(act("select tab-id").is_err());
+        assert!(act("computer click").is_err());
+        assert!(act("screenshot tmp.png").is_err());
+        let line = json!({"id":7,"method":"tools/call","params":{"name":"browser_act",
+            "arguments":{"command":"snapshot","args":["-i","--diff"]}}});
+        let CoreAgentMcpStep::Call { method, arguments, show_diff, .. } = mcp_step(line.to_string()) else { panic!() };
+        assert_eq!(method, "snapshot");
+        assert!(show_diff);
+        assert_eq!(arguments, r#"{"interactive":true}"#);
+    }
+
+    #[test]
+    fn repl_uses_the_same_method_for_shell_and_mcp() {
+        let code = "const n = await page.read(); display(n)";
+        let (method, args, json) = parse(&["repl".into(), code.into(), "--json".into()]).unwrap();
+        assert!(json);
+        assert_eq!(method, "repl");
+        assert_eq!(args["code"], code);
+        assert!(parse(&["repl".into()]).is_err());
+        assert!(parse(&["repl".into(), "--reset".into(), code.into()]).is_err());
+        assert_eq!(parse(&["repl".into(), "--reset".into()]).unwrap().1["reset"], true);
+        let request = serde_json::json!({"id":1,"method":"tools/call","params":{
+            "name":"browser_repl","arguments":{"code":code,"session":"other"}
+        }});
+        let CoreAgentMcpStep::Call { method, arguments, .. } = mcp_step(request.to_string()) else { panic!() };
+        assert_eq!(method, "repl");
+        assert_eq!(arguments, Value::Object(args).to_string());
+        assert_eq!(output(method, r#"{"text":"42"}"#.into(), false, false), "42\n");
     }
 
     #[test]

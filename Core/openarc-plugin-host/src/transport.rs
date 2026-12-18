@@ -25,7 +25,7 @@ pub(super) fn write_message(writer: &mut impl Write, line: &str) -> io::Result<(
 
 /// Count the newline against the limit. Discard the rest of an oversized line without buffering
 /// it or treating its tail as the next command. As with read_line, EOF may end the last message.
-fn next_message(reader: &mut impl BufRead) -> io::Result<Option<String>> {
+pub(super) fn next_message(reader: &mut impl BufRead) -> io::Result<Option<String>> {
     loop {
         let mut bytes = Vec::new();
         // Vec may double its capacity on a short socket read. Above half the limit, reserve

@@ -7,6 +7,7 @@ import Foundation
 /// The tabs of one agent conversation (`session` in a request, from the agent's environment): the ones it opened,
 /// which it may close and which close by themselves when it goes quiet, and the one its commands go to.
 struct BrowserAgentSession {
+    var repl: BrowserAgentREPL?
     var owned = [String]()
     var current: String?
     var lastUsed = Date()
@@ -26,6 +27,7 @@ extension BrowserAgentService {
     func touchSession(_ params: [String: Any]) {
         let now = Date()
         for (name, state) in sessions where now.timeIntervalSince(state.lastUsed) >= Self.idleTabLifetime {
+            state.repl?.stop()
             sessions[name] = nil
             for id in state.owned {
                 guard let (model, tab) = tab(id) else { continue }

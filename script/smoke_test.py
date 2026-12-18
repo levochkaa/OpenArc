@@ -1699,6 +1699,23 @@ class SmokeTest:
         def agent(*args: str):
             return self.instance.cli(*args, session="smoke-a")
 
+        # The JS context is per conversation. Reopening the CLI and loading another
+        # document must keep it, while a reset must leave the target tab alone.
+        agent("repl", "const title = await page.read('h1'); page.reload()")
+        if agent("repl", "title").get("text") != title:
+            wrong["repl-navigation"] = "lost a binding on reload"
+        if self.instance.cli("repl", "typeof title", session="smoke-b").get("text") != "undefined":
+            wrong["repl-isolation"] = "another session read a binding"
+        try:
+            agent("repl", f"page.use({json.dumps(person)})")
+            wrong["repl-use"] = "the REPL reached the person's tab"
+        except RuntimeError:
+            pass
+        agent("repl", "--reset")
+        if agent("repl", "[typeof title, page.tabs().length].join(',')").get("text") != "undefined,1":
+            wrong["repl-reset"] = "reset kept a binding or lost the tab"
+        agent("repl", "--reset")
+        self.instance.cli("repl", "--reset", session="smoke-b")
         fields = agent("form")["snapshot"]
         self.instance.eval("document.getElementById('reveal').type = 'text'; true", opened["tab"])
         if "fixture-marker" in fields or "fixture-marker" in agent("snapshot")["snapshot"]:
