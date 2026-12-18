@@ -244,17 +244,19 @@ func preparedScript(at path: String) throws -> String {
 
 // MARK: - Entry
 
-// Native automation is a separate, locally installed program with its own OS permissions.
+// Native apps are Cua Driver's: a separate app with its own macOS permissions, where its installer puts it.
 // Never forward a browser socket request to the driver.
 if CommandLine.arguments.dropFirst().first == "computer" {
-    let driver = "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
+    guard let driver = coreAgentCliComputerDriver() else {
+        FileHandle.standardError.write(Data(coreAgentCliComputerMissing().utf8))
+        exit(127)
+    }
     let arguments = [driver] + CommandLine.arguments.dropFirst(2)
     let strings = arguments.map { strdup($0) } + [nil]
     strings.withUnsafeBufferPointer { buffer in
         _ = execv(driver, buffer.baseAddress!)
     }
-    FileHandle.standardError
-        .write(Data("Cannot run \(driver). Install Cua Driver from https://cua.ai/docs/cua-driver.\n".utf8))
+    FileHandle.standardError.write(Data("Cannot run \(driver).\n".utf8))
     exit(127)
 }
 

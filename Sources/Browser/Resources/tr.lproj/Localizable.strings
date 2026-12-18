@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Listelenen sekmeler";
 "browser.chat.tool.command" = "Koştu";
 "browser.chat.tool.write" = "Yazdı";
+"browser.chat.tool.apps" = "Uygulamalarınıza baktım";
+"browser.chat.tool.app" = "Bir uygulama kullandım";
+"browser.chat.tool.apps_ready" = "Uygulamaları kullanmaya hazırlandım";
 "browser.settings.chat.section" = "Sohbet";
 "browser.settings.chat.signed_out" = "Oturum açılmadı";
 "browser.settings.chat.detail" = "Sohbet, ChatGPT planınızda çalışır ve sınırlarına göre sayılır. OpenArc'ın kendine ait bir anahtarı yoktur.";

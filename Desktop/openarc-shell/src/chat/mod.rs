@@ -6,7 +6,7 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{
         Arc,
@@ -294,10 +294,15 @@ impl Chats {
         let agent = files.agent_directory();
         let extension = agent.join("openarc-chat.ts");
         std::fs::write(&extension, EXTENSION).map_err(|error| error.to_string())?;
+        let inherited: Vec<(String, String)> = std::env::vars().collect();
+        let home =
+            PathBuf::from(std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default());
+        let computer = openarc_agent_cli::cua_driver::find(os(), &home, &inherited, Path::is_file);
         let days = ((now() + openarc_native::utc_offset_seconds() as f64) / 86_400.).floor() as i64;
         let system = agent.join("openarc-system.md");
         let work = files.work_directory().to_string_lossy().into_owned();
-        std::fs::write(&system, prompt::system(&work, &prompt::day(days), os())).map_err(|error| error.to_string())?;
+        let text = prompt::system(&work, &prompt::day(days), os(), computer.is_some());
+        std::fs::write(&system, text).map_err(|error| error.to_string())?;
         let guide = agent.join("openarc-guide.md");
         let guide = match openarc_agent_cli::command(vec!["skill".into()]) {
             openarc_agent_cli::CoreAgentCliCommand::Print { text } => std::fs::write(&guide, text).ok().map(|()| guide),
@@ -307,9 +312,6 @@ impl Chats {
         let skills = skills.is_dir().then_some(skills);
         let executable = release.executable(&self.agent_root);
         let tool = tool_path();
-        let inherited: Vec<(String, String)> = std::env::vars().collect();
-        let home =
-            PathBuf::from(std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default());
         let user = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
         let temporary = std::env::temp_dir();
         Ok(prompt::launch(
@@ -323,6 +325,7 @@ impl Chats {
                 socket: self.socket.as_deref().unwrap_or(""),
                 guide: guide.as_deref(),
                 skills: skills.as_deref(),
+                computer: computer.as_deref(),
                 system_prompt: &system,
                 inherited: &inherited,
                 home: &home,

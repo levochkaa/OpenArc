@@ -430,6 +430,18 @@ extension BrowserStrings {
         "browser.chat.tool.write",
         comment: "Assistant step: wrote a file. The path follows.",
     ) }
+    static var chatToolApps: String { BrowserAppLanguage.localized(
+        "browser.chat.tool.apps",
+        comment: "Assistant step: looked at the apps and windows open on the computer.",
+    ) }
+    static var chatToolApp: String { BrowserAppLanguage.localized(
+        "browser.chat.tool.app",
+        comment: "Assistant step: did something in an app on the computer, such as dragging or choosing a menu item.",
+    ) }
+    static var chatToolAppsReady: String { BrowserAppLanguage.localized(
+        "browser.chat.tool.apps_ready",
+        comment: "Assistant step: loaded what it needs to see and control the computer's apps.",
+    ) }
     static var settingsChatSection: String { BrowserAppLanguage.localized(
         "browser.settings.chat.section",
         comment: "Settings section for the chat with the browser's assistant.",

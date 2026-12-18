@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "แท็บที่ระบุไว้";
 "browser.chat.tool.command" = "วิ่ง";
 "browser.chat.tool.write" = "เขียน";
+"browser.chat.tool.apps" = "ดูแอปของคุณแล้ว";
+"browser.chat.tool.app" = "ใช้แอปแล้ว";
+"browser.chat.tool.apps_ready" = "เตรียมพร้อมใช้แอปแล้ว";
 "browser.settings.chat.section" = "แชท";
 "browser.settings.chat.signed_out" = "ไม่ได้ลงชื่อเข้าใช้";
 "browser.settings.chat.detail" = "การแชททำงานบนแผน ChatGPT ของคุณและนับรวมในขีดจำกัด OpenArc ไม่มีคีย์ของตัวเอง";

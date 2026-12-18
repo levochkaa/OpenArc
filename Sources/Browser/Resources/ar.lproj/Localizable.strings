@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "علامات التبويب المدرجة";
 "browser.chat.tool.command" = "ركض";
 "browser.chat.tool.write" = "كتب";
+"browser.chat.tool.apps" = "نظرت إلى تطبيقاتك";
+"browser.chat.tool.app" = "استخدمت تطبيقًا";
+"browser.chat.tool.apps_ready" = "استعددت لاستخدام التطبيقات";
 "browser.settings.chat.section" = "الدردشة";
 "browser.settings.chat.signed_out" = "لم يتم تسجيل الدخول";
 "browser.settings.chat.detail" = "يتم تشغيل الدردشة وفقًا لخطة ChatGPT الخاصة بك ويتم احتسابها ضمن حدودها. OpenArc ليس لديه مفتاح خاص به.";

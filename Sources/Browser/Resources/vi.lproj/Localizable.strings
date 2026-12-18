@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Các tab được liệt kê";
 "browser.chat.tool.command" = "Chạy";
 "browser.chat.tool.write" = "đã viết";
+"browser.chat.tool.apps" = "Đã xem các ứng dụng của bạn";
+"browser.chat.tool.app" = "Đã dùng một ứng dụng";
+"browser.chat.tool.apps_ready" = "Đã sẵn sàng dùng ứng dụng";
 "browser.settings.chat.section" = "Trò chuyện";
 "browser.settings.chat.signed_out" = "Chưa đăng nhập";
 "browser.settings.chat.detail" = "Cuộc trò chuyện chạy trên gói ChatGPT của bạn và được tính vào giới hạn của gói đó. OpenArc không có khóa riêng.";

@@ -127,7 +127,26 @@ struct BrowserChatTranscript: Equatable {
             keys.lazy.compactMap { arguments[$0] as? String }.first { !$0.isEmpty }.map(Self.shortened) ?? ""
         }
         let joined = { (verb: String, object: String) in object.isEmpty ? verb : "\(verb) \(object)" }
+        if toolName.hasPrefix("mcp__computer__") {
+            switch toolName.dropFirst("mcp__computer__".count) {
+            case "get_accessibility_tree", "get_window_state", "list_apps", "list_windows", "verify_state", "zoom":
+                return BrowserStrings.chatToolApps
+            case "get_desktop_state": return BrowserStrings.chatToolScreenshot
+            case "launch_app": return joined(BrowserStrings.chatToolOpen, argument(["name", "bundle_id"]))
+            // The driver's click names no target the person would know.
+            case "click", "double_click", "right_click": return BrowserStrings.chatToolClick
+            case "set_value", "type_text": return joined(BrowserStrings.chatToolType, argument(["text", "value"]))
+            case "press_key": return joined(BrowserStrings.chatToolPress, argument(["key"]))
+            case "hotkey":
+                let keys = (arguments["keys"] as? [Any] ?? []).compactMap { $0 as? String }
+                return joined(BrowserStrings.chatToolPress, keys.joined(separator: "+"))
+            case "check_permissions", "get_guide": return BrowserStrings.chatToolAppsReady
+            default: return BrowserStrings.chatToolApp
+            }
+        }
         switch name {
+        // Only Cua Driver's tools load through tool_search in the chat (`openarc-chat.ts`).
+        case "tool_search": return BrowserStrings.chatToolAppsReady
         case "navigate", "open": return joined(BrowserStrings.chatToolOpen, argument(["url"]))
         // The agent's own `read` reads a file; the browser's reads a page.
         case "read" where toolName != "read":

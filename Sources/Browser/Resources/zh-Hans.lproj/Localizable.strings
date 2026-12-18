@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "列出的选项卡";
 "browser.chat.tool.command" = "然";
 "browser.chat.tool.write" = "写了";
+"browser.chat.tool.apps" = "看了你的 App";
+"browser.chat.tool.app" = "使用了一个 App";
+"browser.chat.tool.apps_ready" = "准备好使用 App";
 "browser.settings.chat.section" = "聊天";
 "browser.settings.chat.signed_out" = "未登录";
 "browser.settings.chat.detail" = "聊天在您的 ChatGPT 计划上运行，并根据其限制进行计数。 OpenArc 没有自己的密钥。";

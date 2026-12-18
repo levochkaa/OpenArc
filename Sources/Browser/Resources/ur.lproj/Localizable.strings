@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "فہرست کردہ ٹیبز";
 "browser.chat.tool.command" = "بھاگا۔";
 "browser.chat.tool.write" = "لکھا";
+"browser.chat.tool.apps" = "آپ کی ایپس دیکھیں";
+"browser.chat.tool.app" = "ایک ایپ استعمال کی";
+"browser.chat.tool.apps_ready" = "ایپس استعمال کرنے کی تیاری کی";
 "browser.settings.chat.section" = "گپ شپ";
 "browser.settings.chat.signed_out" = "سائن ان نہیں ہے۔";
 "browser.settings.chat.detail" = "چیٹ آپ کے ChatGPT پلان پر چلتی ہے اور اس کی حدود میں شمار ہوتی ہے۔ OpenArc کی اپنی کوئی کلید نہیں ہے۔";

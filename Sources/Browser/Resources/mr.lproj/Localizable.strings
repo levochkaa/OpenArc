@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "सूचीबद्ध टॅब";
 "browser.chat.tool.command" = "धावले";
 "browser.chat.tool.write" = "लिहिले";
+"browser.chat.tool.apps" = "तुमची ॲप्स पाहिली";
+"browser.chat.tool.app" = "एक ॲप वापरलं";
+"browser.chat.tool.apps_ready" = "ॲप्स वापरण्याची तयारी केली";
 "browser.settings.chat.section" = "गप्पा";
 "browser.settings.chat.signed_out" = "साइन इन नाही";
 "browser.settings.chat.detail" = "चॅट तुमच्या ChatGPT प्लॅनवर चालते आणि त्याच्या मर्यादेत मोजले जाते. OpenArc ची स्वतःची कोणतीही की नाही.";

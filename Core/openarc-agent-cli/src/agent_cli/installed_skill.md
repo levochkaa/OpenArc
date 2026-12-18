@@ -3,8 +3,7 @@ name: openarc
 description: >-
   Control the person's OpenArc browser from the shell. Use for background web research,
   existing tabs, authenticated sites, forms, saved sign-ins, screenshots, PDFs, notes,
-  history and downloads. On macOS, use openarc computer for native app windows and
-  system controls when page commands are insufficient.
+  history and downloads.
 ---
 
 # OpenArc

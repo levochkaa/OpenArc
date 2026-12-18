@@ -6,7 +6,8 @@ lightest model of its list (`gpt-6-luna`) at low reasoning with the sign-in's to
 sorts the tabs by what their titles end with, and other tasks answer in their shape (a summary after a lead-in Max
 drops). The first answer to a conversation calls the browser's `browser_open` tool with the address after
 "open " in the person's message, `show_html` with a small chart for "show ", or `bash` with the command after "run " (`write` where the agent has no shell, as
-on Windows without one); once the tool's result is in, it answers
+on Windows without one), or, for "apps", `tool_search` for Cua Driver's window list and then
+`mcp__computer__list_windows` once loaded; once the tool's result is in, it answers
 in words, quoting the result's first line. Nothing here reaches the network.
 
   chat_stub.py PORT
@@ -178,6 +179,16 @@ class Handler(BaseHTTPRequestHandler):
                                else ("write", {"path": "parity.txt", "content": command}))
             chunk({"role": "assistant", "content": None, "tool_calls": [{
                 "index": 0, "id": "call_stub_run", "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments)},
+            }]})
+            chunk({}, "tool_calls")
+        elif "apps" in content and "tool_search" in tools and len(tool_results) < 2:
+            # Cua Driver's tools load through tool_search; the next request declares the window list.
+            loaded = "mcp__computer__list_windows" in tools
+            name, arguments = (("mcp__computer__list_windows", {}) if loaded
+                               else ("tool_search", {"query": "list windows"}))
+            chunk({"role": "assistant", "content": None, "tool_calls": [{
+                "index": 0, "id": f"call_stub_apps_{len(tool_results)}", "type": "function",
                 "function": {"name": name, "arguments": json.dumps(arguments)},
             }]})
             chunk({}, "tool_calls")

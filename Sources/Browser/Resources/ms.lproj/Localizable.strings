@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Tab tersenarai";
 "browser.chat.tool.command" = "Berlari";
 "browser.chat.tool.write" = "menulis";
+"browser.chat.tool.apps" = "Melihat apl anda";
+"browser.chat.tool.app" = "Menggunakan apl";
+"browser.chat.tool.apps_ready" = "Bersedia untuk menggunakan apl";
 "browser.settings.chat.section" = "Sembang";
 "browser.settings.chat.signed_out" = "Tidak dilog masuk";
 "browser.settings.chat.detail" = "Sembang berjalan pada pelan ChatGPT anda dan dikira terhadap hadnya. OpenArc tidak mempunyai kunci sendiri.";

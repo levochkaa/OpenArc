@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Pestanyes enumerades";
 "browser.chat.tool.command" = "Ran";
 "browser.chat.tool.write" = "Va escriure";
+"browser.chat.tool.apps" = "He mirat les teves apps";
+"browser.chat.tool.app" = "He fet servir una app";
+"browser.chat.tool.apps_ready" = "M'he preparat per fer servir apps";
 "browser.settings.chat.section" = "Xatejar";
 "browser.settings.chat.signed_out" = "No s'ha iniciat la sessió";
 "browser.settings.chat.detail" = "El xat s'executa al vostre pla de ChatGPT i compta amb els seus límits. OpenArc no té clau pròpia.";

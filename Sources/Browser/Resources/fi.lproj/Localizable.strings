@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Listatut välilehdet";
 "browser.chat.tool.command" = "Juoksi";
 "browser.chat.tool.write" = "Kirjoitti";
+"browser.chat.tool.apps" = "Katsoin sovelluksiasi";
+"browser.chat.tool.app" = "Käytin sovellusta";
+"browser.chat.tool.apps_ready" = "Valmistauduin käyttämään sovelluksia";
 "browser.settings.chat.section" = "Chat";
 "browser.settings.chat.signed_out" = "Ei kirjautunut sisään";
 "browser.settings.chat.detail" = "Chat toimii ChatGPT-suunnitelmassasi ja laskee sen rajoituksiin. OpenArcilla ei ole omaa avainta.";

@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "பட்டியலிடப்பட்ட தாவல்கள்";
 "browser.chat.tool.command" = "ஓடியது";
 "browser.chat.tool.write" = "எழுதினார்";
+"browser.chat.tool.apps" = "உங்கள் ஆப்களைப் பார்த்தேன்";
+"browser.chat.tool.app" = "ஒரு ஆப்பைப் பயன்படுத்தினேன்";
+"browser.chat.tool.apps_ready" = "ஆப்களைப் பயன்படுத்தத் தயாரானேன்";
 "browser.settings.chat.section" = "அரட்டை";
 "browser.settings.chat.signed_out" = "உள்நுழையவில்லை";
 "browser.settings.chat.detail" = "அரட்டை உங்கள் ChatGPT திட்டத்தில் இயங்குகிறது மற்றும் அதன் வரம்புகளுக்கு எதிராக கணக்கிடப்படுகிறது. OpenArc க்கு அதன் சொந்த சாவி இல்லை.";

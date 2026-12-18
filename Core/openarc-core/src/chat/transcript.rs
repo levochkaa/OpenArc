@@ -370,7 +370,27 @@ pub fn title(tool_name: &str, arguments: &Map<String, Value>) -> (Text, String) 
             .unwrap_or_default()
     };
     let key = |key: &'static str, object: String| (Text::Key(key), object);
+    if let Some(name) = tool_name.strip_prefix("mcp__computer__") {
+        return match name {
+            "list_apps" | "list_windows" | "get_accessibility_tree" | "get_window_state" | "zoom" | "verify_state" => {
+                key("browser.chat.tool.apps", String::new())
+            }
+            "get_desktop_state" => key("browser.chat.tool.screenshot", String::new()),
+            "launch_app" => key("browser.chat.tool.open", argument(&["name", "bundle_id"])),
+            "click" | "double_click" | "right_click" => key("browser.chat.tool.click", String::new()),
+            "type_text" | "set_value" => key("browser.chat.tool.type", argument(&["text", "value"])),
+            "press_key" => key("browser.chat.tool.press", argument(&["key"])),
+            "hotkey" => {
+                let keys = arguments.get("keys").and_then(Value::as_array).into_iter().flatten();
+                key("browser.chat.tool.press", keys.filter_map(Value::as_str).collect::<Vec<_>>().join("+"))
+            }
+            "get_guide" | "check_permissions" => key("browser.chat.tool.apps_ready", String::new()),
+            _ => key("browser.chat.tool.app", String::new()),
+        };
+    }
     match name {
+        // Only Cua Driver's tools load through tool_search in the chat (`openarc-chat.ts`).
+        "tool_search" => key("browser.chat.tool.apps_ready", String::new()),
         "navigate" | "open" => key("browser.chat.tool.open", argument(&["url"])),
         "read" if tool_name != "read" => {
             let target = argument(&["url", "selector", "target"]);
@@ -523,6 +543,26 @@ mod tests {
             title("mcp__openarc__browser_get_cookies", &Map::new()),
             (Text::Plain("Get Cookies".into()), String::new())
         );
+        let computer = |name: &str, arguments: Value| title(name, arguments.as_object().unwrap());
+        assert_eq!(computer("tool_search", json!({"query": "windows"})).0, Text::Key("browser.chat.tool.apps_ready"));
+        assert_eq!(
+            computer("mcp__computer__get_window_state", json!({"pid": 1})).0,
+            Text::Key("browser.chat.tool.apps")
+        );
+        assert_eq!(
+            computer("mcp__computer__launch_app", json!({"name": "Notes"})),
+            (Text::Key("browser.chat.tool.open"), "Notes".into())
+        );
+        assert_eq!(
+            computer("mcp__computer__hotkey", json!({"keys": ["cmd", "s"]})),
+            (Text::Key("browser.chat.tool.press"), "cmd+s".into())
+        );
+        // The driver's click names no target the person would know.
+        assert_eq!(
+            computer("mcp__computer__click", json!({"element_token": "s1:4"})),
+            (Text::Key("browser.chat.tool.click"), String::new())
+        );
+        assert_eq!(computer("mcp__computer__run_steps", json!({"steps": []})).0, Text::Key("browser.chat.tool.app"));
         let long = "x".repeat(80);
         assert_eq!(title("bash", &args(json!({"command": long}))).1.chars().count(), 60);
         let confirm = Question {

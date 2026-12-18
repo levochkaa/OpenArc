@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Onglets répertoriés";
 "browser.chat.tool.command" = "Couru";
 "browser.chat.tool.write" = "A écrit";
+"browser.chat.tool.apps" = "J'ai regardé tes apps";
+"browser.chat.tool.app" = "J'ai utilisé une app";
+"browser.chat.tool.apps_ready" = "Je me suis préparé à utiliser des apps";
 "browser.settings.chat.section" = "Discuter";
 "browser.settings.chat.signed_out" = "Non connecté";
 "browser.settings.chat.detail" = "Le chat s'exécute sur votre forfait ChatGPT et est pris en compte dans ses limites. OpenArc n'a pas de clé propre.";

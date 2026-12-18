@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "כרטיסיות ברשימה";
 "browser.chat.tool.command" = "רץ";
 "browser.chat.tool.write" = "כתב";
+"browser.chat.tool.apps" = "הסתכל ביישומים שלך";
+"browser.chat.tool.app" = "השתמש ביישום";
+"browser.chat.tool.apps_ready" = "התכונן להשתמש ביישומים";
 "browser.settings.chat.section" = "צ'אט";
 "browser.settings.chat.signed_out" = "לא מחובר";
 "browser.settings.chat.detail" = "הצ'אט פועל בתוכנית ChatGPT שלך ונחשב כנגד המגבלות שלו. ל-OpenArc אין מפתח משלו.";

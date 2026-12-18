@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Pestañas listadas";
 "browser.chat.tool.command" = "corrió";
 "browser.chat.tool.write" = "Escribió";
+"browser.chat.tool.apps" = "Miré tus apps";
+"browser.chat.tool.app" = "Usé una app";
+"browser.chat.tool.apps_ready" = "Me preparé para usar apps";
 "browser.settings.chat.section" = "Charla";
 "browser.settings.chat.signed_out" = "No iniciado sesión";
 "browser.settings.chat.detail" = "El chat se ejecuta en su plan ChatGPT y cuenta contra sus límites. OpenArc no tiene clave propia.";

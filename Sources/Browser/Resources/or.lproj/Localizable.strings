@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "ତାଲିକାଭୁକ୍ତ ଟ୍ୟାବଗୁଡ଼ିକ";
 "browser.chat.tool.command" = "ରନ୍";
 "browser.chat.tool.write" = "ଲେଖିଛନ୍ତି";
+"browser.chat.tool.apps" = "ତୁମର ଆପ୍ ଦେଖିଲା";
+"browser.chat.tool.app" = "ଗୋଟିଏ ଆପ୍ ବ୍ୟବହାର କଲା";
+"browser.chat.tool.apps_ready" = "ଆପ୍ ବ୍ୟବହାର ପାଇଁ ପ୍ରସ୍ତୁତ ହେଲା";
 "browser.settings.chat.section" = "ଚାଟ୍ କରନ୍ତୁ";
 "browser.settings.chat.signed_out" = "ସାଇନ୍ ଇନ୍ ହୋଇନାହିଁ";
 "browser.settings.chat.detail" = "ଚାଟ୍ ଆପଣଙ୍କ ChatGPT ଯୋଜନାରେ ଚାଲିଥାଏ ଏବଂ ଏହାର ସୀମା ବିରୁଦ୍ଧରେ ଗଣନା କରେ | OpenArc ର ନିଜର କ key ଣସି ଚାବି ନାହିଁ";

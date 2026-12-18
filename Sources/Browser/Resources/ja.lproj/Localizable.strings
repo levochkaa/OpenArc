@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "リストされたタブ";
 "browser.chat.tool.command" = "ラン";
 "browser.chat.tool.write" = "書きました";
+"browser.chat.tool.apps" = "アプリを確認しました";
+"browser.chat.tool.app" = "アプリを操作しました";
+"browser.chat.tool.apps_ready" = "アプリを使う準備をしました";
 "browser.settings.chat.section" = "チャット";
 "browser.settings.chat.signed_out" = "サインインしていません";
 "browser.settings.chat.detail" = "チャットは ChatGPT プランで実行され、その制限に対してカウントされます。 OpenArc には独自のキーがありません。";

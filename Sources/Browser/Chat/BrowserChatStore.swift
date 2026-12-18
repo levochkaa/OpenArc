@@ -343,9 +343,14 @@ enum BrowserChatURL {
         try? files.writeDefaultModel()
         let socket = startAgentSocket?() ?? ""
         let tool = resources.appendingPathComponent("bin/openarc").path
+        let computer = BrowserChatPrompt.computerDriver()
         let systemPrompt = files.agentDirectory.appendingPathComponent("openarc-system.md")
-        try Data(BrowserChatPrompt.system(workFolder: files.workDirectory.path, date: Date()).utf8)
-            .write(to: systemPrompt, options: .atomic)
+        let prompt = BrowserChatPrompt.system(
+            workFolder: files.workDirectory.path,
+            date: Date(),
+            computer: computer != nil,
+        )
+        try Data(prompt.utf8).write(to: systemPrompt, options: .atomic)
         let guide = files.agentDirectory.appendingPathComponent("openarc-guide.md")
         if let text = BrowserChatPrompt.toolGuide(tool: tool) {
             try Data(text.utf8).write(to: guide, options: .atomic)
@@ -357,6 +362,8 @@ enum BrowserChatURL {
             "--session-id", chatID,
             "--system-prompt", systemPrompt.path,
             "--no-extensions", "--extension", "builtin:mcp",
+            // Loads Cua Driver's tools, which the extension declares only on demand.
+            "--extension", "builtin:tool-search",
             "--extension", extensionFile.path,
             "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
         ]
@@ -367,7 +374,7 @@ enum BrowserChatURL {
             arguments += ["--skill", files.skillsDirectory.path]
         }
         let home = NSHomeDirectory()
-        let environment = [
+        var environment = [
             "HOME": home,
             "USER": NSUserName(),
             "LOGNAME": NSUserName(),
@@ -383,6 +390,7 @@ enum BrowserChatURL {
             "OPENARC_CHAT_READ_ROOTS": [files.workDirectory.path, files.skillsDirectory.path]
                 .joined(separator: ":"),
         ]
+        environment["OPENARC_CHAT_COMPUTER"] = computer
         return BrowserChatAgentProcess.Launch(
             executable: executable,
             arguments: arguments,
@@ -396,9 +404,20 @@ enum BrowserChatURL {
 
 /// What the chat's agent is told about itself and the browser.
 enum BrowserChatPrompt {
-    static func system(workFolder: String, date: Date) -> String {
+    /// Cua Driver's executable where its installer puts it, when installed: the chat sees and controls the Mac's
+    /// other apps through it, with the driver's own permissions (`openarc-chat.ts`).
+    static func computerDriver(
+        home: String = NSHomeDirectory(),
+        isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:),
+    ) -> String? {
+        let bundle = "CuaDriver.app/Contents/MacOS/cua-driver"
+        return ["/Applications/\(bundle)", "\(home)/Applications/\(bundle)"].first(where: isExecutable)
+    }
+
+    /// The system prompt. `computer` tells the agent about Cua Driver's tools, when the chat has them.
+    static func system(workFolder: String, date: Date, computer: Bool) -> String {
         let day = date.formatted(date: .complete, time: .omitted)
-        return """
+        let prompt = """
         You are the assistant built into OpenArc, the person's web browser on their Mac. Today is \(day).
         
         Use the built-in browser tools (mcp__openarc__browser_*) directly for the user’s request. You already have \
@@ -423,6 +442,23 @@ enum BrowserChatPrompt {
         You can also work on the Mac: bash runs commands, and read, write and edit work with files. Files you make \
         go in \(workFolder). OpenArc asks the person before each command, each file change and each file read \
         outside that folder, so call the tool when a task needs it instead of asking in your reply.
+        """
+        guard computer else {
+            return prompt + """
+            
+            
+            You cannot see or control the other apps on the Mac. When a task needs one, tell the person that Cua \
+            Driver, a separate app, lets the chat do that: they install it from https://cua.ai/docs/cua-driver, then \
+            start a new chat.
+            """
+        }
+        return prompt + """
+        
+        
+        With Cua Driver you can also see and control the other apps on the Mac. Load its tools (mcp__computer__*) \
+        with tool_search when a task needs an app outside the browser; never use them for web pages. Find the window \
+        with list_windows, read it with get_window_state, act by element_token through run_steps, then check the \
+        result with verify_state. Leave the apps in the background. OpenArc asks the person before these calls too.
         """
     }
 

@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Wymienione zakładki";
 "browser.chat.tool.command" = "Pobiegł";
 "browser.chat.tool.write" = "Napisał";
+"browser.chat.tool.apps" = "Spojrzałem na twoje aplikacje";
+"browser.chat.tool.app" = "Użyłem aplikacji";
+"browser.chat.tool.apps_ready" = "Przygotowałem się do użycia aplikacji";
 "browser.settings.chat.section" = "Czat";
 "browser.settings.chat.signed_out" = "Nie zalogowany";
 "browser.settings.chat.detail" = "Czat działa w ramach Twojego planu ChatGPT i wlicza się do jego limitów. OpenArc nie ma własnego klucza.";

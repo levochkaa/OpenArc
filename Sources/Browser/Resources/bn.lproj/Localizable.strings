@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "তালিকাভুক্ত ট্যাব";
 "browser.chat.tool.command" = "দৌড়ে গেল";
 "browser.chat.tool.write" = "লিখেছেন";
+"browser.chat.tool.apps" = "আপনার অ্যাপগুলো দেখলাম";
+"browser.chat.tool.app" = "একটি অ্যাপ ব্যবহার করলাম";
+"browser.chat.tool.apps_ready" = "অ্যাপ ব্যবহারের জন্য প্রস্তুত হলাম";
 "browser.settings.chat.section" = "চ্যাট";
 "browser.settings.chat.signed_out" = "সাইন ইন করা হয়নি";
 "browser.settings.chat.detail" = "চ্যাটটি আপনার ChatGPT প্ল্যানে চলে এবং এর সীমার বিপরীতে গণনা করা হয়। OpenArc এর নিজস্ব কোন চাবি নেই।";

@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "सूचीबद्ध टैब";
 "browser.chat.tool.command" = "भागा";
 "browser.chat.tool.write" = "लिखा";
+"browser.chat.tool.apps" = "आपके ऐप देखे";
+"browser.chat.tool.app" = "एक ऐप इस्तेमाल किया";
+"browser.chat.tool.apps_ready" = "ऐप इस्तेमाल करने की तैयारी की";
 "browser.settings.chat.section" = "बातचीत";
 "browser.settings.chat.signed_out" = "साइन इन नहीं है";
 "browser.settings.chat.detail" = "चैट आपके चैटजीपीटी प्लान पर चलती है और इसकी सीमाओं के अनुरूप होती है। OpenArc की अपनी कोई कुंजी नहीं है.";

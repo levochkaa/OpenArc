@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Перечисленные вкладки";
 "browser.chat.tool.command" = "Ран";
 "browser.chat.tool.write" = "Написал";
+"browser.chat.tool.apps" = "Посмотрел ваши приложения";
+"browser.chat.tool.app" = "Поработал в приложении";
+"browser.chat.tool.apps_ready" = "Подготовился к работе с приложениями";
 "browser.settings.chat.section" = "Чат";
 "browser.settings.chat.signed_out" = "Не авторизован";
 "browser.settings.chat.detail" = "Чат работает в соответствии с вашим планом ChatGPT и учитывает его ограничения. OpenArc не имеет собственного ключа.";

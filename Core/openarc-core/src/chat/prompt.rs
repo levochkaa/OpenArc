@@ -41,9 +41,10 @@ pub fn day(days: i64) -> String {
     format!("{}, {} {day}, {year}", WEEKDAYS[days.rem_euclid(7) as usize], MONTHS[(month - 1) as usize])
 }
 
-pub fn system(work_folder: &str, day: &str, os: &str) -> String {
+/// The system prompt. `computer` tells the agent about Cua Driver's tools, when the chat has them.
+pub fn system(work_folder: &str, day: &str, os: &str, computer: bool) -> String {
     let machine = machine(os);
-    format!(
+    let prompt = format!(
         "You are the assistant built into OpenArc, the person's web browser on their {machine}. Today is {day}.
 
 Use the built-in browser tools (mcp__openarc__browser_*) directly for the user’s request. You already have \
@@ -68,6 +69,22 @@ HTML document: it appears in the chat itself. Prefer it to describing a chart in
 You can also work on the {machine}: bash runs commands, and read, write and edit work with files. Files you make go \
 in {work_folder}. OpenArc asks the person before each command, each file change and each file read outside that \
 folder, so call the tool when a task needs it instead of asking in your reply."
+    );
+    if !computer {
+        return format!(
+            "{prompt}
+
+You cannot see or control the other apps on the {machine}. When a task needs one, tell the person that Cua Driver, \
+a separate app, lets the chat do that: they install it from https://cua.ai/docs/cua-driver, then start a new chat."
+        );
+    }
+    format!(
+        "{prompt}
+
+With Cua Driver you can also see and control the other apps on the {machine}. Load its tools (mcp__computer__*) \
+with tool_search when a task needs an app outside the browser; never use them for web pages. Find the window with \
+list_windows, read it with get_window_state, act by element_token through run_steps, then check the result with \
+verify_state. Leave the apps in the background. OpenArc asks the person before these calls too."
     )
 }
 
@@ -96,6 +113,8 @@ pub struct LaunchContext<'a> {
     pub guide: Option<&'a Path>,
     /// The person's own skills for the chat, when that folder exists.
     pub skills: Option<&'a Path>,
+    /// Cua Driver, when installed (`openarc_agent_cli::cua_driver::find`).
+    pub computer: Option<&'a Path>,
     pub system_prompt: &'a Path,
     /// The process's environment, from which the platform's essentials are passed on.
     pub inherited: &'a [(String, String)],
@@ -122,6 +141,9 @@ pub fn launch(files: &ChatFiles, chat_id: &str, context: &LaunchContext) -> Laun
         "--no-extensions",
         "--extension",
         "builtin:mcp",
+        // Loads Cua Driver's tools, which the extension declares only on demand.
+        "--extension",
+        "builtin:tool-search",
         "--extension",
         &path(context.extension),
         "--no-skills",
@@ -205,6 +227,9 @@ pub fn launch(files: &ChatFiles, chat_id: &str, context: &LaunchContext) -> Laun
         ("OPENARC_CHAT_READ_ROOTS".to_owned(), roots),
         ("OPENARC_CHAT_MACHINE".to_owned(), machine(context.os).to_owned()),
     ]);
+    if let Some(computer) = context.computer {
+        environment.push(("OPENARC_CHAT_COMPUTER".to_owned(), path(computer)));
+    }
     Launch { executable: context.executable.to_owned(), arguments, environment, directory: files.work_directory() }
 }
 
@@ -221,10 +246,13 @@ mod tests {
 
     #[test]
     fn the_prompt_names_the_machine() {
-        let prompt = system("/w", "Monday", "linux");
+        let prompt = system("/w", "Monday", "linux", false);
         assert!(prompt.contains("web browser on their computer. Today is Monday."));
         assert!(prompt.contains("Files you make go in /w."));
-        assert!(system("/w", "x", "macos").contains("work on the Mac"));
+        assert!(prompt.contains("tell the person that Cua Driver, a separate app, lets the chat do that"));
+        assert!(!prompt.contains("mcp__computer__"));
+        assert!(system("/w", "x", "macos", false).contains("work on the Mac"));
+        assert!(system("/w", "x", "macos", true).contains("control the other apps on the Mac. Load its tools"));
     }
 
     #[test]
@@ -243,6 +271,7 @@ mod tests {
             socket: "/tmp/s.sock",
             guide: Some(Path::new("/data/Chat/Agent/openarc-guide.md")),
             skills: Some(Path::new("/config/skills")),
+            computer: Some(Path::new("C:/cua/cua-driver.exe")),
             system_prompt: Path::new("/data/Chat/Agent/openarc-system.md"),
             inherited: &inherited,
             home: Path::new("/home/me"),
@@ -268,11 +297,14 @@ mod tests {
         assert_eq!(variable("PI_OFFLINE"), None);
         assert_eq!(variable("PI_SKIP_VERSION_CHECK"), Some("1"));
         assert_eq!(variable("OPENARC_SESSION"), Some("chat-abc"));
+        assert_eq!(variable("OPENARC_CHAT_COMPUTER"), Some("C:/cua/cua-driver.exe"));
+        assert!(arguments.windows(2).any(|pair| pair == ["--extension", "builtin:tool-search"]));
         let roots: Vec<_> = variable("OPENARC_CHAT_READ_ROOTS").unwrap().split(';').map(Path::new).collect();
         assert_eq!(roots, [Path::new("/data/Chat/Files"), Path::new("/config/skills")]);
         assert_eq!(launch.directory, PathBuf::from("/data/Chat/Files"));
-        let linux = super::launch(&files, "abc", &LaunchContext { os: "linux", ..context });
+        let linux = super::launch(&files, "abc", &LaunchContext { os: "linux", computer: None, ..context });
         let path = linux.environment.iter().find(|(key, _)| key == "PATH").unwrap();
         assert_eq!(path.1, "/home/me/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+        assert!(!linux.environment.iter().any(|(key, _)| key == "OPENARC_CHAT_COMPUTER"));
     }
 }

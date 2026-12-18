@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Uvedené karty";
 "browser.chat.tool.command" = "Běžel";
 "browser.chat.tool.write" = "Napsal";
+"browser.chat.tool.apps" = "Podíval jsem se na vaše aplikace";
+"browser.chat.tool.app" = "Použil jsem aplikaci";
+"browser.chat.tool.apps_ready" = "Připravil jsem se na práci s aplikacemi";
 "browser.settings.chat.section" = "Chat";
 "browser.settings.chat.signed_out" = "Nejste přihlášeni";
 "browser.settings.chat.detail" = "Chat běží na vašem plánu ChatGPT a započítává se do jeho limitů. OpenArc nemá žádný vlastní klíč.";

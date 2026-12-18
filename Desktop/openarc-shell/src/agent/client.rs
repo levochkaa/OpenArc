@@ -182,6 +182,28 @@ fn install_skill(path: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// `openarc computer`: Cua Driver with `arguments`, its exit code; how to install it when it is missing.
+fn computer(arguments: &[String]) -> i32 {
+    let Some(driver) = openarc_agent_cli::cua_driver::installed() else {
+        eprint!("{}", openarc_agent_cli::cua_driver::missing_here());
+        return 127;
+    };
+    let mut command = std::process::Command::new(&driver);
+    command.args(arguments);
+    #[cfg(unix)]
+    let error = {
+        use std::os::unix::process::CommandExt;
+        command.exec()
+    };
+    #[cfg(not(unix))]
+    let error = match command.status() {
+        Ok(status) => return status.code().unwrap_or(1),
+        Err(error) => error,
+    };
+    eprintln!("Cannot run {}: {error}", driver.display());
+    127
+}
+
 /// Runs `arguments` (the program's own name left out) as the `openarc` command line when they are one: the exit
 /// code; `None` when they are not, and the browser starts.
 pub fn run(arguments: &[String]) -> Option<i32> {
@@ -189,24 +211,9 @@ pub fn run(arguments: &[String]) -> Option<i32> {
     if first.starts_with('-') && !matches!(first.as_str(), "--help" | "-h" | "--json") {
         return None;
     }
+    // Native apps are Cua Driver's: a separate app with its own permissions, never reached through the browser socket.
     if first == "computer" {
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            let driver = if cfg!(target_os = "macos") {
-                "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
-            } else {
-                "cua-driver"
-            };
-            let error = std::process::Command::new(driver).args(&arguments[1..]).exec();
-            eprintln!("Cannot run {driver}: {error}. Install Cua Driver for this platform.");
-            return Some(127);
-        }
-        #[cfg(not(unix))]
-        {
-            eprintln!("openarc computer needs Cua Driver on macOS or Linux.");
-            return Some(1);
-        }
+        return Some(computer(&arguments[1..]));
     }
     let command = openarc_agent_cli::command(arguments.to_vec());
     // A word the command line does not know, such as an address to open, starts the browser.

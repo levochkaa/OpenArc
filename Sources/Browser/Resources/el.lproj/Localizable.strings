@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Καρτέλες που αναφέρονται";
 "browser.chat.tool.command" = "Έτρεξε";
 "browser.chat.tool.write" = "Έγραψε";
+"browser.chat.tool.apps" = "Κοίταξε τις εφαρμογές σου";
+"browser.chat.tool.app" = "Χρησιμοποίησε μια εφαρμογή";
+"browser.chat.tool.apps_ready" = "Ετοιμάστηκε να χρησιμοποιήσει εφαρμογές";
 "browser.settings.chat.section" = "Συνομιλία";
 "browser.settings.chat.signed_out" = "Δεν έχετε συνδεθεί";
 "browser.settings.chat.detail" = "Η συνομιλία εκτελείται στο πρόγραμμα ChatGPT και μετράει στα όριά του. Το OpenArc δεν έχει δικό του κλειδί.";

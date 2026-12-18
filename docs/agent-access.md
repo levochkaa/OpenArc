@@ -81,11 +81,15 @@ tab IDs can target other pages, so sessions do not isolate untrusted agents.
 viewport image to CSS pixels before using `mouse move|click|double|drag|scroll`.
 `press` accepts modifier chords such as Shift+Tab. Page input targets the engine.
 
-`openarc computer` passes local arguments to the separately installed
-[Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver) in /Applications. The Linux CLI looks for `cua-driver` on PATH. It has its own
-macOS permissions and runs independently of the browser socket and its access
-setting. It is not exposed to browser MCP clients. Use window-scoped operations
-and inspect the result. Native controls may require the person to take over.
+`openarc computer` passes its arguments to
+[Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver), a separate app that OpenArc does not carry:
+`CuaDriver.app` in `/Applications` or `~/Applications` on the Mac, `~/.local/bin/cua-driver` or the `PATH` on Linux,
+`%LOCALAPPDATA%\Programs\trycua\cua-driver-rs\bin\cua-driver.exe` or the `PATH` on Windows
+(`openarc_agent_cli::cua_driver`). Without it, the command prints the driver's installer command and exits with 127.
+The driver has its own permissions and runs independently of the browser socket and its access setting. It is not
+exposed to browser MCP clients; an agent that speaks MCP connects `cua-driver mcp` itself, as OpenArc's chat does
+([chat.md](chat.md#other-apps)). Use window-scoped operations and inspect the result. Native controls may require the
+person to take over.
 
 ## MCP
 

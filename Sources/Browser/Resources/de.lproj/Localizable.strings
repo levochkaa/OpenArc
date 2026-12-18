@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Aufgelistete Registerkarten";
 "browser.chat.tool.command" = "Ran";
 "browser.chat.tool.write" = "Geschrieben";
+"browser.chat.tool.apps" = "Habe mir deine Apps angeschaut";
+"browser.chat.tool.app" = "Habe eine App benutzt";
+"browser.chat.tool.apps_ready" = "Habe mich auf Apps vorbereitet";
 "browser.settings.chat.section" = "Chatten";
 "browser.settings.chat.signed_out" = "Nicht angemeldet";
 "browser.settings.chat.detail" = "Der Chat läuft auf Ihrem ChatGPT-Plan und wird auf dessen Limits angerechnet. OpenArc hat keinen eigenen Schlüssel.";

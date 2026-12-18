@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "ലിസ്റ്റുചെയ്ത ടാബുകൾ";
 "browser.chat.tool.command" = "ഓടി";
 "browser.chat.tool.write" = "എഴുതി";
+"browser.chat.tool.apps" = "നിങ്ങളുടെ ആപ്പുകൾ നോക്കി";
+"browser.chat.tool.app" = "ഒരു ആപ്പ് ഉപയോഗിച്ചു";
+"browser.chat.tool.apps_ready" = "ആപ്പുകൾ ഉപയോഗിക്കാൻ തയ്യാറായി";
 "browser.settings.chat.section" = "ചാറ്റ്";
 "browser.settings.chat.signed_out" = "സൈൻ ഇൻ ചെയ്തിട്ടില്ല";
 "browser.settings.chat.detail" = "ചാറ്റ് നിങ്ങളുടെ ChatGPT പ്ലാനിൽ പ്രവർത്തിക്കുന്നു, അതിൻ്റെ പരിധിയിൽ അത് കണക്കാക്കുന്നു. OpenArc-ന് സ്വന്തമായി ഒരു കീ ഇല്ല.";

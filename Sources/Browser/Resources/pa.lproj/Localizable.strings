@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "ਸੂਚੀਬੱਧ ਟੈਬਾਂ";
 "browser.chat.tool.command" = "ਦੌੜ ਗਿਆ";
 "browser.chat.tool.write" = "ਲਿਖਿਆ";
+"browser.chat.tool.apps" = "ਤੁਹਾਡੀਆਂ ਐਪਾਂ ਦੇਖੀਆਂ";
+"browser.chat.tool.app" = "ਇੱਕ ਐਪ ਵਰਤੀ";
+"browser.chat.tool.apps_ready" = "ਐਪਾਂ ਵਰਤਣ ਲਈ ਤਿਆਰ ਹੋਇਆ";
 "browser.settings.chat.section" = "ਚੈਟ";
 "browser.settings.chat.signed_out" = "ਸਾਈਨ ਇਨ ਨਹੀਂ ਕੀਤਾ";
 "browser.settings.chat.detail" = "ਚੈਟ ਤੁਹਾਡੇ ਚੈਟਜੀਪੀਟੀ ਪਲਾਨ 'ਤੇ ਚੱਲਦੀ ਹੈ ਅਤੇ ਇਸ ਦੀਆਂ ਸੀਮਾਵਾਂ ਦੇ ਵਿਰੁੱਧ ਗਿਣੀ ਜਾਂਦੀ ਹੈ। OpenArc ਦੀ ਆਪਣੀ ਕੋਈ ਕੁੰਜੀ ਨਹੀਂ ਹੈ।";

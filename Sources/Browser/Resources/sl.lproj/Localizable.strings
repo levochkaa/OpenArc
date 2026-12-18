@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Navedeni zavihki";
 "browser.chat.tool.command" = "tekel";
 "browser.chat.tool.write" = "Napisal";
+"browser.chat.tool.apps" = "Pogledal sem vaše aplikacije";
+"browser.chat.tool.app" = "Uporabil sem aplikacijo";
+"browser.chat.tool.apps_ready" = "Pripravil sem se na delo z aplikacijami";
 "browser.settings.chat.section" = "Klepetajte";
 "browser.settings.chat.signed_out" = "Niso prijavljeni";
 "browser.settings.chat.detail" = "Klepet poteka po vašem načrtu ChatGPT in se šteje v njegove omejitve. OpenArc nima lastnega ključa.";

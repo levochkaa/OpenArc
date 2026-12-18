@@ -1,5 +1,6 @@
-// OpenArc's chat runs pi with this extension (docs/chat.md). It connects the browser's tools and asks the person
-// before the agent runs a command, changes a file, or reads one outside the folders the chat may read freely.
+// OpenArc's chat runs pi with this extension (docs/chat.md). It connects the browser's tools and, when installed, Cua
+// Driver for the machine's other apps. It asks the person before the agent runs a command, changes a file, reads one
+// outside the folders the chat may read freely, or sees and controls an app.
 //
 // OpenArc passes, in the environment:
 //   OPENARC_CHAT_TOOL         the `openarc` command inside the app
@@ -8,6 +9,7 @@
 //   OPENARC_CHAT_READ_ROOTS   folders read without asking, separated by ":" (";" on Windows)
 //   OPENARC_CHAT_FAST_FILE    present while the person has Fast on: requests to OpenAI ask for the priority tier
 //   OPENARC_CHAT_MACHINE      what the questions call the machine: "Mac", or "computer" elsewhere
+//   OPENARC_CHAT_COMPUTER     Cua Driver's executable, when installed
 
 import { existsSync } from "node:fs";
 import { delimiter, resolve, sep } from "node:path";
@@ -32,6 +34,43 @@ function isInside(path: string, roots: string[]): boolean {
 
 const MACHINE = process.env.OPENARC_CHAT_MACHINE || "Mac";
 
+// Cua Driver's tools the model can load with tool_search. The rest stay hidden: the driver's own browser tools (the
+// browser's tools reach pages signed in), updates, installs, recordings, cursor styles, sessions, the clipboard, and
+// tools that bring an app to the front or end it. `run_steps` and `run_script` can still run any driver action, so
+// the question below, not this list, keeps the apps safe.
+const COMPUTER = "mcp__computer__";
+const COMPUTER_TOOLS = [
+	"list_apps",
+	"list_windows",
+	"get_accessibility_tree",
+	"get_window_state",
+	"get_desktop_state",
+	"zoom",
+	"verify_state",
+	"launch_app",
+	"set_window_frame",
+	"invoke_menu",
+	"click",
+	"double_click",
+	"right_click",
+	"drag",
+	"scroll",
+	"type_text",
+	"set_value",
+	"press_key",
+	"hotkey",
+	"run_steps",
+	"run_script",
+	"check_permissions",
+	"get_guide",
+];
+
+/** A driver call as the question shows it: the tool and its arguments, cut short. */
+function computerDetail(toolName: string, input: Record<string, unknown>): string {
+	const text = `${toolName.slice(COMPUTER.length)} ${JSON.stringify(input)}`;
+	return text.length > 240 ? `${text.slice(0, 239)}…` : text;
+}
+
 /** The question for a call that needs the person's answer, or undefined when it runs without asking. */
 function question(toolName: string, input: Record<string, unknown>, roots: string[]) {
 	const path = typeof input.path === "string" ? input.path : "";
@@ -47,7 +86,13 @@ function question(toolName: string, input: Record<string, unknown>, roots: strin
 				? undefined
 				: { kind: "read", title: `Read a file on this ${MACHINE}?`, detail: path };
 		default:
-			return undefined;
+			// The guide only reads the driver's own documentation.
+			if (!toolName.startsWith(COMPUTER) || toolName === `${COMPUTER}get_guide`) return undefined;
+			return {
+				kind: "computer",
+				title: `See and control apps on this ${MACHINE}?`,
+				detail: computerDetail(toolName, input),
+			};
 	}
 }
 
@@ -64,6 +109,20 @@ export default function (pi: ExtensionAPI) {
 			},
 			exposure: "direct",
 			description: "The person's OpenArc browser: tabs, pages, history, notes, downloads.",
+			timeout: 120,
+		});
+	}
+
+	// The driver answers with its own macOS permissions (Accessibility, Screen Recording), not the browser's.
+	const computer = process.env.OPENARC_CHAT_COMPUTER;
+	if (computer) {
+		pi.registerMcpServer("computer", {
+			command: computer,
+			args: ["mcp"],
+			// Exact names win over the pattern, so only the listed tools can load.
+			exposure: "deferred",
+			toolExposure: { ...Object.fromEntries(COMPUTER_TOOLS.map((name) => [name, "deferred"])), "*": "hidden" },
+			description: `Cua Driver: see and control the other apps on this ${MACHINE}: windows, buttons, menus, text.`,
 			timeout: 120,
 		});
 	}

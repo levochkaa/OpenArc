@@ -104,19 +104,3 @@ viewport width and height divided by image dimensions. Recheck after scrolling.
 Use `openarc mouse click 120 80`, `mouse double 120 80`, `mouse move 120 80`,
 `mouse drag 20 40 300 40`, `mouse scroll 120 80 500` or `press Shift+Tab`.
 These events target the page without moving the Mac pointer.
-
-## Native apps on macOS
-
-Use only for requested native work outside the page, such as reading a window's
-toolbar. `openarc computer` runs the installed Cua Driver under its own permissions.
-Run `openarc computer --version`, then `openarc computer describe list_windows`.
-For a known process, replace the sample numbers with the observed PID and window ID.
-
-    openarc computer call list_windows '{"pid":123}'
-    openarc computer call get_window_state '{"pid":123,"window_id":456,"include_screenshot":false}'
-    openarc computer describe click
-
-Target that window and a fresh element_token from its tree. Read state again after
-each change. Prefer scoped actions. Never activate the app, move the global pointer
-or type into an unverified window to recover from a failed action. Some native
-controls require foreground interaction or macOS permission. Stop and say which.

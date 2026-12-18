@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "జాబితా చేయబడిన ట్యాబ్‌లు";
 "browser.chat.tool.command" = "నడిచింది";
 "browser.chat.tool.write" = "వ్రాశారు";
+"browser.chat.tool.apps" = "మీ యాప్‌లను చూశాను";
+"browser.chat.tool.app" = "ఒక యాప్‌ను ఉపయోగించాను";
+"browser.chat.tool.apps_ready" = "యాప్‌లను ఉపయోగించడానికి సిద్ధమయ్యాను";
 "browser.settings.chat.section" = "చాట్ చేయండి";
 "browser.settings.chat.signed_out" = "సైన్ ఇన్ చేయలేదు";
 "browser.settings.chat.detail" = "చాట్ మీ ChatGPT ప్లాన్‌పై నడుస్తుంది మరియు దాని పరిమితులకు అనుగుణంగా లెక్కించబడుతుంది. OpenArc కి దాని స్వంత కీ లేదు.";

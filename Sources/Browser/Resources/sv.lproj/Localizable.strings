@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Listade flikar";
 "browser.chat.tool.command" = "Sprang";
 "browser.chat.tool.write" = "Skrev";
+"browser.chat.tool.apps" = "Tittade på dina appar";
+"browser.chat.tool.app" = "Använde en app";
+"browser.chat.tool.apps_ready" = "Gjorde mig redo att använda appar";
 "browser.settings.chat.section" = "Chatta";
 "browser.settings.chat.signed_out" = "Inte inloggad";
 "browser.settings.chat.detail" = "Chatten körs på din ChatGPT-plan och räknas mot dess gränser. OpenArc har ingen egen nyckel.";

@@ -330,6 +330,37 @@ struct BrowserChatTranscriptTests {
             == BrowserStrings.chatToolReadPage)
     }
 
+    @Test func cuaDriverCallsReadAsWorkInApps() {
+        let title = { (name: String, arguments: [String: Any]) in
+            BrowserChatTranscript.title(toolName: name, arguments: arguments)
+        }
+        #expect(title("tool_search", ["query": "windows"]) == BrowserStrings.chatToolAppsReady)
+        #expect(title("mcp__computer__get_window_state", ["pid": 1]) == BrowserStrings.chatToolApps)
+        #expect(title("mcp__computer__launch_app", ["name": "Notes"]) == "\(BrowserStrings.chatToolOpen) Notes")
+        #expect(title("mcp__computer__hotkey", ["keys": ["cmd", "s"]]) == "\(BrowserStrings.chatToolPress) cmd+s")
+        // The driver's click names no target the person would know.
+        #expect(title("mcp__computer__click", ["element_token": "s1:4"]) == BrowserStrings.chatToolClick)
+        #expect(title("mcp__computer__run_steps", ["steps": []]) == BrowserStrings.chatToolApp)
+    }
+
+    @Test func theChatGetsCuaDriverOnlyWhereItsInstallerPutsIt() {
+        let app = "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
+        let own = "/Users/me/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
+        #expect(BrowserChatPrompt.computerDriver(home: "/Users/me") { $0 == app } == app)
+        #expect(BrowserChatPrompt.computerDriver(home: "/Users/me") { $0 == own } == own)
+        #expect(BrowserChatPrompt.computerDriver(home: "/Users/me") { $0 == "/usr/local/bin/cua-driver" } == nil)
+        let date = Date(timeIntervalSince1970: 0)
+        let without = BrowserChatPrompt.system(workFolder: "/w", date: date, computer: false)
+        #expect(without.hasSuffix(
+            "reply.\n\nYou cannot see or control the other apps on the Mac. When a task needs one, tell the person "
+                + "that Cua Driver, a separate app, lets the chat do that: they install it from "
+                + "https://cua.ai/docs/cua-driver, then start a new chat.",
+        ))
+        #expect(!without.contains("mcp__computer__"))
+        #expect(BrowserChatPrompt.system(workFolder: "/w", date: date, computer: true)
+            .contains("reply.\n\nWith Cua Driver you can also see and control the other apps on the Mac."))
+    }
+
     @Test func aFailedAnswerAndAnUnansweredQuestionShowAsSuch() {
         var transcript = BrowserChatTranscript()
         transcript.apply(["type": "agent_start"])

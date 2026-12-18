@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Vermelde tabbladen";
 "browser.chat.tool.command" = "Liep";
 "browser.chat.tool.write" = "Schreef";
+"browser.chat.tool.apps" = "Heb je apps bekeken";
+"browser.chat.tool.app" = "Heb een app gebruikt";
+"browser.chat.tool.apps_ready" = "Heb me voorbereid op het gebruik van apps";
 "browser.settings.chat.section" = "Chatten";
 "browser.settings.chat.signed_out" = "Niet aangemeld";
 "browser.settings.chat.detail" = "De chat draait op uw ChatGPT-abonnement en telt mee voor de limieten ervan. OpenArc heeft geen eigen sleutel.";

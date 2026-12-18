@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Felsorolt lapok";
 "browser.chat.tool.command" = "Futott";
 "browser.chat.tool.write" = "Írt";
+"browser.chat.tool.apps" = "Megnézte az alkalmazásait";
+"browser.chat.tool.app" = "Használt egy alkalmazást";
+"browser.chat.tool.apps_ready" = "Felkészült az alkalmazások használatára";
 "browser.settings.chat.section" = "Chat";
 "browser.settings.chat.signed_out" = "Nincs bejelentkezve";
 "browser.settings.chat.detail" = "A csevegés az Ön ChatGPT-csomagján fut, és beleszámít a korlátokba. Az OpenArc-nek nincs saját kulcsa.";

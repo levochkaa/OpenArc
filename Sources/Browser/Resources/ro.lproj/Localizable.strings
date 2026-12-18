@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Filele listate";
 "browser.chat.tool.command" = "a alergat";
 "browser.chat.tool.write" = "A scris";
+"browser.chat.tool.apps" = "M-am uitat la aplicațiile tale";
+"browser.chat.tool.app" = "Am folosit o aplicație";
+"browser.chat.tool.apps_ready" = "M-am pregătit să folosesc aplicații";
 "browser.settings.chat.section" = "Chat";
 "browser.settings.chat.signed_out" = "Neconectat";
 "browser.settings.chat.detail" = "Chatul rulează pe planul dvs. ChatGPT și ia în calcul limitele sale. OpenArc nu are cheie proprie.";

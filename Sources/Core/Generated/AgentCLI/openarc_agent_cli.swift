@@ -1044,6 +1044,26 @@ public func coreAgentMcpToolReply(id: String, result: String, showDiff: Bool) ->
     )
 })
 }
+/**
+ * `openarc computer`'s driver for the Swift tool: its path, when installed.
+ */
+public func coreAgentCliComputerDriver() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_agent_cli_fn_func_core_agent_cli_computer_driver(uniffiCallStatus
+    )
+})
+}
+/**
+ * What `openarc computer` says on this machine when the driver is missing.
+ */
+public func coreAgentCliComputerMissing() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_agent_cli_fn_func_core_agent_cli_computer_missing(uniffiCallStatus
+    )
+})
+}
 public func coreAgentCliScriptPlan(path: String, source: String) -> CoreAgentScriptPlan  {
     return try!  FfiConverterTypeCoreAgentScriptPlan_lift(try! rustCall() {
         uniffiCallStatus in
@@ -1100,6 +1120,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_agent_cli_checksum_func_core_agent_mcp_tool_reply() != 46661) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_agent_cli_checksum_func_core_agent_cli_computer_driver() != 13794) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_agent_cli_checksum_func_core_agent_cli_computer_missing() != 52180) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_agent_cli_checksum_func_core_agent_cli_script_plan() != 6691) {

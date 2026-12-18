@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "Tab yang terdaftar";
 "browser.chat.tool.command" = "Berlari";
 "browser.chat.tool.write" = "Menulis";
+"browser.chat.tool.apps" = "Melihat aplikasi Anda";
+"browser.chat.tool.app" = "Menggunakan aplikasi";
+"browser.chat.tool.apps_ready" = "Bersiap menggunakan aplikasi";
 "browser.settings.chat.section" = "Obrolan";
 "browser.settings.chat.signed_out" = "Tidak masuk";
 "browser.settings.chat.detail" = "Obrolan berjalan pada paket ChatGPT Anda dan melanggar batasannya. OpenArc tidak memiliki kuncinya sendiri.";

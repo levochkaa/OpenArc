@@ -1917,6 +1917,9 @@
 "browser.chat.tool.tabs" = "સૂચિબદ્ધ ટૅબ્સ";
 "browser.chat.tool.command" = "દોડ્યો";
 "browser.chat.tool.write" = "લખ્યું";
+"browser.chat.tool.apps" = "તમારી ઍપ જોઈ";
+"browser.chat.tool.app" = "એક ઍપ વાપરી";
+"browser.chat.tool.apps_ready" = "ઍપ વાપરવા તૈયાર થયું";
 "browser.settings.chat.section" = "ચેટ";
 "browser.settings.chat.signed_out" = "સાઇન ઇન નથી";
 "browser.settings.chat.detail" = "ચેટ તમારા ChatGPT પ્લાન પર ચાલે છે અને તેની મર્યાદાઓ સામે ગણાય છે. OpenArc ની પોતાની કોઈ કી નથી.";
