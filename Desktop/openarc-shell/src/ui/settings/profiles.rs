@@ -97,36 +97,41 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-        controls::section(t("browser.settings.addresses"), address_rows(&view.window_profile, colors), colors)
-            .into_any_element(),
-        controls::section(t("browser.settings.cards"), card_rows(&view.window_profile, colors), colors)
-            .into_any_element(),
-        controls::section(
-            t("browser.settings.your_data"),
-            vec![
-                controls::link_row(
-                    "browser.settings.privacy-and-security",
-                    t("browser.settings.profiles.privacy_and_security"),
-                    colors,
-                    |_, cx| super::open_url(PRIVACY_URL, cx),
-                ),
-                controls::link_row(
-                    "browser.settings.notifications",
-                    t("browser.settings.profiles.notifications"),
-                    colors,
-                    |_, cx| super::open_url(NOTIFICATIONS_URL, cx),
-                ),
-                controls::link_row(
-                    "browser.settings.clear-browsing-data",
-                    t("browser.settings.profiles.clear_browsing_data"),
-                    colors,
-                    |_, cx| super::open_url(PRIVACY_URL, cx),
-                ),
-            ],
-            colors,
-        )
-        .into_any_element(),
     ]);
+    // Saved addresses and cards are kept in the Mac's keychain; Windows and Linux have none to list.
+    if cfg!(target_os = "macos") {
+        sections.extend([
+            controls::section(t("browser.settings.addresses"), address_rows(&view.window_profile, colors), colors)
+                .into_any_element(),
+            controls::section(t("browser.settings.cards"), card_rows(&view.window_profile, colors), colors)
+                .into_any_element(),
+        ]);
+    }
+    sections.extend([controls::section(
+        t("browser.settings.your_data"),
+        vec![
+            controls::link_row(
+                "browser.settings.privacy-and-security",
+                t("browser.settings.profiles.privacy_and_security"),
+                colors,
+                |_, cx| super::open_url(PRIVACY_URL, cx),
+            ),
+            controls::link_row(
+                "browser.settings.notifications",
+                t("browser.settings.profiles.notifications"),
+                colors,
+                |_, cx| super::open_url(NOTIFICATIONS_URL, cx),
+            ),
+            controls::link_row(
+                "browser.settings.clear-browsing-data",
+                t("browser.settings.profiles.clear_browsing_data"),
+                colors,
+                |_, cx| super::open_url(PRIVACY_URL, cx),
+            ),
+        ],
+        colors,
+    )
+    .into_any_element()]);
     sections
 }
 
@@ -591,7 +596,7 @@ fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElemen
         );
         controls::setting_row(Some("search-suggestions"), title, None, control, colors).into_any_element()
     };
-    vec![
+    let mut rows = vec![
         profile_picker(
             "search-engine",
             "browser.settings.search_engine",
@@ -612,7 +617,10 @@ fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElemen
             colors,
             |_, _| {},
         ),
-        string_picker(
+    ];
+    // The assistant the command bar asks is the AppKit interface's choice: nothing reads it on Windows and Linux.
+    if cfg!(target_os = "macos") {
+        rows.push(string_picker(
             "ai-search-provider",
             "browser.settings.ai_search_provider",
             None,
@@ -627,11 +635,15 @@ fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElemen
             ai_default,
             colors,
             window,
-        ),
-        controls::link_row("browser.settings.manage-search", t("browser.settings.manage_search"), colors, |_, cx| {
-            super::open_url(SEARCH_ENGINES_URL, cx)
-        }),
-    ]
+        ));
+    }
+    rows.push(controls::link_row(
+        "browser.settings.manage-search",
+        t("browser.settings.manage_search"),
+        colors,
+        |_, cx| super::open_url(SEARCH_ENGINES_URL, cx),
+    ));
+    rows
 }
 
 /// The stored site searches, or the built-in ones when none are stored.
@@ -805,7 +817,13 @@ fn import_site_searches(source: openarc_core::import::CoreImportSource, cx: &mut
     };
     refresh(cx);
     cx.defer(move |cx| {
-        crate::ui::dialogs::alert_then(cx, &t("browser.settings.site_search"), &message, &["OK"], |_, _| {});
+        crate::ui::dialogs::alert_then(
+            cx,
+            &t("browser.settings.site_search"),
+            &message,
+            &[crate::ui::settings::ts("browser.js_dialog.ok")],
+            |_, _| {},
+        );
     });
 }
 

@@ -159,6 +159,27 @@ pub(super) fn render(
             refresh(cx);
         },
     );
+    // Ask AI's switch is the AppKit interface's: nothing reads it on Windows and Linux.
+    let ask_card = cfg!(target_os = "macos").then(|| {
+        controls::card(
+            vec![feature_row(
+                drawn(
+                    view,
+                    "askAI",
+                    &[&t("browser.max.picture.ask"), &provider_title],
+                    provider_color(provider),
+                    96.,
+                    64.,
+                ),
+                t("browser.max.ask_ai"),
+                tf("browser.max.ask_ai.detail", &[&provider_title]),
+                ask,
+                colors,
+            )],
+            colors,
+        )
+        .into_any_element()
+    });
     vec![
         banner,
         // A wrapping label keeps 2 pt of its width either side of its lines.
@@ -191,25 +212,8 @@ pub(super) fn render(
             .text_center()
             .child(controls::text(intelligence::text("browser.max.privacy"), 12., FontWeight::NORMAL, colors.secondary))
             .into_any_element(),
-        controls::card(
-            vec![feature_row(
-                drawn(
-                    view,
-                    "askAI",
-                    &[&t("browser.max.picture.ask"), &provider_title],
-                    provider_color(provider),
-                    96.,
-                    64.,
-                ),
-                t("browser.max.ask_ai"),
-                tf("browser.max.ask_ai.detail", &[&provider_title]),
-                ask,
-                colors,
-            )],
-            colors,
-        )
-        .into_any_element(),
     ])
+    .chain(ask_card)
     .collect()
 }
 

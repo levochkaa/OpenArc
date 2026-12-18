@@ -91,44 +91,41 @@ pub(super) fn render(
         )
         .into_any_element(),
     ]);
+    // Haptics, dragging the window by a page's top and the theme websites may read are the Mac's alone: nothing
+    // reads those switches on Windows and Linux.
+    let mac = cfg!(target_os = "macos");
+    let mut browser = vec![switch("sound-effects", "browser.settings.sound_effects", key::SOUND_EFFECTS, true)];
+    if mac {
+        browser.push(switch("haptic-feedback", "browser.settings.content.haptic_feedback", key::HAPTIC_FEEDBACK, true));
+    }
+    browser.extend([
+        switch("restore-windows", "browser.settings.content.restore_windows", key::RESTORE_WINDOWS, true),
+        switch("confirm-profile-moves", "browser.settings.confirm_profile_moves", key::CONFIRMS_PROFILE_MOVES, true),
+        switch("picture-in-picture", "browser.settings.content.picture_in_picture", key::PICTURE_IN_PICTURE, true),
+    ]);
+    if mac {
+        browser.push(switch(
+            "window-dragging-from-page-top",
+            "browser.settings.content.window_dragging_from_page_top",
+            key::WINDOW_DRAGGING_FROM_PAGE_TOP,
+            true,
+        ));
+    }
+    browser.extend([
+        switch("bookmarks-bar", "browser.settings.content.show_bookmarks_bar", key::BOOKMARKS_BAR, false),
+        switch("openarc-toolbar", "browser.settings.openarc_toolbar", key::OPENARC_TOOLBAR, false),
+        switch("toolbar-full-url", "browser.settings.toolbar_full_url", key::TOOLBAR_FULL_URL, false),
+    ]);
+    if mac {
+        browser.push(switch(
+            "share-theme-with-websites",
+            "browser.settings.share_theme_with_websites",
+            key::SHARES_THEME,
+            true,
+        ));
+    }
     vec![
-        controls::section(
-            t("browser.settings.advanced"),
-            vec![
-                switch("sound-effects", "browser.settings.sound_effects", key::SOUND_EFFECTS, true),
-                switch("haptic-feedback", "browser.settings.content.haptic_feedback", key::HAPTIC_FEEDBACK, true),
-                switch("restore-windows", "browser.settings.content.restore_windows", key::RESTORE_WINDOWS, true),
-                switch(
-                    "confirm-profile-moves",
-                    "browser.settings.confirm_profile_moves",
-                    key::CONFIRMS_PROFILE_MOVES,
-                    true,
-                ),
-                switch(
-                    "picture-in-picture",
-                    "browser.settings.content.picture_in_picture",
-                    key::PICTURE_IN_PICTURE,
-                    true,
-                ),
-                switch(
-                    "window-dragging-from-page-top",
-                    "browser.settings.content.window_dragging_from_page_top",
-                    key::WINDOW_DRAGGING_FROM_PAGE_TOP,
-                    true,
-                ),
-                switch("bookmarks-bar", "browser.settings.content.show_bookmarks_bar", key::BOOKMARKS_BAR, false),
-                switch("openarc-toolbar", "browser.settings.openarc_toolbar", key::OPENARC_TOOLBAR, false),
-                switch("toolbar-full-url", "browser.settings.toolbar_full_url", key::TOOLBAR_FULL_URL, false),
-                switch(
-                    "share-theme-with-websites",
-                    "browser.settings.share_theme_with_websites",
-                    key::SHARES_THEME,
-                    true,
-                ),
-            ],
-            colors,
-        )
-        .into_any_element(),
+        controls::section(t("browser.settings.advanced"), browser, colors).into_any_element(),
         controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
         controls::section(t("browser.settings.protected_video.section"), protected_video, colors).into_any_element(),
         controls::section(
@@ -783,29 +780,32 @@ fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
         }
         rows.push(import_row(view, source.browser_name(), source, &format!("import-{}", source.id()), colors));
     }
-    let label = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(10.))
-        .child(controls::badge("doc.text", controls::SystemColor::Blue, colors))
-        .child(controls::title_detail(
-            t("browser.settings.import_bookmarks_html"),
-            Some(t("browser.settings.import_bookmarks_html_detail")),
+    // The bookmarks file is chosen in the Mac's open panel, which Windows and Linux have no stand-in for yet.
+    if cfg!(target_os = "macos") {
+        let label = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.))
+            .child(controls::badge("doc.text", controls::SystemColor::Blue, colors))
+            .child(controls::title_detail(
+                t("browser.settings.import_bookmarks_html"),
+                Some(t("browser.settings.import_bookmarks_html_detail")),
+                colors,
+            ));
+        let button = controls::button(
+            "browser.settings.import-bookmarks-html",
+            t("browser.settings.import"),
+            true,
             colors,
-        ));
-    let button = controls::button(
-        "browser.settings.import-bookmarks-html",
-        t("browser.settings.import"),
-        true,
-        colors,
-        move |window, cx| {
-            if let Some(target) = target {
-                super::import::import_bookmarks_html(target, window, cx);
-            }
-        },
-    );
-    rows.push(controls::row(label, button).into_any_element());
+            move |window, cx| {
+                if let Some(target) = target {
+                    super::import::import_bookmarks_html(target, window, cx);
+                }
+            },
+        );
+        rows.push(controls::row(label, button).into_any_element());
+    }
     let label = div()
         .flex()
         .flex_row()
