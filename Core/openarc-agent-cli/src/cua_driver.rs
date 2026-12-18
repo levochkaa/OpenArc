@@ -65,8 +65,8 @@ pub fn missing(os: &str) -> String {
         "In a terminal:\n\n    /bin/bash -c \"$(curl -fsSL https://cua.ai/driver/install.sh)\""
     };
     format!(
-        "openarc computer runs Cua Driver, a separate app that controls the other apps with its own permissions, \
-and it is not installed. Install it from {DOCS}. {install}\n"
+        "Cua Driver is not installed. openarc computer runs it: a separate app that controls other apps with its own \
+permissions. Install it from {DOCS}. {install}\n"
     )
 }
 
