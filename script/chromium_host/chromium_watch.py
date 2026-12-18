@@ -984,11 +984,13 @@ def start_thread(checkout: Path, status: dict, dry_run: bool) -> dict | None:
     )
 
 
-def start_agent_thread(checkout: Path, *, title: str, branch: str, prompt: str, dry_run: bool) -> dict | None:
-    """Starts a T3 thread in a new worktree on `branch` from main; returns t3's JSON
-    (threadId, link). Also used by script/ladybird_watch.py."""
+def start_agent_thread(
+    checkout: Path, *, title: str, branch: str, prompt: str, dry_run: bool, base: str = "main"
+) -> dict | None:
+    """Starts a T3 thread in a new worktree on `branch` from `base` (main, or a commit prepared on it); returns
+    t3's JSON (threadId, link). Also used by script/ladybird_watch.py and script/gpui_watch.py."""
     t3 = os.environ.get("OPENARC_T3_BIN") or shutil.which("t3") or "t3"
-    cmd = [t3, "thread", "start", "--json", "--title", title, "--worktree", "main", "--branch", branch, str(checkout), "-"]
+    cmd = [t3, "thread", "start", "--json", "--title", title, "--worktree", base, "--branch", branch, str(checkout), "-"]
     if dry_run:
         log(f"dry run: would run {shlex.join(cmd)} with the prompt:\n{prompt}")
         return None
