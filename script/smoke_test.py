@@ -1110,6 +1110,8 @@ class SmokeTest:
         else:
             self.instance.stop()
             self.instance.clean()
+            subprocess.run([sys.executable, str(ROOT / "script/cleanup_test_webkit.py"),
+                            "--apply", "--finished", COPY_BUNDLE_ID], check=False, stdout=sys.stderr)
         self.cua.end()
         self.server.close()
         self.webkit_server.close()

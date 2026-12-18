@@ -41,6 +41,12 @@ The script copies the app to `~/Library/Caches/OpenArcSmokeTest/OpenArcSmoke.app
 
 It starts the copy through LaunchServices with `open -g` and `--no-activate`, `--parity-background`, `--runtime-suffix=smoke-<random>`, `--agent-socket=/tmp/oa-smoke-<random>.sock`, `--use-mock-keychain` (no keychain prompts) and `--load-extension` with the test extension. A copy started from a shell becomes the frontmost app even though it never activates itself; `open -g` keeps it in the background. Apps that LaunchServices starts get launchd's environment, so `OPENARC_SYNC_BASE_URL` never reaches the copy and it does not sync. Afterwards the script kills it with SIGKILL (SIGTERM shows the quit alert) and deletes the app copy, `CEF-<suffix>` (Chromium's data folder), `Session-<suffix>` and the defaults domain.
 
+WebKit stores data under `~/Library/WebKit/<bundle ID>` independently of the runtime suffix.
+After stopping a test copy, the smoke and desktop comparison scripts remove its WebKit store.
+`--keep` skips cleanup. Later runs also check for abandoned test stores older than seven days.
+Run `python3 script/cleanup_test_webkit.py` to preview those candidates or add `--apply` to remove them.
+The script requires a known test ID and skips running apps, open stores, symlinks and files owned by other users.
+
 Chromium normally clones the app bundle so a running browser survives an in-place update. OpenArc disables
 `MacAppCodeSignClone` for copies with a different bundle ID. The smoke script passes the switch for older builds
 and removes the smoke identity's leftover clones after the app and its helpers exit.

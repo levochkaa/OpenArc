@@ -8028,6 +8028,15 @@ def plugin_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     return result
 
 
+def stop_copies(*kinds: str) -> None:
+    cleanup = [sys.executable, str(ROOT / "script/cleanup_test_webkit.py"), "--apply"]
+    for kind in kinds:
+        copy = Copy(kind)
+        copy.stop()
+        cleanup.extend(["--finished", copy.bundle_id])
+    subprocess.run(cleanup, check=False, stdout=sys.stderr)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["prepare", "run", "stop", "seed"])
@@ -8049,8 +8058,7 @@ def main() -> None:
     elif options.action == "seed":
         seed(Copy("gpui"))
     elif options.action == "stop":
-        for copy in (Copy("gpui"), Copy("peer")):
-            copy.stop()
+        stop_copies("gpui", "peer")
     else:
         build_tools()
         import_home()
@@ -8071,7 +8079,7 @@ def main() -> None:
             results = play(steps, options.out, options.pointer, options.mac_free, options.bundled_shell)
         finally:
             if not options.keep:
-                Copy("gpui").stop()
+                stop_copies("gpui")
         page = report(results, options.out)
         for result in results:
             print(f"{result['name']:22} " + outcome(result))
