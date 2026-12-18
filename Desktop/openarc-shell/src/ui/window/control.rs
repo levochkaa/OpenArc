@@ -33,6 +33,9 @@
 //!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
 //!                              points from its top left, and its pixels per point
 //!   anchors                    the ids of the elements with a tooltip the window laid out last
+//!   tab-anchor <title>         the same for a tab's row in the sidebar, by the start of its title
+//!   tab-close-anchor <title>   the same for the row's close button, there while the pointer is on the row
+//!   command-bar-row <index>    the same for a suggestion's row of the open command bar
 //!   hover <id>|off             moves the pointer onto the middle of the element with a tooltip whose id is this
 //!                              or starts with it, or off the window, through the window's input dispatch as a move
 //!                              of the mouse comes in: its hover handlers run, without the system's pointer
@@ -274,6 +277,52 @@ impl BrowserWindow {
                         window.scale_factor()
                     ),
                     None => format!("error: no row {argument}"),
+                }
+            }
+            // The close button of a tab's row, by the start of its title: there while the pointer is on the row.
+            "tab-close-anchor" => {
+                let id = self
+                    .session
+                    .tabs()
+                    .iter()
+                    .find(|tab| tab.display_title().starts_with(argument))
+                    .map(|tab| format!("browser.sidebar.close-tab.{}", tab.id()));
+                match id.and_then(|id| self.tooltips.anchors.borrow().get(id.as_str()).copied()) {
+                    Some(bounds) => format!(
+                        "{} {} {} {} {}",
+                        f32::from(bounds.origin.x),
+                        f32::from(bounds.origin.y),
+                        f32::from(bounds.size.width),
+                        f32::from(bounds.size.height),
+                        window.scale_factor()
+                    ),
+                    None => format!("error: no close button on {argument}"),
+                }
+            }
+            // A suggestion's row of the open command bar by its index, in the browser window's own points: the bar's
+            // pop-up window lies at its place over the page.
+            "command-bar-row" => {
+                let place = self.command_bar.as_ref().and_then(|open| {
+                    let row = open.bar.read(cx).row_place(argument.parse().ok()?)?;
+                    let offset = if open.popup.is_some() {
+                        let (x, top, _) = self.command_bar_place(&open.bar, open.anchor, window, cx);
+                        let margin = open.bar.read(cx).popup_margin();
+                        gpui::point(x - margin.left, top - margin.top)
+                    } else {
+                        gpui::Point::default()
+                    };
+                    Some(gpui::Bounds::new(row.origin + offset, row.size))
+                });
+                match place {
+                    Some(bounds) => format!(
+                        "{} {} {} {} {}",
+                        f32::from(bounds.origin.x),
+                        f32::from(bounds.origin.y),
+                        f32::from(bounds.size.width),
+                        f32::from(bounds.size.height),
+                        window.scale_factor()
+                    ),
+                    None => format!("error: no row {argument} in the command bar"),
                 }
             }
             "anchors" => {

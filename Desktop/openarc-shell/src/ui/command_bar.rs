@@ -56,6 +56,8 @@ const FIELD_FONT_SIZE: Pixels = px(18.);
 const SYMBOL_WIDTH: Pixels = px(18.);
 const ROW_CONTENT_SPACING: Pixels = px(12.);
 const ROW_HEIGHT: Pixels = px(46.);
+/// The widest the label before a row's arrow gets: "Switch to Tab" in the longest of the languages.
+const SWITCH_LABEL_MAX: f32 = 190.;
 const ROW_SPACING: Pixels = px(4.);
 const ROW_PADDING: Pixels = px(13.);
 /// Above and below the list of suggestions.
@@ -680,6 +682,21 @@ impl CommandBar {
     }
 
     /// The panel's height for its suggestions, which a pop-up window takes.
+    /// The clear room its own pop-up window keeps around the panel, where the panel's shadow falls: the system draws
+    /// no shadow for a window that is clear around a card (Windows).
+    pub fn popup_margin(&self) -> gpui::Edges<Pixels> {
+        if self.in_popup && self.clear_popup {
+            gpui::Edges { top: px(58.), right: px(40.), bottom: px(24.), left: px(40.) }
+        } else {
+            gpui::Edges::default()
+        }
+    }
+
+    /// A suggestion's row in the bar's own window (the pop-up's, where it has one), once drawn.
+    pub fn row_place(&self, index: usize) -> Option<gpui::Bounds<Pixels>> {
+        self.tooltips.anchors.borrow().get(&row_anchor_id(index)).copied()
+    }
+
     pub fn height(&self) -> Pixels {
         panel_height_with(self.field_height(), self.suggestions.len(), self.answer.is_some())
     }
@@ -851,7 +868,13 @@ impl CommandBar {
         .detach();
     }
 
-    fn render_row(&self, index: usize, suggestion: &Suggestion, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_row(
+        &self,
+        index: usize,
+        suggestion: &Suggestion,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = &self.theme;
         let selected = index == self.selected && !self.answer_selected();
         let tint = if self.searching_site() { Some(self.site_color()) } else { self.selection };
@@ -878,6 +901,12 @@ impl CommandBar {
             Suggestion::SwitchToTab { space: Some(space), .. } => space.clone(),
             _ => t("browser.command_bar.switch_to_tab"),
         };
+        // As wide as its words in the interface's language ("Switch to Tab" is the shortest of them), a Space's
+        // long name cut at the same width.
+        let switch_width =
+            (crate::ui::settings::controls::text_width(&switch_label, 13., gpui::FontWeight::MEDIUM, window) + px(1.))
+                .ceil()
+                .min(px(SWITCH_LABEL_MAX));
         let (symbol_name, title, detail, switches) = match suggestion {
             Suggestion::Command { title, detail, symbol, .. } => (
                 symbol.as_str(),
@@ -922,7 +951,7 @@ impl CommandBar {
             fill
         };
         let removable = Self::removable(suggestion);
-        let group: gpui::SharedString = format!("browser.command.suggestion-row.{index}").into();
+        let group = row_anchor_id(index);
         let cross = symbol("xmark", 11., Weight::Semibold);
         let chip = match suggestion {
             Suggestion::Named { action, .. } => action.chip_icon.clone().map(|icon| (action.name.clone(), icon)),
@@ -953,6 +982,7 @@ impl CommandBar {
             .rounded(px(6.))
             .when(selected, |row| row.bg(fill))
             .when(!selected, |row| row.hover(|style| style.bg(theme.command_bar_suggestion_selected)))
+            .child(tooltip::anchor(&self.tooltips.anchors, row_anchor_id(index)))
             .group(group.clone())
             .on_click(cx.listener(move |this, _, _, cx| {
                 // A remote refresh may have moved or removed the pressed row.
@@ -1035,7 +1065,7 @@ impl CommandBar {
                     .absolute()
                     .left(px(42.5))
                     .right(if switches {
-                        px(13. + 24. + 8. + 100. + 10.)
+                        px(13. + 24. + 8. + 10.) + switch_width
                     } else if let Some(width) = badge_width {
                         ROW_PADDING + width + px(10.)
                     } else {
@@ -1125,7 +1155,7 @@ impl CommandBar {
                     div()
                         .absolute()
                         .right(px(13. + 24. + 8.))
-                        .max_w(px(100.))
+                        .max_w(switch_width)
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
@@ -1189,6 +1219,10 @@ fn moves_to_answer(answer_selected: bool, selected: usize, rows: usize, offset: 
 /// The panel's height with `rows` suggestions, and an answer above them or not.
 pub fn panel_height(rows: usize, answer: bool) -> Pixels {
     panel_height_with(FIELD_HEIGHT, rows, answer)
+}
+
+fn row_anchor_id(index: usize) -> gpui::SharedString {
+    format!("browser.command.suggestion-row.{index}").into()
 }
 
 /// The command bar opened from an address at `anchor` in a window `window` wide (AppKit's compact style): its left
@@ -1543,9 +1577,10 @@ impl Render for CommandBar {
             .clone()
             .iter()
             .enumerate()
-            .map(|(index, suggestion)| self.render_row(index, suggestion, cx).into_any_element())
+            .map(|(index, suggestion)| self.render_row(index, suggestion, window, cx).into_any_element())
             .collect();
-        div()
+        let margin = self.popup_margin();
+        let panel = div()
             .id("command-bar")
             .key_context(KEY_CONTEXT)
             .occlude()
@@ -1621,25 +1656,21 @@ impl Render for CommandBar {
                     .rounded(CORNER_RADIUS)
                     .border_1()
                     .border_color(theme.command_bar_panel_border);
+                // The AppKit panel's shadow: 38 % black, a Gaussian of 40 pt, offset 18 pt, which a layer of an
+                // unflipped view takes upward.
+                let shadow = vec![gpui::BoxShadow {
+                    color: gpui::hsla(0., 0., 0., 0.38),
+                    offset: gpui::point(px(0.), px(-18.)),
+                    blur_radius: px(40.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }];
                 if self.in_popup && self.clear_popup {
-                    panel.relative().size_full().rounded(CORNER_RADIUS).child(border)
+                    panel.relative().size_full().rounded(CORNER_RADIUS).child(border).shadow(shadow)
                 } else if self.in_popup {
                     panel.size_full()
                 } else {
-                    panel
-                        .relative()
-                        .w(self.width)
-                        .rounded(CORNER_RADIUS)
-                        .child(border)
-                        // The AppKit panel's shadow: 38 % black, a Gaussian of 40 pt, offset 18 pt, which a layer of an
-                        // unflipped view takes upward.
-                        .shadow(vec![gpui::BoxShadow {
-                            color: gpui::hsla(0., 0., 0., 0.38),
-                            offset: gpui::point(px(0.), px(-18.)),
-                            blur_radius: px(40.),
-                            spread_radius: px(0.),
-                            inset: false,
-                        }])
+                    panel.relative().w(self.width).rounded(CORNER_RADIUS).child(border).shadow(shadow)
                 }
             })
             .font_family(theme::ui_font_family())
@@ -1809,7 +1840,19 @@ impl Render for CommandBar {
                         ),
                 )
             })
-            .when(rows_empty, |panel| panel.pb(OUTER_PADDING * if self.answer.is_some() { 2. } else { 1. }))
+            .when(rows_empty, |panel| panel.pb(OUTER_PADDING * if self.answer.is_some() { 2. } else { 1. }));
+        if !(self.in_popup && self.clear_popup) {
+            return panel.into_any_element();
+        }
+        // In a clear pop-up the panel lies inside the room for its shadow.
+        div()
+            .size_full()
+            .pt(margin.top)
+            .pr(margin.right)
+            .pb(margin.bottom)
+            .pl(margin.left)
+            .child(panel)
+            .into_any_element()
     }
 }
 

@@ -112,7 +112,7 @@
 "browser.settings.agent_approvals_empty" = "Noch kein Agent erlaubt.";
 "browser.settings.agent_approvals_forget" = "Vergessen";
 "browser.agent.signin_deny" = "Nicht zulassen";
-"browser.command_bar.switch_to_tab" = "Wechseln Sie zu Tab";
+"browser.command_bar.switch_to_tab" = "Zum Tab wechseln";
 "browser.command_bar.remove_suggestion" = "Aus Vorschlägen entfernen";
 "browser.onboarding.top_sites_title" = "Wählen Sie Websites für Ihre Seitenleiste aus";
 "browser.onboarding.top_sites_subtitle" = "Aus Ihrem importierten Verlauf. Favoriten erscheinen in jedem Space. Angeheftete Tabs bleiben in diesem Tab erhalten.";

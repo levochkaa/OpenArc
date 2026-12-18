@@ -2745,6 +2745,9 @@ impl BrowserWindow {
         let (motion, scale) = row_press(&key, window, cx);
         let hover_id = key.clone();
         let selected = self.opens_new_tab();
+        // Where the row of the Space shown is, for the checks that press it with the pointer.
+        let place =
+            (space_id == self.session.selected_space().id).then(|| tooltip::anchor(&self.tooltips.anchors, id.clone()));
         row_frame(
             RowLook {
                 id: key.clone(),
@@ -2768,6 +2771,7 @@ impl BrowserWindow {
             scale,
             width,
         )
+        .children(place)
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(crate::ui::settings::strings::t("browser.dock_menu.new_tab"))

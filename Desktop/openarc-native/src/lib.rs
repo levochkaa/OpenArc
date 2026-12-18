@@ -72,8 +72,8 @@ pub use x11::{ALL_CORNERS, BlurBehind, PageHolder, blur_behind, set_blur_behind,
 mod windows;
 #[cfg(windows)]
 pub use windows::{
-    PageContainer, hide_popup_border, hide_window_frame, on_message_loop, order_window_back, pass_pointer_through,
-    place_owned_popup, set_acrylic_backdrop, set_page_holes,
+    PageContainer, hide_window_frame, on_message_loop, order_window_back, pass_pointer_through, place_owned_popup,
+    set_acrylic_backdrop, set_page_holes,
 };
 
 /// Whether a Control key is down now, whichever window or page has the keyboard (Windows, Linux): a page's own

@@ -3447,8 +3447,9 @@ impl BrowserWindow {
         let Some(popup) = open.popup else { return };
         let (x, y, width) = self.command_bar_place(&open.bar, open.anchor, window, cx);
         open.bar.update(cx, |bar, _| bar.width = width);
+        let margin = open.bar.read(cx).popup_margin();
         let owner = crate::platform::native_window(window);
-        popup.update(cx, |_, popup, _| crate::platform::own_popup(popup, owner, x, y)).ok();
+        popup.update(cx, |_, popup, _| crate::platform::own_popup(popup, owner, x - margin.left, y - margin.top)).ok();
     }
 
     /// Opens the command bar in a pop-up window the browser window owns, over the page.
@@ -3466,7 +3467,13 @@ impl BrowserWindow {
             bar.clear_popup = clear;
         });
         let height = bar.read(cx).height();
-        let bounds = Bounds::new(window.bounds().origin + point(x, top), size(width, height));
+        // The panel's place in the browser window; its pop-up is larger by the room for the panel's shadow.
+        let margin = bar.read(cx).popup_margin();
+        let (x, top) = (x - margin.left, top - margin.top);
+        let bounds = Bounds::new(
+            window.bounds().origin + point(x, top),
+            size(width + margin.left + margin.right, height + margin.top + margin.bottom),
+        );
         let options = WindowOptions {
             // On the browser window's display: GPUI places a window on the main one otherwise.
             display_id: window.display(cx).map(|display| display.id()),
@@ -3496,7 +3503,7 @@ impl BrowserWindow {
                     // From the message loop: the system may tell the window of the change at once, inside this update.
                     openarc_native::on_message_loop(move || {
                         // SAFETY: a window of this thread, which the call checks is still there.
-                        unsafe { openarc_native::hide_popup_border(handle as *mut std::ffi::c_void) };
+                        unsafe { openarc_native::hide_window_frame(handle as *mut std::ffi::c_void) };
                     });
                 }
                 crate::platform::focus_popup_field(popup, &root.focus_handle(cx), cx);
@@ -3529,7 +3536,8 @@ impl BrowserWindow {
             return;
         };
         let bar = open.bar.read(cx);
-        let size = size(bar.width, bar.height());
+        let margin = bar.popup_margin();
+        let size = size(bar.width + margin.left + margin.right, bar.height() + margin.top + margin.bottom);
         popup.update(cx, |_, popup, _| popup.resize(size)).ok();
     }
 

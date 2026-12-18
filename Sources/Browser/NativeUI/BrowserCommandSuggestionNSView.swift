@@ -165,7 +165,8 @@ final class BrowserCommandSuggestionNSView: NSButton {
         switchTile.frame = NSRect(x: bounds.width - 13 - 24, y: (bounds.height - 24) / 2, width: 24, height: 24)
         switchArrow.frame = switchTile.bounds.insetClamped(dx: 2, dy: 2)
         removeButton.frame = NSRect(x: bounds.width - 10 - 24, y: (bounds.height - 24) / 2, width: 24, height: 24)
-        let switchWidth = switchLabel.isHidden ? 0 : min(textWidth(switchLabel), 100)
+        // As wide as its words in the app's language, a Space's long name cut at the same width.
+        let switchWidth = switchLabel.isHidden ? 0 : min(textWidth(switchLabel), 190)
         switchLabel.frame = NSRect(
             x: switchTile.frame.minX - 6 - switchWidth,
             y: (bounds.height - 18) / 2,

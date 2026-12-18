@@ -531,8 +531,9 @@ pub unsafe fn pass_pointer_through(popup: *mut c_void) {
     }
 }
 
-/// Takes the system's frame off a pop-up window that is clear around what it shows (a tooltip's bubble and its
-/// shadow in a margin): no shadow, border or rounding of the window's own rectangle.
+/// Takes the system's frame off a pop-up window that is clear around what it shows (a tooltip's bubble or the
+/// command bar's panel, with its shadow in a margin): no shadow, border or rounding of the window's own rectangle,
+/// and nothing drawn in the frame's width around its content.
 ///
 /// # Safety
 ///
@@ -559,31 +560,6 @@ pub unsafe fn hide_window_frame(popup: *mut c_void) {
                 std::mem::size_of::<i32>() as u32,
             );
         }
-    }
-}
-
-/// Takes the system's border line off a pop-up that is clear around a rounded card of its own (the command bar):
-/// the line follows the system's corner, which is tighter than the card's, and showed past it.
-///
-/// # Safety
-///
-/// `popup` must be an HWND of this thread, or gone.
-pub unsafe fn hide_popup_border(popup: *mut c_void) {
-    use windows_sys::Win32::{
-        Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DwmSetWindowAttribute},
-        UI::WindowsAndMessaging::IsWindow,
-    };
-    unsafe {
-        if IsWindow(popup) == 0 {
-            return;
-        }
-        let none = DWMWA_COLOR_NONE;
-        DwmSetWindowAttribute(
-            popup,
-            DWMWA_BORDER_COLOR as u32,
-            &none as *const u32 as *const c_void,
-            std::mem::size_of::<u32>() as u32,
-        );
     }
 }
 
