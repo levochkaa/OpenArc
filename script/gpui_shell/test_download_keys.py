@@ -45,7 +45,7 @@ class DownloadKeysTests(unittest.TestCase):
 
     @patch("checks.time.sleep", return_value=None)
     def test_filtered_run_stays_on_the_fixture(self, _):
-        self.driver.state.return_value = dict(self.keys, shown="Keys kept ctrl+s")
+        self.driver.state.return_value = dict(self.keys, shown="Keys kept ctrl+p")
         self.steps["keys-ctrl-j"][0]()
         self.open_location.assert_not_called()
         self.driver.page_shortcut.assert_called_once_with(0.6, 0.5, "ctrl+j")

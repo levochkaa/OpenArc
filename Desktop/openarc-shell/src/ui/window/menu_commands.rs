@@ -455,7 +455,34 @@ impl BrowserWindow {
         );
     }
 
+    /// File ▸ Save Page As: the save panel, then the engine saves the page in the chosen format. Windows' and
+    /// Linux's save dialogs have no format menu: the name's extension chooses, `.mhtml` one file, `.htm` the HTML
+    /// alone, anything else the complete page.
+    #[cfg(not(target_os = "macos"))]
+    fn save_page_as(&mut self, _: &SavePageAs, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown_page_id() else { return };
+        let Some(tab) = self.session.shown_tab() else { return };
+        let name = format!("{}.html", save_page_base_name(&tab.display_title(), tab.url()));
+        let engine = self.engine.clone();
+        let title = t("browser.save_page.title");
+        let panel = crate::ui::dialogs::FilePanel { types: &["html", "htm", "mhtml"], title: &title, message: "" };
+        let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &crate::ui::downloads::folder().0);
+        cx.spawn_in(window, async move |_, _| {
+            let Some(path) = chosen.await else { return };
+            let format = save_page_format(&path);
+            if !engine.save_page(page, &path.to_string_lossy(), format) {
+                openarc_native::settings::alert(
+                    &t("browser.save_page.error.title"),
+                    &t("browser.save_page.error.browser_save_failed"),
+                    &[&t("browser.action.ok")],
+                );
+            }
+        })
+        .detach();
+    }
+
     /// File ▸ Save Page As: the save panel, then the engine saves the page in the chosen format.
+    #[cfg(target_os = "macos")]
     fn save_page_as(&mut self, _: &SavePageAs, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.shown_page_id() else { return };
         let Some(tab) = self.session.shown_tab() else { return };
@@ -941,9 +968,30 @@ fn save_page_base_name(title: &str, url: &str) -> String {
     if name.is_empty() { "Page".to_owned() } else { name }
 }
 
+/// The format a page saves in for the name chosen off the Mac, as the engines number them: 1 one MHTML file, 2 the
+/// HTML alone, 0 the complete page with its files.
+#[cfg(any(not(target_os = "macos"), test))]
+fn save_page_format(path: &std::path::Path) -> i32 {
+    match path.extension().and_then(|extension| extension.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("mhtml" | "mht") => 1,
+        Some("htm") => 2,
+        _ => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chosen_extension_picks_the_saved_format() {
+        let format = |name: &str| save_page_format(std::path::Path::new(name));
+        assert_eq!(format("Page.html"), 0);
+        assert_eq!(format("Page"), 0);
+        assert_eq!(format("Page.MHTML"), 1);
+        assert_eq!(format("Page.mht"), 1);
+        assert_eq!(format("Page.htm"), 2);
+    }
 
     #[test]
     fn a_skipped_panel_never_reappears_as_a_tab_or_hides_an_older_tab_at_the_same_url() {

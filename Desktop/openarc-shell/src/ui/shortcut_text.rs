@@ -132,7 +132,7 @@ mod tests {
             assert_eq!(from_mac("⌃⇧="), "Alt+Shift+=");
             assert_eq!(from_mac("⇧⌘J"), "Ctrl+J");
             assert_eq!(from_mac("⌃⌘J"), "Ctrl+Alt+J");
-            assert_eq!(from_mac("⌘S"), "Ctrl+Shift+S");
+            assert_eq!(from_mac("⌘S"), "Ctrl+S");
             assert_eq!(from_mac("⌘↩"), "Ctrl+Enter");
             assert_eq!(from_mac("⇧⌘"), "Ctrl+Shift");
             assert_eq!(caps_from_mac(&caps), ["Alt", "Shift", "C"].map(SharedString::from));

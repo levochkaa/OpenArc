@@ -615,8 +615,8 @@ mod tests {
     #[test]
     fn settings_displays_the_resolved_key_once() {
         for (command, expected) in [
-            ("savePage", "Ctrl+S"),
-            ("toggleSidebar", "Ctrl+Shift+S"),
+            ("savePage", "Ctrl+Shift+S"),
+            ("toggleSidebar", "Ctrl+S"),
             ("viewDownloads", "Ctrl+J"),
             ("joinMeeting", "Ctrl+Alt+J"),
             ("javaScriptConsole", "Ctrl+Shift+J"),

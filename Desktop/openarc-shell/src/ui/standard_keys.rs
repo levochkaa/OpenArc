@@ -1,11 +1,11 @@
 //! Windows' and Linux's browser keys. There the shell reads the Mac's ⌘ as Ctrl, and a command takes the key people
 //! know from other browsers where the Mac's key reads differently there (Ctrl+H for History, Ctrl+J for Downloads,
-//! Ctrl+Shift+I for Developer Tools), or where that key is a standard one (Ctrl+S saves the page, so the sidebar
-//! takes Ctrl+Shift+S). Many commands also answer to further standard keys (F5, Alt+Left, Ctrl+PageDown).
+//! Ctrl+Shift+I for Developer Tools). The sidebar keeps the Mac's key, Ctrl+S, and Save Page As its Ctrl+Shift+S.
+//! Many commands also answer to further standard keys (F5, Alt+Left, Ctrl+PageDown).
 //!
 //! Each key is kept from pages or left to them first, as other browsers do: the keys that open, close and switch
-//! tabs and windows never reach a page; the rest (Ctrl+S, Ctrl+P, F3, F12) go to the page, and the shell acts only
-//! when the page leaves them alone, so a web app keeps its own Ctrl+S.
+//! tabs and windows and the sidebar's never reach a page; the rest (Ctrl+P, F3, F12) go to the page, and the shell
+//! acts only when the page leaves them alone, so a web app keeps its own Ctrl+P.
 
 use gpui::{Action, KeyBinding, Keystroke};
 use openarc_core::shortcuts::CoreShortcut;
@@ -44,8 +44,6 @@ pub(crate) enum Keep {
 /// The commands whose default key on Windows and Linux is not the Mac's read with Ctrl: a key equivalent as AppKit
 /// writes it and `NSEvent.ModifierFlags` bits, with ⌘ as Ctrl (an empty key: none), and whether pages keep it.
 const DEFAULTS: &[(&str, &str, u64, Keep)] = &[
-    ("savePage", "s", COMMAND, Keep::Unhandled),
-    ("toggleSidebar", "s", COMMAND | SHIFT, Keep::Reserved),
     ("openHistory", "h", COMMAND, Keep::Unhandled),
     ("highlightSelection", "h", COMMAND | SHIFT, Keep::Unhandled),
     ("viewDownloads", "j", COMMAND, Keep::Unhandled),
@@ -73,6 +71,7 @@ const SAME_AS_MAC: &[(&str, Keep)] = &[
     ("restoreLastClosedTab", Keep::Reserved),
     ("newWindow", Keep::Reserved),
     ("newIncognitoWindow", Keep::Reserved),
+    ("savePage", Keep::Unhandled),
     ("printPage", Keep::Unhandled),
     ("findNext", Keep::Unhandled),
     ("findPrevious", Keep::Unhandled),
@@ -241,7 +240,7 @@ fn specs(overridden: &[String]) -> Vec<(String, Box<dyn Action>, Keep)> {
 }
 
 /// Whether the shell's other keys leave `binding` out here: one of the keys above takes its keystroke, or it is the
-/// Mac's key of a command that has another here (Ctrl+S, the sidebar's on the Mac, saves the page).
+/// Mac's key of a command that has another here (Ctrl+Y, History's on the Mac, is Ctrl+H).
 pub(crate) fn replaces(binding: &KeyBinding, keys: &[StandardKey]) -> bool {
     if !applies() || binding.predicate().is_some() {
         return false;
@@ -306,7 +305,10 @@ mod tests {
         assert_eq!(default_shortcut("newTab", "t", COMMAND), shortcut("t", COMMAND));
         assert_eq!(for_mac_shortcut("J", COMMAND | SHIFT), shortcut("j", COMMAND));
         assert_eq!(for_mac_shortcut("J", COMMAND | CONTROL), shortcut("j", COMMAND | OPTION));
-        assert_eq!(for_mac_shortcut("s", COMMAND), shortcut("s", COMMAND | SHIFT));
+        // The sidebar and Save Page As keep the Mac's keys.
+        assert_eq!(for_mac_shortcut("s", COMMAND), shortcut("s", COMMAND));
+        assert_eq!(default_shortcut("toggleSidebar", "s", COMMAND), shortcut("s", COMMAND));
+        assert_eq!(default_shortcut("savePage", "s", COMMAND | SHIFT), shortcut("s", COMMAND | SHIFT));
         assert_eq!(for_mac_shortcut("f", COMMAND | CONTROL), shortcut(F11, 0));
         assert_eq!(for_mac_shortcut("[", COMMAND), shortcut("[", COMMAND));
         assert_eq!(extra_shortcuts("reload"), vec![shortcut(F5, 0)]);
