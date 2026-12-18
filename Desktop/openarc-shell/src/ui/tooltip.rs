@@ -211,6 +211,31 @@ pub fn dismiss<V: HasTooltips>(view: &mut V, cx: &mut Context<V>) {
     }
 }
 
+thread_local! {
+    /// The tooltips on the screen, each with the window it belongs to.
+    static SHOWN: RefCell<Vec<(gpui::WindowId, WindowHandle<TooltipView>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A window closed: its tooltip goes with it. A tooltip is a window of its own, which stayed on the screen after the
+/// window it belonged to and kept the app from quitting after its last window.
+pub fn window_closed(closed: gpui::WindowId, cx: &mut gpui::App) {
+    let orphans = SHOWN.with(|shown| {
+        let mut shown = shown.borrow_mut();
+        shown.retain(|(_, tooltip)| tooltip.window_id() != closed);
+        let (orphans, kept): (Vec<_>, Vec<_>) = shown.drain(..).partition(|(owner, _)| *owner == closed);
+        *shown = kept;
+        orphans
+    });
+    for (_, tooltip) in orphans {
+        tooltip.update(cx, |_, window, _| window.remove_window()).ok();
+    }
+}
+
+/// Whether the window is a tooltip's: one alone keeps no app running.
+pub fn is_tooltip(window: gpui::AnyWindowHandle) -> bool {
+    window.downcast::<TooltipView>().is_some()
+}
+
 fn fade_out<V: 'static>(handle: WindowHandle<TooltipView>, cx: &mut Context<V>) {
     handle
         .update(cx, |tooltip, _, cx| {
@@ -304,6 +329,8 @@ fn show<V: HasTooltips>(
         cx.new(|_| TooltipView { content, theme, bubble, mirrored, opacity: Animated::new(1.) })
     });
     if let Ok(handle) = opened {
+        let owner = window.window_handle().window_id();
+        SHOWN.with(|shown| shown.borrow_mut().push((owner, handle)));
         let tooltips = view.tooltips();
         if let Some((_, old)) = tooltips.shown.replace((id, handle)) {
             old.update(cx, |_, window, _| window.remove_window()).ok();

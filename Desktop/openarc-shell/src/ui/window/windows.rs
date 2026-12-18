@@ -487,9 +487,12 @@ fn open_profile_with_storage(
     Ok(handle)
 }
 
-// The video belongs to Chromium until it quits. Its controls alone must not keep the app alive.
+// The video belongs to Chromium until it quits. Its controls alone must not keep the app alive, nor a tooltip that
+// showed as its window closed.
 fn should_quit_after_close(windows: impl IntoIterator<Item = gpui::AnyWindowHandle>) -> bool {
-    windows.into_iter().all(|window| window.downcast::<crate::ui::pip::PipOverlay>().is_some())
+    windows.into_iter().all(|window| {
+        window.downcast::<crate::ui::pip::PipOverlay>().is_some() || crate::ui::tooltip::is_tooltip(window)
+    })
 }
 
 #[test]
@@ -499,6 +502,14 @@ fn video_controls_do_not_keep_the_last_browser_window_alive() {
     assert!(should_quit_after_close([]));
     assert!(should_quit_after_close([controls]));
     assert!(!should_quit_after_close([controls, browser]));
+}
+
+#[test]
+fn a_tooltip_does_not_keep_the_last_browser_window_alive() {
+    let tooltip = WindowHandle::<crate::ui::tooltip::TooltipView>::new(1.into()).into();
+    let browser = WindowHandle::<BrowserWindow>::new(2.into()).into();
+    assert!(should_quit_after_close([tooltip]));
+    assert!(!should_quit_after_close([tooltip, browser]));
 }
 
 /// What every launch sets up before its first window: the windows' list, the route of engine events to them, and
@@ -528,6 +539,7 @@ fn start(
         _router: router,
     });
     cx.on_window_closed(|cx, closed| {
+        crate::ui::tooltip::window_closed(closed, cx);
         super::super::app_menu::set_dock_menu(cx);
         // A window gone without its close handler leaves the list too.
         if cx.has_global::<Windows>() {
