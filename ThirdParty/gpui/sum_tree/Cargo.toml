@@ -11,8 +11,8 @@
 
 [package]
 edition = "2024"
-name = "sum_tree"
-version = "0.1.0"
+name = "gpui_sum_tree"
+version = "0.3.0"
 build = false
 publish = false
 autolib = false
@@ -21,14 +21,15 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = "A sum tree data structure, a concurrency-friendly B-tree"
-readme = false
+readme = "README.md"
 license = "Apache-2.0"
+repository = "https://github.com/zed-industries/gpui"
 
 [features]
 test-support = ["proptest"]
 
 [lib]
-name = "sum_tree"
+name = "gpui_sum_tree"
 path = "src/sum_tree.rs"
 doctest = false
 
@@ -83,6 +84,9 @@ type_complexity = "allow"
 [lints.clippy.style]
 level = "allow"
 priority = -1
+
+[lints.rust]
+unreachable_pub = "warn"
 
 [lints.rust.unexpected_cfgs]
 level = "allow"

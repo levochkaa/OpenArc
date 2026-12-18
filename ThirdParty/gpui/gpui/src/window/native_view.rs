@@ -1,9 +1,9 @@
 use crate::{Action, KeyBinding, KeyDownEvent, PlatformInput};
 use crate::{
-    AnyWindowHandle, App, Bounds, Corners, Element, ElementId, FocusHandle, FocusId, Focusable,
-    GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
-    Style, Styled, Window, div,
+    AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
+    IntoElement, LayoutId, NativeViewId, PaintNativeView, ParentElement, Pixels, Point, Style,
+    Styled, Window, div,
 };
 use anyhow::{Context as _, Result};
 use gpui_util::collections::FxHashSet;
@@ -14,18 +14,6 @@ use std::{
     ptr::NonNull,
     rc::{Rc, Weak},
 };
-
-/// Identifies a [`NativeView`] within its window.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub struct NativeViewId(u64);
-
-#[cfg(any(test, feature = "test-support"))]
-impl NativeViewId {
-    /// Makes an ID for a test that needs one without a window to attach a view to.
-    pub fn for_test(id: u64) -> Self {
-        Self(id)
-    }
-}
 
 /// A view owned by the platform's UI toolkit, shown inside a GPUI window.
 ///
@@ -81,18 +69,6 @@ pub(crate) struct NativeViewState {
     window: AnyWindowHandle,
     focus_handle: FocusHandle,
     background: Cell<Hsla>,
-    /// Where the view shows relative to its element, without moving its frame.
-    offset: Cell<Point<Pixels>>,
-    /// How large the view shows against its element, without resizing its frame.
-    scale: Cell<f32>,
-    /// Whether the element's clip applies to the view where it shows, scaled,
-    /// rather than to its element before the scale.
-    clips_where_shown: Cell<bool>,
-    /// The radii the view's corners are rounded with, on its own frame.
-    corner_radii: Cell<Corners<Pixels>>,
-    /// The hitbox of the occurrence that shows the view, which is the one
-    /// painted first in a frame that paints the view more than once.
-    shown_hitbox: Cell<Option<HitboxId>>,
     reserved_actions: RefCell<FxHashSet<TypeId>>,
     _attachment: Box<dyn Any>,
 }
@@ -117,21 +93,16 @@ impl NativeView {
     /// views, so the caller must leave those alone and must not move the view to
     /// another superview.
     pub unsafe fn new(view: NonNull<c_void>, window: &mut Window, cx: &mut App) -> Result<Self> {
-        let id = NativeViewId(window.next_native_view_id);
+        let id = window.next_native_view_id;
         // SAFETY: The caller upholds the platform's requirements for `view`.
         let attachment = unsafe { window.platform_window.attach_native_view(id, view) }
             .context("this platform cannot show native views")?;
-        window.next_native_view_id += 1;
+        window.next_native_view_id = id.next();
         let state = Rc::new(NativeViewState {
             id,
             window: window.handle,
             focus_handle: cx.focus_handle(),
             background: Cell::new(Hsla::transparent_black()),
-            offset: Cell::new(Point::default()),
-            scale: Cell::new(1.),
-            clips_where_shown: Cell::new(false),
-            corner_radii: Cell::new(Corners::default()),
-            shown_hitbox: Cell::new(None),
             reserved_actions: RefCell::default(),
             _attachment: attachment,
         });
@@ -154,70 +125,6 @@ impl NativeView {
             return;
         }
         // The color is part of what the element paints.
-        let window = self.0.window;
-        cx.defer(move |cx| {
-            window.update(cx, |_, window, _| window.refresh()).ok();
-        });
-    }
-
-    /// Shows the view `offset` away from its element without changing its frame,
-    /// which the platform moves through its compositor alone.
-    ///
-    /// A view moved by its frame tells its contents it moved every frame, which
-    /// costs a web view work on the main thread each time. A move made through
-    /// the offset leaves the frame where the element is, and the element's
-    /// clip, and the hole GPUI leaves for the view, follow the offset. Mouse
-    /// input still goes where the element is, so keep the offset to motion.
-    pub fn set_offset(&self, offset: Point<Pixels>, cx: &mut App) {
-        if self.0.offset.replace(offset) == offset {
-            return;
-        }
-        let window = self.0.window;
-        cx.defer(move |cx| {
-            window.update(cx, |_, window, _| window.refresh()).ok();
-        });
-    }
-
-    /// Shows the view `scale` times the size of its element, about the
-    /// element's top left corner (then moved by the offset), without changing
-    /// its frame: the platform scales it through its compositor alone, so its
-    /// contents keep their size and lay out nothing anew. The hole GPUI leaves
-    /// for the view and its clip scale with it. Mouse input still goes where the
-    /// element is, so keep the scale to motion.
-    pub fn set_scale(&self, scale: f32, cx: &mut App) {
-        if self.0.scale.replace(scale) == scale {
-            return;
-        }
-        let window = self.0.window;
-        cx.defer(move |cx| {
-            window.update(cx, |_, window, _| window.refresh()).ok();
-        });
-    }
-
-    /// Clips a scaled view where it shows instead of where its element is laid
-    /// out: the element's clip then cuts the view after the scale, as a scroll
-    /// view cuts a magnified document to its own bounds, rather than scaling
-    /// with it, as a card's clip grows with the card.
-    pub fn set_clips_where_shown(&self, clips_where_shown: bool, cx: &mut App) {
-        if self.0.clips_where_shown.replace(clips_where_shown) == clips_where_shown {
-            return;
-        }
-        let window = self.0.window;
-        cx.defer(move |cx| {
-            window.update(cx, |_, window, _| window.refresh()).ok();
-        });
-    }
-
-    /// Rounds the view's corners on its own frame, as a layer's corner radius
-    /// cuts it: the platform masks the view, and the hole GPUI leaves for it
-    /// spares the corners, so what is painted behind the view shows there, a
-    /// translucent window's background included. The offset and scale carry
-    /// the corners with the view; the element's clip still cuts it square.
-    /// macOS rounds the corners that have a radius with the largest one.
-    pub fn set_corner_radii(&self, corner_radii: Corners<Pixels>, cx: &mut App) {
-        if self.0.corner_radii.replace(corner_radii) == corner_radii {
-            return;
-        }
         let window = self.0.window;
         cx.defer(move |cx| {
             window.update(cx, |_, window, _| window.refresh()).ok();
@@ -296,28 +203,17 @@ impl Element for NativeViewElement {
         if state.window != window.handle {
             return None;
         }
-        // The view is only where it is painted first, so a later occurrence
-        // must not keep mouse input from what is behind it. It still has a
-        // hitbox, which becomes the view's if a frame reuses this occurrence
-        // after the first one has gone. An occurrence that is clipped away
-        // paints nothing, and doesn't count as the first.
+        // The view is only where it is painted first, so only the first visible
+        // occurrence in paint order blocks mouse input. An occurrence that is
+        // clipped away paints nothing and doesn't count as the first.
         let is_visible = !bounds.intersect(&window.content_mask().bounds).is_empty();
-        let is_shown_elsewhere = state.shown_hitbox.get().is_some_and(|shown| {
+        let hitbox_index = window.next_frame.hitboxes.len();
+        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        if is_visible {
             window
                 .next_frame
-                .hitboxes
-                .iter()
-                .any(|hitbox| hitbox.id == shown)
-        });
-        let shows_view = is_visible && !is_shown_elsewhere;
-        let behavior = if shows_view {
-            HitboxBehavior::BlockMouse
-        } else {
-            HitboxBehavior::Normal
-        };
-        let hitbox = window.insert_hitbox(bounds, behavior);
-        if shows_view {
-            state.shown_hitbox.set(Some(hitbox.id));
+                .native_view_hitboxes
+                .push((state.id, hitbox_index));
         }
         Some(hitbox)
     }
@@ -337,62 +233,19 @@ impl Element for NativeViewElement {
         };
         let id = self.0.0.id;
         let bounds = window.snap_bounds(hitbox.bounds);
-        let mut content_mask = window.snapped_content_mask();
-        let offset = self.0.0.offset.get().scale(window.scale_factor());
-        let scale = self.0.0.scale.get();
-        if self.0.0.clips_where_shown.get() && scale != 1. && scale > 0. {
-            // The clip the scene scales with the view, which comes out as the
-            // element's clip once scaled about the view's corner and moved.
-            let origin = bounds.origin;
-            let mask = content_mask.bounds;
-            content_mask.bounds = Bounds {
-                origin: origin + (mask.origin - origin - offset) * (1. / scale),
-                size: mask.size.map(|length| length * (1. / scale)),
-            };
-        }
+        let content_mask = window.snapped_content_mask();
         window.next_frame.scene.insert_primitive(PaintNativeView {
             order: 0,
             id,
             hitbox_id: hitbox.id,
             bounds,
             content_mask,
-            offset,
-            scale,
-            corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
-            erases_outside: false,
             background: self.0.0.background.get(),
         });
     }
 }
 
 impl Window {
-    /// Makes what was painted so far inside `bounds` but outside its rounded `corner_radii` transparent, within the
-    /// current clip, as a layer's corner radius cuts what it holds: what lies behind the window shows there, a
-    /// translucent window's background included. What is painted after it draws over it as usual. Only the macOS
-    /// renderer erases; elsewhere nothing changes.
-    pub fn erase_outside_corners(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
-        let scale_factor = self.scale_factor();
-        let bounds = self.snap_bounds(bounds);
-        let content_mask = self.snapped_content_mask();
-        if bounds.intersect(&content_mask.bounds).is_empty() {
-            return;
-        }
-        // An id no view has, a new one for each eraser, so the scene keeps them all.
-        let id = NativeViewId(u64::MAX / 2 + self.next_frame.scene.paint_operations.len() as u64);
-        self.next_frame.scene.insert_primitive(PaintNativeView {
-            order: 0,
-            id,
-            hitbox_id: HitboxId::none(),
-            bounds,
-            content_mask,
-            offset: Point::default(),
-            scale: 1.,
-            corner_radii: corner_radii.scale(scale_factor),
-            erases_outside: true,
-            background: Hsla::transparent_black(),
-        });
-    }
-
     /// Tells the platform which native view, if any, the focused handle belongs to.
     pub(super) fn sync_native_view_focus(&mut self) {
         self.native_views.retain(|view| view.strong_count() > 0);
@@ -774,6 +627,209 @@ mod tests {
             .update(&mut cx, |view, _, _| std::mem::take(&mut view.presses))
             .unwrap();
         assert_eq!(presses, ["outside cover", "behind second occurrence"]);
+    }
+
+    #[gpui::test]
+    fn native_view_painted_twice_across_deferred_rounds_takes_input(cx: &mut TestAppContext) {
+        struct Duplicate {
+            view: NativeView,
+            cover: bool,
+        }
+
+        impl Render for Duplicate {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let tile = || {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size(px(100.))
+                        .child(self.view.clone())
+                };
+                div()
+                    .size_full()
+                    .child(crate::deferred(
+                        div().size_full().child(crate::deferred(tile()).priority(1)),
+                    ))
+                    .child(crate::deferred(tile()).priority(20))
+                    .when(self.cover, |this| {
+                        this.child(
+                            crate::deferred(div().absolute().inset_0().occlude()).priority(30),
+                        )
+                    })
+            }
+        }
+
+        let window = cx.add_window(|window, cx| Duplicate {
+            view: new_native_view(window, cx),
+            cover: false,
+        });
+        cx.run_until_parked();
+        let id = window
+            .update(cx, |v, w, _| {
+                assert_eq!(w.rendered_frame.scene.native_views.len(), 1);
+                v.view.0.id
+            })
+            .unwrap();
+        let platform = cx.test_window(window.into());
+        assert_eq!(
+            platform.hit_test_native_view(point(px(40.), px(40.))),
+            Some(id)
+        );
+
+        window
+            .update(cx, |v, _, cx| {
+                v.cover = true;
+                cx.notify();
+            })
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(platform.hit_test_native_view(point(px(40.), px(40.))), None);
+    }
+
+    #[gpui::test]
+    fn invisible_duplicate_does_not_steal_blocking(cx: &mut TestAppContext) {
+        struct Pair(NativeView, usize);
+
+        impl Render for Pair {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let tile = |x| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(x))
+                        .size(px(100.))
+                        .child(self.0.clone())
+                };
+                div()
+                    .size_full()
+                    .on_mouse_down(MouseButton::Left, cx.listener(|v, _, _, _| v.1 += 1))
+                    .child(crate::deferred(
+                        div()
+                            .size_full()
+                            .child(crate::deferred(tile(0.).invisible()).priority(1)),
+                    ))
+                    .child(crate::deferred(tile(200.)).priority(20))
+            }
+        }
+
+        let w = cx.add_window(|w, cx| Pair(new_native_view(w, cx), 0));
+        cx.run_until_parked();
+        let mut cx = VisualTestContext::from_window(w.into(), cx);
+        cx.simulate_click(point(px(240.), px(40.)), Modifiers::none());
+        assert_eq!(w.update(&mut cx, |v, _, _| v.1).unwrap(), 0);
+        cx.simulate_click(point(px(40.), px(40.)), Modifiers::none());
+        assert_eq!(w.update(&mut cx, |v, _, _| v.1).unwrap(), 1);
+    }
+
+    #[gpui::test]
+    fn cached_native_view_updates_blocking_when_earlier_copy_toggles(cx: &mut TestAppContext) {
+        struct CachedTile {
+            view: NativeView,
+            renders: Rc<Cell<usize>>,
+        }
+
+        impl Render for CachedTile {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                self.renders.set(self.renders.get() + 1);
+                let tile = div()
+                    .absolute()
+                    .top_0()
+                    .left(px(200.))
+                    .size(px(100.))
+                    .child(self.view.clone());
+                div().size_full().child(crate::deferred(
+                    div().size_full().child(crate::deferred(tile).priority(1)),
+                ))
+            }
+        }
+
+        struct Host {
+            view: NativeView,
+            cached: Entity<CachedTile>,
+            show_early: bool,
+            extra_hitboxes: usize,
+            presses: usize,
+        }
+
+        impl Render for Host {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .size_full()
+                    .on_mouse_down(MouseButton::Left, cx.listener(|v, _, _, _| v.presses += 1))
+                    .child(div().children((0..self.extra_hitboxes).map(|_| {
+                        div()
+                            .absolute()
+                            .top(px(200.))
+                            .left_0()
+                            .size(px(10.))
+                            .occlude()
+                    })))
+                    .child(div().when(self.show_early, |this| {
+                        this.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .size(px(100.))
+                                .child(self.view.clone()),
+                        )
+                    }))
+                    .child(
+                        self.cached
+                            .clone()
+                            .cached(crate::StyleRefinement::default().size_full()),
+                    )
+            }
+        }
+
+        let renders = Rc::new(Cell::new(0));
+        let w = cx.add_window({
+            let renders = renders.clone();
+            move |w, cx| {
+                let view = new_native_view(w, cx);
+                let cached = cx.new({
+                    let view = view.clone();
+                    move |_| CachedTile { view, renders }
+                });
+                Host {
+                    view,
+                    cached,
+                    show_early: true,
+                    extra_hitboxes: 0,
+                    presses: 0,
+                }
+            }
+        });
+        cx.run_until_parked();
+        let mut cx = VisualTestContext::from_window(w.into(), cx);
+
+        let steps = [(true, 0), (false, 3), (true, 1), (false, 4)];
+        for (show_early, extra_hitboxes) in steps {
+            w.update(&mut cx, |v, _, cx| {
+                v.show_early = show_early;
+                v.extra_hitboxes = extra_hitboxes;
+                cx.notify();
+            })
+            .unwrap();
+            cx.run_until_parked();
+            assert_eq!(renders.get(), 1, "cached tile should reuse its prepaint");
+            w.update(&mut cx, |_, window, _| {
+                let root_hitbox = window.rendered_frame.hitboxes[0].id;
+                let root_hovered = |pos| {
+                    let ht = window.rendered_frame.hit_test(pos);
+                    ht.ids[..ht.hover_hitbox_count].contains(&root_hitbox)
+                };
+                assert_eq!(root_hovered(point(px(240.), px(40.))), show_early);
+                assert_eq!(root_hovered(point(px(40.), px(40.))), !show_early);
+            })
+            .unwrap();
+        }
+
+        cx.simulate_click(point(px(240.), px(40.)), Modifiers::none());
+        assert_eq!(w.update(&mut cx, |v, _, _| v.presses).unwrap(), 0);
+        cx.simulate_click(point(px(40.), px(40.)), Modifiers::none());
+        assert_eq!(w.update(&mut cx, |v, _, _| v.presses).unwrap(), 1);
     }
 
     #[gpui::test]

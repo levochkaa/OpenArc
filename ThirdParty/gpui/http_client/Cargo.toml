@@ -11,8 +11,8 @@
 
 [package]
 edition = "2024"
-name = "http_client"
-version = "0.1.0"
+name = "gpui_http_client"
+version = "0.3.0"
 build = false
 publish = false
 autolib = false
@@ -21,14 +21,15 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = "A HTTP client library for Zed and GPUI"
-readme = false
+readme = "README.md"
 license = "Apache-2.0"
+repository = "https://github.com/zed-industries/gpui"
 
 [features]
 test-support = ["dep:log"]
 
 [lib]
-name = "http_client"
+name = "gpui_http_client"
 path = "src/http_client.rs"
 test = false
 doctest = false
@@ -93,6 +94,9 @@ type_complexity = "allow"
 [lints.clippy.style]
 level = "allow"
 priority = -1
+
+[lints.rust]
+unreachable_pub = "warn"
 
 [lints.rust.unexpected_cfgs]
 level = "allow"

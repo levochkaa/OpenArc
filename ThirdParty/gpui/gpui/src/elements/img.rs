@@ -1,125 +1,18 @@
 use crate::{
-    AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, Element, ElementId,
-    Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
-    Interactivity, LayoutId, Length, ObjectFit, Pixels, RenderImage, Resource, SharedString,
-    SharedUri, StyleRefinement, Styled, Task, Window, decode_gif_image, decode_static_image,
-    decode_webp_image, px,
+    AnyElement, AnyImageCache, App, Bounds, DefiniteLength, Element, ElementId, Entity,
+    GlobalElementId, Hitbox, ImageCache, ImageSource, InspectorElementId, InteractiveElement,
+    Interactivity, LayoutId, Length, ObjectFit, Pixels, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, Task, Window, px,
 };
-use anyhow::Result;
-
-use futures::Future;
+use gpui_scheduler::Instant;
 use gpui_util::ResultExt;
-use image::{ImageError, ImageFormat};
-use scheduler::Instant;
 use std::{
-    fs,
-    io::{self},
     ops::{Deref, DerefMut},
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::Arc,
     time::Duration,
 };
-use thiserror::Error;
-
-use super::{Stateful, StatefulInteractiveElement};
 
 /// The delay before showing the loading state.
 pub const LOADING_DELAY: Duration = Duration::from_millis(200);
-
-/// A type alias to the resource loader that the `img()` element uses.
-///
-/// Note: that this is only for Resources, like URLs or file paths.
-/// Custom loaders, or external images will not use this asset loader
-pub type ImgResourceLoader = AssetLogger<ImageAssetLoader>;
-
-/// A source of image content.
-#[derive(Clone)]
-pub enum ImageSource {
-    /// The image content will be loaded from some resource location
-    Resource(Resource),
-    /// Cached image data
-    Render(Arc<RenderImage>),
-    /// Cached image data
-    Image(Arc<Image>),
-    /// A custom loading function to use
-    Custom(Arc<dyn Fn(&mut Window, &mut App) -> Option<Result<Arc<RenderImage>, ImageCacheError>>>),
-}
-
-fn is_uri(uri: &str) -> bool {
-    url::Url::from_str(uri).is_ok()
-}
-
-impl From<SharedUri> for ImageSource {
-    fn from(value: SharedUri) -> Self {
-        Self::Resource(Resource::Uri(value))
-    }
-}
-
-impl<'a> From<&'a str> for ImageSource {
-    fn from(s: &'a str) -> Self {
-        if is_uri(s) {
-            Self::Resource(Resource::Uri(s.to_string().into()))
-        } else {
-            Self::Resource(Resource::Embedded(s.to_string().into()))
-        }
-    }
-}
-
-impl From<String> for ImageSource {
-    fn from(s: String) -> Self {
-        if is_uri(&s) {
-            Self::Resource(Resource::Uri(s.into()))
-        } else {
-            Self::Resource(Resource::Embedded(s.into()))
-        }
-    }
-}
-
-impl From<SharedString> for ImageSource {
-    fn from(s: SharedString) -> Self {
-        s.as_ref().into()
-    }
-}
-
-impl From<&Path> for ImageSource {
-    fn from(value: &Path) -> Self {
-        Self::Resource(value.to_path_buf().into())
-    }
-}
-
-impl From<Arc<Path>> for ImageSource {
-    fn from(value: Arc<Path>) -> Self {
-        Self::Resource(value.into())
-    }
-}
-
-impl From<PathBuf> for ImageSource {
-    fn from(value: PathBuf) -> Self {
-        Self::Resource(value.into())
-    }
-}
-
-impl From<Arc<RenderImage>> for ImageSource {
-    fn from(value: Arc<RenderImage>) -> Self {
-        Self::Render(value)
-    }
-}
-
-impl From<Arc<Image>> for ImageSource {
-    fn from(value: Arc<Image>) -> Self {
-        Self::Image(value)
-    }
-}
-
-impl<F> From<F> for ImageSource
-where
-    F: Fn(&mut Window, &mut App) -> Option<Result<Arc<RenderImage>, ImageCacheError>> + 'static,
-{
-    fn from(value: F) -> Self {
-        Self::Custom(Arc::new(value))
-    }
-}
 
 /// The style of an image element.
 pub struct ImageStyle {
@@ -204,13 +97,25 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
 }
 
 impl Img {
-    /// A list of all format extensions currently supported by this img element
+    /// Extensions supported by this application's decoder and SVG renderer.
+    pub fn extensions_for(cx: &App) -> impl Iterator<Item = &'static str> {
+        cx.image_decoder()
+            .extensions()
+            .iter()
+            .copied()
+            .chain(std::iter::once("svg"))
+    }
+
+    /// Legacy extension list for the built-in decoder.
+    #[deprecated(since = "0.4.0", note = "use Img::extensions_for instead")]
     pub fn extensions() -> &'static [&'static str] {
-        // This is the list in [image::ImageFormat::from_extension] + `svg`
-        &[
-            "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico",
-            "hdr", "exr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
-        ]
+        use crate::ImageDecoder as _;
+        static EXTENSIONS: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
+            let mut extensions = crate::DefaultImageDecoder.extensions().to_vec();
+            extensions.push("svg");
+            extensions
+        });
+        &EXTENSIONS
     }
 
     /// Sets the image cache for the current node.
@@ -301,13 +206,8 @@ impl Element for Img {
                 |mut style, window, cx| {
                     let mut replacement_id = None;
 
-                    match self.source.use_data(
-                        self.image_cache
-                            .clone()
-                            .or_else(|| window.image_cache_stack.last().cloned()),
-                        window,
-                        cx,
-                    ) {
+                    let cache = window.resolve_image_cache(self.image_cache.as_ref());
+                    match self.source.use_data(cache, window, cx) {
                         Some(Ok(data)) => {
                             let frame_count = data.frame_count();
                             let max_frame_index = frame_count.saturating_sub(1);
@@ -320,7 +220,7 @@ impl Element for Img {
                                         if let Some(last_frame_time) = state.last_frame_time {
                                             let elapsed = current_time - last_frame_time;
                                             let frame_duration =
-                                                Duration::from(data.delay(state.frame_index));
+                                                data.frame_duration(state.frame_index);
 
                                             if elapsed >= frame_duration {
                                                 state.frame_index =
@@ -343,11 +243,16 @@ impl Element for Img {
 
                             let image_size = data.render_size(frame_index);
 
+                            // With one dimension and an explicit ratio, leave the other
+                            // dimension automatic so layout can resolve it against the parent.
+                            let use_intrinsic_size = style.aspect_ratio.is_none()
+                                || (style.size.width == Length::Auto
+                                    && style.size.height == Length::Auto);
                             if style.aspect_ratio.is_none() {
                                 style.aspect_ratio = Some(image_size.width / image_size.height);
                             }
 
-                            if let Length::Auto = style.size.width {
+                            if use_intrinsic_size && style.size.width == Length::Auto {
                                 style.size.width = match style.size.height {
                                     Length::Definite(DefiniteLength::Absolute(abs_length)) => {
                                         let height_px = abs_length.to_pixels(window.rem_size());
@@ -357,11 +262,12 @@ impl Element for Img {
                                             .into(),
                                         )
                                     }
-                                    _ => Length::Definite(image_size.width.into()),
+                                    Length::Definite(DefiniteLength::Fraction(_))
+                                    | Length::Auto => Length::Definite(image_size.width.into()),
                                 };
                             }
 
-                            if let Length::Auto = style.size.height {
+                            if use_intrinsic_size && style.size.height == Length::Auto {
                                 style.size.height = match style.size.width {
                                     Length::Definite(DefiniteLength::Absolute(abs_length)) => {
                                         let width_px = abs_length.to_pixels(window.rem_size());
@@ -371,7 +277,8 @@ impl Element for Img {
                                             .into(),
                                         )
                                     }
-                                    _ => Length::Definite(image_size.height.into()),
+                                    Length::Definite(DefiniteLength::Fraction(_))
+                                    | Length::Auto => Length::Definite(image_size.height.into()),
                                 };
                             }
 
@@ -473,13 +380,8 @@ impl Element for Img {
             window,
             cx,
             |style, window, cx| {
-                if let Some(Ok(data)) = source.use_data(
-                    self.image_cache
-                        .clone()
-                        .or_else(|| window.image_cache_stack.last().cloned()),
-                    window,
-                    cx,
-                ) {
+                let cache = window.resolve_image_cache(self.image_cache.as_ref());
+                if let Some(Ok(data)) = source.use_data(cache, window, cx) {
                     if data.frame_count() == 0 {
                         return;
                     }
@@ -520,230 +422,24 @@ impl InteractiveElement for Img {
 
 impl StatefulInteractiveElement for Img {}
 
-impl ImageSource {
-    pub(crate) fn use_data(
-        &self,
-        cache: Option<AnyImageCache>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
-        match self {
-            ImageSource::Resource(resource) => {
-                if let Some(cache) = cache {
-                    cache.load(resource, window, cx)
-                } else {
-                    window.use_asset::<ImgResourceLoader>(resource, cx)
-                }
-            }
-            ImageSource::Custom(loading_fn) => loading_fn(window, cx),
-            ImageSource::Render(data) => Some(Ok(data.to_owned())),
-            ImageSource::Image(data) => window.use_asset::<AssetLogger<ImageDecoder>>(data, cx),
-        }
-    }
-
-    pub(crate) fn get_data(
-        &self,
-        cache: Option<AnyImageCache>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
-        match self {
-            ImageSource::Resource(resource) => {
-                if let Some(cache) = cache {
-                    cache.load(resource, window, cx)
-                } else {
-                    window.get_asset::<ImgResourceLoader>(resource, cx)
-                }
-            }
-            ImageSource::Custom(loading_fn) => loading_fn(window, cx),
-            ImageSource::Render(data) => Some(Ok(data.to_owned())),
-            ImageSource::Image(data) => window.get_asset::<AssetLogger<ImageDecoder>>(data, cx),
-        }
-    }
-
-    /// Remove this image source from the asset system
-    pub fn remove_asset(&self, cx: &mut App) {
-        match self {
-            ImageSource::Resource(resource) => {
-                cx.remove_asset::<ImgResourceLoader>(resource);
-            }
-            ImageSource::Custom(_) | ImageSource::Render(_) => {}
-            ImageSource::Image(data) => cx.remove_asset::<AssetLogger<ImageDecoder>>(data),
-        }
-    }
-
-    /// Check whether this image source is present in the asset system (loading
-    /// or loaded), without fetching it.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn is_asset_cached(&self, cx: &App) -> bool {
-        match self {
-            ImageSource::Resource(resource) => cx.has_asset::<ImgResourceLoader>(resource),
-            ImageSource::Custom(_) | ImageSource::Render(_) => false,
-            ImageSource::Image(data) => cx.has_asset::<AssetLogger<ImageDecoder>>(data),
-        }
-    }
-}
-
-#[derive(Clone)]
-enum ImageDecoder {}
-
-impl Asset for ImageDecoder {
-    type Source = Arc<Image>;
-    type Output = Result<Arc<RenderImage>, ImageCacheError>;
-
-    fn load(
-        source: Self::Source,
-        cx: &mut App,
-    ) -> impl Future<Output = Self::Output> + Send + 'static {
-        let renderer = cx.svg_renderer();
-        async move { source.to_image_data(renderer).map_err(Into::into) }
-    }
-}
-
-/// An image loader for the GPUI asset system
-#[derive(Clone)]
-pub enum ImageAssetLoader {}
-
-impl Asset for ImageAssetLoader {
-    type Source = Resource;
-    type Output = Result<Arc<RenderImage>, ImageCacheError>;
-
-    fn load(
-        source: Self::Source,
-        cx: &mut App,
-    ) -> impl Future<Output = Self::Output> + Send + 'static {
-        let client = cx.http_client();
-        // TODO: Can we make SVGs always rescale?
-        // let scale_factor = cx.scale_factor();
-        let svg_renderer = cx.svg_renderer();
-        let asset_source = cx.asset_source().clone();
-        async move {
-            let bytes = match source.clone() {
-                Resource::Path(uri) => fs::read(uri.as_ref())?,
-                Resource::Uri(uri) => {
-                    use anyhow::Context as _;
-                    use futures::AsyncReadExt as _;
-
-                    let mut response = client
-                        .get(uri.as_ref(), ().into(), true)
-                        .await
-                        .with_context(|| format!("loading image asset from {uri:?}"))?;
-                    let mut body = Vec::new();
-                    response.body_mut().read_to_end(&mut body).await?;
-                    if !response.status().is_success() {
-                        let mut body = String::from_utf8_lossy(&body).into_owned();
-                        let first_line = body.lines().next().unwrap_or("").trim_end();
-                        body.truncate(first_line.len());
-                        return Err(ImageCacheError::BadStatus {
-                            uri,
-                            status: response.status(),
-                            body,
-                        });
-                    }
-                    body
-                }
-                Resource::Embedded(path) => {
-                    let data = asset_source.load(&path).ok().flatten();
-                    if let Some(data) = data {
-                        data.to_vec()
-                    } else {
-                        return Err(ImageCacheError::Asset(
-                            format!("Embedded resource not found: {}", path).into(),
-                        ));
-                    }
-                }
-            };
-
-            if let Ok(format) = image::guess_format(&bytes) {
-                let data = match format {
-                    ImageFormat::Gif => decode_gif_image(&bytes)?,
-                    ImageFormat::WebP => decode_webp_image(&bytes)?,
-                    _ => decode_static_image(&bytes, format)?,
-                };
-
-                Ok(Arc::new(RenderImage::new(data)))
-            } else {
-                svg_renderer
-                    .render_single_frame(&bytes, 1.0)
-                    .map_err(Into::into)
-            }
-        }
-    }
-}
-
-/// An error that can occur when interacting with the image cache.
-#[derive(Debug, Error, Clone)]
-pub enum ImageCacheError {
-    /// Some other kind of error occurred
-    #[error("error: {0}")]
-    Other(#[from] Arc<anyhow::Error>),
-    /// An error that occurred while reading the image from disk.
-    #[error("IO error: {0}")]
-    Io(Arc<std::io::Error>),
-    /// An error that occurred while processing an image.
-    #[error("unexpected http status for {uri}: {status}, body: {body}")]
-    BadStatus {
-        /// The URI of the image.
-        uri: SharedUri,
-        /// The HTTP status code.
-        status: http_client::StatusCode,
-        /// The HTTP response body.
-        body: String,
-    },
-    /// An error that occurred while processing an asset.
-    #[error("asset error: {0}")]
-    Asset(SharedString),
-    /// An error that occurred while processing an image.
-    #[error("image error: {0}")]
-    Image(Arc<ImageError>),
-    /// An error that occurred while processing an SVG.
-    #[error("svg error: {0}")]
-    Usvg(Arc<usvg::Error>),
-}
-
-impl From<anyhow::Error> for ImageCacheError {
-    fn from(value: anyhow::Error) -> Self {
-        Self::Other(Arc::new(value))
-    }
-}
-
-impl From<io::Error> for ImageCacheError {
-    fn from(value: io::Error) -> Self {
-        Self::Io(Arc::new(value))
-    }
-}
-
-impl From<usvg::Error> for ImageCacheError {
-    fn from(value: usvg::Error) -> Self {
-        Self::Usvg(Arc::new(value))
-    }
-}
-
-impl From<image::ImageError> for ImageCacheError {
-    fn from(value: image::ImageError) -> Self {
-        Self::Image(Arc::new(value))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{IntoElement, ParentElement as _, TestAppContext, canvas, div, point, px, size};
-    use image::{Frame, ImageBuffer, Rgba};
-    use smallvec::SmallVec;
+    use crate::RenderImage;
+    use crate::{
+        AppContext as _, Context, IntoElement, ParentElement as _, Render, TestAppContext, canvas,
+        div, point, px, relative, size,
+    };
+    use std::sync::Arc;
 
     const TEST_IMG_ID: &str = "test-img";
 
     fn test_image(frame_count: usize) -> Arc<RenderImage> {
-        let frame = Frame::new(ImageBuffer::from_pixel(1, 1, Rgba([0, 0, 0, 0])));
-        Arc::new(RenderImage::new(SmallVec::from_iter(
-            (0..frame_count).map(|_| frame.clone()),
-        )))
+        Arc::new(RenderImage::for_test(frame_count, 1, 1))
     }
 
     fn test_image_with_size(width: u32, height: u32) -> Arc<RenderImage> {
-        let frame = Frame::new(ImageBuffer::from_pixel(width, height, Rgba([0, 0, 0, 0])));
-        Arc::new(RenderImage::new(SmallVec::from_elem(frame, 1)))
+        Arc::new(RenderImage::for_test(1, width, height))
     }
 
     /// Overwrites the cached `frame_index` of the sibling `img` during paint.
@@ -826,6 +522,39 @@ mod tests {
     }
 
     #[gpui::test]
+    fn explicit_aspect_ratio_sizes_the_auto_axis(cx: &mut TestAppContext) {
+        let window = cx.add_empty_window();
+        let image = test_image_with_size(40, 80);
+        for element in [
+            img(ImageSource::Render(image.clone())).w(relative(0.5)),
+            img(ImageSource::Render(image.clone())).h(relative(0.5)),
+            img(ImageSource::Render(image.clone())).w(px(120.)),
+            img(ImageSource::Render(image)).h(px(90.)),
+        ] {
+            let container = size(px(240.), px(180.));
+            window.draw(point(px(0.), px(0.)), container, |_, _| {
+                div()
+                    .w(container.width)
+                    .h(container.height)
+                    .child(element.aspect_ratio(4. / 3.).object_fit(ObjectFit::Fill))
+                    .into_any_element()
+            });
+            window.update(|window, _| {
+                let sprite = window
+                    .rendered_frame
+                    .scene
+                    .polychrome_sprites
+                    .last()
+                    .expect("loaded image should paint a sprite");
+                assert_eq!(
+                    sprite.bounds.size,
+                    size(px(120.), px(90.)).scale(window.scale_factor())
+                );
+            });
+        }
+    }
+
+    #[gpui::test]
     fn explicit_aspect_ratio_is_not_overridden_by_intrinsic_ratio(cx: &mut TestAppContext) {
         let window = cx.add_empty_window();
 
@@ -886,6 +615,59 @@ mod tests {
             )
         });
         assert_eq!(corner_radius, Some(expected_corner_radius));
+    }
+
+    #[gpui::test]
+    fn rounded_image_radii_fit_snapped_bounds(cx: &mut TestAppContext) {
+        struct RoundedImages {
+            wide: Arc<RenderImage>,
+            tall: Arc<RenderImage>,
+        }
+
+        impl Render for RoundedImages {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let sides = [17., 18., 19., 21., 23., 25., 29., 31.];
+                div().size_full().children(
+                    [self.wide.clone(), self.tall.clone()]
+                        .into_iter()
+                        .enumerate()
+                        .flat_map(|(row, image)| {
+                            sides.into_iter().enumerate().map(move |(column, side)| {
+                                img(ImageSource::Render(image.clone()))
+                                    .absolute()
+                                    .left(px(column as f32 * 40.))
+                                    .top(px(row as f32 * 40.))
+                                    .size(px(side))
+                                    .rounded_full()
+                            })
+                        }),
+                )
+            }
+        }
+
+        let window = cx.add_window(|_, _| RoundedImages {
+            wide: test_image_with_size(16, 11),
+            tall: test_image_with_size(11, 16),
+        });
+        for scale_factor in [1., 1.25, 1.5, 1.75, 2., 2.5, 3.] {
+            cx.simulate_window_scale_factor_change(window.into(), scale_factor);
+            cx.update_window(window.into(), |_, window, cx| {
+                window.draw(cx).clear(cx);
+                let sprites = &window.rendered_frame.scene.polychrome_sprites;
+                assert_eq!(sprites.len(), 16);
+                for sprite in sprites {
+                    assert_eq!(
+                        sprite.corner_radii,
+                        sprite
+                            .corner_radii
+                            .clamp_radii_for_quad_size(sprite.bounds.size),
+                        "scale={scale_factor}, bounds={:?}",
+                        sprite.bounds,
+                    );
+                }
+            })
+            .unwrap();
+        }
     }
 
     #[gpui::test]
