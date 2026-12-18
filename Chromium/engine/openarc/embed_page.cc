@@ -669,6 +669,8 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   void DidFinishNavigation(content::NavigationHandle* navigation) override {
     if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted()) {
       Notify(g_events.address_changed, id_, contents_->GetLastCommittedURL().spec().c_str());
+      // A page that Back or Forward restores from the back-forward cache sets no title, so TitleWasSet never comes.
+      Notify(g_events.title_changed, id_, base::UTF16ToUTF8(contents_->GetTitle()).c_str());
       // The shell drops the previous document's verdict on navigation, even if both connections are secure.
       security_level_ = -1;
       DidChangeVisibleSecurityState();
