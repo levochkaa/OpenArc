@@ -114,7 +114,7 @@ impl WindowsWindowInner {
             WM_CLOSE => self.handle_close_msg(),
             WM_DESTROY => self.handle_destroy_msg(),
             WM_MOUSEMOVE => self.handle_mouse_move_msg(handle, lparam, wparam),
-            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(),
+            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(handle),
             WM_NCMOUSEMOVE => self.handle_nc_mouse_move_msg(handle, lparam),
             // Treat double click as a second single click, since we track the double clicks ourselves.
             // If you don't interact with any elements, this will fall through to the windows default
@@ -360,7 +360,14 @@ impl WindowsWindowInner {
     }
 
     fn handle_mouse_move_msg(&self, handle: HWND, lparam: LPARAM, wparam: WPARAM) -> Option<isize> {
-        self.start_tracking_mouse(handle, TME_LEAVE);
+        let mut screen_point = POINT {
+            x: lparam.signed_loword().into(),
+            y: lparam.signed_hiword().into(),
+        };
+        unsafe { ClientToScreen(handle, &mut screen_point).ok().log_err() };
+        if message_is_at_pointer(screen_point) {
+            self.start_tracking_mouse(handle, TME_LEAVE);
+        }
         self.restore_cursor_after_hide();
 
         let x = lparam.signed_loword() as f32;
@@ -404,7 +411,7 @@ impl WindowsWindowInner {
         if handled { Some(0) } else { Some(1) }
     }
 
-    fn handle_mouse_leave_msg(&self) -> Option<isize> {
+    fn handle_mouse_leave_msg(&self, handle: HWND) -> Option<isize> {
         self.state.hovered.set(false);
         // The next window's `WM_SETCURSOR` picks its own cursor, so we just clear
         // the flag for tight `is_cursor_visible()` semantics.
@@ -415,6 +422,26 @@ impl WindowsWindowInner {
                 .callbacks
                 .hovered_status_change
                 .set(Some(callback));
+        }
+
+        // The pointer can leave without a last move near the edge: a child window inside this one (a native
+        // view) takes it from the middle. Tell the window where it went, so what it hovered lets go.
+        let mut cursor_point = POINT::default();
+        if unsafe { GetCursorPos(&mut cursor_point) }.is_ok()
+            && unsafe { ScreenToClient(handle, &mut cursor_point) }.as_bool()
+        {
+            let scale_factor = self.state.scale_factor.get();
+            let position = logical_point(cursor_point.x as f32, cursor_point.y as f32, scale_factor);
+            // A move back to where the last one was is a real move again.
+            self.state.mouse_position.set(position);
+            if let Some(mut func) = self.state.callbacks.input.take() {
+                func(PlatformInput::MouseExited(MouseExitEvent {
+                    position,
+                    pressed_button: None,
+                    modifiers: current_modifiers(),
+                }));
+                self.state.callbacks.input.set(Some(func));
+            }
         }
 
         Some(0)
@@ -1068,7 +1095,13 @@ impl WindowsWindowInner {
     }
 
     fn handle_nc_mouse_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
-        self.start_tracking_mouse(handle, TME_LEAVE | TME_NONCLIENT);
+        let screen_point = POINT {
+            x: lparam.signed_loword().into(),
+            y: lparam.signed_hiword().into(),
+        };
+        if message_is_at_pointer(screen_point) {
+            self.start_tracking_mouse(handle, TME_LEAVE | TME_NONCLIENT);
+        }
         self.restore_cursor_after_hide();
 
         let mut func = self.state.callbacks.input.take()?;
@@ -1492,17 +1525,19 @@ impl WindowsWindowInner {
     }
 
     fn start_tracking_mouse(&self, handle: HWND, flags: TRACKMOUSEEVENT_FLAGS) {
+        // Asked for on every move: the system keeps one tracking request, which another window of the
+        // thread (a native view's) replaces without a leave message, and the next leave must still come.
+        unsafe {
+            TrackMouseEvent(&mut TRACKMOUSEEVENT {
+                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: flags,
+                hwndTrack: handle,
+                dwHoverTime: HOVER_DEFAULT,
+            })
+            .log_err()
+        };
         if !self.state.hovered.get() {
             self.state.hovered.set(true);
-            unsafe {
-                TrackMouseEvent(&mut TRACKMOUSEEVENT {
-                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-                    dwFlags: flags,
-                    hwndTrack: handle,
-                    dwHoverTime: HOVER_DEFAULT,
-                })
-                .log_err()
-            };
             if let Some(mut callback) = self.state.callbacks.hovered_status_change.take() {
                 callback(true);
                 self.state
@@ -1880,4 +1915,14 @@ fn notify_frame_changed(handle: HWND) {
         )
         .log_err();
     }
+}
+
+/// Whether the message being handled is a move of the pointer itself, at `screen_point`: one a program
+/// posted to the window says another place than the pointer's. Asking to track the pointer for such a
+/// message would report it gone at once.
+fn message_is_at_pointer(screen_point: POINT) -> bool {
+    let position = unsafe { GetMessagePos() };
+    let x = (position & 0xffff) as u16 as i16 as i32;
+    let y = ((position >> 16) & 0xffff) as u16 as i16 as i32;
+    (x - screen_point.x).abs() <= 1 && (y - screen_point.y).abs() <= 1
 }

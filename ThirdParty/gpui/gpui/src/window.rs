@@ -2542,8 +2542,15 @@ impl Window {
             Box::new(move || {
                 handle
                     .update(&mut cx, |_, window, _cx| {
+                        // A drag area moves the window only where nothing lies over it: the system takes
+                        // the press there, and a button drawn over the area would never get its release.
+                        let frontmost = window.mouse_hit_test.ids.first();
                         for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
-                            if window.mouse_hit_test.ids.contains(&hitbox.id) {
+                            let hit = match area {
+                                WindowControlArea::Drag => frontmost == Some(&hitbox.id),
+                                _ => window.mouse_hit_test.ids.contains(&hitbox.id),
+                            };
+                            if hit {
                                 return Some(*area);
                             }
                         }
