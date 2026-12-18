@@ -185,7 +185,7 @@ pub(super) fn refresh_access(cx: &mut App) {
             // A copy on a socket of its own, such as an automated check, leaves the shell's `openarc` with the
             // browser on the default socket.
             if service.server.is_some() && !chosen {
-                install_command_line_tool();
+                install_command_line_tool(super::access_chosen());
             }
         }
         (false, true) => {
@@ -225,8 +225,10 @@ fn socket_path_for(arguments: Vec<String>, directory: &std::path::Path) -> (Path
 }
 
 /// Links `openarc` where shells look. Never replaces a file it didn't make. Only the Mac app carries the tool in its
-/// bundle; on Windows and Linux the installed program is `openarc` itself.
-fn install_command_line_tool() {
+/// bundle; on Windows and Linux the installed program is `openarc` itself. A link OpenArc made before moves to this
+/// app; a new one is made only with `create`, once the person turned agent access on themselves, so the default
+/// writes nothing outside the app's own folders.
+fn install_command_line_tool(create: bool) {
     if !cfg!(target_os = "macos") {
         return;
     }
@@ -245,7 +247,7 @@ fn install_command_line_tool() {
             return;
         }
         let _ = std::fs::remove_file(&link);
-    } else if link.exists() {
+    } else if link.exists() || !create {
         return;
     }
     let _ = std::fs::create_dir_all(&directory);

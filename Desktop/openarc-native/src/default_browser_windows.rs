@@ -40,7 +40,8 @@ fn user_string(key: &str, value: Option<&str>) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer))
 }
 
-fn registered() -> bool {
+/// Whether the installer registered this copy with Default apps: only then can Windows name it the browser.
+pub fn registered() -> bool {
     user_string(&format!("Software\\Clients\\StartMenuInternet\\{}", app_id()), None).is_some()
 }
 
@@ -88,19 +89,38 @@ pub fn set_email_app(on: bool) {
     }
 }
 
-/// Opens Default apps at OpenArc's page, where the person makes it the browser.
+/// Opens Default apps at OpenArc's page, where the person makes it the browser. On a thread of its own: the request
+/// waits for Settings to start and meanwhile delivers the calling thread's window messages (paints, activation),
+/// which the interface cannot take while it still handles the click that asked.
 pub fn make_default() {
+    use windows_sys::Win32::{
+        System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize},
+        UI::{
+            Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+            WindowsAndMessaging::SW_SHOWNORMAL,
+        },
+    };
     let target = format!("ms-settings:defaultapps?registeredAppUser={}", app_id());
-    let (operation, target) = (wide("open"), wide(&target));
-    // SAFETY: NUL-terminated strings; no window owns the request.
-    unsafe {
-        windows_sys::Win32::UI::Shell::ShellExecuteW(
-            std::ptr::null_mut(),
-            operation.as_ptr(),
-            target.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
-        );
-    }
+    let request = move || {
+        let (operation, target) = (wide("open"), wide(&target));
+        // SAFETY: an apartment of this thread's own, left again; NUL-terminated strings that outlive the call; a
+        // zeroed request is a valid one with no window, no parameters and no folder.
+        unsafe {
+            let apartment =
+                CoInitializeEx(std::ptr::null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32);
+            let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+            // The thread ends after the call, so the request finishes inside it.
+            info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            info.lpVerb = operation.as_ptr();
+            info.lpFile = target.as_ptr();
+            info.nShow = SW_SHOWNORMAL;
+            ShellExecuteExW(&mut info);
+            if apartment >= 0 {
+                CoUninitialize();
+            }
+        }
+    };
+    // A thread that cannot start leaves Default apps closed; the app goes on.
+    let _ = std::thread::Builder::new().name("openarc-default-apps".into()).spawn(request);
 }

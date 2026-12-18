@@ -94,8 +94,10 @@ extension BrowserPageEngine {
         }
     }
 
+    /// The FairPlay bridges play their sites' protected media in Chromium: the first choice until the person picks
+    /// WebKit in Settings. What the bridges don't serve still moves to WebKit (`movesProtectedVideoToWebKit`).
     @objc static var playsProtectedMediaInChromium: Bool {
-        get { userDefaults.bool(forKey: Key.playsProtectedMediaInChromium) }
+        get { userDefaults.object(forKey: Key.playsProtectedMediaInChromium) as? Bool ?? true }
         set {
             userDefaults.set(newValue, forKey: Key.playsProtectedMediaInChromium)
             invalidatePolicy()

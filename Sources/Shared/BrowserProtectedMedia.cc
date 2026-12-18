@@ -46,8 +46,9 @@ bool HostIsOrUnder(const std::string& host, const char* domain) {
 }  // namespace
 
 bool ProtectedMediaBridgeOn() {
+  // On until the person picks WebKit: no stored value means on.
   CFPropertyListRef value = CopyPreference(kProtectedMediaPreference);
-  const bool on = value && CFGetTypeID(value) == CFBooleanGetTypeID() && CFBooleanGetValue(static_cast<CFBooleanRef>(value));
+  const bool on = !value || (CFGetTypeID(value) == CFBooleanGetTypeID() && CFBooleanGetValue(static_cast<CFBooleanRef>(value)));
   if (value) {
     CFRelease(value);
   }

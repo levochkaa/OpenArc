@@ -142,12 +142,6 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
         scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentInsets = NSEdgeInsets(
-            top: BrowserChromeLayout.commandBarSuggestionScrollInset,
-            left: 0,
-            bottom: BrowserChromeLayout.commandBarSuggestionScrollInset,
-            right: 0,
-        )
         table.addTableColumn(NSTableColumn(identifier: .init("suggestions")))
         table.headerView = nil
         table.style = .plain
@@ -284,11 +278,13 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             height: BrowserInstantAnswerCardView.height,
         )
         let rowInset: CGFloat = 9
+        // The list's insets lie outside the scroll view, so rows scroll in the frame of those shown.
         scrollView.frame = NSRect(
             x: rowInset,
-            y: answerCard.isHidden ? dividerY + 1 : answerCard.frame.maxY,
+            y: (answerCard.isHidden ? dividerY + 1 : answerCard.frame.maxY)
+                + BrowserChromeLayout.commandBarSuggestionScrollInset,
             width: max(geometry.panelWidth - rowInset * 2, 0),
-            height: geometry.suggestionViewportHeight,
+            height: geometry.suggestionRowsHeight,
         )
         table.tableColumns.first?.width = scrollView.contentSize.width
         table.setFrameSize(NSSize(width: scrollView.contentSize.width, height: table.frame.height))
@@ -626,15 +622,14 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         let rect = table.rect(ofRow: row)
         let clip = scrollView.contentView
         let visible = clip.bounds
-        let inset = BrowserChromeLayout.commandBarSuggestionScrollInset
         var y = visible.minY
-        if rect.minY < visible.minY + inset {
-            y = rect.minY - inset
+        if rect.minY < visible.minY {
+            y = rect.minY
         }
-        if rect.maxY > visible.maxY - inset {
-            y = rect.maxY - visible.height + inset
+        if rect.maxY > visible.maxY {
+            y = rect.maxY - visible.height
         }
-        y = min(max(y, -inset), max(table.bounds.height - visible.height + inset, -inset))
+        y = min(max(y, 0), max(table.bounds.height - visible.height, 0))
         let from = visible.minY
         let target = y
         if window == nil {

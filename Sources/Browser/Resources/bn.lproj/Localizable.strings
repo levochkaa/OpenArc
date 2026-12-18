@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "নেক্সট স্প্লিট প্যানে স্যুইচ করুন";
 "browser.menu.focus_previous_split_pane" = "পূর্ববর্তী স্প্লিট প্যানে স্যুইচ করুন";
 "browser.settings.sidebar_position.left" = "বাম";
-"browser.settings.sidebar_position.right" = "ঠিক";
+"browser.settings.sidebar_position.right" = "ডান";
 "browser.menu.move_sidebar_right" = "সাইডবার ডানদিকে সরান";
 "browser.menu.move_sidebar_left" = "সাইডবার বাম দিকে সরান";
 "browser.menu.show_toolbar" = "টুলবার দেখান";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "রাখা";
 "browser.default_browser.switch_back" = "ফিরে যান";
 "browser.default_browser.switch_back.windows" = "ডিফল্ট অ্যাপস...";
+"browser.default_browser.lost.title" = "আপনার ডিফল্ট ব্রাউজার পরিবর্তন করা হয়েছে";
+"browser.default_browser.lost.message" = "OpenArc আর আপনার ডিফল্ট ব্রাউজার নয়। OpenArc-কে আবার ডিফল্ট ব্রাউজার করবেন?";
+"browser.default_browser.lost.decline" = "না, ধন্যবাদ";
 "browser.settings.profiles.new_profile" = "নতুন প্রোফাইল";
 "browser.settings.profiles.rename" = "নাম পরিবর্তন করুন...";
 "browser.settings.profiles.rename_prompt.title" = "প্রোফাইল পুনঃনামকরণ করুন";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "স্টিকার";
 "browser.app_icon.monochrome" = "একরঙা";
 "browser.app_icon.hologram_monochrome" = "হলোগ্রাম একরঙা";
+"browser.settings.app_icon.note.windows" = "স্টার্ট মেনু এবং টাস্কবারে পিন করা বোতামগুলোতে আসল আইকনই থাকে।";
 "browser.settings.recent_pages_previews" = "রৈখিক, ধারণা এবং ফিগমায় সাম্প্রতিক পৃষ্ঠাগুলির পূর্বরূপ দেখুন";
 "browser.capture.portrait" = "পোর্ট্রেট মোডে ক্যাপচার করুন";
 "browser.live_folders.menu" = "লাইভ ফোল্ডার";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "এখনই পুনরায় চালু করুন";
 "browser.settings.engine.later" = "পরে";
 "browser.settings.protected_video.section" = "সুরক্ষিত ভিডিও";
+"browser.settings.protected_video.engine" = "ইঞ্জিন";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "সুরক্ষিত ভিডিও WebKit-এ সরান";
-"browser.settings.protected_video.webkit.detail" = "একটি পৃষ্ঠা যার সুরক্ষিত ভিডিও ক্রোমিয়াম চালাতে পারে না ওয়েবকিটে পুনরায় খোলে, যা এটিকে Apple-এর ফেয়ারপ্লে দিয়ে চালায় এবং এর সাইটটি সেখানে খোলা থাকে৷ Netflix, Disney+, প্রাইম ভিডিও এবং অন্যান্য স্ট্রিমিং সাইটগুলি এখনই সেখানে খোলে৷ সাইটের কুকিজ আসে, তাই আপনি সাইন ইন থাকুন; ওয়েবকিট পৃষ্ঠাগুলির কোনও এক্সটেনশন নেই৷ বন্ধ, এই ধরনের একটি পৃষ্ঠা পরিবর্তে WebKit অফার করে।";
-"browser.settings.protected_video.fairplay" = "FairPlay-এর মাধ্যমে Chromium-এ সুরক্ষিত মিডিয়া চালান";
+"browser.settings.protected_video.webkit.detail" = "একটি পৃষ্ঠা যার সুরক্ষিত ভিডিও ক্রোমিয়াম চালাতে পারে না ওয়েবকিটে পুনরায় খোলে, যা এটিকে Apple-এর ফেয়ারপ্লে দিয়ে চালায় এবং এর সাইটটি সেখানে খোলা থাকে৷ প্রাইম ভিডিও এবং অন্যান্য স্ট্রিমিং সাইটগুলি এখনই সেখানে খোলে৷ সাইটের কুকিজ আসে, তাই আপনি সাইন ইন থাকুন; ওয়েবকিট পৃষ্ঠাগুলির কোনও এক্সটেনশন নেই৷ বন্ধ, এই ধরনের একটি পৃষ্ঠা পরিবর্তে WebKit অফার করে।";
 "browser.settings.protected_video.fairplay.detail" = "স্পটিফাই, নেটফ্লিক্স এবং ডিজনি+ আপনার এক্সটেনশনগুলির সাথে ক্রোমিয়ামে থাকবেন: পৃষ্ঠাটি অ্যাপলের ফেয়ারপ্লে পায়, এবং একজন নেটিভ প্লেয়ার এটির গান বাজায় এবং ভিডিও আঁকে৷ পরীক্ষামূলক।";
 "browser.settings.protected_video.reset" = "ওয়েবসাইট পছন্দ ভুলে যান";
 "browser.settings.protected_video.reset.detail" = "আপনি যে ওয়েবসাইটগুলি অন্য ইঞ্জিনে খুলেছেন দেখুন › ওয়েবকিট বা ক্রোমিয়ামে পৃষ্ঠা খুলুন বা যেগুলি তাদের ভিডিওর জন্য ওয়েবকিটে সরানো হয়েছে, আবার প্রস্তাবিত হিসাবে খুলুন৷";

@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Tut";
 "browser.default_browser.switch_back" = "Geri Dön";
 "browser.default_browser.switch_back.windows" = "Varsayılan Uygulamalar…";
+"browser.default_browser.lost.title" = "Varsayılan tarayıcınız değiştirildi";
+"browser.default_browser.lost.message" = "OpenArc artık varsayılan tarayıcınız değil. OpenArc yeniden varsayılan tarayıcı yapılsın mı?";
+"browser.default_browser.lost.decline" = "Hayır, teşekkürler";
 "browser.settings.profiles.new_profile" = "Yeni Profil";
 "browser.settings.profiles.rename" = "Yeniden adlandır…";
 "browser.settings.profiles.rename_prompt.title" = "Profili Yeniden Adlandır";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Etiket";
 "browser.app_icon.monochrome" = "Tek renkli";
 "browser.app_icon.hologram_monochrome" = "Hologram Tek Renkli";
+"browser.settings.app_icon.note.windows" = "Başlat menüsü ve görev çubuğuna sabitlenen düğmeler özgün simgeyi korur.";
 "browser.settings.recent_pages_previews" = "Linear, Notion ve Figma'daki son sayfaları önizleyin";
 "browser.capture.portrait" = "Portre Modunda Yakalama";
 "browser.live_folders.menu" = "Canlı Klasörler";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Şimdi Yeniden Başlat";
 "browser.settings.engine.later" = "Daha sonra";
 "browser.settings.protected_video.section" = "Korumalı Video";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Korumalı videoyu WebKit'e taşıyın";
-"browser.settings.protected_video.webkit.detail" = "Korumalı videoyu Chromium'un oynatamadığı bir sayfa, onu Apple'ın FairPlay'iyle oynatan WebKit'te yeniden açılıyor ve sitesi orada açılmaya devam ediyor. Netflix, Disney+, Prime Video ve diğer yayın siteleri burada hemen açılıyor. Sitenin çerezleri gelir, böylece oturumunuz açık kalır; WebKit sayfalarının uzantısı yoktur. Kapalıysa, böyle bir sayfa bunun yerine WebKit'i sunar.";
-"browser.settings.protected_video.fairplay" = "FairPlay ile Chromium'da korumalı medyayı oynatın";
+"browser.settings.protected_video.webkit.detail" = "Korumalı videoyu Chromium'un oynatamadığı bir sayfa, onu Apple'ın FairPlay'iyle oynatan WebKit'te yeniden açılıyor ve sitesi orada açılmaya devam ediyor. Prime Video ve diğer yayın siteleri burada hemen açılıyor. Sitenin çerezleri gelir, böylece oturumunuz açık kalır; WebKit sayfalarının uzantısı yoktur. Kapalıysa, böyle bir sayfa bunun yerine WebKit'i sunar.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix ve Disney+, uzantılarınızla birlikte Chromium'da kalır: sayfa, Apple'ın FairPlay'ini alır ve yerel bir oynatıcı, şarkılarını çalar ve videosunu çizer. Deneysel.";
 "browser.settings.protected_video.reset" = "Web Sitesi Seçimlerini Unutun";
 "browser.settings.protected_video.reset.detail" = "Diğer motorda WebKit veya Chromium'da Görüntüle › Sayfayı Aç ile açtığınız veya videoları için WebKit'e taşınan web siteleri önerildiği şekilde tekrar açılır.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Asistan yüklü değil";
 "browser.settings.chat.agent_detail" = "açık kaynaklı bir aracı olan pi, istek üzerine indirilir ve uygulamanın dışında tutulur.";
 "browser.settings.chat.agent_remove" = "Kaldır";
-"browser.chat.install_button" = "Kurulum Asistanı (%@)";
+"browser.chat.install_button" = "Asistanı Yükle (%@)";
 "browser.chat.install_downloading" = "İndiriliyor… %d%%";
 "browser.chat.install_download_failed" = "İndirme başarısız oldu (%d).";
 "browser.settings.chat.agent_installed" = "Asistan kuruldu (pi %@)";

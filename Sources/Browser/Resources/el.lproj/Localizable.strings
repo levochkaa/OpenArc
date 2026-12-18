@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Μετάβαση στο Επόμενο Παράθυρο διαίρεσης";
 "browser.menu.focus_previous_split_pane" = "Μετάβαση στο προηγούμενο διαχωριστικό παράθυρο";
 "browser.settings.sidebar_position.left" = "Αριστερά";
-"browser.settings.sidebar_position.right" = "Σωστά";
+"browser.settings.sidebar_position.right" = "Δεξιά";
 "browser.menu.move_sidebar_right" = "Μετακινήστε την πλευρική γραμμή προς τα δεξιά";
 "browser.menu.move_sidebar_left" = "Μετακινήστε την πλευρική γραμμή προς τα αριστερά";
 "browser.menu.show_toolbar" = "Εμφάνιση γραμμής εργαλείων";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Κρατήστε";
 "browser.default_browser.switch_back" = "Επιστροφή";
 "browser.default_browser.switch_back.windows" = "Προεπιλεγμένες εφαρμογές…";
+"browser.default_browser.lost.title" = "Το προεπιλεγμένο πρόγραμμα περιήγησης άλλαξε";
+"browser.default_browser.lost.message" = "Το OpenArc δεν είναι πλέον το προεπιλεγμένο πρόγραμμα περιήγησής σας. Να γίνει ξανά το OpenArc το προεπιλεγμένο πρόγραμμα περιήγησης;";
+"browser.default_browser.lost.decline" = "Όχι, ευχαριστώ";
 "browser.settings.profiles.new_profile" = "Νέο Προφίλ";
 "browser.settings.profiles.rename" = "Μετονομασία…";
 "browser.settings.profiles.rename_prompt.title" = "Μετονομασία προφίλ";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Αυτοκόλλητο";
 "browser.app_icon.monochrome" = "Μονόχρωμη";
 "browser.app_icon.hologram_monochrome" = "Ολόγραμμα Μονόχρωμο";
+"browser.settings.app_icon.note.windows" = "Το μενού Έναρξη και τα καρφιτσωμένα κουμπιά της γραμμής εργασιών διατηρούν το αρχικό εικονίδιο.";
 "browser.settings.recent_pages_previews" = "Προεπισκόπηση πρόσφατων σελίδων για Linear, Notion και Figma";
 "browser.capture.portrait" = "Λήψη σε Λειτουργία Πορτραίτου";
 "browser.live_folders.menu" = "Ζωντανοί φάκελοι";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Επανεκκινήστε τώρα";
 "browser.settings.engine.later" = "Αργότερα";
 "browser.settings.protected_video.section" = "Προστατευμένο βίντεο";
+"browser.settings.protected_video.engine" = "Κινητήρας";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Μετακινήστε το προστατευμένο βίντεο στο WebKit";
-"browser.settings.protected_video.webkit.detail" = "Μια σελίδα της οποίας το προστατευμένο βίντεο δεν μπορεί να αναπαραχθεί το Chromium ανοίγει ξανά στο WebKit, το οποίο το αναπαράγει με το FairPlay της Apple και ο ιστότοπός του συνεχίζει να ανοίγει εκεί. Netflix, Disney+, Prime Video και άλλοι ιστότοποι ροής ανοίγουν εκεί αμέσως. Τα cookie του ιστότοπου εμφανίζονται, επομένως παραμένετε συνδεδεμένοι. Οι σελίδες WebKit δεν έχουν επεκτάσεις. Ανενεργό, μια τέτοια σελίδα προσφέρει το WebKit.";
-"browser.settings.protected_video.fairplay" = "Παίξτε προστατευμένα μέσα στο Chromium με το FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Μια σελίδα της οποίας το προστατευμένο βίντεο δεν μπορεί να αναπαραχθεί το Chromium ανοίγει ξανά στο WebKit, το οποίο το αναπαράγει με το FairPlay της Apple και ο ιστότοπός του συνεχίζει να ανοίγει εκεί. Prime Video και άλλοι ιστότοποι ροής ανοίγουν εκεί αμέσως. Τα cookie του ιστότοπου εμφανίζονται, επομένως παραμένετε συνδεδεμένοι. Οι σελίδες WebKit δεν έχουν επεκτάσεις. Ανενεργό, μια τέτοια σελίδα προσφέρει το WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Το Spotify, το Netflix και το Disney+ παραμένουν στο Chromium, με τις επεκτάσεις σας: η σελίδα αποκτά το FairPlay της Apple και ένα εγγενές πρόγραμμα αναπαραγωγής παίζει τα τραγούδια του και σχεδιάζει το βίντεό του. Πειραματικός.";
 "browser.settings.protected_video.reset" = "Ξεχάστε τις επιλογές ιστότοπου";
 "browser.settings.protected_video.reset.detail" = "Οι ιστότοποι που ανοίξατε στην άλλη μηχανή με την Προβολή › Άνοιγμα σελίδας στο WebKit ή στο Chromium ή που μετακινήθηκαν στο WebKit για το βίντεό τους, ανοίγουν ξανά όπως συνιστάται.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Ο Βοηθός δεν έχει εγκατασταθεί";
 "browser.settings.chat.agent_detail" = "pi, ένας πράκτορας ανοιχτού κώδικα, που λήφθηκε κατόπιν αιτήματος και διατηρήθηκε εκτός της εφαρμογής.";
 "browser.settings.chat.agent_remove" = "Αφαίρεση";
-"browser.chat.install_button" = "Βοηθός εγκατάστασης (%@)";
+"browser.chat.install_button" = "Εγκατάσταση βοηθού (%@)";
 "browser.chat.install_downloading" = "Λήψη… %d%%";
 "browser.chat.install_download_failed" = "Η λήψη απέτυχε (%d).";
 "browser.settings.chat.agent_installed" = "Εγκαταστάθηκε ο Βοηθός (pi %@)";

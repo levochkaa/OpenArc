@@ -27,6 +27,9 @@ pub const PUBLIC_KEY: &str = env!("OPENARC_UPDATE_PUBLIC_KEY");
 pub const SERVER: &str = "https://api.openarc.su";
 /// Replaces the feed's whole URL (`{os}` and `{channel}` filled in), for a test server.
 pub const FEED_URL_VARIABLE: &str = "OPENARC_UPDATE_FEED_URL";
+/// The switch of the launch that follows an update (the Windows installer's, the replaced AppImage's): where the
+/// person already started the app again, that launch opens nothing more.
+pub const RELAUNCH_SWITCH: &str = "--after-update";
 
 const fn parse_build(text: &str) -> u64 {
     let bytes = text.as_bytes();
@@ -46,7 +49,7 @@ const fn parse_build(text: &str) -> u64 {
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{asset_kinds, can_install_in_place, install};
+pub use windows::{asset_kinds, can_install_in_place, install, launch_after_install};
 
 #[cfg(target_os = "linux")]
 mod linux;

@@ -353,8 +353,8 @@
 "browser.menu.focus_split_pane" = "स्प्लिट पेन %d वर स्विच करा";
 "browser.menu.focus_next_split_pane" = "पुढील स्प्लिट पेनवर स्विच करा";
 "browser.menu.focus_previous_split_pane" = "मागील स्प्लिट पेनवर स्विच करा";
-"browser.settings.sidebar_position.left" = "बाकी";
-"browser.settings.sidebar_position.right" = "बरोबर";
+"browser.settings.sidebar_position.left" = "डावीकडे";
+"browser.settings.sidebar_position.right" = "उजवीकडे";
 "browser.menu.move_sidebar_right" = "साइडबार उजवीकडे हलवा";
 "browser.menu.move_sidebar_left" = "साइडबार डावीकडे हलवा";
 "browser.menu.show_toolbar" = "टूलबार दाखवा";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "ठेवा";
 "browser.default_browser.switch_back" = "परत स्विच करा";
 "browser.default_browser.switch_back.windows" = "डीफॉल्ट ॲप्स…";
+"browser.default_browser.lost.title" = "तुमचा डीफॉल्ट ब्राउझर बदलला आहे";
+"browser.default_browser.lost.message" = "OpenArc आता तुमचा डीफॉल्ट ब्राउझर नाही. OpenArc पुन्हा डीफॉल्ट ब्राउझर करायचा?";
+"browser.default_browser.lost.decline" = "नाही, धन्यवाद";
 "browser.settings.profiles.new_profile" = "नवीन प्रोफाइल";
 "browser.settings.profiles.rename" = "नाव बदला...";
 "browser.settings.profiles.rename_prompt.title" = "प्रोफाइल पुनर्नामित करा";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "स्टिकर";
 "browser.app_icon.monochrome" = "मोनोक्रोम";
 "browser.app_icon.hologram_monochrome" = "होलोग्राम मोनोक्रोम";
+"browser.settings.app_icon.note.windows" = "स्टार्ट मेनू आणि टास्कबारवर पिन केलेली बटणे मूळ आयकनच ठेवतात.";
 "browser.settings.recent_pages_previews" = "लिनियर, नॉशन आणि फिग्मा वर अलीकडील पृष्ठांचे पूर्वावलोकन करा";
 "browser.capture.portrait" = "पोर्ट्रेट मोडमध्ये कॅप्चर करा";
 "browser.live_folders.menu" = "थेट फोल्डर्स";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "आता पुन्हा लाँच करा";
 "browser.settings.engine.later" = "नंतर";
 "browser.settings.protected_video.section" = "संरक्षित व्हिडिओ";
+"browser.settings.protected_video.engine" = "इंजिन";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "संरक्षित व्हिडिओ WebKit वर हलवा";
-"browser.settings.protected_video.webkit.detail" = "एक पृष्ठ ज्याचे संरक्षित व्हिडिओ Chromium प्ले करू शकत नाही ते WebKit मध्ये पुन्हा उघडते, जे ते Apple च्या FairPlay सह प्ले करते आणि तिची साइट तिथे उघडत राहते. Netflix, Disney+, Prime Video आणि इतर स्ट्रीमिंग साइट्स लगेच तिथे उघडतात. साइटच्या कुकीज सोबत येतात, त्यामुळे तुम्ही साइन इन राहता; वेबकिट पृष्ठांना कोणतेही विस्तार नाहीत. बंद, असे पृष्ठ त्याऐवजी WebKit ऑफर करते.";
-"browser.settings.protected_video.fairplay" = "FairPlay सह Chromium मध्ये संरक्षित मीडिया प्ले करा";
+"browser.settings.protected_video.webkit.detail" = "एक पृष्ठ ज्याचे संरक्षित व्हिडिओ Chromium प्ले करू शकत नाही ते WebKit मध्ये पुन्हा उघडते, जे ते Apple च्या FairPlay सह प्ले करते आणि तिची साइट तिथे उघडत राहते. Prime Video आणि इतर स्ट्रीमिंग साइट्स लगेच तिथे उघडतात. साइटच्या कुकीज सोबत येतात, त्यामुळे तुम्ही साइन इन राहता; वेबकिट पृष्ठांना कोणतेही विस्तार नाहीत. बंद, असे पृष्ठ त्याऐवजी WebKit ऑफर करते.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix आणि Disney+ तुमच्या विस्तारांसह Chromium मध्ये राहतात: पेजला Apple चे FairPlay मिळते आणि स्थानिक खेळाडू त्याची गाणी वाजवतो आणि व्हिडिओ काढतो. प्रायोगिक.";
 "browser.settings.protected_video.reset" = "वेबसाइट निवडी विसरा";
 "browser.settings.protected_video.reset.detail" = "तुम्ही इतर इंजिनमध्ये उघडलेल्या वेबसाइट्स पहा › WebKit किंवा Chromium मध्ये पेज उघडा किंवा त्यांच्या व्हिडिओसाठी वेबकिटवर हलवल्या, शिफारशीनुसार पुन्हा उघडा.";

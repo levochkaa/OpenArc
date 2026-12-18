@@ -13,7 +13,32 @@ import Testing
 
     // MARK: Internal
 
+    @Test func fairPlayInChromiumComesFirstAndWebKitTakesTheRest() {
+        // Nothing stored: the bridges' sites stay in Chromium.
+        for url in [
+            "https://www.netflix.com/browse",
+            "https://www.disneyplus.com/",
+            "https://open.spotify.com/track/1",
+        ] {
+            #expect(BrowserPageEnginePolicy.bridgesFairPlay(forURLString: url), "\(url)")
+            #expect(BrowserPageEnginePolicy.engine(forURLString: url) == .chromium, "\(url)")
+        }
+        // Streaming sites without a bridge open in WebKit, and a failure elsewhere moves its page there.
+        for url in ["https://netflix.com", "https://tv.apple.com/show", "https://www.primevideo.com"] {
+            #expect(BrowserPageEnginePolicy.engine(forURLString: url) == .webKit, "\(url)")
+        }
+        #expect(action("https://video.example.com/watch/1") == .moveToWebKit)
+    }
+
+    @Test func aStoredChoiceOfWebKitStaysAndTurnsTheBridgesOff() {
+        BrowserPageEnginePolicy.playsProtectedMediaInChromium = false
+        #expect(!BrowserPageEnginePolicy.playsProtectedMediaInChromium)
+        #expect(!BrowserPageEnginePolicy.bridgesFairPlay(forURLString: "https://open.spotify.com/track/1"))
+        #expect(BrowserPageEnginePolicy.engine(forURLString: "https://www.netflix.com/watch/1") == .webKit)
+    }
+
     @Test func streamingSitesAndTheirSubdomainsOpenInWebKitOverHTTPS() {
+        BrowserPageEnginePolicy.playsProtectedMediaInChromium = false
         for url in [
             "https://www.netflix.com/browse",
             "https://netflix.com",
@@ -35,12 +60,12 @@ import Testing
     }
 
     @Test func turningOffWebKitForStreamingSitesKeepsThemInChromium() {
+        BrowserPageEnginePolicy.playsProtectedMediaInChromium = false
         BrowserPageEnginePolicy.movesProtectedVideoToWebKit = false
         #expect(BrowserPageEnginePolicy.engine(forURLString: "https://www.netflix.com") == .chromium)
     }
 
     @Test func theFairPlayBridgeKeepsItsSitesInChromium() {
-        #expect(!BrowserPageEnginePolicy.bridgesFairPlay(forURLString: "https://open.spotify.com/track/1"))
         BrowserPageEnginePolicy.playsProtectedMediaInChromium = true
         #expect(BrowserPageEnginePolicy.engine(forURLString: "https://open.spotify.com/track/1") == .chromium)
         #expect(BrowserPageEnginePolicy.bridgesFairPlay(forURLString: "https://open.spotify.com/album/2"))
@@ -53,6 +78,7 @@ import Testing
     }
 
     @Test func aSiteRuleWinsForItsOriginOnly() {
+        BrowserPageEnginePolicy.playsProtectedMediaInChromium = false
         BrowserPageEnginePolicy.setEngine(.chromium, forURLString: "https://www.netflix.com/browse")
         BrowserPageEnginePolicy.setEngine(.webKit, forURLString: "https://example.com:8443/a")
         #expect(BrowserPageEnginePolicy.engine(forURLString: "https://www.netflix.com/title/2") == .chromium)

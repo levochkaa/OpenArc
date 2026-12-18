@@ -552,21 +552,44 @@ impl CoreBookmarkStore {
     /// Adds another browser's bookmarks in a folder of `folder_title`, leaving out addresses already kept.
     /// Returns how many bookmarks came in.
     pub fn import(&self, items: &[CoreBookmarkImportItem], folder_title: &str) -> u32 {
+        self.import_placed(items, folder_title, false)
+    }
+
+    /// As [`Self::import`], but onto the bar itself while the bar holds nothing: a first import keeps the other
+    /// browser's bookmarks where they were there. A bar with bookmarks of its own takes them in the folder, apart
+    /// from what it has.
+    pub fn import_from_browser(&self, items: &[CoreBookmarkImportItem], folder_title: &str) -> u32 {
+        self.import_placed(items, folder_title, true)
+    }
+
+    fn import_placed(&self, items: &[CoreBookmarkImportItem], folder_title: &str, onto_empty_bar: bool) -> u32 {
         let _guard = self.guard();
         let writer = self.writer();
         let mut document = self.load(&writer);
         let mut existing = url_keys(&document, None);
         let mut next = next_id(&document);
         let mut count = 0;
-        let nodes = import_nodes(&writer, items, &mut existing, &mut next, &mut count);
+        let mut nodes = import_nodes(&writer, items, &mut existing, &mut next, &mut count);
         if count == 0 || nodes.is_empty() {
             return 0;
         }
-        let folder = writer.folder_node(folder_title, nodes, next.to_string());
-        writer.append_to_bar(&mut document, vec![folder]);
+        if !(onto_empty_bar && bar_is_empty(&document)) {
+            nodes = vec![writer.folder_node(folder_title, nodes, next.to_string())];
+        }
+        writer.append_to_bar(&mut document, nodes);
         let _ = self.save(&writer, document);
         count
     }
+}
+
+/// Whether the bar holds no bookmark and no folder.
+fn bar_is_empty(document: &Node) -> bool {
+    document
+        .get("roots")
+        .and_then(Value::as_object)
+        .and_then(|roots| roots.get("bookmark_bar"))
+        .and_then(Value::as_object)
+        .is_none_or(|bar| children(bar).is_empty())
 }
 
 fn import_nodes(
@@ -813,6 +836,12 @@ impl CoreBookmarkStore {
     pub fn import_items(&self, items: Vec<CoreBookmarkImportItem>, folder_title: String) -> u32 {
         self.import(&items, &folder_title)
     }
+
+    /// Adds another browser's bookmarks as they were there, onto the bar itself, while the bar holds nothing; a bar
+    /// with bookmarks of its own takes them in a folder of `folder_title`. Returns how many came in.
+    pub fn import_browser_items(&self, items: Vec<CoreBookmarkImportItem>, folder_title: String) -> u32 {
+        self.import_from_browser(&items, &folder_title)
+    }
 }
 
 /// The bookmarks among `items` and in their folders whose title or address holds `query`, in the bar's order, at
@@ -888,6 +917,64 @@ pub fn bookmark_drop(
         return CoreBookmarkDrop::Between { folder_id, index: base_index + offset as i64 + i64::from(after) };
     }
     CoreBookmarkDrop::Between { folder_id, index: base_index + spans.len() as i64 }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    fn store(name: &str) -> (Arc<CoreBookmarkStore>, PathBuf) {
+        let directory = std::env::temp_dir().join(format!("openarc-bookmark-import-{}-{name}", std::process::id()));
+        std::fs::remove_dir_all(&directory).ok();
+        let store = CoreBookmarkStore::new(vec![directory.to_string_lossy().into_owned()], "Untitled".to_owned());
+        (store, directory)
+    }
+
+    fn bookmark(title: &str, url: &str) -> CoreBookmarkImportItem {
+        CoreBookmarkImportItem { title: title.to_owned(), url_string: Some(url.to_owned()), children: Vec::new() }
+    }
+
+    fn titles(items: &[CoreBookmarkItem]) -> Vec<String> {
+        items.iter().map(|item| item.title.clone()).collect()
+    }
+
+    #[test]
+    fn a_browsers_bookmarks_land_on_an_empty_bar_as_they_were() {
+        let (store, directory) = store("empty");
+        let work = CoreBookmarkImportItem {
+            title: "Work".to_owned(),
+            url_string: None,
+            children: vec![bookmark("Docs", "https://docs.example.com")],
+        };
+        let items = vec![bookmark("News", "https://news.example.com"), work];
+        assert_eq!(store.import_browser_items(items, "Imported from Chrome".to_owned()), 2);
+        let bar = store.bookmark_bar_items();
+        assert_eq!(titles(&bar), ["News", "Work"]);
+        assert_eq!(titles(&bar[1].children), ["Docs"]);
+        std::fs::remove_dir_all(directory).ok();
+    }
+
+    #[test]
+    fn a_bar_with_bookmarks_takes_a_browsers_in_a_folder() {
+        let (store, directory) = store("kept");
+        assert!(store.add_bookmark("Mine".to_owned(), "https://mine.example.com".to_owned()));
+        let items = vec![bookmark("News", "https://news.example.com"), bookmark("Mine", "https://mine.example.com")];
+        // The address kept already stays out.
+        assert_eq!(store.import_browser_items(items, "Imported from Chrome".to_owned()), 1);
+        let bar = store.bookmark_bar_items();
+        assert_eq!(titles(&bar), ["Mine", "Imported from Chrome"]);
+        assert_eq!(titles(&bar[1].children), ["News"]);
+        std::fs::remove_dir_all(directory).ok();
+    }
+
+    #[test]
+    fn a_bookmarks_file_from_elsewhere_keeps_its_folder_on_an_empty_bar() {
+        let (store, directory) = store("file");
+        let items = vec![bookmark("News", "https://news.example.com")];
+        assert_eq!(store.import_items(items, "Imported Bookmarks".to_owned()), 1);
+        assert_eq!(titles(&store.bookmark_bar_items()), ["Imported Bookmarks"]);
+        std::fs::remove_dir_all(directory).ok();
+    }
 }
 
 #[cfg(test)]

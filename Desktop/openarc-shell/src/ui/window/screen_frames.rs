@@ -174,6 +174,28 @@ pub(super) fn saved_first_frame(profile: &str, cx: &App) -> Option<(DisplayId, B
     Screens::current(cx).from_cocoa(parse_saved(&text)?)
 }
 
+/// Whether the profile's first window was left maximized (Windows, Linux), to open so again.
+pub(super) fn saved_first_maximized(profile: &str) -> bool {
+    !cfg!(target_os = "macos") && openarc_native::defaults_string(None, &maximized_key(profile)).as_deref() == Some("1")
+}
+
+fn maximized_key(profile: &str) -> String {
+    format!("{} Maximized", first_window_key(profile))
+}
+
+/// The bounds a window opened with comes back to: on the Mac its frame; elsewhere the place it has when neither
+/// maximized nor minimized, as the system keeps it, and whether it is maximized now. GPUI's own `bounds` there start
+/// at the window's content, below its title bar, and a window opened with them would sit lower at every launch.
+fn kept_bounds(window: &Window) -> (Bounds<Pixels>, bool) {
+    if cfg!(target_os = "macos") {
+        return (window.bounds(), false);
+    }
+    match window.window_bounds() {
+        gpui::WindowBounds::Maximized(bounds) => (bounds, true),
+        gpui::WindowBounds::Windowed(bounds) | gpui::WindowBounds::Fullscreen(bounds) => (bounds, false),
+    }
+}
+
 /// Keeps the frame of the profile's first window, as AppKit saves it on every move and resize. A full-screen window
 /// keeps the frame it had before.
 pub(super) fn save_first_frame(profile: &str, window: &Window, cx: &App) -> Option<String> {
@@ -182,8 +204,12 @@ pub(super) fn save_first_frame(profile: &str, window: &Window, cx: &App) -> Opti
     }
     let screens = Screens::current(cx);
     let display = screen(window.display(cx)?.as_ref());
-    let text = saved_text(screens.to_cocoa(window.bounds(), &display), screens.to_cocoa(display.visible, &display));
+    let (bounds, maximized) = kept_bounds(window);
+    let text = saved_text(screens.to_cocoa(bounds, &display), screens.to_cocoa(display.visible, &display));
     openarc_native::settings::set_defaults_string(&first_window_key(profile), Some(&text));
+    if !cfg!(target_os = "macos") {
+        openarc_native::settings::set_defaults_string(&maximized_key(profile), maximized.then_some("1"));
+    }
     Some(text)
 }
 

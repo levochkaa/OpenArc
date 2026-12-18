@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "保留";
 "browser.default_browser.switch_back" = "切换回来";
 "browser.default_browser.switch_back.windows" = "默认应用程序...";
+"browser.default_browser.lost.title" = "默认浏览器已更改";
+"browser.default_browser.lost.message" = "OpenArc 不再是您的默认浏览器。要重新将 OpenArc 设为默认浏览器吗？";
+"browser.default_browser.lost.decline" = "不用了";
 "browser.settings.profiles.new_profile" = "新档案";
 "browser.settings.profiles.rename" = "重命名...";
 "browser.settings.profiles.rename_prompt.title" = "重命名配置文件";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "贴纸";
 "browser.app_icon.monochrome" = "单色";
 "browser.app_icon.hologram_monochrome" = "全息单色";
+"browser.settings.app_icon.note.windows" = "“开始”菜单和固定到任务栏的按钮仍使用原来的图标。";
 "browser.settings.recent_pages_previews" = "预览 Linear、Notion 和 Figma 的最新页面";
 "browser.capture.portrait" = "以人像模式拍摄";
 "browser.live_folders.menu" = "实时文件夹";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "立即重新启动";
 "browser.settings.engine.later" = "后来";
 "browser.settings.protected_video.section" = "受保护的视频";
+"browser.settings.protected_video.engine" = "发动机";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "将受保护的视频移至 WebKit";
-"browser.settings.protected_video.webkit.detail" = "Chromium 无法播放受保护视频的页面在 WebKit 中重新打开，该页面通过 Apple 的 FairPlay 进行播放，并且其网站一直在该页面打开。 Netflix、Disney+、Prime Video 和其他流媒体网站将立即开放。该网站的 cookie 会随之而来，因此您可以保持登录状态； WebKit 页面没有扩展名。关闭，这样的页面提供了 WebKit。";
-"browser.settings.protected_video.fairplay" = "使用 FairPlay 在 Chromium 中播放受保护的媒体";
+"browser.settings.protected_video.webkit.detail" = "Chromium 无法播放受保护视频的页面在 WebKit 中重新打开，该页面通过 Apple 的 FairPlay 进行播放，并且其网站一直在该页面打开。 Prime Video 和其他流媒体网站将立即开放。该网站的 cookie 会随之而来，因此您可以保持登录状态； WebKit 页面没有扩展名。关闭，这样的页面提供了 WebKit。";
 "browser.settings.protected_video.fairplay.detail" = "Spotify、Netflix 和 Disney+ 仍保留在 Chromium 中，并带有您的扩展：页面获得 Apple 的 FairPlay，并且本地播放器可以播放其歌曲并绘制其视频。实验性的。";
 "browser.settings.protected_video.reset" = "忘记网站选择";
 "browser.settings.protected_video.reset.detail" = "您使用“视图”在其他引擎中打开的网站 › 在 WebKit 或 Chromium 中打开页面，或者移动到 WebKit 来观看视频的网站，将按照建议再次打开。";

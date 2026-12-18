@@ -41,6 +41,13 @@ pub(super) struct UpdateToastState {
     expand: Option<Task<()>>,
 }
 
+impl UpdateToastState {
+    /// Whether the toast keeps its room above the dock: not while it fades out over it.
+    pub(super) fn takes_room(&self) -> bool {
+        self.visible
+    }
+}
+
 /// The button's fill: its blue under a purple glow from its bottom edge, 37 % across, as the AppKit button's radial
 /// `CAGradientLayer` draws it, at twice the size.
 fn install_fill(width: f32, height: f32) -> std::sync::Arc<gpui::RenderImage> {

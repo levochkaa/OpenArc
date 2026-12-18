@@ -353,8 +353,8 @@
 "browser.menu.focus_split_pane" = "Przełącz na Podziel okienko %d";
 "browser.menu.focus_next_split_pane" = "Przejdź do następnego podzielonego panelu";
 "browser.menu.focus_previous_split_pane" = "Przełącz na poprzednie podzielone okienko";
-"browser.settings.sidebar_position.left" = "Lewy";
-"browser.settings.sidebar_position.right" = "Jasne";
+"browser.settings.sidebar_position.left" = "Po lewej";
+"browser.settings.sidebar_position.right" = "Po prawej";
 "browser.menu.move_sidebar_right" = "Przesuń pasek boczny w prawo";
 "browser.menu.move_sidebar_left" = "Przesuń pasek boczny w lewo";
 "browser.menu.show_toolbar" = "Pokaż pasek narzędzi";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Zachowaj";
 "browser.default_browser.switch_back" = "Przełącz wstecz";
 "browser.default_browser.switch_back.windows" = "Domyślne aplikacje…";
+"browser.default_browser.lost.title" = "Zmieniono domyślną przeglądarkę";
+"browser.default_browser.lost.message" = "OpenArc nie jest już Twoją domyślną przeglądarką. Ustawić OpenArc ponownie jako domyślną przeglądarkę?";
+"browser.default_browser.lost.decline" = "Nie, dziękuję";
 "browser.settings.profiles.new_profile" = "Nowy profil";
 "browser.settings.profiles.rename" = "Zmień nazwę…";
 "browser.settings.profiles.rename_prompt.title" = "Zmień nazwę profilu";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Naklejka";
 "browser.app_icon.monochrome" = "Monochromatyczny";
 "browser.app_icon.hologram_monochrome" = "Hologram monochromatyczny";
+"browser.settings.app_icon.note.windows" = "Menu Start i przypięte przyciski paska zadań zachowują pierwotną ikonę.";
 "browser.settings.recent_pages_previews" = "Przeglądaj najnowsze strony dotyczące Linear, Notion i Figma";
 "browser.capture.portrait" = "Zrób zdjęcie w trybie portretowym";
 "browser.live_folders.menu" = "Foldery na żywo";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Uruchom ponownie teraz";
 "browser.settings.engine.later" = "Później";
 "browser.settings.protected_video.section" = "Chronione wideo";
+"browser.settings.protected_video.engine" = "Silnik";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Przenieś chroniony film do WebKit";
-"browser.settings.protected_video.webkit.detail" = "Strona, której chroniony plik wideo, którego Chromium nie może odtworzyć, otwiera się ponownie w programie WebKit, który odtwarza go przy użyciu technologii FairPlay firmy Apple, a jej witryna nadal się tam otwiera. Netflix, Disney+, Prime Video i inne serwisy streamingowe otwierają się tam od razu. Pliki cookie witryny są dostarczane, więc pozostajesz zalogowany; Strony WebKit nie mają rozszerzeń. Wyłączone, taka strona oferuje zamiast tego WebKit.";
-"browser.settings.protected_video.fairplay" = "Odtwarzaj chronione multimedia w Chromium za pomocą FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Strona, której chroniony plik wideo, którego Chromium nie może odtworzyć, otwiera się ponownie w programie WebKit, który odtwarza go przy użyciu technologii FairPlay firmy Apple, a jej witryna nadal się tam otwiera. Prime Video i inne serwisy streamingowe otwierają się tam od razu. Pliki cookie witryny są dostarczane, więc pozostajesz zalogowany; Strony WebKit nie mają rozszerzeń. Wyłączone, taka strona oferuje zamiast tego WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix i Disney+ pozostają w Chromium, z Twoimi rozszerzeniami: strona otrzymuje FairPlay firmy Apple, a natywny odtwarzacz odtwarza jej utwory i rysuje wideo. Eksperymentalny.";
 "browser.settings.protected_video.reset" = "Zapomnij o wyborach dotyczących witryny";
 "browser.settings.protected_video.reset.detail" = "Witryny internetowe otwarte w innym silniku za pomocą opcji Widok > Otwórz stronę w WebKit lub Chromium lub te, które zostały przeniesione do WebKit ze względu na wideo, otwierają się ponownie zgodnie z zaleceniami.";

@@ -1,7 +1,8 @@
 //! Which engine a site's pages open on, as the Mac app's `BrowserPageEnginePolicy` decides it through the core's
 //! `page_engine`: the person's rule for the site (`browser.settings.siteEngines`, "webkit" or "chromium"), else
 //! WebKit for streaming sites and sites whose protected video failed in Chromium while
-//! `browser.settings.opensStreamingSitesInWebKit` is on, unless the FairPlay bridge plays them in Chromium.
+//! `browser.settings.opensStreamingSitesInWebKit` is on. The FairPlay bridges, which keep their sites in Chromium
+//! in the AppKit interface, are not in the shell, so their sites open in WebKit here whatever Settings choose.
 //! "chromium" is the engine pages open on otherwise (the launch's Chromium, or Ladybird while it is active).
 
 use openarc_core::page_engine::{
@@ -34,7 +35,8 @@ fn settings() -> CorePageEngineSettings {
             .collect(),
         protected_video_sites: openarc_native::defaults_strings(key::PROTECTED_VIDEO_SITES),
         moves_protected_video_to_webkit: prefs::flag(key::MOVES_PROTECTED_VIDEO_TO_WEBKIT, true),
-        plays_protected_media_in_chromium: prefs::flag(key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM, false),
+        // The shell has no FairPlay bridge to play them with in Chromium.
+        plays_protected_media_in_chromium: false,
     }
 }
 

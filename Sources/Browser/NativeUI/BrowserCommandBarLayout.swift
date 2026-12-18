@@ -214,6 +214,14 @@ struct BrowserCommandBarLayout {
 
     var inputHeight: CGFloat { max(style.fieldHeight, 28 + BrowserChromeLayout.commandBarRowVerticalPadding * 2) }
     var visibleSuggestionCount: Int { min(suggestionCount, BrowserCommandBarModel.maximumVisibleSuggestions) }
+    /// The frame the rows scroll in, a table row with its spacing each: a row past the last one shown neither shows
+    /// in the list's insets nor takes the pointer there.
+    var suggestionRowsHeight: CGFloat {
+        CGFloat(visibleSuggestionCount)
+            * (BrowserChromeLayout.commandBarSuggestionRowHeight + BrowserChromeLayout.commandBarSuggestionSpacing)
+    }
+
+    /// The list's room in the panel: the rows' frame and the insets around it.
     var suggestionViewportHeight: CGFloat {
         guard visibleSuggestionCount > 0 else { return 0 }
         return CGFloat(visibleSuggestionCount) * BrowserChromeLayout.commandBarSuggestionRowHeight

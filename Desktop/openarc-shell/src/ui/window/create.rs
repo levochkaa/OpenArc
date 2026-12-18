@@ -238,8 +238,9 @@ fn hero() -> Option<Arc<RenderImage>> {
 impl BrowserWindow {
     /// The + over the dock: its menu, or closed when it shows.
     pub(super) fn toggle_create_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Shown, it closes as a choice closes it, shrinking and fading.
-        if self.create_menu.is_some() {
+        // Shown, it closes as a choice closes it, shrinking and fading; so it does when the button's press already
+        // closed it as a click outside it.
+        if self.create_menu_dismissed.take() || self.create_menu.is_some() {
             self.close_create_menu(cx);
             return;
         }
@@ -367,7 +368,14 @@ impl BrowserWindow {
                     if popup.is_window_active() {
                         was_active.set(true);
                     } else if was_active.get() {
-                        for_focus.update(cx, |this, cx| this.close_create_menu(cx)).ok();
+                        for_focus
+                            .update(cx, |this, cx| {
+                                if this.create_menu.is_some() {
+                                    this.create_menu_dismissed.note();
+                                }
+                                this.close_create_menu(cx)
+                            })
+                            .ok();
                     }
                 })
                 .detach();

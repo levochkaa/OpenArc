@@ -1,6 +1,7 @@
 //! Settings: the AppKit interface's Settings window (`BrowserSettingsViewController` in a `SettingsWindowController`
 //! with toolbar items), pane for pane. The window is 684 pt wide, its title and a row of panes on top and the pane's
-//! sections under it; it opens centered over the browser window and stays with it.
+//! sections under it; it opens centered over the browser window and stays with it. On Windows and Linux the system's
+//! title bar carries the title and the close button; the close shortcuts close it everywhere.
 //!
 //! Every setting reads and writes the AppKit interface's key in the app's defaults (`prefs`), so a change in either
 //! interface shows in the other. What the shell does not act on yet still shows and is kept, as
@@ -13,6 +14,9 @@ pub mod controls;
 mod engines;
 mod general;
 mod icon;
+pub(crate) use icon::chosen as chosen_app_icon;
+#[cfg(windows)]
+pub(crate) use icon::{apply_to_windows as apply_app_icon, chosen_differs_from_program as app_icon_chosen};
 pub mod import;
 mod import_access;
 #[cfg(not(target_os = "macos"))]
@@ -41,6 +45,7 @@ use crate::ui::{
     symbols::{self, Weight},
     text_input::{TextInput, TextInputEvent},
     theme,
+    window::{CloseTab, CloseWindow},
 };
 pub(crate) use advanced::import_locations;
 use controls::Colors;
@@ -254,9 +259,11 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         // Over the browser window, on its display: its bounds count from that display.
         display_id,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(width), px(height))))),
+        // The Mac draws its window buttons over the toolbar; elsewhere the system's title bar stays, with its
+        // close button.
         titlebar: Some(TitlebarOptions {
             title: Some(pane.title().into()),
-            appears_transparent: true,
+            appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(9.), px(9.))),
         }),
         is_resizable: false,
@@ -402,6 +409,15 @@ impl SettingsWindow {
         cx.notify();
     }
 
+    /// Closes the window as its close button does, or hands the key on to the shortcut being recorded.
+    fn close_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.recording.is_some() {
+            cx.propagate();
+            return;
+        }
+        crate::platform::perform_close(window, cx);
+    }
+
     /// The text field kept under `key`, made with `text` the first time.
     pub(crate) fn field(
         &mut self,
@@ -520,13 +536,18 @@ impl SettingsWindow {
             .bg(colors.toolbar)
             .border_b_1()
             .border_color(colors.toolbar_separator)
-            .child(div().absolute().top(px(7.)).w_full().flex().justify_center().child(controls::text(
-                self.pane.title(),
-                13.,
-                FontWeight::BOLD,
-                if colors.active { colors.label } else { colors.window_title_inactive },
-            )))
-            .child(div().absolute().top(px(32.)).w_full().child(items))
+            // The window's title, where the system's title bar does not show it.
+            .when(cfg!(target_os = "macos"), |toolbar| {
+                toolbar.child(div().absolute().top(px(7.)).w_full().flex().justify_center().child(controls::text(
+                    self.pane.title(),
+                    13.,
+                    FontWeight::BOLD,
+                    if colors.active { colors.label } else { colors.window_title_inactive },
+                )))
+            })
+            .child(
+                div().absolute().top(px(controls::TOOLBAR_HEIGHT - controls::TOOLBAR_ROW_HEIGHT)).w_full().child(items),
+            )
             .into_any_element()
     }
 }
@@ -552,11 +573,15 @@ impl Render for SettingsWindow {
             Pane::Links => links::render(self, &colors, window, cx),
             Pane::Shortcuts => shortcuts::render(self, &colors, window, cx),
             Pane::Icon => icon::render(self, &colors, window, cx),
-            Pane::Advanced => advanced::render(self, &colors, cx),
+            Pane::Advanced => advanced::render(self, &colors, window, cx),
         };
         let scroll = self.scrolls.entry(pane).or_default().clone();
         div()
             .id("browser.settings")
+            // Close Tab's and Close Window's keys close Settings, but while a shortcut is being recorded, which
+            // takes the keys itself.
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_by_key(window, cx)))
+            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close_by_key(window, cx)))
             .size_full()
             .bg(colors.window)
             .font_family(theme::ui_font_family())
@@ -589,7 +614,8 @@ impl Render for SettingsWindow {
     }
 }
 
-/// A switch row for a stored flag: `BrowserSettingsViewController.toggle`.
+/// A switch row for a stored flag: `BrowserSettingsViewController.toggle`. The browser windows read many of these
+/// as they lay out (the bookmarks bar, the toolbar's full address), so each change draws them again.
 pub(crate) fn toggle(
     id: &str,
     title_key: &str,
@@ -605,6 +631,7 @@ pub(crate) fn toggle(
         controls::switch(format!("browser.settings.{id}"), title.clone(), on, true, colors, move |value, _, cx| {
             prefs::set_flag(key, value);
             after(value, cx);
+            crate::ui::window::windows::redraw_all(cx);
             refresh(cx);
         });
     controls::setting_row(Some(id), title, detail_key.map(t), control, colors).into_any_element()

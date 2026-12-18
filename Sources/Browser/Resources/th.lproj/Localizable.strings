@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "สลับไปที่บานหน้าต่างแยกถัดไป";
 "browser.menu.focus_previous_split_pane" = "สลับไปที่บานหน้าต่างแยกก่อนหน้า";
 "browser.settings.sidebar_position.left" = "ซ้าย";
-"browser.settings.sidebar_position.right" = "ถูกต้อง";
+"browser.settings.sidebar_position.right" = "ขวา";
 "browser.menu.move_sidebar_right" = "ย้ายแถบด้านข้างไปทางขวา";
 "browser.menu.move_sidebar_left" = "ย้ายแถบด้านข้างไปทางซ้าย";
 "browser.menu.show_toolbar" = "แสดงแถบเครื่องมือ";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "เก็บ";
 "browser.default_browser.switch_back" = "สลับกลับ";
 "browser.default_browser.switch_back.windows" = "แอปเริ่มต้น...";
+"browser.default_browser.lost.title" = "เบราว์เซอร์เริ่มต้นของคุณถูกเปลี่ยน";
+"browser.default_browser.lost.message" = "OpenArc ไม่ใช่เบราว์เซอร์เริ่มต้นของคุณอีกต่อไป ต้องการตั้ง OpenArc เป็นเบราว์เซอร์เริ่มต้นอีกครั้งหรือไม่";
+"browser.default_browser.lost.decline" = "ไม่ ขอบคุณ";
 "browser.settings.profiles.new_profile" = "โปรไฟล์ใหม่";
 "browser.settings.profiles.rename" = "เปลี่ยนชื่อ...";
 "browser.settings.profiles.rename_prompt.title" = "เปลี่ยนชื่อโปรไฟล์";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "สติ๊กเกอร์";
 "browser.app_icon.monochrome" = "ขาวดำ";
 "browser.app_icon.hologram_monochrome" = "โฮโลแกรมโมโนโครม";
+"browser.settings.app_icon.note.windows" = "เมนู Start และปุ่มที่ปักหมุดบนแถบงานยังคงใช้ไอคอนเดิม";
 "browser.settings.recent_pages_previews" = "ดูตัวอย่างหน้าล่าสุดเกี่ยวกับ Linear, Notion และ Figma";
 "browser.capture.portrait" = "จับภาพในโหมดแนวตั้ง";
 "browser.live_folders.menu" = "โฟลเดอร์สด";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "เปิดตัวใหม่ตอนนี้";
 "browser.settings.engine.later" = "ต่อมา";
 "browser.settings.protected_video.section" = "วิดีโอที่มีการป้องกัน";
+"browser.settings.protected_video.engine" = "เครื่องยนต์";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "ย้ายวิดีโอที่มีการป้องกันไปยัง WebKit";
-"browser.settings.protected_video.webkit.detail" = "หน้าเว็บที่ Chromium วิดีโอที่ได้รับการป้องกันไม่สามารถเล่นได้อีกครั้งใน WebKit ซึ่งเล่นด้วย FairPlay ของ Apple และไซต์ยังคงเปิดอยู่ตรงนั้น Netflix, Disney+, Prime Video และเว็บไซต์สตรีมมิ่งอื่นๆ เปิดให้บริการทันที คุกกี้ของไซต์มาพร้อม ดังนั้นคุณจึงลงชื่อเข้าใช้ต่อไป หน้า WebKit ไม่มีส่วนขยาย ปิด หน้าดังกล่าวจะเสนอ WebKit แทน";
-"browser.settings.protected_video.fairplay" = "เล่นสื่อที่มีการป้องกันใน Chromium ด้วย FairPlay";
+"browser.settings.protected_video.webkit.detail" = "หน้าเว็บที่ Chromium วิดีโอที่ได้รับการป้องกันไม่สามารถเล่นได้อีกครั้งใน WebKit ซึ่งเล่นด้วย FairPlay ของ Apple และไซต์ยังคงเปิดอยู่ตรงนั้น Prime Video และเว็บไซต์สตรีมมิ่งอื่นๆ เปิดให้บริการทันที คุกกี้ของไซต์มาพร้อม ดังนั้นคุณจึงลงชื่อเข้าใช้ต่อไป หน้า WebKit ไม่มีส่วนขยาย ปิด หน้าดังกล่าวจะเสนอ WebKit แทน";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix และ Disney+ ยังคงอยู่ใน Chromium พร้อมด้วยส่วนขยายของคุณ: หน้านี้จะได้รับ FairPlay ของ Apple และผู้เล่นเนทิฟจะเล่นเพลงและดึงวิดีโอของมัน การทดลอง";
 "browser.settings.protected_video.reset" = "ลืมตัวเลือกเว็บไซต์";
 "browser.settings.protected_video.reset.detail" = "เว็บไซต์ที่คุณเปิดในกลไกอื่นที่มีมุมมอง > เปิดเพจใน WebKit หรือ Chromium หรือที่ย้ายไปยัง WebKit สำหรับวิดีโอ ให้เปิดตามที่แนะนำอีกครั้ง";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "ไม่ได้ติดตั้งผู้ช่วย";
 "browser.settings.chat.agent_detail" = "pi ซึ่งเป็นเอเจนต์โอเพ่นซอร์ส ดาวน์โหลดตามคำขอและเก็บไว้นอกแอป";
 "browser.settings.chat.agent_remove" = "ลบ";
-"browser.chat.install_button" = "ตัวช่วยติดตั้ง (%@)";
+"browser.chat.install_button" = "ติดตั้งผู้ช่วย (%@)";
 "browser.chat.install_downloading" = "กำลังดาวน์โหลด… %d%%";
 "browser.chat.install_download_failed" = "การดาวน์โหลดล้มเหลว (%d)";
 "browser.settings.chat.agent_installed" = "ติดตั้งผู้ช่วยแล้ว (pi %@)";

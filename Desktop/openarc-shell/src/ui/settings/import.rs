@@ -280,8 +280,9 @@ async fn run_in(
         } else {
             read.bookmarks.into_iter().next().map(|(_, items)| items).unwrap_or_default()
         };
+        // Onto the bar itself while it is empty, as the bookmarks were in the other browser; else in its folder.
         let count = crate::bookmarks::store(&owner).map_or(0, |store| {
-            store.import_items(items, tf("browser.bookmarks.imported_from", &[source.browser_name()]))
+            store.import_browser_items(items, tf("browser.bookmarks.imported_from", &[source.browser_name()]))
         });
         if count > 0 {
             parts.push(count_part(count as usize, "browser.onboarding.item_bookmarks"));

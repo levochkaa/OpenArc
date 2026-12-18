@@ -956,7 +956,7 @@ impl BrowserWindow {
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
-                this.open_extension(&open, window, cx);
+                this.extension_button_clicked(&open, window, cx);
             }))
     }
 

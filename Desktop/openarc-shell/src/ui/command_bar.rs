@@ -196,6 +196,9 @@ pub struct CommandBar {
     pub width: Pixels,
     /// Whether the panel fills a pop-up window of its own, which gives it its shape.
     pub in_popup: bool,
+    /// Whether that window is clear around the panel, which then draws its own corners and border: Windows rounds a
+    /// window's corners less than the panel's.
+    pub clear_popup: bool,
     /// The standalone launcher and small window search have an explicit close button.
     pub(super) shows_close_button: bool,
     /// Page icons can consult the shared profile or send a page's address to the icon service.
@@ -365,6 +368,7 @@ impl CommandBar {
             selected: 0,
             width: theme::COMMAND_BAR_WIDTH,
             in_popup: false,
+            clear_popup: false,
             shows_close_button: false,
             show_page_icons: true,
             compact: false,
@@ -1277,19 +1281,25 @@ fn revealed_top(selected: usize, shown: usize, current: Pixels) -> Pixels {
     }
     let stride = ROW_HEIGHT + ROW_SPACING;
     let row_top = stride * selected as f32;
-    let window = list_height(shown) - LIST_INSET * 2.;
+    let window = rows_height(shown);
     if row_top < current {
         row_top
     } else if row_top + ROW_HEIGHT > current + window {
-        // AppKit's table leaves the row 2 pt into the list's bottom inset, half the gap between rows.
-        row_top + ROW_HEIGHT - window - ROW_SPACING / 2.
+        // The row's bottom comes to the rows' frame's.
+        row_top + ROW_HEIGHT - window
     } else {
         current
     }
 }
 
+/// The frame `rows` rows scroll in.
+fn rows_height(rows: usize) -> Pixels {
+    ROW_HEIGHT * rows as f32 + ROW_SPACING * rows.saturating_sub(1) as f32
+}
+
+/// The list with `rows` rows shown: their frame and the inset above and below it.
 fn list_height(rows: usize) -> Pixels {
-    ROW_HEIGHT * rows as f32 + ROW_SPACING * rows.saturating_sub(1) as f32 + LIST_INSET * 2.
+    rows_height(rows) + LIST_INSET * 2.
 }
 
 /// Where the panel's top sits in an area `height` tall: centered for a full list, between 92 pt from the top
@@ -1603,22 +1613,23 @@ impl Render for CommandBar {
             .flex_col()
             .bg(theme.command_bar_surface)
             .map(|panel| {
-                if self.in_popup {
+                // The border is drawn over the panel, as AppKit strokes it, and takes no room.
+                let border = div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(CORNER_RADIUS)
+                    .border_1()
+                    .border_color(theme.command_bar_panel_border);
+                if self.in_popup && self.clear_popup {
+                    panel.relative().size_full().rounded(CORNER_RADIUS).child(border)
+                } else if self.in_popup {
                     panel.size_full()
                 } else {
-                    // The border is drawn over the panel, as AppKit strokes it, and takes no room.
                     panel
                         .relative()
                         .w(self.width)
                         .rounded(CORNER_RADIUS)
-                        .child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .rounded(CORNER_RADIUS)
-                                .border_1()
-                                .border_color(theme.command_bar_panel_border),
-                        )
+                        .child(border)
                         // The AppKit panel's shadow: 38 % black, a Gaussian of 40 pt, offset 18 pt, which a layer of an
                         // unflipped view takes upward.
                         .shadow(vec![gpui::BoxShadow {
@@ -1757,11 +1768,14 @@ impl Render for CommandBar {
                         .aria_role_description("scroll area")
                         .accessibility_id("browser.command.suggestion-scroll")
                         .mx(px(9.))
-                        .h(list_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
+                        // The rows scroll in their own frame, the list's insets outside it: a row past the last one
+                        // shown neither shows in an inset nor takes the pointer there.
+                        .mt(LIST_INSET - px(1.))
+                        .mb(LIST_INSET + px(1.))
+                        .flex_none()
+                        .h(rows_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
                         .overflow_y_scroll()
                         .track_scroll(&self.list_scroll)
-                        .pt(LIST_INSET - px(1.))
-                        .pb(LIST_INSET + px(1.))
                         .child(
                             div()
                                 .id("browser.command.suggestions")
@@ -1961,7 +1975,7 @@ mod group_tests {
 
 #[cfg(test)]
 mod reveal_tests {
-    use super::{LIST_INSET, ROW_HEIGHT, ROW_SPACING, list_height, moves_to_answer, revealed_top};
+    use super::{ROW_HEIGHT, ROW_SPACING, moves_to_answer, revealed_top, rows_height};
     use gpui::px;
 
     #[test]
@@ -1983,11 +1997,12 @@ mod reveal_tests {
         let stride = ROW_HEIGHT + ROW_SPACING;
         // Removing the last suggestion clears any previous offset.
         assert_eq!(revealed_top(0, 0, stride), px(0.));
-        let window = list_height(5) - LIST_INSET * 2.;
+        let window = rows_height(5);
         // A row in view keeps the scroll.
         assert_eq!(revealed_top(2, 5, px(0.)), px(0.));
-        // The sixth row brings its bottom to the list's bottom.
-        assert_eq!(revealed_top(5, 5, px(0.)), stride * 5. + ROW_HEIGHT - window - ROW_SPACING / 2.);
+        // The sixth row brings its bottom to the frame's bottom, the second row's top to its top.
+        assert_eq!(revealed_top(5, 5, px(0.)), stride * 5. + ROW_HEIGHT - window);
+        assert_eq!(revealed_top(5, 5, px(0.)), stride);
         // A row above comes to the top.
         assert_eq!(revealed_top(1, 5, stride * 3.), stride);
     }

@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Passa al riquadro diviso successivo";
 "browser.menu.focus_previous_split_pane" = "Passa al riquadro diviso precedente";
 "browser.settings.sidebar_position.left" = "A sinistra";
-"browser.settings.sidebar_position.right" = "Giusto";
+"browser.settings.sidebar_position.right" = "A destra";
 "browser.menu.move_sidebar_right" = "Sposta la barra laterale a destra";
 "browser.menu.move_sidebar_left" = "Sposta la barra laterale a sinistra";
 "browser.menu.show_toolbar" = "Mostra barra degli strumenti";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Tieni";
 "browser.default_browser.switch_back" = "Torna indietro";
 "browser.default_browser.switch_back.windows" = "App predefinite...";
+"browser.default_browser.lost.title" = "Il browser predefinito è stato cambiato";
+"browser.default_browser.lost.message" = "OpenArc non è più il tuo browser predefinito. Vuoi impostare di nuovo OpenArc come browser predefinito?";
+"browser.default_browser.lost.decline" = "No, grazie";
 "browser.settings.profiles.new_profile" = "Nuovo profilo";
 "browser.settings.profiles.rename" = "Rinomina…";
 "browser.settings.profiles.rename_prompt.title" = "Rinomina profilo";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Adesivo";
 "browser.app_icon.monochrome" = "Monocromatico";
 "browser.app_icon.hologram_monochrome" = "Ologramma monocromatico";
+"browser.settings.app_icon.note.windows" = "Il menu Start e i pulsanti aggiunti alla barra delle applicazioni mantengono l’icona originale.";
 "browser.settings.recent_pages_previews" = "Anteprima delle pagine recenti su Linear, Notion e Figma";
 "browser.capture.portrait" = "Cattura in modalità Ritratto";
 "browser.live_folders.menu" = "Cartelle attive";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Riavvia ora";
 "browser.settings.engine.later" = "Più tardi";
 "browser.settings.protected_video.section" = "Video protetto";
+"browser.settings.protected_video.engine" = "Motore";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Sposta il video protetto su WebKit";
-"browser.settings.protected_video.webkit.detail" = "Una pagina il cui video protetto Chromium non può riprodurre si riapre in WebKit, che lo riproduce con FairPlay di Apple, e il suo sito continua ad aprirsi lì. Netflix, Disney+, Prime Video e altri siti di streaming aprono subito lì. I cookie del sito arrivano insieme, quindi rimani connesso; Le pagine WebKit non hanno estensioni. Disattivata, tale pagina offre invece WebKit.";
-"browser.settings.protected_video.fairplay" = "Riproduci contenuti multimediali protetti in Chromium con FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Una pagina il cui video protetto Chromium non può riprodurre si riapre in WebKit, che lo riproduce con FairPlay di Apple, e il suo sito continua ad aprirsi lì. Prime Video e altri siti di streaming aprono subito lì. I cookie del sito arrivano insieme, quindi rimani connesso; Le pagine WebKit non hanno estensioni. Disattivata, tale pagina offre invece WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix e Disney+ restano in Chromium, con le tue estensioni: la pagina riceve FairPlay di Apple e un player nativo riproduce le sue canzoni e disegna i suoi video. Sperimentale.";
 "browser.settings.protected_video.reset" = "Dimentica le scelte del sito web";
 "browser.settings.protected_video.reset.detail" = "I siti web che hai aperto nell'altro motore con Visualizza › Apri pagina in WebKit o Chromium o che hai spostato in WebKit per il loro video, si aprono di nuovo come consigliato.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Assistente non installato";
 "browser.settings.chat.agent_detail" = "pi, un agente open source, scaricato su richiesta e mantenuto all'esterno dell'app.";
 "browser.settings.chat.agent_remove" = "Rimuovi";
-"browser.chat.install_button" = "Assistente installazione (%@)";
+"browser.chat.install_button" = "Installa assistente (%@)";
 "browser.chat.install_downloading" = "Download in corso... %d%%";
 "browser.chat.install_download_failed" = "Il download non è riuscito (%d).";
 "browser.settings.chat.agent_installed" = "Assistente installato (più %@)";

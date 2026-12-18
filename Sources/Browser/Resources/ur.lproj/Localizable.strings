@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "نیکسٹ اسپلٹ پین پر سوئچ کریں۔";
 "browser.menu.focus_previous_split_pane" = "پچھلے اسپلٹ پین پر سوئچ کریں۔";
 "browser.settings.sidebar_position.left" = "بائیں";
-"browser.settings.sidebar_position.right" = "ٹھیک ہے۔";
+"browser.settings.sidebar_position.right" = "دائیں";
 "browser.menu.move_sidebar_right" = "سائڈبار کو دائیں طرف منتقل کریں۔";
 "browser.menu.move_sidebar_left" = "سائڈبار کو بائیں طرف منتقل کریں۔";
 "browser.menu.show_toolbar" = "ٹول بار دکھائیں۔";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "رکھو";
 "browser.default_browser.switch_back" = "واپس سوئچ کریں۔";
 "browser.default_browser.switch_back.windows" = "ڈیفالٹ ایپس…";
+"browser.default_browser.lost.title" = "آپ کا ڈیفالٹ براؤزر تبدیل کر دیا گیا ہے";
+"browser.default_browser.lost.message" = "OpenArc اب آپ کا ڈیفالٹ براؤزر نہیں رہا۔ OpenArc کو دوبارہ ڈیفالٹ براؤزر بنائیں؟";
+"browser.default_browser.lost.decline" = "نہیں، شکریہ";
 "browser.settings.profiles.new_profile" = "نیا پروفائل";
 "browser.settings.profiles.rename" = "نام تبدیل کریں…";
 "browser.settings.profiles.rename_prompt.title" = "پروفائل کا نام تبدیل کریں۔";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "اسٹیکر";
 "browser.app_icon.monochrome" = "مونوکروم";
 "browser.app_icon.hologram_monochrome" = "ہولوگرام مونوکروم";
+"browser.settings.app_icon.note.windows" = "اسٹارٹ مینو اور ٹاسک بار پر پِن کیے گئے بٹن اصل آئیکن ہی رکھتے ہیں۔";
 "browser.settings.recent_pages_previews" = "لکیری، تصور اور فگما پر حالیہ صفحات کا جائزہ لیں۔";
 "browser.capture.portrait" = "پورٹریٹ موڈ میں کیپچر کریں۔";
 "browser.live_folders.menu" = "لائیو فولڈرز";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "ابھی دوبارہ لانچ کریں۔";
 "browser.settings.engine.later" = "بعد میں";
 "browser.settings.protected_video.section" = "محفوظ ویڈیو";
+"browser.settings.protected_video.engine" = "انجن";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "محفوظ ویڈیو کو WebKit میں منتقل کریں۔";
-"browser.settings.protected_video.webkit.detail" = "ایک صفحہ جس کا محفوظ کردہ ویڈیو Chromium نہیں چلا سکتا WebKit میں دوبارہ کھلتا ہے، جو اسے Apple کے FairPlay کے ساتھ چلاتا ہے، اور اس کی سائٹ وہاں کھلتی رہتی ہے۔ Netflix, Disney+, Prime Video اور دیگر اسٹریمنگ سائٹس وہاں فوراً کھل جاتی ہیں۔ سائٹ کی کوکیز ساتھ آتی ہیں، لہذا آپ سائن ان رہیں؛ WebKit صفحات میں کوئی توسیع نہیں ہے۔ بند، ایسا صفحہ اس کی بجائے WebKit پیش کرتا ہے۔";
-"browser.settings.protected_video.fairplay" = "FairPlay کے ساتھ Chromium میں محفوظ میڈیا چلائیں۔";
+"browser.settings.protected_video.webkit.detail" = "ایک صفحہ جس کا محفوظ کردہ ویڈیو Chromium نہیں چلا سکتا WebKit میں دوبارہ کھلتا ہے، جو اسے Apple کے FairPlay کے ساتھ چلاتا ہے، اور اس کی سائٹ وہاں کھلتی رہتی ہے۔ Prime Video اور دیگر اسٹریمنگ سائٹس وہاں فوراً کھل جاتی ہیں۔ سائٹ کی کوکیز ساتھ آتی ہیں، لہذا آپ سائن ان رہیں؛ WebKit صفحات میں کوئی توسیع نہیں ہے۔ بند، ایسا صفحہ اس کی بجائے WebKit پیش کرتا ہے۔";
 "browser.settings.protected_video.fairplay.detail" = "Spotify، Netflix اور Disney+ آپ کے ایکسٹینشنز کے ساتھ Chromium میں رہتے ہیں: صفحہ کو Apple کا FairPlay ملتا ہے، اور ایک مقامی کھلاڑی اس کے گانے چلاتا ہے اور اس کی ویڈیو بناتا ہے۔ تجرباتی";
 "browser.settings.protected_video.reset" = "ویب سائٹ کے انتخاب کو بھول جائیں۔";
 "browser.settings.protected_video.reset.detail" = "ویب سائٹس جو آپ نے دوسرے انجن میں کھولی ہیں دیکھیں › WebKit یا Chromium میں صفحہ کھولیں، یا جو اپنے ویڈیو کے لیے WebKit میں منتقل ہوئیں، دوبارہ تجویز کردہ کے مطابق کھولیں۔";

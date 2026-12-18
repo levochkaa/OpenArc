@@ -639,7 +639,7 @@ impl BrowserWindow {
                         .shadow_lg()
                         .bg(fill)
                         .relative()
-                        .child(crate::platform::over_pages::marker()),
+                        .child(crate::platform::over_pages::marker_rounded(px(12.))),
                 )
                 .into_any_element(),
         )

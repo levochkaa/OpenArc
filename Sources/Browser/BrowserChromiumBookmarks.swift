@@ -139,7 +139,8 @@ final class BrowserChromiumBookmarkStore: BrowserBookmarkStoring {
         guard importItems.sourceWasAvailable else {
             return BrowserBookmarkImportResult(source: source, importedCount: 0, sourceWasAvailable: false)
         }
-        let count = core.importItems(
+        // Onto the bar itself while it is empty, as the bookmarks were in the other browser; else in its folder.
+        let count = core.importBrowserItems(
             items: importItems.items.map(Self.coreItem),
             folderTitle: source.importedFolderTitle,
         )

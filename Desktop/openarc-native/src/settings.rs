@@ -325,6 +325,15 @@ pub fn is_default_browser() -> bool {
     true
 }
 
+/// Whether the system can name this copy its default browser at all. Windows cannot for one its installer did not
+/// register, for which [`is_default_browser`] answers true, so it is no sign of ever having been the default.
+pub fn can_be_default_browser() -> bool {
+    #[cfg(windows)]
+    return crate::default_browser_windows::registered();
+    #[cfg(not(windows))]
+    true
+}
+
 /// Asks the system to make the app the default browser; macOS confirms it with the person.
 pub fn set_default_browser() {
     #[cfg(target_os = "macos")]
@@ -539,6 +548,16 @@ pub fn set_app_icon(name: Option<&str>) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = name;
+}
+
+/// Windows: shows the picture (PNG) as the icon of this process's windows, those open and those opened later.
+/// Nothing elsewhere: the Mac changes its Dock icon ([`set_app_icon`]), and a Linux desktop takes the icon of the
+/// app's launcher.
+pub fn set_window_icons(png: &[u8]) {
+    #[cfg(windows)]
+    crate::app_icon_windows::set_window_icons(png);
+    #[cfg(not(windows))]
+    let _ = png;
 }
 
 /// macOS: the accounts of the generic keychain items under `service`, read without their secrets, so without a

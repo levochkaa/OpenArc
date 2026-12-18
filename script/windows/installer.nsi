@@ -14,6 +14,12 @@
 ;
 ; Switches: /S silent; /UPDATE the app's own update (waits for it to quit, keeps every choice); /RELAUNCH starts the
 ; app afterwards with the switches in relaunch.txt beside the installer; /D=<folder> last, unquoted.
+;
+; While it waits for the app's files and replaces them, the installer holds the mutex Local\<app id>-Install. The
+; app's program, started meanwhile with no OpenArc running, leaves its arguments in
+; %LOCALAPPDATA%\<app id>\launch-after-install.txt and ends; a silent installer starts the app with them when it is
+; done (Desktop/openarc-update/src/windows.rs). The launch after an update carries --after-update: an app the person
+; already started again opens nothing more for it.
 ; The profile (%LOCALAPPDATA%\<app id>) stays through updates and, unless the person asks, uninstalls.
 
 Unicode true
@@ -49,6 +55,8 @@ SetCompressorDictSize 64
 !define CLIENT_KEY "Software\Clients\StartMenuInternet\${APP_ID}"
 !define PROG_ID "${APP_ID}HTML"
 !define EXE "openarc.exe"
+!define INSTALL_MUTEX "Local\${APP_ID}-Install"
+!define LAUNCH_REQUEST "$LOCALAPPDATA\${APP_ID}\launch-after-install.txt"
 
 Name "${APP_NAME}"
 OutFile "${OUTPUT}"
@@ -102,9 +110,11 @@ VIAddVersionKey "ProductVersion" "${VERSION} (${BUILD})"
 
 Var Update
 Var Relaunch
+Var InstallMutex
 
 ; Waits until the app's files are free: a running OpenArc keeps its executables and libraries open. A silent update
-; waits up to a minute for the app it came from to finish quitting; otherwise the person closes it.
+; waits up to a minute for the app it came from to finish quitting and then returns with $R2 at 1, for the caller
+; to end the run; otherwise the person closes the app.
 !macro WAIT_FOR_APP UN
 Function ${UN}WaitForApp
   StrCpy $R1 0
@@ -134,8 +144,7 @@ Function ${UN}WaitForApp
     ${If} ${Silent}
       IntOp $R1 $R1 + 1
       ${If} $R1 > 120
-        SetErrorLevel 2
-        Quit
+        Return
       ${EndIf}
       Sleep 500
     ${ElseIf} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Quit ${APP_NAME} to continue." IDCANCEL`
@@ -229,6 +238,42 @@ Function SetShortcutAppId
   System::Call '$1->2()'
 FunctionEnd
 
+; From here until StartAppAgain the app's files are not its own: its program leaves a launch for later
+; (INSTALL_MUTEX above). A request left before this run belongs to a run that is over.
+Function HoldLaunches
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "${INSTALL_MUTEX}") p .r0'
+  StrCpy $InstallMutex $0
+  Delete "${LAUNCH_REQUEST}"
+FunctionEnd
+
+; The files are whole again, replaced or left as they were: lets the app start, and a silent run starts it when a
+; launch was held meanwhile (with that launch's arguments), or as the update's own relaunch. The wizard's last page
+; offers to open the app instead.
+Function StartAppAgain
+  System::Call 'kernel32::CloseHandle(p $InstallMutex)'
+  StrCpy $R1 ""
+  ClearErrors
+  FileOpen $R0 "${LAUNCH_REQUEST}" r
+  ${IfNot} ${Errors}
+    FileReadUTF16LE $R0 $R1
+    FileClose $R0
+    ${TrimNewLines} $R1 $R1
+    Delete "${LAUNCH_REQUEST}"
+    ${If} ${Silent}
+      Exec '"$INSTDIR\${EXE}" $R1'
+    ${EndIf}
+  ${ElseIf} $Relaunch == 1
+    ClearErrors
+    FileOpen $R0 "$EXEDIR\relaunch.txt" r
+    ${IfNot} ${Errors}
+      FileRead $R0 $R1
+      FileClose $R0
+      ${TrimNewLines} $R1 $R1
+    ${EndIf}
+    Exec '"$INSTDIR\${EXE}" --after-update $R1'
+  ${EndIf}
+FunctionEnd
+
 Function .onInit
   SetShellVarContext current
   !if "${ARCH}" == "arm64"
@@ -259,7 +304,14 @@ FunctionEnd
 
 Section "Install"
   SetOutPath "$INSTDIR"
+  Call HoldLaunches
   Call WaitForApp
+  ${If} $R2 != 0
+    ; The files stayed busy: nothing was replaced, and the app as it is starts again where it was asked for.
+    Call StartAppAgain
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   ; The previous version's files, so none it had and this one dropped stays behind.
   Call RemoveInstalled
   SetOutPath "$INSTDIR"
@@ -330,21 +382,15 @@ Section "Install"
   ; Explorer and Default Apps read the new registration.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
-  ${If} $Relaunch == 1
-    StrCpy $R1 ""
-    ClearErrors
-    FileOpen $R0 "$EXEDIR\relaunch.txt" r
-    ${IfNot} ${Errors}
-      FileRead $R0 $R1
-      FileClose $R0
-      ${TrimNewLines} $R1 $R1
-    ${EndIf}
-    Exec '"$INSTDIR\${EXE}" $R1'
-  ${EndIf}
+  Call StartAppAgain
 SectionEnd
 
 Section "Uninstall"
   Call un.WaitForApp
+  ${If} $R2 != 0
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   ; The log Chrome writes beside its program after an error (a process ended by force), which the layout lacks.
   Delete "$INSTDIR\chrome-engine\debug.log"
   Call un.RemoveInstalled

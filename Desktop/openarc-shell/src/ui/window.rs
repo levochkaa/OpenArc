@@ -568,6 +568,8 @@ pub struct BrowserWindow {
     extension_cycle_released: bool,
     /// The open extension action's panel.
     extension_popup: Option<gpui::AnyWindowHandle>,
+    /// The extension whose panel a click outside it just closed: its own button's click must not show it again.
+    extension_popup_dismissed: Option<(String, site_controls::PressDismissal)>,
     page_languages: HashMap<TabId, String>,
     private_translation_choices: Option<String>,
     translation_fallbacks: HashMap<TabId, Task<()>>,
@@ -618,6 +620,8 @@ pub struct BrowserWindow {
     crashes: sad_tab::Crashes,
     /// The update toast over the dock (`window/update_toast.rs`).
     update_toast: update_toast::UpdateToastState,
+    /// The "See what's new" card above them (`window/whats_new_card.rs`).
+    whats_new_card: whats_new_card::WhatsNewCardState,
     /// Developer Tools docked beside their page (`window/devtools_dock.rs`).
     docked_devtools: devtools_dock::DockedDevTools,
     /// An extension's side panel beside the page (`window/side_panel.rs`).
@@ -670,6 +674,8 @@ pub struct BrowserWindow {
     archive_window: Option<WindowHandle<archive::ArchiveWindow>>,
     /// The +'s menu while it shows, and its glyph turning into a cross (`window/create.rs`).
     create_menu: Option<gpui::WindowHandle<crate::ui::floating_menu::FloatingMenu>>,
+    /// The press of the + that closed its menu, which its click must not show again.
+    create_menu_dismissed: site_controls::PressDismissal,
     create_glyph: Animated,
     /// A Space being set up on the page after the last one.
     space_draft: Option<create::SpaceDraft>,
@@ -917,6 +923,7 @@ impl BrowserWindow {
             extension_cycle: None,
             extension_cycle_released: false,
             extension_popup: None,
+            extension_popup_dismissed: None,
             page_languages: HashMap::new(),
             private_translation_choices: None,
             translation_fallbacks: HashMap::new(),
@@ -952,6 +959,7 @@ impl BrowserWindow {
             muted: Default::default(),
             crashes: Default::default(),
             update_toast: Default::default(),
+            whats_new_card: Default::default(),
             docked_devtools: Default::default(),
             side_panels: Default::default(),
             chat_panel: Default::default(),
@@ -983,6 +991,7 @@ impl BrowserWindow {
             library: Default::default(),
             archive_window: None,
             create_menu: None,
+            create_menu_dismissed: Default::default(),
             create_glyph: Animated::new(0.),
             space_draft: None,
             pending_space_commit: false,
@@ -3443,7 +3452,13 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<WindowHandle<CommandBar>> {
-        bar.update(cx, |bar, _| bar.in_popup = true);
+        // Windows rounds a window's corners by 8 pt, less than the panel's: its window is clear around the panel,
+        // which draws its own corners, as over the page on the Mac.
+        let clear = cfg!(target_os = "windows");
+        bar.update(cx, |bar, _| {
+            bar.in_popup = true;
+            bar.clear_popup = clear;
+        });
         let height = bar.read(cx).height();
         let bounds = Bounds::new(window.bounds().origin + point(x, top), size(width, height));
         let options = WindowOptions {
@@ -3457,7 +3472,11 @@ impl BrowserWindow {
             is_movable: false,
             is_resizable: false,
             is_minimizable: false,
-            window_background: WindowBackgroundAppearance::Opaque,
+            window_background: if clear {
+                WindowBackgroundAppearance::Transparent
+            } else {
+                WindowBackgroundAppearance::Opaque
+            },
             ..WindowOptions::default()
         };
         let owner = crate::platform::native_window(window);
@@ -3465,6 +3484,15 @@ impl BrowserWindow {
         let popup = cx
             .open_window(options, move |popup, cx| {
                 crate::platform::own_popup(popup, owner, x, top);
+                #[cfg(target_os = "windows")]
+                if clear {
+                    let handle = crate::platform::native_window(popup) as usize;
+                    // From the message loop: the system may tell the window of the change at once, inside this update.
+                    openarc_native::on_message_loop(move || {
+                        // SAFETY: a window of this thread, which the call checks is still there.
+                        unsafe { openarc_native::hide_popup_border(handle as *mut std::ffi::c_void) };
+                    });
+                }
                 crate::platform::focus_popup_field(popup, &root.focus_handle(cx), cx);
                 // Leaving the pop-up, as by clicking elsewhere, dismisses it. A pop-up that never became active
                 // (an app in the background cannot take the front) stays until it is used or dismissed.
@@ -4456,7 +4484,7 @@ impl BrowserWindow {
                             .border_1()
                             .border_color(theme.sidebar_overlay_border),
                     )
-                    .child(crate::platform::over_pages::marker()),
+                    .child(crate::platform::over_pages::marker_rounded(FLOATING_SIDEBAR_RADIUS)),
             )
             .child(handle.occlude())
             .into_any_element()
@@ -4798,7 +4826,7 @@ impl Render for BrowserWindow {
                                 .border_color(theme.sidebar_overlay_border)
                                 .opacity(border),
                         )
-                        .child(crate::platform::over_pages::marker())
+                        .child(crate::platform::over_pages::marker_rounded(FLOATING_SIDEBAR_RADIUS))
                 })
             }
             _ => None,
@@ -5046,6 +5074,19 @@ impl Render for BrowserWindow {
                 crate::ui::tooltip::dismiss(this, cx);
             }))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
+            .child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    |_, _, window, _| {
+                        window.on_mouse_event(|event: &gpui::MouseExitEvent, phase, _, _| {
+                            if phase == gpui::DispatchPhase::Bubble {
+                                log::debug!("pointer left at {:?}", event.position);
+                            }
+                        });
+                    },
+                )
+                .absolute(),
+            )
             .when(sidebar_shown && library_shown > 0., |root| {
                 // The sidebar keeps its place while it fades under the Library.
                 root.child(

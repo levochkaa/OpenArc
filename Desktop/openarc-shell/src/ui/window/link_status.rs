@@ -229,7 +229,7 @@ impl LinkStatus {
                         .text_ellipsis_middle()
                         .child(text),
                 )
-                .child(crate::platform::over_pages::marker())
+                .child(crate::platform::over_pages::marker_rounded(px(height / 2.)))
                 .into_any_element(),
         )
     }

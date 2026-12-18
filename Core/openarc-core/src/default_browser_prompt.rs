@@ -1,5 +1,9 @@
 //! After a skipped welcome, offer a week as the default browser. Ask once at the end of the week.
 //! Both interfaces persist each question as done before showing it, even if the app quits during the dialog.
+//!
+//! Apart from those questions, OpenArc remembers being the default browser ([`hold_check`]): when another browser
+//! takes the links, it tells the person and offers to take them back, once more a day later, and never after an
+//! answer until it is the default again.
 
 /// A day: the first question comes no sooner after the welcome.
 pub const RETRY_DELAY: f64 = 24. * 60. * 60.;
@@ -153,6 +157,115 @@ pub fn answered(ask: CoreDefaultBrowserAsk, button: Option<u32>, now: f64) -> Co
     CoreDefaultBrowserPromptAnswer { state: CoreDefaultBrowserPromptState { stage, since: now }, change }
 }
 
+/// A day: a notice of the lost default left unanswered comes once more, no sooner.
+pub const LOSS_REMINDER_DELAY: f64 = 24. * 60. * 60.;
+
+/// What OpenArc remembers of being the default browser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreDefaultBrowserHoldStage {
+    /// Never seen as the default.
+    Unknown,
+    /// The default at the last check.
+    Held,
+    /// Another browser took the links and the person was told once.
+    Lost,
+    /// Another browser has the links and there is nothing more to tell.
+    Settled,
+    /// The person asked OpenArc to hand the links back: the loss to come is their own choice.
+    Leaving,
+}
+
+/// The stage and when it began, in seconds since 1970.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CoreDefaultBrowserHoldState {
+    pub stage: CoreDefaultBrowserHoldStage,
+    pub since: f64,
+}
+
+/// What a check leaves stored, and whether to tell the person now that OpenArc is no longer the default.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CoreDefaultBrowserHoldCheck {
+    pub state: CoreDefaultBrowserHoldState,
+    pub tell: bool,
+}
+
+/// The stage's stored name.
+#[uniffi::export(name = "core_default_browser_hold_stage_name")]
+pub fn hold_stage_name(stage: CoreDefaultBrowserHoldStage) -> String {
+    match stage {
+        CoreDefaultBrowserHoldStage::Unknown => "",
+        CoreDefaultBrowserHoldStage::Held => "held",
+        CoreDefaultBrowserHoldStage::Lost => "lost",
+        CoreDefaultBrowserHoldStage::Settled => "settled",
+        CoreDefaultBrowserHoldStage::Leaving => "leaving",
+    }
+    .to_owned()
+}
+
+/// The stage a stored name names; unknown for anything else.
+#[uniffi::export(name = "core_default_browser_hold_stage_named")]
+pub fn hold_stage_named(name: Option<String>) -> CoreDefaultBrowserHoldStage {
+    match name.as_deref().map(str::trim) {
+        Some("held") => CoreDefaultBrowserHoldStage::Held,
+        Some("lost") => CoreDefaultBrowserHoldStage::Lost,
+        Some("settled") => CoreDefaultBrowserHoldStage::Settled,
+        Some("leaving") => CoreDefaultBrowserHoldStage::Leaving,
+        _ => CoreDefaultBrowserHoldStage::Unknown,
+    }
+}
+
+/// A check at `now`, whenever the app asks the system whether it is the default. The first check that finds another
+/// browser in OpenArc's place tells the person; a notice left unanswered comes once more a day later. A browser that
+/// was never the default, one the person handed the links back from, and one whose notice was answered say nothing.
+/// With the setting off (`enabled`) nothing is told, now or after it turns on again.
+#[uniffi::export(name = "core_default_browser_hold_check")]
+pub fn hold_check(
+    state: CoreDefaultBrowserHoldState,
+    is_default: bool,
+    enabled: bool,
+    now: f64,
+) -> CoreDefaultBrowserHoldCheck {
+    use CoreDefaultBrowserHoldStage::*;
+    let quiet = |stage: CoreDefaultBrowserHoldStage| CoreDefaultBrowserHoldCheck {
+        state: if stage == state.stage { state } else { CoreDefaultBrowserHoldState { stage, since: now } },
+        tell: false,
+    };
+    let told = |stage: CoreDefaultBrowserHoldStage| CoreDefaultBrowserHoldCheck {
+        state: CoreDefaultBrowserHoldState { stage, since: now },
+        tell: true,
+    };
+    // A clock set back delays the reminder.
+    let elapsed = (now - state.since).max(0.);
+    match (state.stage, is_default) {
+        // Until the person picks another browser, the hand-over they asked for is still to come.
+        (Leaving, true) => quiet(Leaving),
+        (_, true) => quiet(Held),
+        (Held, false) if enabled => told(Lost),
+        (Held | Leaving, false) => quiet(Settled),
+        (Lost, false) if !enabled => quiet(Settled),
+        (Lost, false) if elapsed >= LOSS_REMINDER_DELAY => told(Settled),
+        (stage, false) => quiet(stage),
+    }
+}
+
+/// The person answered the notice, either way: nothing more is told until OpenArc is the default again. An answer to
+/// a notice that outlived its loss changes nothing.
+#[uniffi::export(name = "core_default_browser_hold_answered")]
+pub fn hold_answered(state: CoreDefaultBrowserHoldState, now: f64) -> CoreDefaultBrowserHoldState {
+    match state.stage {
+        CoreDefaultBrowserHoldStage::Lost => {
+            CoreDefaultBrowserHoldState { stage: CoreDefaultBrowserHoldStage::Settled, since: now }
+        }
+        _ => state,
+    }
+}
+
+/// The person asked OpenArc to hand the links back to another browser (Switch Back): losing them is no news.
+#[uniffi::export(name = "core_default_browser_hold_leaving")]
+pub fn hold_leaving(now: f64) -> CoreDefaultBrowserHoldState {
+    CoreDefaultBrowserHoldState { stage: CoreDefaultBrowserHoldStage::Leaving, since: now }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +379,85 @@ mod tests {
     #[test]
     fn a_clock_set_back_waits() {
         assert_eq!(check(state(Skipped, 10. * DAY), false, true, 0.).ask, Option::None);
+    }
+
+    fn hold(stage: CoreDefaultBrowserHoldStage, since: f64) -> CoreDefaultBrowserHoldState {
+        CoreDefaultBrowserHoldState { stage, since }
+    }
+
+    #[test]
+    fn hold_names_round_trip() {
+        use CoreDefaultBrowserHoldStage::*;
+        for stage in [Unknown, Held, Lost, Settled, Leaving] {
+            assert_eq!(hold_stage_named(Some(hold_stage_name(stage))), stage);
+        }
+        assert_eq!(hold_stage_named(Option::None), Unknown);
+        assert_eq!(hold_stage_named(Some("default".into())), Unknown);
+    }
+
+    #[test]
+    fn losing_the_default_is_told_once_and_once_more_a_day_later() {
+        use CoreDefaultBrowserHoldStage::*;
+        let held = hold_check(hold(Unknown, 0.), true, true, 10.);
+        assert_eq!(held, CoreDefaultBrowserHoldCheck { state: hold(Held, 10.), tell: false });
+        // Still the default: the stage keeps its date.
+        assert_eq!(hold_check(held.state, true, true, 50.).state, hold(Held, 10.));
+        let lost = hold_check(held.state, false, true, 100.);
+        assert_eq!(lost, CoreDefaultBrowserHoldCheck { state: hold(Lost, 100.), tell: true });
+        let waiting = hold_check(lost.state, false, true, 100. + DAY - 1.);
+        assert_eq!(waiting, CoreDefaultBrowserHoldCheck { state: hold(Lost, 100.), tell: false });
+        let reminded = hold_check(lost.state, false, true, 100. + DAY);
+        assert_eq!(reminded, CoreDefaultBrowserHoldCheck { state: hold(Settled, 100. + DAY), tell: true });
+        assert!(!hold_check(reminded.state, false, true, 100. + 90. * DAY).tell);
+    }
+
+    #[test]
+    fn an_answer_stops_the_reminder_until_openarc_is_the_default_again() {
+        use CoreDefaultBrowserHoldStage::*;
+        let answered = hold_answered(hold(Lost, 100.), 200.);
+        assert_eq!(answered, hold(Settled, 200.));
+        assert!(!hold_check(answered, false, true, 200. + 30. * DAY).tell);
+        // The default again, then lost again: told again.
+        let held = hold_check(answered, true, true, 300.);
+        assert_eq!(held.state, hold(Held, 300.));
+        assert!(hold_check(held.state, false, true, 400.).tell);
+        // A notice answered after OpenArc became the default again changes nothing.
+        assert_eq!(hold_answered(held.state, 500.), held.state);
+    }
+
+    #[test]
+    fn a_browser_never_the_default_says_nothing() {
+        use CoreDefaultBrowserHoldStage::*;
+        let check = hold_check(hold(Unknown, 0.), false, true, 30. * DAY);
+        assert_eq!(check, CoreDefaultBrowserHoldCheck { state: hold(Unknown, 0.), tell: false });
+    }
+
+    #[test]
+    fn handing_the_links_back_is_no_news() {
+        use CoreDefaultBrowserHoldStage::*;
+        let leaving = hold_leaving(100.);
+        // The system's picker is still open: OpenArc is the default a little longer.
+        let still = hold_check(leaving, true, true, 200.);
+        assert_eq!(still, CoreDefaultBrowserHoldCheck { state: hold(Leaving, 100.), tell: false });
+        let gone = hold_check(still.state, false, true, 300.);
+        assert_eq!(gone, CoreDefaultBrowserHoldCheck { state: hold(Settled, 300.), tell: false });
+        assert!(!hold_check(gone.state, false, true, 300. + 30. * DAY).tell);
+    }
+
+    #[test]
+    fn the_setting_off_tells_nothing_now_or_later() {
+        use CoreDefaultBrowserHoldStage::*;
+        let lost = hold_check(hold(Held, 0.), false, false, 100.);
+        assert_eq!(lost, CoreDefaultBrowserHoldCheck { state: hold(Settled, 100.), tell: false });
+        assert!(!hold_check(lost.state, false, true, 200.).tell);
+        // Turned off between the notice and its reminder.
+        let silenced = hold_check(hold(Lost, 0.), false, false, 2. * DAY);
+        assert_eq!(silenced, CoreDefaultBrowserHoldCheck { state: hold(Settled, 2. * DAY), tell: false });
+    }
+
+    #[test]
+    fn a_clock_set_back_delays_the_reminder() {
+        use CoreDefaultBrowserHoldStage::*;
+        assert!(!hold_check(hold(Lost, 10. * DAY), false, true, 0.).tell);
     }
 }

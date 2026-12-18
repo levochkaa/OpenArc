@@ -353,8 +353,8 @@
 "browser.menu.focus_split_pane" = "ஸ்பிளிட் பேனுக்கு மாறவும் %d";
 "browser.menu.focus_next_split_pane" = "அடுத்த ஸ்பிளிட் பேனுக்கு மாறவும்";
 "browser.menu.focus_previous_split_pane" = "முந்தைய ஸ்பிளிட் பேனுக்கு மாறவும்";
-"browser.settings.sidebar_position.left" = "விட்டு";
-"browser.settings.sidebar_position.right" = "சரி";
+"browser.settings.sidebar_position.left" = "இடது";
+"browser.settings.sidebar_position.right" = "வலது";
 "browser.menu.move_sidebar_right" = "பக்கப்பட்டியை வலது பக்கம் நகர்த்தவும்";
 "browser.menu.move_sidebar_left" = "பக்கப்பட்டியை இடது பக்கம் நகர்த்தவும்";
 "browser.menu.show_toolbar" = "கருவிப்பட்டியைக் காட்டு";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "வைத்துக்கொள்";
 "browser.default_browser.switch_back" = "மீண்டும் மாறவும்";
 "browser.default_browser.switch_back.windows" = "இயல்புநிலை பயன்பாடுகள்…";
+"browser.default_browser.lost.title" = "உங்கள் இயல்பு உலாவி மாற்றப்பட்டது";
+"browser.default_browser.lost.message" = "OpenArc இனி உங்கள் இயல்பு உலாவி அல்ல. OpenArc ஐ மீண்டும் இயல்பு உலாவியாக்கவா?";
+"browser.default_browser.lost.decline" = "வேண்டாம், நன்றி";
 "browser.settings.profiles.new_profile" = "புதிய சுயவிவரம்";
 "browser.settings.profiles.rename" = "மறுபெயரிடுங்கள்…";
 "browser.settings.profiles.rename_prompt.title" = "சுயவிவரத்தை மறுபெயரிடவும்";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "ஸ்டிக்கர்";
 "browser.app_icon.monochrome" = "ஒரே வண்ணமுடையது";
 "browser.app_icon.hologram_monochrome" = "ஹாலோகிராம் மோனோக்ரோம்";
+"browser.settings.app_icon.note.windows" = "தொடக்க மெனுவும் பணிப்பட்டியில் பொருத்திய பொத்தான்களும் அசல் ஐகானையே வைத்திருக்கும்.";
 "browser.settings.recent_pages_previews" = "லீனியர், நோஷன் மற்றும் ஃபிக்மாவில் சமீபத்திய பக்கங்களை முன்னோட்டமிடுங்கள்";
 "browser.capture.portrait" = "போர்ட்ரெய்ட் பயன்முறையில் படமெடுக்கவும்";
 "browser.live_folders.menu" = "நேரடி கோப்புறைகள்";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "இப்போது மீண்டும் தொடங்கவும்";
 "browser.settings.engine.later" = "பின்னர்";
 "browser.settings.protected_video.section" = "பாதுகாக்கப்பட்ட வீடியோ";
+"browser.settings.protected_video.engine" = "இயந்திரம்";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "பாதுகாக்கப்பட்ட வீடியோவை WebKitக்கு நகர்த்தவும்";
-"browser.settings.protected_video.webkit.detail" = "பாதுகாக்கப்பட்ட வீடியோ Chromium ஐ இயக்க முடியாத ஒரு பக்கம் WebKit இல் மீண்டும் திறக்கப்படும், அது Apple இன் FairPlay உடன் இயங்குகிறது, மேலும் அதன் தளம் தொடர்ந்து திறக்கப்படும். Netflix, Disney+, Prime Video மற்றும் பிற ஸ்ட்ரீமிங் தளங்கள் உடனடியாக அங்கு திறக்கப்படும். தளத்தின் குக்கீகள் வருகின்றன, எனவே நீங்கள் உள்நுழைந்திருக்கவும்; WebKit பக்கங்களில் நீட்டிப்புகள் இல்லை. ஆஃப், அத்தகைய ஒரு பக்கம் பதிலாக WebKit வழங்குகிறது.";
-"browser.settings.protected_video.fairplay" = "FairPlay உடன் Chromium இல் பாதுகாக்கப்பட்ட மீடியாவை இயக்கவும்";
+"browser.settings.protected_video.webkit.detail" = "பாதுகாக்கப்பட்ட வீடியோ Chromium ஐ இயக்க முடியாத ஒரு பக்கம் WebKit இல் மீண்டும் திறக்கப்படும், அது Apple இன் FairPlay உடன் இயங்குகிறது, மேலும் அதன் தளம் தொடர்ந்து திறக்கப்படும். Prime Video மற்றும் பிற ஸ்ட்ரீமிங் தளங்கள் உடனடியாக அங்கு திறக்கப்படும். தளத்தின் குக்கீகள் வருகின்றன, எனவே நீங்கள் உள்நுழைந்திருக்கவும்; WebKit பக்கங்களில் நீட்டிப்புகள் இல்லை. ஆஃப், அத்தகைய ஒரு பக்கம் பதிலாக WebKit வழங்குகிறது.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix மற்றும் Disney+ உங்கள் நீட்டிப்புகளுடன் Chromium இல் தங்கியிருக்கவும்: பக்கம் Apple இன் FairPlayயைப் பெறுகிறது, மேலும் ஒரு நேட்டிவ் பிளேயர் அதன் பாடல்களை இயக்கி அதன் வீடியோவை வரைகிறது. பரிசோதனை.";
 "browser.settings.protected_video.reset" = "இணையதளத் தேர்வுகளை மறந்து விடுங்கள்";
 "browser.settings.protected_video.reset.detail" = "வெப்கிட் அல்லது குரோமியத்தில் பார்க்கவும் > பக்கத்தைத் திறக்கவும் அல்லது அதன் வீடியோவுக்காக வெப்கிட்டுக்கு மாற்றப்பட்ட மற்ற எஞ்சினில் நீங்கள் திறந்த இணையதளங்கள், மீண்டும் பரிந்துரைக்கப்பட்டபடி திறக்கவும்.";

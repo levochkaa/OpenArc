@@ -224,6 +224,13 @@ pub fn run(options: LaunchOptions) -> i32 {
     if crate::instance::forward(&options.args) {
         return 0;
     }
+    // Windows: an installer is replacing the program's files, so this launch would run a program half old and half
+    // new. The installer starts the app with the launch's arguments when it is done.
+    #[cfg(windows)]
+    if openarc_update::launch_after_install(&options.args) {
+        log::info!("an installer is replacing the app and starts it when done");
+        return 0;
+    }
     #[cfg(not(target_os = "macos"))]
     migrate_from_cef(&data_directory());
     // The link that starts the app comes as it finishes launching, before the shell's first window.

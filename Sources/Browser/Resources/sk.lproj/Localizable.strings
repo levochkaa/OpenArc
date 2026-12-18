@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Prepnúť na ďalšiu rozdelenú tablu";
 "browser.menu.focus_previous_split_pane" = "Prepnúť na predchádzajúci rozdelený panel";
 "browser.settings.sidebar_position.left" = "Vľavo";
-"browser.settings.sidebar_position.right" = "Správne";
+"browser.settings.sidebar_position.right" = "Vpravo";
 "browser.menu.move_sidebar_right" = "Posuňte bočný panel doprava";
 "browser.menu.move_sidebar_left" = "Posuňte bočný panel doľava";
 "browser.menu.show_toolbar" = "Zobraziť Panel s nástrojmi";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Ponechať";
 "browser.default_browser.switch_back" = "Prepnúť späť";
 "browser.default_browser.switch_back.windows" = "Predvolené aplikácie…";
+"browser.default_browser.lost.title" = "Váš predvolený prehliadač bol zmenený";
+"browser.default_browser.lost.message" = "OpenArc už nie je váš predvolený prehliadač. Nastaviť OpenArc znova ako predvolený prehliadač?";
+"browser.default_browser.lost.decline" = "Nie, ďakujem";
 "browser.settings.profiles.new_profile" = "Nový profil";
 "browser.settings.profiles.rename" = "Premenovať…";
 "browser.settings.profiles.rename_prompt.title" = "Premenovať profil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Nálepku";
 "browser.app_icon.monochrome" = "Monochromatický";
 "browser.app_icon.hologram_monochrome" = "Monochromatický hologram";
+"browser.settings.app_icon.note.windows" = "Ponuka Štart a pripnuté tlačidlá na paneli úloh si ponechajú pôvodnú ikonu.";
 "browser.settings.recent_pages_previews" = "Ukážka posledných stránok na Linear, Notion a Figma";
 "browser.capture.portrait" = "Snímajte v režime Portrét";
 "browser.live_folders.menu" = "Živé priečinky";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Znova spustiť";
 "browser.settings.engine.later" = "Neskôr";
 "browser.settings.protected_video.section" = "Chránené video";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Presuňte chránené video do WebKit";
-"browser.settings.protected_video.webkit.detail" = "Stránka, ktorej chránené video Chromium nedokáže prehrať, sa znova otvorí v aplikácii WebKit, ktorá ju prehrá pomocou Apple FairPlay, a jej stránka sa tam bude naďalej otvárať. Okamžite sa tam otvoria Netflix, Disney+, Prime Video a ďalšie streamovacie stránky. Pridajú sa súbory cookie stránky, takže zostanete prihlásení; Stránky WebKit nemajú žiadne rozšírenia. Off, takáto stránka namiesto toho ponúka WebKit.";
-"browser.settings.protected_video.fairplay" = "Prehrávajte chránené médiá v prehliadači Chromium pomocou FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Stránka, ktorej chránené video Chromium nedokáže prehrať, sa znova otvorí v aplikácii WebKit, ktorá ju prehrá pomocou Apple FairPlay, a jej stránka sa tam bude naďalej otvárať. Okamžite sa tam otvoria Prime Video a ďalšie streamovacie stránky. Pridajú sa súbory cookie stránky, takže zostanete prihlásení; Stránky WebKit nemajú žiadne rozšírenia. Off, takáto stránka namiesto toho ponúka WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix a Disney+ zostanú v prehliadači Chromium s vašimi rozšíreniami: stránka získa FairPlay od Apple a natívny prehrávač prehrá jej skladby a nakreslí video. Experimentálne.";
 "browser.settings.protected_video.reset" = "Zabudnite na výber webových stránok";
 "browser.settings.protected_video.reset.detail" = "Webové stránky, ktoré ste otvorili v inom nástroji pomocou Zobraziť › Otvoriť stránku vo WebKit alebo Chromium, alebo ktoré boli presunuté do WebKit pre ich video, sa znova otvoria podľa odporúčania.";

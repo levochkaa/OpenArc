@@ -153,13 +153,17 @@ enum BrowserStrings {
         "browser.settings.protected_video.webkit.detail",
         comment: "Explains the protected video toggle.",
     ) }
-    static var settingsFairPlayInChromium: String { BrowserAppLanguage.localized(
-        "browser.settings.protected_video.fairplay",
-        comment: "Settings toggle: play protected media in Chromium through FairPlay.",
+    static var settingsProtectedVideoEngine: String { BrowserAppLanguage.localized(
+        "browser.settings.protected_video.engine",
+        comment: "Settings pop-up: the engine that plays protected media, Chromium with FairPlay or WebKit.",
+    ) }
+    static var settingsFairPlayEngine: String { BrowserAppLanguage.localized(
+        "browser.settings.protected_video.engine.chromium",
+        comment: "Protected media engine pop-up item: Chromium, through Apple's FairPlay.",
     ) }
     static var settingsFairPlayInChromiumDetail: String { BrowserAppLanguage.localized(
         "browser.settings.protected_video.fairplay.detail",
-        comment: "Explains the FairPlay in Chromium toggle.",
+        comment: "Explains the protected media engine pop-up: what Chromium with FairPlay does.",
     ) }
     static var settingsSiteEnginesReset: String { BrowserAppLanguage.localized(
         "browser.settings.protected_video.reset",
@@ -4761,6 +4765,21 @@ enum BrowserStrings {
     static var defaultBrowserSwitchBack: String { BrowserAppLanguage.localized(
         "browser.default_browser.switch_back",
         comment: "Button: make the browser used before the trial the default again.",
+    ) }
+
+    static var defaultBrowserLostTitle: String { BrowserAppLanguage.localized(
+        "browser.default_browser.lost.title",
+        comment: "Notice shown when another browser became the default in OpenArc's place.",
+    ) }
+
+    static var defaultBrowserLostMessage: String { BrowserAppLanguage.localized(
+        "browser.default_browser.lost.message",
+        comment: "Text under the notice that OpenArc is no longer the default browser; its buttons make it the default again or decline.",
+    ) }
+
+    static var defaultBrowserLostDecline: String { BrowserAppLanguage.localized(
+        "browser.default_browser.lost.decline",
+        comment: "Button: leave the other browser as the default, and do not ask again.",
     ) }
 
     static var settingsSearch: String { BrowserAppLanguage.localized(

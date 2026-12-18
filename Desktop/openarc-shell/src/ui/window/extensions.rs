@@ -43,6 +43,7 @@ impl BrowserWindow {
         }
         let active = self.session.shown_tab().map(|tab| (tab.url().to_owned(), tab.display_title()));
         let browser = cx.entity().downgrade();
+        let dismissed = id.to_owned();
         match open_popup_in_profile(
             self.engine.clone(),
             &self.session.shown_page_profile(),
@@ -51,7 +52,16 @@ impl BrowserWindow {
             window,
             cx,
             move |cx| {
-                browser.update(cx, |browser, cx| browser.close_extension_popup(cx)).ok();
+                browser
+                    .update(cx, |browser, cx| {
+                        if browser.extension_popup.is_some() {
+                            let mut press = super::site_controls::PressDismissal::default();
+                            press.note();
+                            browser.extension_popup_dismissed = Some((dismissed.clone(), press));
+                        }
+                        browser.close_extension_popup(cx)
+                    })
+                    .ok();
             },
         ) {
             Ok(popup) => self.extension_popup = Some(popup),
@@ -62,6 +72,15 @@ impl BrowserWindow {
             }
             Err(ActionResult::Popup(_)) => {}
         }
+    }
+
+    /// A pinned extension's button: its action, or nothing more when the button's press already closed that
+    /// extension's panel as a click outside it.
+    pub(super) fn extension_button_clicked(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.extension_popup_dismissed.take().is_some_and(|(dismissed, mut press)| dismissed == id && press.take()) {
+            return;
+        }
+        self.open_extension(id, window, cx);
     }
 
     /// A pinned extension's menu, item for item as the Mac app's `BrowserNativeExtensionMenus.menu`.

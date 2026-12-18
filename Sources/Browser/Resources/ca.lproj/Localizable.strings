@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Canvia al següent panell dividit";
 "browser.menu.focus_previous_split_pane" = "Canvia al panell dividit anterior";
 "browser.settings.sidebar_position.left" = "Esquerra";
-"browser.settings.sidebar_position.right" = "D'acord";
+"browser.settings.sidebar_position.right" = "Dreta";
 "browser.menu.move_sidebar_right" = "Mou la barra lateral cap a la dreta";
 "browser.menu.move_sidebar_left" = "Mou la barra lateral cap a l'esquerra";
 "browser.menu.show_toolbar" = "Mostra la barra d'eines";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Mantenir";
 "browser.default_browser.switch_back" = "Canvia enrere";
 "browser.default_browser.switch_back.windows" = "Aplicacions predeterminades...";
+"browser.default_browser.lost.title" = "S'ha canviat el navegador predeterminat";
+"browser.default_browser.lost.message" = "OpenArc ja no és el vostre navegador predeterminat. Voleu tornar a fer d'OpenArc el navegador predeterminat?";
+"browser.default_browser.lost.decline" = "No, gràcies";
 "browser.settings.profiles.new_profile" = "Nou perfil";
 "browser.settings.profiles.rename" = "Canvia el nom...";
 "browser.settings.profiles.rename_prompt.title" = "Canvia el nom del perfil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Adhesiu";
 "browser.app_icon.monochrome" = "Monocrom";
 "browser.app_icon.hologram_monochrome" = "Holograma monocrom";
+"browser.settings.app_icon.note.windows" = "El menú Inicia i els botons ancorats a la barra de tasques conserven la icona original.";
 "browser.settings.recent_pages_previews" = "Previsualitza les pàgines recents de Linear, Notion i Figma";
 "browser.capture.portrait" = "Captura en mode Retrat";
 "browser.live_folders.menu" = "Carpetes en directe";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Reinicia ara";
 "browser.settings.engine.later" = "Més tard";
 "browser.settings.protected_video.section" = "Vídeo protegit";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Mou el vídeo protegit a WebKit";
-"browser.settings.protected_video.webkit.detail" = "Una pàgina el vídeo protegit de la qual Chromium no pot reproduir es reobre a WebKit, que el reprodueix amb FairPlay d'Apple, i el seu lloc continua obrint-hi. Netflix, Disney+, Prime Video i altres llocs de transmissió s'obren allà de seguida. Les galetes del lloc vénen, de manera que mantingueu la sessió iniciada; Les pàgines WebKit no tenen extensions. Desactivada, aquesta pàgina ofereix WebKit.";
-"browser.settings.protected_video.fairplay" = "Reprodueix contingut multimèdia protegit a Chromium amb FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Una pàgina el vídeo protegit de la qual Chromium no pot reproduir es reobre a WebKit, que el reprodueix amb FairPlay d'Apple, i el seu lloc continua obrint-hi. Prime Video i altres llocs de transmissió s'obren allà de seguida. Les galetes del lloc vénen, de manera que mantingueu la sessió iniciada; Les pàgines WebKit no tenen extensions. Desactivada, aquesta pàgina ofereix WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix i Disney+ es queden a Chromium, amb les vostres extensions: la pàgina obté el FairPlay d'Apple i un reproductor natiu reprodueix les seves cançons i dibuixa el seu vídeo. Experimental.";
 "browser.settings.protected_video.reset" = "Oblida't de les opcions del lloc web";
 "browser.settings.protected_video.reset.detail" = "Els llocs web que vau obrir a l'altre motor amb Visualització › Obre la pàgina a WebKit o Chromium, o que s'han mogut a WebKit per al seu vídeo, torneu a obrir com es recomana.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Assistent no instal·lat";
 "browser.settings.chat.agent_detail" = "pi, un agent de codi obert, descarregat a petició i conservat fora de l'aplicació.";
 "browser.settings.chat.agent_remove" = "Eliminar";
-"browser.chat.install_button" = "Assistent d'instal·lació (%@)";
+"browser.chat.install_button" = "Instal·la l'assistent (%@)";
 "browser.chat.install_downloading" = "S'està baixant... %d%%";
 "browser.chat.install_download_failed" = "La baixada ha fallat (%d).";
 "browser.settings.chat.agent_installed" = "Assistent instal·lat (pi %@)";

@@ -353,8 +353,8 @@
 "browser.menu.focus_split_pane" = "સ્પ્લિટ પેન %d પર સ્વિચ કરો";
 "browser.menu.focus_next_split_pane" = "નેક્સ્ટ સ્પ્લિટ પેન પર સ્વિચ કરો";
 "browser.menu.focus_previous_split_pane" = "પાછલા સ્પ્લિટ પેન પર સ્વિચ કરો";
-"browser.settings.sidebar_position.left" = "ડાબી";
-"browser.settings.sidebar_position.right" = "અધિકાર";
+"browser.settings.sidebar_position.left" = "ડાબે";
+"browser.settings.sidebar_position.right" = "જમણે";
 "browser.menu.move_sidebar_right" = "સાઇડબારને જમણી તરફ ખસેડો";
 "browser.menu.move_sidebar_left" = "સાઇડબારને ડાબી તરફ ખસેડો";
 "browser.menu.show_toolbar" = "ટૂલબાર બતાવો";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "રાખો";
 "browser.default_browser.switch_back" = "પાછા સ્વિચ કરો";
 "browser.default_browser.switch_back.windows" = "ડિફૉલ્ટ ઍપ…";
+"browser.default_browser.lost.title" = "તમારું ડિફોલ્ટ બ્રાઉઝર બદલાઈ ગયું છે";
+"browser.default_browser.lost.message" = "OpenArc હવે તમારું ડિફોલ્ટ બ્રાઉઝર નથી. OpenArc ને ફરીથી ડિફોલ્ટ બ્રાઉઝર બનાવીએ?";
+"browser.default_browser.lost.decline" = "ના, આભાર";
 "browser.settings.profiles.new_profile" = "નવી પ્રોફાઇલ";
 "browser.settings.profiles.rename" = "નામ બદલો...";
 "browser.settings.profiles.rename_prompt.title" = "પ્રોફાઇલનું નામ બદલો";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "સ્ટીકર";
 "browser.app_icon.monochrome" = "મોનોક્રોમ";
 "browser.app_icon.hologram_monochrome" = "હોલોગ્રામ મોનોક્રોમ";
+"browser.settings.app_icon.note.windows" = "સ્ટાર્ટ મેનૂ અને ટાસ્કબાર પર પિન કરેલાં બટનો મૂળ આઇકન જ રાખે છે.";
 "browser.settings.recent_pages_previews" = "લીનિયર, નોશન અને ફિગ્મા પર તાજેતરના પૃષ્ઠોનું પૂર્વાવલોકન કરો";
 "browser.capture.portrait" = "પોટ્રેટ મોડમાં કેપ્ચર કરો";
 "browser.live_folders.menu" = "લાઇવ ફોલ્ડર્સ";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "હવે ફરીથી લોંચ કરો";
 "browser.settings.engine.later" = "બાદમાં";
 "browser.settings.protected_video.section" = "સંરક્ષિત વિડિઓ";
+"browser.settings.protected_video.engine" = "એન્જીન";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "સુરક્ષિત વિડિઓને વેબકિટ પર ખસેડો";
-"browser.settings.protected_video.webkit.detail" = "એક પૃષ્ઠ જેનો સુરક્ષિત વિડિઓ ક્રોમિયમ ચલાવી શકતું નથી તે વેબકિટમાં ફરીથી ખુલે છે, જે તેને Appleના ફેરપ્લે સાથે ચલાવે છે અને તેની સાઇટ ત્યાં ખુલતી રહે છે. Netflix, Disney+, Prime Video અને અન્ય સ્ટ્રીમિંગ સાઇટ્સ તરત જ ત્યાં ખુલે છે. સાઇટની કૂકીઝ સાથે આવે છે, તેથી તમે સાઇન ઇન રહો છો; વેબકિટ પૃષ્ઠોમાં કોઈ એક્સ્ટેંશન નથી. બંધ, આવા પૃષ્ઠને બદલે વેબકિટ ઓફર કરે છે.";
-"browser.settings.protected_video.fairplay" = "ફેરપ્લે સાથે Chromium માં સંરક્ષિત મીડિયા ચલાવો";
+"browser.settings.protected_video.webkit.detail" = "એક પૃષ્ઠ જેનો સુરક્ષિત વિડિઓ ક્રોમિયમ ચલાવી શકતું નથી તે વેબકિટમાં ફરીથી ખુલે છે, જે તેને Appleના ફેરપ્લે સાથે ચલાવે છે અને તેની સાઇટ ત્યાં ખુલતી રહે છે. Prime Video અને અન્ય સ્ટ્રીમિંગ સાઇટ્સ તરત જ ત્યાં ખુલે છે. સાઇટની કૂકીઝ સાથે આવે છે, તેથી તમે સાઇન ઇન રહો છો; વેબકિટ પૃષ્ઠોમાં કોઈ એક્સ્ટેંશન નથી. બંધ, આવા પૃષ્ઠને બદલે વેબકિટ ઓફર કરે છે.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix અને Disney+ તમારા એક્સ્ટેન્શન્સ સાથે ક્રોમિયમમાં રહે છે: પૃષ્ઠને Appleનું ફેરપ્લે મળે છે, અને મૂળ ખેલાડી તેના ગીતો વગાડે છે અને તેનો વીડિયો દોરે છે. પ્રાયોગિક.";
 "browser.settings.protected_video.reset" = "વેબસાઇટ પસંદગીઓ ભૂલી જાઓ";
 "browser.settings.protected_video.reset.detail" = "વેબકિટ અથવા ક્રોમિયમમાં જુઓ › પેજ ખોલો અથવા તેમના વિડિયો માટે વેબકિટ પર ખસેડવામાં આવી હોય તેવી વેબસાઈટ્સ તમે અન્ય એન્જિનમાં ખોલી છે, ભલામણ મુજબ ફરીથી ખોલો.";

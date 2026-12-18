@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Перейти до наступної розділеної панелі";
 "browser.menu.focus_previous_split_pane" = "Перейти до попередньої розділеної панелі";
 "browser.settings.sidebar_position.left" = "Ліворуч";
-"browser.settings.sidebar_position.right" = "правильно";
+"browser.settings.sidebar_position.right" = "Праворуч";
 "browser.menu.move_sidebar_right" = "Перемістіть бічну панель праворуч";
 "browser.menu.move_sidebar_left" = "Перемістіть бічну панель ліворуч";
 "browser.menu.show_toolbar" = "Показати панель інструментів";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Тримайте";
 "browser.default_browser.switch_back" = "Назад";
 "browser.default_browser.switch_back.windows" = "Програми за умовчанням…";
+"browser.default_browser.lost.title" = "Браузер за умовчанням змінено";
+"browser.default_browser.lost.message" = "OpenArc більше не є браузером за умовчанням. Знову зробити OpenArc браузером за умовчанням?";
+"browser.default_browser.lost.decline" = "Ні, дякую";
 "browser.settings.profiles.new_profile" = "Новий профіль";
 "browser.settings.profiles.rename" = "Перейменувати…";
 "browser.settings.profiles.rename_prompt.title" = "Перейменувати профіль";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "наклейка";
 "browser.app_icon.monochrome" = "Монохромний";
 "browser.app_icon.hologram_monochrome" = "Монохромна голограма";
+"browser.settings.app_icon.note.windows" = "У меню «Пуск» і на закріплених кнопках панелі завдань залишається початковий значок.";
 "browser.settings.recent_pages_previews" = "Попередній перегляд останніх сторінок на Linear, Notion і Figma";
 "browser.capture.portrait" = "Знімайте в портретному режимі";
 "browser.live_folders.menu" = "Живі папки";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Перезапустіть зараз";
 "browser.settings.engine.later" = "Пізніше";
 "browser.settings.protected_video.section" = "Захищене відео";
+"browser.settings.protected_video.engine" = "Двигун";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Перемістіть захищене відео до WebKit";
-"browser.settings.protected_video.webkit.detail" = "Сторінка, захищене відео якої не може відтворити Chromium, знову відкривається в WebKit, який відтворює його за допомогою Apple FairPlay, і її сайт постійно відкривається там. Там одразу відкриваються Netflix, Disney+, Prime Video та інші потокові сайти. Файли cookie сайту приходять разом, тож ви залишаєтесь у системі; Сторінки WebKit не мають розширень. Вимкнено, така сторінка пропонує WebKit.";
-"browser.settings.protected_video.fairplay" = "Відтворюйте захищені медіафайли в Chromium за допомогою FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Сторінка, захищене відео якої не може відтворити Chromium, знову відкривається в WebKit, який відтворює його за допомогою Apple FairPlay, і її сайт постійно відкривається там. Там одразу відкриваються Prime Video та інші потокові сайти. Файли cookie сайту приходять разом, тож ви залишаєтесь у системі; Сторінки WebKit не мають розширень. Вимкнено, така сторінка пропонує WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix і Disney+ залишаються в Chromium із вашими розширеннями: сторінка отримує FairPlay від Apple, а рідний програвач відтворює її пісні та малює відео. Експериментальний.";
 "browser.settings.protected_video.reset" = "Забудьте про вибір веб-сайту";
 "browser.settings.protected_video.reset.detail" = "Веб-сайти, які ви відкривали в іншому движку за допомогою Перегляд › Відкрити сторінку в WebKit або Chromium, або які перемістили в WebKit для свого відео, відкриваються знову, як рекомендовано.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Помічник не встановлений";
 "browser.settings.chat.agent_detail" = "pi, агент з відкритим кодом, завантажується за запитом і зберігається поза програмою.";
 "browser.settings.chat.agent_remove" = "видалити";
-"browser.chat.install_button" = "Помічник встановлення (%@)";
+"browser.chat.install_button" = "Установити помічника (%@)";
 "browser.chat.install_downloading" = "Завантаження… %d%%";
 "browser.chat.install_download_failed" = "Помилка завантаження (%d).";
 "browser.settings.chat.agent_installed" = "Помічник встановлено (pi %@)";

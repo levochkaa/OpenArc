@@ -10,6 +10,10 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
 
     private static let toastDockGap: CGFloat = 7.5
 
+    /// Between the card's fill and the toast under it, as between the toast and the dock; over the dock itself the
+    /// dock's top inset parts them.
+    private static let whatsNewToastGap: CGFloat = 5.5
+
     // MARK: Internal
 
     override var isFlipped: Bool { true }
@@ -30,6 +34,9 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
     private let whatsNew: BrowserWhatsNew
     private let whatsNewCard = BrowserWhatsNewCardView()
     private var isWhatsNewShown = false
+    private let whatsNewLeave = BrowserNativeAnimation()
+    /// How much of its room the card takes: 1 while it shows, down to 0 as it leaves.
+    private var whatsNewPresence: CGFloat = 0
     private let scroll = NSScrollView()
     private let spacesContainer = BrowserSpaceDockNSView()
     private let downloadsButton = BrowserNativeChromeButton(
@@ -79,7 +86,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
 
     /// The "See what's new" card above the toast and the dock, after an update.
     private var reservedWhatsNewHeight: CGFloat {
-        isWhatsNewShown ? BrowserWhatsNewCardView.height + Self.toastDockGap : 0
+        (BrowserWhatsNewCardView.height + (isToastShown ? Self.whatsNewToastGap : 0)) * whatsNewPresence
     }
 
     init(
@@ -97,7 +104,8 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         }
         whatsNewCard.isHidden = true
         whatsNewCard.onOpen = { [weak self] in
-            guard let self else { return }
+            // A card that is leaving opens nothing more.
+            guard let self, isWhatsNewShown else { return }
             self.whatsNew.open(in: self.state.model)
         }
         whatsNewCard.onClose = { [weak whatsNew] in whatsNew?.dismiss() }
@@ -481,7 +489,23 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         let visible = version != nil
         guard visible != isWhatsNewShown else { return }
         isWhatsNewShown = visible
-        whatsNewCard.isHidden = !visible
+        whatsNewLeave.cancel()
+        if visible || window == nil {
+            setWhatsNewPresence(visible ? 1 : 0)
+            return
+        }
+        // Clicked or closed: the card fades as its room closes.
+        whatsNewLeave.start(.standard) { [weak self] progress in
+            self?.setWhatsNewPresence(1 - progress)
+        } completion: { [weak self] in
+            self?.setWhatsNewPresence(0)
+        }
+    }
+
+    private func setWhatsNewPresence(_ presence: Double) {
+        whatsNewPresence = min(max(presence, 0), 1)
+        whatsNewCard.alphaValue = whatsNewPresence
+        whatsNewCard.isHidden = whatsNewPresence == 0
         needsLayout = true
         onSizeChanged()
     }

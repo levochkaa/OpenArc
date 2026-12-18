@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Beralih ke Panel Pisah Berikutnya";
 "browser.menu.focus_previous_split_pane" = "Beralih ke Panel Terpisah Sebelumnya";
 "browser.settings.sidebar_position.left" = "Kiri";
-"browser.settings.sidebar_position.right" = "Benar";
+"browser.settings.sidebar_position.right" = "Kanan";
 "browser.menu.move_sidebar_right" = "Pindahkan Sidebar ke Kanan";
 "browser.menu.move_sidebar_left" = "Pindahkan Sidebar ke Kiri";
 "browser.menu.show_toolbar" = "Tampilkan Bilah Alat";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Simpan";
 "browser.default_browser.switch_back" = "Beralih Kembali";
 "browser.default_browser.switch_back.windows" = "Aplikasi Bawaan…";
+"browser.default_browser.lost.title" = "Browser default Anda telah diubah";
+"browser.default_browser.lost.message" = "OpenArc bukan lagi browser default Anda. Jadikan OpenArc browser default lagi?";
+"browser.default_browser.lost.decline" = "Tidak, terima kasih";
 "browser.settings.profiles.new_profile" = "Profil Baru";
 "browser.settings.profiles.rename" = "Ganti nama…";
 "browser.settings.profiles.rename_prompt.title" = "Ganti Nama Profil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Stiker";
 "browser.app_icon.monochrome" = "Monokrom";
 "browser.app_icon.hologram_monochrome" = "Monokrom Hologram";
+"browser.settings.app_icon.note.windows" = "Menu Mulai dan tombol yang disematkan di bilah tugas tetap memakai ikon asli.";
 "browser.settings.recent_pages_previews" = "Pratinjau halaman terbaru di Linear, Notion, dan Figma";
 "browser.capture.portrait" = "Ambil dalam Mode Potret";
 "browser.live_folders.menu" = "Folder Langsung";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Luncurkan Kembali Sekarang";
 "browser.settings.engine.later" = "Nanti";
 "browser.settings.protected_video.section" = "Video yang Dilindungi";
+"browser.settings.protected_video.engine" = "Mesin";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Pindahkan video yang dilindungi ke WebKit";
-"browser.settings.protected_video.webkit.detail" = "Halaman yang videonya dilindungi Chromium tidak dapat diputar dibuka kembali di WebKit, yang memutarnya dengan FairPlay Apple, dan situsnya terus dibuka di sana. Netflix, Disney+, Prime Video, dan situs streaming lainnya langsung terbuka di sana. Cookie situs hadir, jadi Anda tetap masuk; Halaman WebKit tidak memiliki ekstensi. Nonaktif, halaman tersebut menawarkan WebKit sebagai gantinya.";
-"browser.settings.protected_video.fairplay" = "Putar media yang dilindungi di Chromium dengan FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Halaman yang videonya dilindungi Chromium tidak dapat diputar dibuka kembali di WebKit, yang memutarnya dengan FairPlay Apple, dan situsnya terus dibuka di sana. Prime Video, dan situs streaming lainnya langsung terbuka di sana. Cookie situs hadir, jadi Anda tetap masuk; Halaman WebKit tidak memiliki ekstensi. Nonaktif, halaman tersebut menawarkan WebKit sebagai gantinya.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix, dan Disney+ tetap menggunakan Chromium, dengan ekstensi Anda: halaman tersebut mendapatkan FairPlay Apple, dan pemutar asli memutar lagu-lagunya dan menggambar videonya. Eksperimental.";
 "browser.settings.protected_video.reset" = "Lupakan Pilihan Situs Web";
 "browser.settings.protected_video.reset.detail" = "Situs web yang Anda buka di mesin lain dengan Lihat › Buka Halaman di WebKit atau Chromium, atau yang dipindahkan ke WebKit untuk videonya, buka kembali sesuai rekomendasi.";

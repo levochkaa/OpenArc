@@ -353,7 +353,7 @@
 "browser.menu.focus_split_pane" = "Skift til opdelt rude %d";
 "browser.menu.focus_next_split_pane" = "Skift til næste opdelt rude";
 "browser.menu.focus_previous_split_pane" = "Skift til forrige opdelt rude";
-"browser.settings.sidebar_position.left" = "venstre";
+"browser.settings.sidebar_position.left" = "Venstre";
 "browser.settings.sidebar_position.right" = "Højre";
 "browser.menu.move_sidebar_right" = "Flyt sidepanelet til højre";
 "browser.menu.move_sidebar_left" = "Flyt sidepanelet til venstre";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Behold";
 "browser.default_browser.switch_back" = "Skift tilbage";
 "browser.default_browser.switch_back.windows" = "Standard apps...";
+"browser.default_browser.lost.title" = "Din standardbrowser er blevet ændret";
+"browser.default_browser.lost.message" = "OpenArc er ikke længere din standardbrowser. Vil du gøre OpenArc til standardbrowser igen?";
+"browser.default_browser.lost.decline" = "Nej tak";
 "browser.settings.profiles.new_profile" = "Ny profil";
 "browser.settings.profiles.rename" = "Omdøb...";
 "browser.settings.profiles.rename_prompt.title" = "Omdøb profil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Klistermærke";
 "browser.app_icon.monochrome" = "Monokrom";
 "browser.app_icon.hologram_monochrome" = "Hologram Monokrom";
+"browser.settings.app_icon.note.windows" = "Startmenuen og fastgjorte knapper på proceslinjen beholder det oprindelige ikon.";
 "browser.settings.recent_pages_previews" = "Forhåndsvisning af de seneste sider om Linear, Notion og Figma";
 "browser.capture.portrait" = "Optag i portrættilstand";
 "browser.live_folders.menu" = "Live mapper";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Genstart nu";
 "browser.settings.engine.later" = "Senere";
 "browser.settings.protected_video.section" = "Beskyttet video";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Flyt beskyttet video til WebKit";
-"browser.settings.protected_video.webkit.detail" = "En side, hvis beskyttede video Chromium ikke kan afspille, genåbnes i WebKit, som afspiller den med Apples FairPlay, og dens websted bliver ved med at åbne der. Netflix, Disney+, Prime Video og andre streamingsider åbner der med det samme. Sidens cookies følger med, så du forbliver logget ind; WebKit-sider har ingen udvidelser. Off, sådan en side tilbyder WebKit i stedet.";
-"browser.settings.protected_video.fairplay" = "Afspil beskyttede medier i Chromium med FairPlay";
+"browser.settings.protected_video.webkit.detail" = "En side, hvis beskyttede video Chromium ikke kan afspille, genåbnes i WebKit, som afspiller den med Apples FairPlay, og dens websted bliver ved med at åbne der. Prime Video og andre streamingsider åbner der med det samme. Sidens cookies følger med, så du forbliver logget ind; WebKit-sider har ingen udvidelser. Off, sådan en side tilbyder WebKit i stedet.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix og Disney+ bliver i Chromium med dine udvidelser: Siden får Apples FairPlay, og en indfødt afspiller afspiller sine sange og tegner sin video. Eksperimentel.";
 "browser.settings.protected_video.reset" = "Glem hjemmesidevalg";
 "browser.settings.protected_video.reset.detail" = "Websteder, du åbnede i den anden motor med Vis › Åbn side i WebKit eller Chromium, eller som er flyttet til WebKit for deres video, åbnes igen som anbefalet.";

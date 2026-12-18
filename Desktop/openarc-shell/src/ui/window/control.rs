@@ -32,6 +32,7 @@
 //!   pin-extension <id>         Pin on the extension's menu
 //!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
 //!                              points from its top left, and its pixels per point
+//!   anchors                    the ids of the elements with a tooltip the window laid out last
 //!   hover <id>|off             moves the pointer onto the middle of the element with a tooltip whose id is this
 //!                              or starts with it, or off the window, through the window's input dispatch as a move
 //!                              of the mouse comes in: its hover handlers run, without the system's pointer
@@ -274,6 +275,11 @@ impl BrowserWindow {
                     ),
                     None => format!("error: no row {argument}"),
                 }
+            }
+            "anchors" => {
+                let mut ids: Vec<String> = self.tooltips.anchors.borrow().keys().map(ToString::to_string).collect();
+                ids.sort();
+                ids.join(" ")
             }
             "anchor" => match self.tooltips.anchors.borrow().get(argument) {
                 Some(bounds) => format!(
@@ -945,6 +951,15 @@ impl BrowserWindow {
         let extras = format!("{extras},\"incognito\":{}", self.windows.incognito);
         // The version the "See what's new" card offers.
         let extras = format!("{extras},\"whats_new\":{}", optional(crate::ui::whats_new::hint()));
+        // What a person's pointer changes: the bars shown, the site control center, and the element with a tooltip the
+        // pointer rests on (none once it has left).
+        let extras = format!(
+            "{extras},\"toolbar\":{},\"bookmarks_bar\":{},\"site_controls\":{},\"hovered\":{}",
+            self.shows_site_toolbar(),
+            self.shows_bookmarks_bar(),
+            self.site_controls.is_open(),
+            optional(self.tooltips.hovered()),
+        );
         // The agent's pill while an agent acts in the window: who it names.
         let extras = format!(
             "{extras},\"agent\":{}",

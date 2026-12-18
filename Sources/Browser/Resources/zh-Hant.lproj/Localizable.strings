@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "保留";
 "browser.default_browser.switch_back" = "切換回來";
 "browser.default_browser.switch_back.windows" = "預設應用程式...";
+"browser.default_browser.lost.title" = "預設瀏覽器已變更";
+"browser.default_browser.lost.message" = "OpenArc 不再是您的預設瀏覽器。要重新將 OpenArc 設為預設瀏覽器嗎？";
+"browser.default_browser.lost.decline" = "不用了，謝謝";
 "browser.settings.profiles.new_profile" = "新檔案";
 "browser.settings.profiles.rename" = "重命名...";
 "browser.settings.profiles.rename_prompt.title" = "重新命名設定檔";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "貼紙";
 "browser.app_icon.monochrome" = "單色";
 "browser.app_icon.hologram_monochrome" = "全息單色";
+"browser.settings.app_icon.note.windows" = "「開始」功能表和釘選到工作列的按鈕仍使用原來的圖示。";
 "browser.settings.recent_pages_previews" = "預覽 Linear、Notion 和 Figma 的最新頁面";
 "browser.capture.portrait" = "以人像模式拍攝";
 "browser.live_folders.menu" = "即時資料夾";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "立即重新啟動";
 "browser.settings.engine.later" = "後來";
 "browser.settings.protected_video.section" = "受保護的視頻";
+"browser.settings.protected_video.engine" = "引擎";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "將受保護的影片移至 WebKit";
-"browser.settings.protected_video.webkit.detail" = "Chromium 無法播放受保護影片的頁面在 WebKit 中重新打開，該頁面透過 Apple 的 FairPlay 進行播放，並且其網站一直在該頁面打開。 Netflix、Disney+、Prime Video 和其他串流媒體網站將立即開放。網站的 cookie 會隨之而來，因此您可以保持登入狀態； WebKit 頁面沒有副檔名。關閉，這樣的頁面提供了 WebKit。";
-"browser.settings.protected_video.fairplay" = "使用 FairPlay 在 Chromium 播放受保護的媒體";
+"browser.settings.protected_video.webkit.detail" = "Chromium 無法播放受保護影片的頁面在 WebKit 中重新打開，該頁面透過 Apple 的 FairPlay 進行播放，並且其網站一直在該頁面打開。 Prime Video 和其他串流媒體網站將立即開放。網站的 cookie 會隨之而來，因此您可以保持登入狀態； WebKit 頁面沒有副檔名。關閉，這樣的頁面提供了 WebKit。";
 "browser.settings.protected_video.fairplay.detail" = "Spotify、Netflix 和 Disney+ 仍保留在 Chromium 中，並帶有您的擴充功能：頁面可獲得 Apple 的 FairPlay，而本機播放器可以播放其歌曲並繪製其影片。實驗性的。";
 "browser.settings.protected_video.reset" = "忘記網站選擇";
 "browser.settings.protected_video.reset.detail" = "您使用「檢視」在其他引擎中開啟的網站 › 在 WebKit 或 Chromium 中開啟頁面，或移至 WebKit 來觀看影片的網站，將會依照建議再次開啟。";

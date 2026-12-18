@@ -103,7 +103,7 @@ final class BrowserNativeExtensionButton: BrowserNativePressableView {
             icon.alphaValue = browserExtension.isEnabled ? 1 : 0.38
             setAccessibilityLabel(browserExtension.name)
             setAccessibilityIdentifier("browser.extensions.\(tile ? "tile" : "pinned").\(browserExtension.id)")
-            tooltipTitle = tile ? nil : browserExtension.name
+            tooltipTitle = browserExtension.name
         } else {
             icon.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(
@@ -114,6 +114,7 @@ final class BrowserNativeExtensionButton: BrowserNativePressableView {
             icon.alphaValue = 1
             setAccessibilityLabel(BrowserStrings.extensionsAddAction)
             setAccessibilityIdentifier("browser.extensions.add")
+            tooltipTitle = BrowserStrings.extensionsAddAction
         }
         interactionChanged()
     }

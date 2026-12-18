@@ -58,10 +58,12 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   window of a Chrome views widget inside a page holder (`openarc-native`), which GPUI hosts as a child window where the
   page's element is laid out. A child window covers whatever GPUI draws under it, so anything over a page is a window of
   its own: the command bar is a pop-up the browser window owns (`WindowKind::PopUp`, its owner and place set from the
-  message loop, corners rounded by DWM). GPUI's corner overlay is under the page's window there, so the page holder
+  message loop; its window is clear around the panel, which draws its own 14 pt corners, DWM's fixed 8 pt rounding
+  lying outside them). GPUI's corner overlay is under the page's window there, so the page holder
   itself is rounded with a window region; on Linux, with the X Shape extension (its corners unsmoothed). What the window
   itself draws over a page (bookmark folder panels, the toolbar palette, the tab switcher, the floating sidebar, the
-  link pill) marks itself (`platform::over_pages::marker`), and the holder's region or shape leaves those parts out, so
+  link pill) marks itself (`platform::over_pages::marker`, or `marker_rounded` with its corners' radius, so the page
+  and not the window's background shows around them), and the holder's region or shape leaves those parts out, so
   they show and take clicks over the page. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so
   are its alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
 - **Linux (X11):** the Chrome engine's message loop runs the thread. Chromium's loop there is its own epoll pump,
@@ -173,7 +175,7 @@ On Windows and Linux, the shell maps Mac ⌘ to Ctrl and uses standard Chrome an
 
 | Key | Does | Mac's key |
 | --- | --- | --- |
-| Ctrl+S, Ctrl+P | Save Page As, Print | ⇧⌘S, ⌘P |
+| Ctrl+S, Ctrl+Shift+S, Ctrl+P | Show or Hide Sidebar, Save Page As, Print | ⌘S, ⇧⌘S, ⌘P |
 | Ctrl+H, Ctrl+J, Ctrl+U | History, Downloads, View Source | ⌘Y, ⇧⌘J, ⌥⌘U |
 | Ctrl+Shift+I, F12, Ctrl+Shift+J, Ctrl+Shift+C | Developer Tools, JavaScript Console, Inspect Elements | ⌥⌘I, ⌥⌘J, ⌥⌘C |
 | F5, Ctrl+R; Ctrl+Shift+R, Ctrl+F5, Shift+F5 | Refresh, Force Refresh | ⌘R, ⇧⌘R |
@@ -184,9 +186,12 @@ On Windows and Linux, the shell maps Mac ⌘ to Ctrl and uses standard Chrome an
 | Ctrl+L, Alt+D, F6 | the command bar on the page's address | ⌘L |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Zoom | ⌘=, ⌘-, ⌘0 |
 | Ctrl+N, Ctrl+Shift+N, F11, Esc | New Window, New Incognito Window, full screen, Stop (from a page that leaves Esc alone) | ⌘N, ⇧⌘N, ⌃⌘F |
-| Ctrl+Shift+S, Alt+Shift+C, Ctrl+Shift+H, F9, Alt+Shift+=, Alt+Shift+- | Show or Hide Sidebar, Copy URL, Highlight Selection, Reader, Add Split View, Close Split Pane: the standard keys above took their Mac keys | ⌘S, ⇧⌘C, ⌃⌘H, ⌃⌘R, ⌃⇧=, ⌃⇧- |
+| Alt+Shift+C, Ctrl+Shift+H, F9, Alt+Shift+=, Alt+Shift+- | Copy URL, Highlight Selection, Reader, Add Split View, Close Split Pane: the standard keys above took their Mac keys | ⇧⌘C, ⌃⌘H, ⌃⌘R, ⌃⇧=, ⌃⇧- |
 
-Settings ▸ Shortcuts lists these defaults and the extra shortcuts under each command. Labels and tooltips show them using `shortcut_text`. Browser tab and window management keys (opening, closing, and switching tabs and windows) are reserved and never reach a page. Windows handles them through the page holder's reserved actions, and Linux handles them through the engine's `reserve_key`. Shortcuts such as Ctrl+S and Ctrl+P go to the page first. A rebuilt Chrome engine reports unhandled keys with `OA_CHROME_KEY_UNHANDLED`, so a web app keeps its own Ctrl+S. Other menu shortcuts reach the shell from a page the same way.
+Settings ▸ Shortcuts lists these defaults and the extra shortcuts under each command. Labels and tooltips show them using `shortcut_text`. Browser tab and window management keys (opening, closing, and switching tabs and windows) are reserved and never reach a page. Windows handles them through the page holder's reserved actions, and Linux handles them through the engine's `reserve_key`. Ctrl+S, the sidebar's key, is reserved too. Shortcuts such as Ctrl+Shift+S and Ctrl+P go to the page first. A rebuilt Chrome engine reports unhandled keys with `OA_CHROME_KEY_UNHANDLED`, so a web app keeps its own Ctrl+P. Other menu shortcuts reach the shell from a page the same way.
+
+Save Page As on Windows and Linux asks with the system's save dialog, which has no format menu: the name's extension
+chooses, `.mhtml` one file, `.htm` the HTML alone, anything else the complete page with its files.
 
 Mouse side buttons go back and forward. On both interfaces, the engine handles them over a page and the shell handles them over its own views. Sideways scrolling over the sidebar with a tilted wheel or Shift+wheel steps through Spaces one notch at a time, matching a trackpad's sideways swipe, while vertical scrolling stays on the lists. Dragging a Space icon sideways in the dock moves the Space, matching `BrowserSpaceDockNSView`. Finished downloads drag out of the downloads tray and the Library into pages and other apps. Windows uses the system file drag (`SHDoDragDrop`), X11 uses XDnD (GPUI patch 0043, `Window::start_file_drag`), and Mac uses the view's drag.
 
@@ -228,7 +233,13 @@ Windows and Linux:
 - **Settings ▸ Max's pictures and banner** are the Mac's scenes drawn again (`settings/max_pictures.rs`): their shapes
   and symbols as an SVG rendered into a picture, their words GPUI text over it.
 - **App icons** (Settings ▸ Icon, Accounts, About) are the app's own artwork, exported once from the Mac app's assets
-  into `Desktop/openarc-shell/assets/app-icons`.
+  into `Desktop/openarc-shell/assets/app-icons`. On Windows the icon chosen in Settings ▸ Icon goes on the windows:
+  `openarc_native::settings::set_window_icons` makes a big and a small icon from the picture, sends `WM_SETICON` to
+  every titled top-level window of the process and sets their class's icons, which a window opened later starts
+  with; at launch the first browser window puts a chosen icon on (`ui::install`). The Start menu shortcut and a
+  taskbar pin keep the program's icon, and the windows' relaunch icon (`GPUI_ICON_MODULE`) stays the program's, so
+  the pane says so under its list (`browser.settings.app_icon.note.windows`). On Linux the desktop shows the
+  launcher's icon and the choice is only stored.
 - **Site icons**: `openarc_native::fetch` loads a page's icon address through `request` (WinHTTP, libcurl) and reads a
   `data:` address itself. A page without an icon shows the sidebar's plain rounded square, as on the Mac.
 - A shared Space's or folder's symbol picture (`share.rs`) is the stand-in, drawn in the Space's ink.
@@ -306,6 +317,17 @@ Chrome engine's; [gpui-parity.md](gpui-parity.md)), from `parity.py prepare`'s f
 the Linux build host over the shared loopback (`networkingMode=mirrored`), its own data and download folders under
 `C:\Users\lev\OpenArcGPUI` and its own sign-ins (`--runtime-suffix=parity-check`, taken out of the credential
 store at the end); `linux_check.py` plays the same on Linux.
+
+The scenario's `person-*` steps play the window's basic controls as a person does, with the system's own pointer
+and keyboard (`windows_check.ps1`'s `real-click`, `real-move`, `real-drag`, `real-input`): the sidebar's button, the
+toolbar's address and buttons, the site control center opened and closed by its button, hover that lets go when the
+pointer leaves for the page, a drag of the toolbar's empty place that moves the window, a tab's row, the address
+row's menu. The system hit-tests the window for each of them, which a click posted to the window skips: a posted
+click reached a button that lay over a window drag area, where a real press started a window move and never came
+back up. The other steps press through the control file and tell nothing about what a pointer can reach. On Linux
+the same steps go through the X server, as all of `linux_check.py`'s input does. They run only while nobody uses the
+laptop: the script waits until two minutes passed since the person's last input, and does not count its own input
+or the Alt press the shell itself sends to bring a window of its own forward (`adopt`).
 
 Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
 scheduled task in the user's session (`schtasks /IT`), under a headless console host (`conhost --headless`), so no
@@ -422,6 +444,14 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | Context menus, dialogs, panels over pages | the system's menus (`NSMenu`); alerts are OpenArc's cards as sheets (`OAAlert`, as `BrowserAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus); alerts in OpenArc's card look | the shell's pop-ups (GNOME look); alerts in OpenArc's card look |
 
 On Mac, [Raycast Script Commands](../script/raycast/README.md) use Apple Events to open a URL, select a tab, or show its address. Both interfaces exclude private windows from these commands. The scripts require Automation permission.
+
+On Windows and Linux the first window opens where it was left, maximized when it was: the frame kept is the one the
+window returns to from a maximized or minimized state, as the system keeps it, with the maximized state beside it.
+
+A tab's picture for the tab switcher, Peek and the capture card comes from DevTools as the page's whole viewport,
+cut and scaled in the shell. DevTools is asked for no clip and no scale: for either it resizes the page's view and
+emulates the scale until the picture comes, and a page hidden meanwhile kept both and came back shrunk in a corner
+of its place.
 
 On Windows and Linux, file previews use system icons and background thumbnails for supported raster images. On Windows, opening Find or editing an address can temporarily defer unloading hidden WebView2 pages in the same window. The shell checks popup ownership before and after the asynchronous capture.
 
@@ -546,7 +576,11 @@ slot.
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
   and unit-tested there but not yet signed in live. Web sign-in needs the Chrome engine (its callback is handed over
-  on every platform) or the Mac's Ladybird.
+  on every platform) or the Mac's Ladybird. The server is the Mac app's: `OPENARC_SYNC_BASE_URL` in `project.yml`,
+  which the Mac carries in its Info.plist and Windows and Linux builds compile in (`Desktop/openarc-shell/build.rs`,
+  `account::base_url`). The environment's `OPENARC_SYNC_BASE_URL` replaces it at launch; a copy with a runtime
+  suffix, and on Windows and Linux one started with `--no-activate`, has no server without it. The update feed does
+  not depend on it (`openarc_update::SERVER`).
 - Updates on Windows and Linux: the updater (`Desktop/openarc-update`, `ui/updates.rs`) installs a Windows build the
   installer put in place ([releasing.md](releasing.md#windows)), and the Linux AppImage replaces itself, while a .deb or
   .rpm install only hears of an update ([releasing.md](releasing.md#linux)).

@@ -16,8 +16,11 @@ use crate::ui::{
 pub const WINDOW_WIDTH: f32 = 684.;
 /// The window's content under the toolbar.
 pub const CONTENT_HEIGHT: f32 = 562.;
-/// The title and the toolbar's row of panes above the content.
-pub const TOOLBAR_HEIGHT: f32 = 88.;
+/// The toolbar's row of panes above the content, under the window's title where the window draws it itself (the
+/// Mac's transparent title bar); Windows and Linux draw the title in their own title bar, with the close button.
+pub const TOOLBAR_HEIGHT: f32 = TOOLBAR_ROW_HEIGHT + if cfg!(target_os = "macos") { 32. } else { 6. };
+/// The row of panes: 48 pt items and 8 pt under them.
+pub const TOOLBAR_ROW_HEIGHT: f32 = 56.;
 pub const CONTENT_PADDING: f32 = 24.;
 pub const CONTENT_SPACING: f32 = 16.;
 pub const PICKER_WIDTH: f32 = 190.;
@@ -369,7 +372,9 @@ pub fn note(value: impl Into<SharedString>, colors: &Colors) -> AnyElement {
 }
 
 /// `BrowserActionToggle`: the system's mini switch, a 36 × 16 pt track with a 21 × 13 pt knob, the accent's while
-/// the window is key and on, gray else.
+/// the window is key and on, gray else. The knob takes the track's height less the same inset above and below, and
+/// the same inset from its side: GPUI snaps each length to device pixels on its own, so a knob with a height of its
+/// own would sit a pixel off center at 100 %, 150 % and 175 %.
 pub fn switch(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
@@ -388,6 +393,8 @@ pub fn switch(
     };
     let knob = if colors.dark { rgba(226, 226, 226, 1.) } else { white(1.) };
     let (width, height, knob_width, inset) = (36., 16., 21., 1.5);
+    let knob_slot = div().absolute().top(px(inset)).bottom(px(inset)).w(px(knob_width));
+    let knob_slot = if on { knob_slot.right(px(inset)) } else { knob_slot.left(px(inset)) };
     div()
         .id(id.clone())
         .role(Role::Switch)
@@ -411,23 +418,13 @@ pub fn switch(
                 // answer it, where a click at its center would land elsewhere.
                 .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| pressed(!on, window, cx))
         })
-        .child(
-            div()
-                .absolute()
-                .left(px(if on { width - inset - knob_width } else { inset }))
-                .top(px(inset))
-                .w(px(knob_width))
-                .h(px(height - 2. * inset))
-                .rounded_full()
-                .bg(knob)
-                .shadow(vec![gpui::BoxShadow {
-                    color: gpui::hsla(0., 0., 0., 0.25),
-                    offset: gpui::point(px(0.), px(0.5)),
-                    blur_radius: px(1.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }]),
-        )
+        .child(knob_slot.rounded_full().bg(knob).shadow(vec![gpui::BoxShadow {
+            color: gpui::hsla(0., 0., 0., 0.25),
+            offset: gpui::point(px(0.), px(0.5)),
+            blur_radius: px(1.),
+            spread_radius: px(0.),
+            inset: false,
+        }]))
 }
 
 /// The width a line of text takes in the system font.

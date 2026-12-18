@@ -18,8 +18,9 @@ actions!(openarc, [OpenAbout]);
 /// `BrowserAboutLayout`.
 const WIDTH: f32 = 440.;
 const HEIGHT: f32 = 420.;
-/// The transparent title bar above the content.
-const TITLE_BAR: f32 = 32.;
+/// The Mac's transparent title bar above the content. Windows and Linux keep the system's title bar, with its close
+/// button, outside the content.
+const TITLE_BAR: f32 = if cfg!(target_os = "macos") { 32. } else { 0. };
 const CHROMIUM_PROJECT_URL: &str = "https://www.chromium.org/chromium-projects/";
 const CHROMIUM_CREDITS_URL: &str = "openarc://credits/";
 
@@ -94,7 +95,7 @@ pub fn open(cx: &mut App) {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),
         titlebar: Some(TitlebarOptions {
             title: Some(title.into()),
-            appears_transparent: true,
+            appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: None,
         }),
         is_resizable: false,

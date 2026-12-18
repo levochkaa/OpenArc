@@ -956,7 +956,7 @@ impl BrowserWindow {
                         this.perform_bookmark_drop(dragged, window, cx);
                     }))
                     .child(div().relative().w_full().h(px(content)).children(rows).children(empty).children(indicator))
-                    .child(crate::platform::over_pages::marker())
+                    .child(crate::platform::over_pages::marker_rounded(px(PANEL_RADIUS)))
                     .into_any_element(),
             );
         }

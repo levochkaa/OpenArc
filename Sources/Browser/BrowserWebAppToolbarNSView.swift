@@ -85,7 +85,7 @@ final class BrowserWebAppToolbarNSView: NSView {
         }
         extensions.onAction = { [weak self] in
             guard let self else { return }
-            extensionsPresenter.showControlCenter(relativeTo: extensions, preferredEdge: .minY)
+            extensionsPresenter.toggleControlCenter(relativeTo: extensions, preferredEdge: .minY)
         }
         extensionsPresenter.onPresentationChanged = { [weak self] in
             guard let self else { return }

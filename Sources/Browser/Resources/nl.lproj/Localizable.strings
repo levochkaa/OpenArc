@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Schakel over naar het volgende gesplitste venster";
 "browser.menu.focus_previous_split_pane" = "Schakel over naar het vorige gesplitste deelvenster";
 "browser.settings.sidebar_position.left" = "Links";
-"browser.settings.sidebar_position.right" = "Juist";
+"browser.settings.sidebar_position.right" = "Rechts";
 "browser.menu.move_sidebar_right" = "Verplaats de zijbalk naar rechts";
 "browser.menu.move_sidebar_left" = "Verplaats de zijbalk naar links";
 "browser.menu.show_toolbar" = "Werkbalk tonen";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Houd";
 "browser.default_browser.switch_back" = "Terugschakelen";
 "browser.default_browser.switch_back.windows" = "Standaardapps…";
+"browser.default_browser.lost.title" = "Uw standaardbrowser is gewijzigd";
+"browser.default_browser.lost.message" = "OpenArc is niet meer uw standaardbrowser. OpenArc weer instellen als standaardbrowser?";
+"browser.default_browser.lost.decline" = "Nee, bedankt";
 "browser.settings.profiles.new_profile" = "Nieuw profiel";
 "browser.settings.profiles.rename" = "Naam wijzigen…";
 "browser.settings.profiles.rename_prompt.title" = "Naam van profiel wijzigen";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Sticker";
 "browser.app_icon.monochrome" = "Monochroom";
 "browser.app_icon.hologram_monochrome" = "Hologram zwart-wit";
+"browser.settings.app_icon.note.windows" = "Het menu Start en vastgemaakte taakbalkknoppen behouden het oorspronkelijke pictogram.";
 "browser.settings.recent_pages_previews" = "Bekijk een voorbeeld van recente pagina's over Linear, Notion en Figma";
 "browser.capture.portrait" = "Leg vast in portretmodus";
 "browser.live_folders.menu" = "Live-mappen";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Start nu opnieuw";
 "browser.settings.engine.later" = "Later";
 "browser.settings.protected_video.section" = "Beveiligde video";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Verplaats beveiligde video naar WebKit";
-"browser.settings.protected_video.webkit.detail" = "Een pagina waarvan de beveiligde video Chromium niet kan afspelen, wordt opnieuw geopend in WebKit, dat deze afspeelt met Apple's FairPlay, en de site blijft daar geopend. Netflix, Disney+, Prime Video en andere streamingsites zijn daar meteen geopend. De cookies van de site komen mee, zodat u aangemeld blijft; WebKit-pagina's hebben geen extensies. Off, zo'n pagina biedt in plaats daarvan WebKit.";
-"browser.settings.protected_video.fairplay" = "Speel beveiligde media af in Chromium met FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Een pagina waarvan de beveiligde video Chromium niet kan afspelen, wordt opnieuw geopend in WebKit, dat deze afspeelt met Apple's FairPlay, en de site blijft daar geopend. Prime Video en andere streamingsites zijn daar meteen geopend. De cookies van de site komen mee, zodat u aangemeld blijft; WebKit-pagina's hebben geen extensies. Off, zo'n pagina biedt in plaats daarvan WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix en Disney+ blijven in Chromium, met jouw extensies: de pagina krijgt FairPlay van Apple, en een native player speelt de nummers af en tekent de video. Experimenteel.";
 "browser.settings.protected_video.reset" = "Vergeet websitekeuzes";
 "browser.settings.protected_video.reset.detail" = "Websites die u in de andere engine hebt geopend met Beeld › Pagina openen in WebKit of Chromium, of die voor hun video naar WebKit zijn verhuisd, worden opnieuw geopend zoals aanbevolen.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Assistent niet geïnstalleerd";
 "browser.settings.chat.agent_detail" = "pi, een open-sourceagent, op verzoek gedownload en buiten de app bewaard.";
 "browser.settings.chat.agent_remove" = "Verwijderen";
-"browser.chat.install_button" = "Installatieassistent (%@)";
+"browser.chat.install_button" = "Assistent installeren (%@)";
 "browser.chat.install_downloading" = "Bezig met downloaden... %d%%";
 "browser.chat.install_download_failed" = "Het downloaden is mislukt (%d).";
 "browser.settings.chat.agent_installed" = "Assistent geïnstalleerd (pi %@)";

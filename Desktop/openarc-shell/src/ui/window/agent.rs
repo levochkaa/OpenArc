@@ -417,7 +417,7 @@ impl BrowserWindow {
             // On Windows and Linux the page is a window of its own over the browser window's drawing: its holder
             // leaves the pill's place out.
             .relative()
-            .child(crate::platform::over_pages::marker());
+            .child(crate::platform::over_pages::marker_rounded(PRESENCE_HEIGHT / 2.));
         // Over the page, which GPUI draws under whatever it paints later.
         Some(gpui::deferred(gpui::anchored().position(point(x, y)).child(pill)).with_priority(1).into_any_element())
     }

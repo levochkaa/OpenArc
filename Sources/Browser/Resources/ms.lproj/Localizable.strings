@@ -353,8 +353,8 @@
 "browser.menu.focus_split_pane" = "Tukar kepada Split Pane %d";
 "browser.menu.focus_next_split_pane" = "Beralih ke Anak Tetingkap Pisah Seterusnya";
 "browser.menu.focus_previous_split_pane" = "Beralih ke Anak Tetingkap Pisah Sebelumnya";
-"browser.settings.sidebar_position.left" = "kiri";
-"browser.settings.sidebar_position.right" = "Betul";
+"browser.settings.sidebar_position.left" = "Kiri";
+"browser.settings.sidebar_position.right" = "Kanan";
 "browser.menu.move_sidebar_right" = "Alihkan Sidebar ke Kanan";
 "browser.menu.move_sidebar_left" = "Alihkan Sidebar ke Kiri";
 "browser.menu.show_toolbar" = "Tunjukkan Bar Alat";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Simpan";
 "browser.default_browser.switch_back" = "Tukar Kembali";
 "browser.default_browser.switch_back.windows" = "Apl Lalai…";
+"browser.default_browser.lost.title" = "Penyemak imbas lalai anda telah ditukar";
+"browser.default_browser.lost.message" = "OpenArc bukan lagi penyemak imbas lalai anda. Jadikan OpenArc penyemak imbas lalai semula?";
+"browser.default_browser.lost.decline" = "Tidak, terima kasih";
 "browser.settings.profiles.new_profile" = "Profil Baru";
 "browser.settings.profiles.rename" = "Namakan semula…";
 "browser.settings.profiles.rename_prompt.title" = "Namakan semula Profil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Pelekat";
 "browser.app_icon.monochrome" = "Monokrom";
 "browser.app_icon.hologram_monochrome" = "Hologram Monokrom";
+"browser.settings.app_icon.note.windows" = "Menu Mula dan butang yang disemat pada bar tugas mengekalkan ikon asal.";
 "browser.settings.recent_pages_previews" = "Pratonton halaman terbaru mengenai Linear, Notion dan Figma";
 "browser.capture.portrait" = "Tangkap dalam Mod Potret";
 "browser.live_folders.menu" = "Folder Langsung";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Lancarkan semula Sekarang";
 "browser.settings.engine.later" = "Nanti";
 "browser.settings.protected_video.section" = "Video Dilindungi";
+"browser.settings.protected_video.engine" = "Enjin";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Alihkan video yang dilindungi ke WebKit";
-"browser.settings.protected_video.webkit.detail" = "Halaman yang tidak boleh dimainkan oleh Chromium video yang dilindungi dibuka semula dalam WebKit, yang memainkannya dengan FairPlay Apple dan tapaknya terus dibuka di sana. Netflix, Disney+, Prime Video dan tapak penstriman lain dibuka di sana serta-merta. Kuki tapak datang bersama-sama, jadi anda kekal log masuk; Halaman WebKit tidak mempunyai sambungan. Dimatikan, halaman sedemikian menawarkan WebKit sebaliknya.";
-"browser.settings.protected_video.fairplay" = "Mainkan media yang dilindungi dalam Chromium dengan FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Halaman yang tidak boleh dimainkan oleh Chromium video yang dilindungi dibuka semula dalam WebKit, yang memainkannya dengan FairPlay Apple dan tapaknya terus dibuka di sana. Prime Video dan tapak penstriman lain dibuka di sana serta-merta. Kuki tapak datang bersama-sama, jadi anda kekal log masuk; Halaman WebKit tidak mempunyai sambungan. Dimatikan, halaman sedemikian menawarkan WebKit sebaliknya.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix dan Disney+ kekal dalam Chromium, dengan sambungan anda: halaman itu mendapat FairPlay Apple dan pemain asli memainkan lagunya dan melukis videonya. Eksperimen.";
 "browser.settings.protected_video.reset" = "Lupakan Pilihan Laman Web";
 "browser.settings.protected_video.reset.detail" = "Tapak web yang anda buka dalam enjin lain dengan Lihat › Buka Halaman dalam WebKit atau Chromium, atau yang dialihkan ke WebKit untuk video mereka, buka seperti yang disyorkan semula.";

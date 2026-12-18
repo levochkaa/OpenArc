@@ -206,6 +206,8 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let defaultBrowserPromptStage = "browser.defaultBrowserPrompt.stage"
         static let defaultBrowserPromptSince = "browser.defaultBrowserPrompt.since"
         static let defaultBrowserPromptPrevious = "browser.defaultBrowserPrompt.previous"
+        static let defaultBrowserHoldStage = "browser.defaultBrowserPrompt.holdStage"
+        static let defaultBrowserHoldSince = "browser.defaultBrowserPrompt.holdSince"
         static let openArcToolbar = "browser.settings.openArcToolbar"
         static let siteToolbarShowsFullURL = "browser.settings.siteToolbarShowsFullURL"
         static let chatButtonShown = "browser.settings.chatButtonShown"
@@ -266,13 +268,6 @@ final class BrowserUserPreferencesStore: ObservableObject {
     static let littleWindowOptionCommandClickKey = "browser.settings.littleWindowOptionCommandClick"
     /// Read by the engine through `BrowserPeekSettings`.
     static let smallWindowLifetimeKey = "browser.settings.smallWindowLifetime"
-
-    /// Whether `~/.local/bin/openarc` is the link an OpenArc with agent access on made.
-    private static var linkedAgentTool: Bool {
-        let link = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/openarc").path
-        return (try? FileManager.default.destinationOfSymbolicLink(atPath: link))?
-            .hasSuffix("Contents/Resources/bin/openarc") == true
-    }
 
     @Published var automaticUpdatesEnabled: Bool {
         didSet { userDefaults.set(automaticUpdatesEnabled, forKey: Key.automaticUpdatesEnabled) }
@@ -625,6 +620,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     private let userDefaults: UserDefaults
 
+    /// The person set agent access themselves, rather than leaving its default.
+    var agentAccessChosen: Bool {
+        userDefaults.object(forKey: Key.agentAccessEnabled) != nil
+    }
+
     /// The active profile's search engine (Settings ▸ Profiles).
     var searchEngine: BrowserSearchEngine {
         get { profileSettings(for: activeProfileID).searchEngine }
@@ -678,6 +678,25 @@ final class BrowserUserPreferencesStore: ObservableObject {
         }
     }
 
+    /// What OpenArc remembers of being the default browser, to tell when another one takes its place
+    /// (`core_default_browser_hold_check`).
+    var defaultBrowserHoldState: CoreDefaultBrowserHoldState {
+        get {
+            CoreDefaultBrowserHoldState(
+                stage: coreDefaultBrowserHoldStageNamed(name: userDefaults
+                    .string(forKey: Key.defaultBrowserHoldStage)),
+                since: userDefaults.double(forKey: Key.defaultBrowserHoldSince),
+            )
+        }
+        set {
+            userDefaults.set(
+                coreDefaultBrowserHoldStageName(stage: newValue.stage),
+                forKey: Key.defaultBrowserHoldStage,
+            )
+            userDefaults.set(newValue.since, forKey: Key.defaultBrowserHoldSince)
+        }
+    }
+
     /// The browser that opened links before a week's trial began, by its bundle identifier, for Switch Back.
     var defaultBrowserPromptPrevious: String? {
         get { userDefaults.string(forKey: Key.defaultBrowserPromptPrevious) }
@@ -722,7 +741,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         self.agentAccessEnabled = Self.loadBool(
             userDefaults,
             key: Key.agentAccessEnabled,
-            defaultValue: Self.linkedAgentTool,
+            defaultValue: true,
         )
         self.agentApprovals = userDefaults.data(forKey: Key.agentApprovals)
             .flatMap { try? JSONDecoder().decode([BrowserAgentApproval].self, from: $0) } ?? []

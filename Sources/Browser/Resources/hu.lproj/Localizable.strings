@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Váltson a Következő osztott ablaktáblára";
 "browser.menu.focus_previous_split_pane" = "Váltson az előző osztott ablaktáblára";
 "browser.settings.sidebar_position.left" = "Balra";
-"browser.settings.sidebar_position.right" = "Igaz";
+"browser.settings.sidebar_position.right" = "Jobbra";
 "browser.menu.move_sidebar_right" = "Mozgassa az oldalsávot jobbra";
 "browser.menu.move_sidebar_left" = "Mozgassa az oldalsávot balra";
 "browser.menu.show_toolbar" = "Eszköztár megjelenítése";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Tartsa";
 "browser.default_browser.switch_back" = "Váltson vissza";
 "browser.default_browser.switch_back.windows" = "Alapértelmezett alkalmazások…";
+"browser.default_browser.lost.title" = "Az alapértelmezett böngésző megváltozott";
+"browser.default_browser.lost.message" = "Az OpenArc már nem az alapértelmezett böngésző. Legyen újra az OpenArc az alapértelmezett böngésző?";
+"browser.default_browser.lost.decline" = "Köszönöm, nem";
 "browser.settings.profiles.new_profile" = "Új profil";
 "browser.settings.profiles.rename" = "Átnevezés…";
 "browser.settings.profiles.rename_prompt.title" = "Profil átnevezése";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Matrica";
 "browser.app_icon.monochrome" = "Monokróm";
 "browser.app_icon.hologram_monochrome" = "Monokróm hologram";
+"browser.settings.app_icon.note.windows" = "A Start menü és a tálcára rögzített gombok megtartják az eredeti ikont.";
 "browser.settings.recent_pages_previews" = "Tekintse meg a Linear, Notion és Figma legújabb oldalait";
 "browser.capture.portrait" = "Rögzítsen portré módban";
 "browser.live_folders.menu" = "Élő mappák";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Indítsa újra most";
 "browser.settings.engine.later" = "Később";
 "browser.settings.protected_video.section" = "Védett videó";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "A védett videó áthelyezése a WebKitbe";
-"browser.settings.protected_video.webkit.detail" = "Az az oldal, amelynek védett videóját a Chromium nem tudja lejátszani, újra megnyílik a WebKitben, amely az Apple FairPlay használatával játssza le, és a webhelye folyamatosan ott nyílik meg. A Netflix, a Disney+, a Prime Video és más streaming oldalak azonnal megnyílnak. Az oldal cookie-jai megjelennek, így Ön bejelentkezve marad; A WebKit oldalaknak nincs kiterjesztése. Ki, egy ilyen oldal helyett a WebKit szolgáltatást kínálja.";
-"browser.settings.protected_video.fairplay" = "Játssz le védett médiát a Chromiumban a FairPlay segítségével";
+"browser.settings.protected_video.webkit.detail" = "Az az oldal, amelynek védett videóját a Chromium nem tudja lejátszani, újra megnyílik a WebKitben, amely az Apple FairPlay használatával játssza le, és a webhelye folyamatosan ott nyílik meg. A Prime Video és más streaming oldalak azonnal megnyílnak. Az oldal cookie-jai megjelennek, így Ön bejelentkezve marad; A WebKit oldalaknak nincs kiterjesztése. Ki, egy ilyen oldal helyett a WebKit szolgáltatást kínálja.";
 "browser.settings.protected_video.fairplay.detail" = "A Spotify, a Netflix és a Disney+ a Chromiumban marad az Ön bővítményeivel: az oldal megkapja az Apple FairPlay-jét, a natív lejátszó pedig lejátssza a dalait és megrajzolja a videóját. Kísérleti.";
 "browser.settings.protected_video.reset" = "Felejtsd el a Webhelyválasztást";
 "browser.settings.protected_video.reset.detail" = "Azok a webhelyek, amelyeket a másik motorban nyitott meg a Nézet › Oldal megnyitása a WebKitben vagy a Chromiumban, vagy amelyek a WebKitbe költöztek a videójukhoz, nyissa meg újra a javasolt módon.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Az asszisztens nincs telepítve";
 "browser.settings.chat.agent_detail" = "pi, egy nyílt forráskódú ügynök, kérésre letöltve és az alkalmazáson kívül tárolva.";
 "browser.settings.chat.agent_remove" = "Távolítsa el";
-"browser.chat.install_button" = "Telepítési asszisztens (%@)";
+"browser.chat.install_button" = "Asszisztens telepítése (%@)";
 "browser.chat.install_downloading" = "Letöltés… %d%%";
 "browser.chat.install_download_failed" = "A letöltés nem sikerült (%d).";
 "browser.settings.chat.agent_installed" = "Az asszisztens telepítve (pi %@)";

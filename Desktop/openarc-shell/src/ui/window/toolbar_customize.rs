@@ -287,7 +287,7 @@ impl BrowserWindow {
                     .child(reset)
                     .child(done),
             );
-        let card = card.child(crate::platform::over_pages::marker());
+        let card = card.child(crate::platform::over_pages::marker_rounded(px(PALETTE_RADIUS)));
         Some(deferred(anchored().position(point(x, y)).child(card)).with_priority(1).into_any_element())
     }
 

@@ -266,7 +266,17 @@ private final class BrowserPageWatchNotificationDelegate: NSObject, UNUserNotifi
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void,
     ) {
-        let urlString = response.notification.request.content.userInfo[BrowserPageWatchChecker.urlKey] as? String
+        let content = response.notification.request.content
+        // The app's notice that another browser is the default now answers through its own buttons.
+        if content.categoryIdentifier == BrowserDefaultBrowserNotice.category {
+            let action = response.actionIdentifier
+            completionHandler()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { BrowserDefaultBrowserNotice.clicked(action) }
+            }
+            return
+        }
+        let urlString = content.userInfo[BrowserPageWatchChecker.urlKey] as? String
         completionHandler()
         guard let urlString, let url = URL(string: urlString) else { return }
         DispatchQueue.main.async {

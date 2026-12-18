@@ -190,6 +190,15 @@ delete exactly those files, so nothing else in the folder is touched. An update 
 place (`/S /UPDATE`), which waits for the app to quit and keeps the folder, Start shortcut and profile
 (`%LOCALAPPDATA%\OpenArc`). The uninstaller keeps the profile unless the person asks to delete it.
 
+While the installer waits for the app's files and replaces them it holds the mutex `Local\<app id>-Install`. An
+`openarc.exe` started meanwhile, with no OpenArc running to take its links, would run a program half old and half
+new and keep files open that are about to be written: it writes its arguments to
+`%LOCALAPPDATA%\<app id>\launch-after-install.txt` and ends (`openarc_update::launch_after_install`), and a silent
+installer starts the app with them when it is done. Without such a launch, Restart and Update's installer starts
+the app itself, with `--after-update`: where the person already started the app again, that launch opens no second
+window (`instance.rs`). An installer that gives up after a minute of busy files (another copy still runs, such as
+a site installed as an app) replaces nothing and starts the app the same way.
+
 `--app-id ID --app-name NAME` builds a copy that lives beside a real install: its own folder, profile
 (`%LOCALAPPDATA%\<ID>`), registry entries and Start shortcut. Checks use it with a throwaway key:
 
@@ -342,7 +351,7 @@ while Automatic Updates is on. What it does depends on how it was installed (`in
   checks its size, SHA-256 and signature, and offers Restart and Update; at quit it copies the image beside the
   running one and renames it over it (`Desktop/openarc-update/src/linux.rs`), so the file is whole at every moment
   and the running process keeps its open copy. Restart and Update starts the new image once the old process has
-  ended; while the computer is idle (GNOME's or the freedesktop screen saver is active, or logind marks the session
+  ended, with `--after-update`, so an image the person started meanwhile opens no second window; while the computer is idle (GNOME's or the freedesktop screen saver is active, or logind marks the session
   locked) and nothing plays, the app does the same on its own. The `.zsync` lets AppImageUpdate and other tools update it too, downloading only the changed blocks.
 - **.deb, .rpm**, or an AppImage in a folder it cannot write: the toast says a new version is out and opens the
   download page; for a package, apt or dnf installs it from the package repository (below) with the system's other

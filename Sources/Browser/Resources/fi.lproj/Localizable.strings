@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Vaihda seuraavaan jaettuun ruutuun";
 "browser.menu.focus_previous_split_pane" = "Vaihda edelliseen jaettuun ruutuun";
 "browser.settings.sidebar_position.left" = "Vasen";
-"browser.settings.sidebar_position.right" = "Oikein";
+"browser.settings.sidebar_position.right" = "Oikea";
 "browser.menu.move_sidebar_right" = "Siirrä sivupalkki oikealle";
 "browser.menu.move_sidebar_left" = "Siirrä sivupalkki vasemmalle";
 "browser.menu.show_toolbar" = "Näytä työkalupalkki";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Pidä";
 "browser.default_browser.switch_back" = "Vaihda takaisin";
 "browser.default_browser.switch_back.windows" = "Oletussovellukset…";
+"browser.default_browser.lost.title" = "Oletusselaimesi vaihdettiin";
+"browser.default_browser.lost.message" = "OpenArc ei ole enää oletusselaimesi. Asetetaanko OpenArc uudelleen oletusselaimeksi?";
+"browser.default_browser.lost.decline" = "Ei kiitos";
 "browser.settings.profiles.new_profile" = "Uusi profiili";
 "browser.settings.profiles.rename" = "Nimeä uudelleen…";
 "browser.settings.profiles.rename_prompt.title" = "Nimeä profiili uudelleen";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Tarra";
 "browser.app_icon.monochrome" = "Yksivärinen";
 "browser.app_icon.hologram_monochrome" = "Hologrammi yksivärinen";
+"browser.settings.app_icon.note.windows" = "Käynnistä-valikko ja tehtäväpalkkiin kiinnitetyt painikkeet säilyttävät alkuperäisen kuvakkeen.";
 "browser.settings.recent_pages_previews" = "Esikatsele viimeisimmät sivut Lineaarista, Käsitteestä ja Figmasta";
 "browser.capture.portrait" = "Kuvaa muotokuvatilassa";
 "browser.live_folders.menu" = "Live-kansiot";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Käynnistä nyt uudelleen";
 "browser.settings.engine.later" = "Myöhemmin";
 "browser.settings.protected_video.section" = "Suojattu video";
+"browser.settings.protected_video.engine" = "Moottori";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Siirrä suojattu video WebKitiin";
-"browser.settings.protected_video.webkit.detail" = "Sivu, jonka suojattua videota Chromium ei voi toistaa, avautuu uudelleen WebKitissä, joka toistaa sen Applen FairPlayn kanssa, ja sen sivusto avautuu siellä jatkuvasti. Netflix, Disney+, Prime Video ja muut suoratoistosivustot avautuvat siellä heti. Sivuston evästeet tulevat mukaan, joten pysyt kirjautuneena; WebKit-sivuilla ei ole laajennuksia. Pois päältä, tällainen sivu tarjoaa sen sijaan WebKitin.";
-"browser.settings.protected_video.fairplay" = "Toista suojattua mediaa Chromiumissa FairPlayn avulla";
+"browser.settings.protected_video.webkit.detail" = "Sivu, jonka suojattua videota Chromium ei voi toistaa, avautuu uudelleen WebKitissä, joka toistaa sen Applen FairPlayn kanssa, ja sen sivusto avautuu siellä jatkuvasti. Prime Video ja muut suoratoistosivustot avautuvat siellä heti. Sivuston evästeet tulevat mukaan, joten pysyt kirjautuneena; WebKit-sivuilla ei ole laajennuksia. Pois päältä, tällainen sivu tarjoaa sen sijaan WebKitin.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix ja Disney+ pysyvät Chromiumissa laajennuksiesi kanssa: sivu saa Applen FairPlayn, ja natiivisoitin toistaa kappaleitaan ja piirtää videonsa. Kokeellinen.";
 "browser.settings.protected_video.reset" = "Unohda Website Choices";
 "browser.settings.protected_video.reset.detail" = "Verkkosivustot, jotka avasit toisessa moottorissa Näytä › Avaa sivu WebKitissä tai Chromiumissa tai jotka on siirretty WebKitiin videota varten, avaa suosituksen mukaisesti uudelleen.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Assistantia ei ole asennettu";
 "browser.settings.chat.agent_detail" = "pi, avoimen lähdekoodin agentti, joka ladataan pyynnöstä ja säilytetään sovelluksen ulkopuolella.";
 "browser.settings.chat.agent_remove" = "Poista";
-"browser.chat.install_button" = "Asennusapuri (%@)";
+"browser.chat.install_button" = "Asenna avustaja (%@)";
 "browser.chat.install_downloading" = "Ladataan… %d%%";
 "browser.chat.install_download_failed" = "Lataus epäonnistui (%d).";
 "browser.settings.chat.agent_installed" = "Assistant asennettu (pi %@)";

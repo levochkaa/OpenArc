@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "עבור לחלונית המפוצלת הבאה";
 "browser.menu.focus_previous_split_pane" = "עבור לחלונית המפוצלת הקודמת";
 "browser.settings.sidebar_position.left" = "שמאל";
-"browser.settings.sidebar_position.right" = "נכון";
+"browser.settings.sidebar_position.right" = "ימין";
 "browser.menu.move_sidebar_right" = "הזז את סרגל הצד ימינה";
 "browser.menu.move_sidebar_left" = "הזז את סרגל הצד שמאלה";
 "browser.menu.show_toolbar" = "הצג את סרגל הכלים";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "שמור";
 "browser.default_browser.switch_back" = "החלף אחורה";
 "browser.default_browser.switch_back.windows" = "אפליקציות ברירת מחדל...";
+"browser.default_browser.lost.title" = "דפדפן ברירת המחדל שלך השתנה";
+"browser.default_browser.lost.message" = "OpenArc כבר אינו דפדפן ברירת המחדל שלך. להפוך שוב את OpenArc לדפדפן ברירת המחדל?";
+"browser.default_browser.lost.decline" = "לא, תודה";
 "browser.settings.profiles.new_profile" = "פרופיל חדש";
 "browser.settings.profiles.rename" = "שנה שם...";
 "browser.settings.profiles.rename_prompt.title" = "שנה את שם הפרופיל";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "מדבקה";
 "browser.app_icon.monochrome" = "מונוכרום";
 "browser.app_icon.hologram_monochrome" = "הולוגרמה מונוכרום";
+"browser.settings.app_icon.note.windows" = "תפריט התחל והלחצנים המוצמדים לשורת המשימות שומרים על הסמל המקורי.";
 "browser.settings.recent_pages_previews" = "תצוגה מקדימה של דפים אחרונים על Linear, Notion ו- Figma";
 "browser.capture.portrait" = "צילום במצב פורטרט";
 "browser.live_folders.menu" = "תיקיות חיות";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "הפעל מחדש עכשיו";
 "browser.settings.engine.later" = "מאוחר יותר";
 "browser.settings.protected_video.section" = "סרטון מוגן";
+"browser.settings.protected_video.engine" = "מנוע";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "העבר וידאו מוגן ל- WebKit";
-"browser.settings.protected_video.webkit.detail" = "עמוד שהסרטון המוגן שלו Chromium לא יכול להפעיל נפתח מחדש ב-WebKit, שמשמיע אותו עם FairPlay של אפל, והאתר שלו כל הזמן נפתח שם. Netflix, Disney+, Prime Video ואתרי סטרימינג אחרים נפתחים שם מיד. עוגיות האתר מגיעות, אז אתה נשאר מחובר; לדפי WebKit אין הרחבות. כבוי, דף כזה מציע WebKit במקום זאת.";
-"browser.settings.protected_video.fairplay" = "הפעל מדיה מוגנת ב-Chromium עם FairPlay";
+"browser.settings.protected_video.webkit.detail" = "עמוד שהסרטון המוגן שלו Chromium לא יכול להפעיל נפתח מחדש ב-WebKit, שמשמיע אותו עם FairPlay של אפל, והאתר שלו כל הזמן נפתח שם. Prime Video ואתרי סטרימינג אחרים נפתחים שם מיד. עוגיות האתר מגיעות, אז אתה נשאר מחובר; לדפי WebKit אין הרחבות. כבוי, דף כזה מציע WebKit במקום זאת.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix ו-Disney+ נשארים ב-Chromium, עם ההרחבות שלך: הדף מקבל את FairPlay של אפל, ונגן מקומי מנגן את השירים שלו ומצייר את הסרטון שלו. נִסיוֹנִי.";
 "browser.settings.protected_video.reset" = "עזוב את אפשרויות האתר";
 "browser.settings.protected_video.reset.detail" = "אתרים שפתחת במנוע השני עם View › Open Page ב-WebKit או Chromium, או שעברו ל-WebKit עבור הסרטון שלהם, ייפתחו שוב כמומלץ.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Assistant לא מותקן";
 "browser.settings.chat.agent_detail" = "pi, סוכן קוד פתוח, הורדה לפי בקשה ונשמר מחוץ לאפליקציה.";
 "browser.settings.chat.agent_remove" = "הסר";
-"browser.chat.install_button" = "התקן את עוזר (%@)";
+"browser.chat.install_button" = "התקן את העוזר (%@)";
 "browser.chat.install_downloading" = "מוריד... %d%%";
 "browser.chat.install_download_failed" = "ההורדה נכשלה (%d).";
 "browser.settings.chat.agent_installed" = "Assistant מותקן (pi %@)";

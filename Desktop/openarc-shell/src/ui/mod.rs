@@ -101,6 +101,11 @@ pub fn install(cx: &mut App) {
             Some((identifier, name)) => cx.set_app_identity(&identifier, &name),
             None => cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id()),
         }
+        // The windows start with the program's icon. One chosen in Settings ▸ Icon goes on as a browser window
+        // opens, and on its class, which every later window takes its icon from.
+        if settings::app_icon_chosen() {
+            cx.observe_new(|_: &mut window::BrowserWindow, _, cx| cx.defer(|_| settings::apply_app_icon())).detach();
+        }
     }
     // Linux: notifications carry the app's name, and its icon and desktop entry by the id the packages install them
     // under.

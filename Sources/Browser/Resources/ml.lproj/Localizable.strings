@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "അടുത്ത സ്പ്ലിറ്റ് പാളിയിലേക്ക് മാറുക";
 "browser.menu.focus_previous_split_pane" = "മുമ്പത്തെ സ്പ്ലിറ്റ് പാളിയിലേക്ക് മാറുക";
 "browser.settings.sidebar_position.left" = "ഇടത്";
-"browser.settings.sidebar_position.right" = "ശരിയാണ്";
+"browser.settings.sidebar_position.right" = "വലത്";
 "browser.menu.move_sidebar_right" = "സൈഡ്ബാർ വലത്തേക്ക് നീക്കുക";
 "browser.menu.move_sidebar_left" = "സൈഡ്‌ബാർ ഇടത്തേക്ക് നീക്കുക";
 "browser.menu.show_toolbar" = "ടൂൾബാർ കാണിക്കുക";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "സൂക്ഷിക്കുക";
 "browser.default_browser.switch_back" = "തിരികെ മാറുക";
 "browser.default_browser.switch_back.windows" = "ഡിഫോൾട്ട് ആപ്പുകൾ...";
+"browser.default_browser.lost.title" = "നിങ്ങളുടെ ഡിഫോൾട്ട് ബ്രൗസർ മാറ്റിയിരിക്കുന്നു";
+"browser.default_browser.lost.message" = "OpenArc ഇനി നിങ്ങളുടെ ഡിഫോൾട്ട് ബ്രൗസർ അല്ല. OpenArc വീണ്ടും ഡിഫോൾട്ട് ബ്രൗസർ ആക്കണോ?";
+"browser.default_browser.lost.decline" = "വേണ്ട, നന്ദി";
 "browser.settings.profiles.new_profile" = "പുതിയ പ്രൊഫൈൽ";
 "browser.settings.profiles.rename" = "പേരുമാറ്റുക...";
 "browser.settings.profiles.rename_prompt.title" = "പ്രൊഫൈലിൻ്റെ പേരുമാറ്റുക";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "സ്റ്റിക്കർ";
 "browser.app_icon.monochrome" = "മോണോക്രോം";
 "browser.app_icon.hologram_monochrome" = "ഹോളോഗ്രാം മോണോക്രോം";
+"browser.settings.app_icon.note.windows" = "സ്റ്റാർട്ട് മെനുവും ടാസ്ക്ബാറിൽ പിൻ ചെയ്ത ബട്ടണുകളും യഥാർത്ഥ ഐക്കൺ തന്നെ നിലനിർത്തും.";
 "browser.settings.recent_pages_previews" = "ലീനിയർ, നോഷൻ, ഫിഗ്മ എന്നിവയിലെ സമീപകാല പേജുകൾ പ്രിവ്യൂ ചെയ്യുക";
 "browser.capture.portrait" = "പോർട്രെയിറ്റ് മോഡിൽ ക്യാപ്‌ചർ ചെയ്യുക";
 "browser.live_folders.menu" = "തത്സമയ ഫോൾഡറുകൾ";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "ഇപ്പോൾ വീണ്ടും സമാരംഭിക്കുക";
 "browser.settings.engine.later" = "പിന്നീട്";
 "browser.settings.protected_video.section" = "സംരക്ഷിത വീഡിയോ";
+"browser.settings.protected_video.engine" = "എഞ്ചിൻ";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "പരിരക്ഷിത വീഡിയോ WebKit-ലേക്ക് നീക്കുക";
-"browser.settings.protected_video.webkit.detail" = "സംരക്ഷിത വീഡിയോ Chromium പ്ലേ ചെയ്യാൻ കഴിയാത്ത ഒരു പേജ് WebKit-ൽ വീണ്ടും തുറക്കുന്നു, അത് Apple-ൻ്റെ FairPlay-യിൽ പ്ലേ ചെയ്യുന്നു, അതിൻ്റെ സൈറ്റ് അവിടെ തുറന്ന് കൊണ്ടിരിക്കും. Netflix, Disney+, Prime Video, മറ്റ് സ്ട്രീമിംഗ് സൈറ്റുകൾ എന്നിവ അവിടെ ഉടൻ തുറക്കുന്നു. സൈറ്റിൻ്റെ കുക്കികൾ വരുന്നു, അതിനാൽ നിങ്ങൾ സൈൻ ഇൻ ചെയ്‌തിരിക്കുക; WebKit പേജുകൾക്ക് വിപുലീകരണങ്ങളൊന്നുമില്ല. ഓഫാണ്, പകരം അത്തരമൊരു പേജ് വെബ്കിറ്റ് വാഗ്ദാനം ചെയ്യുന്നു.";
-"browser.settings.protected_video.fairplay" = "FairPlay ഉപയോഗിച്ച് Chromium-ൽ പരിരക്ഷിത മീഡിയ പ്ലേ ചെയ്യുക";
+"browser.settings.protected_video.webkit.detail" = "സംരക്ഷിത വീഡിയോ Chromium പ്ലേ ചെയ്യാൻ കഴിയാത്ത ഒരു പേജ് WebKit-ൽ വീണ്ടും തുറക്കുന്നു, അത് Apple-ൻ്റെ FairPlay-യിൽ പ്ലേ ചെയ്യുന്നു, അതിൻ്റെ സൈറ്റ് അവിടെ തുറന്ന് കൊണ്ടിരിക്കും. Prime Video, മറ്റ് സ്ട്രീമിംഗ് സൈറ്റുകൾ എന്നിവ അവിടെ ഉടൻ തുറക്കുന്നു. സൈറ്റിൻ്റെ കുക്കികൾ വരുന്നു, അതിനാൽ നിങ്ങൾ സൈൻ ഇൻ ചെയ്‌തിരിക്കുക; WebKit പേജുകൾക്ക് വിപുലീകരണങ്ങളൊന്നുമില്ല. ഓഫാണ്, പകരം അത്തരമൊരു പേജ് വെബ്കിറ്റ് വാഗ്ദാനം ചെയ്യുന്നു.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix, Disney+ എന്നിവ നിങ്ങളുടെ വിപുലീകരണങ്ങളോടൊപ്പം Chromium-ൽ തുടരും: പേജിന് Apple-ൻ്റെ FairPlay ലഭിക്കുന്നു, കൂടാതെ ഒരു നേറ്റീവ് പ്ലെയർ അതിൻ്റെ പാട്ടുകൾ പ്ലേ ചെയ്യുകയും അതിൻ്റെ വീഡിയോ വരയ്ക്കുകയും ചെയ്യുന്നു. പരീക്ഷണാത്മകം.";
 "browser.settings.protected_video.reset" = "വെബ്‌സൈറ്റ് ചോയ്‌സുകൾ മറക്കുക";
 "browser.settings.protected_video.reset.detail" = "മറ്റൊരു എഞ്ചിനിൽ നിങ്ങൾ തുറന്ന വെബ്‌സൈറ്റുകൾ കാണുക › WebKit അല്ലെങ്കിൽ Chromium-ൽ പേജ് തുറക്കുക, അല്ലെങ്കിൽ അവരുടെ വീഡിയോയ്‌ക്കായി WebKit-ലേക്ക് നീക്കി, ശുപാർശ ചെയ്‌തത് പോലെ വീണ്ടും തുറക്കുക.";

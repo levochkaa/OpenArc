@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "mantener";
 "browser.default_browser.switch_back" = "Volver atrás";
 "browser.default_browser.switch_back.windows" = "Aplicaciones predeterminadas...";
+"browser.default_browser.lost.title" = "Se ha cambiado tu navegador predeterminado";
+"browser.default_browser.lost.message" = "OpenArc ya no es tu navegador predeterminado. ¿Quieres que OpenArc vuelva a ser el navegador predeterminado?";
+"browser.default_browser.lost.decline" = "No, gracias";
 "browser.settings.profiles.new_profile" = "Nuevo perfil";
 "browser.settings.profiles.rename" = "Cambiar nombre…";
 "browser.settings.profiles.rename_prompt.title" = "Cambiar nombre de perfil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Pegatina";
 "browser.app_icon.monochrome" = "monocromo";
 "browser.app_icon.hologram_monochrome" = "Holograma monocromo";
+"browser.settings.app_icon.note.windows" = "El menú Inicio y los botones anclados a la barra de tareas conservan el icono original.";
 "browser.settings.recent_pages_previews" = "Vista previa de páginas recientes sobre Linear, Notion y Figma";
 "browser.capture.portrait" = "Capturar en modo retrato";
 "browser.live_folders.menu" = "Carpetas en vivo";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Relanzar ahora";
 "browser.settings.engine.later" = "Más tarde";
 "browser.settings.protected_video.section" = "Vídeo protegido";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Mover vídeo protegido a WebKit";
-"browser.settings.protected_video.webkit.detail" = "Una página cuyo vídeo protegido Chromium no puede reproducir se vuelve a abrir en WebKit, que lo reproduce con FairPlay de Apple, y su sitio sigue abriéndose allí. Netflix, Disney+, Prime Video y otros sitios de transmisión se abren allí de inmediato. Las cookies del sitio aparecen, por lo que permaneces conectado; Las páginas WebKit no tienen extensiones. Desactivado, dicha página ofrece WebKit en su lugar.";
-"browser.settings.protected_video.fairplay" = "Reproduzca medios protegidos en Chromium con FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Una página cuyo vídeo protegido Chromium no puede reproducir se vuelve a abrir en WebKit, que lo reproduce con FairPlay de Apple, y su sitio sigue abriéndose allí. Prime Video y otros sitios de transmisión se abren allí de inmediato. Las cookies del sitio aparecen, por lo que permaneces conectado; Las páginas WebKit no tienen extensiones. Desactivado, dicha página ofrece WebKit en su lugar.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix y Disney+ se quedan en Chromium, con sus extensiones: la página obtiene FairPlay de Apple, y un reproductor nativo reproduce sus canciones y dibuja su vídeo. Experimental.";
 "browser.settings.protected_video.reset" = "Olvídese de las opciones de sitios web";
 "browser.settings.protected_video.reset.detail" = "Los sitios web que abrió en el otro motor con Ver > Abrir página en WebKit o Chromium, o que se movieron a WebKit para ver su video, se abren nuevamente como se recomienda.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Asistente no instalado";
 "browser.settings.chat.agent_detail" = "pi, un agente de código abierto, descargado a pedido y mantenido fuera de la aplicación.";
 "browser.settings.chat.agent_remove" = "Quitar";
-"browser.chat.install_button" = "Asistente de instalación (%@)";
+"browser.chat.install_button" = "Instalar asistente (%@)";
 "browser.chat.install_downloading" = "Descargando… %d%%";
 "browser.chat.install_download_failed" = "La descarga falló (%d).";
 "browser.settings.chat.agent_installed" = "Asistente instalado (pi %@)";

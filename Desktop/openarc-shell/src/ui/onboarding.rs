@@ -585,6 +585,47 @@ impl Render for Onboarding {
             .font_family(theme::ui_font_family())
             .children(leaving)
             .child(div().id(("browser.onboarding.step", self.index)).absolute().inset_0().opacity(fade).child(content))
+            // Windows and Linux draw no title bar for this window: its empty places move it, and it closes from
+            // its own button.
+            .when(!cfg!(target_os = "macos"), |root| {
+                root.window_control_area(gpui::WindowControlArea::Drag).child(self.close_button(cx))
+            })
+    }
+}
+
+impl Onboarding {
+    /// The window's close button where the system draws none, in the step's ink.
+    fn close_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on_blue = matches!(self.step(), Step::Welcome | Step::Done);
+        let ink = if on_blue { rgb(palette::CREAM) } else { rgb(palette::INK) };
+        let hover = if on_blue { Rgba { r: 1., g: 1., b: 1., a: 0.16 } } else { Rgba { r: 0., g: 0., b: 0., a: 0.08 } };
+        let cross = symbols::symbol("xmark", 12., Weight::Semibold);
+        div()
+            .id("browser.onboarding.close")
+            .role(Role::Button)
+            .aria_label(SharedString::from(t("browser.command_bar.close")))
+            .absolute()
+            .top(px(10.))
+            .right(px(10.))
+            .size(px(28.))
+            .rounded(px(8.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .hover(move |button| button.bg(hover))
+            .child(svg().path(cross.path).w(cross.size.width).h(cross.size.height).text_color(ink))
+            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
+            .into_any_element()
+    }
+
+    /// Closes the window as its title bar's button does on the Mac: the welcome counts as done.
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+        if self.steps.contains(&Step::DefaultBrowser) {
+            crate::ui::default_browser_prompt::welcome_finished();
+        }
+        cx.set_global(OpenWindow(None));
+        window.remove_window();
     }
 }
 
@@ -1389,6 +1430,8 @@ impl Onboarding {
                 active,
                 cx.listener(move |_, _, _, cx| {
                     prefs::set_flag("browser.settings.siteURLToolbarEnabled", !toolbar_on);
+                    // The browser window behind the welcome shows the bar at once.
+                    crate::ui::window::windows::redraw_all(cx);
                     cx.notify();
                 }),
             ))
@@ -1400,6 +1443,7 @@ impl Onboarding {
                 active,
                 cx.listener(move |_, _, _, cx| {
                     prefs::set_flag(prefs::key::BOOKMARKS_BAR, !bookmarks_on);
+                    crate::ui::window::windows::redraw_all(cx);
                     cx.notify();
                 }),
             ));

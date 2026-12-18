@@ -637,7 +637,7 @@ impl BrowserWindow {
                         }))
                         .child(content)
                         // Pages draw over the window elsewhere: while it slides over the page, the page gives way.
-                        .child(crate::platform::over_pages::marker()),
+                        .child(crate::platform::over_pages::marker_rounded(radius)),
                 )
                 .children(self.chat_pinned().then_some(handle))
                 .children(watcher)

@@ -266,7 +266,7 @@ final class BrowserSiteControlsNSView: NSView {
         forwardButton.onLongPress = forwardButton.onSecondaryClick
         reloadButton.onAction = { [weak self] in self?.reloadOrStop() }
         copyButton.onAction = { [weak self] in self?.copyURL() }
-        siteButton.onAction = { [weak self] in self?.showControlCenter() }
+        siteButton.onAction = { [weak self] in self?.toggleControlCenter() }
         splitButton.onAction = { [weak self] in self?.splitButtonPressed() }
         extensionPopovers.onPresentationChanged = { [weak self] in self?.refreshHover() }
         coalescedRefresh.observe([
@@ -729,6 +729,12 @@ final class BrowserSiteControlsNSView: NSView {
 
     /// Opens the site control center with its extensions, from the site
     /// button or from `anchor` while these controls are off screen.
+    /// The site button: the control center under it, or closed when it shows.
+    func toggleControlCenter() {
+        guard model.currentTab != nil, !isSidebarResizing else { return }
+        extensionPopovers.toggleControlCenter(relativeTo: siteButton, preferredEdge: .minY)
+    }
+
     func showControlCenter(anchor: NSView? = nil, preferredEdge: NSRectEdge? = nil) {
         guard model.currentTab != nil, !isSidebarResizing else { return }
         // From the keyboard the button may still be hidden, and a popover needs a shown view.

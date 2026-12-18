@@ -2324,6 +2324,10 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
 - Settings (`BrowserSettingsViewController`, `BrowserMaxSettingsViewController`): OpenArc ▸ Settings… (⌘,) opens
   `ui/settings/` over the browser window, its child, 684 × 650 pt with the title and the row of panes drawn by the
   shell (symbols at the large symbol scale, dimmed in a window in the background) and each pane's sections in cards.
+  On Windows and Linux the system's title bar carries the title and the close button, and the content is the row of
+  panes and the cards (684 × 624 pt); Close Tab's and Close Window's keys close the window on every platform, but
+  while a shortcut is being recorded. A switch redraws the browser windows too, which read many settings as they
+  lay out (the bookmarks bar).
   Every setting reads and writes the AppKit interface's key in the app's defaults (`settings/prefs.rs` over
   `openarc-native`'s `settings`; on Windows and Linux the defaults live in `Preferences` beside the session), the core
   reads and writes link rules, site searches, content blocking, Max, site permissions and shortcut overrides, and the
@@ -2431,7 +2435,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
 
   Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read
   by it at launch only (its preferences store does not see the shell's writes). Kept but not acted on by the shell
-  yet: FairPlay in Chromium (the engine's; streaming sites and site
+  yet: Protected Video's Engine choice, shown on the Mac only (the FairPlay bridges are the AppKit interface's, so
+  the shell opens their sites in WebKit whichever is chosen; streaming sites and site
   rules do move pages to WebKit, [engine-switching.md](engine-switching.md#the-gpui-shell)), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
@@ -2577,7 +2582,17 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   viewers. Windows offers Default Apps… instead. Closing either
   question leaves the system settings alone. The core records the question as done before it appears. Settings ▸
   Accounts ▸ Default Browser ▸ "Ask again if OpenArc isn't the default" turns reminders off.
-- About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free
+  The same checks (10 s after launch and every 5 minutes; AppKit: at launch, as the app comes forward and hourly, the
+  system asked at most every 5 minutes) notice another browser taking OpenArc's place as the default
+  (`hold_check`, the keys `browser.defaultBrowserPrompt.holdStage` and `.holdSince`): "Your default browser was
+  changed" with Set OpenArc as default and No Thanks. Windows and Linux post it as a system notification with both
+  buttons (tag `default-browser-lost`, heard in `site_notifications`; a click on the notice itself opens Settings ▸
+  Accounts); the Mac shell asks over the browser window in front; AppKit posts a notification where macOS already
+  lets OpenArc show them and asks over the window otherwise, never asking for the notification permission. A
+  notice without an answer comes once more a day later. A copy started with `--no-activate` or a runtime suffix,
+  and a Windows copy its installer did not register, neither track nor tell.
+- About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar (on Windows and Linux
+  under the system's title bar, with its close button), a quarter of the free
   height down the screen as `NSWindow.center` places it, the engine's version from the framework's Info.plist, the
   credits' links opening in a tab. Step `about` 4.1 % (the copies' names differ: "OpenArc Parity AppKit", "… GPUI").
 - The first-run welcome and Import from Another Browser… (`BrowserOnboardingWindowController`): `ui/onboarding.rs`,

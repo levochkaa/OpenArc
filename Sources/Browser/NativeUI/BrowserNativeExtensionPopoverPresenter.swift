@@ -22,6 +22,8 @@ import SecurityInterface
     private var popupController: BrowserExtensionActionPopupViewController?
     private weak var anchor: NSView?
     private var preferredEdge = NSRectEdge.minY
+    /// The press on the control center's own button that closed it as a click outside it, by its event number.
+    private var closingPress: Int?
 
     var isPresented: Bool { center.isShown || action?.isVisible == true }
 
@@ -127,6 +129,24 @@ import SecurityInterface
         onPresentationChanged()
     }
 
+    /// The control center's own button: the popover shows, or goes when it shows. The button's press closes a
+    /// transient popover as a click outside it, so its action finds the popover closing, or closed by that click,
+    /// and must not show it again.
+    func toggleControlCenter(relativeTo anchor: NSView, preferredEdge: NSRectEdge) {
+        let closedByThisClick =
+            if let closingPress, let event = NSApp.currentEvent, event.type == .leftMouseUp {
+                event.eventNumber == closingPress
+            } else {
+                false
+            }
+        closingPress = nil
+        if center.isShown || center.isClosing || closedByThisClick {
+            center.performClose(nil)
+            return
+        }
+        showControlCenter(relativeTo: anchor, preferredEdge: preferredEdge)
+    }
+
     func openExtension(id: String, relativeTo anchor: NSView, preferredEdge: NSRectEdge) {
         let popup = model.openExtension(id: id)
         close()
@@ -195,6 +215,17 @@ import SecurityInterface
     func windowWillClose(_ notification: Notification) {
         guard notification.object as? NSPanel === action else { return }
         close()
+    }
+
+    func popoverWillClose(_: Notification) {
+        guard let anchor, let event = NSApp.currentEvent, event.type == .leftMouseDown,
+              event.window === anchor.window,
+              anchor.bounds.contains(anchor.convert(event.locationInWindow, from: nil))
+        else {
+            closingPress = nil
+            return
+        }
+        closingPress = event.eventNumber
     }
 
     func popoverDidClose(_: Notification) {

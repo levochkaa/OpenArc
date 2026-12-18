@@ -1,6 +1,6 @@
 # Agent access
 
-`openarc` lets a shell or an AI agent drive a running OpenArc with the person's sign-ins. It is off until the person turns on Settings > Advanced > Agents > Let agents control OpenArc; a Mac where OpenArc had already linked the `openarc` tool, from when it was on by default, keeps it on. While on, OpenArc opens a Unix socket that only this user can reach (`~/Library/Application Support/OpenArc/agent.sock`) and links the command into `~/.local/bin`. Nothing listens on the network.
+`openarc` lets a shell or an AI agent drive a running OpenArc with the person's sign-ins. Settings > Advanced > Agents > Let agents control OpenArc is on until the person turns it off, in both interfaces and on every platform; a stored off stays off. While on, OpenArc opens a Unix socket that only this user can reach (`~/Library/Application Support/OpenArc/agent.sock`), and asks the person about each new agent as below. Nothing listens on the network. The default writes nothing outside OpenArc's own folders: the Mac app links the command into `~/.local/bin` only once the person has set the switch themselves (off and on again makes the link), and moves a link an earlier OpenArc made to itself (`installAgentCommandLineTool`, `install_command_line_tool`). Until then the command runs from the bundle, `OpenArc.app/Contents/Resources/bin/openarc`.
 
     export OPENARC_SESSION="$(uuidgen)"
     openarc open https://example.com

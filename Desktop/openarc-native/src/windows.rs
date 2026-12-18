@@ -475,6 +475,118 @@ pub unsafe fn set_acrylic_backdrop(popup: *mut c_void, dark: Option<bool>) -> bo
     set(SYSTEM_BACKDROP_TYPE, TRANSIENT_WINDOW) == 0
 }
 
+/// The window property that keeps a pop-up's own procedure while [`pass_pointer_through`] stands before it.
+const PASSED_PROCEDURE: *const u16 = w!("OpenArc.PassedProcedure");
+
+unsafe extern "system" fn pointer_passing_procedure(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CallWindowProcW, GetPropW, HTTRANSPARENT, MA_NOACTIVATE, RemovePropW, WM_MOUSEACTIVATE, WM_NCDESTROY,
+        WM_NCHITTEST, WNDPROC,
+    };
+    unsafe {
+        match message {
+            // The pointer is over whatever window of the thread lies under this one, as over a tooltip control.
+            WM_NCHITTEST => HTTRANSPARENT as LRESULT,
+            WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
+            _ => {
+                let kept = if message == WM_NCDESTROY {
+                    RemovePropW(hwnd, PASSED_PROCEDURE)
+                } else {
+                    GetPropW(hwnd, PASSED_PROCEDURE)
+                };
+                if kept.is_null() {
+                    return DefWindowProcW(hwnd, message, wparam, lparam);
+                }
+                // SAFETY: the property holds the procedure the window had, which is never null.
+                let procedure = std::mem::transmute::<*mut c_void, WNDPROC>(kept);
+                CallWindowProcW(procedure, hwnd, message, wparam, lparam)
+            }
+        }
+    }
+}
+
+/// Makes a pop-up window that only shows something (a tooltip) pass the pointer to the window under it and never
+/// take the activation: what the pointer rests on below keeps its hover. Call it before the window gets a message
+/// from the pointer, as it opens.
+///
+/// # Safety
+///
+/// `popup` must be a live HWND of this thread.
+pub unsafe fn pass_pointer_through(popup: *mut c_void) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_WNDPROC, GetPropW, SetPropW};
+    unsafe {
+        if !GetPropW(popup, PASSED_PROCEDURE).is_null() {
+            return;
+        }
+        let own = GetWindowLongPtrW(popup, GWLP_WNDPROC);
+        if own != 0 && SetPropW(popup, PASSED_PROCEDURE, own as *mut c_void) != 0 {
+            let passing: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT = pointer_passing_procedure;
+            SetWindowLongPtrW(popup, GWLP_WNDPROC, passing as usize as isize);
+        }
+    }
+}
+
+/// Takes the system's frame off a pop-up window that is clear around what it shows (a tooltip's bubble and its
+/// shadow in a margin): no shadow, border or rounding of the window's own rectangle.
+///
+/// # Safety
+///
+/// `popup` must be an HWND of this thread, or gone.
+pub unsafe fn hide_window_frame(popup: *mut c_void) {
+    use windows_sys::Win32::{
+        Graphics::Dwm::{
+            DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+            DwmSetWindowAttribute,
+        },
+        UI::WindowsAndMessaging::IsWindow,
+    };
+    unsafe {
+        if IsWindow(popup) == 0 {
+            return;
+        }
+        for (attribute, value) in
+            [(DWMWA_NCRENDERING_POLICY, DWMNCRP_DISABLED), (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND)]
+        {
+            DwmSetWindowAttribute(
+                popup,
+                attribute as u32,
+                &value as *const i32 as *const c_void,
+                std::mem::size_of::<i32>() as u32,
+            );
+        }
+    }
+}
+
+/// Takes the system's border line off a pop-up that is clear around a rounded card of its own (the command bar):
+/// the line follows the system's corner, which is tighter than the card's, and showed past it.
+///
+/// # Safety
+///
+/// `popup` must be an HWND of this thread, or gone.
+pub unsafe fn hide_popup_border(popup: *mut c_void) {
+    use windows_sys::Win32::{
+        Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DwmSetWindowAttribute},
+        UI::WindowsAndMessaging::IsWindow,
+    };
+    unsafe {
+        if IsWindow(popup) == 0 {
+            return;
+        }
+        let none = DWMWA_COLOR_NONE;
+        DwmSetWindowAttribute(
+            popup,
+            DWMWA_BORDER_COLOR as u32,
+            &none as *const u32 as *const c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
+
 thread_local! {
     static LATER: std::cell::RefCell<Vec<Box<dyn FnOnce()>>> = std::cell::RefCell::default();
 }

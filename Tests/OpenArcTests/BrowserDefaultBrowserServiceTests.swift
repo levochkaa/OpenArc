@@ -125,3 +125,33 @@ import UniformTypeIdentifiers
     #expect(defaults.string(forKey: "browser.defaultBrowserPrompt.previous") == "example.previous")
     #expect(defaults.object(forKey: "browser.settings.defaultBrowserPromptsEnabled") as? Bool == false)
 }
+
+@Test func losingTheDefaultBrowserIsStoredUnderTheSameKeysAcrossInterfaces() throws {
+    let defaults =
+        try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserDefaultBrowser.hold")))
+    let preferences = BrowserUserPreferencesStore(userDefaults: defaults)
+    #expect(preferences.defaultBrowserHoldState == CoreDefaultBrowserHoldState(stage: .unknown, since: 0))
+    defaults.set("held", forKey: "browser.defaultBrowserPrompt.holdStage")
+    defaults.set(50.0, forKey: "browser.defaultBrowserPrompt.holdSince")
+    let lost = coreDefaultBrowserHoldCheck(
+        state: preferences.defaultBrowserHoldState,
+        isDefault: false,
+        enabled: true,
+        now: 100,
+    )
+    #expect(lost.tell)
+    preferences.defaultBrowserHoldState = lost.state
+    #expect(defaults.string(forKey: "browser.defaultBrowserPrompt.holdStage") == "lost")
+    #expect(defaults.double(forKey: "browser.defaultBrowserPrompt.holdSince") == 100)
+    // Declined: no reminder, however long the other browser stays.
+    preferences.defaultBrowserHoldState = coreDefaultBrowserHoldAnswered(state: lost.state, now: 200)
+    #expect(defaults.string(forKey: "browser.defaultBrowserPrompt.holdStage") == "settled")
+    let later = coreDefaultBrowserHoldCheck(
+        state: preferences.defaultBrowserHoldState,
+        isDefault: false,
+        enabled: true,
+        now: 200 + 30 * 24 * 60 * 60,
+    )
+    #expect(!later.tell)
+    #expect(coreDefaultBrowserHoldLeaving(now: 300).stage == .leaving)
+}

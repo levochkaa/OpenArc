@@ -81,6 +81,23 @@ import Testing
     #expect(reloadedStore.pinnedExtensionIDs == ["reader", "clipper"])
 }
 
+@Test func agentAccessIsOnUntilThePersonTurnsItOffAndStillAsksAboutEachAgent() throws {
+    let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
+    let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { userDefaults.removePersistentDomain(forName: suiteName) }
+
+    let store = BrowserUserPreferencesStore(userDefaults: userDefaults)
+    #expect(store.agentAccessEnabled)
+    #expect(!store.agentAccessChosen, "The default is no choice of the person's: it links no command")
+    #expect(!store.agentAutoApprove, "Each new agent is still asked about")
+
+    store.agentAccessEnabled = false
+    let reloadedStore = BrowserUserPreferencesStore(userDefaults: userDefaults)
+    #expect(!reloadedStore.agentAccessEnabled)
+    #expect(reloadedStore.agentAccessChosen)
+    #expect(!reloadedStore.agentAutoApprove)
+}
+
 @Test func legacyPerplexitySearchEnginePreferenceMigratesToAIProvider() throws {
     let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
     let userDefaults = try #require(UserDefaults(suiteName: suiteName))

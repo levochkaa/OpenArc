@@ -73,15 +73,37 @@ impl AuthSession {
 /// The sync server this build talks to (`BrowserSyncConfiguration.current`): `OPENARC_SYNC_BASE_URL`, else the
 /// packaged one, which a copy with a runtime suffix leaves out.
 pub fn base_url() -> Option<String> {
-    if let Ok(url) = std::env::var("OPENARC_SYNC_BASE_URL") {
-        return (!url.is_empty()).then(|| url.trim_end_matches('/').to_owned());
+    let isolated = crate::session::runtime_suffix(crate::launch::args()).is_some();
+    chosen_base_url(std::env::var("OPENARC_SYNC_BASE_URL").ok(), isolated, packaged_base_url)
+}
+
+/// The environment's server wins, and an empty one there turns accounts and sync off; a copy with a profile of its
+/// own takes no other.
+fn chosen_base_url(
+    environment: Option<String>,
+    isolated: bool,
+    packaged: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let url = match environment {
+        Some(url) => url,
+        None if isolated => return None,
+        None => packaged()?,
+    };
+    let url = url.trim_end_matches('/');
+    (!url.is_empty()).then(|| url.to_owned())
+}
+
+/// The server the build ships with: the Mac app's Info.plist has it, from the `OPENARC_SYNC_BASE_URL` build setting;
+/// Windows and Linux builds compile the same setting in (`build.rs`). A check's copy there runs in the background on
+/// a data folder of its own, with no suffix, and leaves it out too.
+fn packaged_base_url() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    return openarc_native::settings::info_string("OpenArcSyncBaseURL");
+    #[cfg(not(target_os = "macos"))]
+    {
+        let background = crate::launch::args().iter().any(|argument| argument == "--no-activate");
+        (!background).then(|| env!("OPENARC_PACKAGED_SYNC_BASE_URL").to_owned())
     }
-    if crate::session::runtime_suffix(crate::launch::args()).is_some() {
-        return None;
-    }
-    openarc_native::settings::info_string("OpenArcSyncBaseURL")
-        .filter(|url| !url.is_empty())
-        .map(|url| url.trim_end_matches('/').to_owned())
 }
 
 /// The keychain service of the session: the app's bundle identifier with `.sync` (`BrowserAuthSessionStore`).
@@ -499,6 +521,37 @@ impl SyncBinding for CoreSyncBinding {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_environment_names_the_server_before_the_packaged_one() {
+        let packaged = || Some("https://packaged.example/".to_owned());
+        let environment = |url: &str| Some(url.to_owned());
+        assert_eq!(chosen_base_url(None, false, packaged).as_deref(), Some("https://packaged.example"));
+        assert_eq!(
+            chosen_base_url(environment("http://127.0.0.1:8080/"), false, packaged).as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
+        // An empty variable turns accounts off, and so does a build packaged without a server.
+        assert_eq!(chosen_base_url(environment(""), false, packaged), None);
+        assert_eq!(chosen_base_url(None, false, || Some(String::new())), None);
+        assert_eq!(chosen_base_url(None, false, || None), None);
+        // A copy with a runtime suffix syncs only with a server of its own.
+        assert_eq!(chosen_base_url(None, true, packaged), None);
+        assert_eq!(
+            chosen_base_url(environment("http://127.0.0.1:8080"), true, packaged).as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
+    }
+
+    /// The server compiled in is the one `project.yml` gives the Mac app.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn windows_and_linux_builds_carry_the_packaged_server() {
+        let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project.yml");
+        let text = std::fs::read_to_string(project).unwrap();
+        let setting = text.lines().find_map(|line| line.trim().strip_prefix("OPENARC_SYNC_BASE_URL:")).unwrap();
+        assert_eq!(env!("OPENARC_PACKAGED_SYNC_BASE_URL"), setting.trim().trim_matches('"'));
+    }
 
     #[test]
     fn a_session_file_has_no_desktop_credential_key_even_before_it_exists() {

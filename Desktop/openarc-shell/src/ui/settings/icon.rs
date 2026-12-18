@@ -19,6 +19,11 @@ fn title_key(icon: &str) -> String {
     format!("browser.app_icon.{snake}")
 }
 
+/// The icon chosen for the app, by its name (`standard`, `candy`, …).
+pub(crate) fn chosen() -> &'static str {
+    prefs::choice(key::APP_ICON, &ICONS, "standard")
+}
+
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
@@ -62,12 +67,41 @@ pub(super) fn render(
                     openarc_native::settings::set_app_icon(
                         (icon != "standard").then(|| format!("openarc-icon-{icon}")).as_deref(),
                     );
+                    // Once this click is over: the icon reaches the windows through messages to them.
+                    #[cfg(windows)]
+                    cx.defer(|_| apply_to_windows());
                     refresh(cx);
                 })
                 .into_any_element()
         })
         .collect();
-    vec![controls::section(t("browser.settings.icon_tab"), rows, colors).into_any_element()]
+    let mut sections = vec![controls::section(t("browser.settings.icon_tab"), rows, colors).into_any_element()];
+    // Windows: the choice reaches the windows, not the Start menu shortcut or a taskbar pin; the pane says so
+    // (`browser.settings.app_icon.note.windows`).
+    if cfg!(windows) {
+        let note = controls::text(t("browser.settings.app_icon.note"), 12., FontWeight::NORMAL, colors.secondary);
+        sections.push(div().px(px(4.)).child(note).into_any_element());
+    }
+    sections
+}
+
+/// Windows: the chosen icon on the app's windows, those open and those opened later. An installed site's app keeps
+/// its own icon.
+#[cfg(windows)]
+pub(crate) fn apply_to_windows() {
+    if crate::ui::web_app::taskbar_identity().is_some() {
+        return;
+    }
+    let chosen = prefs::choice(key::APP_ICON, &ICONS, "standard");
+    if let Some(png) = crate::ui::assets::app_icon(chosen) {
+        openarc_native::settings::set_window_icons(&png);
+    }
+}
+
+/// Windows: an icon other than the program's own is chosen, so new windows need it put on them.
+#[cfg(windows)]
+pub(crate) fn chosen_differs_from_program() -> bool {
+    prefs::choice(key::APP_ICON, &ICONS, "standard") != "standard"
 }
 
 /// The system's radio button, 16 pt: a ring, filled with the accent and a white dot when chosen.

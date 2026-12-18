@@ -2350,19 +2350,24 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 agentApprovalsBody,
             ]),
             section(BrowserStrings.settingsProtectedVideoSection, rows: [
+                // Which engine plays the FairPlay bridges' sites: Chromium through the bridges, or WebKit.
+                picker(
+                    "fairplay-in-chromium",
+                    BrowserStrings.settingsProtectedVideoEngine,
+                    detail: BrowserStrings.settingsFairPlayInChromiumDetail,
+                    options: [true, false],
+                    title: { fairPlay in
+                        fairPlay ? BrowserStrings.settingsFairPlayEngine : BrowserStrings.settingsEngineWebKit
+                    },
+                    get: { BrowserPageEnginePolicy.playsProtectedMediaInChromium },
+                    set: { BrowserPageEnginePolicy.playsProtectedMediaInChromium = $0 },
+                ),
                 toggle(
                     "streaming-in-webkit",
                     BrowserStrings.settingsStreamingInWebKit,
                     detail: BrowserStrings.settingsStreamingInWebKitDetail,
                     get: { BrowserPageEnginePolicy.movesProtectedVideoToWebKit },
                     set: { BrowserPageEnginePolicy.movesProtectedVideoToWebKit = $0 },
-                ),
-                toggle(
-                    "fairplay-in-chromium",
-                    BrowserStrings.settingsFairPlayInChromium,
-                    detail: BrowserStrings.settingsFairPlayInChromiumDetail,
-                    get: { BrowserPageEnginePolicy.playsProtectedMediaInChromium },
-                    set: { BrowserPageEnginePolicy.playsProtectedMediaInChromium = $0 },
                 ),
                 row(
                     BrowserStrings.settingsSiteEnginesResetDetail,

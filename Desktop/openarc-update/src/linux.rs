@@ -81,7 +81,8 @@ fn relaunch_arguments() -> Vec<String> {
 
 /// Puts the staged AppImage in place of the running one: a copy beside it, then a rename over it, so the image is
 /// whole at every moment and the running process keeps reading the old one, which stays open until it ends. With
-/// `relaunch`, the new image starts once this process has ended (a launch before would hand itself to this one).
+/// `relaunch`, the new image starts once this process has ended (a launch before would hand itself to this one),
+/// as the launch after an update ([`crate::RELAUNCH_SWITCH`]).
 pub fn install(staged: &Staged, relaunch: bool) -> Result<()> {
     ensure!(staged.asset.kind == "appimage", "a {} update installs through the package manager", staged.asset.kind);
     let image = appimage().context("not running from an AppImage")?;
@@ -123,6 +124,8 @@ fn relaunch_after_exit(image: &Path) -> Result<()> {
         .arg(script)
         .arg(std::process::id().to_string())
         .arg(image)
+        // The person may have started the new image themselves meanwhile.
+        .arg(crate::RELAUNCH_SWITCH)
         .args(relaunch_arguments())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

@@ -96,12 +96,12 @@ pub fn app_icon(name: &str) -> Option<Vec<u8>> {
     APP_ICONS.iter().find(|(icon, _)| *icon == name).map(|(_, png)| png.to_vec())
 }
 
-/// The running app's icon as a PNG: the system's on macOS, the standard one elsewhere.
+/// The running app's icon as a PNG: the system's on macOS, the one chosen in Settings ▸ Icon elsewhere.
 pub fn application_icon_png(points: f64, scale: f64) -> Option<Vec<u8>> {
     if cfg!(target_os = "macos") {
         openarc_native::settings::application_icon_png(points, scale)
     } else {
-        app_icon("standard")
+        app_icon(super::settings::chosen_app_icon()).or_else(|| app_icon("standard"))
     }
 }
 

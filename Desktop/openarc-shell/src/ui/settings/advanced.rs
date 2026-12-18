@@ -14,7 +14,12 @@ use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refre
 pub(super) const ROOT_URL: &str = "openarc://settings/";
 pub(super) const LANGUAGE_URL: &str = "openarc://settings/languages";
 
-pub(super) fn render(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+pub(super) fn render(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
     let performance = performance_rows(view, colors, cx);
     let owner = view.owner_window;
     let switch = |id: &str, title: &str, key: &'static str, default: bool| {
@@ -26,13 +31,66 @@ pub(super) fn render(view: &mut SettingsWindow, colors: &Colors, cx: &mut Contex
             "browser.settings.agent_access",
             Some("browser.settings.agent_access_detail"),
             key::AGENT_ACCESS,
-            linked_agent_tool(),
+            true,
             colors,
             |_, _| {},
         ),
         switch("agent-auto-approve", "browser.settings.agent_auto_approve", key::AGENT_AUTO_APPROVE, false),
     ];
     agents.extend(agent_approvals(colors));
+    let mut protected_video = Vec::new();
+    // The Mac's choice of what plays protected media: Chromium through Apple's FairPlay, or WebKit. Windows and
+    // Linux have no FairPlay, so no such row.
+    if cfg!(target_os = "macos") {
+        let fairplay = prefs::flag(key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM, true);
+        protected_video.push(super::picker(
+            "fairplay-in-chromium",
+            "browser.settings.protected_video.engine",
+            Some("browser.settings.protected_video.fairplay.detail"),
+            vec![
+                ("chromium".to_owned(), t("browser.settings.protected_video.engine.chromium")),
+                ("webkit".to_owned(), t("browser.settings.engine.webkit_option")),
+            ],
+            Some(if fairplay { 0 } else { 1 }),
+            true,
+            colors,
+            window,
+            |value, cx| {
+                prefs::set_flag(key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM, value == "chromium");
+                crate::ui::window::reapply_site_engines(cx);
+            },
+        ));
+    }
+    protected_video.extend([
+        toggle(
+            "streaming-in-webkit",
+            "browser.settings.protected_video.webkit",
+            Some("browser.settings.protected_video.webkit.detail"),
+            key::MOVES_PROTECTED_VIDEO_TO_WEBKIT,
+            true,
+            colors,
+            |_, cx| crate::ui::window::reapply_site_engines(cx),
+        ),
+        controls::setting_row(
+            Some("site-engines-reset"),
+            t("browser.settings.protected_video.reset.detail"),
+            None,
+            controls::button(
+                "browser.settings.site-engines-reset",
+                t("browser.settings.protected_video.reset"),
+                true,
+                colors,
+                |_, cx| {
+                    openarc_native::settings::remove_default(key::SITE_ENGINES);
+                    openarc_native::settings::remove_default(key::PROTECTED_VIDEO_SITES);
+                    crate::ui::window::reapply_site_engines(cx);
+                    refresh(cx);
+                },
+            ),
+            colors,
+        )
+        .into_any_element(),
+    ]);
     vec![
         controls::section(
             t("browser.settings.advanced"),
@@ -59,15 +117,7 @@ pub(super) fn render(view: &mut SettingsWindow, colors: &Colors, cx: &mut Contex
                     true,
                 ),
                 switch("bookmarks-bar", "browser.settings.content.show_bookmarks_bar", key::BOOKMARKS_BAR, false),
-                toggle(
-                    "openarc-toolbar",
-                    "browser.settings.openarc_toolbar",
-                    None,
-                    key::OPENARC_TOOLBAR,
-                    false,
-                    colors,
-                    |_, cx| crate::ui::window::windows::redraw_all(cx),
-                ),
+                switch("openarc-toolbar", "browser.settings.openarc_toolbar", key::OPENARC_TOOLBAR, false),
                 switch("toolbar-full-url", "browser.settings.toolbar_full_url", key::TOOLBAR_FULL_URL, false),
                 switch(
                     "share-theme-with-websites",
@@ -80,50 +130,7 @@ pub(super) fn render(view: &mut SettingsWindow, colors: &Colors, cx: &mut Contex
         )
         .into_any_element(),
         controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
-        controls::section(
-            t("browser.settings.protected_video.section"),
-            vec![
-                toggle(
-                    "streaming-in-webkit",
-                    "browser.settings.protected_video.webkit",
-                    Some("browser.settings.protected_video.webkit.detail"),
-                    key::MOVES_PROTECTED_VIDEO_TO_WEBKIT,
-                    true,
-                    colors,
-                    |_, cx| crate::ui::window::reapply_site_engines(cx),
-                ),
-                toggle(
-                    "fairplay-in-chromium",
-                    "browser.settings.protected_video.fairplay",
-                    Some("browser.settings.protected_video.fairplay.detail"),
-                    key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM,
-                    false,
-                    colors,
-                    |_, cx| crate::ui::window::reapply_site_engines(cx),
-                ),
-                controls::setting_row(
-                    Some("site-engines-reset"),
-                    t("browser.settings.protected_video.reset.detail"),
-                    None,
-                    controls::button(
-                        "browser.settings.site-engines-reset",
-                        t("browser.settings.protected_video.reset"),
-                        true,
-                        colors,
-                        |_, cx| {
-                            openarc_native::settings::remove_default(key::SITE_ENGINES);
-                            openarc_native::settings::remove_default(key::PROTECTED_VIDEO_SITES);
-                            crate::ui::window::reapply_site_engines(cx);
-                            refresh(cx);
-                        },
-                    ),
-                    colors,
-                )
-                .into_any_element(),
-            ],
-            colors,
-        )
-        .into_any_element(),
+        controls::section(t("browser.settings.protected_video.section"), protected_video, colors).into_any_element(),
         controls::section(
             t("browser.settings.site_permissions"),
             site_permissions(&view.window_profile, colors),
@@ -374,14 +381,6 @@ fn relaunch_mac(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
     }
 }
 
-/// `BrowserUserPreferencesStore.linkedAgentTool`: agent access starts on once `~/.local/bin/openarc` links to the
-/// app's own command.
-fn linked_agent_tool() -> bool {
-    std::env::var_os("HOME")
-        .and_then(|home| std::fs::read_link(PathBuf::from(home).join(".local/bin/openarc")).ok())
-        .is_some_and(|target| target.to_string_lossy().ends_with("Contents/Resources/bin/openarc"))
-}
-
 /// The agents the person allowed (`BrowserAgentApproval`), one row each with Forget.
 fn agent_approvals(colors: &Colors) -> Vec<AnyElement> {
     let approvals: Vec<serde_json::Value> =
@@ -538,7 +537,7 @@ pub(super) fn render_chat(
         "browser.settings.chatButtonShown",
         false,
         colors,
-        |_, cx| crate::ui::window::windows::redraw_all(cx),
+        |_, _| {},
     ));
     #[cfg(target_os = "macos")]
     if crate::ui::chat::is_native(cx) {

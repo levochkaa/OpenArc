@@ -295,7 +295,10 @@ impl BrowserWindow {
         let size = tab_switcher::panel_size(viewport, cards.len());
         let panel = tab_switcher::render(switcher, cards, viewport, tint, theme, card_icon);
         let origin = point((viewport.width - size.width) / 2., (viewport.height - size.height) / 2.);
-        let panel = gpui::div().relative().child(panel).child(crate::platform::over_pages::marker());
+        let panel = gpui::div()
+            .relative()
+            .child(panel)
+            .child(crate::platform::over_pages::marker_rounded(tab_switcher::PANEL_RADIUS));
         Some(deferred(anchored().position(origin).child(panel)).with_priority(2).into_any_element())
     }
 }

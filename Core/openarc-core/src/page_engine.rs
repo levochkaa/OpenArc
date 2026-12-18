@@ -220,6 +220,48 @@ mod tests {
         }
     }
 
+    /// Pages of the sites the FairPlay bridges serve.
+    const BRIDGED: [&str; 3] =
+        ["https://www.netflix.com/watch/1", "https://www.disneyplus.com/", "https://open.spotify.com/a"];
+
+    fn policy(plays: bool, moves: bool) -> std::sync::Arc<CorePageEnginePolicy> {
+        CorePageEnginePolicy::new(CorePageEngineSettings {
+            site_engines: Vec::new(),
+            protected_video_sites: vec!["https://video.example.com".to_owned()],
+            moves_protected_video_to_webkit: moves,
+            plays_protected_media_in_chromium: plays,
+        })
+    }
+
+    #[test]
+    fn fairplay_first_keeps_webkit_for_what_the_bridges_do_not_play() {
+        let fairplay_first = policy(true, true);
+        for bridged in BRIDGED {
+            assert_eq!(fairplay_first.engine(bridged.to_owned()), CorePageEngine::Chromium, "{bridged}");
+            assert!(fairplay_first.bridges_fairplay(bridged.to_owned()), "{bridged}");
+        }
+        // Streaming sites without a bridge, and sites whose protected video failed before, still open in WebKit.
+        for fallback in ["https://www.primevideo.com/", "https://help.netflix.com/", "https://video.example.com/1"] {
+            assert_eq!(fairplay_first.engine(fallback.to_owned()), CorePageEngine::WebKit, "{fallback}");
+        }
+        let failed = |policy: &CorePageEnginePolicy, url: &str| {
+            policy.protected_media_action(url.to_owned(), "com.widevine.alpha".to_owned(), "license".to_owned(), vec![])
+        };
+        assert_eq!(failed(&fairplay_first, "https://other.example.com/"), CoreProtectedMediaAction::MoveToWebKit);
+        assert_eq!(failed(&fairplay_first, "https://www.netflix.com/watch/1"), CoreProtectedMediaAction::Ignore);
+        // With the move to WebKit off, a failure offers it.
+        assert_eq!(failed(&policy(true, false), "https://other.example.com/"), CoreProtectedMediaAction::Offer);
+    }
+
+    #[test]
+    fn choosing_webkit_opens_the_bridges_sites_there() {
+        let webkit = policy(false, true);
+        for url in BRIDGED {
+            assert_eq!(webkit.engine(url.to_owned()), CorePageEngine::WebKit, "{url}");
+            assert!(!webkit.bridges_fairplay(url.to_owned()), "{url}");
+        }
+    }
+
     /// `BrowserPageEnginePolicy`'s answers (`tests/fixtures/page-engine-cases.json.gz`);
     /// `OPENARC_PAGE_ENGINE_FIXTURE` names a larger file.
     #[test]

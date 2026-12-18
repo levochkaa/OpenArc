@@ -149,6 +149,23 @@ fn socket_path() -> std::path::PathBuf {
     crate::launch::data_directory().join(format!("instance{suffix}.sock"))
 }
 
+/// The switch of the launch that follows an update, as the updater writes it (its `RELAUNCH_SWITCH`; the Mac build
+/// has no updater of this kind).
+#[cfg(any(target_os = "linux", windows, test))]
+const AFTER_UPDATE: &str = "--after-update";
+
+/// What a launch hands to the shell already running on the profile: its requests, or a new window when it names
+/// none. The launch that follows an update names none and asks for nothing: the person started the app again
+/// before the updater did, and has their window.
+#[cfg(any(target_os = "linux", windows, test))]
+fn handed_over(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<Request> {
+    let mut requests = requests(args, current_dir);
+    if requests.is_empty() && !args.iter().any(|arg| arg == AFTER_UPDATE) {
+        requests.push(Request::NewWindow);
+    }
+    requests
+}
+
 /// Hands the launch's requests to the shell running on this profile, if one is: then the launch ends. A launch with
 /// nothing to open asks for a new window.
 pub fn forward(args: &[String]) -> bool {
@@ -161,10 +178,7 @@ pub fn forward(args: &[String]) -> bool {
         use uds_windows::UnixStream;
         let Ok(mut stream) = UnixStream::connect(socket_path()) else { return false };
         let current_dir = std::env::current_dir().ok();
-        let mut requests = requests(args, current_dir.as_deref());
-        if requests.is_empty() {
-            requests.push(Request::NewWindow);
-        }
+        let requests = handed_over(args, current_dir.as_deref());
         let text: String = requests.iter().map(|request| request.line() + "\n").collect();
         match stream.write_all(text.as_bytes()) {
             Ok(()) => {
@@ -361,6 +375,25 @@ mod tests {
             forwarded.extend(chrome_switches(&args));
             assert_eq!(requests(&forwarded, None), requests(&args, None));
         }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_switch_is_the_updaters() {
+        assert_eq!(AFTER_UPDATE, openarc_update::RELAUNCH_SWITCH);
+    }
+
+    #[test]
+    fn a_launch_with_nothing_to_open_asks_for_a_window_unless_it_follows_an_update() {
+        assert_eq!(handed_over(&strings(&["openarc"]), None), vec![Request::NewWindow]);
+        assert_eq!(handed_over(&strings(&["openarc", "--no-activate"]), None), vec![Request::NewWindow]);
+        let after_update = strings(&["openarc", AFTER_UPDATE, "--no-activate"]);
+        assert_eq!(handed_over(&after_update, None), Vec::<Request>::new());
+        // A first launch after an update opens its window as any other: the switch is not a request.
+        assert_eq!(requests(&after_update, None), Vec::<Request>::new());
+        assert_eq!(chrome_switches(&after_update), Vec::<String>::new());
+        let link = strings(&["openarc", AFTER_UPDATE, "https://example.com"]);
+        assert_eq!(handed_over(&link, None), vec![Request::Open("https://example.com".into())]);
     }
 
     #[test]

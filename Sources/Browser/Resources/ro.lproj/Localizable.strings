@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Comutați la Următorul panou divizat";
 "browser.menu.focus_previous_split_pane" = "Comutați la panoul divizat anterior";
 "browser.settings.sidebar_position.left" = "Stânga";
-"browser.settings.sidebar_position.right" = "Corect";
+"browser.settings.sidebar_position.right" = "Dreapta";
 "browser.menu.move_sidebar_right" = "Mutați bara laterală la dreapta";
 "browser.menu.move_sidebar_left" = "Mutați bara laterală la stânga";
 "browser.menu.show_toolbar" = "Afișați bara de instrumente";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Păstrează";
 "browser.default_browser.switch_back" = "Comutați înapoi";
 "browser.default_browser.switch_back.windows" = "Aplicații implicite…";
+"browser.default_browser.lost.title" = "Browserul implicit a fost schimbat";
+"browser.default_browser.lost.message" = "OpenArc nu mai este browserul implicit. Setați din nou OpenArc ca browser implicit?";
+"browser.default_browser.lost.decline" = "Nu, mulțumesc";
 "browser.settings.profiles.new_profile" = "Profil nou";
 "browser.settings.profiles.rename" = "Redenumiți…";
 "browser.settings.profiles.rename_prompt.title" = "Redenumiți profilul";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Autocolant";
 "browser.app_icon.monochrome" = "Monocrom";
 "browser.app_icon.hologram_monochrome" = "Hologramă monocromă";
+"browser.settings.app_icon.note.windows" = "Meniul Start și butoanele fixate pe bara de activități păstrează pictograma originală.";
 "browser.settings.recent_pages_previews" = "Previzualizează paginile recente pe Linear, Notion și Figma";
 "browser.capture.portrait" = "Captură în modul Portret";
 "browser.live_folders.menu" = "Foldere live";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Relansează acum";
 "browser.settings.engine.later" = "mai târziu";
 "browser.settings.protected_video.section" = "Video protejat";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Mutați videoclipul protejat în WebKit";
-"browser.settings.protected_video.webkit.detail" = "O pagină al cărei videoclip protejat Chromium nu poate reda se redeschide în WebKit, care îl redă cu FairPlay de la Apple, iar site-ul său continuă să se deschidă acolo. Netflix, Disney+, Prime Video și alte site-uri de streaming se deschid imediat acolo. Cookie-urile site-ului apar, așa că rămâneți conectat; Paginile WebKit nu au extensii. Oprit, o astfel de pagină oferă WebKit în schimb.";
-"browser.settings.protected_video.fairplay" = "Redați conținut media protejat în Chromium cu FairPlay";
+"browser.settings.protected_video.webkit.detail" = "O pagină al cărei videoclip protejat Chromium nu poate reda se redeschide în WebKit, care îl redă cu FairPlay de la Apple, iar site-ul său continuă să se deschidă acolo. Prime Video și alte site-uri de streaming se deschid imediat acolo. Cookie-urile site-ului apar, așa că rămâneți conectat; Paginile WebKit nu au extensii. Oprit, o astfel de pagină oferă WebKit în schimb.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix și Disney+ rămân în Chromium, cu extensiile dvs.: pagina primește FairPlay de la Apple, iar un player nativ își redă melodiile și își desenează videoclipul. Experimental.";
 "browser.settings.protected_video.reset" = "Uitați de alegerile site-ului";
 "browser.settings.protected_video.reset.detail" = "Site-urile web pe care le-ați deschis în celălalt motor cu Vizualizare › Deschideți pagina în WebKit sau Chromium sau care au fost mutate în WebKit pentru videoclipul lor, se deschid din nou conform recomandărilor.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Asistentul nu este instalat";
 "browser.settings.chat.agent_detail" = "pi, un agent open-source, descărcat la cerere și păstrat în afara aplicației.";
 "browser.settings.chat.agent_remove" = "Eliminați";
-"browser.chat.install_button" = "Instalare Asistent (%@)";
+"browser.chat.install_button" = "Instalează asistentul (%@)";
 "browser.chat.install_downloading" = "Se descarcă... %d%%";
 "browser.chat.install_download_failed" = "Descărcarea a eșuat (%d).";
 "browser.settings.chat.agent_installed" = "Asistent instalat (pi %@)";

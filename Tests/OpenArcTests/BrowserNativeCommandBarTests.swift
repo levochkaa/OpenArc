@@ -389,7 +389,29 @@ import Testing
         let last = table.rect(ofRow: table.numberOfRows - 1)
         let viewport = scroll.contentView.bounds
         #expect(viewport.contains(last.insetBy(dx: 1, dy: 1)))
-        #expect(viewport.maxY - last.maxY <= BrowserChromeLayout.commandBarSuggestionVerticalInset + 1)
+        #expect(viewport.maxY - last.maxY <= 1)
+    }
+
+    @Test func noRowPastTheVisibleOnesShowsAtRest() async throws {
+        let suggestions = (0..<9).map { "browser suggestion \($0)" }
+        let model = BrowserCommandBarModel(
+            suggestionProvider: FakeSuggestionProvider(suggestionsByQuery: ["browser": suggestions]),
+            suggestionDebounceNanoseconds: 0, submitHandler: { _ in },
+        )
+        let view = BrowserCommandBarNSView(model: model, faviconCache: BrowserFaviconCache(dataLoader: { _ in nil }))
+        view.frame = NSRect(x: 0, y: 0, width: 1000, height: 700)
+        model.present(initialQuery: "browser")
+        await model.waitForPendingSuggestionLoad()
+        try await waitUntil { view.displayedSuggestions == model.suggestions }
+        view.layoutSubtreeIfNeeded()
+        func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
+        let scroll = try #require(descendants(view).compactMap { $0 as? NSScrollView }.first)
+        let table = try #require(scroll.documentView as? NSTableView)
+        let visible = BrowserCommandBarModel.maximumVisibleSuggestions
+        try #require(table.numberOfRows > visible)
+        let viewport = scroll.contentView.bounds
+        #expect(table.rect(ofRow: visible - 1).maxY == viewport.maxY)
+        #expect(table.rect(ofRow: visible).minY >= viewport.maxY)
     }
 
     @Test(arguments: [0, 1, 3])
@@ -416,12 +438,10 @@ import Testing
             view.layoutSubtreeIfNeeded()
             #expect(scroll.contentView.bounds.minY == initialOrigin)
         }
-        let first = table.rect(ofRow: 0).insetBy(dx: 0, dy: BrowserChromeLayout.commandBarSuggestionSpacing / 2)
-        let last = table.rect(ofRow: table.numberOfRows - 1)
-            .insetBy(dx: 0, dy: BrowserChromeLayout.commandBarSuggestionSpacing / 2)
+        // The rows fill the scroll view, which lies the list's inset inside the panel's list area.
         let viewport = scroll.contentView.bounds
-        #expect(first.minY - viewport.minY == BrowserChromeLayout.commandBarSuggestionVerticalInset)
-        #expect(viewport.maxY - last.maxY == BrowserChromeLayout.commandBarSuggestionVerticalInset)
+        #expect(table.rect(ofRow: 0).minY == viewport.minY)
+        #expect(table.rect(ofRow: table.numberOfRows - 1).maxY == viewport.maxY)
     }
 
     // MARK: Private

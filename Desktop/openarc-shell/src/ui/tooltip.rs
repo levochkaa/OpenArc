@@ -108,6 +108,20 @@ pub struct Tooltips {
     has_shown_row: bool,
     activation: Option<Task<()>>,
     cooldown: Option<Task<()>>,
+    /// The window is a popover's, which shows tooltips though its window keeps the keys (macOS).
+    in_popover: bool,
+}
+
+impl Tooltips {
+    /// The tooltips of a popover's window.
+    pub fn in_popover() -> Self {
+        Self { in_popover: true, ..Self::default() }
+    }
+
+    /// The id of the element with a tooltip the pointer rests on.
+    pub fn hovered(&self) -> Option<String> {
+        self.hovered.as_ref().map(ToString::to_string)
+    }
 }
 
 /// A view that owns [`Tooltips`]; the timers come back to it.
@@ -128,7 +142,8 @@ pub fn hover<V: HasTooltips>(
     // A button stays hovered while the pointer is on it, as an AppKit tracking area keeps it, though something that
     // passes over it takes the pointer's hit for a moment (the downloads tray's rows coming in over the Library
     // button): its tooltip goes on waiting instead of starting over, and the row passing takes none of its own.
-    if window.is_window_active()
+    let active = window.is_window_active() || view.tooltips().in_popover;
+    if active
         && let Some(button) = view.tooltips().hovered.clone()
         && view.tooltips().button_hovered
         && view.tooltips().anchors.borrow().get(&button).is_some_and(|bounds| bounds.contains(&window.mouse_position()))
@@ -138,8 +153,8 @@ pub fn hover<V: HasTooltips>(
             return;
         }
     }
-    // Only the key window shows tooltips, as only it tracks the pointer in AppKit.
-    if !hovered || !window.is_window_active() {
+    // Only the key window shows tooltips, as only it tracks the pointer in AppKit, and its popover.
+    if !hovered || !active {
         end(view, &id, cx);
         return;
     }
@@ -272,9 +287,9 @@ fn show<V: HasTooltips>(
         titlebar: None,
         kind: WindowKind::PopUp,
         focus: false,
-        // Shown once it takes no pointer: a window that appears under the pointer, even for a moment, takes the
-        // hover from the one below.
-        show: false,
+        // A window that appears under the pointer, even for a moment, takes the hover from the one below: the Mac's
+        // opens hidden and shows once it takes no pointer (`ignore_mouse`); elsewhere a window shows as it opens.
+        show: !cfg!(target_os = "macos"),
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,

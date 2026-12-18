@@ -1,6 +1,10 @@
 //! Windows: an update is the next per-user installer (`script/windows/installer.nsi`). It runs silently once the app
 //! has quit, waits for the app's files to come free, puts the new build into the same folder and the same registry
 //! entries, and, when asked, starts the app again with the switches this launch had.
+//!
+//! While an installer replaces the files it holds a mutex. A launch of the app then would run a program half old and
+//! half new and keep files open that are about to be written: it leaves its arguments for the installer instead,
+//! which starts the app with them when it is done ([`launch_after_install`]).
 
 use std::{
     os::windows::ffi::OsStrExt as _,
@@ -73,6 +77,57 @@ fn quote(argument: &str) -> String {
     quoted.push_str(&"\\".repeat(backslashes * 2));
     quoted.push('"');
     quoted
+}
+
+/// The app id, which names the data folder and the installer's mutex; a test install has its own (`OPENARC_APP_ID`).
+fn app_id() -> &'static str {
+    option_env!("OPENARC_APP_ID").unwrap_or("OpenArc")
+}
+
+/// Whether an installer is replacing the app's files now: it holds this mutex from before it waits for the files
+/// until it is done with them.
+fn installing() -> bool {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+    };
+    let name: Vec<u16> = format!("Local\\{}-Install", app_id()).encode_utf16().chain([0]).collect();
+    // SAFETY: a NUL-terminated name; the handle opened is closed at once.
+    unsafe {
+        let mutex = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
+        if mutex.is_null() {
+            return false;
+        }
+        CloseHandle(mutex);
+    }
+    true
+}
+
+/// The longest line the installer reads back whole.
+const LAUNCH_REQUEST_LIMIT: usize = 900;
+
+/// A launch's arguments (the program first) as the line the installer starts the app with: UTF-16, as it reads
+/// it. Arguments too long for it are dropped, and the app starts without them.
+fn launch_request(arguments: &[String]) -> Vec<u8> {
+    let line = arguments.iter().skip(1).map(|argument| quote(argument)).collect::<Vec<_>>().join(" ");
+    let units: Vec<u16> = line.encode_utf16().collect();
+    let units = if units.len() > LAUNCH_REQUEST_LIMIT { Vec::new() } else { units };
+    units.into_iter().flat_map(u16::to_le_bytes).collect()
+}
+
+/// Call when no OpenArc runs on the profile to take the launch. True while an installer is replacing the app's
+/// files: the launch's arguments wait in `launch-after-install.txt` in the data folder, the installer starts the
+/// app with them when it is done, and the caller ends at once, so that its own program file comes free.
+pub fn launch_after_install(arguments: &[String]) -> bool {
+    if !installing() {
+        return false;
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let folder = PathBuf::from(local).join(app_id());
+        std::fs::create_dir_all(&folder).ok();
+        std::fs::write(folder.join("launch-after-install.txt"), launch_request(arguments)).ok();
+    }
+    true
 }
 
 /// Starts the installer of `staged`, which waits for this process to end. With `relaunch` it starts the app again
@@ -157,6 +212,18 @@ mod tests {
                 format!("\"C:\\Тест 1\\setup.exe\" /S /UPDATE{flag} /D=C:\\Open Arc\0")
             );
         }
+    }
+
+    #[test]
+    fn a_held_launch_leaves_its_arguments_as_the_installer_reads_them() {
+        let arguments = ["openarc.exe", "https://example.com/a b", "--new-window"].map(str::to_owned);
+        let expected: Vec<u8> =
+            "\"https://example.com/a b\" --new-window".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(super::launch_request(&arguments), expected);
+        assert!(super::launch_request(&["openarc.exe".to_owned()]).is_empty());
+        // A line the installer would cut short starts the app without arguments.
+        let long = ["openarc.exe".to_owned(), format!("https://example.com/{}", "a".repeat(1000))];
+        assert!(super::launch_request(&long).is_empty());
     }
 
     #[test]

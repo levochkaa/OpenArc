@@ -30,25 +30,28 @@ pub fn has_app(scheme: &str) -> bool {
         .is_ok_and(|output| output.status.success() && !output.stdout.trim_ascii().is_empty())
 }
 
-/// Opens `url` in the app the system has for it, without waiting; false when the system refused.
+/// Opens `url` in the app the system has for it, without waiting; false when the request could not start. On a
+/// thread of its own: the request delivers the calling thread's window messages while the app starts, which the
+/// interface cannot take in the middle of handling one.
 #[cfg(windows)]
 pub fn open(url: &str) -> bool {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let verb: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
     let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
-    // SAFETY: NUL-terminated strings that live for the call.
-    let instance = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            verb.as_ptr(),
-            url.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        )
+    let request = move || {
+        // SAFETY: NUL-terminated strings that live for the call.
+        unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                url.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
     };
-    // Above 32 is success, as ShellExecute answers.
-    instance as isize > 32
+    std::thread::Builder::new().name("openarc-app-link".into()).spawn(request).is_ok()
 }
 
 /// Opens `url` in the app the system has for it, without waiting; false when `xdg-open` could not start.

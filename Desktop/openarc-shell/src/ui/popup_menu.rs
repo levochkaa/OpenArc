@@ -214,6 +214,10 @@ fn text_width(text: &str, font_size: f32, weight: FontWeight, window: &mut Windo
 thread_local! {
     /// The top level of the menu shown, by title, for the control file's `state`.
     static SHOWN: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    /// How many menus have opened: the latest one's number.
+    static OPENED: Cell<u64> = const { Cell::new(0) };
+    /// The latest menu as a click outside it closes it: its place and when it lost the keyboard.
+    static LEFT: Cell<Option<(MenuPlace, Instant)>> = const { Cell::new(None) };
 }
 
 /// The titles of the menu shown (separators as "-"), if one is.
@@ -222,7 +226,23 @@ pub(crate) fn shown() -> Option<Vec<String>> {
 }
 
 /// What every window of one menu shares: where the choice goes and the windows to close with it.
+/// Where a menu opened: its window and the point in it.
+type MenuPlace = (gpui::WindowId, Point<Pixels>);
+
+/// How long after the press that closed a menu its release still counts as the same click.
+const CLOSING_CLICK: Duration = Duration::from_millis(600);
+
+/// Whether a menu asked for at `place` is the one the press of this click just closed: a button that shows a menu
+/// closes it when clicked again, as a click outside the menu, and its release must not show it again. Asking
+/// clears it.
+fn closed_by_this_click(place: MenuPlace) -> bool {
+    LEFT.take().is_some_and(|(left, at)| left == place && at.elapsed() < CLOSING_CLICK)
+}
+
 struct MenuRoot {
+    /// The menu's number among those opened, and where it opened.
+    number: u64,
+    place: MenuPlace,
     answer: RefCell<Option<async_channel::Sender<Option<usize>>>>,
     windows: RefCell<Vec<AnyWindowHandle>>,
     /// The browser window's own handle (HWND on Windows), which owns every window of the menu.
@@ -265,6 +285,9 @@ impl MenuRoot {
                     .any(|handle| handle.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false));
                 if !active {
                     root.finish(None, cx);
+                } else if LEFT.get().is_some_and(|(left, _)| left == root.place) {
+                    // The keyboard only moved to a submenu.
+                    LEFT.set(None);
                 }
             });
         })
@@ -703,6 +726,11 @@ fn open_panel(
                 if popup.is_window_active() {
                     root_for_activation.was_active.set(true);
                 } else if root_for_activation.was_active.get() {
+                    // A menu that gave its choice, or one replaced by a menu shown since (a right click elsewhere), is
+                    // not closing by a click outside it.
+                    if OPENED.get() == root_for_activation.number && root_for_activation.answer.borrow().is_some() {
+                        LEFT.set(Some((root_for_activation.place, Instant::now())));
+                    }
                     root_for_activation.check_still_active(cx);
                 }
             })
@@ -767,6 +795,12 @@ pub(crate) async fn show(
     if entries.is_empty() {
         return None;
     }
+    let place = (owner.window_id(), position);
+    if closed_by_this_click(place) {
+        return None;
+    }
+    let number = OPENED.get() + 1;
+    OPENED.set(number);
     let (sender, receiver) = async_channel::bounded(1);
     let titles = entries.iter().map(|entry| entry.item.title.clone().unwrap_or_else(|| "-".to_owned())).collect();
     SHOWN.with(|shown| *shown.borrow_mut() = Some(titles));
@@ -777,6 +811,8 @@ pub(crate) async fn show(
                     matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
                 let origin = window.bounds().origin;
                 let root = Rc::new(MenuRoot {
+                    number,
+                    place,
                     answer: RefCell::new(Some(sender)),
                     windows: RefCell::default(),
                     owner: crate::platform::native_window(window),

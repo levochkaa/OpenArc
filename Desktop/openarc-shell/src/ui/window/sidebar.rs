@@ -3087,8 +3087,9 @@ impl BrowserWindow {
         let hides_library = theme::hides("library");
         // The update toast stands over the dock, the list making room for it.
         let list_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
-        let whats_new = self.render_whats_new_card(list_width, theme, window, cx);
         let toast = self.render_update_toast(list_width, theme, window, cx);
+        let over_toast = self.update_toast.takes_room();
+        let whats_new = self.render_whats_new_card(list_width, over_toast, theme, window, cx);
         div()
             .flex_none()
             .children(whats_new)
@@ -4063,9 +4064,11 @@ impl BrowserWindow {
         if self.clear_shown.is_running() || self.clear_arrow.is_running() || self.clear_hover.is_running() {
             window.request_animation_frame();
         }
+        // The button is as wide as its word in the app's language, as AppKit measures its label.
+        let clear_title = crate::ui::settings::strings::t("browser.sidebar.clear_temporary_tabs");
         let font = gpui::Font { weight: gpui::FontWeight::BOLD, ..gpui::font(theme::ui_font_family()) };
         let run = gpui::TextRun {
-            len: 5,
+            len: clear_title.len(),
             font,
             color: gpui::black(),
             background_color: None,
@@ -4073,7 +4076,8 @@ impl BrowserWindow {
             strikethrough: None,
         };
         let text_width =
-            f32::from(window.text_system().shape_line("Clear".into(), px(10.), &[run], None).width).ceil() + 4.;
+            f32::from(window.text_system().shape_line(clear_title.clone().into(), px(10.), &[run], None).width).ceil()
+                + 4.;
         let arrow_width = 10. * arrow;
         let padding = 8.;
         let button_width = text_width + arrow_width + padding * 2.;
@@ -4213,7 +4217,7 @@ impl BrowserWindow {
                     .id("browser.sidebar.clear-temporary")
                     .role(Role::Button)
                     .accessibility_id("browser.sidebar.clear-temporary")
-                    .aria_label(crate::ui::settings::strings::t("browser.weather.clear"))
+                    .aria_label(clear_title.clone())
                     .absolute()
                     .left(px(button_x))
                     .top(px(0.))
@@ -4250,7 +4254,7 @@ impl BrowserWindow {
                             .line_height(px(16.))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(color)
-                            .child(crate::ui::settings::strings::t("browser.weather.clear")),
+                            .child(clear_title),
                     ),
             );
         }

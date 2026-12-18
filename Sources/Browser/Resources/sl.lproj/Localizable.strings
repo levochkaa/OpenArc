@@ -353,8 +353,8 @@
 "browser.menu.focus_split_pane" = "Preklopite na razdeljeno podokno %d";
 "browser.menu.focus_next_split_pane" = "Preklopite na naslednje razdeljeno podokno";
 "browser.menu.focus_previous_split_pane" = "Preklopite na prejšnje razdeljeno podokno";
-"browser.settings.sidebar_position.left" = "levo";
-"browser.settings.sidebar_position.right" = "prav";
+"browser.settings.sidebar_position.left" = "Levo";
+"browser.settings.sidebar_position.right" = "Desno";
 "browser.menu.move_sidebar_right" = "Premaknite stransko vrstico v desno";
 "browser.menu.move_sidebar_left" = "Premaknite stransko vrstico v levo";
 "browser.menu.show_toolbar" = "Prikaži orodno vrstico";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "obdrži";
 "browser.default_browser.switch_back" = "Preklopi nazaj";
 "browser.default_browser.switch_back.windows" = "Privzete aplikacije …";
+"browser.default_browser.lost.title" = "Vaš privzeti brskalnik je bil spremenjen";
+"browser.default_browser.lost.message" = "OpenArc ni več vaš privzeti brskalnik. Želite OpenArc znova nastaviti za privzeti brskalnik?";
+"browser.default_browser.lost.decline" = "Ne, hvala";
 "browser.settings.profiles.new_profile" = "Nov profil";
 "browser.settings.profiles.rename" = "Preimenuj ...";
 "browser.settings.profiles.rename_prompt.title" = "Preimenuj profil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Nalepka";
 "browser.app_icon.monochrome" = "Enobarvno";
 "browser.app_icon.hologram_monochrome" = "Enobarvni hologram";
+"browser.settings.app_icon.note.windows" = "Meni Start in pripeti gumbi v opravilni vrstici ohranijo prvotno ikono.";
 "browser.settings.recent_pages_previews" = "Predogled zadnjih strani na Linear, Notion in Figma";
 "browser.capture.portrait" = "Posnemite v portretnem načinu";
 "browser.live_folders.menu" = "Žive mape";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Ponovno zaženi zdaj";
 "browser.settings.engine.later" = "Kasneje";
 "browser.settings.protected_video.section" = "Zaščiten video";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Premaknite zaščiten video v WebKit";
-"browser.settings.protected_video.webkit.detail" = "Stran, katere zaščitenega videoposnetka Chromium ne more predvajati, se znova odpre v WebKitu, ki ga predvaja z Applovim FairPlayjem, in njegovo spletno mesto se tam nenehno odpira. Netflix, Disney+, Prime Video in druga spletna mesta za pretakanje se tam odprejo takoj. Piškotki spletnega mesta pridejo zraven, tako da ostanete prijavljeni; Strani WebKit nimajo razširitev. Off, taka stran namesto tega ponuja WebKit.";
-"browser.settings.protected_video.fairplay" = "Predvajajte zaščitene medije v Chromiumu s FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Stran, katere zaščitenega videoposnetka Chromium ne more predvajati, se znova odpre v WebKitu, ki ga predvaja z Applovim FairPlayjem, in njegovo spletno mesto se tam nenehno odpira. Prime Video in druga spletna mesta za pretakanje se tam odprejo takoj. Piškotki spletnega mesta pridejo zraven, tako da ostanete prijavljeni; Strani WebKit nimajo razširitev. Off, taka stran namesto tega ponuja WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix in Disney+ ostanejo v Chromiumu z vašimi razširitvami: stran dobi Applov FairPlay, domači predvajalnik pa predvaja njene pesmi in riše svoj video. Eksperimentalno.";
 "browser.settings.protected_video.reset" = "Pozabite na izbiro spletne strani";
 "browser.settings.protected_video.reset.detail" = "Spletna mesta, ki ste jih odprli v drugem mehanizmu s Pogledom › Odpri stran v WebKitu ali Chromiumu ali ki ste jih premaknili v WebKit za svoj video, se znova odprejo, kot je priporočeno.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Pomočnik ni nameščen";
 "browser.settings.chat.agent_detail" = "pi, odprtokodni agent, prenesen na zahtevo in shranjen zunaj aplikacije.";
 "browser.settings.chat.agent_remove" = "Odstrani";
-"browser.chat.install_button" = "Pomočnik za namestitev (%@)";
+"browser.chat.install_button" = "Namesti pomočnika (%@)";
 "browser.chat.install_downloading" = "Prenašanje… %d%%";
 "browser.chat.install_download_failed" = "Prenos ni uspel (%d).";
 "browser.settings.chat.agent_installed" = "Nameščen pomočnik (pi %@)";

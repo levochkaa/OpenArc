@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "ପରବର୍ତ୍ତୀ ସ୍ପ୍ଲିଟ୍ ପେନ୍ କୁ ସୁଇଚ୍ କରନ୍ତୁ";
 "browser.menu.focus_previous_split_pane" = "ପୂର୍ବ ସ୍ପ୍ଲିଟ୍ ପେନ୍ କୁ ସୁଇଚ୍ କରନ୍ତୁ";
 "browser.settings.sidebar_position.left" = "ବାମ";
-"browser.settings.sidebar_position.right" = "ଠିକ୍";
+"browser.settings.sidebar_position.right" = "ଡାହାଣ";
 "browser.menu.move_sidebar_right" = "ସାଇଡ୍ ବାର୍ କୁ ଡାହାଣକୁ ଘୁଞ୍ଚାନ୍ତୁ";
 "browser.menu.move_sidebar_left" = "ସାଇଡ୍ ବାର୍ କୁ ବାମକୁ ଘୁଞ୍ଚାନ୍ତୁ";
 "browser.menu.show_toolbar" = "ଟୁଲ୍ ବାର୍ ଦେଖାନ୍ତୁ";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "ରଖନ୍ତୁ";
 "browser.default_browser.switch_back" = "ପଛକୁ ସୁଇଚ୍ କର";
 "browser.default_browser.switch_back.windows" = "ଡିଫଲ୍ଟ ଆପ୍ସ…";
+"browser.default_browser.lost.title" = "ଆପଣଙ୍କର ଡିଫଲ୍ଟ ବ୍ରାଉଜର୍ ବଦଳାଯାଇଛି";
+"browser.default_browser.lost.message" = "OpenArc ଆଉ ଆପଣଙ୍କର ଡିଫଲ୍ଟ ବ୍ରାଉଜର୍ ନୁହେଁ। OpenArc କୁ ପୁଣି ଡିଫଲ୍ଟ ବ୍ରାଉଜର୍ କରିବେ?";
+"browser.default_browser.lost.decline" = "ନା, ଧନ୍ୟବାଦ";
 "browser.settings.profiles.new_profile" = "ନୂତନ ପ୍ରୋଫାଇଲ୍";
 "browser.settings.profiles.rename" = "ନାମ ପରିବର୍ତ୍ତନ କରନ୍ତୁ…";
 "browser.settings.profiles.rename_prompt.title" = "ପ୍ରୋଫାଇଲ୍ ପୁନ ame ନାମ କରନ୍ତୁ";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "ଷ୍ଟିକର୍";
 "browser.app_icon.monochrome" = "ମୋନୋକ୍ରୋମ୍";
 "browser.app_icon.hologram_monochrome" = "ହୋଲଗ୍ରାମ ମୋନୋକ୍ରୋମ୍";
+"browser.settings.app_icon.note.windows" = "ଷ୍ଟାର୍ଟ ମେନୁ ଏବଂ ଟାସ୍କବାରରେ ପିନ୍ କରାଯାଇଥିବା ବଟନ୍‌ଗୁଡ଼ିକ ମୂଳ ଆଇକନ୍ ହିଁ ରଖନ୍ତି।";
 "browser.settings.recent_pages_previews" = "ରେଖା, ଧାରଣା ଏବଂ ଫିଗମା ଉପରେ ସାମ୍ପ୍ରତିକ ପୃଷ୍ଠାଗୁଡ଼ିକୁ ପୂର୍ବାବଲୋକନ କରନ୍ତୁ";
 "browser.capture.portrait" = "ପୋଟ୍ରେଟ୍ ମୋଡ୍ ରେ କ୍ୟାପଚର୍";
 "browser.live_folders.menu" = "ଲାଇଭ୍ ଫୋଲ୍ଡର୍";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "ବର୍ତ୍ତମାନ ଆରମ୍ଭ କରନ୍ତୁ";
 "browser.settings.engine.later" = "ପରେ";
 "browser.settings.protected_video.section" = "ସୁରକ୍ଷିତ ଭିଡିଓ";
+"browser.settings.protected_video.engine" = "ଇଞ୍ଜିନ୍";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "ସୁରକ୍ଷିତ ଭିଡିଓକୁ ୱେବ୍ କିଟ୍ କୁ ଘୁଞ୍ଚାନ୍ତୁ";
-"browser.settings.protected_video.webkit.detail" = "ଏକ ପୃଷ୍ଠା ଯାହାର ସଂରକ୍ଷିତ ଭିଡିଓ କ୍ରୋମିୟମ୍ ୱେବ୍ କିଟ୍ ରେ ପୁନ op ଖୋଲିବ ନାହିଁ, ଯାହା ଏହାକୁ ଆପଲ୍ ର ଫେୟାରପ୍ଲେ ସହିତ ଖେଳେ ଏବଂ ଏହାର ସାଇଟ୍ ସେଠାରେ ଖୋଲିବାରେ ଲାଗେ | ନେଟଫ୍ଲିକ୍ସ, ଡିଜନି +, ପ୍ରାଇମ୍ ଭିଡିଓ ଏବଂ ଅନ୍ୟାନ୍ୟ ଷ୍ଟ୍ରିମିଂ ସାଇଟ୍ ତୁରନ୍ତ ସେଠାରେ ଖୋଲାଯାଏ | ସାଇଟର କୁକିଜ୍ ଆସେ, ତେଣୁ ଆପଣ ସାଇନ୍ ଇନ୍ ରୁହନ୍ତୁ; ୱେବ୍ କିଟ୍ ପୃଷ୍ଠାଗୁଡ଼ିକର କ ensions ଣସି ବିସ୍ତୃତକରଣ ନାହିଁ | ବନ୍ଦ, ଏହିପରି ଏକ ପୃଷ୍ଠା ଏହା ବଦଳରେ ୱେବ୍ କିଟ୍ ପ୍ରଦାନ କରେ";
-"browser.settings.protected_video.fairplay" = "ଫେୟାରପ୍ଲେ ସହିତ କ୍ରୋମିୟମରେ ସଂରକ୍ଷିତ ମିଡିଆ ଖେଳନ୍ତୁ";
+"browser.settings.protected_video.webkit.detail" = "ଏକ ପୃଷ୍ଠା ଯାହାର ସଂରକ୍ଷିତ ଭିଡିଓ କ୍ରୋମିୟମ୍ ୱେବ୍ କିଟ୍ ରେ ପୁନ op ଖୋଲିବ ନାହିଁ, ଯାହା ଏହାକୁ ଆପଲ୍ ର ଫେୟାରପ୍ଲେ ସହିତ ଖେଳେ ଏବଂ ଏହାର ସାଇଟ୍ ସେଠାରେ ଖୋଲିବାରେ ଲାଗେ | ପ୍ରାଇମ୍ ଭିଡିଓ ଏବଂ ଅନ୍ୟାନ୍ୟ ଷ୍ଟ୍ରିମିଂ ସାଇଟ୍ ତୁରନ୍ତ ସେଠାରେ ଖୋଲାଯାଏ | ସାଇଟର କୁକିଜ୍ ଆସେ, ତେଣୁ ଆପଣ ସାଇନ୍ ଇନ୍ ରୁହନ୍ତୁ; ୱେବ୍ କିଟ୍ ପୃଷ୍ଠାଗୁଡ଼ିକର କ ensions ଣସି ବିସ୍ତୃତକରଣ ନାହିଁ | ବନ୍ଦ, ଏହିପରି ଏକ ପୃଷ୍ଠା ଏହା ବଦଳରେ ୱେବ୍ କିଟ୍ ପ୍ରଦାନ କରେ";
 "browser.settings.protected_video.fairplay.detail" = "ସ୍ପୋଟିଫ୍, ନେଟଫ୍ଲିକ୍ସ ଏବଂ ଡିଜନି + କ୍ରୋମିୟମରେ ରୁହ, ତୁମର ଏକ୍ସଟେନ୍ସନ୍ ସହିତ: ପେଜ୍ ଆପଲ୍ ର ଫେୟାରପ୍ଲେ ପାଇଥାଏ, ଏବଂ ଜଣେ ଦେଶୀ ପ୍ଲେୟାର୍ ଏହାର ଗୀତ ବଜାଇଥାଏ ଏବଂ ଏହାର ଭିଡିଓ ଆଙ୍କିଥାଏ | ପରୀକ୍ଷାମୂଳକ";
 "browser.settings.protected_video.reset" = "ୱେବସାଇଟ୍ ପସନ୍ଦ ଭୁଲିଯାଅ";
 "browser.settings.protected_video.reset.detail" = "ୱେବସାଇଟ୍ ଆପଣ ଅନ୍ୟ ଇଞ୍ଜିନରେ ଖୋଲିଛନ୍ତି ୱେବ୍ କିଟ୍ କିମ୍ବା କ୍ରୋମିୟମରେ ଓପନ୍ ପେଜ୍, କିମ୍ବା ତାହା ସେମାନଙ୍କ ଭିଡିଓ ପାଇଁ ୱେବ୍ କିଟ୍ କୁ ସ୍ଥାନାନ୍ତରିତ ହୋଇଛି, ପୁନର୍ବାର ସୁପାରିଶ ଅନୁଯାୟୀ ଖୋଲନ୍ତୁ";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "ସହାୟକ ସଂସ୍ଥାପିତ ହୋଇନାହିଁ";
 "browser.settings.chat.agent_detail" = "pi, ଏକ ମୁକ୍ତ ଉତ୍ସ ଏଜେଣ୍ଟ, ଅନୁରୋଧରେ ଡାଉନଲୋଡ୍ ହୋଇ ଆପ୍ ବାହାରେ ରଖାଗଲା";
 "browser.settings.chat.agent_remove" = "ଅପସାରଣ କରନ୍ତୁ";
-"browser.chat.install_button" = "ସହାୟକ ସଂସ୍ଥାପନ (%@)";
+"browser.chat.install_button" = "ସହାୟକ ସଂସ୍ଥାପନ କରନ୍ତୁ (%@)";
 "browser.chat.install_downloading" = "ଡାଉନଲୋଡ୍… %d%%";
 "browser.chat.install_download_failed" = "ଡାଉନଲୋଡ୍ ବିଫଳ ହେଲା (%d)";
 "browser.settings.chat.agent_installed" = "ସହାୟକ ସଂସ୍ଥାପିତ (pi %@)";

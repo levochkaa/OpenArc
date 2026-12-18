@@ -353,8 +353,8 @@
 "browser.menu.focus_split_pane" = "Chuyển sang ngăn chia %d";
 "browser.menu.focus_next_split_pane" = "Chuyển sang ngăn phân chia tiếp theo";
 "browser.menu.focus_previous_split_pane" = "Chuyển sang ngăn phân chia trước đó";
-"browser.settings.sidebar_position.left" = "trái";
-"browser.settings.sidebar_position.right" = "Đúng";
+"browser.settings.sidebar_position.left" = "Trái";
+"browser.settings.sidebar_position.right" = "Phải";
 "browser.menu.move_sidebar_right" = "Di chuyển thanh bên sang phải";
 "browser.menu.move_sidebar_left" = "Di chuyển thanh bên sang trái";
 "browser.menu.show_toolbar" = "Hiển thị thanh công cụ";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Giữ";
 "browser.default_browser.switch_back" = "Chuyển lại";
 "browser.default_browser.switch_back.windows" = "Ứng dụng mặc định…";
+"browser.default_browser.lost.title" = "Trình duyệt mặc định của bạn đã bị thay đổi";
+"browser.default_browser.lost.message" = "OpenArc không còn là trình duyệt mặc định của bạn. Đặt lại OpenArc làm trình duyệt mặc định?";
+"browser.default_browser.lost.decline" = "Không, cảm ơn";
 "browser.settings.profiles.new_profile" = "Hồ sơ mới";
 "browser.settings.profiles.rename" = "Đổi tên…";
 "browser.settings.profiles.rename_prompt.title" = "Đổi tên hồ sơ";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Hình dán";
 "browser.app_icon.monochrome" = "Đơn sắc";
 "browser.app_icon.hologram_monochrome" = "Hình ba chiều đơn sắc";
+"browser.settings.app_icon.note.windows" = "Menu Start và các nút đã ghim trên thanh tác vụ vẫn giữ biểu tượng gốc.";
 "browser.settings.recent_pages_previews" = "Xem trước các trang gần đây về Linear, Notion và Figma";
 "browser.capture.portrait" = "Chụp ở chế độ chân dung";
 "browser.live_folders.menu" = "Thư mục trực tiếp";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Khởi chạy lại ngay bây giờ";
 "browser.settings.engine.later" = "sau này";
 "browser.settings.protected_video.section" = "Video được bảo vệ";
+"browser.settings.protected_video.engine" = "Động cơ";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Di chuyển video được bảo vệ sang WebKit";
-"browser.settings.protected_video.webkit.detail" = "Một trang có video được bảo vệ bằng Chrome không thể phát sẽ mở lại trong WebKit, trang này phát video đó bằng FairPlay của Apple và trang web của nó tiếp tục mở ở đó. Netflix, Disney+, Prime Video và các trang phát trực tuyến khác sẽ mở ngay tại đó. Cookie của trang web đi kèm nên bạn luôn đăng nhập; Các trang WebKit không có phần mở rộng. Tắt, thay vào đó, một trang như vậy sẽ cung cấp WebKit.";
-"browser.settings.protected_video.fairplay" = "Phát phương tiện được bảo vệ trong Chrome bằng FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Một trang có video được bảo vệ bằng Chrome không thể phát sẽ mở lại trong WebKit, trang này phát video đó bằng FairPlay của Apple và trang web của nó tiếp tục mở ở đó. Prime Video và các trang phát trực tuyến khác sẽ mở ngay tại đó. Cookie của trang web đi kèm nên bạn luôn đăng nhập; Các trang WebKit không có phần mở rộng. Tắt, thay vào đó, một trang như vậy sẽ cung cấp WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix và Disney+ vẫn sử dụng Chrome, với các tiện ích mở rộng của bạn: trang có FairPlay của Apple và một trình phát gốc phát các bài hát và vẽ video của trang đó. Thực nghiệm.";
 "browser.settings.protected_video.reset" = "Quên các lựa chọn trang web";
 "browser.settings.protected_video.reset.detail" = "Các trang web bạn đã mở trong công cụ khác bằng Xem > Mở trang trong WebKit hoặc Chrome hoặc đã chuyển sang WebKit cho video của họ, hãy mở lại như được đề xuất.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Trợ lý chưa được cài đặt";
 "browser.settings.chat.agent_detail" = "pi, một tác nhân nguồn mở, được tải xuống theo yêu cầu và được lưu giữ bên ngoài ứng dụng.";
 "browser.settings.chat.agent_remove" = "Xóa";
-"browser.chat.install_button" = "Trợ lý cài đặt (%@)";
+"browser.chat.install_button" = "Cài đặt trợ lý (%@)";
 "browser.chat.install_downloading" = "Đang tải xuống… %d%%";
 "browser.chat.install_download_failed" = "Tải xuống không thành công (%d).";
 "browser.settings.chat.agent_installed" = "Đã cài đặt trợ lý (pi %@)";

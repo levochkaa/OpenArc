@@ -25,8 +25,10 @@ use crate::{
     boosts::{self, BoostTarget},
     engine::{PageEngine, PageId},
     ui::{
+        settings::strings::t,
         symbols::{Weight, symbol},
         theme::{self, Theme},
+        tooltip::{self, TooltipContent, TooltipTarget},
     },
 };
 
@@ -100,17 +102,19 @@ impl Key {
         }
     }
 
-    fn title(self) -> &'static str {
-        match self {
-            Key::Share => "Share",
-            Key::NewBoost => "New Boost",
-            Key::Capture => "Capture",
-            Key::CaptureFullPage => "Capture Full Page",
-            Key::Reader => "Show Reader",
-            Key::DarkMode => "Dark Mode for This Site",
-            Key::Summarize => "Summarize Page",
-            Key::NotifyMe => "Notify Me…",
-        }
+    /// The key's name in the app's language, which its tooltip shows (`BrowserSiteControlCenterViewController`'s
+    /// page and tool actions).
+    fn title(self) -> String {
+        t(match self {
+            Key::Share => "browser.site_control.share",
+            Key::NewBoost => "browser.site_control.new_boost",
+            Key::Capture => "browser.site_control.capture",
+            Key::CaptureFullPage => "browser.site.capture_full_page",
+            Key::Reader => "browser.menu.toggle_reader",
+            Key::DarkMode => "browser.menu.toggle_site_dark_mode",
+            Key::Summarize => "browser.menu.summarize_page",
+            Key::NotifyMe => "browser.menu.watch_page",
+        })
     }
 
     fn identifier(self) -> &'static str {
@@ -198,9 +202,17 @@ struct SiteControls {
     /// Where the arrow's tip is from the card's leading edge.
     tip_x: f32,
     focus: FocusHandle,
+    /// The names of the buttons that show only an icon.
+    tooltips: tooltip::Tooltips,
 }
 
 impl EventEmitter<SiteControlsEvent> for SiteControls {}
+
+impl tooltip::HasTooltips for SiteControls {
+    fn tooltips(&mut self) -> &mut tooltip::Tooltips {
+        &mut self.tooltips
+    }
+}
 
 impl Focusable for SiteControls {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -304,7 +316,24 @@ fn keycap(id: SharedString, lightness: f32, lit: bool, enabled: bool, radius: f3
 
 impl SiteControls {
     fn new(snapshot: Snapshot, tip_x: f32, cx: &mut Context<Self>) -> Self {
-        Self { snapshot, tip_x, focus: cx.focus_handle() }
+        // The popover leaves the keys with its window on the Mac and shows its tooltips all the same.
+        Self { snapshot, tip_x, focus: cx.focus_handle(), tooltips: tooltip::Tooltips::in_popover() }
+    }
+
+    /// Names a button that shows only an icon: `title` in a tooltip while the pointer rests on it.
+    fn named(
+        &self,
+        button: gpui::Stateful<gpui::Div>,
+        id: SharedString,
+        title: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let tip = TooltipContent::new(title);
+        button.child(tooltip::anchor(&self.tooltips.anchors, id.clone())).on_hover(cx.listener(
+            move |this, hovered: &bool, window, cx| {
+                tooltip::hover(this, id.clone(), TooltipTarget::Button, tip.clone(), *hovered, window, cx)
+            },
+        ))
     }
 
     fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
@@ -318,10 +347,12 @@ impl SiteControls {
         let enabled = self.snapshot.enabled.contains(&key);
         let lit = self.snapshot.lit.contains(&key);
         let bounds = gpui::Bounds::new(point(px(x), px(y + arrow())), size(px(width), px(ITEM)));
-        keycap(key.identifier().into(), 0.1, lit, enabled, 8.)
+        let title = key.title();
+        let button = keycap(key.identifier().into(), 0.1, lit, enabled, 8.)
             .role(gpui::Role::Button)
             .accessibility_id(key.identifier())
-            .aria_label(key.title())
+            .aria_label(title.clone());
+        self.named(button, key.identifier().into(), title, cx)
             .absolute()
             .left(px(x))
             .top(px(y))
@@ -335,7 +366,10 @@ impl SiteControls {
                 18.,
             )))
             .when(enabled, |button| {
-                button.on_click(cx.listener(move |_, _, _, cx| cx.emit(SiteControlsEvent::Key(key, bounds))))
+                button.on_click(cx.listener(move |this, _, _, cx| {
+                    tooltip::dismiss(this, cx);
+                    cx.emit(SiteControlsEvent::Key(key, bounds))
+                }))
             })
             .into_any_element()
     }
@@ -486,13 +520,15 @@ impl SiteControls {
                                 .into_any_element()
                         }
                     };
-                    div()
+                    let button = div()
                         .id(id.clone())
                         .role(gpui::Role::Button)
-                        .accessibility_id(id)
+                        .accessibility_id(id.clone())
                         .aria_label(tile.name.clone())
-                        .child(div().opacity(if tile.enabled { 1. } else { 0.38 }).child(icon))
-                        .on_click(cx.listener(move |_, _, _, cx| {
+                        .child(div().opacity(if tile.enabled { 1. } else { 0.38 }).child(icon));
+                    self.named(button, id, tile.name.clone(), cx)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            tooltip::dismiss(this, cx);
                             cx.emit(SiteControlsEvent::Extension(open.clone()));
                         }))
                         .on_mouse_down(
@@ -503,13 +539,20 @@ impl SiteControls {
                             }),
                         )
                 }
-                None => div()
-                    .id("browser.extensions.add")
-                    .role(gpui::Role::Button)
-                    .accessibility_id("browser.extensions.add")
-                    .aria_label(crate::ui::settings::strings::t("browser.extensions.add"))
-                    .child(centered_glyph("plus", 16., Weight::Semibold, label(dark), 16.))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SiteControlsEvent::AddExtension))),
+                None => {
+                    let button = div()
+                        .id("browser.extensions.add")
+                        .role(gpui::Role::Button)
+                        .accessibility_id("browser.extensions.add")
+                        .aria_label(t("browser.extensions.add"))
+                        .child(centered_glyph("plus", 16., Weight::Semibold, label(dark), 16.));
+                    self.named(button, "browser.extensions.add".into(), t("browser.extensions.add"), cx).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            tooltip::dismiss(this, cx);
+                            cx.emit(SiteControlsEvent::AddExtension)
+                        }),
+                    )
+                }
             };
             children.push(
                 element
@@ -549,19 +592,25 @@ impl SiteControls {
                     .role(gpui::Role::CheckBox)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(SiteControlsEvent::ToggleBoost(toggle.clone()))))
                     .child(
-                        keycap(edit_id.clone(), 0.21, false, true, 12.)
-                            .role(gpui::Role::Button)
-                            .accessibility_id(edit_id)
-                            .aria_label(crate::ui::settings::strings::t("browser.boost.edit"))
-                            .absolute()
-                            .right(px(4.))
-                            .top(px((ROW - 24.) / 2.))
-                            .size(px(24.))
-                            .child(centered_glyph("chevron.right", 14., Weight::Medium, label(true), 18.))
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.stop_propagation();
-                                cx.emit(SiteControlsEvent::EditBoost(edit.clone()));
-                            })),
+                        self.named(
+                            keycap(edit_id.clone(), 0.21, false, true, 12.)
+                                .role(gpui::Role::Button)
+                                .accessibility_id(edit_id.clone())
+                                .aria_label(t("browser.boost.edit")),
+                            edit_id,
+                            t("browser.boost.edit"),
+                            cx,
+                        )
+                        .absolute()
+                        .right(px(4.))
+                        .top(px((ROW - 24.) / 2.))
+                        .size(px(24.))
+                        .child(centered_glyph("chevron.right", 14., Weight::Medium, label(true), 18.))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            tooltip::dismiss(this, cx);
+                            cx.emit(SiteControlsEvent::EditBoost(edit.clone()));
+                        })),
                     );
                 children.push(row.into_any_element());
                 y += ROW;
@@ -674,22 +723,28 @@ impl SiteControls {
         }
         let more_top = y;
         children.push(
-            keycap("browser.site-control.more".into(), 0.21, false, snapshot.can_open_more, ITEM / 2.)
-                .role(gpui::Role::Button)
-                .accessibility_id("browser.site-control.more")
-                .aria_label(crate::ui::settings::strings::t("browser.library.more_actions"))
-                .absolute()
-                .left(px(WIDTH - PADDING - ITEM))
-                .top(px(y))
-                .size(px(ITEM))
-                .child(centered_glyph("ellipsis", 14., Weight::Medium, label(true), 18.))
-                .when(snapshot.can_open_more, |button| {
-                    button.on_click(cx.listener(move |_, _, _, cx| {
-                        let at = point(px(WIDTH - PADDING - ITEM), px(arrow() + more_top + ITEM + 4.));
-                        cx.emit(SiteControlsEvent::More(at));
-                    }))
-                })
-                .into_any_element(),
+            self.named(
+                keycap("browser.site-control.more".into(), 0.21, false, snapshot.can_open_more, ITEM / 2.)
+                    .role(gpui::Role::Button)
+                    .accessibility_id("browser.site-control.more")
+                    .aria_label(t("browser.library.more_actions")),
+                "browser.site-control.more".into(),
+                t("browser.site_control.more"),
+                cx,
+            )
+            .absolute()
+            .left(px(WIDTH - PADDING - ITEM))
+            .top(px(y))
+            .size(px(ITEM))
+            .child(centered_glyph("ellipsis", 14., Weight::Medium, label(true), 18.))
+            .when(snapshot.can_open_more, |button| {
+                button.on_click(cx.listener(move |this, _, _, cx| {
+                    tooltip::dismiss(this, cx);
+                    let at = point(px(WIDTH - PADDING - ITEM), px(arrow() + more_top + ITEM + 4.));
+                    cx.emit(SiteControlsEvent::More(at));
+                }))
+            })
+            .into_any_element(),
         );
 
         div()
@@ -813,13 +868,28 @@ struct OpenPanel {
     _subscriptions: Vec<Subscription>,
 }
 
+/// When a click outside last dismissed a popover or a panel: a click on its own button dismisses it first, on the
+/// press, and must not show it again on the release, as a transient popover's button closes it.
+#[derive(Default)]
+pub(crate) struct PressDismissal(Option<std::time::Instant>);
+
+impl PressDismissal {
+    /// A click outside dismissed it now.
+    pub(crate) fn note(&mut self) {
+        self.0 = Some(std::time::Instant::now());
+    }
+
+    /// Whether the click now ending is the one that dismissed it. Asking clears it.
+    pub(crate) fn take(&mut self) -> bool {
+        self.0.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(DISMISS_CLICK_MS))
+    }
+}
+
 /// A window's site control center.
 #[derive(Default)]
 pub(crate) struct SiteControlsState {
     open: Option<OpenPanel>,
-    /// When a click outside last dismissed it: a click on its own button goes there first, on the press, and must
-    /// not open it again on the release.
-    dismissed_outside: Option<std::time::Instant>,
+    dismissed_outside: PressDismissal,
 }
 
 impl SiteControlsState {
@@ -835,9 +905,7 @@ impl SiteControlsState {
     /// Whether the click now ending is the one that dismissed it from outside, as a transient popover's button closes
     /// it rather than showing it again. Asking clears it.
     pub(crate) fn take_dismissed_by_click(&mut self) -> bool {
-        self.dismissed_outside
-            .take()
-            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(DISMISS_CLICK_MS))
+        self.dismissed_outside.take()
     }
 }
 
@@ -909,7 +977,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                         dismissed
                             .update(cx, |this, cx| {
                                 if this.site_controls_state().is_open() {
-                                    this.site_controls_state().dismissed_outside = Some(std::time::Instant::now());
+                                    this.site_controls_state().dismissed_outside.note();
                                 }
                                 this.close_site_panel(cx);
                             })
@@ -923,7 +991,15 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
                     if popup.is_window_active() {
                         was_active.set(true);
                     } else if was_active.get() {
-                        host.update(cx, |this, cx| this.close_site_panel(cx)).ok();
+                        // Windows and Linux: the popover's window lost the keys, as to a click in its window, which
+                        // may be the press of its own button.
+                        host.update(cx, |this, cx| {
+                            if this.site_controls_state().is_open() {
+                                this.site_controls_state().dismissed_outside.note();
+                            }
+                            this.close_site_panel(cx)
+                        })
+                        .ok();
                     }
                 })
                 .detach();
@@ -966,7 +1042,13 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let handle = open.handle;
         let tip = point(px(open.tip_x), px(0.));
         cx.spawn(async move |_, cx| {
-            handle.update(cx, |_, popup, _| crate::platform::popover_disappear(popup, tip, CLOSE_DURATION)).ok();
+            handle
+                .update(cx, |panel, popup, cx| {
+                    // A tooltip of the popover's goes with it.
+                    tooltip::dismiss(panel, cx);
+                    crate::platform::popover_disappear(popup, tip, CLOSE_DURATION)
+                })
+                .ok();
             let gone =
                 if cfg!(target_os = "macos") { crate::platform::POPOVER_DISAPPEAR_DURATION } else { CLOSE_DURATION };
             cx.background_executor().timer(gone + std::time::Duration::from_millis(20)).await;
@@ -1736,7 +1818,7 @@ impl SiteControlsHost for BrowserWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::{SiteControlsState, change_media_answer, media_answer};
+    use super::{PressDismissal, SiteControlsState, change_media_answer, media_answer};
     use openarc_core::site_controls::SiteSettingValue::{Allow, Ask, Block};
     use openarc_core::site_permissions::CoreSitePermissionKind::{Camera, Microphone};
     use std::time::{Duration, Instant};
@@ -1758,7 +1840,10 @@ mod tests {
 
     #[test]
     fn the_button_press_that_dismissed_it_counts_once() {
-        let mut state = SiteControlsState { dismissed_outside: Some(Instant::now()), ..SiteControlsState::default() };
+        let mut state = SiteControlsState {
+            dismissed_outside: PressDismissal(Some(Instant::now())),
+            ..SiteControlsState::default()
+        };
         assert!(state.take_dismissed_by_click());
         assert!(!state.take_dismissed_by_click());
     }
@@ -1766,7 +1851,8 @@ mod tests {
     #[test]
     fn an_old_dismissal_lets_the_button_open_it() {
         let earlier = Instant::now().checked_sub(Duration::from_secs(2));
-        let mut state = SiteControlsState { dismissed_outside: earlier, ..SiteControlsState::default() };
+        let mut state =
+            SiteControlsState { dismissed_outside: PressDismissal(earlier), ..SiteControlsState::default() };
         assert!(!state.take_dismissed_by_click());
     }
 }

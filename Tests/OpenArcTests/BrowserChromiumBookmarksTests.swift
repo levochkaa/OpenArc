@@ -105,11 +105,11 @@ import ZIPFoundation
 
     #expect(result == BrowserBookmarkImportResult(source: .safari, importedCount: 3, sourceWasAvailable: true))
 
-    let importedFolder = try #require(store.loadBookmarkBarItems().first)
-    #expect(importedFolder.displayTitle == BrowserBookmarkImportSource.safari.importedFolderTitle)
-    #expect(importedFolder.children.map(\.displayTitle) == ["Favorites", "Reading List"])
+    // An empty bar takes Safari's folders as they were, with no folder around them.
+    let imported = store.loadBookmarkBarItems()
+    #expect(imported.map(\.displayTitle) == ["Favorites", "Reading List"])
 
-    let readingList = try #require(importedFolder.children.last)
+    let readingList = try #require(imported.last)
     #expect(readingList.isFolder)
     #expect(readingList.children.map(\.displayTitle) == ["First Article", "Second Article"])
     #expect(readingList.children.map(\.urlString) == [
@@ -128,8 +128,7 @@ import ZIPFoundation
     #expect(result.importedCount == 3)
     #expect(result.sourceWasAvailable)
 
-    let importedFolder = try #require(store.loadBookmarkBarItems().first)
-    #expect(importedFolder.children.contains { $0.displayTitle == "Reading List" })
+    #expect(store.loadBookmarkBarItems().contains { $0.displayTitle == "Reading List" })
 }
 
 @Test

@@ -2165,7 +2165,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             // A copy on a socket of its own, such as an automated check, leaves the
             // shell's `openarc` with the browser on the default socket.
             if !chosen {
-                installAgentCommandLineTool()
+                installAgentCommandLineTool(create: userPreferencesStore.agentAccessChosen)
             }
         }
     }
@@ -2204,8 +2204,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
     }
 
-    /// Links `openarc` where shells look. Never replaces a file it didn't make.
-    private func installAgentCommandLineTool() {
+    /// Links `openarc` where shells look. Never replaces a file it didn't make. A link OpenArc made before moves to
+    /// this app; a new one is made only with `create`, once the person turned agent access on themselves, so the
+    /// default writes nothing outside the app's own folders.
+    private func installAgentCommandLineTool(create: Bool) {
         guard let tool = Bundle.main.resourceURL?.appendingPathComponent("bin/openarc"),
               FileManager.default.isExecutableFile(atPath: tool.path)
         else { return }
@@ -2214,7 +2216,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         if let existing = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) {
             guard existing != tool.path, existing.hasSuffix("Contents/Resources/bin/openarc") else { return }
             try? FileManager.default.removeItem(at: link)
-        } else if FileManager.default.fileExists(atPath: link.path) {
+        } else if FileManager.default.fileExists(atPath: link.path) || !create {
             return
         }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

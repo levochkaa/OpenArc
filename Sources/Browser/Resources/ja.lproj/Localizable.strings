@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "キープする";
 "browser.default_browser.switch_back" = "Switch Back";
 "browser.default_browser.switch_back.windows" = "Default Apps…";
+"browser.default_browser.lost.title" = "デフォルトのブラウザが変更されました";
+"browser.default_browser.lost.message" = "OpenArc はデフォルトのブラウザではなくなりました。OpenArc をもう一度デフォルトのブラウザにしますか?";
+"browser.default_browser.lost.decline" = "いいえ";
 "browser.settings.profiles.new_profile" = "新しいプロフィール";
 "browser.settings.profiles.rename" = "名前を変更…";
 "browser.settings.profiles.rename_prompt.title" = "プロファイル名の変更";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "ステッカー";
 "browser.app_icon.monochrome" = "モノクロ";
 "browser.app_icon.hologram_monochrome" = "ホログラムモノクロ";
+"browser.settings.app_icon.note.windows" = "スタートメニューとタスクバーにピン留めしたボタンは、元のアイコンのままです。";
 "browser.settings.recent_pages_previews" = "Linear、Notion、Figma の最近のページをプレビューする";
 "browser.capture.portrait" = "ポートレートモードで撮影する";
 "browser.live_folders.menu" = "ライブフォルダー";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "今すぐ再起動";
 "browser.settings.engine.later" = "後で";
 "browser.settings.protected_video.section" = "保護されたビデオ";
+"browser.settings.protected_video.engine" = "エンジン";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "保護されたビデオを WebKit に移動する";
-"browser.settings.protected_video.webkit.detail" = "Chromium で再生できない保護されたビデオのページは WebKit で再度開かれ、Apple の FairPlay で再生され、サイトはそこで開き続けます。 Netflix、Disney+、Prime Video、その他のストリーミング サイトがすぐに開きます。サイトの Cookie が付属しているため、サインインしたままになります。 WebKit ページには拡張子がありません。オフ、そのようなページでは代わりに WebKit が提供されます。";
-"browser.settings.protected_video.fairplay" = "FairPlay を使用して Chromium で保護されたメディアを再生する";
+"browser.settings.protected_video.webkit.detail" = "Chromium で再生できない保護されたビデオのページは WebKit で再度開かれ、Apple の FairPlay で再生され、サイトはそこで開き続けます。 Prime Video、その他のストリーミング サイトがすぐに開きます。サイトの Cookie が付属しているため、サインインしたままになります。 WebKit ページには拡張子がありません。オフ、そのようなページでは代わりに WebKit が提供されます。";
 "browser.settings.protected_video.fairplay.detail" = "Spotify、Netflix、Disney+ は拡張機能を使用して Chromium に残ります。ページは Apple の FairPlay を取得し、ネイティブ プレーヤーが曲を再生し、ビデオを描画します。実験的。";
 "browser.settings.protected_video.reset" = "ウェブサイトの選択を忘れる";
 "browser.settings.protected_video.reset.detail" = "表示 › WebKit または Chromium でページを開くを使用して他のエンジンで開いた Web サイト、またはビデオのために WebKit に移動した Web サイトは、推奨どおりに再び開きます。";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "アシスタントがインストールされていません";
 "browser.settings.chat.agent_detail" = "オープンソース エージェントである pi は、リクエストに応じてダウンロードされ、アプリの外部に保持されます。";
 "browser.settings.chat.agent_remove" = "削除";
-"browser.chat.install_button" = "インストールアシスタント (%@)";
+"browser.chat.install_button" = "アシスタントをインストール (%@)";
 "browser.chat.install_downloading" = "ダウンロード中… %d%%";
 "browser.chat.install_download_failed" = "ダウンロードに失敗しました(%d)。";
 "browser.settings.chat.agent_installed" = "アシスタントがインストールされました (pi %@)";

@@ -76,15 +76,14 @@ pub(crate) fn start_chat_socket(path: &std::path::Path, cx: &mut App) -> bool {
     service::start_chat_socket(path, cx)
 }
 
-/// Whether the person lets agents in: the setting, on by default where OpenArc linked the `openarc` tool before.
+/// Whether the person lets agents in: the setting, on until they turn it off. Each new agent is still asked about.
 pub(crate) fn access_enabled() -> bool {
-    prefs::flag(key::AGENT_ACCESS, linked_agent_tool())
+    prefs::flag(key::AGENT_ACCESS, true)
 }
 
-fn linked_agent_tool() -> bool {
-    std::env::var_os("HOME")
-        .and_then(|home| std::fs::read_link(std::path::PathBuf::from(home).join(".local/bin/openarc")).ok())
-        .is_some_and(|target| target.to_string_lossy().ends_with("Contents/Resources/bin/openarc"))
+/// The person set agent access themselves, rather than leaving its default.
+fn access_chosen() -> bool {
+    prefs::defaults_has(key::AGENT_ACCESS)
 }
 
 /// The pill of the window whose view is `window`, while it shows or fades.

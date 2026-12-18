@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "Přepněte na Další rozdělené podokno";
 "browser.menu.focus_previous_split_pane" = "Přepnout na předchozí rozdělený panel";
 "browser.settings.sidebar_position.left" = "Vlevo";
-"browser.settings.sidebar_position.right" = "Správně";
+"browser.settings.sidebar_position.right" = "Vpravo";
 "browser.menu.move_sidebar_right" = "Posuňte postranní panel doprava";
 "browser.menu.move_sidebar_left" = "Posuňte postranní panel doleva";
 "browser.menu.show_toolbar" = "Zobrazit lištu nástrojů";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "Nechat";
 "browser.default_browser.switch_back" = "Přepnout zpět";
 "browser.default_browser.switch_back.windows" = "Výchozí aplikace…";
+"browser.default_browser.lost.title" = "Váš výchozí prohlížeč byl změněn";
+"browser.default_browser.lost.message" = "OpenArc už není váš výchozí prohlížeč. Nastavit OpenArc znovu jako výchozí prohlížeč?";
+"browser.default_browser.lost.decline" = "Ne, děkuji";
 "browser.settings.profiles.new_profile" = "Nový profil";
 "browser.settings.profiles.rename" = "Přejmenovat…";
 "browser.settings.profiles.rename_prompt.title" = "Přejmenovat profil";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "Nálepka";
 "browser.app_icon.monochrome" = "Monochromatický";
 "browser.app_icon.hologram_monochrome" = "Monochromatický hologram";
+"browser.settings.app_icon.note.windows" = "Nabídka Start a připnutá tlačítka na hlavním panelu si ponechají původní ikonu.";
 "browser.settings.recent_pages_previews" = "Náhled posledních stránek na Linear, Notion a Figma";
 "browser.capture.portrait" = "Fotografujte v režimu Portrét";
 "browser.live_folders.menu" = "Živé složky";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "Znovu spustit";
 "browser.settings.engine.later" = "Později";
 "browser.settings.protected_video.section" = "Chráněné video";
+"browser.settings.protected_video.engine" = "Motor";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "Přesuňte chráněné video do WebKit";
-"browser.settings.protected_video.webkit.detail" = "Stránka, jejíž chráněné video Chromium nemůže přehrát, se znovu otevře v aplikaci WebKit, která ji přehraje pomocí Apple FairPlay, a její web se tam bude stále otevírat. Ihned se tam otevírají Netflix, Disney+, Prime Video a další streamovací weby. Přicházejí soubory cookie webu, takže zůstanete přihlášeni; Stránky WebKit nemají žádná rozšíření. Vypnuto, taková stránka místo toho nabízí WebKit.";
-"browser.settings.protected_video.fairplay" = "Přehrávejte chráněná média v Chromiu pomocí FairPlay";
+"browser.settings.protected_video.webkit.detail" = "Stránka, jejíž chráněné video Chromium nemůže přehrát, se znovu otevře v aplikaci WebKit, která ji přehraje pomocí Apple FairPlay, a její web se tam bude stále otevírat. Ihned se tam otevírají Prime Video a další streamovací weby. Přicházejí soubory cookie webu, takže zůstanete přihlášeni; Stránky WebKit nemají žádná rozšíření. Vypnuto, taková stránka místo toho nabízí WebKit.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix a Disney+ zůstávají v Chromiu s vašimi rozšířeními: stránka získá Apple FairPlay a nativní přehrávač přehrává její skladby a kreslí její video. Experimentální.";
 "browser.settings.protected_video.reset" = "Zapomeňte na výběr webových stránek";
 "browser.settings.protected_video.reset.detail" = "Webové stránky, které jste otevřeli v jiném enginu pomocí Zobrazit › Otevřít stránku ve WebKit nebo Chromium, nebo které se přesunuly do WebKit pro jejich video, se znovu otevřou podle doporučení.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "Asistent není nainstalován";
 "browser.settings.chat.agent_detail" = "pi, agent s otevřeným zdrojovým kódem, stažený na vyžádání a uložený mimo aplikaci.";
 "browser.settings.chat.agent_remove" = "Odebrat";
-"browser.chat.install_button" = "Install Assistant (%@)";
+"browser.chat.install_button" = "Nainstalovat asistenta (%@)";
 "browser.chat.install_downloading" = "Stahování… %d%%";
 "browser.chat.install_download_failed" = "Stahování se nezdařilo (%d).";
 "browser.settings.chat.agent_installed" = "Asistent nainstalovaný (pi %@)";

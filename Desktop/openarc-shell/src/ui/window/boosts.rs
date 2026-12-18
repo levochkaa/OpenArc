@@ -1045,6 +1045,9 @@ fn switch(id: SharedString, label: String, on: bool, active: bool, dark: bool) -
     };
     let knob = if dark && !(on && active) { rgba(0.871, 0.871, 0.871, 1.) } else { rgba(1., 1., 1., 1.) };
     let (width, knob_width, inset) = (36., 21., 1.5);
+    // The same inset on every side, so the knob stays centered whatever the scale snaps the lengths to.
+    let knob_slot = div().absolute().top(px(inset)).bottom(px(inset)).w(px(knob_width));
+    let knob_slot = if on { knob_slot.right(px(inset)) } else { knob_slot.left(px(inset)) };
     div()
         .id(id.clone())
         .role(Role::Switch)
@@ -1062,23 +1065,13 @@ fn switch(id: SharedString, label: String, on: bool, active: bool, dark: bool) -
                 .h(px(16.))
                 .rounded_full()
                 .bg(track)
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(if on { width - inset - knob_width } else { inset }))
-                        .top(px(inset))
-                        .w(px(knob_width))
-                        .h(px(16. - 2. * inset))
-                        .rounded_full()
-                        .bg(knob)
-                        .shadow(vec![gpui::BoxShadow {
-                            color: gpui::hsla(0., 0., 0., 0.2),
-                            offset: gpui::point(px(0.), px(0.5)),
-                            blur_radius: px(1.),
-                            spread_radius: px(0.),
-                            inset: false,
-                        }]),
-                ),
+                .child(knob_slot.rounded_full().bg(knob).shadow(vec![gpui::BoxShadow {
+                    color: gpui::hsla(0., 0., 0., 0.2),
+                    offset: gpui::point(px(0.), px(0.5)),
+                    blur_radius: px(1.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])),
         )
 }
 

@@ -339,7 +339,7 @@
 "browser.menu.separate_page_from_split_view" = "صفحة منفصلة عن طريقة العرض المقسمة";
 "browser.menu.toggle_split_orientation" = "تبديل اتجاه عرض الانقسام";
 "browser.split.button" = "عرض سبليت";
-"browser.settings.sidebar_position" = "موقف الشريط الجانبي";
+"browser.settings.sidebar_position" = "موضع الشريط الجانبي";
 "browser.split.move_left" = "تحرك لليسار";
 "browser.split.move_right" = "تحرك لليمين";
 "browser.split.move_up" = "تحرك لأعلى";
@@ -354,7 +354,7 @@
 "browser.menu.focus_next_split_pane" = "قم بالتبديل إلى جزء الانقسام التالي";
 "browser.menu.focus_previous_split_pane" = "قم بالتبديل إلى جزء الانقسام السابق";
 "browser.settings.sidebar_position.left" = "اليسار";
-"browser.settings.sidebar_position.right" = "صحيح";
+"browser.settings.sidebar_position.right" = "اليمين";
 "browser.menu.move_sidebar_right" = "حرك الشريط الجانبي إلى اليمين";
 "browser.menu.move_sidebar_left" = "حرك الشريط الجانبي إلى اليسار";
 "browser.menu.show_toolbar" = "إظهار شريط الأدوات";
@@ -727,6 +727,9 @@
 "browser.default_browser.keep.action" = "احتفظ";
 "browser.default_browser.switch_back" = "التبديل إلى الخلف";
 "browser.default_browser.switch_back.windows" = "التطبيقات الافتراضية...";
+"browser.default_browser.lost.title" = "تم تغيير متصفحك الافتراضي";
+"browser.default_browser.lost.message" = "لم يعد OpenArc متصفحك الافتراضي. هل تريد جعل OpenArc المتصفح الافتراضي مرة أخرى؟";
+"browser.default_browser.lost.decline" = "لا، شكرًا";
 "browser.settings.profiles.new_profile" = "ملف تعريف جديد";
 "browser.settings.profiles.rename" = "إعادة تسمية…";
 "browser.settings.profiles.rename_prompt.title" = "إعادة تسمية الملف الشخصي";
@@ -1147,6 +1150,7 @@
 "browser.app_icon.sticker" = "ملصق";
 "browser.app_icon.monochrome" = "أحادية اللون";
 "browser.app_icon.hologram_monochrome" = "الهولوغرام أحادية اللون";
+"browser.settings.app_icon.note.windows" = "تحتفظ قائمة «ابدأ» والأزرار المثبتة على شريط المهام بالأيقونة الأصلية.";
 "browser.settings.recent_pages_previews" = "قم بمعاينة الصفحات الأخيرة على Linear وNotion وFigma";
 "browser.capture.portrait" = "التقط في الوضع الرأسي";
 "browser.live_folders.menu" = "المجلدات الحية";
@@ -1329,9 +1333,10 @@
 "browser.settings.engine.relaunch" = "إعادة التشغيل الآن";
 "browser.settings.engine.later" = "في وقت لاحق";
 "browser.settings.protected_video.section" = "فيديو محمي";
+"browser.settings.protected_video.engine" = "المحرك";
+"browser.settings.protected_video.engine.chromium" = "Chromium (FairPlay)";
 "browser.settings.protected_video.webkit" = "انقل الفيديو المحمي إلى WebKit";
-"browser.settings.protected_video.webkit.detail" = "تتم إعادة فتح الصفحة التي لا يستطيع Chromium تشغيل الفيديو المحمي الخاص بها في WebKit، والذي يقوم بتشغيله باستخدام FairPlay من Apple، ويظل موقعه مفتوحًا هناك. يتم فتح Netflix وDisney+ وPrime Video ومواقع البث الأخرى على الفور. تأتي ملفات تعريف الارتباط الخاصة بالموقع، حتى تظل مسجلاً للدخول؛ لا تحتوي صفحات WebKit على أي امتدادات. مع إيقاف التشغيل، تقدم هذه الصفحة WebKit بدلاً من ذلك.";
-"browser.settings.protected_video.fairplay" = "قم بتشغيل الوسائط المحمية في Chromium باستخدام FairPlay";
+"browser.settings.protected_video.webkit.detail" = "تتم إعادة فتح الصفحة التي لا يستطيع Chromium تشغيل الفيديو المحمي الخاص بها في WebKit، والذي يقوم بتشغيله باستخدام FairPlay من Apple، ويظل موقعه مفتوحًا هناك. يتم فتح Prime Video ومواقع البث الأخرى على الفور. تأتي ملفات تعريف الارتباط الخاصة بالموقع، حتى تظل مسجلاً للدخول؛ لا تحتوي صفحات WebKit على أي امتدادات. مع إيقاف التشغيل، تقدم هذه الصفحة WebKit بدلاً من ذلك.";
 "browser.settings.protected_video.fairplay.detail" = "يظل Spotify وNetflix وDisney+ في Chromium، مع ملحقاتك: تحصل الصفحة على FairPlay من Apple، ويقوم مشغل أصلي بتشغيل أغانيها ورسم الفيديو الخاص بها. تجريبي.";
 "browser.settings.protected_video.reset" = "ننسى خيارات الموقع";
 "browser.settings.protected_video.reset.detail" = "مواقع الويب التي فتحتها في المحرك الآخر باستخدام عرض › فتح الصفحة في WebKit أو Chromium، أو التي تم نقلها إلى WebKit للفيديو الخاص بها، يتم فتحها مرة أخرى على النحو الموصى به.";
@@ -1838,7 +1843,7 @@
 "browser.settings.chat.agent_not_installed" = "المساعد غير مثبت";
 "browser.settings.chat.agent_detail" = "pi، وكيل مفتوح المصدر، يتم تنزيله عند الطلب ويتم الاحتفاظ به خارج التطبيق.";
 "browser.settings.chat.agent_remove" = "إزالة";
-"browser.chat.install_button" = "مساعد التثبيت (%@)";
+"browser.chat.install_button" = "تثبيت المساعد (%@)";
 "browser.chat.install_downloading" = "جاري التحميل… %d%%";
 "browser.chat.install_download_failed" = "فشل التنزيل (%d).";
 "browser.settings.chat.agent_installed" = "تم تثبيت المساعد (pi %@)";

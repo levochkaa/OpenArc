@@ -79,12 +79,12 @@ pub fn release_notes_url(version: Option<String>) -> String {
     openarc_core::whats_new::release_notes_url(version.or_else(|| Some(current_version().0)))
 }
 
-/// The app's icon for the card, read once: the bundle's on macOS, the packaged PNG beside the program elsewhere.
+/// The app's icon for the card, read once: the bundle's on macOS, the icon chosen in Settings elsewhere.
 pub fn icon() -> Option<Arc<gpui::Image>> {
     ICON.with(|icon| {
         icon.borrow_mut()
             .get_or_insert_with(|| {
-                openarc_native::settings::application_icon_png(40., 2.)
+                crate::ui::assets::application_icon_png(40., 2.)
                     .or_else(|| {
                         crate::ui::about::packaged_file(crate::ui::about::PACKAGED_ICON)
                             .and_then(|path| std::fs::read(path).ok())

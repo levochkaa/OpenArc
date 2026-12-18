@@ -435,7 +435,7 @@ private func makeSafariArchive() throws -> URL {
 
 // MARK: - Bookmark store
 
-@Test func bookmarksReadByAnImporterLandInAFolderNamedForTheBrowser() throws {
+@Test func bookmarksReadByAnImporterLandOnAnEmptyBarAndInAFolderBesideOthers() throws {
     let directory = try makeDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = BrowserChromiumBookmarkStore(profileDirectoryCandidates: [directory])
@@ -443,9 +443,15 @@ private func makeSafariArchive() throws -> URL {
         BrowserBookmarkImportItem(title: "Example", urlString: "https://example.com/", children: []),
     ], from: .zen)
     #expect(result == BrowserBookmarkImportResult(source: .zen, importedCount: 1, sourceWasAvailable: true))
-    let folder = try #require(store.loadBookmarkBarItems().first)
+    #expect(store.loadBookmarkBarItems().map(\.urlString) == ["https://example.com/"])
+    // A bar with bookmarks of its own takes the next import in a folder named for the browser.
+    let second = store.importBookmarkItems([
+        BrowserBookmarkImportItem(title: "Other", urlString: "https://other.example/", children: []),
+    ], from: .zen)
+    #expect(second.importedCount == 1)
+    let folder = try #require(store.loadBookmarkBarItems().last)
     #expect(folder.title == BrowserBookmarkImportSource.zen.importedFolderTitle)
-    #expect(folder.children.map(\.urlString) == ["https://example.com/"])
+    #expect(folder.children.map(\.urlString) == ["https://other.example/"])
 }
 
 @Test func bookmarksImportedFromHTMLFileLandInImportedBookmarksFolder() throws {

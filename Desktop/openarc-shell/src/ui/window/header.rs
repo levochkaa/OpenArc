@@ -682,7 +682,7 @@ impl BrowserWindow {
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.open_extension(&open, window, cx);
+                        this.extension_button_clicked(&open, window, cx);
                     }))
                     .into_any_element()
             })
@@ -773,6 +773,15 @@ impl BrowserWindow {
                 tooltip::dismiss(this, cx);
                 this.open_location_from_address(CommandBarAnchor::Sidebar, window, cx)
             }))
+            // The address's menu, as the toolbar's address shows it (`BrowserSiteControlsNSView.urlMenu`).
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    tooltip::dismiss(this, cx);
+                    this.show_toolbar_menu(event.position, window, cx);
+                }),
+            )
             .when(magnifier_opacity > 0., |row| {
                 row.child(
                     svg()

@@ -26,13 +26,15 @@
 namespace {
 
 bool gUsesChromeEngine = false;
-// Settings › Protected Video › Play protected media in Chromium with FairPlay, read on the main thread.
+// Settings › Protected Video › Engine is Chromium (FairPlay), read on the main thread.
 std::atomic<bool> gProtectedVideoBridgeOn{false};
 
 /// What the engine's renderers install the page scripts by.
 void SendPageBridgeSettings(Class<BrowserChromeEngine> engine) {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
-  const BOOL on = [defaults boolForKey:@(shared::kProtectedMediaPreference)];
+  // Chromium with FairPlay is the choice until the person picks WebKit: no stored value means on.
+  NSString* key = @(shared::kProtectedMediaPreference);
+  const BOOL on = [defaults objectForKey:key] == nil || [defaults boolForKey:key];
   gProtectedVideoBridgeOn = on;
   NSArray<NSString*>* origins = [defaults stringArrayForKey:@(shared::kProtectedVideoTestOriginsPreference)] ?: @[];
   [engine setProtectedVideoBridge:on testOrigins:origins safariUserAgent:@(shared::SafariUserAgent().c_str())];

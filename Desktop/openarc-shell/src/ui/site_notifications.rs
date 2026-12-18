@@ -1,7 +1,8 @@
 //! Sites' notifications from the Chrome engine on Windows and Linux (`openarc_embed.h`, version 11), which Chrome
 //! would show as its own popups: posted as the system's own under OpenArc's name and icon, as Ladybird's are. A
 //! click shows the page's tab and runs the site's click handler. The app's own notifications that open a page
-//! (Notify Me's) go the same way there ([`post_link`]).
+//! (Notify Me's) go the same way there ([`post_link`]). Every notification's click comes to the one listener here,
+//! the app's other notices' too (`default_browser_prompt`).
 
 use std::{
     cell::{Cell, RefCell},
@@ -146,11 +147,17 @@ pub(crate) fn find(title: &str) -> Option<u64> {
     POSTED.with_borrow(|posted| posted.iter().rev().find(|(_, posted)| posted.title == title).map(|(id, _)| *id))
 }
 
-fn listen(cx: &mut App) {
+/// Starts hearing the clicks on the app's notifications, once.
+pub(super) fn listen(cx: &mut App) {
     if LISTENING.replace(true) {
         return;
     }
     cx.on_system_notification_response(|response, cx| {
+        #[cfg(not(target_os = "macos"))]
+        if response.tag == super::default_browser_prompt::LOST_TAG {
+            super::default_browser_prompt::lost_notice_clicked(response.action_id.as_deref(), cx);
+            return;
+        }
         if response.tag.starts_with(LINK) {
             link_clicked(&response.tag, cx);
             return;

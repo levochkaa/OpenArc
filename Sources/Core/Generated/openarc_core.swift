@@ -900,6 +900,12 @@ public protocol CoreBookmarkStoreProtocol: AnyObject, Sendable {
     func deleteBookmark(id: String)  -> Bool
     
     /**
+     * Adds another browser's bookmarks as they were there, onto the bar itself, while the bar holds nothing; a bar
+     * with bookmarks of its own takes them in a folder of `folder_title`. Returns how many came in.
+     */
+    func importBrowserItems(items: [CoreBookmarkImportItem], folderTitle: String)  -> UInt32
+    
+    /**
      * Adds another browser's bookmarks in a folder of `folder_title`. Returns how many came in.
      */
     func importItems(items: [CoreBookmarkImportItem], folderTitle: String)  -> UInt32
@@ -1064,6 +1070,21 @@ open func deleteBookmark(id: String) -> Bool  {
     uniffi_openarc_core_fn_method_corebookmarkstore_delete_bookmark(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds another browser's bookmarks as they were there, onto the bar itself, while the bar holds nothing; a bar
+     * with bookmarks of its own takes them in a folder of `folder_title`. Returns how many came in.
+     */
+open func importBrowserItems(items: [CoreBookmarkImportItem], folderTitle: String) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_import_browser_items(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreBookmarkImportItem.lower(items),
+        FfiConverterString.lower(folderTitle),uniffiCallStatus
     )
 })
 }
@@ -11033,6 +11054,120 @@ public func FfiConverterTypeCoreCssVariable_lift(_ buf: RustBuffer) throws -> Co
 #endif
 @Sendable public func FfiConverterTypeCoreCssVariable_lower(_ value: CoreCssVariable) -> RustBuffer {
     return FfiConverterTypeCoreCssVariable.lower(value)
+}
+
+
+/**
+ * What a check leaves stored, and whether to tell the person now that OpenArc is no longer the default.
+ */
+public struct CoreDefaultBrowserHoldCheck: Equatable, Hashable {
+    public var state: CoreDefaultBrowserHoldState
+    public var tell: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(state: CoreDefaultBrowserHoldState, tell: Bool) {
+        self.state = state
+        self.tell = tell
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserHoldCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserHoldCheck: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserHoldCheck {
+        return
+            try CoreDefaultBrowserHoldCheck(
+                state: FfiConverterTypeCoreDefaultBrowserHoldState.read(from: &buf), 
+                tell: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDefaultBrowserHoldCheck, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreDefaultBrowserHoldState.write(value.state, into: &buf)
+        FfiConverterBool.write(value.tell, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserHoldCheck_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserHoldCheck {
+    return try FfiConverterTypeCoreDefaultBrowserHoldCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserHoldCheck_lower(_ value: CoreDefaultBrowserHoldCheck) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserHoldCheck.lower(value)
+}
+
+
+/**
+ * The stage and when it began, in seconds since 1970.
+ */
+public struct CoreDefaultBrowserHoldState: Equatable, Hashable {
+    public var stage: CoreDefaultBrowserHoldStage
+    public var since: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(stage: CoreDefaultBrowserHoldStage, since: Double) {
+        self.stage = stage
+        self.since = since
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserHoldState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserHoldState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserHoldState {
+        return
+            try CoreDefaultBrowserHoldState(
+                stage: FfiConverterTypeCoreDefaultBrowserHoldStage.read(from: &buf), 
+                since: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDefaultBrowserHoldState, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreDefaultBrowserHoldStage.write(value.stage, into: &buf)
+        FfiConverterDouble.write(value.since, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserHoldState_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserHoldState {
+    return try FfiConverterTypeCoreDefaultBrowserHoldState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserHoldState_lower(_ value: CoreDefaultBrowserHoldState) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserHoldState.lower(value)
 }
 
 
@@ -29393,6 +29528,111 @@ public func FfiConverterTypeCoreDefaultBrowserChange_lift(_ buf: RustBuffer) thr
 #endif
 @Sendable public func FfiConverterTypeCoreDefaultBrowserChange_lower(_ value: CoreDefaultBrowserChange) -> RustBuffer {
     return FfiConverterTypeCoreDefaultBrowserChange.lower(value)
+}
+
+
+
+/**
+ * What OpenArc remembers of being the default browser.
+ */
+
+public enum CoreDefaultBrowserHoldStage: Equatable, Hashable {
+    
+    /**
+     * Never seen as the default.
+     */
+    case unknown
+    /**
+     * The default at the last check.
+     */
+    case held
+    /**
+     * Another browser took the links and the person was told once.
+     */
+    case lost
+    /**
+     * Another browser has the links and there is nothing more to tell.
+     */
+    case settled
+    /**
+     * The person asked OpenArc to hand the links back: the loss to come is their own choice.
+     */
+    case leaving
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDefaultBrowserHoldStage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDefaultBrowserHoldStage: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDefaultBrowserHoldStage
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDefaultBrowserHoldStage {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .unknown
+        
+        case 2: return .held
+        
+        case 3: return .lost
+        
+        case 4: return .settled
+        
+        case 5: return .leaving
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDefaultBrowserHoldStage, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .held:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .lost:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .settled:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .leaving:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDefaultBrowserHoldStage_lift(_ buf: RustBuffer) throws -> CoreDefaultBrowserHoldStage {
+    return try FfiConverterTypeCoreDefaultBrowserHoldStage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDefaultBrowserHoldStage_lower(_ value: CoreDefaultBrowserHoldStage) -> RustBuffer {
+    return FfiConverterTypeCoreDefaultBrowserHoldStage.lower(value)
 }
 
 
@@ -48597,6 +48837,69 @@ public func coreProfileAdBlockerExemptHosts(pages: [CoreProfilePage], offProfile
 })
 }
 /**
+ * The person answered the notice, either way: nothing more is told until OpenArc is the default again. An answer to
+ * a notice that outlived its loss changes nothing.
+ */
+public func coreDefaultBrowserHoldAnswered(state: CoreDefaultBrowserHoldState, now: Double) -> CoreDefaultBrowserHoldState  {
+    return try!  FfiConverterTypeCoreDefaultBrowserHoldState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_hold_answered(
+        FfiConverterTypeCoreDefaultBrowserHoldState_lower(state),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * A check at `now`, whenever the app asks the system whether it is the default. The first check that finds another
+ * browser in OpenArc's place tells the person; a notice left unanswered comes once more a day later. A browser that
+ * was never the default, one the person handed the links back from, and one whose notice was answered say nothing.
+ * With the setting off (`enabled`) nothing is told, now or after it turns on again.
+ */
+public func coreDefaultBrowserHoldCheck(state: CoreDefaultBrowserHoldState, isDefault: Bool, enabled: Bool, now: Double) -> CoreDefaultBrowserHoldCheck  {
+    return try!  FfiConverterTypeCoreDefaultBrowserHoldCheck_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_hold_check(
+        FfiConverterTypeCoreDefaultBrowserHoldState_lower(state),
+        FfiConverterBool.lower(isDefault),
+        FfiConverterBool.lower(enabled),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The person asked OpenArc to hand the links back to another browser (Switch Back): losing them is no news.
+ */
+public func coreDefaultBrowserHoldLeaving(now: Double) -> CoreDefaultBrowserHoldState  {
+    return try!  FfiConverterTypeCoreDefaultBrowserHoldState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_hold_leaving(
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stage's stored name.
+ */
+public func coreDefaultBrowserHoldStageName(stage: CoreDefaultBrowserHoldStage) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_hold_stage_name(
+        FfiConverterTypeCoreDefaultBrowserHoldStage_lower(stage),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stage a stored name names; unknown for anything else.
+ */
+public func coreDefaultBrowserHoldStageNamed(name: String?) -> CoreDefaultBrowserHoldStage  {
+    return try!  FfiConverterTypeCoreDefaultBrowserHoldStage_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_default_browser_hold_stage_named(
+        FfiConverterOptionString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
  * The state after the welcome closed at `now`: a person who did not make OpenArc the default is asked again later,
  * once. A state already past the start stays.
  */
@@ -55612,6 +55915,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_profile_ad_blocker_exempt_hosts() != 58828) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_hold_answered() != 5841) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_hold_check() != 54784) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_hold_leaving() != 44870) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_hold_stage_name() != 12274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_default_browser_hold_stage_named() != 52411) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_default_browser_prompt_after_welcome() != 28876) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -57383,6 +57701,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corebookmarkstore_delete_bookmark() != 42061) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_import_browser_items() != 58141) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corebookmarkstore_import_items() != 13838) {

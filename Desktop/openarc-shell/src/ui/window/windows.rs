@@ -469,7 +469,12 @@ fn open_profile_with_storage(
             (display, system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), display, cx))
         }
     };
-    let handle = open(session, storage, WindowBounds::Windowed(bounds), Opening { display, ..Opening::default() }, cx)?;
+    let bounds = if screen_frames::saved_first_maximized(&profile) {
+        WindowBounds::Maximized(bounds)
+    } else {
+        WindowBounds::Windowed(bounds)
+    };
+    let handle = open(session, storage, bounds, Opening { display, ..Opening::default() }, cx)?;
     handle
         .update(cx, |_, window, cx| {
             screen_frames::save_first_frame(&profile, window, cx);
