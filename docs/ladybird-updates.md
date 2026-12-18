@@ -11,7 +11,7 @@ script/ladybird_watch.py tick:                   engine-update skill, Ladybird p
   hold newer releases until `done`
 ```
 
-Chromium updates work the same way, with the build on the Linux build host ([chromium-updates.md](chromium-updates.md)). Both hand the agent the `engine-update` skill (`.claude/skills/engine-update/SKILL.md`), which has the steps they share and one part per engine.
+Chromium updates work the same way, with the build on the Linux build host ([chromium-updates.md](chromium-updates.md)), and so do updates of the GPUI shell's UI framework ([gpui-updates.md](gpui-updates.md)). The engines' updates hand the agent the `engine-update` skill (`.claude/skills/engine-update/SKILL.md`), which has the steps they share and one part per engine.
 
 ## What counts as new
 

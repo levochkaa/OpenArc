@@ -199,7 +199,7 @@ Mouse side buttons go back and forward. On both interfaces, the engine handles t
 
 | Path | What it is |
 | --- | --- |
-| `ThirdParty/gpui` | GPUI vendored from a pinned Zed commit, with OpenArc's patches (`script/gpui_vendor.sh`). |
+| `ThirdParty/gpui` | GPUI vendored from a pinned commit of its repository, with OpenArc's patches (`script/gpui_vendor.sh`). A newer one is handed to an agent thread ([gpui-updates.md](gpui-updates.md)). |
 | `Desktop/openarc-webview` | The system's web view as a page engine on Windows (WebView2) and Linux (WebKitGTK, loaded with `dlopen`), with the calls of `openarc-webkit`. |
 | `Desktop/openarc-update` | Updates for Windows and Linux: the release feed, the download's signature check, the install; `openarc-update-tool` signs releases and writes the feed ([releasing.md](releasing.md#windows)). |
 | `Desktop/openarc-native` | The platform views pages sit in (macOS: the page container, background windows; Windows: the page holder and owned pop-ups; Linux: the X11 page holder), for every engine. |
@@ -418,8 +418,8 @@ through its case-insensitive `ciopfs` mount, which needs `libfuse2` and `/dev/fu
 way. OpenArc took the design, not code: the engine owning the loop with GPUI attached, pages as native views in
 GPUI's layout on macOS, and for the next platforms a child window per page on Windows with owned pop-up windows for
 anything over a page, and the page's X11 window reparented into GPUI's on Linux. Upstream GPUI now composites native
-views on macOS itself, so the macOS patches are only attached mode. On Windows, `gpui_windows/src/native_views.rs`
-is Ardia's (Apache-2.0, credited in `Credits.html`), adapted to this GPUI; attached mode there is written anew around a
+views on macOS itself, so the macOS patches are only attached mode. On Windows,
+`gpui_platform_windows/src/window/native_views.rs` is Ardia's (Apache-2.0, credited in `Credits.html`), adapted to this GPUI; attached mode there is written anew around a
 message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or under the GPL was taken.
 
 ## Status

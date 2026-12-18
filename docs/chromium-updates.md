@@ -1,7 +1,8 @@
 # Chromium updates
 
 OpenArc follows Chrome's stable channel the day it ships. Ladybird releases go through the same kind of automation, on
-the Mac ([ladybird-updates.md](ladybird-updates.md)). A watcher on the Linux build host starts the Chrome engine's
+the Mac ([ladybird-updates.md](ladybird-updates.md)), and so does the GPUI shell's UI framework
+([gpui-updates.md](gpui-updates.md)). A watcher on the Linux build host starts the Chrome engine's
 update as soon as Chrome publishes a newer stable, and the Mac opens an agent thread for it right away. The agent
 resolves the conflicts while the host syncs and builds every target, fixes the pipeline when it fails, then adapts
 OpenArc, verifies it and publishes a Beta. The stable channel gets the release only after the owner checks the Beta
