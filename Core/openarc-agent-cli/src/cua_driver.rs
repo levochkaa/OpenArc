@@ -22,7 +22,7 @@ pub fn find(os: &str, home: &Path, inherited: &[(String, String)], exists: impl 
         }
         "windows" => {
             if let Some(local) = variable("LOCALAPPDATA") {
-                let folder = ["Programs", "trycua", "cua-driver-rs", "bin"]
+                let folder = ["Programs", "Cua", "cua-driver", "bin"]
                     .iter()
                     .fold(PathBuf::from(local), |path, part| path.join(part));
                 candidates.push(folder.join(program));
@@ -97,7 +97,7 @@ mod tests {
             ("LocalAppData".to_owned(), "C:/Users/me/AppData/Local".to_owned()),
             ("Path".to_owned(), "C:/Windows;C:/Tools".to_owned()),
         ];
-        let installed = Path::new("C:/Users/me/AppData/Local/Programs/trycua/cua-driver-rs/bin/cua-driver.exe");
+        let installed = Path::new("C:/Users/me/AppData/Local/Programs/Cua/cua-driver/bin/cua-driver.exe");
         assert_eq!(found("windows", &windows, &[installed.to_str().unwrap()]), Some(installed.to_owned()));
         assert_eq!(found("windows", &windows, &["C:/Tools/cua-driver.exe"]), Some("C:/Tools/cua-driver.exe".into()));
     }

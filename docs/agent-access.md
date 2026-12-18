@@ -84,7 +84,7 @@ viewport image to CSS pixels before using `mouse move|click|double|drag|scroll`.
 `openarc computer` passes its arguments to
 [Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver), a separate app that OpenArc does not carry:
 `CuaDriver.app` in `/Applications` or `~/Applications` on the Mac, `~/.local/bin/cua-driver` or the `PATH` on Linux,
-`%LOCALAPPDATA%\Programs\trycua\cua-driver-rs\bin\cua-driver.exe` or the `PATH` on Windows
+`%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe` or the `PATH` on Windows
 (`openarc_agent_cli::cua_driver`). Without it, the command prints the driver's installer command and exits with 127.
 The driver has its own permissions and runs independently of the browser socket and its access setting. It is not
 exposed to browser MCP clients; an agent that speaks MCP connects `cua-driver mcp` itself, as OpenArc's chat does
