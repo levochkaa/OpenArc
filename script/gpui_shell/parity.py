@@ -7133,6 +7133,25 @@ LINK_STEPS: list[dict] = [
      "relaunch_urls": ["violet.html"], "settle": 4.0},
 ]
 SCENARIO.extend(LINK_STEPS)
+# A settings page (openarc://settings) is a page like any other, a view of the window: over it the sidebar hides and
+# shows as one piece with the page's edge following, a hidden one floats out under the pointer on the window's edge
+# and goes once the pointer has left, and the window controls light up together. The close button of a row under
+# the pointer shows its own tooltip, not the row's. Run by name, in a run of their own.
+SETTINGS_PAGE_STEPS: list[dict] = [
+    {"name": "settings-page-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "settings-page", "type": "openarc://settings/\n", "settle": 3.0},
+    {"name": "settings-controls-hover", "hover": "browser.window.control.", "wait": 0.8, "pointer": True},
+    {"name": "close-tooltip", "hover": "browser.sidebar.tab.", "label": "Orange", "inside": 194, "wait": 1.6,
+     "pointer": True},
+    # The whole window carries the progress: the page's edge is too dark on a dark settings page to follow by a line.
+    {"name": "settings-sidebar-hide", "keys": ["cmd", "s"], "record": 0.9},
+    {"name": "settings-hover-sidebar", "hover": "", "at": [0, 400, 8, 20], "inside": 3, "wait": 0.8,
+     "whole_window": True, "pointer": True},
+    {"name": "settings-hover-sidebar-away", "settle": 1.5, "pointer": True},
+    {"name": "settings-sidebar-show", "keys": ["cmd", "s"], "record": 0.9},
+    {"name": "settings-page-closed", "keys": ["cmd", "w"], "settle": 1.0},
+]
+SCENARIO.extend(SETTINGS_PAGE_STEPS)
 # The variables a coding agent's session comes from (`core_agent_cli_session`): without them a command goes to the tab
 # the person looks at.
 AGENT_SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID",

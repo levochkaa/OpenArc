@@ -114,15 +114,19 @@ import Testing
         model.setSidebarWidth(BrowserChromeModel.defaultSidebarWidth + 10)
         model.setSidebarWidth(BrowserChromeModel.defaultSidebarWidth + 20)
         #expect(changes == 0)
+        // Back toward the start within the same drag: the layout follows a narrower width as it does a wider one.
+        model.setSidebarWidth(BrowserChromeModel.defaultSidebarWidth + 5)
+        #expect(changes == 0)
         #expect(liveWidths == [
             BrowserChromeModel.defaultSidebarWidth + 10,
             BrowserChromeModel.defaultSidebarWidth + 20,
+            BrowserChromeModel.defaultSidebarWidth + 5,
         ])
         model.isSidebarResizing = false
         #expect(changes == 1)
         model.setSidebarWidth(BrowserChromeModel.defaultSidebarWidth + 30)
         #expect(changes == 2, "Outside a drag every width is a change")
-        #expect(liveWidths.count == 2)
+        #expect(liveWidths.count == 3)
     }
 
     @Test func clearRequiresSecondActionForActiveTemporaryTab() throws {
@@ -724,6 +728,29 @@ import Testing
         #expect(row.titleLabel.lineBreakMode == .byTruncatingTail)
         #expect(row.titleLabel.cell?.isScrollable == false)
         #expect(row.titleLabel.cell?.wraps == false)
+    }
+
+    /// Over the row's close button the row gives up its own tooltip, so the button's shows; back on the title
+    /// the row's returns.
+    @Test func theCloseButtonsTooltipWinsOverTheRows() throws {
+        let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 212, height: 36))
+        row.update(tab: tab(), selected: false, isResizing: false, closeDescriptor: BrowserCommands.archiveTab)
+        row.layoutSubtreeIfNeeded()
+        func moved(to point: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: .mouseMoved, location: point, modifierFlags: [], timestamp: 1,
+                windowNumber: 0, context: nil, eventNumber: 1, clickCount: 0, pressure: 0,
+            ))
+        }
+        try row.mouseEntered(with: moved(to: NSPoint(x: 60, y: 18)))
+        row.layoutSubtreeIfNeeded()
+        #expect(!row.closeButton.isHidden)
+        #expect(row.permitsTooltip, "On the title the row shows the tab's title")
+        #expect(row.closeButton.tooltipTitle == BrowserCommands.archiveTab.helpTitle)
+        try row.mouseMoved(with: moved(to: NSPoint(x: row.closeButton.frame.midX, y: row.closeButton.frame.midY)))
+        #expect(!row.permitsTooltip, "On the close button the row's tooltip steps aside")
+        try row.mouseMoved(with: moved(to: NSPoint(x: 60, y: 18)))
+        #expect(row.permitsTooltip)
     }
 
     @Test func mediaButtonsLeaveRoomForLongDeveloperTitlesAndAddresses() throws {
