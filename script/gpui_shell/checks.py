@@ -133,6 +133,10 @@ class Driver:
         """Where the shell's window is on the screen, in pixels."""
         raise NotImplementedError
 
+    def moves_windows(self) -> bool:
+        """Whether a drag can move the shell's window here: not on a display without a window manager."""
+        return True
+
     def right_click_point(self, x: float, y: float, scale: float) -> None:
         """A right click at a point of the window (its points from the top left; `scale` pixels a point)."""
         raise NotImplementedError
@@ -519,8 +523,8 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
          dict(hovered=lambda identifier: bool(identifier))),
         ("person-hover-leaves-to-page", lambda: driver.person_move_page(0.6, 0.5), dict(hovered=None)),
         # An empty place of the toolbar moves the window, and back.
-        ("person-toolbar-drags-window", drag_toolbar(40, 30), window_moved),
-        ("person-toolbar-drags-back", drag_toolbar(-40, -30), window_moved),
+        *([("person-toolbar-drags-window", drag_toolbar(40, 30), window_moved),
+           ("person-toolbar-drags-back", drag_toolbar(-40, -30), window_moved)] if driver.moves_windows() else []),
         # A row of the sidebar shows its tab.
         ("person-tab-row", tab_row("Red"), dict(shown="Red")),
         ("person-toolbar-hidden", toolbar(False), dict(toolbar=False)),

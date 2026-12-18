@@ -106,3 +106,24 @@ the first session's change report. A click on the visible page opened a
 selected tab outside Agents. A separate background press on Stop closed
 the agent socket. GPUI on macOS was build-only. No emulated runs.
 The Linux and Windows build host remained unavailable over SSH.
+
+## Person input
+
+The `person-*` steps of `script/gpui_shell/checks.py` press the window's basic controls with the system's own
+pointer and keyboard: the sidebar's button, Ctrl+S from a page, the toolbar's address, the site control center
+opened and closed by its button, hover and its leave to the page, a drag of the toolbar's empty place, a tab's row
+and the address row's menu. Run them on every desktop before a build goes out; a step pressed through the control
+file says nothing about what a pointer reaches.
+
+On 2026-12-19, Debug builds based on `ec639c99e`:
+
+| Platform | Runtime | Input | Person steps | Notes |
+| --- | --- | --- | --- | --- |
+| Windows 11 x86_64 | Native GPUI, Chrome | System pointer and keyboard | 18 of 18 | The build before the fixes failed the sidebar's button by hand: the press started a window move |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | X server pointer and keyboard | 20 of 23 | No window manager on Xvfb, so the two window drags cannot move the window and are left out there from now on; hover did not let go when the pointer left for the page |
+| macOS 26.7.1 arm64 | Native AppKit and GPUI, Chrome | Background accessibility presses | 13 side-by-side steps, 0.0 to 1.6 % apart | Pointer steps (`parity.py --pointer`) not run |
+
+The same day on Windows, by hand with the system's pointer: the welcome window moved by its background and closed
+from its button; Settings closed from its title bar; Show Bookmarks Bar applied at once; the app icon changed on
+both windows; Ctrl+Shift+S saved a page through the system's dialog; the first window kept its place over three
+launches; tabs left for another kept their size. No emulated runs.

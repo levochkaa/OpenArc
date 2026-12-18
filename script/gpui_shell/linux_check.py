@@ -240,6 +240,39 @@ class Linux(Driver):
         left, top, width, height = self.window()
         x(f"xdotool mousemove {left + int(width * fx)} {top + int(height * fy)}")
 
+    # The X server's own pointer, as every click here: the server finds the window under it.
+    def person_click(self, x_point: float, y_point: float, scale: float, button: str = "left") -> None:
+        left, top, _, _ = self.window()
+        number = 3 if button == "right" else 1
+        x(f"xdotool mousemove {left + round(x_point * scale) - 3} {top + round(y_point * scale) - 3} sleep 0.1 "
+          f"mousemove {left + round(x_point * scale)} {top + round(y_point * scale)} sleep 0.15 click {number}")
+
+    def person_move(self, x_point: float, y_point: float, scale: float) -> None:
+        left, top, _, _ = self.window()
+        self.move_in_steps(left + round(x_point * scale), top + round(y_point * scale))
+
+    def person_move_page(self, fx: float, fy: float) -> None:
+        left, top, width, height = self.window()
+        self.move_in_steps(left + int(width * fx), top + int(height * fy))
+
+    def move_in_steps(self, to_x: int, to_y: int) -> None:
+        location = dict(part.split("=", 1) for part in x("xdotool getmouselocation --shell").split() if "=" in part)
+        from_x, from_y = int(location.get("X", to_x)), int(location.get("Y", to_y))
+        steps = " ".join(f"mousemove {from_x + (to_x - from_x) * i // 12} {from_y + (to_y - from_y) * i // 12} sleep 0.03"
+                         for i in range(1, 13))
+        x(f"xdotool {steps}")
+
+    def person_drag(self, start: tuple[float, float], end: tuple[float, float], scale: float) -> None:
+        self.drag_point(start, end, scale)
+
+    def window_origin(self) -> tuple[int, int]:
+        left, top, _, _ = self.window()
+        return left, top
+
+    def moves_windows(self) -> bool:
+        # Xvfb runs no window manager, and nothing else moves a window for a drag.
+        return "window id" in x("xprop -root _NET_SUPPORTING_WM_CHECK").lower()
+
     def control_tab(self) -> None:
         x("xdotool keydown ctrl; sleep 0.2; xdotool key Tab; sleep 0.6; xdotool keyup ctrl")
 
