@@ -102,7 +102,9 @@ class Linux(Driver):
             f": > {CONTROL}; "
             f"rm -f {CONTROL}.out; "
             # Downloads go to the run's own folder, as Settings ▸ Downloads would send them.
-            f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' ~/{DOWNLOADS} > {DATA}/Preferences; "
+            # In English, whatever the host's locale: the steps name controls by their English text.
+            f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n"
+            f"browser.settings.appLanguage\\ttext\\ten\\n' ~/{DOWNLOADS} > {DATA}/Preferences; "
             # A fresh page server each run, answering before the shell asks it for anything.
             f"(cd {REMOTE}/parity-pages && "
             f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "

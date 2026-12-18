@@ -198,7 +198,9 @@ class Windows(Driver):
                  f"setsid -f python3 $HOME/openarc-desktop/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
         downloads = self.downloads_folder.replace("\\", "\\\\")
         ssh(WSL, f"export OPENARC_TEST_RUN={self.server_run}; "
-                 f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' '{downloads}' "
+                 # English, whatever the laptop's language: the steps name controls by their English text.
+                 f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n"
+                 f"browser.settings.appLanguage\\ttext\\ten\\n' '{downloads}' "
                  f"> {MOUNT}/{DATA}/Preferences; "
                  # A fresh page server each run on the shared loopback, answering before the shell asks it.
                  f"(cd openarc-desktop/windows-pages && "
@@ -239,12 +241,14 @@ class Windows(Driver):
         windows("front-restore")
         closed = windows("close").strip()
         time.sleep(5)
+        # What kept the shell alive, if it did not leave: its visible windows, named in the failure below.
+        left = [line.split("\t")[2:] for line in windows("all-windows").splitlines() if "\tvisible\t" in line]
         stopped = windows("stop").strip()
         problems = self.keep_crashes()
         if closed != "closing":
             problems.append(f"could not confirm the window close request ({closed})")
         if stopped != "stopped":
-            problems.append(f"the shell did not exit cleanly ({stopped or 'no reply'})")
+            problems.append(f"the shell did not exit cleanly ({stopped or 'no reply'}); windows left: {left}")
         self.forget_sign_ins()
         return problems
 
