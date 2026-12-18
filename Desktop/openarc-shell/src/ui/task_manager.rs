@@ -65,7 +65,7 @@ fn open(cx: &mut App) {
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
-    match cx.open_window(options, |window, cx| {
+    match cx.open_window_sync(options, |window, cx| {
         window.on_window_should_close(cx, |_, cx| {
             cx.set_global(OpenWindow(None));
             true

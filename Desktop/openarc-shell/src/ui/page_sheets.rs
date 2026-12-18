@@ -76,7 +76,7 @@ fn open<V: Render + Focusable>(
     let owner = crate::platform::native_window(window);
     let title = title.to_owned();
     let named = title.clone();
-    let opened = cx.open_window(options, move |popup, cx| {
+    let opened = cx.open_window_sync(options, move |popup, cx| {
         crate::platform::own_popup(popup, owner, relative.x, relative.y);
         // Named as it asks, though it draws no title bar: a check finds the sheet's window by it.
         popup.set_window_title(&named);

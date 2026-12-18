@@ -705,7 +705,7 @@ fn open_panel(
     let listed = root.clone();
     let alt_held = window.modifiers().alt;
     let relative = origin - root.owner_origin;
-    let opened = cx.open_window(options, move |popup, cx| {
+    let opened = cx.open_window_sync(options, move |popup, cx| {
         crate::platform::own_popup(popup, owner, relative.x, relative.y);
         let mut style = style;
         if cfg!(target_os = "windows") {

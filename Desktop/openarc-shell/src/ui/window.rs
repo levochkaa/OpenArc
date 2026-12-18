@@ -1369,7 +1369,7 @@ impl BrowserWindow {
             let owner = crate::platform::native_window(window);
             let root = view.clone();
             let browser = cx.entity().downgrade();
-            cx.open_window(options, move |popup, cx| {
+            cx.open_window_sync(options, move |popup, cx| {
                 crate::platform::own_popup(popup, owner, x, y);
                 // Leaving the tray, as by clicking elsewhere, closes it, as a popover closes.
                 let was_active = std::cell::Cell::new(false);
@@ -1485,7 +1485,7 @@ impl BrowserWindow {
             };
             let owner = crate::platform::native_window(window);
             let root = view.clone();
-            cx.open_window(options, move |popup, _| {
+            cx.open_window_sync(options, move |popup, _| {
                 crate::platform::own_popup(popup, owner, x, y);
                 root
             })
@@ -3212,7 +3212,7 @@ impl BrowserWindow {
         };
         let owner = crate::platform::native_window(window);
         let root = bar.clone();
-        cx.open_window(options, move |popup, cx| {
+        cx.open_window_sync(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, x, y);
             let weak = root.downgrade();
             popup.on_window_should_close(cx, move |_, cx| {
@@ -3513,7 +3513,7 @@ impl BrowserWindow {
         let owner = crate::platform::native_window(window);
         let root = bar.clone();
         let popup = cx
-            .open_window(options, move |popup, cx| {
+            .open_window_sync(options, move |popup, cx| {
                 crate::platform::own_popup(popup, owner, x, top);
                 #[cfg(target_os = "windows")]
                 if clear {

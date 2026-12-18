@@ -271,7 +271,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
-    let opened = cx.open_window(options, |window, cx| {
+    let opened = cx.open_window_sync(options, |window, cx| {
         cx.new(|cx| SettingsWindow::new(pane, window_profile, owner_window, active_profile, window, cx))
     });
     let handle = match opened {
@@ -470,7 +470,7 @@ impl SettingsWindow {
     pub(crate) fn picture(&mut self, name: &str, make: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<gpui::Image>> {
         self.pictures
             .entry(name.to_owned())
-            .or_insert_with(|| make().map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))))
+            .or_insert_with(|| make().map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png))))
             .clone()
     }
 

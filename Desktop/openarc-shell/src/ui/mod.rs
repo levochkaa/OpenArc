@@ -305,6 +305,16 @@ pub(crate) fn front_display(cx: &mut gpui::App) -> Option<std::rc::Rc<dyn gpui::
         .or_else(|| cx.primary_display())
 }
 
+/// A picture GPUI rendered off screen, which it hands over as BGRA, as the `image` crate's RGBA picture.
+pub(crate) fn rgba_picture(picture: gpui::BgraImage) -> Option<image::RgbaImage> {
+    let size = picture.size();
+    let mut pixels = picture.into_bytes();
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    image::RgbaImage::from_raw(u32::try_from(size.width.0).ok()?, u32::try_from(size.height.0).ok()?, pixels)
+}
+
 /// A parity run's own display, where its copy's windows open; none outside a run.
 pub(crate) fn parity_display(cx: &gpui::App) -> Option<std::rc::Rc<dyn gpui::PlatformDisplay>> {
     if !crate::launch::args().into_iter().any(|argument| argument == "--parity-background") {

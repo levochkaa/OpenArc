@@ -91,7 +91,7 @@ pub fn show(plugin: &str, view: &str, title: &str, node: CorePluginNode, cx: &mu
         ..WindowOptions::default()
     };
     let (plugin, view) = (plugin.to_owned(), view.to_owned());
-    let opened = cx.open_window(options, move |window, cx| {
+    let opened = cx.open_window_sync(options, move |window, cx| {
         crate::platform::make_utility_panel(window);
         if let Some(parent) = parent {
             crate::platform::attach_child_window(parent, window);

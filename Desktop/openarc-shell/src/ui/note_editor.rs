@@ -963,7 +963,7 @@ impl NoteEditor {
             return;
         }
         let image = item.entries().iter().find_map(|entry| match entry {
-            ClipboardEntry::Image(image) if image.format == gpui::ImageFormat::Png => Some(image.bytes.clone()),
+            ClipboardEntry::Image(image) if image.format == gpui::ImageFormat::PNG => Some(image.bytes.clone()),
             _ => None,
         });
         if let Some(png) = image {

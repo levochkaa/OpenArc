@@ -102,25 +102,29 @@ host_home="$(ssh "$HOST" 'printf %s "$HOME"')"
 
 # 0. GPUI's Direct3D shaders: an optimized Windows build embeds them compiled, and fxc.exe runs only on Windows. They
 # are compiled on a Windows machine with the Windows SDK (OPENARC_WINDOWS_HOST, default win) once per version of the
-# shaders and kept on the build host; GPUI_SHADERS_BYTES (a path there) gives them instead.
-if [[ -z "${GPUI_SHADERS_BYTES:-}" ]]; then
-  shaders="$ROOT_DIR/ThirdParty/gpui/gpui_windows/src"
-  hash="$(cat "$shaders/shaders.hlsl" "$shaders/alpha_correction.hlsl" | shasum -a 256 | cut -c1-16)"
-  cached="openarc-desktop/tools/gpui-shaders/$hash.rs"
-  if ! ssh "$HOST" "test -s \$HOME/$cached"; then
+# shaders and kept on the build host, with the digest GPUI's build checks them against; GPUI_SHADERS_DIR (a folder
+# there) gives them instead.
+if [[ -z "${GPUI_SHADERS_DIR:-}" ]]; then
+  shader="$ROOT_DIR/ThirdParty/gpui/gpui_renderer_d3d11/src/shaders.hlsl"
+  # As gpui_renderer_d3d11/build.rs computes it: the source without carriage returns.
+  digest="$(tr -d '\r' < "$shader" | shasum -a 256 | cut -d' ' -f1)"
+  cached="openarc-desktop/tools/gpui-shaders/${digest:0:16}"
+  if ! ssh "$HOST" "test -s \$HOME/$cached/shaders.sha256"; then
     windows="${OPENARC_WINDOWS_HOST:-win}"
-    compiled="$(mktemp)"
-    ssh "$windows" 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force openarc-gpui-shaders | Out-Null"'
-    scp -q "$shaders/shaders.hlsl" "$shaders/alpha_correction.hlsl" "$ROOT_DIR/script/windows/gpui_shaders.ps1" \
-      "$windows:openarc-gpui-shaders/"
-    ssh "$windows" 'powershell -NoProfile -ExecutionPolicy Bypass -File openarc-gpui-shaders\gpui_shaders.ps1 openarc-gpui-shaders\shaders.hlsl openarc-gpui-shaders\shaders_bytes.rs'
-    scp -q "$windows:openarc-gpui-shaders/shaders_bytes.rs" "$compiled"
+    compiled="$(mktemp -d)"
+    ssh "$windows" 'powershell -NoProfile -Command "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue openarc-gpui-shaders; New-Item -ItemType Directory -Force openarc-gpui-shaders | Out-Null"'
+    scp -q "$shader" "$ROOT_DIR/script/windows/gpui_shaders.ps1" "$windows:openarc-gpui-shaders/"
+    ssh "$windows" 'powershell -NoProfile -ExecutionPolicy Bypass -File openarc-gpui-shaders\gpui_shaders.ps1 openarc-gpui-shaders\shaders.hlsl openarc-gpui-shaders\cso'
+    scp -q "$windows:openarc-gpui-shaders/cso/*.cso" "$compiled/"
     ssh "$windows" 'powershell -NoProfile -Command "Remove-Item -Recurse -Force openarc-gpui-shaders"'
-    ssh "$HOST" "mkdir -p \$HOME/openarc-desktop/tools/gpui-shaders"
-    scp -q "$compiled" "$HOST:$cached"
-    rm -f "$compiled"
+    [[ "$(find "$compiled" -name '*.cso' -size +0 | wc -l | tr -d ' ')" == 16 ]] ||
+      { echo "error: expected 16 compiled shaders from $windows" >&2; exit 1; }
+    printf '%s\n' "$digest" > "$compiled/shaders.sha256"
+    ssh "$HOST" "rm -rf \$HOME/$cached && mkdir -p \$HOME/$cached"
+    scp -q "$compiled"/*.cso "$compiled/shaders.sha256" "$HOST:$cached/"
+    rm -rf "$compiled"
   fi
-  export GPUI_SHADERS_BYTES="$host_home/$cached"
+  export GPUI_SHADERS_DIR="$host_home/$cached"
 fi
 
 # One processor's installer, x64 or arm64: steps 1 to 3.

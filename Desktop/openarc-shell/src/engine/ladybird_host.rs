@@ -889,7 +889,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
         }
         "clipboard_image" => {
             if let Some(png) = message.get("png").and_then(Value::as_str).and_then(openarc_core::base64::decode) {
-                let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
+                let image = gpui::Image::from_bytes(gpui::ImageFormat::PNG, png);
                 cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
             }
         }

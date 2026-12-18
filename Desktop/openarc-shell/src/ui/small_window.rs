@@ -172,7 +172,7 @@ pub fn launch(cx: &mut App) {
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
-    let opened = cx.open_window(options, |popup, cx| {
+    let opened = cx.open_window_sync(options, |popup, cx| {
         let theme = Theme::for_window(popup);
         let bar = cx.new(|cx| {
             let mut bar = CommandBar::new(CommandBarMode::NewTab, String::new(), theme, cx);
@@ -397,7 +397,7 @@ pub(crate) fn open_from(
     };
     let (sender, receiver) = async_channel::unbounded();
     let focus_address = url.is_none();
-    let opened = cx.open_window(options, |window, cx| {
+    let opened = cx.open_window_sync(options, |window, cx| {
         cx.new(|cx| {
             SmallWindow::new(engine, url.unwrap_or_else(|| "about:blank".to_owned()), source, receiver, window, cx)
         })

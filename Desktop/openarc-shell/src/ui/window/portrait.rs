@@ -66,9 +66,9 @@ impl PortraitCard {
 
     fn refresh(&mut self, scale: f32) {
         self.preview = portrait_compose(&self.page_png, self.backdrop(), self.watermark, Some(PREVIEW_CANVAS))
-            .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png)));
+            .map(|png| Arc::new(Image::from_bytes(ImageFormat::PNG, png)));
         self.slider = portrait_slider(self.value, f64::from(SLIDER_WIDTH), f64::from(scale))
-            .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png)));
+            .map(|png| Arc::new(Image::from_bytes(ImageFormat::PNG, png)));
         self.slider_scale = scale;
     }
 
@@ -158,7 +158,7 @@ impl BrowserWindow {
         let Some(card) = self.portrait.take() else { return };
         cx.notify();
         let Some(png) = portrait_compose(&card.page_png, card.backdrop(), card.watermark, None) else { return };
-        let image = Image::from_bytes(ImageFormat::Png, png.clone());
+        let image = Image::from_bytes(ImageFormat::PNG, png.clone());
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
         super::area_capture::play_capture_sound();
         self.capture_copied(png, cx);

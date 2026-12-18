@@ -305,7 +305,7 @@ impl BrowserWindow {
         let (sender, receiver) = async_channel::unbounded();
         let parent = crate::platform::native_view(window);
         let owner = crate::platform::native_window(window);
-        let opened = cx.open_window(options, move |popup, cx| {
+        let opened = cx.open_window_sync(options, move |popup, cx| {
             cx.new(|cx| PeekPanel::new(engine, url, profile, placement, spaces, receiver, popup, cx))
         });
         let Ok(handle) = opened else { return };

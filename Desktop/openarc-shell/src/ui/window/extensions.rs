@@ -193,7 +193,7 @@ pub(crate) fn open_popup_in_profile(
     };
     // Over its window, at its level: covered where the window is.
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
-    match cx.open_window(options, move |popup, cx| {
+    match cx.open_window_sync(options, move |popup, cx| {
         crate::platform::attach_child_window(parent, popup);
         cx.new(|cx| ExtensionPopup::new(engine, popup_profile, url, active, dismiss, popup, cx))
     }) {

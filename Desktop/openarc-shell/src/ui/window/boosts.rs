@@ -301,7 +301,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let store = self.boosts_store();
         let can_share = self.boost_can_share();
         let editor_target = target.clone();
-        let opened = cx.open_window(options, move |popup, cx| {
+        let opened = cx.open_window_sync(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
             crate::platform::attach_child_window(parent, popup);
             cx.new(|cx| {
@@ -518,7 +518,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
         };
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let boost = self.boosts_store().borrow().boost_or_new(&target);
-        let opened = cx.open_window(options, move |popup, cx| {
+        let opened = cx.open_window_sync(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
             crate::platform::attach_child_window(parent, popup);
             let code = cx.new(|cx| BoostCode::new(&boost, popup, cx));

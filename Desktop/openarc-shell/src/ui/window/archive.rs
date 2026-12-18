@@ -91,7 +91,7 @@ impl BrowserWindow {
             ..WindowOptions::default()
         };
         let browser = cx.entity();
-        let opened = cx.open_window(options, move |panel, cx| {
+        let opened = cx.open_window_sync(options, move |panel, cx| {
             panel.on_window_should_close(cx, move |_, cx| {
                 activate_owner(owner, cx);
                 true

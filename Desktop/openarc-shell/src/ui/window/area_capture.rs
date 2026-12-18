@@ -1249,7 +1249,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                 let Some((url, title)) = this.capture_shown_page_info(&tab) else { return };
                 if copy {
                     // A Shift-Command drag: the picture goes to the clipboard, with the sound and the note.
-                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png.clone());
+                    let image = gpui::Image::from_bytes(gpui::ImageFormat::PNG, png.clone());
                     cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
                     play_capture_sound();
                     this.capture_copied(png, cx);
@@ -1410,7 +1410,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
             CardAction::Copy => {
                 // A check's copy on Windows, where the clipboard is the person's own, keeps it off the clipboard.
                 if !crate::ui::settings::passwords::check_keeps_clipboard() {
-                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, card.png.clone());
+                    let image = gpui::Image::from_bytes(gpui::ImageFormat::PNG, card.png.clone());
                     cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
                 }
                 play_capture_sound();
@@ -1756,7 +1756,7 @@ fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
     let owner = crate::platform::native_window(window);
     let origin = frame.origin;
-    let opened = cx.open_window(options, move |popup, cx| {
+    let opened = cx.open_window_sync(options, move |popup, cx| {
         crate::platform::attach_child_window(parent, popup);
         crate::platform::own_popup(popup, owner, origin.x, origin.y);
         let view = build(popup, cx);

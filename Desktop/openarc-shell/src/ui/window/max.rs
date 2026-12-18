@@ -987,7 +987,7 @@ impl BrowserWindow {
                     Some(1) => {
                         if let Some(png) = png {
                             cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
-                                gpui::ImageFormat::Png,
+                                gpui::ImageFormat::PNG,
                                 png,
                             )));
                         }
@@ -1029,7 +1029,7 @@ impl BrowserWindow {
             .inspect_err(|error| log::warn!("could not draw the preview into a picture: {error:#}"))
             .ok()?;
         let mut png = Vec::new();
-        image::DynamicImage::ImageRgba8(image)
+        image::DynamicImage::ImageRgba8(crate::ui::rgba_picture(image)?)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .ok()?;
         Some(png)

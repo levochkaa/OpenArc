@@ -451,11 +451,11 @@ sync_sources() {
 
 # What a release or a test build compiles in, for the build host's Cargo: the version and build number, the update key
 # (Desktop/openarc-update/build.rs), a test install's app id (launch.rs) and GPUI's compiled shaders, which an
-# optimized Windows build embeds (a path on the build host, script/release_windows.sh).
+# optimized Windows build embeds (a folder on the build host, script/release_windows.sh).
 forwarded_build_env() {
   local name
   for name in OPENARC_MARKETING_VERSION OPENARC_BUILD_NUMBER OPENARC_UPDATE_PUBLIC_KEY OPENARC_APP_ID \
-    CARGO_BUILD_JOBS CARGO_PROFILE_RELEASE_DEBUG GPUI_SHADERS_BYTES; do
+    CARGO_BUILD_JOBS CARGO_PROFILE_RELEASE_DEBUG GPUI_SHADERS_DIR; do
     if [[ -n "${!name:-}" ]]; then
       printf 'export %s=%q; ' "$name" "${!name}"
     fi

@@ -158,8 +158,8 @@ Without `--upload` the installers and feed stay in `.build/releases/windows/<ver
 
 1. Has GPUI's Direct3D shaders compiled: an optimized Windows build embeds them, and `fxc.exe` runs only on Windows,
    so `script/windows/gpui_shaders.ps1` runs on a Windows machine with the Windows SDK (`OPENARC_WINDOWS_HOST`,
-   default `win`) once per version of the shaders; the result stays on the build host (`GPUI_SHADERS_BYTES` gives
-   one instead).
+   default `win`) once per version of the shaders; the `.cso` files stay on the build host with their digest
+   (`GPUI_SHADERS_DIR` gives a folder of them instead).
 2. Builds the optimized program and the shell's library and lays them out on the Linux build host
    (`script/gpui_shell.sh windows-package` with `OPENARC_WINDOWS_ARCH`): `openarc.exe`, the Chrome engine in
    `chrome-engine\` (`~/chrome-engine-win/artifacts/dist`, or `~/chrome-engine-win-arm64/artifacts/dist` for arm64,

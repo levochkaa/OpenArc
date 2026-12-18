@@ -212,6 +212,14 @@ impl BrowserWindow {
             return;
         }
         let Ok(frame) = window.render_to_image() else { return };
+        // The frame is BGRA, as GPUI takes a picture back: cropping and scaling treat every channel alike, so the
+        // pixels keep that order.
+        let frame_size = frame.size();
+        let Some(frame) =
+            image::RgbaImage::from_raw(frame_size.width.0 as u32, frame_size.height.0 as u32, frame.into_bytes())
+        else {
+            return;
+        };
         let scale = window.scale_factor();
         for (tab, bounds) in drawn {
             let x = (f32::from(bounds.origin.x) * scale).round().max(0.) as u32;
@@ -223,16 +231,12 @@ impl BrowserWindow {
             }
             let view = image::imageops::crop_imm(&frame, x, y, width, height).to_image();
             let most = tab_switcher::PREVIEW_PIXEL_WIDTH as u32;
-            let mut picture = if width > most {
+            let picture = if width > most {
                 let height = ((height as f32 * most as f32 / width as f32).round() as u32).max(1);
                 image::imageops::resize(&view, most, height, image::imageops::FilterType::Triangle)
             } else {
                 view
             };
-            // GPUI takes BGRA.
-            for pixel in picture.chunks_exact_mut(4) {
-                pixel.swap(0, 2);
-            }
             self.tab_previews.requests.remove(&tab);
             self.tab_previews.filled.retain(|(filled, _), _| *filled != tab);
             self.tab_previews.images.insert(tab, std::sync::Arc::new(picture));

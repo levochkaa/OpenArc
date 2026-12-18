@@ -1384,7 +1384,7 @@ mod imp {
         let owner = crate::platform::native_window(window);
         let request = Rc::new(request);
         let waiting = sender.clone();
-        let handle = cx.open_window(options, move |popup, cx| {
+        let handle = cx.open_window_sync(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, relative.x, relative.y);
             // Named as it asks, though it draws no title bar: a check finds the dialog's window by it.
             popup.set_window_title(&request.title);

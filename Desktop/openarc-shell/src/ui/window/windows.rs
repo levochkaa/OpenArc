@@ -707,7 +707,7 @@ fn open(
     // On the display of the app's window in front, as AppKit opens one on the key window's screen, unless it says.
     let display_id = opening.display.or_else(|| crate::ui::front_display(cx).map(|display| display.id()));
     let options = WindowOptions { display_id, ..window_options(bounds) };
-    let handle = cx.open_window(options, |window, cx| {
+    let handle = cx.open_window_sync(options, |window, cx| {
         cx.new(|cx| BrowserWindow::new(session, storage, engine, receiver, opening, window, cx))
     })?;
     let (view, private_downloads) = handle.update(cx, |view, _, cx| {

@@ -323,7 +323,7 @@ fn show<V: HasTooltips>(
     };
     // Over its window, at its level: covered where the window is.
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
-    let opened = cx.open_window(options, move |popup, cx| {
+    let opened = cx.open_window_sync(options, move |popup, cx| {
         crate::platform::ignore_mouse(popup);
         crate::platform::attach_child_window(parent, popup);
         cx.new(|_| TooltipView { content, theme, bubble, mirrored, opacity: Animated::new(1.) })

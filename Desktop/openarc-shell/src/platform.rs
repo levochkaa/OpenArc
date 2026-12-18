@@ -1027,7 +1027,7 @@ pub fn copy_file(path: &std::path::Path, picture: bool, cx: &mut App) -> bool {
         });
         if let Some(png) = png {
             cx.write_to_clipboard(gpui::ClipboardItem {
-                entries: vec![gpui::ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))],
+                entries: vec![gpui::ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png))],
             });
             return true;
         }

@@ -689,9 +689,12 @@ impl BrowserWindow {
                 self.capture_outlined_part([x, y, width, height], window, cx);
                 "ok".to_owned()
             }
-            "window-picture" => match window.render_to_image().map(|image| image.save(argument)) {
-                Ok(Ok(())) => "ok".to_owned(),
-                Ok(Err(error)) => format!("error: {error}"),
+            "window-picture" => match window.render_to_image().map(crate::ui::rgba_picture) {
+                Ok(Some(image)) => match image.save(argument) {
+                    Ok(()) => "ok".to_owned(),
+                    Err(error) => format!("error: {error}"),
+                },
+                Ok(None) => "error: the picture has no size".to_owned(),
                 Err(error) => format!("error: {error:#}"),
             },
             "easel-picture" => {

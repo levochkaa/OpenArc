@@ -189,7 +189,7 @@ fn open(
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
-    match cx.open_window(options, |window, cx| {
+    match cx.open_window_sync(options, |window, cx| {
         window.on_window_should_close(cx, move |_, cx| {
             cx.set_global(OpenWindow(None));
             prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
@@ -395,7 +395,7 @@ impl Onboarding {
     fn picture(&mut self, key: &str, make: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<gpui::Image>> {
         self.pictures
             .entry(key.to_owned())
-            .or_insert_with(|| make().map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))))
+            .or_insert_with(|| make().map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png))))
             .clone()
     }
 

@@ -165,7 +165,7 @@ fn caller_icon(caller: &Caller) -> Option<Arc<gpui::Image>> {
     {
         let path = caller.app_path.as_deref()?;
         let png = openarc_native::agent::app_icon_png(path, 16., 2.)?;
-        Some(Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)))
+        Some(Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png)))
     }
     #[cfg(not(target_os = "macos"))]
     {

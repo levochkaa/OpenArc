@@ -89,7 +89,7 @@ pub fn icon() -> Option<Arc<gpui::Image>> {
                         crate::ui::about::packaged_file(crate::ui::about::PACKAGED_ICON)
                             .and_then(|path| std::fs::read(path).ok())
                     })
-                    .map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)))
+                    .map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png)))
             })
             .clone()
     })

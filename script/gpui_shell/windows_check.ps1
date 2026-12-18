@@ -212,7 +212,7 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr hwnd, int index);
 
   // A sibling browser and pop-ups it owns stay out of this picture. A GPUI pop-up can be unowned:
-  // its WS_EX_TOOLWINDOW distinguishes it from the browser's WS_EX_APPWINDOW (gpui_windows/src/window.rs).
+  // its WS_EX_TOOLWINDOW distinguishes it from the browser's WS_EX_APPWINDOW (gpui_platform_windows/src/window.rs).
   static bool OtherBrowser(IntPtr window, IntPtr target) {
     var root = GetAncestor(window, 3);  // GA_ROOTOWNER
     if (root == target || root == IntPtr.Zero) return false;

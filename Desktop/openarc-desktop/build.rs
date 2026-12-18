@@ -76,10 +76,11 @@ END
     )
     .expect("write the resource script");
     let compiler = std::env::var("RC").unwrap_or_else(|_| "llvm-rc".to_owned());
+    // By name, from their folder: llvm-rc reads a path that starts with `/U` or `/D` (a checkout under /Users) as
+    // one of its options.
     let status = std::process::Command::new(&compiler)
-        .args(["/nologo", "/fo"])
-        .arg(&resource)
-        .arg(&script)
+        .current_dir(&out)
+        .args(["/nologo", "/fo", "openarc.res", "openarc.rc"])
         .status()
         .unwrap_or_else(|error| panic!("cannot run {compiler} for the icon and version: {error}"));
     assert!(status.success(), "{compiler} failed on {}", script.display());

@@ -964,7 +964,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         };
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let host = cx.entity().downgrade();
-        let opened = cx.open_window(options, move |popup, cx| {
+        let opened = cx.open_window_sync(options, move |popup, cx| {
             // Named, though it draws no title bar: a check captures the popover's window by it.
             #[cfg(not(target_os = "macos"))]
             popup.set_window_title(ts("browser.site_control_center.action"));
@@ -1168,7 +1168,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
     fn full_page_capture_note(&mut self, _key: &str, _cx: &mut Context<Self>) {}
 
     fn copy_full_page_capture(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
-        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
+        let image = gpui::Image::from_bytes(gpui::ImageFormat::PNG, png);
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
     }
 
@@ -1602,7 +1602,7 @@ impl BrowserWindow {
 
 impl SiteControlsHost for BrowserWindow {
     fn copy_full_page_capture(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
-        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png.clone());
+        let image = gpui::Image::from_bytes(gpui::ImageFormat::PNG, png.clone());
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
         self.show_page_note(super::page_note::PageNoteKind::Copied(std::sync::Arc::new(png)), cx);
     }

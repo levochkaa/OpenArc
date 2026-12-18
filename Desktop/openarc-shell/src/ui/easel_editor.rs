@@ -2306,7 +2306,7 @@ impl EaselView {
             && let Some(name) = editor::file_name(&object)
             && let Some(data) = self.store.borrow_mut().image_data(name, &self.easel_id)
         {
-            entries.push(ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::Png, data.to_vec())));
+            entries.push(ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::PNG, data.to_vec())));
         }
         cx.write_to_clipboard(ClipboardItem { entries });
         if cut {
@@ -2746,7 +2746,7 @@ impl EaselView {
                 .detach();
             }
             _ => cx.write_to_clipboard(ClipboardItem {
-                entries: vec![ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))],
+                entries: vec![ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png))],
             }),
         }
     }
@@ -2780,7 +2780,7 @@ impl EaselView {
             .inspect_err(|error| log::warn!("could not draw the Easel into a picture: {error:#}"))
             .ok()?;
         let mut png = Vec::new();
-        image::DynamicImage::ImageRgba8(image)
+        image::DynamicImage::ImageRgba8(crate::ui::rgba_picture(image)?)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .ok()?;
         Some(png)

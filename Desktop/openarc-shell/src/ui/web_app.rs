@@ -136,7 +136,7 @@ pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, acti
     set_menus(&configuration, cx);
     let (sender, receiver) = async_channel::unbounded();
     let opened =
-        cx.open_window(options, |window, cx| cx.new(|cx| WebApp::new(configuration, engine, receiver, window, cx)));
+        cx.open_window_sync(options, |window, cx| cx.new(|cx| WebApp::new(configuration, engine, receiver, window, cx)));
     let handle = match opened {
         Ok(handle) => handle,
         Err(error) => {

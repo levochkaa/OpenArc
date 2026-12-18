@@ -68,7 +68,7 @@ impl Info {
             copyright: info_string("NSHumanReadableCopyright").unwrap_or_else(|| t("browser.about.copyright")),
             icon: crate::ui::assets::application_icon_png(92., 2.)
                 .or_else(|| packaged_file(PACKAGED_ICON).and_then(|path| std::fs::read(path).ok()))
-                .map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))),
+                .map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, png))),
         }
     }
 }
@@ -103,7 +103,7 @@ pub fn open(cx: &mut App) {
         app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
-    match cx.open_window(options, |window, cx| {
+    match cx.open_window_sync(options, |window, cx| {
         window.on_window_should_close(cx, |_, cx| {
             cx.set_global(OpenWindow(None));
             true

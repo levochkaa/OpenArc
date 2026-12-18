@@ -448,7 +448,7 @@ fn changed(video: usize, state: State, cx: &mut App) {
         window_background: gpui::WindowBackgroundAppearance::Transparent,
         ..gpui::WindowOptions::default()
     };
-    let opened = cx.open_window(options, move |_, cx| cx.new(|_| PipOverlay::new(video)));
+    let opened = cx.open_window_sync(options, move |_, cx| cx.new(|_| PipOverlay::new(video)));
     let Ok(handle) = opened else { return };
     cx.global_mut::<Overlays>().0.insert(video, handle);
     // Windows and Linux: no child windows move along with the video window, so the controls follow it each frame,
@@ -1759,7 +1759,7 @@ impl PipOverlay {
                 let position = self.progress_drag.map_or_else(|| self.position(), |value| value * self.state.duration);
                 time_text(position, self.state.duration)
             };
-            let features = gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
+            let features = gpui::FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]);
             let available = (right_edge - inset - 8.).max(0.);
             #[cfg(target_os = "linux")]
             if let Some(shapes) = &mut self.shapes

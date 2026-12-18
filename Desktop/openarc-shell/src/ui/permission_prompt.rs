@@ -176,7 +176,7 @@ impl Permissions {
                 };
                 let owner = crate::platform::native_window(window);
                 let root = view.clone();
-                match cx.open_window(options, move |popup, cx| {
+                match cx.open_window_sync(options, move |popup, cx| {
                     crate::platform::own_popup(popup, owner, x, y);
                     let weak = root.downgrade();
                     popup.on_window_should_close(cx, move |_, cx| {
