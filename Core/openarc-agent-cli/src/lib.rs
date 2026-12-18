@@ -4,7 +4,7 @@
 //! `JSONSerialization`'s pretty, sorted JSON, and Foundation's descriptions of numbers and nulls.
 
 pub mod cua_driver;
-mod customize;
+pub mod customize;
 
 use openarc_foundation_json as foundation_json;
 use serde_json::{Map, Value};
@@ -249,17 +249,34 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
                     params.insert("ms".into(), number(swift_double(value).unwrap_or(0.0), argument)?);
                 }
             }
-            "--annotate" | "--background" | "--close" | "--diff" | "--full" | "--landscape" | "--links"
+            "--annotate" | "--background" | "--close" | "--diff" | "--full" | "--landscape" | "--lean" | "--links"
             | "--mobile" | "--reset" | "-i" => flags.push(argument),
             "--no-changes" => {
                 params.insert("changes".into(), false.into());
             }
-            "--color" | "--element" | "--icon" | "--limit" | "--profile" | "--title" => {
+            "--color" | "--element" | "--format" | "--icon" | "--limit" | "--profile" | "--quality" | "--title" => {
                 index += 1;
                 let value = arguments.get(index).ok_or_else(|| format!("{argument} needs a value."))?;
                 match argument {
                     "--limit" => {
                         params.insert("limit".into(), swift_int(value).unwrap_or(20).into());
+                    }
+                    "--quality" => {
+                        let quality = swift_int(value).ok_or("--quality needs a number from 1 to 100.")?;
+                        if !(1..=100).contains(&quality) {
+                            return Err("--quality needs a number from 1 to 100.".into());
+                        }
+                        params.insert("quality".into(), quality.into());
+                    }
+                    "--format" => {
+                        let lower = value.to_ascii_lowercase();
+                        let normalized = match lower.as_str() {
+                            "jpg" | "jpeg" => "jpeg",
+                            "png" => "png",
+                            "webp" => "webp",
+                            _ => return Err("--format takes webp, png or jpeg.".into()),
+                        };
+                        params.insert("format".into(), normalized.into());
                     }
                     "--element" => {
                         params.insert(
@@ -292,6 +309,9 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
             params.insert("url".into(), args[0].into());
             if flag("--background") {
                 params.insert("background".into(), true.into());
+            }
+            if flag("--lean") {
+                params.insert("lean".into(), true.into());
             }
         }
         "mouse" => {
@@ -651,9 +671,9 @@ fn batch_output(value: &Value) -> String {
     text
 }
 
-/// `read --links` and `read --full`, sent only when given, as the Swift tool sent `read` without them.
+/// `read --links`, `read --full` and `read --lean`, sent only when given.
 fn read_flags(params: &mut Map<String, Value>, flags: &[&str]) {
-    for (flag, key) in [("--links", "links"), ("--full", "full")] {
+    for (flag, key) in [("--links", "links"), ("--full", "full"), ("--lean", "lean")] {
         if flags.contains(&flag) {
             params.insert(key.into(), true.into());
         }

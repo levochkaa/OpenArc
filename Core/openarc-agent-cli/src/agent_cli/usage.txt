@@ -3,9 +3,11 @@ openarc: control a running OpenArc from a shell or an agent.
 Turn on Settings > Let agents control OpenArc first.
 
 Pages
-  open <url> [--background]  Open a new tab and wait for it; --background keeps the shown one
+  open <url> [--background] [--lean]
+                           Open a new tab and wait for it; --background keeps the shown one,
+                           --lean blocks images, fonts and media
   here                     Take the page the person is looking at, and list what can be acted on
-  navigate <url>           Load an address in the current tab
+  navigate <url> [--lean]  Load an address in the current tab
   back | forward | reload
   tabs                     List tabs; * marks the selected one, > an agent's own tab and + the
                            other tabs it opened
@@ -22,13 +24,13 @@ Reading
                            characters, controls first; --full prints all of it
   find <text> [-i]         Matching outline lines and refs, before clipping
   form [target]            Fields, options and buttons with their current states
-  read [selector] [--links] [--full]
+  read [selector] [--links] [--full] [--lean]
                            The page's main content: headings, lists, a table row per line,
                            menus folded; --links keeps addresses. A selector prints that
                            element's text
-  read <url...>            Read addresses in background tabs, closed after
-  screenshot [path] [--full] [--annotate] [--element <target>]
-                           --annotate draws each ref's box and name on the picture
+  read <url...> [--lean]   Read addresses quickly without showing tabs (--lean skips media)
+  screenshot [path] [--full] [--annotate] [--element <target>] [--format webp|png|jpeg] [--quality 1-100]
+                           --annotate draws each ref's box and name on the picture; defaults to WebP when no path is given
   pdf [path] [--landscape] Print the page to a PDF
   repl <javascript>        Keep JS variables and call page.* across commands in one session (Mac)
   repl -                   Read a multiline snippet from stdin

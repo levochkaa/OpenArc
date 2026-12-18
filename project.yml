@@ -184,29 +184,6 @@ targets:
         OTHER_LDFLAGS:
           - -framework
           - Foundation
-  OpenArcAgentCLI:
-    type: tool
-    platform: macOS
-    productName: openarc
-    sources:
-      - path: Sources/AgentCLI
-      # The tool's own Rust library (Core/openarc-agent-cli), not the whole core: it starts as fast as the
-      # Swift tool did.
-      - path: Sources/Core/Generated/AgentCLI/openarc_agent_cli.swift
-    preBuildScripts:
-      - name: Build Rust Core
-        shell: /bin/bash
-        basedOnDependencyAnalysis: false
-        script: |
-          "$SRCROOT/script/rust_core.sh" xcode
-    settings:
-      base:
-        PRODUCT_NAME: openarc
-        PRODUCT_BUNDLE_IDENTIFIER: com.levochkaa.OpenArc.agent-cli
-        SWIFT_VERSION: "6.0"
-        SWIFT_INCLUDE_PATHS: $(inherited) $(SRCROOT)/Sources/Core/Generated/AgentCLI
-        OPENARC_CORE_LDFLAGS: $(SRCROOT)/.build/rust-core/macosx/libopenarc_agent_cli.a
-        DEAD_CODE_STRIPPING: YES
   OpenArcDockTile:
     type: bundle
     platform: macOS
@@ -251,8 +228,6 @@ targets:
         embed: true
         copy:
           destination: plugins
-      - target: OpenArcAgentCLI
-        embed: false
       - package: GRDB
       - package: Sentry
       - package: Settings
@@ -311,8 +286,9 @@ targets:
         shell: /bin/bash
         basedOnDependencyAnalysis: false
         script: |
-          mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin"
-          ditto "$BUILT_PRODUCTS_DIR/openarc" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/openarc"
+          "$SRCROOT/script/rust_core.sh" agent-cli \
+            "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/openarc" \
+            "${EXPANDED_CODE_SIGN_IDENTITY:--}"
       - name: Stage Plugin Host
         shell: /bin/bash
         basedOnDependencyAnalysis: false

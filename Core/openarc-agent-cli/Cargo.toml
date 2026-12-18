@@ -9,6 +9,10 @@ description = "The openarc command-line tool and MCP server, with bindings of th
 [lib]
 crate-type = ["lib", "staticlib"]
 
+[[bin]]
+name = "openarc"
+path = "src/main.rs"
+
 [dependencies]
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 openarc-foundation-json = { path = "../openarc-foundation-json" }

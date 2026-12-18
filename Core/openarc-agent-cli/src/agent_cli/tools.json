@@ -147,6 +147,10 @@
           "description" : "Open behind the shown tab, so the person keeps their page. Use this unless they asked to see it.",
           "type" : "boolean"
         },
+        "lean" : {
+          "description" : "Block images, media and fonts while loading to reduce bandwidth and speed up reading.",
+          "type" : "boolean"
+        },
         "url" : {
           "description" : "The address.",
           "type" : "string"
@@ -341,6 +345,10 @@
           "description" : "More than the first 40,000 characters.",
           "type" : "boolean"
         },
+        "lean" : {
+          "description" : "Block images, media and fonts when loading pages.",
+          "type" : "boolean"
+        },
         "links" : {
           "description" : "Keep links' addresses, as [text](url).",
           "type" : "boolean"
@@ -373,6 +381,14 @@
         "annotate" : {
           "description" : "Draw each ref's box and name, to match the picture with a snapshot.",
           "type" : "boolean"
+        },
+        "format" : {
+          "description" : "Image format: webp (default when no path is given), png or jpeg.",
+          "type" : "string"
+        },
+        "quality" : {
+          "description" : "Compression quality from 1 to 100 for webp or jpeg.",
+          "type" : "integer"
         },
         "fullPage" : {
           "description" : "The whole page, not just the visible part.",

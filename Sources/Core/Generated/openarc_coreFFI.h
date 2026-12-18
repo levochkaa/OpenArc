@@ -1902,9 +1902,19 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_tree(RustBuffer json, RustCall
 RustBuffer uniffi_openarc_core_fn_func_core_agent_caller(RustBuffer executables, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_EXTRACT_HTML
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_EXTRACT_HTML
+RustBuffer uniffi_openarc_core_fn_func_core_agent_extract_html(RustBuffer html, RustBuffer base_url, int8_t with_links, uint32_t maximum, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_INPUT_EVENTS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_INPUT_EVENTS
 RustBuffer uniffi_openarc_core_fn_func_core_agent_input_events(RustBuffer method, RustBuffer params_json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_AUTO_DIFF
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_AUTO_DIFF
+RustBuffer uniffi_openarc_core_fn_func_core_agent_auto_diff(RustBuffer previous, RustBuffer current, uint32_t limit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_BUDGET
@@ -1974,6 +1984,12 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_file_fill_script(RustBuffer ke
 RustBuffer uniffi_openarc_core_fn_func_core_agent_filtered_outline(RustBuffer outline, RustBuffer query, int8_t form, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_LEAN_BLOCKED_URLS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_LEAN_BLOCKED_URLS
+RustBuffer uniffi_openarc_core_fn_func_core_agent_lean_blocked_urls(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_PAGE_CHANGE_BUDGET
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_PAGE_CHANGE_BUDGET
 uint32_t uniffi_openarc_core_fn_func_core_agent_page_change_budget(RustCallStatus *_Nonnull out_status
@@ -1983,6 +1999,11 @@ uint32_t uniffi_openarc_core_fn_func_core_agent_page_change_budget(RustCallStatu
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_QUIET_POLL_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_QUIET_POLL_SCRIPT
 RustBuffer uniffi_openarc_core_fn_func_core_agent_quiet_poll_script(RustBuffer key, int8_t stop, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_QUIET_SETTLE_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_QUIET_SETTLE_SCRIPT
+RustBuffer uniffi_openarc_core_fn_func_core_agent_quiet_settle_script(RustBuffer key, uint32_t quiet_ms, uint32_t idle_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_QUIET_WATCH_SCRIPT
@@ -2015,6 +2036,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_ref_labels(RustBuffer outline,
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_SNAPSHOT_BUDGET
 uint32_t uniffi_openarc_core_fn_func_core_agent_snapshot_budget(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_WAIT_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_WAIT_SCRIPT
+RustBuffer uniffi_openarc_core_fn_func_core_agent_wait_script(RustBuffer selector, RustBuffer text, uint32_t timeout_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_ARRANGEMENT_LONGEST_INCREASING_SUBSEQUENCE
@@ -5878,9 +5904,21 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_caller(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_EXTRACT_HTML
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_EXTRACT_HTML
+uint16_t uniffi_openarc_core_checksum_func_core_agent_extract_html(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_INPUT_EVENTS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_INPUT_EVENTS
 uint16_t uniffi_openarc_core_checksum_func_core_agent_input_events(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_AUTO_DIFF
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_AUTO_DIFF
+uint16_t uniffi_openarc_core_checksum_func_core_agent_auto_diff(void
     
 );
 #endif
@@ -5962,6 +6000,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_filtered_outline(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_LEAN_BLOCKED_URLS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_LEAN_BLOCKED_URLS
+uint16_t uniffi_openarc_core_checksum_func_core_agent_lean_blocked_urls(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_PAGE_CHANGE_BUDGET
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_PAGE_CHANGE_BUDGET
 uint16_t uniffi_openarc_core_checksum_func_core_agent_page_change_budget(void
@@ -5971,6 +6015,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_page_change_budget(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_QUIET_POLL_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_QUIET_POLL_SCRIPT
 uint16_t uniffi_openarc_core_checksum_func_core_agent_quiet_poll_script(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_QUIET_SETTLE_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_QUIET_SETTLE_SCRIPT
+uint16_t uniffi_openarc_core_checksum_func_core_agent_quiet_settle_script(void
     
 );
 #endif
@@ -6007,6 +6057,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_ref_labels(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_SNAPSHOT_BUDGET
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_SNAPSHOT_BUDGET
 uint16_t uniffi_openarc_core_checksum_func_core_agent_snapshot_budget(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_WAIT_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_WAIT_SCRIPT
+uint16_t uniffi_openarc_core_checksum_func_core_agent_wait_script(void
     
 );
 #endif

@@ -56,6 +56,12 @@ struct BrowserAgentError: Error {
     var sealedTabs = [String: Set<String>]()
     /// Each tab's last outline per scope, so the next snapshot can say what changed.
     var outlinesByTab = [String: (urlString: String, outlines: [String: String])]()
+    /// Last interactive outline per tab/URL so consecutive actions reuse `before` without a second AX-tree pass.
+    var cachedInteractiveOutline = [String: (url: String, outline: String)]()
+    /// Tabs where CDP `Accessibility.enable` / `DOM.enable` / lean media blocking were already enabled.
+    var accessibilityEnabledTabs = Set<String>()
+    var domEnabledTabs = Set<String>()
+    var leanTabs = Set<String>()
     /// Tabs whose last snapshot came from the page's own DOM, by document: their refs live in the page, in
     /// `window[scriptRefsKey]`.
     var scriptRefTabs = [String: String]()
@@ -90,6 +96,23 @@ struct BrowserAgentError: Error {
 
     private static func color(hex: String) -> BrowserSpaceTheme.Color? {
         coreAgentColor(hex: hex).map { BrowserSpaceTheme.Color($0.red, $0.green, $0.blue) }
+    }
+
+    private static func screenshotFormat(_ params: [String: Any]) -> String {
+        if let explicit = (params["format"] as? String)?.lowercased(),
+           ["webp", "png", "jpeg", "jpg"].contains(explicit)
+        {
+            return explicit == "jpg" ? "jpeg" : explicit
+        }
+        if let path = params["path"] as? String {
+            switch (path as NSString).pathExtension.lowercased() {
+            case "png": return "png"
+            case "jpeg", "jpg": return "jpeg"
+            case "webp": return "webp"
+            default: break
+            }
+        }
+        return "webp"
     }
 
     /// Answers one line from the client process `peer`, once the person has let it in.
@@ -242,20 +265,63 @@ struct BrowserAgentError: Error {
         return (result["result"] as? [String: Any])?["value"]
     }
 
-    func waitForLoad(_ model: BrowserChromeModel, _ tabID: String, timeout: Double = 15) async {
+    func ensureDOMEnabled(_ model: BrowserChromeModel, _ tabID: String) async throws {
+        guard !domEnabledTabs.contains(tabID) else { return }
+        _ = try await devTools(model, tabID, "DOM.enable")
+        domEnabledTabs.insert(tabID)
+    }
+
+    func applyLeanMode(_ lean: Bool, _ model: BrowserChromeModel, _ tabID: String) async {
+        if lean {
+            guard !leanTabs.contains(tabID) else { return }
+            _ = try? await devTools(model, tabID, "Network.enable")
+            if await (try? devTools(
+                model,
+                tabID,
+                "Network.setBlockedURLs",
+                ["urls": coreAgentLeanBlockedUrls()],
+            )) != nil {
+                leanTabs.insert(tabID)
+            }
+        } else if leanTabs.remove(tabID) != nil {
+            _ = try? await devTools(model, tabID, "Network.setBlockedURLs", ["urls": []])
+        }
+    }
+
+    func waitForLoad(
+        _ model: BrowserChromeModel,
+        _ tabID: String,
+        timeout: Double = 15,
+        previousOrigin: Double? = nil,
+    ) async {
         let start = Date()
-        // A navigation may not have started when the first answer comes back.
-        try? await Task.sleep(for: .milliseconds(150))
+        var sawLoading = false
         while Date().timeIntervalSince(start) < timeout {
+            let elapsed = Date().timeIntervalSince(start)
             // Ladybird keeps the old document until the new one's response arrives, but marks the tab loading at once.
             let loading = model.tabs.first { $0.id == tabID }?.isLoading ?? false
-            if !loading,
-               let state = try? await run(model, tabID, script: "document.readyState") as? String,
-               state == "complete"
-            {
-                return
+            if loading { sawLoading = true }
+            if !loading {
+                let probe = try? await run(model, tabID, script: "[document.readyState, performance.timeOrigin]")
+                if let pair = probe as? [Any],
+                   let state = pair.first as? String,
+                   state == "complete"
+                {
+                    let origin = (pair.count > 1 ? pair[1] as? Double : nil)
+                    if let previousOrigin {
+                        if origin != previousOrigin || sawLoading || elapsed >= 0.08 {
+                            return
+                        }
+                    } else {
+                        return
+                    }
+                } else if let state = probe as? String, state == "complete" {
+                    // Mock engines in unit tests may answer a plain "complete" string.
+                    return
+                }
             }
-            try? await Task.sleep(for: .milliseconds(200))
+            let delayMs = elapsed < 0.2 ? 10 : (elapsed < 1.0 ? 25 : 80)
+            try? await Task.sleep(for: .milliseconds(delayMs))
         }
     }
 
@@ -296,11 +362,19 @@ struct BrowserAgentError: Error {
         let (model, tab) = try await loadedTarget(params)
         let (outline, previous) = try await outline(params, model, tab)
         // An agent reads a budget of the page, what it can act on first; `full` lifts it.
-        let limit = params["full"] as? Bool == true
+        let full = params["full"] as? Bool == true
+        let limit = full
             ? UInt32(BrowserAgentSnapshot.maximumLength)
             : coreAgentSnapshotBudget()
         var result = pageSummary(model, tab.id)
-        result["snapshot"] = coreAgentBudget(text: outline, limit: limit)
+        if !full, params["showDiff"] as? Bool != true, let previous,
+           let compact = coreAgentAutoDiff(previous: previous, current: outline, limit: limit)
+        {
+            result["snapshot"] = compact
+            result["autoDiff"] = true
+        } else {
+            result["snapshot"] = coreAgentBudget(text: outline, limit: limit)
+        }
         result["diff"] = coreAgentBudget(
             text: previous.map { BrowserAgentSnapshot.diff(from: $0, to: outline) } ?? outline,
             limit: limit,
@@ -316,10 +390,26 @@ struct BrowserAgentError: Error {
         _ tab: BrowserChromeModel.Tab,
     ) async throws -> (outline: String, previous: String?) {
         let interactive = params["interactive"] as? Bool ?? false
-        let document = await documentID(model, tab)
+        let (document, hasSensitive) = await documentProbe(model, tab)
         let outline: String
-        if await (try? devTools(model, tab.id, "Accessibility.enable")) != nil {
-            outline = try await accessibilityOutline(params, interactive: interactive, document: document, model, tab)
+        let axAvailable: Bool
+        if accessibilityEnabledTabs.contains(tab.id) {
+            axAvailable = true
+        } else if await (try? devTools(model, tab.id, "Accessibility.enable")) != nil {
+            accessibilityEnabledTabs.insert(tab.id)
+            axAvailable = true
+        } else {
+            axAvailable = false
+        }
+        if axAvailable {
+            outline = try await accessibilityOutline(
+                params,
+                interactive: interactive,
+                document: document,
+                hasSensitive: hasSensitive,
+                model,
+                tab,
+            )
             scriptRefTabs[tab.id] = nil
         } else {
             // An engine without DevTools: the page outlines its own DOM.
@@ -359,6 +449,9 @@ struct BrowserAgentError: Error {
             }
         }
         refLabels[tab.id] = labels
+        if interactive, params["ref"] == nil, params["selector"] == nil {
+            cachedInteractiveOutline[tab.id] = (tab.urlString, outline)
+        }
         // The diff compares with the last outline of the same page, scope and filter.
         let key = "\(interactive) \(params["ref"] ?? "") \(params["selector"] ?? "")"
         var outlines = outlinesByTab[tab.id]
@@ -388,7 +481,16 @@ struct BrowserAgentError: Error {
             return try await refNode(ref, model, tab, reading: reading)
         }
         let selector = try requiredString(params, "selector")
-        guard await (try? devTools(model, tab.id, "DOM.enable")) != nil else {
+        let domOK: Bool
+        if domEnabledTabs.contains(tab.id) {
+            domOK = true
+        } else if await (try? devTools(model, tab.id, "DOM.enable")) != nil {
+            domEnabledTabs.insert(tab.id)
+            domOK = true
+        } else {
+            domOK = false
+        }
+        guard domOK else {
             guard let literal = Self.javaScriptLiteral(selector) else {
                 throw BrowserAgentError("Nothing matches \(selector).")
             }
@@ -397,7 +499,7 @@ struct BrowserAgentError: Error {
                 Self.scriptNodeMissingKey: "Nothing matches \(selector).",
             ]
         }
-        let document = try await devTools(model, tab.id, "DOM.getDocument")
+        let document = try await devTools(model, tab.id, "DOM.getDocument", ["depth": 0])
         guard let rootID = (document["root"] as? [String: Any])?["nodeId"] as? Int else {
             throw BrowserAgentError("The page has no document yet.")
         }
@@ -437,12 +539,22 @@ struct BrowserAgentError: Error {
     func click(_ params: [String: Any], count: Int = 1) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
         let target = try await node(params, model, tab)
+        return try await clickNode(target, params, model, tab, count: count)
+    }
+
+    func clickNode(
+        _ target: [String: Any],
+        _ params: [String: Any],
+        _ model: BrowserChromeModel,
+        _ tab: BrowserChromeModel.Tab,
+        count: Int = 1,
+    ) async throws -> [String: Any] {
         // A page an agent drives is kept drawn behind the shown one; it shows within a moment. One that stays
         // hidden (several panes on screen, or an engine that keeps it so) draws nothing, so the engine can't aim
         // a pointer press at it, and the element gets the same events from a script instead.
         var hidden = try await run(model, tab.id, script: "document.visibilityState") as? String == "hidden"
         for _ in 0..<5 where hidden {
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: .milliseconds(50))
             hidden = try await run(model, tab.id, script: "document.visibilityState") as? String == "hidden"
         }
         if hidden {
@@ -480,10 +592,16 @@ struct BrowserAgentError: Error {
 
     func screenshot(_ params: [String: Any], save: Bool = true) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
+        var format = Self.screenshotFormat(params)
         var capture: [String: Any] = [
-            "format": "png",
+            "format": format,
+            "optimizeForSpeed": true,
             "captureBeyondViewport": params["fullPage"] as? Bool ?? false,
         ]
+        if format != "png" {
+            let quality = (params["quality"] as? Int) ?? (params["quality"] as? Double).map(Int.init) ?? 75
+            capture["quality"] = min(max(quality, 1), 100)
+        }
         if params["ref"] != nil || params["selector"] != nil {
             capture["clip"] = try await clip(of: node(params, model, tab, reading: true), model, tab.id)
             capture["captureBeyondViewport"] = true
@@ -493,29 +611,33 @@ struct BrowserAgentError: Error {
         if annotated {
             labels = try await showRefLabels(model, tab)
         }
-        let shot = try await devTools(model, tab.id, "Page.captureScreenshot", capture)
-        if annotated {
-            _ = try? await run(model, tab.id, script: BrowserAgentSnapshot.removeLabelsScript)
+        var shot = try? await devTools(model, tab.id, "Page.captureScreenshot", capture)
+        if shot?["data"] == nil, format != "png" {
+            format = "png"
+            capture["format"] = "png"
+            capture.removeValue(forKey: "quality")
+            shot = try await devTools(model, tab.id, "Page.captureScreenshot", capture)
         }
-        guard let base64 = shot["data"] as? String, let data = Data(base64Encoded: base64) else {
+        let viewportScript = annotated
+            ? "(() => { (\(BrowserAgentSnapshot.removeLabelsScript)); return [innerWidth, innerHeight, devicePixelRatio]; })()"
+            : "[innerWidth, innerHeight, devicePixelRatio]"
+        let viewport = try? await run(model, tab.id, script: viewportScript) as? [Double]
+        guard let base64 = shot?["data"] as? String, let data = Data(base64Encoded: base64) else {
             throw BrowserAgentError("The page gave no picture. A background tab may need `openarc select` first.")
         }
+        let ext = format == "jpeg" ? "jpg" : format
         let path = params["path"] as? String ?? FileManager.default
             .temporaryDirectory
-            .appendingPathComponent("openarc-\(UUID().uuidString.prefix(8)).png")
+            .appendingPathComponent("openarc-\(UUID().uuidString.prefix(8)).\(ext)")
             .path
         var result = pageSummary(model, tab.id)
         if save {
             try data.write(to: URL(fileURLWithPath: path))
             result["path"] = path
         }
-        if let viewport = try? await run(
-            model,
-            tab.id,
-            script: "[innerWidth, innerHeight, devicePixelRatio]",
-        ) as? [Double],
-           viewport.count == 3
-        {
+        result["format"] = format
+        result["bytes"] = data.count
+        if let viewport, viewport.count == 3 {
             result["viewport"] = ["width": viewport[0], "height": viewport[1], "scale": viewport[2]]
         }
         if annotated {
@@ -525,6 +647,23 @@ struct BrowserAgentError: Error {
             result["data"] = base64
         }
         return result
+    }
+
+    /// Reads the document identity and whether any sensitive input matches the current DOM in one JS call.
+    private func documentProbe(_ model: BrowserChromeModel, _ tab: BrowserChromeModel.Tab) async -> (String, Bool?) {
+        let selector = Self.javaScriptLiteral(coreAgentSensitiveSelector()) ?? "''"
+        let raw = try? await run(
+            model,
+            tab.id,
+            script: "[performance.timeOrigin, !!document.querySelector(\(selector))]",
+        )
+        if let pair = raw as? [Any], let origin = pair.first as? Double {
+            return (String(origin), pair.count > 1 ? pair[1] as? Bool : nil)
+        }
+        if let origin = raw as? Double {
+            return (String(origin), nil)
+        }
+        return (tab.urlString, nil)
     }
 
     private func answer(method: String, params: [String: Any]) async throws -> Any {
@@ -547,8 +686,8 @@ struct BrowserAgentError: Error {
             try await filteredSnapshot(method, params)
         case "snapshot": try await snapshot(params)
         case "click": try await reportingChanges(params) { params in try await self.click(params) }
-        case "fill": try await reportingChanges(params) { params in try await self.fill(params) }
-        case "type": try await reportingChanges(params) { params in try await self.type(params) }
+        case "fill": try await reportingChanges(params, fastLocal: true) { params in try await self.fill(params) }
+        case "type": try await reportingChanges(params, fastLocal: true) { params in try await self.type(params) }
         case "press": try await reportingChanges(params) { params in try await self.input("press", params) }
         case "scroll": try await reportingChanges(params) { params in try await self.scroll(params) }
         case "screenshot": try await screenshot(params)
@@ -556,9 +695,15 @@ struct BrowserAgentError: Error {
         case "wait": try await wait(params)
         case "hover": try await reportingChanges(params) { params in try await self.hover(params) }
         case "dblclick": try await reportingChanges(params) { params in try await self.click(params, count: 2) }
-        case "choose": try await reportingChanges(params) { params in try await self.choose(params) }
-        case "check": try await reportingChanges(params) { params in try await self.check(params, on: true) }
-        case "uncheck": try await reportingChanges(params) { params in try await self.check(params, on: false) }
+        case "choose": try await reportingChanges(params, fastLocal: true) { params in try await self.choose(params) }
+        case "check": try await reportingChanges(params, fastLocal: true) { params in try await self.check(
+                params,
+                on: true,
+            ) }
+        case "uncheck": try await reportingChanges(params, fastLocal: true) { params in try await self.check(
+                params,
+                on: false,
+            ) }
         case "upload": try await reportingChanges(params) { params in try await self.upload(params) }
         case "pdf": try await pdf(params)
         case "viewport": try await viewport(params)
@@ -646,6 +791,7 @@ struct BrowserAgentError: Error {
         _ params: [String: Any],
         interactive: Bool,
         document: String,
+        hasSensitive: Bool?,
         _ model: BrowserChromeModel,
         _ tab: BrowserChromeModel.Tab,
     ) async throws -> String {
@@ -663,9 +809,18 @@ struct BrowserAgentError: Error {
             } else {
                 nil
             }
-        var refs = known?.refs ?? [:]
         let frames = await frameTrees(in: tree, model, tab.id)
-        let masked: [Int64]? = tree.hasTextField() ? try? await maskedFields(model, tab.id) : []
+        let masked: [Int64]? =
+            if tree.hasTextField() {
+                if hasSensitive == false {
+                    Array(sensitiveFields[tab.id] ?? [])
+                } else {
+                    try? await maskedFields(model, tab.id)
+                }
+            } else {
+                []
+            }
+        var refs = known?.refs ?? [:]
         guard let outline = BrowserAgentSnapshot.outline(
             tree: tree,
             frames: frames,
@@ -729,19 +884,24 @@ struct BrowserAgentError: Error {
         if let session {
             adopt(opened, by: session, opened: true)
         }
-        try await waitForNewTab(opened, in: model)
+        try await waitForNewTab(opened, in: model, lean: params["lean"] as? Bool == true)
         return pageSummary(model, opened)
     }
 
-    private func waitForNewTab(_ id: String, in model: BrowserChromeModel) async throws {
-        for _ in 0..<75 {
+    private func waitForNewTab(_ id: String, in model: BrowserChromeModel, lean: Bool = false) async throws {
+        let start = Date()
+        while Date().timeIntervalSince(start) < 15 {
             if model.tabs.contains(where: { $0.id == id && $0.creationState == .ready }) {
                 refreshAgentTabs()
                 if model.agentOwnedTabIDs.contains(id) { model.setTabMuted(true, id: id) }
+                if lean {
+                    await applyLeanMode(true, model, id)
+                }
                 await waitForLoad(model, id)
                 return
             }
-            try? await Task.sleep(for: .milliseconds(200))
+            let delayMs = Date().timeIntervalSince(start) < 0.3 ? 10 : 40
+            try? await Task.sleep(for: .milliseconds(delayMs))
         }
         throw BrowserAgentError("The new tab did not start in time.")
     }
@@ -765,6 +925,10 @@ struct BrowserAgentError: Error {
         if let owner { release(tab.id, from: owner) }
         refsByTab[tab.id] = nil
         refLabels[tab.id] = nil
+        cachedInteractiveOutline[tab.id] = nil
+        accessibilityEnabledTabs.remove(tab.id)
+        domEnabledTabs.remove(tab.id)
+        leanTabs.remove(tab.id)
         focusEmulatedTabs.remove(tab.id)
         scriptRefTabs[tab.id] = nil
         // A beforeunload prompt can still cancel this close. A surviving page stays protected.
@@ -778,24 +942,33 @@ struct BrowserAgentError: Error {
     private func navigate(_ params: [String: Any]) async throws -> [String: Any] {
         let url = try webURL(requiredString(params, "url"))
         let (model, tab) = try await loadedTarget(params)
+        cachedInteractiveOutline[tab.id] = nil
+        let previousOrigin = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
+        if let lean = params["lean"] as? Bool {
+            await applyLeanMode(lean, model, tab.id)
+        }
         guard model.navigateAgentTab(id: tab.id, toURLString: url.absoluteString) else {
             throw BrowserAgentError("Could not navigate this tab in the background.")
         }
-        await waitForLoad(model, tab.id)
+        await waitForLoad(model, tab.id, previousOrigin: previousOrigin)
         return pageSummary(model, tab.id)
     }
 
     private func history(_ params: [String: Any], forward: Bool) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
+        cachedInteractiveOutline[tab.id] = nil
+        let previousOrigin = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
         _ = try await run(model, tab.id, script: forward ? "history.forward()" : "history.back()")
-        await waitForLoad(model, tab.id)
+        await waitForLoad(model, tab.id, previousOrigin: previousOrigin)
         return pageSummary(model, tab.id)
     }
 
     private func reload(_ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
+        cachedInteractiveOutline[tab.id] = nil
+        let previousOrigin = try? await run(model, tab.id, script: "performance.timeOrigin") as? Double
         _ = try await devTools(model, tab.id, "Page.reload")
-        await waitForLoad(model, tab.id)
+        await waitForLoad(model, tab.id, previousOrigin: previousOrigin)
         return pageSummary(model, tab.id)
     }
 
@@ -823,12 +996,93 @@ struct BrowserAgentError: Error {
     }
 
     private func readPages(_ urls: [String], _ params: [String: Any]) async throws -> [String: Any] {
-        var sections = [String]()
-        for address in urls {
+        let withLinks = params["links"] as? Bool == true
+        let limit = params["full"] as? Bool == true ? UInt32(BrowserAgentSnapshot.maximumLength) : coreAgentReadBudget()
+        let lean = params["lean"] as? Bool == true
+        // Gather profile cookies once when a Chromium tab is available, so authenticated fetches work too.
+        let cookieSource = try? await loadedTarget(params)
+        var cookieHeaders = [String: String]()
+        if let (model, tab) = cookieSource {
+            let validURLs = urls.compactMap { try? webURL($0).absoluteString }
+            if !validURLs.isEmpty,
+               let cookies = try? await devTools(model, tab.id, "Network.getCookies", ["urls": validURLs]),
+               let list = cookies["cookies"] as? [[String: Any]], !list.isEmpty
+            {
+                for address in validURLs {
+                    guard let parsed = URL(string: address), let host = parsed.host?.lowercased() else { continue }
+                    let matching = list.compactMap { cookie -> String? in
+                        guard let name = cookie["name"] as? String,
+                              let value = cookie["value"] as? String,
+                              let domain = (cookie["domain"] as? String)?.lowercased()
+                        else { return nil }
+                        let cleanDomain = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
+                        guard host == cleanDomain || host.hasSuffix("." + cleanDomain) else { return nil }
+                        return "\(name)=\(value)"
+                    }
+                    if !matching.isEmpty {
+                        cookieHeaders[address] = matching.joined(separator: "; ")
+                    }
+                }
+            }
+        }
+        let fetched: [(Int, String?)] = await withTaskGroup(of: (Int, String?).self) { group in
+            for (index, address) in urls.enumerated() {
+                let cookieHeader = cookieHeaders[address]
+                group.addTask {
+                    guard let url = URL(string: address),
+                          let scheme = url.scheme?.lowercased(),
+                          scheme == "http" || scheme == "https"
+                    else { return (index, nil) }
+                    var request = URLRequest(url: url)
+                    request.timeoutInterval = 10
+                    request.httpShouldHandleCookies = false
+                    request.setValue("text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+                    if let cookieHeader {
+                        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+                    }
+                    guard let (data, response) = try? await URLSession.shared.data(for: request),
+                          let http = response as? HTTPURLResponse,
+                          (200..<300).contains(http.statusCode)
+                    else { return (index, nil) }
+                    let contentType = http.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+                    guard contentType.isEmpty || contentType.contains("html") || contentType.contains("xml") else {
+                        return (index, nil)
+                    }
+                    let html = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                    let finalURL = http.url?.absoluteString ?? address
+                    let extracted = coreAgentExtractHtml(
+                        html: html,
+                        baseUrl: finalURL,
+                        withLinks: withLinks,
+                        maximum: limit,
+                    )
+                    guard !extracted.needsBrowser else { return (index, nil) }
+                    return (index, "## \(extracted.title) — \(finalURL)\n\(extracted.text)")
+                }
+            }
+            var results = [(Int, String?)]()
+            for await item in group {
+                results.append(item)
+            }
+            return results
+        }
+        var sections = [String?](repeating: nil, count: urls.count)
+        var fallbackIndices = [Int]()
+        for (index, section) in fetched {
+            if let section {
+                sections[index] = section
+            } else {
+                fallbackIndices.append(index)
+            }
+        }
+        fallbackIndices.sort()
+        // Any SPA / non-2xx page falls back to lean background tabs, closed immediately after reading.
+        for index in fallbackIndices {
+            let address = urls[index]
             var opened = params
             opened["url"] = address
             opened["background"] = true
-            // An ephemeral session keeps this page and any popups quiet without retargeting the caller.
+            if lean { opened["lean"] = true }
             let reader = UUID().uuidString
             opened["session"] = reader
             defer {
@@ -845,9 +1099,9 @@ struct BrowserAgentError: Error {
             reading["tab"] = id
             let result = try await read(reading)
             let title = result["title"] as? String ?? ""
-            sections.append("## \(title) — \(result["url"] as? String ?? address)\n\(result["text"] as? String ?? "")")
+            sections[index] = "## \(title) — \(result["url"] as? String ?? address)\n\(result["text"] as? String ?? "")"
         }
-        return ["text": sections.joined(separator: "\n\n")]
+        return ["text": sections.compactMap(\.self).joined(separator: "\n\n")]
     }
 
     private func evaluate(_ params: [String: Any]) async throws -> [String: Any] {
@@ -871,23 +1125,31 @@ struct BrowserAgentError: Error {
             try? await Task.sleep(for: .milliseconds(Int(max(0, min(ms, 60000)))))
             return ["waited": ms]
         }
-        let check: String
-        if let selector = (params["selector"] as? String).flatMap(Self.javaScriptLiteral) {
-            check = "!!document.querySelector(\(selector))"
-        } else if let text = (params["text"] as? String).flatMap(Self.javaScriptLiteral) {
-            check = "(document.body.innerText||'').includes(\(text))"
-        } else {
+        let selector = params["selector"] as? String
+        let text = params["text"] as? String
+        guard selector != nil || text != nil else {
             await waitForLoad(model, tab.id, timeout: timeout)
             return pageSummary(model, tab.id)
         }
         let start = Date()
-        while Date().timeIntervalSince(start) < timeout {
-            if try await run(model, tab.id, script: check) as? Bool == true {
-                return pageSummary(model, tab.id)
+        while true {
+            let remaining = timeout - Date().timeIntervalSince(start)
+            guard remaining > 0 else {
+                throw BrowserAgentError("Nothing matched in \(Int(timeout)) seconds.")
             }
-            try? await Task.sleep(for: .milliseconds(200))
+            let remainingMs = UInt32(max(50, min(remaining * 1000, 60000)))
+            let script = coreAgentWaitScript(selector: selector, text: text, timeoutMs: remainingMs)
+            do {
+                if try await run(model, tab.id, script: script) as? Bool == true {
+                    return pageSummary(model, tab.id)
+                }
+                throw BrowserAgentError("Nothing matched in \(Int(timeout)) seconds.")
+            } catch let error as BrowserAgentError {
+                if error.message.hasPrefix("Nothing matched") { throw error }
+                // Navigation can destroy the execution context mid-wait; wait for load and retry.
+                await waitForLoad(model, tab.id, timeout: max(1, remaining))
+            }
         }
-        throw BrowserAgentError("Nothing matched in \(Int(timeout)) seconds.")
     }
 
     private func fill(_ params: [String: Any]) async throws -> [String: Any] {

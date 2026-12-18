@@ -7770,6 +7770,73 @@ public func FfiConverterTypeCoreAgentFrame_lift(_ buf: RustBuffer) throws -> Cor
 
 
 /**
+ * The extracted text of a fetched HTML document.
+ */
+public struct CoreAgentHtmlExtract: Equatable, Hashable {
+    public var title: String
+    public var text: String
+    /**
+     * True when the page looks like a JS-rendered shell or meta-refresh and should be loaded in a browser tab.
+     */
+    public var needsBrowser: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, text: String, 
+        /**
+         * True when the page looks like a JS-rendered shell or meta-refresh and should be loaded in a browser tab.
+         */needsBrowser: Bool) {
+        self.title = title
+        self.text = text
+        self.needsBrowser = needsBrowser
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentHtmlExtract: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentHtmlExtract: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentHtmlExtract {
+        return
+            try CoreAgentHtmlExtract(
+                title: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                needsBrowser: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentHtmlExtract, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.needsBrowser, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentHtmlExtract_lift(_ buf: RustBuffer) throws -> CoreAgentHtmlExtract {
+    return try FfiConverterTypeCoreAgentHtmlExtract.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentHtmlExtract_lower(_ value: CoreAgentHtmlExtract) -> RustBuffer {
+    return FfiConverterTypeCoreAgentHtmlExtract.lower(value)
+}
+
+
+/**
  * A key for `Input.dispatchKeyEvent`.
  */
 public struct CoreAgentKey: Equatable, Hashable {
@@ -47032,6 +47099,20 @@ public func coreAgentCaller(executables: [String]) -> CoreAgentCaller  {
     )
 })
 }
+/**
+ * Extracts main readable text from raw HTML without opening a browser tab.
+ */
+public func coreAgentExtractHtml(html: String, baseUrl: String, withLinks: Bool, maximum: UInt32) -> CoreAgentHtmlExtract  {
+    return try!  FfiConverterTypeCoreAgentHtmlExtract_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_extract_html(
+        FfiConverterString.lower(html),
+        FfiConverterString.lower(baseUrl),
+        FfiConverterBool.lower(withLinks),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
+}
 public func coreAgentInputEvents(method: String, paramsJson: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -47042,9 +47123,23 @@ public func coreAgentInputEvents(method: String, paramsJson: String) -> String? 
 })
 }
 /**
- * An outline cut to `limit` characters: runs of disabled controls fold into one line, then what can be acted on
- * stays first, then headings and other landmarks, then text, each kept in page order. A last line says how much
- * was left out and how to see it.
+ * Auto-diff on a repeat snapshot of the same page/scope/filter: returns a compact diff when it saves substantial
+ * text over the budgeted full outline, else `None`.
+ */
+public func coreAgentAutoDiff(previous: String, current: String, limit: UInt32) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_auto_diff(
+        FfiConverterString.lower(previous),
+        FfiConverterString.lower(current),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
+ * An outline cut to `limit` characters: runs of disabled controls fold into one line, long repeating lists fold
+ * when budgeted, then what can be acted on stays first, then headings and other landmarks, then text, each kept in
+ * page order. A last line says how much was left out and how to see it.
  */
 public func coreAgentBudget(text: String, limit: UInt32) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -47213,6 +47308,16 @@ public func coreAgentFilteredOutline(outline: String, query: String?, form: Bool
     )
 })
 }
+/**
+ * URL patterns blocked by CDP `Network.setBlockedURLs` in `--lean` mode (images, fonts, audio, video).
+ */
+public func coreAgentLeanBlockedUrls() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_lean_blocked_urls(uniffiCallStatus
+    )
+})
+}
 public func coreAgentPageChangeBudget() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -47230,6 +47335,21 @@ public func coreAgentQuietPollScript(key: String, stop: Bool) -> String  {
     uniffi_openarc_core_fn_func_core_agent_quiet_poll_script(
         FfiConverterString.lower(key),
         FfiConverterBool.lower(stop),uniffiCallStatus
+    )
+})
+}
+/**
+ * `{quiet, pending, mutated, done}`: checks whether the page watched by `quiet_watch_script` has settled and,
+ * when settled (`pending === 0` and either `quiet >= quiet_ms` or `mutated === 0 && quiet >= idle_ms`), stops the
+ * watcher in the same round-trip.
+ */
+public func coreAgentQuietSettleScript(key: String, quietMs: UInt32, idleMs: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_quiet_settle_script(
+        FfiConverterString.lower(key),
+        FfiConverterUInt32.lower(quietMs),
+        FfiConverterUInt32.lower(idleMs),uniffiCallStatus
     )
 })
 }
@@ -47298,6 +47418,20 @@ public func coreAgentSnapshotBudget() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_snapshot_budget(uniffiCallStatus
+    )
+})
+}
+/**
+ * Event-driven wait inside the page using `MutationObserver`: resolves `true` immediately when `selector` or
+ * `text` matches, or `false` after `timeout_ms`.
+ */
+public func coreAgentWaitScript(selector: String?, text: String?, timeoutMs: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_wait_script(
+        FfiConverterOptionString.lower(selector),
+        FfiConverterOptionString.lower(text),
+        FfiConverterUInt32.lower(timeoutMs),uniffiCallStatus
     )
 })
 }
@@ -55085,10 +55219,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_agent_caller() != 62196) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_agent_extract_html() != 17118) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_agent_input_events() != 19399) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_agent_budget() != 39550) {
+    if (uniffi_openarc_core_checksum_func_core_agent_auto_diff() != 4174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_budget() != 50168) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_changes() != 64523) {
@@ -55127,10 +55267,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_agent_filtered_outline() != 5015) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_agent_lean_blocked_urls() != 42057) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_agent_page_change_budget() != 5211) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_quiet_poll_script() != 18604) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_quiet_settle_script() != 32720) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script() != 17856) {
@@ -55149,6 +55295,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_snapshot_budget() != 4133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_wait_script() != 41191) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_arrangement_longest_increasing_subsequence() != 33021) {

@@ -334,6 +334,59 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
         #expect(keys.map { $0["type"] as? String } == ["keyDown", "keyUp"])
         #expect(keys.first?["code"] as? String == "Enter")
     }
+
+    @Test func checkBySelectorReusesResolvedNodeWithoutRequeryingDocument() async throws {
+        var checked = false
+        let (service, driver) = makeAgent(.devTools) { expression in
+            if expression.contains("this.type === 'checkbox'") {
+                return checked
+            }
+            if expression.contains("pending") { return ["done": true, "quiet": 50.0, "pending": 0] }
+            return elementCenter(expression)
+        }
+        let original = driver.devToolsAnswer
+        driver.devToolsAnswer = { method, params in
+            if method == "Input.dispatchMouseEvent", params["type"] as? String == "mouseReleased" {
+                checked = true
+            }
+            return original?(method, params)
+        }
+        let result = try await service.handle(method: "check", params: [
+            "selector": "#go",
+            "changes": false,
+        ]) as? [String: Any]
+        #expect(result?["checked"] as? Bool == true)
+        let getDocCount = driver.devToolsCalls.count { $0.method == "DOM.getDocument" }
+        #expect(getDocCount == 1, "check must reuse the resolved node so selector nodeIds are not invalidated")
+    }
+
+    @Test func screenshotDefaultsToWebPAndRespectsExtension() async throws {
+        let (service, driver) = makeAgent(.devTools)
+        let original = driver.devToolsAnswer
+        driver.devToolsAnswer = { method, params in
+            if method == "Page.captureScreenshot" {
+                return #"{"data":"AQID"}"#
+            }
+            return original?(method, params)
+        }
+        let defaultShot = try await service.handle(method: "screenshot", params: [:]) as? [String: Any]
+        let defaultPath = try #require(defaultShot?["path"] as? String)
+        defer { try? FileManager.default.removeItem(atPath: defaultPath) }
+        #expect(defaultShot?["format"] as? String == "webp")
+        #expect(defaultPath.hasSuffix(".webp"))
+
+        let pngPath = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("openarc-test-\(UUID().uuidString).png")
+            .path
+        defer { try? FileManager.default.removeItem(atPath: pngPath) }
+        let pngShot = try await service.handle(method: "screenshot", params: ["path": pngPath]) as? [String: Any]
+        #expect(pngShot?["format"] as? String == "png")
+        let captureCalls = driver.devToolsCalls.filter { $0.method == "Page.captureScreenshot" }
+        #expect(captureCalls.first?.params["format"] as? String == "webp")
+        #expect(captureCalls.first?.params["optimizeForSpeed"] as? Bool == true)
+        #expect(captureCalls.last?.params["format"] as? String == "png")
+    }
 }
 
 // MARK: - RecordingEngineView

@@ -15,6 +15,10 @@ pub const CHANGES_BUDGET: usize = 4_000;
 
 /// Childless sibling controls in a row that are all disabled fold into one line from this many.
 const DISABLED_RUN: usize = 3;
+/// Repeating sibling rows/items fold into a head + summary + tail from this many repetitions.
+const REPEATED_RUN: usize = 30;
+const REPEATED_HEAD: usize = 15;
+const REPEATED_TAIL: usize = 5;
 /// Added controls of one role in a row fold into one line from this many.
 const ADDED_RUN: usize = 6;
 /// Removed controls are listed one by one up to this many, then counted.
@@ -119,14 +123,107 @@ fn fold_disabled(lines: &[&str]) -> Vec<String> {
     output
 }
 
-/// An outline cut to `limit` characters: runs of disabled controls fold into one line, then what can be acted on
-/// stays first, then headings and other landmarks, then text, each kept in page order. A last line says how much
-/// was left out and how to see it.
+/// Folds long runs of repeating childless sibling items (1-, 2- or 3-line role tuples at one depth) into the first
+/// `REPEATED_HEAD`, one summary line with the hidden count and ref range, and the last `REPEATED_TAIL`.
+fn fold_repeated(lines: &[String]) -> Vec<String> {
+    if lines.len() < REPEATED_RUN {
+        return lines.to_vec();
+    }
+    let parsed: Vec<Line> = lines.iter().map(|line| Line::read(line)).collect();
+    let is_leaf = |idx: usize| parsed.get(idx + 1).is_none_or(|next| next.depth <= parsed[idx].depth);
+    let mut output = Vec::with_capacity(lines.len());
+    let mut index = 0;
+
+    while index < parsed.len() {
+        let depth = parsed[index].depth;
+        let mut matched: Option<(usize, usize)> = None;
+        for stride in 1..=3 {
+            if index + stride * REPEATED_RUN > parsed.len() {
+                continue;
+            }
+            // Every line in the first repetition must be a leaf at `depth`.
+            if !(0..stride).all(|off| parsed[index + off].depth == depth && is_leaf(index + off)) {
+                continue;
+            }
+            // Avoid collapsing a stride-2/3 pattern when stride-1 would match the same role.
+            if stride > 1 && (1..stride).all(|off| parsed[index + off].role == parsed[index].role) {
+                continue;
+            }
+            let mut reps = 1;
+            while index + (reps + 1) * stride <= parsed.len() {
+                let base = index + reps * stride;
+                let same_tuple = (0..stride).all(|off| {
+                    parsed[base + off].depth == depth
+                        && is_leaf(base + off)
+                        && parsed[base + off].role == parsed[index + off].role
+                });
+                if !same_tuple {
+                    break;
+                }
+                reps += 1;
+            }
+            if reps >= REPEATED_RUN {
+                matched = Some((stride, reps));
+                break;
+            }
+        }
+        if let Some((stride, reps)) = matched {
+            let head_end = index + REPEATED_HEAD * stride;
+            let tail_start = index + (reps - REPEATED_TAIL) * stride;
+            let run_end = index + reps * stride;
+            output.extend(lines[index..head_end].iter().cloned());
+
+            let hidden_items = reps - REPEATED_HEAD - REPEATED_TAIL;
+            let hidden_slice = &parsed[head_end..tail_start];
+            let first_name = hidden_slice.iter().find_map(|l| l.name);
+            let last_name = hidden_slice.iter().rev().find_map(|l| l.name);
+            let first_ref = hidden_slice.iter().find_map(|l| l.reference);
+            let last_ref = hidden_slice.iter().rev().find_map(|l| l.reference);
+            let label = if stride == 1 {
+                plural(parsed[index].role, hidden_items)
+            } else {
+                "items".to_owned()
+            };
+            let mut detail = Vec::new();
+            if let (Some(a), Some(b)) = (first_name, last_name) {
+                let short = |s: &str| {
+                    let chars: Vec<char> = s.chars().collect();
+                    if chars.len() > 36 {
+                        format!("\"{}…\"", chars[..35].iter().collect::<String>())
+                    } else {
+                        format!("\"{s}\"")
+                    }
+                };
+                detail.push(format!("{} … {}", short(a), short(b)));
+            }
+            if let (Some(a), Some(b)) = (first_ref, last_ref) {
+                detail.push(format!("{a}…{b}"));
+            }
+            let suffix = if detail.is_empty() {
+                String::new()
+            } else {
+                format!(" ({}; pass --full or use find)", detail.join("; "))
+            };
+            output.push(format!("{}- … {hidden_items} more {label}{suffix}", "  ".repeat(depth)));
+            output.extend(lines[tail_start..run_end].iter().cloned());
+            index = run_end;
+        } else {
+            output.push(lines[index].clone());
+            index += 1;
+        }
+    }
+    output
+}
+
+/// An outline cut to `limit` characters: runs of disabled controls fold into one line, long repeating lists fold
+/// when budgeted, then what can be acted on stays first, then headings and other landmarks, then text, each kept in
+/// page order. A last line says how much was left out and how to see it.
 #[uniffi::export(name = "core_agent_budget")]
 pub fn budget(text: String, limit: u32) -> String {
     let limit = limit as usize;
     let lines: Vec<&str> = text.split('\n').collect();
     let folded = fold_disabled(&lines);
+    let folded = if (4_000..super::MAXIMUM_LENGTH).contains(&limit) { fold_repeated(&folded) } else { folded };
     let length: usize = folded.iter().map(|line| characters(line).len() + 1).sum();
     if length <= limit + 1 {
         return folded.join("\n");
@@ -297,7 +394,7 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
     format!(
         r"(() => {{
   if (window[{key}]) window[{key}].stop();
-  const state = {{last: performance.now(), pending: 0}};
+  const state = {{last: performance.now(), pending: 0, mutated: 0}};
   // A new tab with no opener loses its source before Chromium hands it to the shell.
   // Let page handlers run first. Capture only ordinary web links, never form submissions.
   const follow = (event) => {{
@@ -313,7 +410,10 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
   const settled = () => {{ state.pending = Math.max(0, state.pending - 1); state.last = performance.now(); }};
   // Style alone changes with every animation frame of a carousel or a spinner; it says nothing about the page.
   const observer = new MutationObserver((records) => {{
-    if (records.some((r) => r.type !== 'attributes' || r.attributeName !== 'style')) state.last = performance.now();
+    if (records.some((r) => r.type !== 'attributes' || r.attributeName !== 'style')) {{
+      state.mutated++;
+      state.last = performance.now();
+    }}
   }});
   observer.observe(document, {{subtree: true, childList: true, attributes: true, characterData: true}});
   const fetch = window.fetch;
@@ -343,6 +443,93 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
   return 0;
 }})()"
     )
+}
+
+/// `{quiet, pending, mutated, done}`: checks whether the page watched by `quiet_watch_script` has settled and,
+/// when settled (`pending === 0` and either `quiet >= quiet_ms` or `mutated === 0 && quiet >= idle_ms`), stops the
+/// watcher in the same round-trip.
+#[uniffi::export(name = "core_agent_quiet_settle_script")]
+pub fn quiet_settle_script(key: String, quiet_ms: u32, idle_ms: u32) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"(() => {{
+  const state = window[{key}];
+  if (!state) return null;
+  const quiet = performance.now() - state.last;
+  const done = state.pending === 0 && (quiet >= {quiet_ms} || (state.mutated === 0 && quiet >= {idle_ms}));
+  const answer = {{done, quiet, pending: state.pending, mutated: state.mutated, link: state.link || null}};
+  if (done) state.stop();
+  return answer;
+}})()"
+    )
+}
+
+/// Event-driven wait inside the page using `MutationObserver`: resolves `true` immediately when `selector` or
+/// `text` matches, or `false` after `timeout_ms`.
+#[uniffi::export(name = "core_agent_wait_script")]
+pub fn wait_script(selector: Option<String>, text: Option<String>, timeout_ms: u32) -> String {
+    let predicate = if let Some(selector) = selector {
+        let lit = super::javascript_literal(selector);
+        format!("() => !!document.querySelector({lit})")
+    } else if let Some(text) = text {
+        let lit = super::javascript_literal(text);
+        format!("() => (document.body?.innerText || '').includes({lit})")
+    } else {
+        "() => document.readyState === 'complete'".to_owned()
+    };
+    format!(
+        r"new Promise((resolve) => {{
+  const check = {predicate};
+  if (check()) {{ resolve(true); return; }}
+  let settled = false;
+  const finish = (ok) => {{
+    if (settled) return;
+    settled = true;
+    observer.disconnect();
+    clearTimeout(timer);
+    clearInterval(fallback);
+    resolve(ok);
+  }};
+  const observer = new MutationObserver(() => {{ if (check()) finish(true); }});
+  observer.observe(document.documentElement || document, {{subtree: true, childList: true, attributes: true, characterData: true}});
+  const fallback = setInterval(() => {{ if (check()) finish(true); }}, 250);
+  const timer = setTimeout(() => finish(check()), {timeout_ms});
+}})"
+    )
+}
+
+/// Auto-diff on a repeat snapshot of the same page/scope/filter: returns a compact diff when it saves substantial
+/// text over the budgeted full outline, else `None`.
+#[uniffi::export(name = "core_agent_auto_diff")]
+pub fn auto_diff(previous: String, current: String, limit: u32) -> Option<String> {
+    if current.lines().count() < 4 {
+        return None;
+    }
+    let diff = super::diff(previous, current.clone());
+    if diff == "(no changes)" {
+        return Some("(no changes since last snapshot; pass --full for the whole page)".to_owned());
+    }
+    let full_budgeted = budget(current, limit);
+    let diff_budgeted = budget(diff, limit);
+    if diff_budgeted.len() * 100 < full_budgeted.len() * 65 {
+        Some(format!("(changes since last snapshot; pass --full for the whole page)\n{diff_budgeted}"))
+    } else {
+        None
+    }
+}
+
+/// URL patterns blocked by CDP `Network.setBlockedURLs` in `--lean` mode (images, fonts, audio, video).
+#[uniffi::export(name = "core_agent_lean_blocked_urls")]
+pub fn lean_blocked_urls() -> Vec<String> {
+    [
+        "*.png", "*.png?*", "*.jpg", "*.jpg?*", "*.jpeg", "*.jpeg?*", "*.gif", "*.gif?*", "*.webp", "*.webp?*",
+        "*.avif", "*.avif?*", "*.bmp", "*.ico", "*.svg", "*.svg?*", "*.woff", "*.woff?*", "*.woff2", "*.woff2?*",
+        "*.ttf", "*.otf", "*.eot", "*.mp4", "*.mp4?*", "*.webm", "*.webm?*", "*.m4v", "*.mov", "*.mp3", "*.wav",
+        "*.ogg", "*.m4a", "*.flac", "*.aac",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 /// `{quiet, pending}`: how long the page watched by `quiet_watch_script` has had no DOM change or finished request,
@@ -853,5 +1040,40 @@ mod tests {
         assert!(shim.contains("print: window.print") && shim.contains("window.print = function()"));
         assert!(dialog_take_script("k".into(), true).contains("setTimeout(() => state.own.print.call(window), 0)"));
         assert!(dialog_take_script("k".into(), false).contains("if (false) setTimeout"));
+    }
+
+    #[test]
+    fn long_repeating_lists_fold_when_budgeted() {
+        let mut lines = vec!["- button \"Refresh\" [ref=e1]".to_owned()];
+        for i in 1..=120 {
+            lines.push(format!("- link \"Order #{i}\" [ref=e{}]", i * 2));
+            lines.push(format!("- button \"Approve\" [ref=e{}]", i * 2 + 1));
+        }
+        let raw = lines.join("\n");
+        let budgeted = budget(raw.clone(), SNAPSHOT_BUDGET as u32);
+        assert!(budgeted.lines().count() < 60, "expected folded list, got {} lines", budgeted.lines().count());
+        assert!(budgeted.contains("more items"), "{budgeted}");
+        assert!(budgeted.contains("Order #1\""), "{budgeted}");
+        assert!(budgeted.contains("Order #120\""), "{budgeted}");
+        // `--full` lifts folding so every line stays.
+        let full = budget(raw, super::super::MAXIMUM_LENGTH as u32);
+        assert_eq!(full.lines().count(), 241);
+    }
+
+    #[test]
+    fn auto_diff_shrinks_repeat_scans() {
+        let mut before = vec!["- heading \"Orders\"".to_owned(), "- button \"Refresh\" [ref=e1]".to_owned()];
+        for i in 1..=20 {
+            before.push(format!("- link \"Item {i}\" [ref=e{}]", i + 1));
+        }
+        let mut after = before.clone();
+        after[1] = "- button \"Refreshed\" [ref=e1]".to_owned();
+        let before_text = before.join("\n");
+        let after_text = after.join("\n");
+        let compact = auto_diff(before_text.clone(), after_text.clone(), SNAPSHOT_BUDGET as u32).unwrap();
+        assert!(compact.len() < after_text.len() / 2, "{compact}");
+        assert!(compact.contains("Refreshed"), "{compact}");
+        let unchanged = auto_diff(after_text.clone(), after_text, SNAPSHOT_BUDGET as u32).unwrap();
+        assert!(unchanged.contains("no changes"), "{unchanged}");
     }
 }

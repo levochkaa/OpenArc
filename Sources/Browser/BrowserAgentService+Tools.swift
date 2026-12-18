@@ -78,21 +78,42 @@ extension BrowserAgentService {
     /// Takes an interactive snapshot and draws each ref's box and name over the page, for the
     /// screenshot that follows. Returns the refs drawn.
     func showRefLabels(_ model: BrowserChromeModel, _ tab: BrowserChromeModel.Tab) async throws -> [String] {
-        _ = try await snapshot(["tab": tab.id, "interactive": true])
+        _ = try await outline(["tab": tab.id, "interactive": true], model, tab)
         guard let refs = refsByTab[tab.id]?.refs else { return [] }
+        let ordered = refs
+            .filter { $0.key != Self.numberingNode }
+            .sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
+            .prefix(Self.maximumLabels)
+        let tabID = tab.id
+        let tasks = ordered.map { entry in
+            let backendID = entry.key
+            let ref = entry.value
+            return Task { @MainActor () -> (ref: String, x: Double, y: Double, width: Double, height: Double)? in
+                guard let quads = try? await self.devTools(
+                    model,
+                    tabID,
+                    "DOM.getContentQuads",
+                    ["backendNodeId": backendID],
+                ),
+                      let quad = (quads["quads"] as? [[Double]])?.first, quad.count == 8
+                else { return nil }
+                let xs = stride(from: 0, to: 8, by: 2).map { quad[$0] }
+                let ys = stride(from: 1, to: 8, by: 2).map { quad[$0] }
+                let minX = xs.min() ?? 0
+                let minY = ys.min() ?? 0
+                return (ref, minX, minY, (xs.max() ?? 0) - minX, (ys.max() ?? 0) - minY)
+            }
+        }
         var boxes = [[String: Any]]()
-        for (backendID, ref) in refs.sorted(by: { $0.value.localizedStandardCompare($1.value) == .orderedAscending }) {
-            guard backendID != Self.numberingNode, boxes.count < Self.maximumLabels,
-                  let quads = try? await devTools(model, tab.id, "DOM.getContentQuads", ["backendNodeId": backendID]),
-                  let quad = (quads["quads"] as? [[Double]])?.first, quad.count == 8
-            else { continue }
-            let xs = stride(from: 0, to: 8, by: 2).map { quad[$0] }
-            let ys = stride(from: 1, to: 8, by: 2).map { quad[$0] }
-            boxes.append([
-                "ref": ref,
-                "x": xs.min() ?? 0, "y": ys.min() ?? 0,
-                "width": (xs.max() ?? 0) - (xs.min() ?? 0), "height": (ys.max() ?? 0) - (ys.min() ?? 0),
-            ])
+        boxes.reserveCapacity(tasks.count)
+        for task in tasks {
+            if let item = await task.value {
+                boxes.append([
+                    "ref": item.ref,
+                    "x": item.x, "y": item.y,
+                    "width": item.width, "height": item.height,
+                ])
+            }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: boxes),
               let json = String(data: data, encoding: .utf8)
@@ -192,7 +213,8 @@ extension BrowserAgentService {
         """
         let target = try await node(params, model, tab)
         if try await call(state, on: target, model, tab.id) as? Bool != wanted {
-            _ = try await click(params)
+            // Reuse the resolved node directly so CSS selector nodeIds are not invalidated by a second DOM.getDocument.
+            _ = try await clickNode(target, params, model, tab, count: 1)
             guard try await call(state, on: target, model, tab.id) as? Bool == wanted else {
                 throw BrowserAgentError("The page kept it \(wanted ? "unchecked" : "checked").")
             }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds openarc-core, the Rust core of every OpenArc app (docs/rust-core.md), as a static library for one
 # Apple platform, and keeps its checked-in Swift bindings in Sources/Core/Generated current. On macOS it also
-# builds openarc-agent-cli, the `openarc` tool's own small library, with bindings in Sources/Core/Generated/AgentCLI.
+# builds the standalone `openarc` CLI and `openarc-plugin-host` executables.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,6 @@ CORE_DIR="$ROOT_DIR/Core"
 OUTPUT_DIR="$ROOT_DIR/.build/rust-core"
 BINDINGS_DIR="$ROOT_DIR/Sources/Core/Generated"
 LIBRARY_NAME="libopenarc_core.a"
-CLI_LIBRARY_NAME="libopenarc_agent_cli.a"
 
 usage() {
   cat <<'EOF'
@@ -22,13 +21,16 @@ Actions:
   check       Fail when the checked-in bindings differ from the Rust sources.
   test        Run the Rust tests of the core and the sync protocol.
   credits     Rewrite the Rust crates section of Sources/Browser/Resources/Credits.html.
+  agent-cli DEST [IDENTITY]
+              Build the `openarc` CLI executable for macOS, copy it to DEST and sign it with IDENTITY
+              (ad hoc when none). The Mac app's "Stage Agent Command Line Tool" phase runs it.
   plugin-host DEST [IDENTITY]
               Build openarc-plugin-host (docs/plugins.md) for macOS, copy it to DEST and sign it with IDENTITY
               (ad hoc when none). The Mac app's "Stage Plugin Host" phase runs it.
 
-The library lands in .build/rust-core/PLATFORM/libopenarc_core.a, and on macOS the tool's beside it in
-libopenarc_agent_cli.a. On macOS each library and the plugin host are built for every architecture in ARCHS
-(Xcode's; the host architecture when unset) and merged with lipo.
+The library lands in .build/rust-core/PLATFORM/libopenarc_core.a. On macOS the library, the `openarc` tool
+and the plugin host are built for every architecture in ARCHS (Xcode's; the host architecture when unset)
+and merged with lipo.
 EOF
 }
 
@@ -155,26 +157,18 @@ build_library() {
   while IFS= read -r target; do targets+=("$target"); done <<< "$selected"
   ensure_targets "${targets[@]}"
   local packages=(-p openarc-core) target_flags=()
-  [[ "$platform" == macosx ]] && packages+=(-p openarc-agent-cli)
   for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
   run_cargo build --quiet --locked --release "${packages[@]}" "${target_flags[@]}" >&2
   install_built "$LIBRARY_NAME" "$OUTPUT_DIR/$platform/$LIBRARY_NAME" "${targets[@]}"
-  if [[ "$platform" == macosx ]]; then
-    install_built "$CLI_LIBRARY_NAME" "$OUTPUT_DIR/$platform/$CLI_LIBRARY_NAME" "${targets[@]}"
-  fi
 }
 
-# Writes the bindings of the libraries for platform $1 to $2: the core's, and on macOS the tool's in
-# $2/AgentCLI. Every platform has the same core bindings.
+# Writes the bindings of the library for platform $1 to $2. Every platform has the same core bindings.
 generate_bindings() {
   local platform="$1" destination="$2" release selected
   # One architecture's library: the bindings are the same for all, and uniffi reads no universal archive.
   selected="$(rust_targets "$platform")"
   release="$OUTPUT_DIR/target/${selected%%$'\n'*}/release"
   generate_library_bindings "$release/$LIBRARY_NAME" openarc_core "$destination"
-  if [[ "$platform" == macosx ]]; then
-    generate_library_bindings "$release/$CLI_LIBRARY_NAME" openarc_agent_cli "$destination/AgentCLI"
-  fi
 }
 
 generate_library_bindings() {
@@ -189,7 +183,7 @@ refresh_bindings() {
   local platform="$1" generated file
   generated="$(mktemp -d)"
   generate_bindings "$platform" "$generated"
-  for file in "$generated"/* "$generated"/AgentCLI/*; do
+  for file in "$generated"/*; do
     [[ -f "$file" ]] || continue
     install_if_changed "$file" "$BINDINGS_DIR/${file#"$generated"/}"
   done
@@ -198,6 +192,22 @@ refresh_bindings() {
 
 action="${1:-}"
 shift || true
+if [[ "$action" == agent-cli ]]; then
+  destination="${1:?agent-cli needs a destination}"
+  identity="${2:--}"
+  targets=()
+  selected="$(rust_targets macosx)"
+  while IFS= read -r target; do targets+=("$target"); done <<< "$selected"
+  ensure_targets "${targets[@]}"
+  target_flags=()
+  for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
+  run_cargo build --quiet --locked --release -p openarc-agent-cli --bin openarc "${target_flags[@]}" >&2
+  mkdir -p "$(dirname "$destination")"
+  install_built openarc "$destination" "${targets[@]}"
+  chmod 755 "$destination"
+  /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime "$destination"
+  exit 0
+fi
 if [[ "$action" == plugin-host ]]; then
   destination="${1:?plugin-host needs a destination}"
   identity="${2:--}"
@@ -261,7 +271,7 @@ case "$action" in
     fi
     rm -rf "$generated"
     # Objective-C++ and the C++ apps include the C header too: a parameter named like a C++ keyword breaks them.
-    for header in "$BINDINGS_DIR"/openarc_coreFFI.h "$BINDINGS_DIR"/AgentCLI/openarc_agent_cliFFI.h; do
+    for header in "$BINDINGS_DIR"/openarc_coreFFI.h; do
       if ! printf '#include "%s"\n' "$header" | xcrun clang++ -x c++ -std=c++20 -fsyntax-only -Werror -; then
         echo "error: $(basename "$header") does not compile as C++; rename the parameter in the Rust core" >&2
         exit 1

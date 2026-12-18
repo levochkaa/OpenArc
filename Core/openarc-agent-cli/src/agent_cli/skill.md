@@ -35,9 +35,12 @@ enough. Refs stay valid on the same page.
   Stop acting on it until the person returns control. Unattended temporary tabs
   expire after 15 minutes of session inactivity.
 - To read a page's content, `openarc read` prints its main text laid out (headings, lists,
-  table rows, menus folded); `openarc read <url> <url>` reads several addresses at once.
-- Reading, cheapest first: `snapshot -i`, `snapshot`, `snapshot <@ref|selector>` for one
-  part, `read`, `screenshot --annotate` to see refs on the picture.
+  table rows, menus folded); `openarc read <url> <url>` fetches and extracts addresses concurrently
+  without loading media (falling back to lean background tabs for JS-rendered pages). Pass `--lean`
+  on `open`, `navigate` or `read` to block images, fonts and media.
+- Reading, cheapest first: `snapshot -i` (repeat scans auto-diff; long repeating lists fold),
+  `snapshot`, `snapshot <@ref|selector>` for one part, `read`, `screenshot --annotate` (defaults to WebP)
+  to see refs on the picture.
 - Before asking the person about earlier context, look it up: `openarc history <words>`
   for pages they visited, `openarc notes <words>` and `openarc note <id>` for their notes.
 - Use `openarc find "Delivery"` to locate matching lines even past a snapshot cutoff.

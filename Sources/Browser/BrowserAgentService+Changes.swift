@@ -10,7 +10,10 @@ import Foundation
 extension BrowserAgentService {
     /// How long the page must go without a DOM change or a finished request to count as settled; the longest
     /// wait for that, and the longest while requests the action sent are still out (a long poll never ends).
-    static let quietSpan = 0.12
+    static let quietSpanMs: UInt32 = 30
+    static let idleSpanMs: UInt32 = 15
+    static let localQuietSpanMs: UInt32 = 20
+    static let localIdleSpanMs: UInt32 = 10
     static let quietLimit = 1.5
     static let pendingLimit = 5.0
     /// How long a click waits for a disabled control to turn on.
@@ -20,6 +23,7 @@ extension BrowserAgentService {
     /// is false.
     func reportingChanges(
         _ params: [String: Any],
+        fastLocal: Bool = false,
         _ action: @MainActor ([String: Any]) async throws -> [String: Any],
     ) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
@@ -34,7 +38,16 @@ extension BrowserAgentService {
         let startURL = tab.urlString
         let initialOwner = owner(of: tab.id)
         let tabsBefore = Set(model.tabs.map(\.id))
-        let before = reports ? await controls(model, tab) : nil
+        let before: String? =
+            if reports {
+                if let cached = cachedInteractiveOutline[tab.id], cached.url == startURL {
+                    cached.outline
+                } else {
+                    await controls(model, tab)
+                }
+            } else {
+                nil
+            }
         // The page is drawn while the agent acts, so its input goes through the engine.
         refreshAgentTabs()
         defer {
@@ -47,8 +60,10 @@ extension BrowserAgentService {
             focusEmulatedTabs.insert(tab.id)
         }
         // Watching starts before the action, so the requests it sends count, and so do its dialogs.
-        _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey, captureLinks: false))
-        _ = try? await run(model, tab.id, script: coreAgentDialogShimScript(key: dialogKey))
+        // Combine both setup scripts into one round-trip.
+        let watchScript = coreAgentQuietWatchScript(key: quietKey, captureLinks: false)
+        let dialogScript = coreAgentDialogShimScript(key: dialogKey)
+        _ = try? await run(model, tab.id, script: "(\(watchScript));(\(dialogScript));0")
         var result: [String: Any]
         do {
             var pinned = params
@@ -60,7 +75,7 @@ extension BrowserAgentService {
             if !model.agentOwnedTabIDs.contains(tab.id) { await restorePage(model, tab.id) }
             throw error
         }
-        await settle(model, tab.id, from: startURL)
+        await settle(model, tab.id, from: startURL, fastLocal: fastLocal)
         // The person's own tab gets its dialogs back; an agent's tab keeps answering them. This is the last thing
         // the action asks the page: a print() it held opens the print dialog now, and Chromium's print preview
         // holds the page until it closes, so the controls are read before.
@@ -79,6 +94,7 @@ extension BrowserAgentService {
             return [coreAgentDialogReport(dialogsJson: String(decoding: json, as: UTF8.self))]
         }
         guard reports else {
+            cachedInteractiveOutline[tab.id] = nil
             _ = await takeDialogs()
             return result
         }
@@ -114,10 +130,14 @@ extension BrowserAgentService {
     }
 
     /// Waits for a navigation the action started, then for the requests it sent to finish and the DOM to stay
-    /// unchanged for `quietSpan`: at most `quietLimit`, or `pendingLimit` while requests are out. The wait is
-    /// polled from here, as a hidden tab runs the page's own timers late.
-    func settle(_ model: BrowserChromeModel, _ tabID: String, from url: String) async {
-        try? await Task.sleep(for: .milliseconds(60))
+    /// unchanged for a brief quiet window: at most `quietLimit`, or `pendingLimit` while requests are out. The wait
+    /// is polled from here, as a hidden tab runs the page's own timers late.
+    func settle(_ model: BrowserChromeModel, _ tabID: String, from url: String, fastLocal: Bool = false) async {
+        let initialSleepMs = fastLocal ? 10 : 15
+        let quietMs = fastLocal ? Self.localQuietSpanMs : Self.quietSpanMs
+        let idleMs = fastLocal ? Self.localIdleSpanMs : Self.idleSpanMs
+        let pollMs = fastLocal ? 10 : 15
+        try? await Task.sleep(for: .milliseconds(initialSleepMs))
         let tab = model.tabs.first { $0.id == tabID }
         if tab?.isLoading == true || tab?.urlString != url {
             // A new document has no watcher: its load is the wait.
@@ -125,26 +145,33 @@ extension BrowserAgentService {
             return
         }
         let start = Date()
+        let script = coreAgentQuietSettleScript(key: quietKey, quietMs: quietMs, idleMs: idleMs)
+        var stopped = false
         while true {
             let elapsed = Date().timeIntervalSince(start)
-            guard let state = try? await run(
-                model,
-                tabID,
-                script: coreAgentQuietPollScript(key: quietKey, stop: false),
-            ) as? [String: Any],
+            guard let state = try? await run(model, tabID, script: script) as? [String: Any],
                   let quiet = state["quiet"] as? Double
             else { return }
+            if state["done"] as? Bool == true {
+                stopped = true
+                break
+            }
             let pending = state["pending"] as? Int ?? 0
-            if pending == 0, quiet >= Self.quietSpan * 1000 { break }
+            let mutated = state["mutated"] as? Int ?? 1
+            if pending == 0, quiet >= Double(quietMs) || (mutated == 0 && quiet >= Double(idleMs)) {
+                break
+            }
             if elapsed >= (pending > 0 ? Self.pendingLimit : Self.quietLimit) { break }
             // A request the action sent may load another page.
             if model.tabs.first(where: { $0.id == tabID })?.urlString != url {
                 await waitForLoad(model, tabID)
                 return
             }
-            try? await Task.sleep(for: .milliseconds(40))
+            try? await Task.sleep(for: .milliseconds(pollMs))
         }
-        _ = try? await run(model, tabID, script: coreAgentQuietPollScript(key: quietKey, stop: true))
+        if !stopped {
+            _ = try? await run(model, tabID, script: coreAgentQuietPollScript(key: quietKey, stop: true))
+        }
     }
 
     private var quietKey: String {
@@ -177,9 +204,10 @@ extension BrowserAgentService {
         _ model: BrowserChromeModel,
         _ tabID: String,
     ) async throws -> (x: Double, y: Double) {
-        try await waitUntilEnabled(target, model, tabID)
         var point = try await center(of: target, model, tabID)
-        for attempt in 0..<2 {
+        let start = Date()
+        var scrolled = false
+        while true {
             let check = try await call(
                 coreAgentClickCheckFunction(),
                 arguments: [point.x, point.y],
@@ -187,8 +215,15 @@ extension BrowserAgentService {
                 model,
                 tabID,
             ) as? [String: Any]
+            if check?["disabled"] as? Bool == true {
+                guard Date().timeIntervalSince(start) < Self.enabledLimit else {
+                    throw BrowserAgentError("That control is disabled. Fill what the form still needs first.")
+                }
+                try? await Task.sleep(for: .milliseconds(35))
+                continue
+            }
             guard let covered = check?["covered"] as? String else { return point }
-            guard attempt == 0 else {
+            guard !scrolled else {
                 let name = params["ref"] as? String ?? params["selector"] as? String ?? "That element"
                 var buttons = ""
                 if let names = check?["buttons"] as? [String], !names.isEmpty,
@@ -201,6 +236,7 @@ extension BrowserAgentService {
                         + "controls), or scroll the page." + buttons,
                 )
             }
+            scrolled = true
             _ = try await call(
                 "function() { this.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); }",
                 on: target,
@@ -209,7 +245,6 @@ extension BrowserAgentService {
             )
             point = try await center(of: target, model, tabID)
         }
-        return point
     }
 
     /// Waits up to `enabledLimit` for a disabled control to turn on, as a form often enables its button a moment
@@ -228,7 +263,7 @@ extension BrowserAgentService {
             guard Date().timeIntervalSince(start) < Self.enabledLimit else {
                 throw BrowserAgentError("That control is disabled. Fill what the form still needs first.")
             }
-            try? await Task.sleep(for: .milliseconds(150))
+            try? await Task.sleep(for: .milliseconds(35))
         }
     }
 

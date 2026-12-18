@@ -47,7 +47,7 @@ extension BrowserAgentService {
             })?.key
         {
             guard known.document == document else { throw earlier }
-            _ = try await devTools(model, tab.id, "DOM.enable")
+            try await ensureDOMEnabled(model, tab.id)
             let node: [String: Any] = ["backendNodeId": backendID]
             // One call tells both: a node out of the page has no accessibility node, and one that has shows its
             // role and name now. An engine that answers nothing useful is taken at its word.

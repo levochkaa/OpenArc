@@ -1,5 +1,5 @@
 //! `openarc` on Windows and Linux: the shell's own executable is the command line and MCP server the Mac app
-//! carries as `Contents/Resources/bin/openarc` (`Sources/AgentCLI`), over the same socket and the same core
+//! carries as `Contents/Resources/bin/openarc` (`Core/openarc-agent-cli`), over the same socket and the same core
 //! (`openarc_agent_cli`). The chat's agent runs it as `openarc mcp` for the browser's tools (docs/chat.md).
 
 use std::{
