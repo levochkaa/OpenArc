@@ -1,6 +1,6 @@
 ---
 name: engine-update
-description: Move OpenArc to a new release of an engine it builds itself - Chromium (the Chrome engine; the automation builds it for mac (arm64 and x86_64), linux and win (x64 and arm64) on the Linux build host) or Ladybird (built on the Mac) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium or Ladybird update started or is ready, or when asked to update Chromium, Chrome or Ladybird.
+description: Move OpenArc to a new release of an engine it depends on - Chromium (the Chrome engine; the automation builds it for mac (arm64 and x86_64), linux and win (x64 and arm64) on the Linux build host), Ladybird (built on the Mac) or pi (the chat's agent, downloaded by the app) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium, Ladybird or pi update started or is ready, or when asked to update Chromium, Chrome, Ladybird or pi.
 ---
 
 # Engine update
@@ -11,6 +11,7 @@ The automation found a new upstream release and opened this thread in a worktree
 | --- | --- | --- |
 | Chromium | `docs/chromium-updates.md`: a watcher on the Linux build host builds the Chrome engine for a new Chrome stable; the Mac's `mac-tick` opened this thread and sends the pipeline's milestones as `[chromium-watch]` messages. | [chromium.md](chromium.md) |
 | Ladybird | `docs/ladybird-updates.md`: the Mac's `script/ladybird_watch.py tick` saw a new Ladybird release tag and opened this thread; you build it on the Mac. | [ladybird.md](ladybird.md) |
+| pi | `docs/pi-updates.md`: the Mac's `script/pi_watch.py tick` saw a new pi release and opened this thread; nothing is built, the app downloads the release it pins. | [pi.md](pi.md) |
 
 Read the engine part now. Its steps bring the new engine to this worktree; this file has the steps every engine shares.
 
@@ -48,11 +49,11 @@ Run the engine part's smoke tests. Every FAIL is yours to fix before a release. 
 
 ## 5. Push main, then build and publish the Beta
 
-Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19` or `tech(ladybird): move to ladybird 2026.48.1`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
+Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19`, `tech(ladybird): move to ladybird 2026.48.1` or `tech(chat): move pi to 1.11.0`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
 
 A Beta request from the owner or either watcher authorizes landing and pushing the release changes, including the version bump. Local verification alone stops at a local commit. Repeat this step for every release fix and rebuild.
 
-Write release notes for people who use the app. Cover the engine version, what it brings (Chromium security fixes or notable Ladybird changes) and visible changes. Set `notes` to the notes file. Run both blocks in the same Bash session.
+Write release notes for people who use the app. Cover the engine version, what it brings (Chromium security fixes, notable Ladybird changes, or what the chat gains from pi, such as new models) and visible changes. Set `notes` to the notes file. Run both blocks in the same Bash session.
 
 From the update worktree, fetch and rebase on current `main`. Stop if the primary checkout has local edits, its `main` differs from `origin/main`, or the update includes unrelated commits. If rebasing changes the code or version, repeat the affected checks and confirm the build number is still free.
 
@@ -102,7 +103,7 @@ After the Beta is published, follow the engine part's handover instructions to s
 ## 7. Tell the owner, then stop
 
 ```bash
-script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py notify; both send the same way
+script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py or script/pi_watch.py notify; all send the same way
 ```
 
 This is the "finished" message; the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag and that it is on Beta only, which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.

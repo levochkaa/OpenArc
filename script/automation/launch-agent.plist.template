@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Rendered by script/automation_install.sh; see docs/chromium-updates.md and docs/ladybird-updates.md. -->
+<!-- Rendered by script/automation_install.sh; see docs/chromium-updates.md, docs/ladybird-updates.md and docs/pi-updates.md. -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
