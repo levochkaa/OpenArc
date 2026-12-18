@@ -1296,42 +1296,36 @@ fn manual_picture_in_picture(currently_open: bool, has_devtools: bool) -> Option
     }))
 }
 
-/// The clip of a part of the page for DevTools' `Page.captureScreenshot`, from `Page.getLayoutMetrics`' answer:
-/// `fraction` of the visible page (x, y, width, height, y downward) in the document's CSS pixels, and the scale that
-/// makes the picture `pixel_width` device pixels wide (at most its own size), or its own size without one.
+/// A part of a picture of a page's whole viewport as PNG: `fraction` of it (x, y, width, height, y downward), made
+/// `pixel_width` pixels wide when it is wider. None for a picture that does not decode.
 #[cfg(any(not(target_os = "macos"), test))]
-fn screenshot_clip(
-    metrics: &serde_json::Value,
-    fraction: [f64; 4],
-    pixel_width: Option<f64>,
-) -> Option<serde_json::Value> {
-    let css = metrics.get("cssVisualViewport")?;
-    let number = |value: &serde_json::Value, key: &str| value.get(key).and_then(serde_json::Value::as_f64);
-    let (page_x, page_y) = (number(css, "pageX").unwrap_or(0.), number(css, "pageY").unwrap_or(0.));
-    let (width, height) = (number(css, "clientWidth")?, number(css, "clientHeight")?);
-    if width <= 0. || height <= 0. {
+fn cut_picture(picture: &[u8], fraction: [f64; 4], pixel_width: Option<f64>) -> Option<Vec<u8>> {
+    let image = image::load_from_memory(picture).ok()?;
+    let (width, height) = (image.width(), image.height());
+    if width == 0 || height == 0 {
         return None;
     }
-    // The device pixels of a CSS pixel: the deprecated device-pixel viewport over the CSS one.
-    let device_scale = metrics
-        .get("visualViewport")
-        .and_then(|viewport| number(viewport, "clientWidth"))
-        .map_or(1., |device_width| device_width / width)
-        .max(0.1);
     let [x, y, part_width, part_height] = fraction;
-    let clip_width = (part_width * width).max(1.);
-    let scale = pixel_width.map_or(1., |pixels| (pixels / (clip_width * device_scale)).min(1.)).max(0.01);
-    Some(serde_json::json!({
-        "x": page_x + x * width,
-        "y": page_y + y * height,
-        "width": clip_width,
-        "height": (part_height * height).max(1.),
-        "scale": scale,
-    }))
+    let left = ((x * f64::from(width)).round() as u32).min(width - 1);
+    let top = ((y * f64::from(height)).round() as u32).min(height - 1);
+    let cut_width = ((part_width * f64::from(width)).round() as u32).clamp(1, width - left);
+    let cut_height = ((part_height * f64::from(height)).round() as u32).clamp(1, height - top);
+    let mut part = image.crop_imm(left, top, cut_width, cut_height);
+    if let Some(pixels) = pixel_width.map(|pixels| pixels.round().max(1.) as u32)
+        && pixels < cut_width
+    {
+        let scaled_height = (f64::from(cut_height) * f64::from(pixels) / f64::from(cut_width)).round().max(1.) as u32;
+        part = part.thumbnail_exact(pixels, scaled_height);
+    }
+    let mut png = Vec::new();
+    part.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(png)
 }
 
-/// A part of a Chrome page as PNG through DevTools (the page's own session): the layout's metrics, then a screenshot
-/// of the part. Pictures the page as it renders, so nothing asks for screen recording.
+/// A part of a Chrome page as PNG through DevTools (the page's own session): a picture of the viewport as it is, cut
+/// and scaled here. Pictures the page as it renders, so nothing asks for screen recording. DevTools is never asked
+/// for a clip or a scale: for either it resizes the page's view to the clip and emulates the scale until the picture
+/// comes, and a page hidden meanwhile gives none, so it came back shrunk in a corner of its place.
 #[cfg(not(target_os = "macos"))]
 fn devtools_capture(
     page: PageId,
@@ -1339,29 +1333,27 @@ fn devtools_capture(
     pixel_width: Option<f64>,
     done: Box<dyn FnOnce(Option<Vec<u8>>)>,
 ) {
+    // A preview is scaled down anyway: JPEG comes and decodes sooner. A part kept at its own size stays lossless.
+    let params = if pixel_width.is_some() {
+        serde_json::json!({ "format": "jpeg", "quality": 80, "captureBeyondViewport": false })
+    } else {
+        serde_json::json!({ "format": "png", "captureBeyondViewport": false })
+    };
     openarc_chrome::embed::devtools(
         page,
-        "Page.getLayoutMetrics",
-        "{}",
-        Box::new(move |metrics| {
-            let clip = metrics
-                .and_then(|metrics| serde_json::from_str::<serde_json::Value>(&metrics).ok())
-                .and_then(|metrics| screenshot_clip(&metrics, fraction, pixel_width));
-            let Some(clip) = clip else {
-                done(None);
-                return;
-            };
-            let params = serde_json::json!({ "format": "png", "clip": clip, "captureBeyondViewport": false });
-            openarc_chrome::embed::devtools(
-                page,
-                "Page.captureScreenshot",
-                &params.to_string(),
-                Box::new(move |result| {
-                    let data = result
-                        .and_then(|result| serde_json::from_str::<serde_json::Value>(&result).ok())
-                        .and_then(|result| result.get("data")?.as_str().map(str::to_owned));
-                    done(data.and_then(|data| openarc_core::base64::decode(&data)).filter(|png| !png.is_empty()));
-                }),
+        "Page.captureScreenshot",
+        &params.to_string(),
+        Box::new(move |result| {
+            let picture = result
+                .and_then(|result| serde_json::from_str::<serde_json::Value>(&result).ok())
+                .and_then(|result| result.get("data")?.as_str().map(str::to_owned))
+                .and_then(|data| openarc_core::base64::decode(&data))
+                .filter(|picture| !picture.is_empty());
+            let whole = fraction == [0., 0., 1., 1.] && pixel_width.is_none();
+            done(
+                picture.and_then(
+                    |picture| if whole { Some(picture) } else { cut_picture(&picture, fraction, pixel_width) },
+                ),
             );
         }),
     );
@@ -1665,7 +1657,7 @@ impl PageEngine for NoEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::{PageEvent, screenshot_clip, windows_key_code};
+    use super::{PageEvent, cut_picture, windows_key_code};
 
     #[test]
     fn private_chrome_children_are_marked_before_the_window_receives_the_event() {
@@ -1728,17 +1720,25 @@ mod tests {
     }
 
     #[test]
-    fn screenshot_clips_take_the_scrolled_part_at_device_pixels() {
-        let metrics = serde_json::json!({
-            "cssVisualViewport": { "pageX": 0, "pageY": 300, "clientWidth": 1000, "clientHeight": 800 },
-            "visualViewport": { "clientWidth": 1500, "clientHeight": 1200 },
-        });
-        let part = screenshot_clip(&metrics, [0.1, 0.25, 0.5, 0.5], None).unwrap();
-        assert_eq!(part, serde_json::json!({ "x": 100., "y": 500., "width": 500., "height": 400., "scale": 1. }));
-        // A preview 750 device pixels wide of a page 1500 wide.
-        let preview = screenshot_clip(&metrics, [0., 0., 1., 1.], Some(750.)).unwrap();
-        assert_eq!(preview["scale"], serde_json::json!(0.5));
-        assert_eq!(screenshot_clip(&serde_json::json!({}), [0., 0., 1., 1.], None), None);
+    fn a_viewport_picture_is_cut_and_scaled_here() {
+        let mut viewport = image::RgbaImage::new(200, 100);
+        for (x, _, pixel) in viewport.enumerate_pixels_mut() {
+            *pixel = image::Rgba(if x < 100 { [255, 0, 0, 255] } else { [0, 0, 255, 255] });
+        }
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(viewport)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        // The right half at its own size.
+        let part = image::load_from_memory(&cut_picture(&png, [0.5, 0., 0.5, 1.], None).unwrap()).unwrap().into_rgba8();
+        assert_eq!((part.width(), part.height()), (100, 100));
+        assert_eq!(part.get_pixel(0, 0).0, [0, 0, 255, 255]);
+        // A preview 50 pixels wide of the whole, and never wider than the picture itself.
+        let preview = image::load_from_memory(&cut_picture(&png, [0., 0., 1., 1.], Some(50.)).unwrap()).unwrap();
+        assert_eq!((preview.width(), preview.height()), (50, 25));
+        let same = image::load_from_memory(&cut_picture(&png, [0., 0., 1., 1.], Some(900.)).unwrap()).unwrap();
+        assert_eq!((same.width(), same.height()), (200, 100));
+        assert_eq!(cut_picture(b"not a picture", [0., 0., 1., 1.], None), None);
     }
 
     #[test]
