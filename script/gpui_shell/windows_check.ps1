@@ -572,6 +572,41 @@ public static class ShellWindow {
     return "clicked";
   }
 
+  [StructLayout(LayoutKind.Sequential)] struct TITLEBARINFOEX {
+    public int Size; public RECT TitleBar;
+    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 6)] public int[] State;
+    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 6)] public RECT[] Rect;
+  }
+  [DllImport("user32.dll", EntryPoint = "SendMessageW")] static extern IntPtr SendTitleBarInfo(IntPtr hwnd, uint msg,
+    IntPtr w, ref TITLEBARINFOEX info);
+
+  // A click of the system's pointer on the close button of the title bar the system drew for a window of the shell.
+  public static string RealCloseTitled(IntPtr main, IntPtr hwnd) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not clicking";
+    uint away = Idle();
+    RaiseAll(main);
+    System.Threading.Thread.Sleep(150);
+    var info = new TITLEBARINFOEX();
+    info.Size = Marshal.SizeOf(typeof(TITLEBARINFOEX));
+    SendTitleBarInfo(hwnd, 0x033F, IntPtr.Zero, ref info);  // WM_GETTITLEBARINFOEX
+    RECT close = info.Rect[5];
+    if (close.Right <= close.Left || close.Bottom <= close.Top) return "the window has no close button";
+    POINT point = new POINT { X = (close.Left + close.Right) / 2, Y = (close.Top + close.Bottom) / 2 };
+    IntPtr under = GetAncestor(WindowFromPoint(point), 2);  // GA_ROOT
+    if (under != hwnd) return "another window is over its close button (" + Describe(under) + ")";
+    MoveTo(point.X - 3, point.Y + 3);
+    System.Threading.Thread.Sleep(120);
+    MoveTo(point.X, point.Y);
+    System.Threading.Thread.Sleep(150);
+    mouse_event(0x0002u, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
+    System.Threading.Thread.Sleep(70);
+    mouse_event(0x0004u, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
+    System.Threading.Thread.Sleep(400);
+    Sent(away);
+    return "clicked";
+  }
+
   // A press of the system's pointer at the first window pixel, the pointer moved to the second in steps while
   // held, and the release there, as a hand drags: the system hit-tests the press (a caption area moves the window).
   public static string RealDrag(IntPtr hwnd, int x1, int y1, int x2, int y2) {
@@ -1222,7 +1257,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-close-titled", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   if ($Action -eq "close") { [void](Owned-Processes) }
   if ($Action -eq "pip-shot") { $A2 = Shell-Data }  # The scheduled task does not inherit the session's environment.
@@ -1326,6 +1361,11 @@ switch ($Action) {
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, [string]$A2); "pressed" }
   "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, [string]$A4, (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
   "real-click" { [ShellWindow]::RealClick((Shell-Window), [int]$A1, [int]$A2, [string]$A3) }
+  # The close button of the title bar of one of the shell's windows, by its title (Settings).
+  "real-close-titled" {
+    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::RealCloseTitled((Shell-Window), $window) } else { "none" }
+  }
   "adopt" { [ShellWindow]::Adopt([int]$A1) }
   "real-drag" {
     $from = $A1.Split(","); $to = $A2.Split(",")

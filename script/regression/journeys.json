@@ -1978,7 +1978,12 @@
       "why_synthetic_input_misses_it": "A press sent through the control file or accessibility runs the close handler directly; only the system's pointer shows that the button revealed by hover is the view under the click and not the row behind it.",
       "sources": ["tabs-001"],
       "reported_dates": 1,
-      "automated_by": {"macos-appkit": [], "macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-appkit": [],
+        "macos-gpui": [],
+        "windows": ["checks.py:person-tab-close-button"],
+        "linux": ["checks.py:person-tab-close-button"]
+      },
       "exercised_by": {
         "macos-appkit": [
           "parity.py:close-button-press",
@@ -2040,7 +2045,12 @@
       "why_synthetic_input_misses_it": "A hover set through the control file or accessibility never moves the pointer across the gap between the title and the button, so the frame in which the row counts as left never happens.",
       "sources": ["tabs-005", "tabs-006", "tabs-009", "tabs-016", "pointer-004", "pointer-050"],
       "reported_dates": 3,
-      "automated_by": {"macos-appkit": [], "macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-appkit": [],
+        "macos-gpui": [],
+        "windows": ["checks.py:person-tab-close-hover"],
+        "linux": ["checks.py:person-tab-close-hover"]
+      },
       "exercised_by": {
         "macos-appkit": [
           "parity.py:close-button-press",
@@ -2049,7 +2059,7 @@
         ],
         "macos-gpui": ["parity.py:close-button-press", "parity.py:pinned-close-hover"]
       },
-      "status": {"macos-appkit": "partly", "macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
+      "status": {"macos-appkit": "partly", "macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "tabs-new-tab-row-states",
@@ -2122,7 +2132,12 @@
       "why_synthetic_input_misses_it": "A hover sent through the control file reaches one row's handler and never the leave of the row before it, so a hover fill that sticks or differs between rows is not seen.",
       "sources": ["tabs-008", "tabs-020", "pointer-001", "pointer-007", "pointer-008"],
       "reported_dates": 5,
-      "automated_by": {"macos-appkit": [], "macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-appkit": [],
+        "macos-gpui": [],
+        "windows": ["checks.py:person-new-tab-button"],
+        "linux": ["checks.py:person-new-tab-button"]
+      },
       "exercised_by": {
         "macos-appkit": ["parity.py:clear-shown", "parity.py:command-bar"],
         "macos-gpui": ["parity.py:clear-shown", "parity.py:command-bar"],
@@ -4108,14 +4123,24 @@
           "checks.py:person-toolbar-address-opens",
           "checks.py:person-site-controls-open",
           "checks.py:person-site-controls-button-closes",
-          "checks.py:person-tab-row"
+          "checks.py:person-tab-row",
+          "checks.py:person-new-tab-button",
+          "checks.py:person-reload-button",
+          "checks.py:person-copy-url",
+          "checks.py:person-back-button",
+          "checks.py:person-forward-button"
         ],
         "linux": [
           "checks.py:person-sidebar-button-hides",
           "checks.py:person-toolbar-address-opens",
           "checks.py:person-site-controls-open",
           "checks.py:person-site-controls-button-closes",
-          "checks.py:person-tab-row"
+          "checks.py:person-tab-row",
+          "checks.py:person-new-tab-button",
+          "checks.py:person-reload-button",
+          "checks.py:person-copy-url",
+          "checks.py:person-back-button",
+          "checks.py:person-forward-button"
         ]
       },
       "exercised_by": {"macos-gpui": ["parity.py:command-bar-search-menu"], "linux": ["checks.py:extension-button"]},
@@ -5895,7 +5920,12 @@
       "why_synthetic_input_misses_it": "A press sent through the control file or an accessibility press reaches the handler directly and skips the system's hit test, so a button covered by the window-drag area or by the page's own window still passes.",
       "sources": ["toolbar-002"],
       "reported_dates": 1,
-      "automated_by": {"macos-appkit": [], "macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-appkit": [],
+        "macos-gpui": [],
+        "windows": ["checks.py:person-reload-button"],
+        "linux": ["checks.py:person-reload-button"]
+      },
       "exercised_by": {
         "macos-appkit": ["parity.py:reload", "parity.py:reload-tooltip", "parity.py:agent-commands-loading"],
         "macos-gpui": ["parity.py:reload", "parity.py:reload-tooltip", "parity.py:agent-commands-loading"],
@@ -7044,7 +7074,12 @@
       "why_synthetic_input_misses_it": "An accessibility press or a control-file press has no separate press and release, and the defect lived between them: the release of the opening click dismissed the bar.",
       "sources": ["commandbar-022", "commandbar-037"],
       "reported_dates": 2,
-      "automated_by": {"macos-appkit": ["script/verify_appkit_ui.swift"], "macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-appkit": ["script/verify_appkit_ui.swift"],
+        "macos-gpui": [],
+        "windows": ["checks.py:person-new-tab-button"],
+        "linux": ["checks.py:person-new-tab-button"]
+      },
       "exercised_by": {
         "macos-appkit": ["parity.py:address-*"],
         "macos-gpui": ["parity.py:address-*"],
@@ -7347,7 +7382,12 @@
       "why_synthetic_input_misses_it": "Hover is set only by a pointer that moves over the rows, and the clipped strip at the bottom reacts only to a pointer placed there.",
       "sources": ["commandbar-001", "commandbar-018", "commandbar-047", "commandbar-055"],
       "reported_dates": 4,
-      "automated_by": {"macos-appkit": [], "macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-appkit": [],
+        "macos-gpui": [],
+        "windows": ["checks.py:person-command-bar-row"],
+        "linux": ["checks.py:person-command-bar-row"]
+      },
       "exercised_by": {
         "macos-appkit": [
           "parity.py:command-bar-pages",
@@ -7356,7 +7396,7 @@
         ],
         "macos-gpui": ["parity.py:command-bar-pages", "parity.py:answer-mouse-click"]
       },
-      "status": {"macos-appkit": "partly", "macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
+      "status": {"macos-appkit": "partly", "macos-gpui": "partly", "windows": "partly", "linux": "partly"},
       "note": "the sixth row that reacts at the bottom is open on Windows as of 2026-12-18"
     },
     {
@@ -8694,7 +8734,12 @@
       "why_synthetic_input_misses_it": "The checks close Settings through the control file's settings-close command, which works even when the window has no close button to click.",
       "sources": ["settings-002", "settings-025"],
       "reported_dates": 3,
-      "automated_by": {"macos-appkit": [], "macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-appkit": [],
+        "macos-gpui": [],
+        "windows": ["checks.py:person-settings-close-button"],
+        "linux": []
+      },
       "exercised_by": {
         "macos-appkit": ["parity.py:settings-*", "Tests/OpenArcTests/BrowserNativeSettingsTests.swift"],
         "macos-gpui": ["parity.py:settings-*"],

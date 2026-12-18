@@ -241,14 +241,16 @@ class Windows(Driver):
         windows("front-restore")
         closed = windows("close").strip()
         time.sleep(5)
-        # What kept the shell alive, if it did not leave: its visible windows, named in the failure below.
+        # What kept the shell alive, if it did not leave: its visible windows, for the run's log.
         left = [line.split("\t")[2:] for line in windows("all-windows").splitlines() if "\tvisible\t" in line]
         stopped = windows("stop").strip()
+        if stopped != "stopped" and left:
+            self.log(f"windows left at the stop: {left}")
         problems = self.keep_crashes()
         if closed != "closing":
             problems.append(f"could not confirm the window close request ({closed})")
         if stopped != "stopped":
-            problems.append(f"the shell did not exit cleanly ({stopped or 'no reply'}); windows left: {left}")
+            problems.append(f"the shell did not exit cleanly ({stopped or 'no reply'})")
         self.forget_sign_ins()
         return problems
 
@@ -399,6 +401,15 @@ class Windows(Driver):
     def person_drag(self, start: tuple[float, float], end: tuple[float, float], scale: float) -> None:
         (x1, y1), (x2, y2) = [(round(x * scale), round(y * scale)) for x, y in (start, end)]
         self.person_input("real-drag", f"{x1},{y1}", f"{x2},{y2}")
+
+    def closes_windows(self) -> bool:
+        return True
+
+    def person_close_window(self, title: str) -> None:
+        self.person_input("real-close-titled", wire_text(title))
+
+    def window_titled(self, title: str) -> bool:
+        return windows("titled", wire_text(title)).startswith("shown")
 
     def window_origin(self) -> tuple[int, int]:
         # `window-info`: `left,top widthxheight …` of the browser window.

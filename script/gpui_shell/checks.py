@@ -133,6 +133,18 @@ class Driver:
         """Where the shell's window is on the screen, in pixels."""
         raise NotImplementedError
 
+    def closes_windows(self) -> bool:
+        """Whether the shell's other windows have a title bar with a close button here (`person_close_window`)."""
+        return False
+
+    def person_close_window(self, title: str) -> None:
+        """A click of the system's pointer on the close button of the window with this title."""
+        raise NotImplementedError
+
+    def window_titled(self, title: str) -> bool:
+        """Whether a window of the shell with this title shows."""
+        raise NotImplementedError
+
     def moves_windows(self) -> bool:
         """Whether a drag can move the shell's window here: not on a display without a window manager."""
         return True
@@ -501,6 +513,45 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         # The pointer still rests on the button: it shows hovered, not held down.
         return problems + expect(state, hovered="browser.site.copy-url")
 
+    def place(command: str) -> tuple[float, float, float, float, float]:
+        # The control answers before the window draws what the step before changed.
+        for _ in range(20):
+            answer = driver.command(command)
+            try:
+                x, y, width, height, scale = (float(part) for part in answer.split())
+                return x, y, width, height, scale
+            except ValueError:
+                time.sleep(0.3)
+        raise RuntimeError(f"{command}: {answer}")
+
+    def middle(command: str) -> tuple[float, float, float]:
+        x, y, width, height, scale = place(command)
+        return x + width / 2, y + height / 2, scale
+
+    def new_tab(page: str):
+        def run():
+            seen["tabs"] = len(driver.state().get("tabs") or [])
+            answer = driver.command(f"set-check-clipboard {site}/{page}")
+            if answer != "ok":
+                raise RuntimeError(answer)
+            driver.command("action openarc::PasteUrlAsNewTab")
+        return run
+
+    def onto_close(title: str):
+        def run():
+            # The row first, as a hand comes to its button: the button is there only under the pointer.
+            driver.person_move(*middle(f"tab-anchor {title}"))
+            driver.person_move(*middle(f"tab-close-anchor {title}"))
+        return run
+
+    def tab_closed(state: dict) -> list[str]:
+        tabs = len(state.get("tabs") or [])
+        problems = [] if tabs == seen.get("tabs") else [f"{tabs} tabs, not the {seen.get('tabs')} before it opened"]
+        return problems + expect(state, shown=lambda title: not str(title).startswith("Loads"))
+
+    def settings_closed(state: dict) -> list[str]:
+        return ["Settings still shows"] if driver.window_titled("General") else []
+
     def window_moved(state: dict) -> list[str]:
         before, moved = seen.get("origin"), seen.get("moved")
         now = driver.window_origin()
@@ -508,7 +559,11 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             return ["the drag did not start"]
         wanted = (before[0] + moved[0], before[1] + moved[1])
         near = abs(now[0] - wanted[0]) <= 3 and abs(now[1] - wanted[1]) <= 3
-        return [] if near else [f"the window is at {now}, {wanted} wanted (from {before})"]
+        if near:
+            return []
+        # What the press may have reached in place of the window's drag area.
+        reached = {key: state.get(key) for key in ("command_bar", "hovered", "menu", "site_controls")}
+        return [f"the window is at {now}, {wanted} wanted (from {before}); {reached}"]
 
     return [
         ("person-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
@@ -542,6 +597,24 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
            ("person-toolbar-drags-back", drag_toolbar(-40, -30), window_moved)] if driver.moves_windows() else []),
         # A row of the sidebar shows its tab.
         ("person-tab-row", tab_row("Red"), dict(shown="Red")),
+        # New Tab opens the command bar; a press on its first row opens what was typed.
+        ("person-new-tab-button", click("browser.sidebar.new-tab"), dict(command_bar=True)),
+        ("person-command-bar-typed", lambda: driver.type_text(f"{site.split('://')[-1]}/green.html"),
+         dict(command_bar=True)),
+        ("person-command-bar-row", lambda: driver.person_click(*middle("command-bar-row 0")),
+         dict(command_bar=False, shown="Green")),
+        # Reload loads the page again.
+        ("person-loads-tab", new_tab("loads.html"), dict(shown="Loads: 1")),
+        ("person-reload-button", click("browser.site.reload"), dict(shown="Loads: 2")),
+        # The row's close button comes under the pointer and closes the tab.
+        ("person-tab-close-hover", onto_close("Loads"),
+         dict(hovered=lambda identifier: str(identifier).startswith("browser.sidebar.close-tab."))),
+        ("person-tab-close-button", lambda: driver.person_click(*middle("tab-close-anchor Loads")), tab_closed),
+        # Settings closes by its title bar's button.
+        *([("person-settings-open", lambda: (driver.command("settings general"), time.sleep(2)),
+            lambda state: [] if driver.window_titled("General") else ["Settings did not open"]),
+           ("person-settings-close-button", lambda: driver.person_close_window("General"), settings_closed)]
+          if driver.closes_windows() else []),
         ("person-toolbar-hidden", toolbar(False), dict(toolbar=False)),
         # The address row's menu, with the toolbar's commands.
         ("person-address-menu", click("browser.sidebar.url", "right"),
