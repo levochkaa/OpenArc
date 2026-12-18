@@ -127,6 +127,13 @@ export default function (pi: ExtensionAPI) {
 		});
 	}
 
+	// pi finishes and exits when its input closes, but not while a question waits for its answer and an MCP server
+	// such as Cua Driver's is connected, nor on SIGTERM while a question waits: then it outlives the browser that
+	// started it. Give it 3 s, then end it; its MCP servers end with their own input.
+	const exitSoon = (code: number) => () => setTimeout(() => process.exit(code), 3000).unref();
+	process.stdin.once("end", exitSoon(0));
+	process.once("SIGTERM", exitSoon(143));
+
 	// Fast is read before every request, so the switch applies to the next one.
 	const fastFile = process.env.OPENARC_CHAT_FAST_FILE;
 	pi.on("before_provider_request", (event) => {

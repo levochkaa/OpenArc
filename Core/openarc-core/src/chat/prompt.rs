@@ -229,6 +229,24 @@ pub fn launch(files: &ChatFiles, chat_id: &str, context: &LaunchContext) -> Laun
     ]);
     if let Some(computer) = context.computer {
         environment.push(("OPENARC_CHAT_COMPUTER".to_owned(), path(computer)));
+        // On Linux the driver reaches the windows through the display server and the accessibility bus; the agent
+        // passes its environment on to the driver. The Mac's driver asks its own app, Windows keeps its session.
+        if !windows && context.os != "macos" {
+            for name in [
+                "DISPLAY",
+                "WAYLAND_DISPLAY",
+                "XAUTHORITY",
+                "XDG_RUNTIME_DIR",
+                "XDG_SESSION_TYPE",
+                "XDG_CURRENT_DESKTOP",
+                "DBUS_SESSION_BUS_ADDRESS",
+                "AT_SPI_BUS_ADDRESS",
+            ] {
+                if let Some(value) = inherited(name) {
+                    environment.push((name.to_owned(), value));
+                }
+            }
+        }
     }
     Launch { executable: context.executable.to_owned(), arguments, environment, directory: files.work_directory() }
 }
@@ -302,9 +320,35 @@ mod tests {
         let roots: Vec<_> = variable("OPENARC_CHAT_READ_ROOTS").unwrap().split(';').map(Path::new).collect();
         assert_eq!(roots, [Path::new("/data/Chat/Files"), Path::new("/config/skills")]);
         assert_eq!(launch.directory, PathBuf::from("/data/Chat/Files"));
-        let linux = super::launch(&files, "abc", &LaunchContext { os: "linux", computer: None, ..context });
-        let path = linux.environment.iter().find(|(key, _)| key == "PATH").unwrap();
-        assert_eq!(path.1, "/home/me/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
-        assert!(!linux.environment.iter().any(|(key, _)| key == "OPENARC_CHAT_COMPUTER"));
+        assert_eq!(variable("DISPLAY"), None);
+        let session = [
+            ("DISPLAY".to_owned(), ":0".to_owned()),
+            ("DBUS_SESSION_BUS_ADDRESS".to_owned(), "unix:path=/run/user/1000/bus".to_owned()),
+        ];
+        let linux = super::launch(
+            &files,
+            "abc",
+            &LaunchContext { os: "linux", computer: None, inherited: &session, ..context },
+        );
+        let variable =
+            |name: &str| linux.environment.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
+        assert_eq!(variable("PATH"), Some("/home/me/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"));
+        assert_eq!(variable("OPENARC_CHAT_COMPUTER"), None);
+        assert_eq!(variable("DISPLAY"), None);
+        // With the driver, the agent keeps the desktop session the driver needs.
+        let linux = super::launch(
+            &files,
+            "abc",
+            &LaunchContext {
+                os: "linux",
+                computer: Some(Path::new("/home/me/.local/bin/cua-driver")),
+                inherited: &session,
+                ..context
+            },
+        );
+        let variable =
+            |name: &str| linux.environment.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
+        assert_eq!(variable("DISPLAY"), Some(":0"));
+        assert_eq!(variable("DBUS_SESSION_BUS_ADDRESS"), Some("unix:path=/run/user/1000/bus"));
     }
 }
