@@ -382,6 +382,25 @@ class Windows(Driver):
     def right_click_point(self, x: float, y: float, scale: float) -> None:
         windows("rclick", str(round(x * scale)), str(round(y * scale)))
 
+    def person_click(self, x: float, y: float, scale: float, button: str = "left") -> None:
+        self.person_input("real-click", str(round(x * scale)), str(round(y * scale)), button)
+
+    def person_move(self, x: float, y: float, scale: float) -> None:
+        self.person_input("real-move", str(round(x * scale)), str(round(y * scale)))
+
+    def person_move_page(self, fx: float, fy: float) -> None:
+        width, height = self.window()
+        self.person_input("real-move", str(int(width * fx)), str(int(height * fy)))
+
+    def person_drag(self, start: tuple[float, float], end: tuple[float, float], scale: float) -> None:
+        (x1, y1), (x2, y2) = [(round(x * scale), round(y * scale)) for x, y in (start, end)]
+        self.person_input("real-drag", f"{x1},{y1}", f"{x2},{y2}")
+
+    def window_origin(self) -> tuple[int, int]:
+        # `window-info`: `left,top widthxheight …` of the browser window.
+        left, top = windows("window-info").split()[0].split(",")
+        return int(left), int(top)
+
     def hover_page(self, fx: float, fy: float) -> None:
         # The system's pointer: Chrome reports a link under it only for real moves (a posted one is not enough).
         width, height = self.window()
@@ -425,7 +444,9 @@ class Windows(Driver):
 
     def person_input(self, action: str, *arguments: str) -> None:
         """An action with the system's pointer or keyboard, which waits for the person at the laptop to leave it alone
-        for two minutes (the check's own input counts too)."""
+        for two minutes. The check's own input does not count, nor what the shell sent just now to bring a window
+        of its own forward for the command before this one."""
+        windows("adopt", "6")
         for _ in range(40):
             answer = windows(action, *arguments, timeout=120).strip()
             if not answer.startswith("the user is at the computer"):

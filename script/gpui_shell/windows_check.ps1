@@ -22,7 +22,8 @@
 #                                                          the others without the focus first: a page reports
 #                                                          hovering only for the real pointer; only while the user
 #                                                          has been away for two minutes
-#   powershell -File windows_check.ps1 tree                the shell window's child windows: class, shown, frame, region
+#   powershell -File windows_check.ps1 tree [<handle>]     the shell window's (or that window's) child windows: class,
+#                                                          shown, frame, region
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
 #   powershell -File windows_check.ps1 real-input <x> <y> <vk> [ctrl+shift+alt]
@@ -34,6 +35,19 @@
 #                                                          (the command bar's pop-up) closes as the window leaves the
 #                                                          front, and front-restore puts back the window that was in
 #                                                          front; only while the user has been away for two minutes
+#   powershell -File windows_check.ps1 real-click <x> <y> [right]
+#                                                          click at window pixels with the system's pointer alone,
+#                                                          the window raised over the others first: the system
+#                                                          hit-tests the window for it, which a posted click skips
+#                                                          (a caption area there starts a window move); the pointer
+#                                                          stays; only while the user has been away for two minutes
+#   powershell -File windows_check.ps1 adopt <seconds>     right after a command to the shell: input no older than
+#                                                          this is the shell's own (it presses Alt to bring its
+#                                                          window forward), so the person still counts as away
+#   powershell -File windows_check.ps1 real-move <x> <y>   move the system's pointer there in steps, as a hand does
+#   powershell -File windows_check.ps1 real-drag <x,y> <x,y>
+#                                                          press the system's pointer at the first window pixel, move
+#                                                          it to the second while held and release, as a hand drags
 #   powershell -File windows_check.ps1 front-restore       put back the window that was in front before real-input
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
 #   powershell -File windows_check.ps1 wheel-delta <x> <y> =<delta> [sideways]
@@ -65,6 +79,9 @@
 #   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
 #   powershell -File windows_check.ps1 all-windows         every top-level window of the shell's processes, shown
 #                                                          or not: handle, visible, class, title
+#   powershell -File windows_check.ps1 capture <handle> <png>
+#                                                          capture one of the shell's windows by its handle, as
+#                                                          PrintWindow draws it
 #   powershell -File windows_check.ps1 processes           the shell's processes: id, name, command line
 #   powershell -File windows_check.ps1 titled-capture <title> <png>
 #                                                          capture the shell's window with this title (Settings, a
@@ -351,8 +368,7 @@ public static class ShellWindow {
   // The system's pointer to window pixels, over the window raised to the top of the other windows (not topmost, not
   // active): the window under the pointer gets its moves as from a mouse, which a page needs to report hovering.
   public static string Pointer(IntPtr hwnd, int x, int y) {
-    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
-    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    uint idle = Idle();
     if (idle < 120) return "the user is at the computer (" + idle + " s since input); not moving the pointer";
     const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
     SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
@@ -363,6 +379,7 @@ public static class ShellWindow {
     SetCursorPos(point.X, point.Y);
     System.Threading.Thread.Sleep(150);
     SetCursorPos(point.X + 4, point.Y + 4);
+    Sent(idle);
     return "pointed";
   }
 
@@ -461,8 +478,7 @@ public static class ShellWindow {
   // and then to the window with the keyboard, a page's web view in its own process too, which posted input misses.
   public static string RealInput(IntPtr hwnd, int x, int y, int vk, string modifiers, string state) {
     int[][] held = ModifierKeys(modifiers);
-    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
-    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    uint idle = Idle();
     if (idle < 120) return "the user is at the computer (" + idle + " s since input); not pressing";
     IntPtr before = GetForegroundWindow();
     // The window that was in front before the first real-input since the last front-restore.
@@ -503,7 +519,107 @@ public static class ShellWindow {
     foreach (int[] key in held) keybd_event((byte)key[1], 0, 2, UIntPtr.Zero);
     System.Threading.Thread.Sleep(500);
     SetCursorPos(cursor.X, cursor.Y);
+    Sent(idle);
     return "pressed";
+  }
+
+  // The browser window over the other apps' windows, then the shell's other shown windows (the welcome, Settings,
+  // pop-ups no window owns) over it in their own order; nothing is activated or left topmost.
+  static void RaiseAll(IntPtr hwnd) {
+    const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+    uint pid; GetWindowThreadProcessId(hwnd, out pid);
+    var others = new System.Collections.Generic.List<IntPtr>();
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner == pid && window != hwnd && IsWindowVisible(window)) others.Add(window);
+      return true;
+    }, IntPtr.Zero);
+    others.Reverse();
+    SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
+    SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
+    foreach (var window in others) {
+      SetWindowPos(window, (IntPtr)(-1), 0, 0, 0, 0, keep);
+      SetWindowPos(window, (IntPtr)(-2), 0, 0, 0, 0, keep);
+    }
+  }
+
+  // A click of the system's pointer alone, as a person's: the system hit-tests the window for it (a caption area
+  // starts a window move, a page's window takes it), which a posted click skips. The pointer stays there, so what
+  // it hovers shows; `away` then moves it off the window.
+  public static string RealClick(IntPtr hwnd, int x, int y, string button) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not clicking";
+    uint away = Idle();
+    RaiseAll(hwnd);
+    POINT point = new POINT { X = x, Y = y };
+    ClientToScreen(hwnd, ref point);
+    System.Threading.Thread.Sleep(150);
+    // The shell's own windows only (a pop-up of its process counts), never another app's window.
+    uint pid, owner;
+    GetWindowThreadProcessId(hwnd, out pid);
+    GetWindowThreadProcessId(WindowFromPoint(point), out owner);
+    if (owner != pid) return "another app's window is at that point (" + Describe(WindowFromPoint(point)) + ")";
+    MoveTo(point.X - 3, point.Y - 3);
+    System.Threading.Thread.Sleep(120);
+    MoveTo(point.X, point.Y);
+    System.Threading.Thread.Sleep(150);
+    bool right = button == "right";
+    mouse_event(right ? 0x0008u : 0x0002u, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_LEFTDOWN
+    System.Threading.Thread.Sleep(70);
+    mouse_event(right ? 0x0010u : 0x0004u, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_LEFTUP
+    System.Threading.Thread.Sleep(400);
+    Sent(away);
+    return "clicked";
+  }
+
+  // A press of the system's pointer at the first window pixel, the pointer moved to the second in steps while
+  // held, and the release there, as a hand drags: the system hit-tests the press (a caption area moves the window).
+  public static string RealDrag(IntPtr hwnd, int x1, int y1, int x2, int y2) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not dragging";
+    uint away = Idle();
+    RaiseAll(hwnd);
+    POINT from = new POINT { X = x1, Y = y1 }, to = new POINT { X = x2, Y = y2 };
+    ClientToScreen(hwnd, ref from);
+    ClientToScreen(hwnd, ref to);
+    System.Threading.Thread.Sleep(150);
+    uint pid, owner;
+    GetWindowThreadProcessId(hwnd, out pid);
+    GetWindowThreadProcessId(WindowFromPoint(from), out owner);
+    if (owner != pid) return "another app's window is at that point (" + Describe(WindowFromPoint(from)) + ")";
+    MoveTo(from.X - 3, from.Y - 3);
+    System.Threading.Thread.Sleep(120);
+    MoveTo(from.X, from.Y);
+    System.Threading.Thread.Sleep(150);
+    mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
+    System.Threading.Thread.Sleep(120);
+    for (int step = 1; step <= 16; step++) {
+      MoveTo(from.X + (to.X - from.X) * step / 16, from.Y + (to.Y - from.Y) * step / 16);
+      System.Threading.Thread.Sleep(30);
+    }
+    System.Threading.Thread.Sleep(150);
+    mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
+    System.Threading.Thread.Sleep(400);
+    Sent(away);
+    return "dragged";
+  }
+
+  // The system's pointer to window pixels in small steps, as a hand moves it, without a press.
+  public static string RealMove(IntPtr hwnd, int x, int y) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not moving the pointer";
+    uint away = Idle();
+    RaiseAll(hwnd);
+    POINT point = new POINT { X = x, Y = y };
+    ClientToScreen(hwnd, ref point);
+    POINT from; GetCursorPos(out from);
+    for (int step = 1; step <= 12; step++) {
+      MoveTo(from.X + (point.X - from.X) * step / 12, from.Y + (point.Y - from.Y) * step / 12);
+      System.Threading.Thread.Sleep(25);
+    }
+    System.Threading.Thread.Sleep(200);
+    Sent(away);
+    return "moved";
   }
 
   // A window's class and process, for a report.
@@ -548,9 +664,42 @@ public static class ShellWindow {
     bool named = desktop != IntPtr.Zero && GetUserObjectInformation(desktop, 2, name, 128, out needed);  // UOI_NAME
     if (desktop != IntPtr.Zero) CloseDesktop(desktop);
     if (!named || name.ToString() != "Default") return "the screen is locked";
-    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
-    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    uint idle = Idle();
     return idle < 120 ? "the user is at the computer (" + idle + " s since input)" : null;
+  }
+
+  static string OwnInput = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "openarc-check-input.txt");
+
+  // Seconds since the person's last input. The system counts what this script sends as input too, so the script
+  // notes the time of its own (`Sent`), and while that is still the system's last input the person has sent none.
+  public static uint Idle() {
+    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
+    try {
+      string[] own = System.IO.File.ReadAllText(OwnInput).Trim().Split(' ');
+      if (own[0] == input.dwTime.ToString()) return uint.Parse(own[1]);
+    } catch (Exception) {}
+    return ((uint)Environment.TickCount - input.dwTime) / 1000;
+  }
+
+  // What the shell itself sends counts as input too (it presses Alt to bring a window of its own forward). Right
+  // after a command the check gave the shell, input no older than `seconds` is taken for the shell's answer to it,
+  // when the input before it was the check's own.
+  public static string Adopt(int seconds) {
+    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
+    uint age = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    try {
+      string[] own = System.IO.File.ReadAllText(OwnInput).Trim().Split(' ');
+      if (own[0] == input.dwTime.ToString()) return "own";
+      uint since = ((uint)Environment.TickCount - uint.Parse(own[0])) / 1000;
+      if (age <= (uint)seconds && since <= 600) { Sent(uint.Parse(own[1])); return "adopted"; }
+    } catch (Exception) {}
+    return "kept";
+  }
+
+  // Notes the system's last input as this script's own, with how long the person had been away before it.
+  public static void Sent(uint idleBefore) {
+    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
+    try { System.IO.File.WriteAllText(OwnInput, input.dwTime + " " + idleBefore); } catch (Exception) {}
   }
 
   static void MoveTo(int x, int y) {
@@ -802,8 +951,7 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
 
   public static string ScreenCapture(IntPtr hwnd, string path) {
-    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
-    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    uint idle = Idle();
     if (idle < 120) return "the user is at the computer (" + idle + " s since input); not raising the window";
     const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
     // The shell's other shown windows (pop-ups no window owns, as popovers), bottom first, go over it.
@@ -971,12 +1119,14 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, string l);
 
-  // Types a path into the file dialog's name field (control 1148) and presses its Open button (IDOK).
+  // Types a path into the file dialog's name field (control 1148 in an open dialog, 1001 in a save dialog) and
+  // presses its Open or Save button (IDOK).
   public static bool ChooseFile(IntPtr dialog, string path) {
     IntPtr field = IntPtr.Zero;
     EnumChildWindows(dialog, (window, data) => {
       var name = new System.Text.StringBuilder(64); GetClassName(window, name, 64);
-      if (name.ToString() == "Edit" && GetDlgCtrlID(window) == 1148) { field = window; return false; }
+      int id = GetDlgCtrlID(window);
+      if (name.ToString() == "Edit" && (id == 1148 || id == 1001)) { field = window; return false; }
       return true;
     }, IntPtr.Zero);
     if (field == IntPtr.Zero) return false;
@@ -998,11 +1148,18 @@ public static class ShellWindow {
 
   [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
 
-  // A window's frame on the screen, whether it takes input, and its owner.
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+  // A window's frame on the screen, whether it takes input, its owner, its styles, its region's box (0: none) and
+  // whether the system keeps it off the screen (cloaked).
   public static string Info(IntPtr hwnd) {
     RECT r; GetWindowRect(hwnd, out r);
+    RECT box; int region = GetWindowRgnBox(hwnd, out box);
+    int cloaked; DwmGetWindowAttribute(hwnd, 14, out cloaked, 4);  // DWMWA_CLOAKED
     return r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top) + " enabled=" + IsWindowEnabled(hwnd) +
-      " owner=" + GetWindow(hwnd, 4);  // GW_OWNER
+      " owner=" + GetWindow(hwnd, 4) +  // GW_OWNER
+      " style=" + GetWindowLongW(hwnd, -16).ToString("x8") + " exstyle=" + GetWindowLongW(hwnd, -20).ToString("x8") +
+      " region=" + region + ":" + box.Left + "," + box.Top + "," + box.Right + "," + box.Bottom + " cloaked=" + cloaked;
   }
 
   // Every shown top-level window of the desktop, whichever process it is of: handle, process id, class, title.
@@ -1065,7 +1222,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   if ($Action -eq "close") { [void](Owned-Processes) }
   if ($Action -eq "pip-shot") { $A2 = Shell-Data }  # The scheduled task does not inherit the session's environment.
@@ -1101,6 +1258,10 @@ function Shell-Window {
   if ($window -eq [IntPtr]::Zero) { throw "the shell has no window" }
   return $window
 }
+
+# What an action sends (a posted key too) counts as the system's last input: while the person was away before
+# it, it is noted as the script's own, so the next action still finds them away.
+$away = [ShellWindow]::Idle()
 
 switch ($Action) {
   "idle" { Assert-Idle; "idle" }
@@ -1159,11 +1320,18 @@ switch ($Action) {
   }
   "move" { [ShellWindow]::Move((Shell-Window), [int]$A1, [int]$A2); "moved" }
   "pointer" { [ShellWindow]::Pointer((Shell-Window), [int]$A1, [int]$A2) }
-  "tree" { [ShellWindow]::Tree((Shell-Window)) }
+  "tree" { if ($A1) { [ShellWindow]::Tree([IntPtr][long]$A1) } else { [ShellWindow]::Tree((Shell-Window)) } }
   "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, [string]$A2); "pressed" }
   "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, [string]$A4, (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
+  "real-click" { [ShellWindow]::RealClick((Shell-Window), [int]$A1, [int]$A2, [string]$A3) }
+  "adopt" { [ShellWindow]::Adopt([int]$A1) }
+  "real-drag" {
+    $from = $A1.Split(","); $to = $A2.Split(",")
+    [ShellWindow]::RealDrag((Shell-Window), [int]$from[0], [int]$from[1], [int]$to[0], [int]$to[1])
+  }
+  "real-move" { [ShellWindow]::RealMove((Shell-Window), [int]$A1, [int]$A2) }
   "front-restore" { [ShellWindow]::FrontRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   # The delta comes as =<delta>: a bare negative number would read as a parameter's name.
@@ -1211,6 +1379,12 @@ switch ($Action) {
       ($toast.Content.GetElementsByTagName("text") | ForEach-Object { $_.InnerText }) -join " | "
     }
   }
+  # One of the shell's windows by its handle (`all-windows` lists them), as PrintWindow draws it.
+  "capture" {
+    $ids = [uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })
+    if ([ShellWindow]::All($ids) -notmatch "(?m)^$([long]$A1)\t") { throw "not a window of the shell" }
+    [ShellWindow]::Capture([IntPtr][long]$A1, $A2); "saved $A2"
+  }
   "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
   "pip-shot" {
     if ($A2) { $env:OPENARC_DATA_DIR = $A2 }
@@ -1233,3 +1407,5 @@ switch ($Action) {
   }
   default { throw "unknown action $Action" }
 }
+
+if ($away -ge 120 -and $Action -ne "adopt") { [ShellWindow]::Sent($away) }

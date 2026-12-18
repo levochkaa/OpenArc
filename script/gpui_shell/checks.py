@@ -109,6 +109,30 @@ class Driver:
         """A right click at that fraction of the window, over the page."""
         raise NotImplementedError
 
+    # A person's pointer: the system's own, so the system hit-tests the window for every move and press (a drag area
+    # there moves the window, a page's own window takes the pointer), which a click posted to the window skips.
+    def person_click(self, x: float, y: float, scale: float, button: str = "left") -> None:
+        """A click of the system's pointer at a point of the window (its points from the top left; `scale` pixels a
+        point), `left` or `right`. The pointer stays there."""
+        raise NotImplementedError
+
+    def person_move(self, x: float, y: float, scale: float) -> None:
+        """Moves the system's pointer to a point of the window, as a hand does."""
+        raise NotImplementedError
+
+    def person_move_page(self, x: float, y: float) -> None:
+        """Moves the system's pointer to that fraction of the window, over the page."""
+        raise NotImplementedError
+
+    def person_drag(self, start: tuple[float, float], end: tuple[float, float], scale: float) -> None:
+        """A press of the system's pointer at `start`, the pointer moved to `end` while held, and the release
+        (points, as above)."""
+        raise NotImplementedError
+
+    def window_origin(self) -> tuple[int, int]:
+        """Where the shell's window is on the screen, in pixels."""
+        raise NotImplementedError
+
     def right_click_point(self, x: float, y: float, scale: float) -> None:
         """A right click at a point of the window (its points from the top left; `scale` pixels a point)."""
         raise NotImplementedError
@@ -389,6 +413,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         ("library-left", press("action openarc::ViewLibrary"), dict(library=None, sidebar=True)),
+        *person_steps(driver, open_location),
         *small_gaps_steps(driver, open_location),
         *engine_steps(driver, open_location, find),
         *input_method_steps(driver, open_location),
@@ -414,6 +439,95 @@ def scenario(driver: Driver) -> list[Step]:
         *chat_steps(driver),
         *max_steps(driver),
         *sheet_steps(driver, open_location),
+    ]
+
+
+def person_steps(driver: Driver, open_location) -> list[Step]:
+    """The window's basic controls played as a person plays them, with the system's pointer and keyboard: each press
+    goes through the system's hit test of the window, and each leave through the page's own window. The scenario's
+    other steps press through the control file, which reaches the handler whatever lies over the control."""
+    site = driver.site
+    seen: dict[str, object] = {}
+
+    def anchor(identifier: str) -> tuple[float, float, float, float, float]:
+        answer = driver.command(f"anchor {identifier}")
+        try:
+            x, y, width, height, scale = (float(part) for part in answer.split())
+        except ValueError:
+            raise RuntimeError(f"no place for {identifier}: {answer}") from None
+        return x, y, width, height, scale
+
+    def center(identifier: str) -> tuple[float, float, float]:
+        x, y, width, height, scale = anchor(identifier)
+        return x + width / 2, y + height / 2, scale
+
+    def click(identifier: str, button: str = "left"):
+        return lambda: driver.person_click(*center(identifier), button)
+
+    def toolbar(shown: bool):
+        def run():
+            if bool(driver.state().get("toolbar")) != shown:
+                driver.command("action openarc::ToggleSiteToolbar")
+        return run
+
+    def tab_row(title: str):
+        def run():
+            answer = driver.command(f"tab-anchor {title}")
+            try:
+                x, y, width, height, scale = (float(part) for part in answer.split())
+            except ValueError:
+                raise RuntimeError(f"no row {title}: {answer}") from None
+            driver.person_click(x + width / 2, y + height / 2, scale)
+        return run
+
+    def drag_toolbar(dx: float, dy: float):
+        def run():
+            seen["origin"] = driver.window_origin()
+            # An empty place of the toolbar: between Reload and the address.
+            x, y, width, height, scale = anchor("browser.site.reload")
+            address = anchor("browser.site-toolbar.url")[0]
+            start = (x + width + (address - x - width) / 2, y + height / 2)
+            seen["moved"] = (round(dx * scale), round(dy * scale))
+            driver.person_drag(start, (start[0] + dx, start[1] + dy), scale)
+        return run
+
+    def window_moved(state: dict) -> list[str]:
+        before, moved = seen.get("origin"), seen.get("moved")
+        now = driver.window_origin()
+        if before is None or moved is None:
+            return ["the drag did not start"]
+        wanted = (before[0] + moved[0], before[1] + moved[1])
+        near = abs(now[0] - wanted[0]) <= 3 and abs(now[1] - wanted[1]) <= 3
+        return [] if near else [f"the window is at {now}, {wanted} wanted (from {before})"]
+
+    return [
+        ("person-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
+        ("person-toolbar-shown", toolbar(True), dict(toolbar=True, sidebar=True)),
+        # The sidebar's button, which lies over the header's window drag area.
+        ("person-sidebar-button-hides", click("browser.sidebar.toggle"), dict(sidebar=False)),
+        # Ctrl+S from the page shows it again: the page never takes the key.
+        ("person-sidebar-key-shows", lambda: driver.page_shortcut(0.6, 0.5, "ctrl+s"), dict(sidebar=True)),
+        ("person-front-released", driver.release_front, dict(sidebar=True)),
+        # The toolbar's controls lie over its window drag area.
+        ("person-toolbar-address-opens", click("browser.site-toolbar.url"), dict(command_bar=True)),
+        ("person-toolbar-address-closed", lambda: driver.key("Escape"), dict(command_bar=False)),
+        ("person-site-controls-open", click("browser.site.controls"), dict(site_controls=True)),
+        # Its own button closes the popover, as any press outside it does.
+        ("person-site-controls-button-closes", click("browser.site.controls"), dict(site_controls=False)),
+        # Hover follows the pointer onto a button and lets go when the pointer leaves for the page's own window.
+        ("person-hover", lambda: driver.person_move(*center("browser.site.split-view")),
+         dict(hovered=lambda identifier: bool(identifier))),
+        ("person-hover-leaves-to-page", lambda: driver.person_move_page(0.6, 0.5), dict(hovered=None)),
+        # An empty place of the toolbar moves the window, and back.
+        ("person-toolbar-drags-window", drag_toolbar(40, 30), window_moved),
+        ("person-toolbar-drags-back", drag_toolbar(-40, -30), window_moved),
+        # A row of the sidebar shows its tab.
+        ("person-tab-row", tab_row("Red"), dict(shown="Red")),
+        ("person-toolbar-hidden", toolbar(False), dict(toolbar=False)),
+        # The address row's menu, with the toolbar's commands.
+        ("person-address-menu", click("browser.sidebar.url", "right"),
+         dict(menu=lambda items: bool(items) and len(items) >= 3)),
+        ("person-address-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
     ]
 
 
@@ -1529,11 +1643,11 @@ def standard_key_steps(driver: Driver, open_location) -> list[Step]:
     in_page = lambda name: lambda: (driver.page_shortcut(0.6, 0.5, name), time.sleep(1.0))  # noqa: E731
 
     # History handles Escape itself, e.g. after the click in page_shortcut selects a row. Test the
-    # browser's unhandled Escape on the fixture that only consumes Ctrl+S, including in a filtered run.
+    # browser's unhandled Escape on the fixture that only consumes Ctrl+P, including in a filtered run.
     keys_page = f"{site}/engine-keys.html"
 
     def on_keys_page(state: dict) -> bool:
-        return state.get("url") == f"http://{keys_page}" and state.get("shown") in ("Keys", "Keys kept ctrl+s")
+        return state.get("url") == f"http://{keys_page}" and state.get("shown") in ("Keys", "Keys kept ctrl+p")
 
     def downloads():
         if not on_keys_page(driver.state()):
@@ -1574,8 +1688,11 @@ def standard_key_steps(driver: Driver, open_location) -> list[Step]:
     return [
         ("keys-red", open_location(f"{site}/red.html"), dict(shown="Red")),
         ("keys-page", open_location(keys_page), dict(shown="Keys")),
-        # The page's own Ctrl+S: no Save As.
-        ("keys-page-keeps-ctrl-s", in_page("ctrl+s"), dict(shown="Keys kept ctrl+s")),
+        # The page's own Ctrl+P: no print dialog.
+        ("keys-page-keeps-ctrl-p", in_page("ctrl+p"), dict(shown="Keys kept ctrl+p")),
+        # Ctrl+S hides and shows the sidebar from the page, as ⌘S does on the Mac; the page never sees it.
+        ("keys-ctrl-s-hides-sidebar", in_page("ctrl+s"), dict(sidebar=False, shown="Keys kept ctrl+p")),
+        ("keys-ctrl-s-shows-sidebar", in_page("ctrl+s"), dict(sidebar=True)),
         # Alt+Left and Alt+Right go back and forward from the page.
         ("keys-alt-left", in_page("alt+Left"), dict(url=lambda url: (url or "").endswith("/red.html"))),
         ("keys-alt-right", in_page("alt+Right"), dict(url=lambda url: (url or "").endswith("/engine-keys.html"))),
