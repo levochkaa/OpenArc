@@ -2,10 +2,10 @@ App::set_window_appearance works off macOS: every window reports the app's appea
 (and App::window_appearance) over the system's until it is set back to None, where macOS sets NSApp.appearance.
 
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index 7edf6b0a..a2bb09d4 100644
+index 4cd1c38..843e417 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
-@@ -2045,7 +2045,7 @@ impl App {
+@@ -2076,7 +2076,7 @@ impl App {
  
      /// Returns the appearance of the application's windows.
      pub fn window_appearance(&self) -> WindowAppearance {
@@ -14,7 +14,7 @@ index 7edf6b0a..a2bb09d4 100644
      }
  
      /// Overrides the appearance (light/dark) applied to the app's windows, independent of
-@@ -2057,9 +2057,12 @@ impl App {
+@@ -2088,9 +2088,12 @@ impl App {
      /// when the app uses a dark theme while the system is in light mode (or vice versa)
      /// so the window edges render to match the theme. While an appearance is forced,
      /// windows stop tracking system light/dark changes; pass `None` to resume following
@@ -29,10 +29,10 @@ index 7edf6b0a..a2bb09d4 100644
  
      /// Returns the window button layout configuration when supported.
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 4bfe8814..d0540df0 100644
+index 0865ea4..9609f89 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -3667,9 +3667,9 @@ impl Window {
+@@ -3531,9 +3531,9 @@ impl Window {
              .retain(|callback| callback(self, cx));
      }
  
@@ -44,7 +44,7 @@ index 4bfe8814..d0540df0 100644
      }
  
      /// Returns the size of the drawable area within the window.
-@@ -12354,3 +12354,25 @@ mod inspector_tests {
+@@ -13015,3 +13015,25 @@ mod inspector_tests {
          .expect("closed inspector has no bookkeeping and no style overrides");
      }
  }

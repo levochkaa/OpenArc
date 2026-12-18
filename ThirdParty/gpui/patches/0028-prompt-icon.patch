@@ -3,10 +3,10 @@ NSAlert's icon on macOS (PlatformWindow::prompt_with_icon; elsewhere the icon is
 same). The shell's add-on install prompt shows the add-on's icon so.
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index c7469c5a..2ad9e3d7 100644
+index b510e1f..665d816 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1332,6 +1332,19 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1349,6 +1349,19 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          detail: Option<&str>,
          answers: &[PromptButton],
      ) -> Option<oneshot::Receiver<usize>>;
@@ -27,10 +27,10 @@ index c7469c5a..2ad9e3d7 100644
      /// Requests that the operating system draw attention to this window.
      fn request_attention(&self) {}
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index ae0da62c..71e7ef5f 100644
+index 7842566..0865ea4 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -7820,6 +7820,23 @@ impl Window {
+@@ -7651,6 +7651,23 @@ impl Window {
          answers: &[T],
          cx: &mut App,
      ) -> oneshot::Receiver<usize>
@@ -54,7 +54,7 @@ index ae0da62c..71e7ef5f 100644
      where
          T: Clone + Into<PromptButton>,
      {
-@@ -7836,7 +7853,7 @@ impl Window {
+@@ -7667,7 +7684,7 @@ impl Window {
          let receiver = match &prompt_builder {
              PromptBuilder::Default => self
                  .platform_window
@@ -63,11 +63,11 @@ index ae0da62c..71e7ef5f 100644
                  .unwrap_or_else(|| {
                      self.build_custom_prompt(&prompt_builder, level, message, detail, &answers, cx)
                  }),
-diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
-index 34012ba1..c9cf96c2 100644
---- a/gpui_macos/src/window.rs
-+++ b/gpui_macos/src/window.rs
-@@ -1822,6 +1822,17 @@ impl PlatformWindow for MacWindow {
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 7be62ab..abba1ae 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -1923,6 +1923,17 @@ impl PlatformWindow for MacWindow {
          msg: &str,
          detail: Option<&str>,
          answers: &[PromptButton],
@@ -85,7 +85,7 @@ index 34012ba1..c9cf96c2 100644
      ) -> Option<oneshot::Receiver<usize>> {
          // NSAlert's first button keeps Return and Cancel keeps Escape, but the keyboard
          // focus (and therefore Space) defaults to Cancel, leaving the middle button of
-@@ -1849,6 +1860,13 @@ impl PlatformWindow for MacWindow {
+@@ -1950,6 +1961,13 @@ impl PlatformWindow for MacWindow {
              alert.setInformativeText(detail_text.as_ref());
          }
  

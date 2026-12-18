@@ -14,7 +14,6 @@ use gpui::{
     Size, SubpixelSprite, Underline, WindowBackgroundAppearance, quad_depth, quad_depth_scale,
 };
 use gpui_util::ResultExt;
-#[cfg(any(test, feature = "headless-renderer"))]
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_STAGING,
 };
@@ -589,7 +588,6 @@ impl D3D11Renderer {
     }
 
     /// Copies the render target into a CPU-readable texture and returns it as BGRA.
-    #[cfg(any(test, feature = "headless-renderer"))]
     pub(crate) fn read_render_target(
         &self,
         background: WindowBackgroundAppearance,
@@ -649,6 +647,80 @@ impl D3D11Renderer {
         } else {
             gpui::BgraImage::from_premultiplied_bgra(width, height, pixels)
         }
+    }
+
+    /// Renders `scene`, of `size`, into a texture of its own with the window's pipelines and atlas, and reads it
+    /// back as BGRA: a scene drawn off screen, sized apart from the window, presenting nothing. The window's own
+    /// target, depth buffer and viewport come back once it is drawn.
+    pub fn render_scene_to_image(
+        &mut self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+    ) -> Result<gpui::BgraImage> {
+        anyhow::ensure!(
+            !self.skip_draws,
+            "no offscreen image while recovering from a lost device"
+        );
+        anyhow::ensure!(
+            size.width.0 > 0 && size.height.0 > 0,
+            "invalid offscreen image size: {size:?}"
+        );
+        let (width, height) = (size.width.0 as u32, size.height.0 as u32);
+        let device = self
+            .devices
+            .as_ref()
+            .context("devices missing")?
+            .device
+            .clone();
+        let texture = unsafe {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: width,
+                Height: height,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: RENDER_TARGET_FORMAT,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                CPUAccessFlags: 0,
+                MiscFlags: 0,
+            };
+            let mut output = None;
+            device.CreateTexture2D(&desc, None, Some(&mut output))?;
+            output.context("creating the offscreen texture")?
+        };
+        let mut view = None;
+        unsafe { device.CreateRenderTargetView(&texture, None, Some(&mut view))? };
+        let (depth_texture, depth_view) =
+            create_depth_stencil_texture_and_view(&device, width, height)?;
+        let viewport = D3D11_VIEWPORT {
+            TopLeftX: 0.0,
+            TopLeftY: 0.0,
+            Width: width as f32,
+            Height: height as f32,
+            MinDepth: 0.0,
+            MaxDepth: 1.0,
+        };
+        // The offscreen target stands in for the window's while the scene is drawn.
+        let resources = self.resources.as_mut().context("resources missing")?;
+        let window_target = std::mem::replace(&mut resources.render_target, Some(texture));
+        let window_view = std::mem::replace(&mut resources.render_target_view, view);
+        let window_depth = std::mem::replace(&mut resources.depth_stencil_texture, depth_texture);
+        let window_depth_view = std::mem::replace(&mut resources.depth_stencil_view, depth_view);
+        let window_viewport = std::mem::replace(&mut resources.viewport, viewport);
+        let image = self
+            .render(scene, clear_color(WindowBackgroundAppearance::Transparent))
+            .and_then(|()| self.read_render_target(WindowBackgroundAppearance::Transparent));
+        let resources = self.resources.as_mut().context("resources missing")?;
+        resources.render_target = window_target;
+        resources.render_target_view = window_view;
+        resources.depth_stencil_texture = window_depth;
+        resources.depth_stencil_view = window_depth_view;
+        resources.viewport = window_viewport;
+        image
     }
 
     fn set_viewport_depth_range(&self, minimum_depth: f32, maximum_depth: f32) -> Result<()> {
@@ -1963,11 +2035,86 @@ pub(crate) mod shader_resources {
                 compiled_shader!("polychrome_sprite_ps")
             }
         };
-        // The build script emits empty placeholders when it cannot run fxc.exe.
-        anyhow::ensure!(
-            !bytes.is_empty(),
-            "gpui_renderer_d3d11 was built without compiled shaders; see build.rs"
-        );
+        // The build script emits empty placeholders when it cannot run fxc.exe: a debug build
+        // cross-compiled on another system. Such a build compiles the built-in source when the
+        // renderer first needs a shader, so it still runs on Windows.
+        if bytes.is_empty() {
+            return runtime_shader_bytes(module, stage);
+        }
+        Ok(bytes)
+    }
+
+    fn runtime_shader_bytes(module: ShaderModule, stage: ShaderStage) -> Result<&'static [u8]> {
+        use windows::{
+            Win32::Graphics::Direct3D::Fxc::{D3DCOMPILE_DEBUG, D3DCOMPILE_SKIP_OPTIMIZATION, D3DCompile},
+            core::PCSTR,
+        };
+
+        static COMPILED: std::sync::Mutex<Vec<(ShaderModule, ShaderStage, &'static [u8])>> =
+            std::sync::Mutex::new(Vec::new());
+        let mut compiled = COMPILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, _, bytes)) = compiled
+            .iter()
+            .find(|(compiled_module, compiled_stage, _)| *compiled_module == module && *compiled_stage == stage)
+        {
+            return Ok(bytes);
+        }
+
+        let name = match module {
+            ShaderModule::Quad => "quad",
+            ShaderModule::OpaqueQuad => "opaque_quad",
+            ShaderModule::Shadow => "shadow",
+            ShaderModule::Underline => "underline",
+            ShaderModule::PathTile => "path_tile",
+            ShaderModule::MonochromeSprite => "monochrome_sprite",
+            ShaderModule::SubpixelSprite => "subpixel_sprite",
+            ShaderModule::PolychromeSprite => "polychrome_sprite",
+        };
+        let (entry, target) = match stage {
+            ShaderStage::Vertex => (format!("{name}_vertex\0"), c"vs_4_1"),
+            ShaderStage::Fragment => (format!("{name}_fragment\0"), c"ps_4_1"),
+        };
+        let source = include_str!("shaders.hlsl");
+        let mut blob = None;
+        let mut errors = None;
+        // SAFETY: the source, its name, the entry point and the target outlive the call, and the
+        // strings end in a NUL.
+        let result = unsafe {
+            D3DCompile(
+                source.as_ptr().cast(),
+                source.len(),
+                PCSTR::from_raw(c"shaders.hlsl".as_ptr().cast()),
+                None,
+                None,
+                PCSTR::from_raw(entry.as_ptr()),
+                PCSTR::from_raw(target.as_ptr().cast()),
+                D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION,
+                0,
+                &mut blob,
+                Some(&mut errors),
+            )
+        };
+        if let Err(error) = result {
+            let message = errors.map(|errors| {
+                // SAFETY: the compiler's messages are a NUL-terminated string the blob owns.
+                unsafe { std::ffi::CStr::from_ptr(errors.GetBufferPointer().cast()) }
+                    .to_string_lossy()
+                    .into_owned()
+            });
+            anyhow::bail!(
+                "compiling {} at startup: {}",
+                entry.trim_end_matches('\0'),
+                message.unwrap_or_else(|| error.to_string())
+            );
+        }
+        let blob = blob.ok_or_else(|| anyhow::anyhow!("the shader compiler returned nothing"))?;
+        // SAFETY: the blob owns `GetBufferSize` bytes at `GetBufferPointer`.
+        let bytes: &'static [u8] = unsafe {
+            std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize())
+        }
+        .to_vec()
+        .leak();
+        compiled.push((module, stage, bytes));
         Ok(bytes)
     }
 }

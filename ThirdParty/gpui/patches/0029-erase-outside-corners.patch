@@ -5,10 +5,34 @@ lies outside the rounded rect instead of inside it, the macOS window leaves eras
 other platforms ignore them.
 
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index 7bbe681c..f92f75c8 100644
+index 7587267..47d2a38 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
-@@ -1211,6 +1211,9 @@ pub struct PaintNativeView {
+@@ -1242,6 +1242,11 @@ impl HitboxId {
+         Self(self.0.wrapping_add(1))
+     }
+ 
++    /// An id no hitbox has, for a primitive that takes no mouse input.
++    pub(crate) const fn none() -> Self {
++        Self(u64::MAX)
++    }
++
+     /// A placeholder for tests where the identity of the hitbox does not matter.
+     #[cfg(any(test, feature = "test-support"))]
+     pub const fn placeholder() -> Self {
+@@ -1260,6 +1265,11 @@ impl NativeViewId {
+         Self(self.0 + 1)
+     }
+ 
++    /// An id no view has, for the `index`th primitive of a scene that erases without a view.
++    pub(crate) fn eraser(index: usize) -> Self {
++        Self(u64::MAX / 2 + index as u64)
++    }
++
+     /// Makes an ID for a test that needs one without a window to attach a view to.
+     #[cfg(any(test, feature = "test-support"))]
+     pub fn for_test(id: u64) -> Self {
+@@ -1291,6 +1301,9 @@ pub struct PaintNativeView {
      pub scale: f32,
      /// The radii of the view's corners on its bounds, before the scale.
      pub corner_radii: Corners<ScaledPixels>,
@@ -18,27 +42,20 @@ index 7bbe681c..f92f75c8 100644
      /// The color to show where the view has not caught up with these bounds,
      /// or a transparent color for none.
      pub background: Hsla,
-diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 71e7ef5f..4bfe8814 100644
---- a/gpui/src/window.rs
-+++ b/gpui/src/window.rs
-@@ -791,6 +791,11 @@ impl HitboxId {
- }
- 
- impl HitboxId {
-+    /// An id no hitbox has, for a primitive that takes no mouse input.
-+    pub(crate) const fn none() -> Self {
-+        Self(u64::MAX)
-+    }
-+
-     /// Checks if the hitbox with this ID is currently hovered. Returns `false` during keyboard
-     /// input modality so that keyboard navigation suppresses hover highlights. Except when handling
-     /// `ScrollEvent`, this is typically what you want when determining whether to handle mouse
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 7839fe66..17a412b5 100644
+index 79a8950..9d293c9 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
-@@ -359,12 +359,40 @@ impl Element for NativeViewElement {
+@@ -1,7 +1,7 @@
+ use crate::{Action, KeyBinding, KeyDownEvent, PlatformInput};
+ use crate::{
+     AnyWindowHandle, App, Bounds, Corners, Element, ElementId, FocusHandle, FocusId, Focusable,
+-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
++    GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId, InteractiveElement,
+     IntoElement, LayoutId, NativeViewId, PaintNativeView, ParentElement, Pixels, Point, Style,
+     Styled, Window, div,
+ };
+@@ -332,12 +332,40 @@ impl Element for NativeViewElement {
              offset,
              scale,
              corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
@@ -61,7 +78,7 @@ index 7839fe66..17a412b5 100644
 +            return;
 +        }
 +        // An id no view has, a new one for each eraser, so the scene keeps them all.
-+        let id = NativeViewId(u64::MAX / 2 + self.next_frame.scene.paint_operations.len() as u64);
++        let id = NativeViewId::eraser(self.next_frame.scene.paint_operations.len());
 +        self.next_frame.scene.insert_primitive(PaintNativeView {
 +            order: 0,
 +            id,
@@ -79,11 +96,29 @@ index 7839fe66..17a412b5 100644
      /// Tells the platform which native view, if any, the focused handle belongs to.
      pub(super) fn sync_native_view_focus(&mut self) {
          self.native_views.retain(|view| view.strong_count() > 0);
-diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
-index 471397c6..10b974d0 100644
---- a/gpui_apple/src/metal_renderer.rs
-+++ b/gpui_apple/src/metal_renderer.rs
-@@ -1501,6 +1501,8 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index e7f8230..0c77ac6 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
+@@ -528,7 +528,12 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+     // The scene's native views are sorted by draw order, so the ones painted
+     // later, which belong in front, come last.
+     let mut stacking = Vec::new();
+-    for placement in &scene.native_views {
++    // Erasers are no views.
++    for placement in scene
++        .native_views
++        .iter()
++        .filter(|native_view| !native_view.erases_outside)
++    {
+         if !stacking.contains(&placement.id) {
+             stacking.push(placement.id);
+         }
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index d54c105..e4e51aa 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -1507,6 +1507,8 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
                      bottom_right: native_view.corner_radii.bottom_right * scale,
                      bottom_left: native_view.corner_radii.bottom_left * scale,
                  },
@@ -92,7 +127,7 @@ index 471397c6..10b974d0 100644
              }
          }))?,
      })
-@@ -1703,6 +1705,9 @@ pub struct NativeViewBounds {
+@@ -1709,6 +1711,9 @@ pub struct NativeViewBounds {
      pub bounds: Bounds<ScaledPixels>,
      pub content_mask: ContentMask<ScaledPixels>,
      pub corner_radii: Corners<ScaledPixels>,
@@ -101,12 +136,12 @@ index 471397c6..10b974d0 100644
 +    pub padding: [u32; 3],
  }
  
- #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
-diff --git a/gpui_apple/src/shaders.metal b/gpui_apple/src/shaders.metal
-index 35c943cf..d3666ccd 100644
---- a/gpui_apple/src/shaders.metal
-+++ b/gpui_apple/src/shaders.metal
-@@ -1026,12 +1026,14 @@ fragment float4 native_view_fragment(
+ #[cfg(any(test, feature = "headless-renderer"))]
+diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
+index 6d477a7..75560d1 100644
+--- a/gpui_renderer_metal/src/shaders.metal
++++ b/gpui_renderer_metal/src/shaders.metal
+@@ -1035,12 +1035,14 @@ fragment float4 native_view_fragment(
      NativeViewVertexOutput input [[stage_in]],
      constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]]) {
    NativeViewBounds native_view = native_views[input.native_view_id];
@@ -126,21 +161,3 @@ index 35c943cf..d3666ccd 100644
  }
  
  float4 hsla_to_rgba(Hsla hsla) {
-diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
-index e7f8230a..0c77ac64 100644
---- a/gpui_macos/src/window/native_views.rs
-+++ b/gpui_macos/src/window/native_views.rs
-@@ -528,7 +528,12 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
-     // The scene's native views are sorted by draw order, so the ones painted
-     // later, which belong in front, come last.
-     let mut stacking = Vec::new();
--    for placement in &scene.native_views {
-+    // Erasers are no views.
-+    for placement in scene
-+        .native_views
-+        .iter()
-+        .filter(|native_view| !native_view.erases_outside)
-+    {
-         if !stacking.contains(&placement.id) {
-             stacking.push(placement.id);
-         }

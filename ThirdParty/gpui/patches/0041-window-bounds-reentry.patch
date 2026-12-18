@@ -1,8 +1,15 @@
+A window's bounds change that arrives while the app is being updated waits for the update to end. Attaching or
+hiding a child window (a native view) can make the platform report the window's new bounds at once, inside the
+update that did it, and the handler borrowed the app again. Live resizing stays synchronous: the handler runs at
+once whenever the app is free.
+
 diff --git a/gpui/src/app/async_context.rs b/gpui/src/app/async_context.rs
-index 24aeff46..7bceb854 100644
+index d64ed7d..7002bd3 100644
 --- a/gpui/src/app/async_context.rs
 +++ b/gpui/src/app/async_context.rs
-@@ -148,2 +148,22 @@ impl AppContext for AsyncApp {
+@@ -146,6 +146,26 @@ impl AppContext for AsyncApp {
+ }
+ 
  impl AsyncApp {
 +    /// Attaching or hiding a child window can synchronously notify us of its new bounds.
 +    /// Keep live resizing synchronous, but wait out a reentrant notification. The platform
@@ -25,11 +32,15 @@ index 24aeff46..7bceb854 100644
 +    }
 +
      /// Schedules all windows in the application to be redrawn.
+     pub fn refresh(&self) {
+         let app = self.app();
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 16d37e5b..d0746271 100644
+index cb210ba..a072c36 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -2417,18 +2417,8 @@ impl Window {
+@@ -2403,22 +2403,12 @@ impl Window {
+             }
+         }));
          platform_window.on_resize(Box::new({
 -            let mut cx = cx.to_async();
 -            move |_, _| {
@@ -52,3 +63,5 @@ index 16d37e5b..d0746271 100644
 +            let cx = cx.to_async();
 +            move || cx.window_bounds_changed(handle)
          }));
+         platform_window.on_display_changed(Box::new({
+             let cx = cx.to_async();

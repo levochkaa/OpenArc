@@ -1,8 +1,15 @@
-diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
---- a/gpui_macos/src/window.rs
-+++ b/gpui_macos/src/window.rs
-@@ -722,4 +722,9 @@
+macOS: a scene that moves or resizes a native view that stays on screen is presented in the transaction that
+changes the view (`presentsWithTransaction`), and so is every frame AppKit asks for synchronously (a live resize,
+a display change), so the view and the opening GPUI leaves for it change in the same frame. A view moved by its
+frame or its transform counts, not only one moved by its offset.
 
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index abba1ae..d1c470b 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -722,6 +722,11 @@ struct MacWindowState {
+ }
+ 
  impl MacWindowState {
 +    fn set_synchronous_frame(&mut self, active: bool) {
 +        let in_step = self.native_views.presentation.synchronous_frame(active);
@@ -11,7 +18,9 @@ diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
 +
      fn move_traffic_light(&mut self) {
          if !self.native_titlebar_visible {
-@@ -2289,9 +2294,7 @@
+             self.update_native_titlebar_visibility();
+@@ -2392,11 +2397,9 @@ impl PlatformWindow for MacWindow {
+         let native_view_layout = native_views::plan_layout(&this, scene);
          native_views::update_background(&mut this, scene);
          native_views::scene_drawn(&mut this, scene);
 -        // While a view moves by its offset, scenes are presented in the compositor's transaction, the one that
@@ -19,45 +28,56 @@ diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
 -        if native_view_layout.moves_by_offset != this.native_views.presents_in_step {
 -            this.native_views.presents_in_step = native_view_layout.moves_by_offset;
 -            this.renderer.set_presents_with_transaction(native_view_layout.moves_by_offset);
-+        let in_step = this.native_views.presentation.scene(native_view_layout.moves_by_offset);
++        let in_step = this.native_views.presentation.scene(native_view_layout.moves_native_views);
 +        if this.renderer.presents_with_transaction() != in_step {
 +            this.renderer.set_presents_with_transaction(in_step);
          }
          this.renderer.draw(scene);
-@@ -3595,5 +3598,5 @@
+         drop(this);
+@@ -3734,7 +3737,7 @@ extern "C" fn window_did_change_key_status(this: &AnyObject, selector: Sel, _: *
+ 
          if lock.activated_least_once {
              if let Some(mut callback) = lock.request_frame_callback.take() {
 -                lock.renderer.set_presents_with_transaction(true);
 +                lock.set_synchronous_frame(true);
                  lock.stop_display_link();
                  drop(lock);
-@@ -3606,5 +3609,5 @@
+                 callback(RequestFrameOptions {
+@@ -3745,7 +3748,7 @@ extern "C" fn window_did_change_key_status(this: &AnyObject, selector: Sel, _: *
+ 
                  let mut lock = window_state.lock();
                  lock.request_frame_callback = Some(callback);
 -                lock.renderer.set_presents_with_transaction(false);
 +                lock.set_synchronous_frame(false);
                  lock.start_display_link();
              }
-@@ -3725,5 +3728,5 @@
+         } else {
+@@ -3866,7 +3869,7 @@ extern "C" fn display_layer(this: &AnyObject, _: Sel, _: *mut AnyObject) {
+     let window_state = unsafe { get_window_state(this) };
      let mut lock = window_state.lock();
      if let Some(mut callback) = lock.request_frame_callback.take() {
 -        lock.renderer.set_presents_with_transaction(true);
 +        lock.set_synchronous_frame(true);
          lock.stop_display_link();
          drop(lock);
-@@ -3736,5 +3739,5 @@
+         callback(RequestFrameOptions {
+@@ -3877,7 +3880,7 @@ extern "C" fn display_layer(this: &AnyObject, _: Sel, _: *mut AnyObject) {
+ 
          let mut lock = window_state.lock();
          lock.request_frame_callback = Some(callback);
 -        lock.renderer.set_presents_with_transaction(false);
 +        lock.set_synchronous_frame(false);
          lock.start_display_link();
          drop(lock);
-diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
---- a/gpui_macos/src/window/native_views.rs
-+++ b/gpui_macos/src/window/native_views.rs
-@@ -38,9 +38,28 @@
+         native_views::check_pointer_after_frame(&window_state);
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index 0c77ac6..78dbdec 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
+@@ -37,11 +37,30 @@ use std::{
+ 
  type HitTestCallback = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
-
+ 
 +/// AppKit's synchronous redraws may start or interrupt a moving native view.
 +/// Metal and the view share a transaction while either requires it.
 +#[derive(Default)]
@@ -86,9 +106,69 @@ diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/nativ
 +    pub(super) presentation: Presentation,
      /// The view GPUI has focused, which is the one that should be first responder.
      focused: Option<NativeViewId>,
-@@ -1655,4 +1674,28 @@
-
-     #[test]
+     /// The view a mouse-down event is being delivered to, which may take
+@@ -423,12 +442,7 @@ extern "C" fn container_perform_key_equivalent(_: &AnyObject, _: Sel, _: *mut An
+ 
+ /// Shows the scene's native view background behind the window's content.
+ ///
+-/// A view's frame change reaches the screen a frame or two before the scene
+-/// that moves its opening, so the opening briefly uncovers whatever is behind
+-/// the views. That is the window's background, which is given the color the
+-/// scene asks for. Presenting scenes in step with AppKit would close the gap,
+-/// but costs every frame of a window that shows a native view.
+-///
++/// The color covers a newly exposed opening as a native view appears or disappears.
+ /// The color stays until a scene without native views is drawn. The last
+ /// view's opening is still on screen when the view goes, and would show the
+ /// window's own black through it if the color went with the view.
+@@ -471,9 +485,8 @@ pub(super) struct Layout {
+     corners: Vec<(NativeViewId, Corners)>,
+     /// The views the scene shows, from back to front, if that order changed.
+     stacking: Option<Vec<NativeViewId>>,
+-    /// A view moves through its offset, which the compositor shows with the next transaction: the scene is
+-    /// presented in that transaction too, so the opening and the view move together.
+-    pub(super) moves_by_offset: bool,
++    /// Present a visible view's frame or transform change in the same transaction as its opening.
++    pub(super) moves_native_views: bool,
+ }
+ 
+ /// Works out which attached views the scene moves, shows, hides, or restacks.
+@@ -493,7 +506,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+ 
+     let mut placements = Vec::new();
+     let mut corners = Vec::new();
+-    let mut moves_by_offset = false;
++    let mut moves_native_views = false;
+     for attached in &state.native_views.views {
+         let painted = scene
+             .native_views
+@@ -516,11 +529,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+             )
+         });
+         if attached.placement != placement {
+-            if let (Some(before), Some(after)) = (attached.placement, placement)
+-                && (before.offset != after.offset || before.scale != after.scale)
+-            {
+-                moves_by_offset = true;
+-            }
++            moves_native_views |= attached.placement.is_some() && placement.is_some();
+             placements.push((attached.id, placement));
+         }
+     }
+@@ -543,7 +552,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+         placements,
+         corners,
+         stacking,
+-        moves_by_offset,
++        moves_native_views,
+     }
+ }
+ 
+@@ -1653,6 +1662,30 @@ mod tests {
+     use super::*;
+     use gpui::{point, size};
+ 
++    #[test]
 +    fn a_synchronous_redraw_keeps_the_native_view_in_step() {
 +        let mut presentation = Presentation::default();
 +        assert!(!presentation.scene(false));
@@ -112,6 +192,6 @@ diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/nativ
 +        assert!(!presentation.scene(false));
 +    }
 +
-+    #[test]
+     #[test]
      fn placement_clips_a_view_to_its_content_mask() {
          let scaled = |x: f32, y: f32, width: f32, height: f32| Bounds {

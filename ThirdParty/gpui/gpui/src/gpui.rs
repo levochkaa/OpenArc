@@ -205,7 +205,7 @@ pub use inspector::{Inspector, InspectorElementPath, InspectorRenderer, inspecto
 #[expect(deprecated)]
 pub use interactive::ScrollWheelEvent;
 pub use interactive::{
-    BackGestureEvent, BackGesturePhase, ClickEvent, ExternalDragPayload, ExternalPaths,
+    BackGestureEvent, BackGesturePhase, ClickEvent, ExternalDragPayload, ExternalLinks, ExternalPaths,
     FileDragPaths, FileDropEvent, GestureEvent, InputEvent, KeyDownEvent, KeyEvent, KeyUpEvent,
     KeyboardButton, KeyboardClickEvent, LongPressEvent, ModifiersChangedEvent, MouseButton,
     MouseClickEvent, MouseDownEvent, MouseEvent, MouseExitEvent, MouseMoveEvent,
@@ -280,7 +280,7 @@ pub use profiler::{
 };
 pub use refineable::{Cascade, CascadeSlot, IsEmpty, Refineable};
 pub use scene::{
-    BorderStyle, ContentMask, DrawOrder, HitboxId, MonochromeSprite, NativeViewId, PaddedBool32,
+    BorderStyle, ContentFade, ContentMask, DrawOrder, HitboxId, MonochromeSprite, NativeViewId, PaddedBool32,
     PaintNativeView, PaintSurface, PaintedPath, PathPaint, PolychromeSprite, Primitive,
     PrimitiveBatch, Quad, Scene, Shadow, SpriteAnimationId, SubpixelSprite, Underline, quad_depth,
     quad_depth_scale,

@@ -1,0 +1,19 @@
+`App::open_window_sync` is public. `App::open_window` returns a task now, so the window opens after the update
+that asked for it; the shell opens its windows where it needs them at once (a pop-up placed and filled before its
+event returns, a window handed to the engine in the same call), with the function GPUI keeps for its tests.
+
+diff --git a/gpui/src/app.rs b/gpui/src/app.rs
+index 843e417..4e1410d 100644
+--- a/gpui/src/app.rs
++++ b/gpui/src/app.rs
+@@ -1808,7 +1808,9 @@ impl App {
+         })
+     }
+ 
+-    pub(crate) fn open_window_sync<V: 'static + Render>(
++    /// Opens a window before returning, inside the update that asks for it, as [`Self::open_window`] does once
++    /// its task runs. For an app that needs the window at once: to place it, to fill it, or to hand it on.
++    pub fn open_window_sync<V: 'static + Render>(
+         &mut self,
+         options: crate::WindowOptions,
+         build_root_view: impl FnOnce(&mut Window, &mut App) -> Entity<V>,

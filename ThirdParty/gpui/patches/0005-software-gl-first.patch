@@ -1,11 +1,11 @@
 Linux: among software renderers, GL before Vulkan. Mesa's software Vulkan device presents nothing to an X11
 window on Xvfb or on XWayland under WSLg, where llvmpipe is the only device; its GL device draws.
 
-diff --git a/gpui_wgpu/src/wgpu_context.rs b/gpui_wgpu/src/wgpu_context.rs
-index ac67210..21af4d6 100644
---- a/gpui_wgpu/src/wgpu_context.rs
-+++ b/gpui_wgpu/src/wgpu_context.rs
-@@ -637,8 +637,12 @@ impl WgpuContext {
+diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
+index 271725e..3b90f4d 100644
+--- a/gpui_renderer_wgpu/src/wgpu_context.rs
++++ b/gpui_renderer_wgpu/src/wgpu_context.rs
+@@ -709,8 +709,12 @@ impl WgpuContext {
                  wgpu::DeviceType::VirtualGpu => 3,
                  wgpu::DeviceType::Cpu => 4,
              };

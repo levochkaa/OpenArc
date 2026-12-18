@@ -3,10 +3,10 @@ anything drawn over it) containing that point. The shell puts a layer behind a b
 when a press lands on it and on nothing in front of it.
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 57ffdf53..94a72fd7 100644
+index ebc58c5..d80ae27 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -890,6 +890,12 @@ impl Hitbox {
+@@ -635,6 +635,12 @@ impl Hitbox {
              .any(|id| self.id == *id)
      }
  

@@ -28,7 +28,9 @@ use windows::{
             Power::*,
             SystemInformation::*,
             SystemServices::{GUID_POWER_SAVING_STATUS, POWER_REQUEST_CONTEXT_VERSION},
-            Threading::{POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0},
+            Threading::{
+                GetCurrentThreadId, POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
+            },
         },
         UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -58,6 +60,32 @@ use crate::window::{WindowRegistry, WindowResources, WindowsWindowInner};
 use crate::wrapper::SafeHwnd;
 use gpui::*;
 
+thread_local! {
+    /// The platform attached to this thread's host message loop, which the message hook serves.
+    static ATTACHED_PLATFORM: RefCell<Weak<WindowsPlatformInner>> = const { RefCell::new(Weak::new()) };
+}
+
+/// Gives an attached GPUI platform a message the host's loop took from the queue, before the host
+/// translates and dispatches it. Returns true when GPUI used it and the host must drop it.
+///
+/// The attached platform calls this itself from a `WH_GETMESSAGE` hook on the thread, so a host
+/// that runs an ordinary `GetMessage` / `DispatchMessage` loop needs nothing more.
+pub fn pre_translate_message(msg: &MSG) -> bool {
+    let inner = ATTACHED_PLATFORM.with(|attached| attached.borrow().upgrade());
+    inner.is_some_and(|inner| inner.pre_translate(msg))
+}
+
+unsafe extern "system" fn attached_message_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && wparam.0 == PM_REMOVE.0 as usize && lparam.0 != 0 {
+        // SAFETY: for HC_ACTION, `lparam` points to the message the loop just removed.
+        let msg = unsafe { &mut *(lparam.0 as *mut MSG) };
+        if pre_translate_message(msg) {
+            msg.message = WM_NULL;
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
 pub struct WindowsPlatform {
     inner: Rc<WindowsPlatformInner>,
     /// Absent only for a platform created headless. These resources survive GPU detachment.
@@ -76,6 +104,8 @@ pub struct WindowsPlatform {
     has_package_identity: bool,
     app_identity: RefCell<Option<(String, String)>>,
     system_notifications: RefCell<SystemNotificationState>,
+    /// Set for a platform attached to a host that owns the thread's message loop.
+    host_quit: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 pub(crate) struct WindowsPlatformInner {
@@ -171,6 +201,18 @@ impl Drop for PowerRequest {
 }
 
 impl WindowsPlatform {
+    /// A platform attached to a host that owns the thread's message loop, such as a browser
+    /// engine's. `Platform::run` connects and runs the launch callback, then returns; the host's
+    /// loop dispatches GPUI's windows and tasks, and GPUI sees each message first through a
+    /// `WH_GETMESSAGE` hook. `Platform::quit` calls `request_host_quit` instead of posting
+    /// `WM_QUIT`, so the host can shut its engine down first.
+    pub fn new_attached(request_host_quit: impl Fn() + 'static) -> Result<Self> {
+        let platform = Self::new(false)?;
+        *platform.host_quit.borrow_mut() = Some(Rc::new(request_host_quit));
+        ATTACHED_PLATFORM.with(|attached| *attached.borrow_mut() = Rc::downgrade(&platform.inner));
+        Ok(platform)
+    }
+
     pub fn new(headless: bool) -> Result<Self> {
         anyhow::ensure!(
             headless || cfg!(feature = "d3d11"),
@@ -295,6 +337,7 @@ impl WindowsPlatform {
             has_package_identity: has_package_identity(),
             app_identity: RefCell::new(None),
             system_notifications: RefCell::new(system_notifications),
+            host_quit: RefCell::new(None),
         })
     }
 
@@ -496,12 +539,38 @@ impl Platform for WindowsPlatform {
         }
         on_finish_launching();
 
+        if self.host_quit.borrow().is_some() {
+            // SAFETY: a thread hook for this thread, with a procedure that lives for the process.
+            let hook = unsafe {
+                SetWindowsHookExW(WH_GETMESSAGE, Some(attached_message_hook), None, GetCurrentThreadId())
+            };
+            if let Err(error) = hook {
+                log::error!("GPUI cannot see the host's messages: {error}");
+            }
+            return;
+        }
+
         while self.inner.dispatch_next_message() {}
         self.inner.shutdown();
     }
 
     fn quit(&self) {
         if self.inner.shutting_down.get() {
+            return;
+        }
+        if let Some(host_quit) = self.host_quit.borrow().clone() {
+            // The host's loop goes on: the quit callback runs here, and the host ends the loop.
+            let inner = Rc::downgrade(&self.inner);
+            self.foreground_executor()
+                .spawn(async move {
+                    if let Some(inner) = inner.upgrade() {
+                        inner.with_callback(|callbacks| &callbacks.quit, |callback| {
+                            callback();
+                        });
+                    }
+                    host_quit();
+                })
+                .detach();
             return;
         }
         self.foreground_executor()
@@ -639,7 +708,16 @@ impl Platform for WindowsPlatform {
             .window_resources
             .as_ref()
             .context("cannot open windows while headless")?;
-        resources.open(handle, options, graphics)
+        let window = resources.open(handle, options, graphics)?;
+        // A packaged app's windows take its package's identity.
+        if !self.has_package_identity
+            && let Some((identifier, name)) = self.app_identity.borrow().as_ref()
+            && let Ok(window_handle) = window.window_handle()
+            && let raw_window_handle::RawWindowHandle::Win32(raw) = window_handle.as_raw()
+        {
+            crate::window_identity::set_window_app_identity(HWND(raw.hwnd.get() as *mut _), identifier, name);
+        }
+        Ok(window)
     }
 
     fn window_appearance(&self) -> WindowAppearance {
@@ -1067,6 +1145,22 @@ impl WindowsPlatformInner {
         window.apply_cursor(self.cursor_handle());
     }
 
+    /// What an attached platform does with a message before the host's loop translates it: GPUI's
+    /// own key presses, then input for its windows' native views.
+    fn pre_translate(&self, msg: &MSG) -> bool {
+        if self.translate_accelerator(msg) {
+            return true;
+        }
+        if msg.hwnd.is_invalid() {
+            return false;
+        }
+        let root = unsafe { GetAncestor(msg.hwnd, GA_ROOT) };
+        if root == msg.hwnd {
+            return false;
+        }
+        self.windows.get(root).is_some_and(|window| window.route_native_view_message(msg))
+    }
+
     fn translate_accelerator(&self, msg: &MSG) -> bool {
         if msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN {
             return false;
@@ -1455,8 +1549,20 @@ fn open_target_in_explorer(target: &Path) -> Result<()> {
 }
 
 fn load_icon() -> Result<HICON> {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    let module = unsafe { GetModuleHandleW(None).context("unable to get module handle")? };
+    use windows::Win32::System::LibraryLoader::{
+        GetModuleHandleW, LOAD_LIBRARY_AS_DATAFILE, LOAD_LIBRARY_AS_IMAGE_RESOURCE, LoadLibraryExW,
+    };
+    // A host whose executable carries another app's icon (OpenArc's shell in Chrome's process) names the program
+    // or library whose icon 1 the windows take.
+    let named = std::env::var_os("GPUI_ICON_MODULE").and_then(|path| {
+        let path = windows::core::HSTRING::from(path.as_os_str());
+        // SAFETY: a path that outlives the call; the module stays loaded, as data, for the process.
+        unsafe { LoadLibraryExW(&path, None, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE) }.ok()
+    });
+    let module = match named {
+        Some(module) => module,
+        None => unsafe { GetModuleHandleW(None).context("unable to get module handle")? },
+    };
     let handle = unsafe {
         LoadImageW(
             Some(module.into()),

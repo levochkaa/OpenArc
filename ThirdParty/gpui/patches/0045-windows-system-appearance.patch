@@ -1,9 +1,14 @@
+Windows: `Window::system_appearance` is the appearance of the system's backdrop behind the window, before the app
+overrides its own colors, so an app whose theme differs from it can draw an opaque background.
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 3e988d8..7232af7 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -3662,6 +3662,12 @@
+@@ -3526,6 +3526,12 @@ impl Window {
          appearance_override().unwrap_or(self.appearance)
      }
-
+ 
 +    /// The appearance of the Windows backdrop before the app overrides its own colors.
 +    #[cfg(target_os = "windows")]
 +    pub fn system_appearance(&self) -> WindowAppearance {

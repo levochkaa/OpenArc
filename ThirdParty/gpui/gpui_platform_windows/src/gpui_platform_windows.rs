@@ -16,9 +16,10 @@ mod util;
 mod vsync;
 mod wic;
 mod window;
+mod window_identity;
 mod wrapper;
 
-pub use platform::WindowsPlatform;
+pub use platform::{WindowsPlatform, pre_translate_message};
 
 // `cfg(test)` here doesn't build `gpui_renderer_d3d11`'s headless renderer; only its features do.
 #[cfg(all(feature = "d3d11", feature = "headless-renderer"))]

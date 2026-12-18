@@ -2,47 +2,40 @@ Rendering off screen, outside tests: Window::render_to_image renders the window'
 Window::render_element_to_image lays out, paints and renders an element of any size at any scale into one, presenting
 nothing and leaving the window's frame as it was (element state it reads from the last frame goes back after). On macOS
 both go through the window's Metal renderer into a texture of their own (render_scene_to_image), so a view GPUI draws
-becomes a picture without screen capture: an Easel exported, a note's or an Easel's card in the tab switcher.
+becomes a picture without screen capture: an Easel exported, a note's or an Easel's card in the tab switcher. The
+picture is GPUI's `BgraImage`, as its renderers read one back.
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 66377947..c7469c5a 100644
+index bc2a39d..b510e1f 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -51,7 +51,6 @@ use anyhow::{Context as _, Result};
- use async_task::Runnable;
- use futures::channel::oneshot;
- use gpui_util::collections::FxHashMap;
--#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
- use image::RgbaImage;
- use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
- use image::{DynamicImage, Frame, Rgba};
-@@ -1551,10 +1550,15 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
-     /// Renders the given scene to a texture and returns the pixel data as an RGBA image.
+@@ -1565,10 +1565,15 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// Renders the given scene to a texture and returns the pixel data as a BGRA image.
      /// This does not present the frame to screen - useful for visual testing where we want
      /// to capture what would be rendered without displaying it or requiring the window to be visible.
 -    #[cfg(any(test, feature = "test-support"))]
-     fn render_to_image(&self, _scene: &Scene) -> Result<RgbaImage> {
+     fn render_to_image(&self, _scene: &Scene) -> Result<crate::BgraImage> {
          anyhow::bail!("render_to_image not implemented for this platform")
      }
 +
 +    /// Renders a scene of the given size with the window's renderer into an image, presenting
 +    /// nothing: a scene drawn off screen, sized apart from the window.
-+    fn render_scene_to_image(&self, _scene: &Scene, _size: Size<DevicePixels>) -> Result<RgbaImage> {
++    fn render_scene_to_image(&self, _scene: &Scene, _size: Size<DevicePixels>) -> Result<crate::BgraImage> {
 +        anyhow::bail!("render_scene_to_image not implemented for this platform")
 +    }
  }
  
  /// A renderer for headless windows that can produce real rendered output.
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 7a2789bf..57ffdf53 100644
+index df16454..ebc58c5 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -3489,12 +3489,69 @@ impl Window {
-     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
+@@ -3368,12 +3368,69 @@ impl Window {
+     /// Renders the current frame's scene to a texture and returns the pixel data as a BGRA image.
      /// This does not present the frame to screen - useful for visual testing where we want
      /// to capture what would be rendered without displaying it or requiring the window to be visible.
 -    #[cfg(any(test, feature = "test-support"))]
-     pub fn render_to_image(&self) -> anyhow::Result<image::RgbaImage> {
+     pub fn render_to_image(&self) -> anyhow::Result<crate::BgraImage> {
          self.platform_window
              .render_to_image(&self.rendered_frame.scene)
      }
@@ -58,7 +51,7 @@ index 7a2789bf..57ffdf53 100644
 +        scale_factor: f32,
 +        cx: &mut App,
 +        build: impl FnOnce(&mut Window, &mut App) -> AnyElement,
-+    ) -> anyhow::Result<image::RgbaImage> {
++    ) -> anyhow::Result<crate::BgraImage> {
 +        anyhow::ensure!(!draw_in_progress(), "an element is drawn off screen between frames only");
 +        let device_size = Size {
 +            width: DevicePixels((size.width.0 * scale_factor).ceil() as i32),
@@ -109,11 +102,11 @@ index 7a2789bf..57ffdf53 100644
      /// output and report batch counts without cloning it.
      #[cfg(feature = "bench-support")]
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index 05c8190d..c6a60494 100644
+index c055685..3763fd3 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
-@@ -221,6 +221,16 @@ impl A11y {
-         self.active_this_frame
+@@ -261,6 +261,16 @@ impl A11y {
+         true
      }
  
 +    /// Turns the tree off for a frame drawn off screen, returning whether it was on.
@@ -127,78 +120,18 @@ index 05c8190d..c6a60494 100644
 +    }
 +
      pub(crate) fn set_focusable(&mut self, node_id: NodeId, focus_id: FocusId) {
-         self.focus_ids.insert(node_id, focus_id);
-     }
-diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
-index dffe1cb2..54038362 100644
---- a/gpui_apple/src/metal_renderer.rs
-+++ b/gpui_apple/src/metal_renderer.rs
-@@ -5,7 +5,6 @@ use gpui::{
-     AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
-     ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
- };
--#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
- use image::RgbaImage;
- use objc2::{Message, rc::Retained, runtime::ProtocolObject};
- use objc2_core_foundation::{CFRetained, CGSize};
-@@ -27,7 +26,6 @@ use objc2_metal::{
-     MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-     MTLTextureUsage, MTLViewport,
- };
--#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
- use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
- use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
- use parking_lot::Mutex;
-@@ -564,7 +562,6 @@ impl MetalRenderer {
-     ///
-     /// Note: This requires a layer-backed renderer. For headless rendering,
-     /// use `render_scene_to_image()` instead.
--    #[cfg(any(test, feature = "test-support"))]
-     pub fn render_to_image(&mut self, scene: &Scene) -> Result<RgbaImage> {
-         let layer = self
-             .layer
-@@ -584,7 +581,6 @@ impl MetalRenderer {
-     ///
-     /// This is the primary method for headless rendering. It creates an offscreen
-     /// texture, renders the scene to it, and returns the pixel data as an RGBA image.
--    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
-     pub fn render_scene_to_image(
-         &mut self,
-         scene: &Scene,
-@@ -601,7 +597,6 @@ impl MetalRenderer {
- 
-     /// Renders a scene into a new offscreen texture of `size` and reads it
-     /// back, without presenting anything.
--    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
-     fn render_offscreen(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<RgbaImage> {
-         if size.width.0 <= 0 || size.height.0 <= 0 {
-             anyhow::bail!("Invalid size for render_offscreen: {:?}", size);
-@@ -1317,7 +1312,6 @@ fn new_command_encoder_for_texture(
-     Ok(command_encoder)
- }
- 
--#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
- fn read_texture_to_image(texture: &ProtocolObject<dyn MTLTexture>) -> Result<RgbaImage> {
-     let width = texture.width() as u32;
-     let height = texture.height() as u32;
-diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
-index 6ffa8c18..fc794866 100644
---- a/gpui_macos/src/window.rs
-+++ b/gpui_macos/src/window.rs
-@@ -17,7 +17,6 @@ use gpui::{
-     WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowKind, WindowParams,
-     WindowVisibility, point, px, size,
- };
--#[cfg(any(test, feature = "test-support"))]
- use image::RgbaImage;
- 
- use core_foundation::base::{CFRelease, CFTypeRef};
-@@ -2616,12 +2615,20 @@ impl PlatformWindow for MacWindow {
+         let previous = self.focus_ids.insert(node_id, focus_id);
+         if self.transaction_depth > 0 {
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index ac9d094..1e4b00e 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -2710,12 +2710,20 @@ impl PlatformWindow for MacWindow {
          NSBeep()
      }
  
 -    #[cfg(any(test, feature = "test-support"))]
-     fn render_to_image(&self, scene: &gpui::Scene) -> Result<RgbaImage> {
+     fn render_to_image(&self, scene: &gpui::Scene) -> Result<gpui::BgraImage> {
          let mut this = self.0.lock();
          this.renderer.render_to_image(scene)
      }
@@ -207,11 +140,71 @@ index 6ffa8c18..fc794866 100644
 +        &self,
 +        scene: &gpui::Scene,
 +        size: gpui::Size<gpui::DevicePixels>,
-+    ) -> Result<RgbaImage> {
++    ) -> Result<gpui::BgraImage> {
 +        let mut this = self.0.lock();
 +        this.renderer.render_scene_to_image(scene, size)
 +    }
 +
      fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {
          let mut lock = self.0.lock();
+ 
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index 6c80521..5d5a4ac 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -1,7 +1,6 @@
+ use crate::metal_atlas::MetalAtlas;
+ use anyhow::{Context as _, Result};
+ use block2::RcBlock;
+-#[cfg(any(test, feature = "headless-renderer"))]
+ use gpui::BgraImage;
+ use gpui::{
+     AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
+@@ -29,7 +28,6 @@ use objc2_metal::{
+     MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
+     MTLTextureUsage, MTLViewport,
+ };
+-#[cfg(any(test, feature = "headless-renderer"))]
+ use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
+ use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
+ use parking_lot::Mutex;
+@@ -572,7 +570,6 @@ impl MetalRenderer {
+     ///
+     /// Note: This requires a layer-backed renderer. For headless rendering,
+     /// use `render_scene_to_image()` instead.
+-    #[cfg(any(test, feature = "test-support"))]
+     pub fn render_to_image(&mut self, scene: &Scene) -> Result<BgraImage> {
+         let layer = self
+             .layer
+@@ -592,7 +589,6 @@ impl MetalRenderer {
+     ///
+     /// This is the primary method for headless rendering. It creates an offscreen
+     /// texture, renders the scene to it, and returns the pixel data as a BGRA image.
+-    #[cfg(any(test, feature = "headless-renderer"))]
+     pub fn render_scene_to_image(
+         &mut self,
+         scene: &Scene,
+@@ -605,7 +601,6 @@ impl MetalRenderer {
+ 
+     /// Renders a scene into a new offscreen texture of `size` and reads it
+     /// back, without presenting anything.
+-    #[cfg(any(test, feature = "headless-renderer"))]
+     fn render_offscreen(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<BgraImage> {
+         check_render_target_size(size)?;
+ 
+@@ -1321,7 +1316,6 @@ fn new_command_encoder_for_texture(
+     Ok(command_encoder)
+ }
+ 
+-#[cfg(any(test, feature = "headless-renderer"))]
+ fn read_texture_to_image(
+     texture: &ProtocolObject<dyn MTLTexture>,
+     opaque: bool,
+@@ -1704,7 +1698,6 @@ impl MetalHeadlessRenderer {
+ }
+ 
+ /// Fails unless Metal can create a render target of `size`.
+-#[cfg(any(test, feature = "headless-renderer"))]
+ fn check_render_target_size(size: Size<DevicePixels>) -> Result<()> {
+     use crate::metal_atlas::MAX_TEXTURE_SIZE;
  

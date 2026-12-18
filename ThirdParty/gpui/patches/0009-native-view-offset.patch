@@ -5,10 +5,10 @@ the view and its opening move together. A web view moved by its frame tells its 
 which costs work on the main thread each time.
 
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index b9f2d823..bea98d2a 100644
+index 7ff886f..bd654f8 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
-@@ -1197,6 +1197,8 @@ pub struct PaintNativeView {
+@@ -1238,6 +1238,8 @@ pub struct PaintNativeView {
      pub bounds: Bounds<ScaledPixels>,
      /// The clip applied to the view.
      pub content_mask: ContentMask<ScaledPixels>,
@@ -18,27 +18,27 @@ index b9f2d823..bea98d2a 100644
      /// or a transparent color for none.
      pub background: Hsla,
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index f6352bb8..9c896998 100644
+index 3a499c3..edc9d45 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
-@@ -81,6 +81,8 @@ pub(crate) struct NativeViewState {
+@@ -69,6 +69,8 @@ pub(crate) struct NativeViewState {
      window: AnyWindowHandle,
      focus_handle: FocusHandle,
      background: Cell<Hsla>,
 +    /// Where the view shows relative to its element, without moving its frame.
 +    offset: Cell<Point<Pixels>>,
-     /// The hitbox of the occurrence that shows the view, which is the one
-     /// painted first in a frame that paints the view more than once.
-     shown_hitbox: Cell<Option<HitboxId>>,
-@@ -118,6 +120,7 @@ impl NativeView {
+     reserved_actions: RefCell<FxHashSet<TypeId>>,
+     _attachment: Box<dyn Any>,
+ }
+@@ -103,6 +105,7 @@ impl NativeView {
              window: window.handle,
              focus_handle: cx.focus_handle(),
              background: Cell::new(Hsla::transparent_black()),
 +            offset: Cell::new(Point::default()),
-             shown_hitbox: Cell::new(None),
              reserved_actions: RefCell::default(),
              _attachment: attachment,
-@@ -147,6 +150,24 @@ impl NativeView {
+         });
+@@ -131,6 +134,24 @@ impl NativeView {
          });
      }
  
@@ -63,7 +63,7 @@ index f6352bb8..9c896998 100644
      /// Makes key bindings for `A` apply before the view sees the key.
      ///
      /// The view otherwise sees every key first and can keep any of them, so
-@@ -261,12 +282,14 @@ impl Element for NativeViewElement {
+@@ -234,12 +255,14 @@ impl Element for NativeViewElement {
          let id = self.0.0.id;
          let bounds = window.snap_bounds(hitbox.bounds);
          let content_mask = window.snapped_content_mask();
@@ -78,29 +78,11 @@ index f6352bb8..9c896998 100644
              background: self.0.0.background.get(),
          });
      }
-diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
-index 55612058..98b0a00b 100644
---- a/gpui_apple/src/metal_renderer.rs
-+++ b/gpui_apple/src/metal_renderer.rs
-@@ -1438,8 +1438,12 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
-             content_mask: surface.content_mask,
-         }))?,
-         native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
-+            // The hole follows the view where an offset shows it.
-             SurfaceBounds {
--                bounds: native_view.bounds,
-+                bounds: Bounds {
-+                    origin: native_view.bounds.origin + native_view.offset,
-+                    size: native_view.bounds.size,
-+                },
-                 content_mask: native_view.content_mask,
-             }
-         }))?,
-diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
-index 94a3982c..9bfb2704 100644
---- a/gpui_macos/src/window.rs
-+++ b/gpui_macos/src/window.rs
-@@ -2257,6 +2261,12 @@ impl PlatformWindow for MacWindow {
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 24ce693..ac9d094 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -2369,6 +2369,12 @@ impl PlatformWindow for MacWindow {
          let native_view_layout = native_views::plan_layout(&this, scene);
          native_views::update_background(&mut this, scene);
          native_views::scene_drawn(&mut this, scene);
@@ -113,10 +95,10 @@ index 94a3982c..9bfb2704 100644
          this.renderer.draw(scene);
          drop(this);
          native_views::apply_layout(&self.0, native_view_layout);
-diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
-index ac7407c7..5f112e75 100644
---- a/gpui_macos/src/window/native_views.rs
-+++ b/gpui_macos/src/window/native_views.rs
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index ac7407c..5f112e7 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -40,6 +40,8 @@ type HitTestCallback = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
  #[derive(Default)]
  pub(super) struct NativeViews {
@@ -304,3 +286,21 @@ index ac7407c7..5f112e75 100644
          assert_eq!(hidden, None);
      }
  
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index cc52557..178e9fc 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -1444,8 +1444,12 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+             content_mask: surface.content_mask,
+         }))?,
+         native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
++            // The hole follows the view where an offset shows it.
+             SurfaceBounds {
+-                bounds: native_view.bounds,
++                bounds: Bounds {
++                    origin: native_view.bounds.origin + native_view.offset,
++                    size: native_view.bounds.size,
++                },
+                 content_mask: native_view.content_mask,
+             }
+         }))?,

@@ -3,10 +3,10 @@ after launching, quit() asks the host, and the host watches the calloop fd GPUI 
 when it turns readable. X11 only; Wayland apps run through XWayland.
 
 diff --git a/gpui_platform/src/gpui_platform.rs b/gpui_platform/src/gpui_platform.rs
-index 2091c81..4583d9d 100644
+index 9d18b84..7a24224 100644
 --- a/gpui_platform/src/gpui_platform.rs
 +++ b/gpui_platform/src/gpui_platform.rs
-@@ -40,6 +40,26 @@ pub fn attached_windows_application(
+@@ -42,6 +42,26 @@ pub fn attached_windows_application(
      Ok(gpui::Application::with_platform(Rc::new(platform)))
  }
  
@@ -18,7 +18,7 @@ index 2091c81..4583d9d 100644
 +    not(target_env = "ohos")
 +))]
 +pub fn attached_linux_application(request_host_quit: impl Fn() + 'static) -> gpui::Application {
-+    gpui::Application::with_platform(gpui_linux::attached_linux_platform(
++    gpui::Application::with_platform(gpui_platform_linux::attached_linux_platform(
 +        gpui::WindowingModes::all(),
 +        request_host_quit,
 +    ))
@@ -28,15 +28,15 @@ index 2091c81..4583d9d 100644
 +    any(target_os = "linux", target_os = "freebsd"),
 +    not(target_env = "ohos")
 +))]
-+pub use gpui_linux::{attached_event_loop_fd, dispatch_attached};
++pub use gpui_platform_linux::{attached_event_loop_fd, dispatch_attached};
 +
  /// Returns a Linux app that may switch among `allowed_modes`.
  ///
  /// It starts windowed in the process's own environment, or headless if that names no allowed
-diff --git a/gpui_linux/src/gpui_linux.rs b/gpui_linux/src/gpui_linux.rs
+diff --git a/gpui_platform_linux/src/gpui_platform_linux.rs b/gpui_platform_linux/src/gpui_platform_linux.rs
 index a5390e7..dc4c401 100644
---- a/gpui_linux/src/gpui_linux.rs
-+++ b/gpui_linux/src/gpui_linux.rs
+--- a/gpui_platform_linux/src/gpui_platform_linux.rs
++++ b/gpui_platform_linux/src/gpui_platform_linux.rs
 @@ -1,4 +1,6 @@
  #![cfg(any(target_os = "linux", target_os = "freebsd"))]
  mod linux;
@@ -45,10 +45,10 @@ index a5390e7..dc4c401 100644
 +pub use linux::{
 +    attached_event_loop_fd, attached_linux_platform, current_platform, dispatch_attached, linux_platform,
 +};
-diff --git a/gpui_linux/src/linux.rs b/gpui_linux/src/linux.rs
-index c5afc4a..a229e47 100644
---- a/gpui_linux/src/linux.rs
-+++ b/gpui_linux/src/linux.rs
+diff --git a/gpui_platform_linux/src/linux.rs b/gpui_platform_linux/src/linux.rs
+index 53fa90d..a4f2d23 100644
+--- a/gpui_platform_linux/src/linux.rs
++++ b/gpui_platform_linux/src/linux.rs
 @@ -21,6 +21,7 @@ pub(crate) use display_connection::{Backend, DisplayConnection, select_backend};
  pub(crate) use headless::*;
  pub(crate) use keyboard::*;
@@ -70,11 +70,11 @@ index c5afc4a..a229e47 100644
 +) -> Rc<dyn gpui::Platform> {
 +    Rc::new(LinuxPlatform::new_attached(allowed_modes, request_host_quit))
 +}
-diff --git a/gpui_linux/src/linux/platform.rs b/gpui_linux/src/linux/platform.rs
-index ed77695..45dc09f 100644
---- a/gpui_linux/src/linux/platform.rs
-+++ b/gpui_linux/src/linux/platform.rs
-@@ -294,8 +294,11 @@ async fn listen_for_system_power_events(
+diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
+index b7c3a29..9266571 100644
+--- a/gpui_platform_linux/src/linux/platform.rs
++++ b/gpui_platform_linux/src/linux/platform.rs
+@@ -283,8 +283,11 @@ async fn listen_for_system_power_events(
  /// as the app switches between the display modes it allows.
  pub(crate) struct LinuxPlatform {
      common: Rc<RefCell<LinuxCommon>>,
@@ -87,8 +87,8 @@ index ed77695..45dc09f 100644
 +    host_quit: RefCell<Option<Rc<dyn Fn()>>>,
      loop_handle: LoopHandle<'static, ()>,
      connection: RefCell<DisplayConnection>,
-     allowed_modes: WindowingModes,
-@@ -323,7 +326,58 @@ struct StartupEnvironment {
+     clipboard_image_preferences: RefCell<ClipboardImagePreferences>,
+@@ -313,7 +316,58 @@ struct StartupEnvironment {
      wayland_socket: Option<std::os::unix::net::UnixStream>,
  }
  
@@ -147,7 +147,7 @@ index ed77695..45dc09f 100644
      /// Creates the platform, headless until `run` connects it in its initial mode.
      pub(crate) fn new(allowed_modes: WindowingModes) -> Self {
          let startup = StartupEnvironment {
-@@ -340,7 +394,8 @@ impl LinuxPlatform {
+@@ -330,7 +384,8 @@ impl LinuxPlatform {
              .expect("failed to register Linux event sources");
          Self {
              common,
@@ -156,8 +156,8 @@ index ed77695..45dc09f 100644
 +            host_quit: RefCell::new(None),
              loop_handle,
              connection: RefCell::new(DisplayConnection::Headless(HeadlessConnection::new())),
-             allowed_modes,
-@@ -666,6 +721,14 @@ impl Platform for LinuxPlatform {
+             clipboard_image_preferences: RefCell::default(),
+@@ -644,6 +699,14 @@ impl Platform for LinuxPlatform {
          self.connect_initially();
          on_finish_launching();
  
@@ -172,7 +172,7 @@ index ed77695..45dc09f 100644
          let mut event_loop = self
              .event_loop
              .borrow_mut()
-@@ -684,6 +747,16 @@ impl Platform for LinuxPlatform {
+@@ -662,6 +725,16 @@ impl Platform for LinuxPlatform {
      }
  
      fn quit(&self) {
@@ -189,17 +189,3 @@ index ed77695..45dc09f 100644
          self.with_common(|common| common.signal.stop());
      }
  
-@@ -1330,9 +1403,13 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
- }
- 
- #[cfg(any(feature = "wayland", feature = "x11"))]
-+// Only the Wayland clipboard reads pipes; an X11-only build keeps them for the tests.
-+#[cfg_attr(not(feature = "wayland"), allow(dead_code))]
- pub(super) const PIPE_READ_TIMEOUT: Duration = Duration::from_secs(4);
- 
- #[cfg(any(feature = "wayland", feature = "x11"))]
-+// Only the Wayland clipboard reads pipes; an X11-only build keeps them for the tests.
-+#[cfg_attr(not(feature = "wayland"), allow(dead_code))]
- pub(super) fn read_fd_with_timeout(
-     mut fd: filedescriptor::FileDescriptor,
-     timeout: Duration,

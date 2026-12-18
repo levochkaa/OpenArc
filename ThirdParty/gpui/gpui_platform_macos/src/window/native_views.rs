@@ -37,9 +37,30 @@ use std::{
 
 type HitTestCallback = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
 
+/// AppKit's synchronous redraws may start or interrupt a moving native view.
+/// Metal and the view share a transaction while either requires it.
+#[derive(Default)]
+pub(super) struct Presentation {
+    moving: bool,
+    synchronous: bool,
+}
+
+impl Presentation {
+    pub(super) fn scene(&mut self, moving: bool) -> bool {
+        self.moving = moving;
+        self.moving || self.synchronous
+    }
+
+    pub(super) fn synchronous_frame(&mut self, active: bool) -> bool {
+        self.synchronous = active;
+        self.moving || self.synchronous
+    }
+}
+
 #[derive(Default)]
 pub(super) struct NativeViews {
     views: Vec<AttachedView>,
+    pub(super) presentation: Presentation,
     /// The view GPUI has focused, which is the one that should be first responder.
     focused: Option<NativeViewId>,
     /// The view a mouse-down event is being delivered to, which may take
@@ -94,6 +115,47 @@ struct AttachedView {
     container: Retained<NSView>,
     /// Where the view was last placed, or `None` while it is hidden.
     placement: Option<Placement>,
+    /// The view's rounded corners as its layer last took them.
+    corners: Corners,
+}
+
+/// A view's rounded corners: the radius in points and the `CACornerMask` it applies to, none for a square view.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Corners {
+    radius: f64,
+    /// Top left, top right, bottom right and bottom left, as bits 1, 2, 4 and 8.
+    rounded: u8,
+}
+
+impl Corners {
+    fn new(radii: gpui::Corners<ScaledPixels>, scale_factor: f64) -> Self {
+        let radii = [
+            radii.top_left,
+            radii.top_right,
+            radii.bottom_right,
+            radii.bottom_left,
+        ]
+        .map(|radius| f64::from(radius) / scale_factor);
+        let rounded = radii
+            .iter()
+            .enumerate()
+            .filter(|(_, radius)| **radius > 0.)
+            .fold(0, |mask, (index, _)| mask | 1 << index);
+        let radius = radii.into_iter().fold(0., f64::max);
+        Self { radius, rounded }
+    }
+
+    /// The `CACornerMask` of a layer whose y grows downward when `flipped`.
+    fn layer_mask(self, flipped: bool) -> usize {
+        // kCALayerMinXMinYCorner, MaxXMinY, MinXMaxY, MaxXMaxY.
+        let (top_left, top_right, bottom_left, bottom_right) =
+            if flipped { (1, 2, 4, 8) } else { (4, 8, 1, 2) };
+        [top_left, top_right, bottom_right, bottom_left]
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| self.rounded & 1 << index != 0)
+            .fold(0, |mask, (_, corner)| mask | corner)
+    }
 }
 
 /// Where a native view is shown, as `[x, y, width, height]` frames in points.
@@ -103,6 +165,27 @@ struct Placement {
     container: [f64; 4],
     /// The whole view, in its container.
     view: [f64; 4],
+    /// How far the container's layer is moved from its frame, `[x, y]` in points.
+    offset: [f64; 2],
+    /// How large the container's layer shows, about the view's top left corner.
+    scale: f64,
+}
+
+/// A `CGAffineTransform`, for `-[CALayer setAffineTransform:]`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct AffineTransform {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    tx: f64,
+    ty: f64,
+}
+
+// SAFETY: matches the layout and encoding of `CGAffineTransform`.
+unsafe impl objc2::Encode for AffineTransform {
+    const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGAffineTransform", &[f64::ENCODING; 6]);
 }
 
 impl Placement {
@@ -114,6 +197,8 @@ impl Placement {
         content_mask: Bounds<ScaledPixels>,
         scale_factor: f64,
         gpui_frame: [f64; 4],
+        offset: Point<ScaledPixels>,
+        scale: f32,
     ) -> Option<Self> {
         let visible = bounds.intersect(&content_mask);
         if visible.is_empty() {
@@ -136,7 +221,32 @@ impl Placement {
         Some(Self {
             container,
             view: [x - container[0], y - container[1], width, height],
+            // AppKit's y grows upward.
+            offset: [
+                f64::from(offset.x) / scale_factor,
+                -f64::from(offset.y) / scale_factor,
+            ],
+            scale: f64::from(scale),
         })
+    }
+
+    /// The container layer's transform: scaled about the view's top left
+    /// corner, then moved by the offset, for a layer whose anchor point is
+    /// `anchor` (in unit coordinates of its bounds).
+    fn transform(&self, anchor: [f64; 2]) -> AffineTransform {
+        let [x, y, width, height] = self.container;
+        let scale = self.scale;
+        // The view's top left corner, and the layer's anchor, in the container's superview.
+        let corner = [x + self.view[0], y + self.view[1] + self.view[3]];
+        let anchor = [x + anchor[0] * width, y + anchor[1] * height];
+        AffineTransform {
+            a: scale,
+            b: 0.,
+            c: 0.,
+            d: scale,
+            tx: (1. - scale) * (corner[0] - anchor[0]) + self.offset[0],
+            ty: (1. - scale) * (corner[1] - anchor[1]) + self.offset[1],
+        }
     }
 }
 
@@ -295,6 +405,7 @@ pub(super) unsafe fn attach(
         view,
         container,
         placement: None,
+        corners: Corners::default(),
     });
     Some(Box::new(Attachment {
         window_state: Rc::downgrade(window_state),
@@ -331,12 +442,7 @@ extern "C" fn container_perform_key_equivalent(_: &AnyObject, _: Sel, _: *mut An
 
 /// Shows the scene's native view background behind the window's content.
 ///
-/// A view's frame change reaches the screen a frame or two before the scene
-/// that moves its opening, so the opening briefly uncovers whatever is behind
-/// the views. That is the window's background, which is given the color the
-/// scene asks for. Presenting scenes in step with AppKit would close the gap,
-/// but costs every frame of a window that shows a native view.
-///
+/// The color covers a newly exposed opening as a native view appears or disappears.
 /// The color stays until a scene without native views is drawn. The last
 /// view's opening is still on screen when the view goes, and would show the
 /// window's own black through it if the color went with the view.
@@ -375,8 +481,12 @@ fn background_color(color: Option<Rgba>) -> Retained<NSColor> {
 pub(super) struct Layout {
     /// Views to place somewhere new, or to hide for `None`.
     placements: Vec<(NativeViewId, Option<Placement>)>,
+    /// Views whose rounded corners change.
+    corners: Vec<(NativeViewId, Corners)>,
     /// The views the scene shows, from back to front, if that order changed.
     stacking: Option<Vec<NativeViewId>>,
+    /// Present a visible view's frame or transform change in the same transaction as its opening.
+    pub(super) moves_native_views: bool,
 }
 
 /// Works out which attached views the scene moves, shows, hides, or restacks.
@@ -395,20 +505,31 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
     ];
 
     let mut placements = Vec::new();
+    let mut corners = Vec::new();
+    let mut moves_native_views = false;
     for attached in &state.native_views.views {
-        let placement = scene
+        let painted = scene
             .native_views
             .iter()
-            .find(|native_view| native_view.id == attached.id)
-            .and_then(|native_view| {
-                Placement::new(
-                    native_view.bounds,
-                    native_view.content_mask.bounds,
-                    scale_factor,
-                    gpui_frame,
-                )
-            });
+            .find(|native_view| native_view.id == attached.id);
+        if let Some(painted) = painted {
+            let rounded = Corners::new(painted.corner_radii, scale_factor);
+            if rounded != attached.corners {
+                corners.push((attached.id, rounded));
+            }
+        }
+        let placement = painted.and_then(|native_view| {
+            Placement::new(
+                native_view.bounds,
+                native_view.content_mask.bounds,
+                scale_factor,
+                gpui_frame,
+                native_view.offset,
+                native_view.scale,
+            )
+        });
         if attached.placement != placement {
+            moves_native_views |= attached.placement.is_some() && placement.is_some();
             placements.push((attached.id, placement));
         }
     }
@@ -416,7 +537,12 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
     // The scene's native views are sorted by draw order, so the ones painted
     // later, which belong in front, come last.
     let mut stacking = Vec::new();
-    for placement in &scene.native_views {
+    // Erasers are no views.
+    for placement in scene
+        .native_views
+        .iter()
+        .filter(|native_view| !native_view.erases_outside)
+    {
         if !stacking.contains(&placement.id) {
             stacking.push(placement.id);
         }
@@ -424,18 +550,32 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
     let stacking = (stacking != state.native_views.stacking).then_some(stacking);
     Layout {
         placements,
+        corners,
         stacking,
+        moves_native_views,
     }
 }
 
 /// Applies a planned layout. The window state must be unlocked, because AppKit
 /// calls back into it when a view's frame or first responder changes.
 pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Layout) {
-    if layout.placements.is_empty() && layout.stacking.is_none() {
+    if layout.placements.is_empty() && layout.corners.is_empty() && layout.stacking.is_none() {
         return;
     }
-    let (native_window, gpui_view, placements, stacking) = {
+    let (native_window, gpui_view, placements, stacking, corners) = {
         let mut lock = window_state.lock();
+        let mut corners = Vec::new();
+        for (id, rounded) in layout.corners {
+            if let Some(attached) = lock
+                .native_views
+                .views
+                .iter_mut()
+                .find(|attached| attached.id == id)
+            {
+                attached.corners = rounded;
+                corners.push((attached.view.clone(), rounded));
+            }
+        }
         let mut placements = Vec::new();
         for (id, placement) in layout.placements {
             if let Some(attached) = lock
@@ -444,8 +584,14 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
                 .iter_mut()
                 .find(|attached| attached.id == id)
             {
+                let previous = attached.placement;
                 attached.placement = placement;
-                placements.push((attached.view.clone(), attached.container.clone(), placement));
+                placements.push((
+                    attached.view.clone(),
+                    attached.container.clone(),
+                    placement,
+                    previous,
+                ));
             }
         }
         let stacking = layout.stacking.map(|stacking| {
@@ -475,16 +621,61 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
             lock.native_view.as_ptr(),
             placements,
             stacking,
+            corners,
         )
     };
+    for (view, rounded) in corners {
+        // SAFETY: the view is live and attached, on the main thread; its layer is its own once it wants one.
+        unsafe {
+            view.setWantsLayer(true);
+            let layer: *mut AnyObject = msg_send![&*view, layer];
+            if !layer.is_null() {
+                // A layer's y grows downward on screen when an odd number of it and its superlayers flip it.
+                let mut flipped = false;
+                let mut ancestor = layer;
+                while !ancestor.is_null() {
+                    let flips: bool = msg_send![ancestor, isGeometryFlipped];
+                    flipped ^= flips;
+                    ancestor = msg_send![ancestor, superlayer];
+                }
+                let _: () = msg_send![class!(CATransaction), begin];
+                let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+                let _: () = msg_send![layer, setCornerRadius: rounded.radius];
+                let _: () = msg_send![layer, setMaskedCorners: rounded.layer_mask(flipped)];
+                let _: () = msg_send![layer, setMasksToBounds: rounded.rounded != 0];
+                let _: () = msg_send![class!(CATransaction), commit];
+            }
+        }
+    }
     let to_rect = |[x, y, width, height]: [f64; 4]| {
         NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
     };
-    for (view, container, placement) in placements {
+    for (view, container, placement, previous) in placements {
         match placement {
             Some(placement) => {
-                container.setFrame(to_rect(placement.container));
-                view.setFrame(to_rect(placement.view));
+                // A frame set again, even to the same rect, tells the view it moved.
+                if previous.is_none_or(|previous| previous.container != placement.container) {
+                    container.setFrame(to_rect(placement.container));
+                }
+                if previous.is_none_or(|previous| previous.view != placement.view) {
+                    view.setFrame(to_rect(placement.view));
+                }
+                if previous.is_none_or(|previous| {
+                    previous.offset != placement.offset
+                        || previous.scale != placement.scale
+                        || (placement.scale != 1.
+                            && (previous.container != placement.container || previous.view != placement.view))
+                }) {
+                    // SAFETY: the container is layer-backed, as every view in GPUI's window is, on the main thread.
+                    unsafe {
+                        let layer: *mut AnyObject = msg_send![&*container, layer];
+                        if !layer.is_null() {
+                            let anchor: NSPoint = msg_send![layer, anchorPoint];
+                            let transform = placement.transform([anchor.x, anchor.y]);
+                            let _: () = msg_send![layer, setAffineTransform: transform];
+                        }
+                    }
+                }
                 container.setHidden(false);
             }
             None => {
@@ -1472,6 +1663,30 @@ mod tests {
     use gpui::{point, size};
 
     #[test]
+    fn a_synchronous_redraw_keeps_the_native_view_in_step() {
+        let mut presentation = Presentation::default();
+        assert!(!presentation.scene(false));
+        assert!(presentation.synchronous_frame(true));
+        assert!(presentation.scene(true));
+        assert!(presentation.synchronous_frame(false));
+        assert!(presentation.scene(true));
+        // A callback that draws nothing must preserve the last scene too.
+        assert!(presentation.synchronous_frame(true));
+        assert!(presentation.synchronous_frame(false));
+        assert!(!presentation.scene(false));
+    }
+
+    #[test]
+    fn a_native_view_can_stop_moving_inside_a_synchronous_redraw() {
+        let mut presentation = Presentation::default();
+        assert!(presentation.scene(true));
+        assert!(presentation.synchronous_frame(true));
+        assert!(presentation.scene(false));
+        assert!(!presentation.synchronous_frame(false));
+        assert!(!presentation.scene(false));
+    }
+
+    #[test]
     fn placement_clips_a_view_to_its_content_mask() {
         let scaled = |x: f32, y: f32, width: f32, height: f32| Bounds {
             origin: point(ScaledPixels::from(x), ScaledPixels::from(y)),
@@ -1482,27 +1697,42 @@ mod tests {
         let gpui_frame = [0., 10., 400., 300.];
         let bounds = scaled(100., 40., 200., 400.);
 
-        let unclipped = Placement::new(bounds, scaled(0., 0., 800., 600.), 2., gpui_frame);
+        let unclipped = Placement::new(bounds, scaled(0., 0., 800., 600.), 2., gpui_frame, Point::default(), 1.);
         assert_eq!(
             unclipped,
             Some(Placement {
                 container: [50., 90., 100., 200.],
                 view: [0., 0., 100., 200.],
+                offset: [0., 0.],
+                scale: 1.,
             })
         );
 
         // Clipping the top 60 and left 20 pixels shrinks the container, and the
         // view keeps its size and stays where it was in the window.
-        let clipped = Placement::new(bounds, scaled(120., 100., 800., 600.), 2., gpui_frame);
+        let clipped = Placement::new(bounds, scaled(120., 100., 800., 600.), 2., gpui_frame, Point::default(), 1.);
         assert_eq!(
             clipped,
             Some(Placement {
                 container: [60., 90., 90., 170.],
                 view: [-10., 0., 100., 200.],
+                offset: [0., 0.],
+                scale: 1.,
             })
         );
 
-        let hidden = Placement::new(bounds, scaled(0., 500., 800., 100.), 2., gpui_frame);
+        // An offset moves only the layer: down and right in GPUI is down and right on screen.
+        let offset = Placement::new(
+            bounds,
+            scaled(0., 0., 800., 600.),
+            2.,
+            gpui_frame,
+            point(ScaledPixels::from(40.), ScaledPixels::from(20.)),
+            1.,
+        );
+        assert_eq!(offset.map(|placement| placement.offset), Some([20., -10.]));
+
+        let hidden = Placement::new(bounds, scaled(0., 500., 800., 100.), 2., gpui_frame, Point::default(), 1.);
         assert_eq!(hidden, None);
     }
 

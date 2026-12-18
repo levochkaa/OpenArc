@@ -1,159 +1,52 @@
 Windows: attached mode and native views. A host that owns the thread message loop (a browser engine)
 runs GPUI: run() returns after launching, quit() asks the host, and a WH_GETMESSAGE hook gives GPUI each
 message first (its key presses, and input over native views). Native views are child windows hosted where
-their elements are laid out; native_views.rs is adapted from Ardia (github.com/ardia-browser/ardia,
-Apache-2.0). Debug builds compile the built-in shader source, so a cross-compiled build runs elsewhere.
+their elements are laid out; window/native_views.rs is adapted from Ardia (github.com/ardia-browser/ardia,
+Apache-2.0). A message for a child of another top-level window of the process (a host's window with
+children of its own, as a browser's Developer Tools window) is routed to a GPUI window only when the root is
+one of GPUI's, found in its registry. A build whose shaders GPUI's build script left empty (a debug build
+cross-compiled without fxc.exe) compiles the built-in shader source when the renderer first needs a shader,
+so it runs on Windows.
 
 diff --git a/gpui_platform/src/gpui_platform.rs b/gpui_platform/src/gpui_platform.rs
-index c98980dc..2091c81a 100644
+index 88bcfed..9d18b84 100644
 --- a/gpui_platform/src/gpui_platform.rs
 +++ b/gpui_platform/src/gpui_platform.rs
-@@ -30,6 +30,16 @@ pub fn attached_macos_application(request_host_quit: impl Fn() + 'static) -> gpu
+@@ -32,6 +32,16 @@ pub fn attached_macos_application(request_host_quit: impl Fn() + 'static) -> gpu
      )))
  }
  
 +/// Returns a Windows app attached to a host that owns the thread's message loop; see
-+/// `gpui_windows::WindowsPlatform::new_attached`. Run it with [`gpui::Application::run_embedded`].
++/// `gpui_platform_windows::WindowsPlatform::new_attached`. Run it with [`gpui::Application::run_embedded`].
 +#[cfg(target_os = "windows")]
 +pub fn attached_windows_application(
 +    request_host_quit: impl Fn() + 'static,
 +) -> anyhow::Result<gpui::Application> {
-+    let platform = gpui_windows::WindowsPlatform::new_attached(request_host_quit)?;
++    let platform = gpui_platform_windows::WindowsPlatform::new_attached(request_host_quit)?;
 +    Ok(gpui::Application::with_platform(Rc::new(platform)))
 +}
 +
  /// Returns a Linux app that may switch among `allowed_modes`.
  ///
  /// It starts windowed in the process's own environment, or headless if that names no allowed
-diff --git a/gpui_windows/src/directx_renderer.rs b/gpui_windows/src/directx_renderer.rs
-index 21246c66..0c5de3f7 100644
---- a/gpui_windows/src/directx_renderer.rs
-+++ b/gpui_windows/src/directx_renderer.rs
-@@ -1732,10 +1732,10 @@ pub(crate) mod shader_resources {
-     #[cfg(debug_assertions)]
-     use windows::{
-         Win32::Graphics::Direct3D::{
--            Fxc::{D3DCOMPILE_DEBUG, D3DCOMPILE_SKIP_OPTIMIZATION, D3DCompileFromFile},
-+            Fxc::{D3DCOMPILE_DEBUG, D3DCOMPILE_SKIP_OPTIMIZATION, D3DCompile},
-             ID3DBlob,
-         },
--        core::{HSTRING, PCSTR},
-+        core::PCSTR,
-     };
- 
-     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-@@ -1829,10 +1829,6 @@ pub(crate) mod shader_resources {
-     #[cfg(debug_assertions)]
-     pub(super) fn build_shader_blob(entry: ShaderModule, target: ShaderTarget) -> Result<ID3DBlob> {
-         unsafe {
--            use windows::Win32::Graphics::{
--                Direct3D::ID3DInclude, Hlsl::D3D_COMPILE_STANDARD_FILE_INCLUDE,
--            };
--
-             let entry = format!(
-                 "{}_{}\0",
-                 entry.as_str(),
-@@ -1848,22 +1844,22 @@ pub(crate) mod shader_resources {
- 
-             let mut compile_blob = None;
-             let mut error_blob = None;
--            let shader_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
--                .join("src/shaders.hlsl")
--                .canonicalize()?;
-+            // The source is built in, with its include spelled out, so a build made on another
-+            // machine (cross-compiled) finds it too.
-+            let source = include_str!("shaders.hlsl").replace(
-+                "#include \"alpha_correction.hlsl\"",
-+                include_str!("alpha_correction.hlsl"),
-+            );
- 
-             let entry_point = PCSTR::from_raw(entry.as_ptr());
-             let target_cstr = PCSTR::from_raw(target.as_ptr());
- 
--            // really dirty trick because winapi bindings are unhappy otherwise
--            let include_handler = &std::mem::transmute::<usize, ID3DInclude>(
--                D3D_COMPILE_STANDARD_FILE_INCLUDE as usize,
--            );
--
--            let ret = D3DCompileFromFile(
--                &HSTRING::from(shader_path.to_str().unwrap()),
-+            let ret = D3DCompile(
-+                source.as_ptr().cast(),
-+                source.len(),
-+                PCSTR::from_raw(c"shaders.hlsl".as_ptr().cast()),
-+                None,
-                 None,
--                include_handler,
-                 entry_point,
-                 target_cstr,
-                 D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION,
-diff --git a/gpui_windows/src/events.rs b/gpui_windows/src/events.rs
-index 91c9264b..ed509109 100644
---- a/gpui_windows/src/events.rs
-+++ b/gpui_windows/src/events.rs
-@@ -334,6 +334,7 @@ impl WindowsWindowInner {
-     }
- 
-     fn handle_destroy_msg(&self) -> Option<isize> {
-+        self.native_views.detach_all(self.hwnd());
-         self.destroyed.set(true);
-         // Windows also destroys owned windows when their owner is destroyed.
-         self.unregister();
-@@ -428,6 +429,21 @@ impl WindowsWindowInner {
- 
-     // It's a known bug that you can't trigger `ctrl-shift-0`. See:
-     // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
-+    /// The key press a `WM_KEYDOWN` stands for, as GPUI would dispatch it.
-+    pub(crate) fn key_down_event(&self, wparam: WPARAM, lparam: LPARAM) -> Option<KeyDownEvent> {
-+        let input = handle_key_event(wparam, lparam, &self.state, |keystroke, prefer_character_input| {
-+            PlatformInput::KeyDown(KeyDownEvent {
-+                keystroke,
-+                is_held: lparam.0 & (0x1 << 30) > 0,
-+                prefer_character_input,
-+            })
-+        })?;
-+        match input {
-+            PlatformInput::KeyDown(event) => Some(event),
-+            _ => None,
-+        }
-+    }
-+
-     pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
-         let Some(input) = handle_key_event(
-             wparam,
-diff --git a/gpui_windows/src/gpui_windows.rs b/gpui_windows/src/gpui_windows.rs
-index e7a45a03..151b82c8 100644
---- a/gpui_windows/src/gpui_windows.rs
-+++ b/gpui_windows/src/gpui_windows.rs
-@@ -12,6 +12,7 @@ mod dispatcher;
- mod display;
- mod events;
- mod keyboard;
-+mod native_views;
- mod platform;
- mod system_notifications;
- mod system_settings;
-@@ -30,6 +31,7 @@ pub(crate) use dispatcher::*;
- pub(crate) use display::*;
- pub(crate) use events::*;
- pub(crate) use keyboard::*;
-+pub(crate) use native_views::*;
- pub(crate) use platform::*;
- pub(crate) use system_notifications::*;
- pub(crate) use system_settings::*;
-@@ -38,6 +40,6 @@ pub(crate) use vsync::*;
- pub(crate) use window::*;
- pub(crate) use wrapper::*;
+diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
+index 34751e9..ec54e7d 100644
+--- a/gpui_platform_windows/src/gpui_platform_windows.rs
++++ b/gpui_platform_windows/src/gpui_platform_windows.rs
+@@ -18,7 +18,7 @@ mod wic;
+ mod window;
+ mod wrapper;
  
 -pub use platform::WindowsPlatform;
 +pub use platform::{WindowsPlatform, pre_translate_message};
  
- pub(crate) use windows::Win32::Foundation::HWND;
-diff --git a/gpui_windows/src/platform.rs b/gpui_windows/src/platform.rs
-index d70b99b3..384639a0 100644
---- a/gpui_windows/src/platform.rs
-+++ b/gpui_windows/src/platform.rs
-@@ -29,7 +29,9 @@ use windows::{
+ // `cfg(test)` here doesn't build `gpui_renderer_d3d11`'s headless renderer; only its features do.
+ #[cfg(all(feature = "d3d11", feature = "headless-renderer"))]
+diff --git a/gpui_platform_windows/src/platform.rs b/gpui_platform_windows/src/platform.rs
+index f3b3feb..618ff77 100644
+--- a/gpui_platform_windows/src/platform.rs
++++ b/gpui_platform_windows/src/platform.rs
+@@ -28,7 +28,9 @@ use windows::{
              Power::*,
              SystemInformation::*,
              SystemServices::{GUID_POWER_SAVING_STATUS, POWER_REQUEST_CONTEXT_VERSION},
@@ -164,9 +57,9 @@ index d70b99b3..384639a0 100644
          },
          UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
      },
-@@ -53,6 +55,32 @@ impl TrackedWindow {
-     }
- }
+@@ -58,6 +60,32 @@ use crate::window::{WindowRegistry, WindowResources, WindowsWindowInner};
+ use crate::wrapper::SafeHwnd;
+ use gpui::*;
  
 +thread_local! {
 +    /// The platform attached to this thread's host message loop, which the message hook serves.
@@ -196,8 +89,8 @@ index d70b99b3..384639a0 100644
 +
  pub struct WindowsPlatform {
      inner: Rc<WindowsPlatformInner>,
-     raw_window_handles: Arc<RwLock<SmallVec<[TrackedWindow; 4]>>>,
-@@ -79,6 +107,8 @@ pub struct WindowsPlatform {
+     /// Absent only for a platform created headless. These resources survive GPU detachment.
+@@ -76,6 +104,8 @@ pub struct WindowsPlatform {
      has_package_identity: bool,
      app_identity: RefCell<Option<(String, String)>>,
      system_notifications: RefCell<SystemNotificationState>,
@@ -206,7 +99,7 @@ index d70b99b3..384639a0 100644
  }
  
  pub(crate) struct WindowsPlatformInner {
-@@ -185,6 +215,18 @@ impl Drop for PowerRequest {
+@@ -171,6 +201,18 @@ impl Drop for PowerRequest {
  }
  
  impl WindowsPlatform {
@@ -223,17 +116,17 @@ index d70b99b3..384639a0 100644
 +    }
 +
      pub fn new(headless: bool) -> Result<Self> {
-         unsafe {
-             OleInitialize(None).context("unable to initialize Windows OLE")?;
-@@ -292,6 +334,7 @@ impl WindowsPlatform {
-             invalidate_devices: Arc::new(AtomicBool::new(false)),
+         anyhow::ensure!(
+             headless || cfg!(feature = "d3d11"),
+@@ -295,6 +337,7 @@ impl WindowsPlatform {
+             has_package_identity: has_package_identity(),
              app_identity: RefCell::new(None),
              system_notifications: RefCell::new(system_notifications),
 +            host_quit: RefCell::new(None),
          })
      }
  
-@@ -596,6 +639,17 @@ impl Platform for WindowsPlatform {
+@@ -496,6 +539,17 @@ impl Platform for WindowsPlatform {
          }
          on_finish_launching();
  
@@ -248,14 +141,15 @@ index d70b99b3..384639a0 100644
 +            return;
 +        }
 +
-         let mut msg = MSG::default();
-         unsafe {
-             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-@@ -615,6 +669,20 @@ impl Platform for WindowsPlatform {
+         while self.inner.dispatch_next_message() {}
+         self.inner.shutdown();
      }
- 
-     fn quit(&self) {
+@@ -504,6 +558,21 @@ impl Platform for WindowsPlatform {
+         if self.inner.shutting_down.get() {
+             return;
+         }
 +        if let Some(host_quit) = self.host_quit.borrow().clone() {
++            // The host's loop goes on: the quit callback runs here, and the host ends the loop.
 +            let inner = Rc::downgrade(&self.inner);
 +            self.foreground_executor()
 +                .spawn(async move {
@@ -272,8 +166,8 @@ index d70b99b3..384639a0 100644
          self.foreground_executor()
              .spawn(async { unsafe { PostQuitMessage(0) } })
              .detach();
-@@ -1196,6 +1264,22 @@ impl WindowsPlatformInner {
-             .and_then(|window| window_from_hwnd(window.as_raw()))
+@@ -1067,6 +1136,22 @@ impl WindowsPlatformInner {
+         window.apply_cursor(self.cursor_handle());
      }
  
 +    /// What an attached platform does with a message before the host's loop translates it: GPUI's
@@ -289,25 +183,41 @@ index d70b99b3..384639a0 100644
 +        if root == msg.hwnd {
 +            return false;
 +        }
-+        window_from_hwnd(root).is_some_and(|window| window.route_native_view_message(msg))
++        self.windows.get(root).is_some_and(|window| window.route_native_view_message(msg))
 +    }
 +
      fn translate_accelerator(&self, msg: &MSG) -> bool {
          if msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN {
              return false;
-diff --git a/gpui_windows/src/window.rs b/gpui_windows/src/window.rs
-index 1c5d70eb..23c42373 100644
---- a/gpui_windows/src/window.rs
-+++ b/gpui_windows/src/window.rs
-@@ -114,6 +114,7 @@ pub(crate) struct WindowsWindowInner {
-     pub(crate) platform_window_handle: HWND,
-     pub(crate) parent_hwnd: Option<HWND>,
-     windows_build_number: u32,
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index 69627a0..9cd4724 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -2,6 +2,7 @@
+ 
+ mod direct_manipulation;
+ mod events;
++mod native_views;
+ mod registry;
+ 
+ use std::{
+@@ -49,6 +50,7 @@ use crate::util::{
+ use crate::window::direct_manipulation::DirectManipulationHandler;
+ use gpui::*;
+ 
++use native_views::NativeViews;
+ pub(crate) use registry::WindowRegistry;
+ 
+ /// Shared by the windows of one platform, independent of the current GPU session.
+@@ -218,6 +220,7 @@ pub(crate) struct WindowsWindowInner {
+     is_resizable: bool,
+     is_minimizable: bool,
+     parent_hwnd: Option<HWND>,
 +    pub(crate) native_views: NativeViews,
  }
  
  impl WindowsWindowState {
-@@ -278,6 +279,10 @@ impl WindowsWindowInner {
+@@ -522,6 +525,10 @@ impl WindowsWindowInner {
          }
      }
  
@@ -315,26 +225,26 @@ index 1c5d70eb..23c42373 100644
 +        self.hwnd
 +    }
 +
-     fn new(context: &mut WindowCreateContext, hwnd: HWND, cs: &CREATESTRUCTW) -> Result<Rc<Self>> {
+     fn new(context: &mut WindowCreateContext, hwnd: HWND) -> Result<Rc<Self>> {
          let state = WindowsWindowState::new(
              hwnd,
-@@ -311,6 +316,7 @@ impl WindowsWindowInner {
-             platform_window_handle: context.platform_window_handle,
+@@ -546,6 +553,7 @@ impl WindowsWindowInner {
+             is_minimizable: context.is_minimizable,
              system_settings: WindowsSystemSettings::new(),
              parent_hwnd: context.parent_hwnd,
 +            native_views: NativeViews::default(),
-             windows_build_number: context.windows_build_number,
          }))
      }
-@@ -642,6 +648,7 @@ impl Drop for WindowsWindow {
-         self.inner.state.callbacks.active_status_change.take();
+ 
+@@ -935,6 +943,7 @@ impl Drop for WindowsWindow {
          self.inner.state.callbacks.visibility_change.take();
+         self.inner.state.callbacks.request_frame.take();
          self.inner.dialog_owner.close();
 +        self.inner.native_views.detach_all(self.inner.hwnd);
          unsafe { ShowWindowAsync(self.inner.hwnd, SW_HIDE).ok().log_err() };
-         // clone this `Rc` to prevent early release of the pointer
          let this = self.inner.clone();
-@@ -1078,6 +1085,34 @@ impl PlatformWindow for WindowsWindow {
+         let destruction = self.inner.resources.executor.spawn(async move {
+@@ -1290,6 +1299,34 @@ impl PlatformWindow for WindowsWindow {
              .borrow_mut()
              .draw(scene, self.state.background_appearance.get())
              .log_err();
@@ -369,9 +279,46 @@ index 1c5d70eb..23c42373 100644
      }
  
      #[cfg(feature = "test-support")]
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index 5e952b4..03bfb03 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -267,6 +267,7 @@ impl WindowsWindowInner {
+     }
+ 
+     fn handle_destroy_msg(&self) -> Option<isize> {
++        self.native_views.detach_all(self.hwnd());
+         self.destroyed.set(true);
+         // Windows also destroys owned windows when their owner is destroyed.
+         self.unregister();
+@@ -380,6 +381,21 @@ impl WindowsWindowInner {
+ 
+     // It's a known bug that you can't trigger `ctrl-shift-0`. See:
+     // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
++    /// The key press a `WM_KEYDOWN` stands for, as GPUI would dispatch it.
++    pub(crate) fn key_down_event(&self, wparam: WPARAM, lparam: LPARAM) -> Option<KeyDownEvent> {
++        let input = handle_key_event(wparam, lparam, &self.state, |keystroke, prefer_character_input| {
++            PlatformInput::KeyDown(KeyDownEvent {
++                keystroke,
++                is_held: lparam.0 & (0x1 << 30) > 0,
++                prefer_character_input,
++            })
++        })?;
++        match input {
++            PlatformInput::KeyDown(event) => Some(event),
++            _ => None,
++        }
++    }
++
+     pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+         let Some(input) = handle_key_event(
+             wparam,
+diff --git a/gpui_platform_windows/src/window/native_views.rs b/gpui_platform_windows/src/window/native_views.rs
+new file mode 100644
+index 0000000..af545dc
 --- /dev/null
-+++ b/gpui_windows/src/native_views.rs
-@@ -0,0 +1,736 @@
++++ b/gpui_platform_windows/src/window/native_views.rs
+@@ -0,0 +1,738 @@
 +//! Native views on Windows: a page's own window (HWND) hosted as a child of the GPUI window, placed
 +//! where its element is laid out. GPUI draws its content beneath child windows, so anything that must
 +//! show over a native view needs a window of its own.
@@ -403,7 +350,9 @@ index 1c5d70eb..23c42373 100644
 +    core::*,
 +};
 +
-+use crate::*;
++use crate::keyboard::current_modifiers;
++use crate::util::{HiLoWord, get_window_long, logical_point, set_window_long};
++use crate::window::WindowsWindowInner;
 +
 +type HitTestCallback = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
 +type FocusedCallback = Box<dyn FnMut(NativeViewId)>;
@@ -573,7 +522,7 @@ index 1c5d70eb..23c42373 100644
 +        let original_parent = (!original_parent.is_invalid()
 +            && original_parent != unsafe { GetDesktopWindow() })
 +        .then_some(original_parent);
-+        let original_style = unsafe { get_window_long(view, GWL_STYLE) };
++        let original_style = get_window_long(view, GWL_STYLE);
 +        let child_style =
 +            (original_style & !(WS_POPUP.0 as isize)) | (WS_CHILD.0 | WS_CLIPSIBLINGS.0) as isize;
 +        unsafe {
@@ -1108,3 +1057,111 @@ index 1c5d70eb..23c42373 100644
 +        }
 +    }
 +}
+diff --git a/gpui_renderer_d3d11/Cargo.toml b/gpui_renderer_d3d11/Cargo.toml
+index dbeec0b..404bacc 100644
+--- a/gpui_renderer_d3d11/Cargo.toml
++++ b/gpui_renderer_d3d11/Cargo.toml
+@@ -89,6 +89,7 @@ features = [
+     "Win32_UI_Shell_PropertiesSystem",
+     "Win32_UI_WindowsAndMessaging",
+     "Win32_Graphics_Direct3D",
++    "Win32_Graphics_Direct3D_Fxc",
+     "Win32_Graphics_Direct3D11",
+     "Win32_Graphics_DirectComposition",
+     "Win32_Graphics_Dxgi_Common",
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
+index adadb98..f447196 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
+@@ -1963,11 +1963,86 @@ pub(crate) mod shader_resources {
+                 compiled_shader!("polychrome_sprite_ps")
+             }
+         };
+-        // The build script emits empty placeholders when it cannot run fxc.exe.
+-        anyhow::ensure!(
+-            !bytes.is_empty(),
+-            "gpui_renderer_d3d11 was built without compiled shaders; see build.rs"
+-        );
++        // The build script emits empty placeholders when it cannot run fxc.exe: a debug build
++        // cross-compiled on another system. Such a build compiles the built-in source when the
++        // renderer first needs a shader, so it still runs on Windows.
++        if bytes.is_empty() {
++            return runtime_shader_bytes(module, stage);
++        }
++        Ok(bytes)
++    }
++
++    fn runtime_shader_bytes(module: ShaderModule, stage: ShaderStage) -> Result<&'static [u8]> {
++        use windows::{
++            Win32::Graphics::Direct3D::Fxc::{D3DCOMPILE_DEBUG, D3DCOMPILE_SKIP_OPTIMIZATION, D3DCompile},
++            core::PCSTR,
++        };
++
++        static COMPILED: std::sync::Mutex<Vec<(ShaderModule, ShaderStage, &'static [u8])>> =
++            std::sync::Mutex::new(Vec::new());
++        let mut compiled = COMPILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        if let Some((_, _, bytes)) = compiled
++            .iter()
++            .find(|(compiled_module, compiled_stage, _)| *compiled_module == module && *compiled_stage == stage)
++        {
++            return Ok(bytes);
++        }
++
++        let name = match module {
++            ShaderModule::Quad => "quad",
++            ShaderModule::OpaqueQuad => "opaque_quad",
++            ShaderModule::Shadow => "shadow",
++            ShaderModule::Underline => "underline",
++            ShaderModule::PathTile => "path_tile",
++            ShaderModule::MonochromeSprite => "monochrome_sprite",
++            ShaderModule::SubpixelSprite => "subpixel_sprite",
++            ShaderModule::PolychromeSprite => "polychrome_sprite",
++        };
++        let (entry, target) = match stage {
++            ShaderStage::Vertex => (format!("{name}_vertex\0"), c"vs_4_1"),
++            ShaderStage::Fragment => (format!("{name}_fragment\0"), c"ps_4_1"),
++        };
++        let source = include_str!("shaders.hlsl");
++        let mut blob = None;
++        let mut errors = None;
++        // SAFETY: the source, its name, the entry point and the target outlive the call, and the
++        // strings end in a NUL.
++        let result = unsafe {
++            D3DCompile(
++                source.as_ptr().cast(),
++                source.len(),
++                PCSTR::from_raw(c"shaders.hlsl".as_ptr().cast()),
++                None,
++                None,
++                PCSTR::from_raw(entry.as_ptr()),
++                PCSTR::from_raw(target.as_ptr().cast()),
++                D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION,
++                0,
++                &mut blob,
++                Some(&mut errors),
++            )
++        };
++        if let Err(error) = result {
++            let message = errors.map(|errors| {
++                // SAFETY: the compiler's messages are a NUL-terminated string the blob owns.
++                unsafe { std::ffi::CStr::from_ptr(errors.GetBufferPointer().cast()) }
++                    .to_string_lossy()
++                    .into_owned()
++            });
++            anyhow::bail!(
++                "compiling {} at startup: {}",
++                entry.trim_end_matches('\0'),
++                message.unwrap_or_else(|| error.to_string())
++            );
++        }
++        let blob = blob.ok_or_else(|| anyhow::anyhow!("the shader compiler returned nothing"))?;
++        // SAFETY: the blob owns `GetBufferSize` bytes at `GetBufferPointer`.
++        let bytes: &'static [u8] = unsafe {
++            std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize())
++        }
++        .to_vec()
++        .leak();
++        compiled.push((module, stage, bytes));
+         Ok(bytes)
+     }
+ }

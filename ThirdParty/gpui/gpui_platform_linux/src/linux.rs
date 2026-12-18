@@ -21,6 +21,7 @@ pub(crate) use display_connection::{Backend, DisplayConnection, select_backend};
 pub(crate) use headless::*;
 pub(crate) use keyboard::*;
 pub(crate) use platform::*;
+pub use platform::{attached_event_loop_fd, dispatch_attached};
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) use text_system::*;
 #[cfg(feature = "wayland")]
@@ -51,4 +52,13 @@ pub fn current_platform(headless: bool) -> Rc<dyn gpui::Platform> {
 /// display server. Set another initial mode with [`gpui::Application::with_windowing`].
 pub fn linux_platform(allowed_modes: WindowingModes) -> Rc<dyn gpui::Platform> {
     Rc::new(LinuxPlatform::new(allowed_modes))
+}
+
+/// Returns a platform attached to a host that owns the thread's main loop; see
+/// [`attached_event_loop_fd`] and [`dispatch_attached`].
+pub fn attached_linux_platform(
+    allowed_modes: WindowingModes,
+    request_host_quit: impl Fn() + 'static,
+) -> Rc<dyn gpui::Platform> {
+    Rc::new(LinuxPlatform::new_attached(allowed_modes, request_host_quit))
 }

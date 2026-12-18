@@ -3,22 +3,43 @@ stays on the line, where counting the space wrapped that word a line early (a la
 last word).
 
 diff --git a/gpui/src/text_system/line_layout.rs b/gpui/src/text_system/line_layout.rs
-index 5f586d1a..35f696d6 100644
+index 3235036..d4dc8c3 100644
 --- a/gpui/src/text_system/line_layout.rs
 +++ b/gpui/src/text_system/line_layout.rs
-@@ -448,6 +448,11 @@ impl LineLayout {
+@@ -480,7 +480,11 @@ impl LineLayout {
+                 continue;
+             }
+             let byte = text.as_bytes()[index];
+-            let mut choice = Break::Emergency;
++            let mut choice = if byte == b' ' {
++                Break::Space
++            } else {
++                Break::Emergency
++            };
+             if byte != b' '
+                 && current_segment
+                     .as_ref()
+@@ -538,6 +542,10 @@ impl LineLayout {
+                 wrapping.prefer((boundary, x));
+             }
              let next_x = glyphs.peek().map_or(self.width, |(_, _, x)| *x);
-             let width = next_x - last_boundary_x;
- 
 +            // A space hangs past the line's end, as Core Text lets it: the word after it wraps, not the one before.
-+            if byte == b' ' {
++            if choice == Break::Space {
 +                continue;
 +            }
-+
-             if width > wrap_width && boundary > last_boundary {
+             while let Some((boundary, _)) = wrapping.next_break((boundary, x), next_x, wrap_width) {
                  // When used line_clamp, we should limit the number of lines.
                  if let Some(max_lines) = max_lines
-@@ -1248,6 +1253,28 @@ mod tests {
+@@ -1042,6 +1050,8 @@ enum Break {
+     Continuation,
+     Emergency,
+     Preferred,
++    /// A space: never where a line breaks, and never what makes one too long.
++    Space,
+ }
+ 
+ struct CachedLine {
+@@ -2286,6 +2296,28 @@ mod tests {
          }
      }
  

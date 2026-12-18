@@ -1,7 +1,7 @@
 use crate::{Action, KeyBinding, KeyDownEvent, PlatformInput};
 use crate::{
-    AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
+    AnyWindowHandle, App, Bounds, Corners, Element, ElementId, FocusHandle, FocusId, Focusable,
+    GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId, InteractiveElement,
     IntoElement, LayoutId, NativeViewId, PaintNativeView, ParentElement, Pixels, Point, Style,
     Styled, Window, div,
 };
@@ -69,6 +69,15 @@ pub(crate) struct NativeViewState {
     window: AnyWindowHandle,
     focus_handle: FocusHandle,
     background: Cell<Hsla>,
+    /// Where the view shows relative to its element, without moving its frame.
+    offset: Cell<Point<Pixels>>,
+    /// How large the view shows against its element, without resizing its frame.
+    scale: Cell<f32>,
+    /// Whether the element's clip applies to the view where it shows, scaled,
+    /// rather than to its element before the scale.
+    clips_where_shown: Cell<bool>,
+    /// The radii the view's corners are rounded with, on its own frame.
+    corner_radii: Cell<Corners<Pixels>>,
     reserved_actions: RefCell<FxHashSet<TypeId>>,
     _attachment: Box<dyn Any>,
 }
@@ -103,6 +112,10 @@ impl NativeView {
             window: window.handle,
             focus_handle: cx.focus_handle(),
             background: Cell::new(Hsla::transparent_black()),
+            offset: Cell::new(Point::default()),
+            scale: Cell::new(1.),
+            clips_where_shown: Cell::new(false),
+            corner_radii: Cell::new(Corners::default()),
             reserved_actions: RefCell::default(),
             _attachment: attachment,
         });
@@ -125,6 +138,70 @@ impl NativeView {
             return;
         }
         // The color is part of what the element paints.
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Shows the view `offset` away from its element without changing its frame,
+    /// which the platform moves through its compositor alone.
+    ///
+    /// A view moved by its frame tells its contents it moved every frame, which
+    /// costs a web view work on the main thread each time. A move made through
+    /// the offset leaves the frame where the element is, and the element's
+    /// clip, and the hole GPUI leaves for the view, follow the offset. Mouse
+    /// input still goes where the element is, so keep the offset to motion.
+    pub fn set_offset(&self, offset: Point<Pixels>, cx: &mut App) {
+        if self.0.offset.replace(offset) == offset {
+            return;
+        }
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Shows the view `scale` times the size of its element, about the
+    /// element's top left corner (then moved by the offset), without changing
+    /// its frame: the platform scales it through its compositor alone, so its
+    /// contents keep their size and lay out nothing anew. The hole GPUI leaves
+    /// for the view and its clip scale with it. Mouse input still goes where the
+    /// element is, so keep the scale to motion.
+    pub fn set_scale(&self, scale: f32, cx: &mut App) {
+        if self.0.scale.replace(scale) == scale {
+            return;
+        }
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Clips a scaled view where it shows instead of where its element is laid
+    /// out: the element's clip then cuts the view after the scale, as a scroll
+    /// view cuts a magnified document to its own bounds, rather than scaling
+    /// with it, as a card's clip grows with the card.
+    pub fn set_clips_where_shown(&self, clips_where_shown: bool, cx: &mut App) {
+        if self.0.clips_where_shown.replace(clips_where_shown) == clips_where_shown {
+            return;
+        }
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Rounds the view's corners on its own frame, as a layer's corner radius
+    /// cuts it: the platform masks the view, and the hole GPUI leaves for it
+    /// spares the corners, so what is painted behind the view shows there, a
+    /// translucent window's background included. The offset and scale carry
+    /// the corners with the view; the element's clip still cuts it square.
+    /// macOS rounds the corners that have a radius with the largest one.
+    pub fn set_corner_radii(&self, corner_radii: Corners<Pixels>, cx: &mut App) {
+        if self.0.corner_radii.replace(corner_radii) == corner_radii {
+            return;
+        }
         let window = self.0.window;
         cx.defer(move |cx| {
             window.update(cx, |_, window, _| window.refresh()).ok();
@@ -233,19 +310,62 @@ impl Element for NativeViewElement {
         };
         let id = self.0.0.id;
         let bounds = window.snap_bounds(hitbox.bounds);
-        let content_mask = window.snapped_content_mask();
+        let mut content_mask = window.snapped_content_mask();
+        let offset = self.0.0.offset.get().scale(window.scale_factor());
+        let scale = self.0.0.scale.get();
+        if self.0.0.clips_where_shown.get() && scale != 1. && scale > 0. {
+            // The clip the scene scales with the view, which comes out as the
+            // element's clip once scaled about the view's corner and moved.
+            let origin = bounds.origin;
+            let mask = content_mask.bounds;
+            content_mask.bounds = Bounds {
+                origin: origin + (mask.origin - origin - offset) * (1. / scale),
+                size: mask.size.map(|length| length * (1. / scale)),
+            };
+        }
         window.next_frame.scene.insert_primitive(PaintNativeView {
             order: 0,
             id,
             hitbox_id: hitbox.id,
             bounds,
             content_mask,
+            offset,
+            scale,
+            corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
+            erases_outside: false,
             background: self.0.0.background.get(),
         });
     }
 }
 
 impl Window {
+    /// Makes what was painted so far inside `bounds` but outside its rounded `corner_radii` transparent, within the
+    /// current clip, as a layer's corner radius cuts what it holds: what lies behind the window shows there, a
+    /// translucent window's background included. What is painted after it draws over it as usual. Only the macOS
+    /// renderer erases; elsewhere nothing changes.
+    pub fn erase_outside_corners(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
+        let scale_factor = self.scale_factor();
+        let bounds = self.snap_bounds(bounds);
+        let content_mask = self.snapped_content_mask();
+        if bounds.intersect(&content_mask.bounds).is_empty() {
+            return;
+        }
+        // An id no view has, a new one for each eraser, so the scene keeps them all.
+        let id = NativeViewId::eraser(self.next_frame.scene.paint_operations.len());
+        self.next_frame.scene.insert_primitive(PaintNativeView {
+            order: 0,
+            id,
+            hitbox_id: HitboxId::none(),
+            bounds,
+            content_mask,
+            offset: Point::default(),
+            scale: 1.,
+            corner_radii: corner_radii.scale(scale_factor),
+            erases_outside: true,
+            background: Hsla::transparent_black(),
+        });
+    }
+
     /// Tells the platform which native view, if any, the focused handle belongs to.
     pub(super) fn sync_native_view_focus(&mut self) {
         self.native_views.retain(|view| view.strong_count() > 0);

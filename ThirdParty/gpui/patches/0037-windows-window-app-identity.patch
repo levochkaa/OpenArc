@@ -4,11 +4,53 @@ chrome.exe) names that program in GPUI_RELAUNCH_COMMAND: the windows then carry 
 with the app's name and the icon of GPUI_ICON_MODULE, so a window pinned to the taskbar starts the app. The
 properties come off a window as it is destroyed.
 
-diff --git a/gpui_windows/src/events.rs b/gpui_windows/src/events.rs
-index 47a2dc12..5de47b89 100644
---- a/gpui_windows/src/events.rs
-+++ b/gpui_windows/src/events.rs
-@@ -340,6 +340,7 @@ impl WindowsWindowInner {
+diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
+index ec54e7d..2ec6fde 100644
+--- a/gpui_platform_windows/src/gpui_platform_windows.rs
++++ b/gpui_platform_windows/src/gpui_platform_windows.rs
+@@ -16,6 +16,7 @@ mod util;
+ mod vsync;
+ mod wic;
+ mod window;
++mod window_identity;
+ mod wrapper;
+ 
+ pub use platform::{WindowsPlatform, pre_translate_message};
+diff --git a/gpui_platform_windows/src/platform.rs b/gpui_platform_windows/src/platform.rs
+index 910ed16..69d0366 100644
+--- a/gpui_platform_windows/src/platform.rs
++++ b/gpui_platform_windows/src/platform.rs
+@@ -708,7 +708,16 @@ impl Platform for WindowsPlatform {
+             .window_resources
+             .as_ref()
+             .context("cannot open windows while headless")?;
+-        resources.open(handle, options, graphics)
++        let window = resources.open(handle, options, graphics)?;
++        // A packaged app's windows take its package's identity.
++        if !self.has_package_identity
++            && let Some((identifier, name)) = self.app_identity.borrow().as_ref()
++            && let Ok(window_handle) = window.window_handle()
++            && let raw_window_handle::RawWindowHandle::Win32(raw) = window_handle.as_raw()
++        {
++            crate::window_identity::set_window_app_identity(HWND(raw.hwnd.get() as *mut _), identifier, name);
++        }
++        Ok(window)
+     }
+ 
+     fn window_appearance(&self) -> WindowAppearance {
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index 0c98465..ef5f071 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -28,6 +28,7 @@ use crate::messages::{
+     WM_GPUI_SHOW_WINDOW_MENU, WM_GPUI_START_EXTERNAL_DRAG,
+ };
+ use crate::util::{HiLoWord, configure_dwm_dark_mode, logical_point, system_appearance};
++use crate::window_identity::clear_window_app_identity;
+ use crate::window::{
+     CaptionButton, CaptionButtonPress, WindowsWindowInner, WindowsWindowState,
+     is_window_presentable, start_file_drag,
+@@ -273,6 +274,7 @@ impl WindowsWindowInner {
  
      fn handle_destroy_msg(&self) -> Option<isize> {
          self.native_views.detach_all(self.hwnd());
@@ -16,55 +58,18 @@ index 47a2dc12..5de47b89 100644
          self.destroyed.set(true);
          // Windows also destroys owned windows when their owner is destroyed.
          self.unregister();
-diff --git a/gpui_windows/src/gpui_windows.rs b/gpui_windows/src/gpui_windows.rs
-index 151b82c8..9d159166 100644
---- a/gpui_windows/src/gpui_windows.rs
-+++ b/gpui_windows/src/gpui_windows.rs
-@@ -19,6 +19,7 @@ mod system_settings;
- mod util;
- mod vsync;
- mod window;
-+mod window_identity;
- mod wrapper;
- 
- pub(crate) use clipboard::*;
-@@ -38,6 +39,7 @@ pub(crate) use system_settings::*;
- pub(crate) use util::*;
- pub(crate) use vsync::*;
- pub(crate) use window::*;
-+pub(crate) use window_identity::*;
- pub(crate) use wrapper::*;
- 
- pub use platform::{WindowsPlatform, pre_translate_message};
-diff --git a/gpui_windows/src/platform.rs b/gpui_windows/src/platform.rs
-index aabd8c91..63e47a31 100644
---- a/gpui_windows/src/platform.rs
-+++ b/gpui_windows/src/platform.rs
-@@ -835,6 +835,12 @@ impl Platform for WindowsPlatform {
-         }
-         let window = WindowsWindow::new(handle, options, self.generate_creation_info())?;
-         let handle = window.get_raw_handle();
-+        // A packaged app's windows take its package's identity.
-+        if !self.has_package_identity
-+            && let Some((identifier, name)) = self.app_identity.borrow().as_ref()
-+        {
-+            set_window_app_identity(handle, identifier, name);
-+        }
-         self.raw_window_handles.write().push(TrackedWindow {
-             handle: handle.into(),
-             frame_signal: window.state.frame_signal.clone(),
-diff --git a/gpui_windows/src/window_identity.rs b/gpui_windows/src/window_identity.rs
+diff --git a/gpui_platform_windows/src/window_identity.rs b/gpui_platform_windows/src/window_identity.rs
 new file mode 100644
-index 00000000..21efbc22
+index 0000000..d2deb12
 --- /dev/null
-+++ b/gpui_windows/src/window_identity.rs
-@@ -0,0 +1,114 @@
++++ b/gpui_platform_windows/src/window_identity.rs
+@@ -0,0 +1,112 @@
 +//! The taskbar's identity of each window: the app's AppUserModelID, and, for a host whose executable is not the app's
 +//! program, the command, name and icon a window pinned to the taskbar starts with.
 +
 +use windows::{
 +    Win32::{
-+        Foundation::PROPERTYKEY,
++        Foundation::{HWND, PROPERTYKEY},
 +        System::{
 +            Com::StructuredStorage::{PROPVAR_CHANGE_FLAGS, PROPVARIANT, PropVariantChangeType},
 +            Variant::VT_LPWSTR,
@@ -73,8 +78,6 @@ index 00000000..21efbc22
 +    },
 +    core::GUID,
 +};
-+
-+use crate::HWND;
 +
 +// The AppUserModel property set, from propkey.h.
 +const fn app_user_model_key(pid: u32) -> PROPERTYKEY {

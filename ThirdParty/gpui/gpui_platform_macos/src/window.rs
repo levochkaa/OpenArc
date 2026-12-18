@@ -9,7 +9,7 @@ use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use gpui::{
     AnyWindowHandle, BackgroundExecutor, Bounds, Capslock, CursorStyle, DisplayId,
-    ExternalDragPayload, ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource,
+    ExternalDragPayload, ExternalLinks, ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource,
     KeyDownEvent, KeybindingKeystroke, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformAtlas, PlatformDisplay,
     PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
@@ -705,6 +705,9 @@ struct MacWindowState {
     // the titlebar or delay titlebar clicks (a delay first observed on macOS 27). Such
     // windows draw their own titlebar and move the window via `start_window_move`.
     app_owns_titlebar_drag: bool,
+    // Where, in window coordinates from the top left, the app's content takes titlebar
+    // clicks itself rather than letting AppKit drag the window from there.
+    titlebar_opaque_rect: Option<Bounds<Pixels>>,
     fullscreen_restore_bounds: Bounds<Pixels>,
     is_exiting_fullscreen: bool,
     simple_fullscreen_state: Option<SimpleFullscreenState>,
@@ -722,6 +725,11 @@ struct MacWindowState {
 }
 
 impl MacWindowState {
+    fn set_synchronous_frame(&mut self, active: bool) {
+        let in_step = self.native_views.presentation.synchronous_frame(active);
+        self.renderer.set_presents_with_transaction(in_step);
+    }
+
     fn move_traffic_light(&mut self) {
         if !self.native_titlebar_visible {
             self.update_native_titlebar_visibility();
@@ -1153,10 +1161,15 @@ impl MacWindow {
                 deprecated,
                 reason = "File-drop decoding expects a property-list array of paths; replacing NSFilenamesPboardType requires migrating both registration and decoding to file URLs"
             )]
+            // Links and text too, which reach the app as `ExternalLinks` when no files come along.
             let () = msg_send![
                 native_window,
                 registerForDraggedTypes:
-                    &*NSArray::from_slice(&[NSFilenamesPboardType])
+                    &*NSArray::from_slice(&[
+                        NSFilenamesPboardType,
+                        &*NSString::from_str("public.url"),
+                        &*NSString::from_str("public.utf8-plain-text"),
+                    ])
             ];
             let () = msg_send![
                 native_window,
@@ -1172,11 +1185,15 @@ impl MacWindow {
             let native_view_ptr = NonNull::new_unchecked(native_view);
             let mut view_link = None;
             let state = Rc::new_cyclic(|weak_state| {
-                let frames = is_macos_version_at_least(NSOperatingSystemVersion {
-                    majorVersion: 14,
-                    minorVersion: 0,
-                    patchVersion: 0,
-                })
+                // GPUI_MACOS_DISPLAY_LINK=cv paces frames with the display's CVDisplayLink, which keeps
+                // ticking while other windows cover this one; a view's CADisplayLink pauses then.
+                let paced_by_view = std::env::var_os("GPUI_MACOS_DISPLAY_LINK").is_none_or(|value| value != "cv");
+                let frames = (paced_by_view
+                    && is_macos_version_at_least(NSOperatingSystemVersion {
+                        majorVersion: 14,
+                        minorVersion: 0,
+                        patchVersion: 0,
+                    }))
                 .then(|| {
                     let weak_state = weak_state.clone();
                     let native_view = native_view_ptr.cast::<NSView>();
@@ -1242,6 +1259,7 @@ impl MacWindow {
                     external_files_dragged: false,
                     first_mouse: false,
                     app_owns_titlebar_drag,
+                    titlebar_opaque_rect: None,
                     fullscreen_restore_bounds: Bounds::default(),
                     is_exiting_fullscreen: false,
                     simple_fullscreen_state: None,
@@ -1915,6 +1933,17 @@ impl PlatformWindow for MacWindow {
         detail: Option<&str>,
         answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>> {
+        self.prompt_with_icon(level, msg, detail, answers, None)
+    }
+
+    fn prompt_with_icon(
+        &self,
+        level: PromptLevel,
+        msg: &str,
+        detail: Option<&str>,
+        answers: &[PromptButton],
+        icon: Option<&[u8]>,
+    ) -> Option<oneshot::Receiver<usize>> {
         // NSAlert's first button keeps Return and Cancel keeps Escape, but the keyboard
         // focus (and therefore Space) defaults to Cancel, leaving the middle button of
         // prompts like "Save / Don't Save / Cancel" unreachable from the keyboard. Move
@@ -1939,6 +1968,13 @@ impl PlatformWindow for MacWindow {
         if let Some(detail) = detail {
             let detail_text = NSString::from_str(detail);
             alert.setInformativeText(detail_text.as_ref());
+        }
+
+        if let Some(icon) = icon {
+            let data = objc2_foundation::NSData::with_bytes(icon);
+            if let Some(image) = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data) {
+                unsafe { alert.setIcon(Some(&image)) };
+            }
         }
 
         let mut initial_focus_button: Option<Retained<NSButton>> = None;
@@ -2365,6 +2401,10 @@ impl PlatformWindow for MacWindow {
         let native_view_layout = native_views::plan_layout(&this, scene);
         native_views::update_background(&mut this, scene);
         native_views::scene_drawn(&mut this, scene);
+        let in_step = this.native_views.presentation.scene(native_view_layout.moves_native_views);
+        if this.renderer.presents_with_transaction() != in_step {
+            this.renderer.set_presents_with_transaction(in_step);
+        }
         this.renderer.draw(scene);
         drop(this);
         native_views::apply_layout(&self.0, native_view_layout);
@@ -2559,6 +2599,10 @@ impl PlatformWindow for MacWindow {
             .detach();
     }
 
+    fn set_titlebar_opaque_rect(&self, rect: Option<Bounds<Pixels>>) {
+        self.0.lock().titlebar_opaque_rect = rect;
+    }
+
     fn start_window_move(&self) {
         let this = self.0.lock();
         if this.simple_fullscreen_state.is_some() {
@@ -2700,10 +2744,18 @@ impl PlatformWindow for MacWindow {
         NSBeep()
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     fn render_to_image(&self, scene: &gpui::Scene) -> Result<gpui::BgraImage> {
         let mut this = self.0.lock();
         this.renderer.render_to_image(scene)
+    }
+
+    fn render_scene_to_image(
+        &self,
+        scene: &gpui::Scene,
+        size: gpui::Size<gpui::DevicePixels>,
+    ) -> Result<gpui::BgraImage> {
+        let mut this = self.0.lock();
+        this.renderer.render_scene_to_image(scene, size)
     }
 
     fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {
@@ -2714,6 +2766,8 @@ impl PlatformWindow for MacWindow {
         };
         let action_handler = A11yActionHandler(callbacks.action);
 
+        // SAFETY: the window's view is live, on the main thread.
+        unsafe { crate::a11y_naming::prepare(lock.native_view.as_ptr() as *mut c_void) };
         let adapter = unsafe {
             accesskit_macos::SubclassingAdapter::for_window(
                 lock.native_window as *mut c_void,
@@ -2732,6 +2786,8 @@ impl PlatformWindow for MacWindow {
                 .as_mut()
                 .and_then(|adapter| adapter.update_if_active(|| tree_update))
         };
+        // The adapter registers its element class with its first elements.
+        crate::a11y_naming::adopt();
         if let Some(events) = events {
             events.raise();
         }
@@ -3689,7 +3745,7 @@ extern "C" fn window_did_change_key_status(this: &AnyObject, selector: Sel, _: *
 
         if lock.activated_least_once {
             if let Some(mut callback) = lock.request_frame_callback.take() {
-                lock.renderer.set_presents_with_transaction(true);
+                lock.set_synchronous_frame(true);
                 lock.stop_display_link();
                 drop(lock);
                 callback(RequestFrameOptions {
@@ -3700,7 +3756,7 @@ extern "C" fn window_did_change_key_status(this: &AnyObject, selector: Sel, _: *
 
                 let mut lock = window_state.lock();
                 lock.request_frame_callback = Some(callback);
-                lock.renderer.set_presents_with_transaction(false);
+                lock.set_synchronous_frame(false);
                 lock.start_display_link();
             }
         } else {
@@ -3821,7 +3877,7 @@ extern "C" fn display_layer(this: &AnyObject, _: Sel, _: *mut AnyObject) {
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.lock();
     if let Some(mut callback) = lock.request_frame_callback.take() {
-        lock.renderer.set_presents_with_transaction(true);
+        lock.set_synchronous_frame(true);
         lock.stop_display_link();
         drop(lock);
         callback(RequestFrameOptions {
@@ -3832,7 +3888,7 @@ extern "C" fn display_layer(this: &AnyObject, _: Sel, _: *mut AnyObject) {
 
         let mut lock = window_state.lock();
         lock.request_frame_callback = Some(callback);
-        lock.renderer.set_presents_with_transaction(false);
+        lock.set_synchronous_frame(false);
         lock.start_display_link();
         drop(lock);
         native_views::check_pointer_after_frame(&window_state);
@@ -4121,12 +4177,25 @@ extern "C" fn accepts_first_mouse(this: &AnyObject, _: Sel, _: *mut AnyObject) -
 extern "C" fn opaque_rect_for_window_move_when_in_titlebar(this: &AnyObject, _: Sel) -> NSRect {
     let zero_rect = NSRect::new(NSPoint::new(0., 0.), NSSize::new(0., 0.));
     let window_state = unsafe { get_window_state(this) };
-    let app_owns_titlebar_drag = window_state.as_ref().lock().app_owns_titlebar_drag;
+    let (app_owns_titlebar_drag, opaque_rect) = {
+        let lock = window_state.as_ref().lock();
+        (lock.app_owns_titlebar_drag, lock.titlebar_opaque_rect)
+    };
     if app_owns_titlebar_drag {
-        unsafe { msg_send![this, bounds] }
-    } else {
-        zero_rect
+        return unsafe { msg_send![this, bounds] };
     }
+    let Some(rect) = opaque_rect else {
+        return zero_rect;
+    };
+    // The view is not flipped: AppKit counts up from its bottom.
+    let bounds: NSRect = unsafe { msg_send![this, bounds] };
+    NSRect::new(
+        NSPoint::new(
+            f64::from(rect.origin.x),
+            bounds.size.height - f64::from(rect.origin.y) - f64::from(rect.size.height),
+        ),
+        NSSize::new(f64::from(rect.size.width), f64::from(rect.size.height)),
+    )
 }
 
 extern "C" fn character_index_for_point(this: &AnyObject, _: Sel, position: NSPoint) -> NSUInteger {
@@ -4160,7 +4229,12 @@ extern "C" fn dragging_entered(
     let window_state = unsafe { get_window_state(this) };
     let position = drag_event_position(&window_state, dragging_info);
     let paths = external_paths_from_event(dragging_info);
-    if let Some(event) = paths.map(|paths| FileDropEvent::Entered { position, paths })
+    let event = match paths {
+        Some(paths) => Some(FileDropEvent::Entered { position, paths }),
+        None => external_links_from_event(dragging_info)
+            .map(|links| FileDropEvent::LinksEntered { position, links }),
+    };
+    if let Some(event) = event
         && send_file_drop_event(window_state, event)
     {
         if is_source_window {
@@ -4222,6 +4296,45 @@ fn external_paths_from_event(dragging_info: *mut AnyObject) -> Option<ExternalPa
         paths.push(PathBuf::from(file.to_string()))
     }
     Some(ExternalPaths(paths))
+}
+
+/// The addresses on the drag's pasteboard but files', and its text; `None` with neither.
+fn external_links_from_event(dragging_info: *mut AnyObject) -> Option<ExternalLinks> {
+    // SAFETY: `dragging_info` is the live dragging session AppKit passed in, on the main thread.
+    unsafe {
+        let pasteboard: *mut AnyObject = msg_send![dragging_info, draggingPasteboard];
+        if pasteboard.is_null() {
+            return None;
+        }
+        let mut urls = Vec::new();
+        let classes: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: class!(NSURL)];
+        let objects: *mut AnyObject =
+            msg_send![pasteboard, readObjectsForClasses: classes, options: ptr::null_mut::<AnyObject>()];
+        if !objects.is_null() {
+            let count: NSUInteger = msg_send![objects, count];
+            for index in 0..count {
+                let url: *mut AnyObject = msg_send![objects, objectAtIndex: index];
+                let is_file: Bool = msg_send![url, isFileURL];
+                let text: *mut AnyObject = msg_send![url, absoluteString];
+                if is_file.as_bool() || text.is_null() {
+                    continue;
+                }
+                let text: *const std::os::raw::c_char = msg_send![text, UTF8String];
+                if !text.is_null() {
+                    urls.push(CStr::from_ptr(text).to_string_lossy().into_owned());
+                }
+            }
+        }
+        let text: *mut AnyObject =
+            msg_send![pasteboard, stringForType: &*NSString::from_str("public.utf8-plain-text")];
+        let text = if text.is_null() {
+            None
+        } else {
+            let text: *const std::os::raw::c_char = msg_send![text, UTF8String];
+            (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned())
+        };
+        (!urls.is_empty() || text.is_some()).then_some(ExternalLinks { urls, text })
+    }
 }
 
 extern "C" fn conclude_drag_operation(this: &AnyObject, _: Sel, _: *mut AnyObject) {
@@ -4316,7 +4429,7 @@ fn send_file_drop_event(
     file_drop_event: FileDropEvent,
 ) -> bool {
     let external_files_dragged = match file_drop_event {
-        FileDropEvent::Entered { .. } => Some(true),
+        FileDropEvent::Entered { .. } | FileDropEvent::LinksEntered { .. } => Some(true),
         FileDropEvent::Exited | FileDropEvent::Ended => Some(false),
         _ => None,
     };

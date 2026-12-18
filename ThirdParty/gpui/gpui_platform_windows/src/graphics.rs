@@ -127,6 +127,20 @@ impl GraphicsRenderer {
         }
     }
 
+    /// Renders a scene of its own size into an image, presenting nothing.
+    pub(crate) fn render_scene_to_image(
+        &mut self,
+        _scene: &Scene,
+        _size: Size<DevicePixels>,
+    ) -> Result<gpui::BgraImage> {
+        match *self {
+            #[cfg(feature = "d3d11")]
+            Self::D3D11(ref mut renderer) => renderer.render_scene_to_image(_scene, _size),
+            #[cfg(test)]
+            Self::Unrendered => anyhow::bail!("Cannot draw with an unrendered test window"),
+        }
+    }
+
     pub(crate) fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         match *self {
             #[cfg(feature = "d3d11")]

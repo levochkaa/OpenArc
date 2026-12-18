@@ -4,11 +4,11 @@ or subrole AccessKit lacks takes it: "scroll area" makes a scroll area, "close b
 screen button" and "zoom button" give the window buttons' subroles. Elements take a role description with
 `aria_role_description` (AccessKit's `role_description`).
 
-diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
-index 217e3378..911aa080 100644
---- a/gpui/src/elements/div.rs
-+++ b/gpui/src/elements/div.rs
-@@ -1389,6 +1389,15 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
+index 37fdc95..0364581 100644
+--- a/gpui/src/elements/interactivity.rs
++++ b/gpui/src/elements/interactivity.rs
+@@ -1369,6 +1369,15 @@ pub trait StatefulInteractiveElement: InteractiveElement {
          self
      }
  
@@ -24,15 +24,15 @@ index 217e3378..911aa080 100644
      /// Set the keyboard shortcut(s) that activate this element, announced by
      /// assistive technology (maps to AccessKit's `keyboard_shortcut`).
      ///
-@@ -2196,6 +2205,7 @@ pub(crate) struct AriaProperties {
+@@ -1849,6 +1858,7 @@ pub(crate) struct AriaProperties {
      pub(crate) author_id: Option<SharedString>,
      pub(crate) label: Option<SharedString>,
      pub(crate) description: Option<SharedString>,
 +    pub(crate) role_description: Option<SharedString>,
      pub(crate) keyshortcuts: Option<SharedString>,
      pub(crate) selected: Option<bool>,
-     pub(crate) expanded: Option<bool>,
-@@ -3661,6 +3671,9 @@ impl Interactivity {
+     pub(crate) disabled: bool,
+@@ -3329,6 +3339,9 @@ impl Interactivity {
          if let Some(description) = &self.aria.description {
              node.set_description(description.to_string());
          }
@@ -42,10 +42,10 @@ index 217e3378..911aa080 100644
          if let Some(keyshortcuts) = &self.aria.keyshortcuts {
              node.set_keyboard_shortcut(keyshortcuts.to_string());
          }
-diff --git a/gpui_macos/src/a11y_naming.rs b/gpui_macos/src/a11y_naming.rs
-index cbc06a61..a4947fa8 100644
---- a/gpui_macos/src/a11y_naming.rs
-+++ b/gpui_macos/src/a11y_naming.rs
+diff --git a/gpui_platform_macos/src/a11y_naming.rs b/gpui_platform_macos/src/a11y_naming.rs
+index 9a7f3cd..ded27a5 100644
+--- a/gpui_platform_macos/src/a11y_naming.rs
++++ b/gpui_platform_macos/src/a11y_naming.rs
 @@ -4,6 +4,10 @@
  //! title and every element a subrole, so its element class (`AccessKitNode`) takes these methods. AppKit notes once
  //! per class which attributes it serves, so the class takes them before any client reads an element: a throwaway

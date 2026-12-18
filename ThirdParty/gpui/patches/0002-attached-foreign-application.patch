@@ -2,9 +2,11 @@ Attached mode with a host that brings its own NSApp class (an engine whose messa
 it) or starts GPUI after its loop runs: GPUI keeps the platform on its delegate only, and finishes
 launching at once when the loop already runs.
 
---- a/gpui_macos/src/platform.rs
-+++ b/gpui_macos/src/platform.rs
-@@ -277,11 +277,12 @@
+diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
+index 4223f30..dcd2398 100644
+--- a/gpui_platform_macos/src/platform.rs
++++ b/gpui_platform_macos/src/platform.rs
+@@ -268,11 +268,12 @@ impl MacPlatform {
      /// A platform attached to a host that owns the process and runs `NSApp`'s run loop, such
      /// as a browser engine whose message loop calls `-[NSApplication run]`.
      ///
@@ -22,7 +24,7 @@ launching at once when the loop already runs.
      /// instead of terminating `NSApp`, so the host can shut its engine down first.
      pub fn new_attached(request_host_quit: impl Fn() + 'static) -> Self {
          let platform = Self::new(false);
-@@ -576,16 +577,27 @@
+@@ -563,16 +564,27 @@ impl Platform for MacPlatform {
              let _: () = msg_send![app, setDelegate: app_delegate];
  
              let self_ptr = self as *const Self as *mut c_void;

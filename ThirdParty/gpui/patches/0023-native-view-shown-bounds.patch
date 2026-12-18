@@ -4,10 +4,10 @@ instead of erased by it. NativeView::set_clips_where_shown cuts a scaled view to
 as a scroll view cuts a magnified document, instead of scaling the clip with it.
 
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index 5ea2abe9..8e5d534b 100644
+index 0e29bfa..61f1f9e 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
-@@ -541,6 +541,9 @@ impl Primitive {
+@@ -671,6 +671,9 @@ impl Primitive {
      }
  
      fn clipped_bounds(&self) -> Bounds<ScaledPixels> {
@@ -17,7 +17,7 @@ index 5ea2abe9..8e5d534b 100644
          self.transformation()
              .transform_bounds(*self.bounds())
              .intersect(&self.content_mask().bounds)
-@@ -1207,6 +1210,32 @@ pub struct PaintNativeView {
+@@ -1248,6 +1251,32 @@ pub struct PaintNativeView {
      pub background: Hsla,
  }
  
@@ -51,28 +51,28 @@ index 5ea2abe9..8e5d534b 100644
      fn from(native_view: PaintNativeView) -> Self {
          Primitive::NativeView(native_view)
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 1092f4c5..736def00 100644
+index 273add9..d78a7be 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
-@@ -85,6 +85,9 @@ pub(crate) struct NativeViewState {
+@@ -73,6 +73,9 @@ pub(crate) struct NativeViewState {
      offset: Cell<Point<Pixels>>,
      /// How large the view shows against its element, without resizing its frame.
      scale: Cell<f32>,
 +    /// Whether the element's clip applies to the view where it shows, scaled,
 +    /// rather than to its element before the scale.
 +    clips_where_shown: Cell<bool>,
-     /// The hitbox of the occurrence that shows the view, which is the one
-     /// painted first in a frame that paints the view more than once.
-     shown_hitbox: Cell<Option<HitboxId>>,
-@@ -124,6 +127,7 @@ impl NativeView {
+     reserved_actions: RefCell<FxHashSet<TypeId>>,
+     _attachment: Box<dyn Any>,
+ }
+@@ -109,6 +112,7 @@ impl NativeView {
              background: Cell::new(Hsla::transparent_black()),
              offset: Cell::new(Point::default()),
              scale: Cell::new(1.),
 +            clips_where_shown: Cell::new(false),
-             shown_hitbox: Cell::new(None),
              reserved_actions: RefCell::default(),
              _attachment: attachment,
-@@ -187,6 +191,20 @@ impl NativeView {
+         });
+@@ -171,6 +175,20 @@ impl NativeView {
          });
      }
  
@@ -93,7 +93,7 @@ index 1092f4c5..736def00 100644
      /// Makes key bindings for `A` apply before the view sees the key.
      ///
      /// The view otherwise sees every key first and can keep any of them, so
-@@ -300,8 +318,19 @@ impl Element for NativeViewElement {
+@@ -273,8 +291,19 @@ impl Element for NativeViewElement {
          };
          let id = self.0.0.id;
          let bounds = window.snap_bounds(hitbox.bounds);
@@ -114,7 +114,7 @@ index 1092f4c5..736def00 100644
          window.next_frame.scene.insert_primitive(PaintNativeView {
              order: 0,
              id,
-@@ -309,7 +338,7 @@ impl Element for NativeViewElement {
+@@ -282,7 +311,7 @@ impl Element for NativeViewElement {
              bounds,
              content_mask,
              offset,

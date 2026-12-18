@@ -2,12 +2,12 @@ macOS fonts at the weight asked for: a face of the family within half a step (50
 before CSS matching. font-kit maps Core Text's weights to CSS ones through a curve that puts the system font's
 Medium at 530, and CSS matching then took Regular (400) for Medium (500), so every medium text drew regular.
 
-diff --git a/gpui_apple/src/text_system.rs b/gpui_apple/src/text_system.rs
-index 6df45cc6..cefcef65 100644
---- a/gpui_apple/src/text_system.rs
-+++ b/gpui_apple/src/text_system.rs
-@@ -180,14 +180,30 @@ impl PlatformTextSystem for AppleTextSystem {
-                 .map(|font_id| lock.fonts[font_id.0].properties())
+diff --git a/gpui_platform_apple/src/text_system.rs b/gpui_platform_apple/src/text_system.rs
+index c7544b7..053ab8f 100644
+--- a/gpui_platform_apple/src/text_system.rs
++++ b/gpui_platform_apple/src/text_system.rs
+@@ -260,14 +260,30 @@ impl PlatformTextSystem for AppleTextSystem {
+                 .map(|font_id| lock.fonts[font_id.0].font.properties())
                  .collect::<SmallVec<[_; 4]>>();
  
 -            let ix = font_kit::matching::find_best_match(
@@ -44,4 +44,4 @@ index 6df45cc6..cefcef65 100644
 +            };
  
              let font_id = candidates[ix];
-             lock.font_selections.insert(font.clone(), font_id);
+             let font_id = lock.instance_for_weight(font_id, font.weight);

@@ -1,6 +1,6 @@
 use crate::{
     AnyElement, AnyView, App, AppContext, AvailableSpace, Context, CursorStyle, Empty,
-    ExternalDragPayload, ExternalPaths, IntoElement, Pixels, Point, Render, Window, WindowId,
+    ExternalDragPayload, ExternalLinks, ExternalPaths, IntoElement, Pixels, Point, Render, Window, WindowId,
 };
 use std::{any::Any, mem, sync::Arc};
 
@@ -50,6 +50,13 @@ enum PlatformDragState {
 impl Render for ExternalPaths {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         // the platform will render icons for the dragged files
+        Empty
+    }
+}
+
+impl Render for ExternalLinks {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // the platform draws the dragged links
         Empty
     }
 }
@@ -192,6 +199,26 @@ impl App {
             self.drag.active = Some(AnyDrag {
                 value: Arc::new(paths.clone()),
                 view: self.new(|_| paths).into(),
+                cursor_offset: position,
+                cursor_style: None,
+                external_payload_source: None,
+            });
+        }
+    }
+
+    /// Links, and no files, dragged in from the platform: a drag of [`ExternalLinks`], as files are one of paths.
+    pub(crate) fn enter_platform_link_drag(
+        &mut self,
+        window_id: WindowId,
+        position: Point<Pixels>,
+        links: ExternalLinks,
+    ) {
+        if let Some(drag) = self.restore_platform_drag(window_id) {
+            self.drag.active = Some(drag);
+        } else if !self.has_active_drag() {
+            self.drag.active = Some(AnyDrag {
+                value: Arc::new(links.clone()),
+                view: self.new(|_| links).into(),
                 cursor_offset: position,
                 cursor_style: None,
                 external_payload_source: None,

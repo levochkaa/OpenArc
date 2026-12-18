@@ -23,6 +23,45 @@ pub fn headless() -> gpui::Application {
     gpui::Application::with_platform(current_platform(true))
 }
 
+/// Returns a macOS app attached to a host that owns `NSApp` and runs its run loop; see
+/// `gpui_platform_macos::MacPlatform::new_attached`. Run it with [`gpui::Application::run_embedded`].
+#[cfg(target_os = "macos")]
+pub fn attached_macos_application(request_host_quit: impl Fn() + 'static) -> gpui::Application {
+    gpui::Application::with_platform(Rc::new(gpui_platform_macos::MacPlatform::new_attached(
+        request_host_quit,
+    )))
+}
+
+/// Returns a Windows app attached to a host that owns the thread's message loop; see
+/// `gpui_platform_windows::WindowsPlatform::new_attached`. Run it with [`gpui::Application::run_embedded`].
+#[cfg(target_os = "windows")]
+pub fn attached_windows_application(
+    request_host_quit: impl Fn() + 'static,
+) -> anyhow::Result<gpui::Application> {
+    let platform = gpui_platform_windows::WindowsPlatform::new_attached(request_host_quit)?;
+    Ok(gpui::Application::with_platform(Rc::new(platform)))
+}
+
+/// Returns a Linux app attached to a host that owns the thread's main loop. The host watches
+/// [`attached_event_loop_fd`] for reading and calls [`dispatch_attached`]; run the app with
+/// [`gpui::Application::run_embedded`].
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    not(target_env = "ohos")
+))]
+pub fn attached_linux_application(request_host_quit: impl Fn() + 'static) -> gpui::Application {
+    gpui::Application::with_platform(gpui_platform_linux::attached_linux_platform(
+        gpui::WindowingModes::all(),
+        request_host_quit,
+    ))
+}
+
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    not(target_env = "ohos")
+))]
+pub use gpui_platform_linux::{attached_event_loop_fd, dispatch_attached};
+
 /// Returns a Linux app that may switch among `allowed_modes`.
 ///
 /// It starts windowed in the process's own environment, or headless if that names no allowed

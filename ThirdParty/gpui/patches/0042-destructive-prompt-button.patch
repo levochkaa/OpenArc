@@ -1,39 +1,51 @@
+A prompt's button can be destructive (`PromptButton::Destructive`), apart from the default and cancel roles, for
+an app that draws its own alerts to style (the shell's macOS alerts draw it red). The platforms' own prompts show
+it as any other button.
+
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index c78e366f0544206eaf05e4d9866a37cbfdb413e3..7440f219c68085616e2ca8f46c2d212c01fc4c71 100644
+index 37586ec..c0f39ec 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -3136,4 +3136,6 @@
+@@ -3245,6 +3245,8 @@ pub enum PromptButton {
+     Ok(SharedString),
      /// Cancel button
      Cancel(SharedString),
 +    /// An action with destructive styling, independent of the default and cancel roles.
 +    Destructive(SharedString),
      /// Other button
      Other(SharedString),
-@@ -3154,4 +3156,9 @@
-     pub fn cancel(label: impl Into<SharedString>) -> Self {
+ }
+@@ -3265,6 +3267,11 @@ impl PromptButton {
          PromptButton::Cancel(label.into())
-+    }
-+
+     }
+ 
 +    /// Create a destructive button.
 +    pub fn destructive(label: impl Into<SharedString>) -> Self {
 +        PromptButton::Destructive(label.into())
-     }
-
-@@ -3167,5 +3174,5 @@
++    }
++
+     /// Returns true if this button is a cancel button.
+     #[allow(dead_code)]
+     pub fn is_cancel(&self) -> bool {
+@@ -3276,7 +3283,7 @@ impl PromptButton {
+         match self {
              PromptButton::Ok(label) => label,
              PromptButton::Cancel(label) => label,
 -            PromptButton::Other(label) => label,
 +            PromptButton::Other(label) | PromptButton::Destructive(label) => label,
          }
      }
-diff --git a/gpui_windows/src/window.rs b/gpui_windows/src/window.rs
-index 329254e4b9766c8e751d91d5d233b9b20968eb0f..da1fac0ae3eaf9bb999b68c47ad6b687703ef539 100644
---- a/gpui_windows/src/window.rs
-+++ b/gpui_windows/src/window.rs
-@@ -817,5 +817,5 @@
-                             // the first few low integer values are reserved for known buttons
-                             // so for simplicity we just go backwards from -1
--                            PromptButton::Other(_) => -(index as i32) - 1,
-+                            PromptButton::Other(_) | PromptButton::Destructive(_) => -(index as i32) - 1,
-                         };
-                         button_id_map.push(button_id);
+ }
+diff --git a/gpui_platform_windows/src/dialog.rs b/gpui_platform_windows/src/dialog.rs
+index 52c3a8a..2662624 100644
+--- a/gpui_platform_windows/src/dialog.rs
++++ b/gpui_platform_windows/src/dialog.rs
+@@ -400,7 +400,7 @@ fn task_dialog(
+             PromptButton::Ok(_) => IDOK.0,
+             PromptButton::Cancel(_) => IDCANCEL.0,
+             // Win32 reserves low positive IDs for standard buttons.
+-            PromptButton::Other(_) => -(index as i32) - 1,
++            PromptButton::Other(_) | PromptButton::Destructive(_) => -(index as i32) - 1,
+         };
+         buttons.push(TASKDIALOG_BUTTON {
+             nButtonID: id,

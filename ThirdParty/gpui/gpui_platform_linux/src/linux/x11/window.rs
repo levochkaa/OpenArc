@@ -49,6 +49,7 @@ x11rb::atom_manager! {
         XdndTypeList,
         XdndActionCopy,
         TextUriList: b"text/uri-list",
+        TARGETS,
         UTF8_STRING,
         TEXT,
         STRING,
@@ -330,6 +331,11 @@ pub(crate) struct X11WindowState {
     pub(super) handle: AnyWindowHandle,
     last_insets: [u32; 4],
     accesskit_adapter: Option<accesskit_unix::Adapter>,
+    /// A pop-up asked to take keyboard focus when it shows. The window manager never focuses an
+    /// override-redirect window, so the pop-up takes X input focus itself.
+    pop_up_takes_focus: bool,
+    /// The window that had input focus before the pop-up took it, which gets it back when the pop-up goes.
+    focus_before_pop_up: Option<xproto::Window>,
 }
 
 impl X11WindowState {
@@ -869,6 +875,8 @@ impl X11WindowState {
                     .unwrap_or(false);
 
             Ok(Self {
+                pop_up_takes_focus: params.kind == WindowKind::PopUp && params.focus,
+                focus_before_pop_up: None,
                 parent,
                 children: FxHashSet::default(),
                 client,
@@ -920,6 +928,30 @@ impl X11WindowState {
 
 pub(crate) struct X11Window(pub(super) X11WindowStatePtr);
 
+impl X11Window {
+    /// Gives a pop-up X input focus, remembering the window that had it.
+    fn take_pop_up_focus(&self) {
+        let focus_before = self
+            .0
+            .xcb
+            .get_input_focus()
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .map(|reply| reply.focus)
+            .filter(|window| *window != self.0.x_window && *window > 1);
+        let mut state = self.0.state.borrow_mut();
+        if state.focus_before_pop_up.is_none() {
+            state.focus_before_pop_up = focus_before;
+        }
+        drop(state);
+        self.0
+            .xcb
+            .set_input_focus(xproto::InputFocus::PARENT, self.0.x_window, x11rb::CURRENT_TIME)
+            .log_err();
+        xcb_flush(&self.0.xcb);
+    }
+}
+
 impl Drop for X11Window {
     fn drop(&mut self) {
         let mut state = self.0.state.borrow_mut();
@@ -931,6 +963,17 @@ impl Drop for X11Window {
         // The renderer's GPU objects use the X connection, and a display mode switch closes the
         // connection once no window is left in the client's window map, so both go now.
         state.renderer.take();
+
+        // Focus goes back only while the pop-up still has it: a click in another app moved it there.
+        if let Some(focus_before) = state.focus_before_pop_up.take()
+            && self.0.xcb.get_input_focus().ok().and_then(|cookie| cookie.reply().ok()).map(|reply| reply.focus)
+                == Some(self.0.x_window)
+        {
+            self.0
+                .xcb
+                .set_input_focus(xproto::InputFocus::PARENT, focus_before, x11rb::CURRENT_TIME)
+                .log_err();
+        }
 
         maybe!({
             check_reply(
@@ -1683,6 +1726,10 @@ impl PlatformWindow for X11Window {
     }
 
     fn activate(&self) {
+        if self.0.state.borrow().pop_up_takes_focus {
+            self.take_pop_up_focus();
+            return;
+        }
         let data = [1, xproto::Time::CURRENT_TIME.into(), 0, 0, 0];
         let message = xproto::ClientMessageEvent::new(
             32,
@@ -1774,6 +1821,10 @@ impl PlatformWindow for X11Window {
             || "X11 MapWindow failed.",
             self.0.xcb.map_window(self.0.x_window),
         )?;
+        // An override-redirect window is viewable once mapped, so it can take focus right away.
+        if self.0.state.borrow().pop_up_takes_focus {
+            self.take_pop_up_focus();
+        }
         Ok(())
     }
 
@@ -1903,6 +1954,19 @@ impl PlatformWindow for X11Window {
         self.0.callbacks.borrow_mut().button_layout_changed = Some(callback);
     }
 
+    fn render_scene_to_image(
+        &self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+    ) -> anyhow::Result<gpui::BgraImage> {
+        let mut inner = self.0.state.borrow_mut();
+        let renderer = inner
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("the window has no renderer"))?;
+        renderer.render_scene_to_image(scene, size)
+    }
+
     fn draw(&self, scene: &Scene) {
         let mut inner = self.0.state.borrow_mut();
         let inner = &mut *inner;
@@ -1982,6 +2046,19 @@ impl PlatformWindow for X11Window {
             ),
         )
         .log_err();
+    }
+
+    fn can_start_external_drag(&self) -> bool {
+        true
+    }
+
+    fn start_external_drag(&self, payload: &gpui::ExternalDragPayload) -> bool {
+        let gpui::ExternalDragPayload::Files(paths) = payload;
+        let paths: Vec<std::path::PathBuf> = paths.entries().iter().map(|(path, _)| path.clone()).collect();
+        let Some(client) = self.0.state.borrow().client.get_client() else {
+            return false;
+        };
+        client.start_xdnd_source(self.0.x_window, &paths)
     }
 
     fn start_window_move(&self) {

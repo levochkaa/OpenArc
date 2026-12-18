@@ -2,11 +2,11 @@ macOS: GPUI_MACOS_DISPLAY_LINK=cv paces a window's frames with the CVDisplayLink
 CADisplayLink. The system pauses a CADisplayLink while other windows cover its window; a window that stands for one a
 person looks at, though covered (an app started in the background for a check), keeps drawing every frame.
 
-diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
-index 94a3982c..9bfb2704 100644
---- a/gpui_macos/src/window.rs
-+++ b/gpui_macos/src/window.rs
-@@ -1145,11 +1145,15 @@ impl MacWindow {
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 6a7c29c..24ce693 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -1172,11 +1172,15 @@ impl MacWindow {
              let native_view_ptr = NonNull::new_unchecked(native_view);
              let mut view_link = None;
              let state = Rc::new_cyclic(|weak_state| {

@@ -4,45 +4,11 @@ subrole answers none instead of AXUnknown. AccessKit's element class (`AccessKit
 any client reads an element: a throwaway adapter over the window's view registers the class first. The server
 reads AXDescription through the legacy attribute entry point, which the class now serves from its getters.
 
-diff --git a/gpui_macos/src/gpui_macos.rs b/gpui_macos/src/gpui_macos.rs
-index d1894947..562c29e6 100644
---- a/gpui_macos/src/gpui_macos.rs
-+++ b/gpui_macos/src/gpui_macos.rs
-@@ -4,6 +4,7 @@
- //! macOS screens have a y axis that goes up from the bottom of the screen and
- //! an origin at the bottom left of the main display.
- 
-+mod a11y_naming;
- mod display;
- mod display_link;
- mod events;
-diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
-index 9600b62b..34012ba1 100644
---- a/gpui_macos/src/window.rs
-+++ b/gpui_macos/src/window.rs
-@@ -2643,6 +2643,8 @@ impl PlatformWindow for MacWindow {
-         };
-         let action_handler = A11yActionHandler(callbacks.action);
- 
-+        // SAFETY: the window's view is live, on the main thread.
-+        unsafe { crate::a11y_naming::prepare(lock.native_view.as_ptr() as *mut c_void) };
-         let adapter = unsafe {
-             accesskit_macos::SubclassingAdapter::for_window(
-                 lock.native_window as *mut c_void,
-@@ -2661,6 +2663,8 @@ impl PlatformWindow for MacWindow {
-                 .as_mut()
-                 .and_then(|adapter| adapter.update_if_active(|| tree_update))
-         };
-+        // The adapter registers its element class with its first elements.
-+        crate::a11y_naming::adopt();
-         if let Some(events) = events {
-             events.raise();
-         }
-diff --git a/gpui_macos/src/a11y_naming.rs b/gpui_macos/src/a11y_naming.rs
+diff --git a/gpui_platform_macos/src/a11y_naming.rs b/gpui_platform_macos/src/a11y_naming.rs
 new file mode 100644
-index 00000000..cbc06a61
+index 0000000..9a7f3cd
 --- /dev/null
-+++ b/gpui_macos/src/a11y_naming.rs
++++ b/gpui_platform_macos/src/a11y_naming.rs
 @@ -0,0 +1,262 @@
 +//! Names accessibility elements as AppKit's controls name themselves: an element's label is its description
 +//! (`accessibilityLabel`, AXDescription), as a control without a text title gives it, rather than its title, and
@@ -207,7 +173,7 @@ index 00000000..cbc06a61
 +        let root = accesskit::NodeId(0);
 +        Some(accesskit::TreeUpdate {
 +            nodes: vec![(root, accesskit::Node::new(accesskit::Role::Window))],
-+            tree: Some(accesskit::Tree::new(root)),
++            tree: Some(accesskit::TreeInfo::new(root)),
 +            tree_id: accesskit::TreeId::ROOT,
 +            focus: root,
 +        })
@@ -306,3 +272,37 @@ index 00000000..cbc06a61
 +        );
 +    }
 +}
+diff --git a/gpui_platform_macos/src/gpui_platform_macos.rs b/gpui_platform_macos/src/gpui_platform_macos.rs
+index 2239c3c..e551287 100644
+--- a/gpui_platform_macos/src/gpui_platform_macos.rs
++++ b/gpui_platform_macos/src/gpui_platform_macos.rs
+@@ -4,6 +4,7 @@
+ //! macOS screens have a y axis that goes up from the bottom of the screen and
+ //! an origin at the bottom left of the main display.
+ 
++mod a11y_naming;
+ mod display;
+ mod display_link;
+ mod events;
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 7589293..7be62ab 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -2737,6 +2737,8 @@ impl PlatformWindow for MacWindow {
+         };
+         let action_handler = A11yActionHandler(callbacks.action);
+ 
++        // SAFETY: the window's view is live, on the main thread.
++        unsafe { crate::a11y_naming::prepare(lock.native_view.as_ptr() as *mut c_void) };
+         let adapter = unsafe {
+             accesskit_macos::SubclassingAdapter::for_window(
+                 lock.native_window as *mut c_void,
+@@ -2755,6 +2757,8 @@ impl PlatformWindow for MacWindow {
+                 .as_mut()
+                 .and_then(|adapter| adapter.update_if_active(|| tree_update))
+         };
++        // The adapter registers its element class with its first elements.
++        crate::a11y_naming::adopt();
+         if let Some(events) = events {
+             events.raise();
+         }

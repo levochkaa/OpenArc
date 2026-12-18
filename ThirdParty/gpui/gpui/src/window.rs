@@ -9,7 +9,7 @@ use crate::taffy::{LeafMeasurement, TaffyLayoutEngine};
 use crate::{
     Action, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Asset,
     AsyncWindowContext, AtlasKey, AtlasTextureId, AtlasTile, AvailableSpace, Background,
-    BorderStyle, Bounds, BoxShadow, Capslock, ContentMask, Context, Corners, CursorHideMode,
+    BorderStyle, Bounds, BoxShadow, Capslock, ContentFade, ContentMask, Context, Corners, CursorHideMode,
     CursorStyle, Decorations, DevicePixels, DisplayId, Edges, Entity, EntityId, EventEmitter,
     FileDropEvent, FocusHandle, FocusId, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
     HitboxId, Hsla, ImageId, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext,
@@ -633,6 +633,12 @@ impl Hitbox {
             .iter()
             .take(hit_test.hover_hitbox_count)
             .any(|id| self.id == *id)
+    }
+
+    /// Checks whether this hitbox is the frontmost one at `position`: no other hitbox inserted after it
+    /// (a child or anything drawn over it) contains that point.
+    pub fn is_frontmost_at(&self, position: Point<Pixels>, window: &Window) -> bool {
+        window.rendered_frame.hit_test(position).ids.first() == Some(&self.id)
     }
 
     /// Checks if the hitbox contains the mouse and should handle scroll events. Typically this
@@ -1458,6 +1464,7 @@ pub struct Window {
     rendered_entity_stack: Vec<EntityId>,
     element_offset_stack: Vec<Point<Pixels>>,
     element_opacity: f32,
+    content_fade: ContentFade<Pixels>,
     content_mask_stack: Vec<ContentMask<Pixels>>,
     requested_autoscroll: Option<Bounds<Pixels>>,
     /// The [`TextInputConfiguration`] most recently forwarded to the platform
@@ -2044,7 +2051,17 @@ impl Window {
                 .spawn(async move {
                     while activation_receiver.recv().await.is_ok() {
                         handle
-                            .update(&mut async_cx, |_, window, _| window.refresh())
+                            .update(&mut async_cx, |_, window, cx| {
+                                window.refresh();
+                                // A window behind another gets no frames (its display link stops), so its
+                                // tree would wait for it to show; AccessKit wants it by the next refresh.
+                                // The first draw takes the activation, the second sends the tree.
+                                if !window.is_visible() && !draw_in_progress() {
+                                    window.draw(cx).clear(cx);
+                                    window.refresh();
+                                    window.draw(cx).clear(cx);
+                                }
+                            })
                             .with_context(|| {
                                 format!(
                                     "handling accessibility activation for window {:?}",
@@ -2386,22 +2403,12 @@ impl Window {
             }
         }));
         platform_window.on_resize(Box::new({
-            let mut cx = cx.to_async();
-            move |_, _| {
-                handle
-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
-                    .with_context(|| format!("handling resize for window {:?}", handle.window_id()))
-                    .log_err();
-            }
+            let cx = cx.to_async();
+            move |_, _| cx.window_bounds_changed(handle)
         }));
         platform_window.on_moved(Box::new({
-            let mut cx = cx.to_async();
-            move || {
-                handle
-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
-                    .with_context(|| format!("handling move for window {:?}", handle.window_id()))
-                    .log_err();
-            }
+            let cx = cx.to_async();
+            move || cx.window_bounds_changed(handle)
         }));
         platform_window.on_display_changed(Box::new({
             let cx = cx.to_async();
@@ -2524,8 +2531,15 @@ impl Window {
             Box::new(move || {
                 handle
                     .update(&mut cx, |_, window, _cx| {
+                        // A drag area moves the window only where nothing lies over it: the system takes
+                        // the press there, and a button drawn over the area would never get its release.
+                        let frontmost = window.mouse_hit_test.ids.first();
                         for (area, hitbox_id) in &window.rendered_frame.window_control_hitboxes {
-                            if window.mouse_hit_test.ids.contains(hitbox_id) {
+                            let hit = match area {
+                                WindowControlArea::Drag => frontmost == Some(hitbox_id),
+                                _ => window.mouse_hit_test.ids.contains(hitbox_id),
+                            };
+                            if hit {
                                 return Some(*area);
                             }
                         }
@@ -2678,6 +2692,7 @@ impl Window {
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
+            content_fade: ContentFade::default(),
             requested_autoscroll: None,
             last_text_input_configuration: None,
             focused_text_input: None,
@@ -3368,10 +3383,67 @@ impl Window {
     /// Renders the current frame's scene to a texture and returns the pixel data as a BGRA image.
     /// This does not present the frame to screen - useful for visual testing where we want
     /// to capture what would be rendered without displaying it or requiring the window to be visible.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn render_to_image(&self) -> anyhow::Result<crate::BgraImage> {
         self.platform_window
             .render_to_image(&self.rendered_frame.scene)
+    }
+
+    /// Lays out, paints and renders an element into an image of `size` at `scale_factor`, off
+    /// screen: nothing is presented and the window's own frame stays as it was. The element is
+    /// built inside the call, drawn as a root at the image's top left corner, with no input,
+    /// hover or accessibility; element state it reads from the window's last frame is handed
+    /// back after. Call it between frames, as from an event handler or a task.
+    pub fn render_element_to_image(
+        &mut self,
+        size: Size<Pixels>,
+        scale_factor: f32,
+        cx: &mut App,
+        build: impl FnOnce(&mut Window, &mut App) -> AnyElement,
+    ) -> anyhow::Result<crate::BgraImage> {
+        anyhow::ensure!(!draw_in_progress(), "an element is drawn off screen between frames only");
+        let device_size = Size {
+            width: DevicePixels((size.width.0 * scale_factor).ceil() as i32),
+            height: DevicePixels((size.height.0 * scale_factor).ceil() as i32),
+        };
+        anyhow::ensure!(
+            device_size.width.0 > 0 && device_size.height.0 > 0,
+            "an image needs a size"
+        );
+        let arena_scope = ElementArenaScope::enter(&cx.element_arena);
+        let frame = Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone()));
+        let window_frame = mem::replace(&mut self.next_frame, frame);
+        let window_scale_factor = mem::replace(&mut self.scale_factor, scale_factor);
+        let window_viewport_size = mem::replace(&mut self.viewport_size, size);
+        let a11y_active = self.a11y.pause();
+        let layout_engine = self.layout_engine.as_mut().unwrap();
+        layout_engine.clear();
+        layout_engine.clear_if_scale_factor_changed(scale_factor);
+
+        self.invalidator.set_phase(DrawPhase::Prepaint);
+        let mut element = build(self, cx);
+        element.prepaint_as_root(Point::default(), size.into(), self, cx);
+        self.invalidator.set_phase(DrawPhase::Paint);
+        element.paint(self, cx);
+        self.invalidator.set_phase(DrawPhase::None);
+        drop(element);
+
+        let mut offscreen = mem::replace(&mut self.next_frame, window_frame);
+        self.scale_factor = window_scale_factor;
+        self.viewport_size = window_viewport_size;
+        self.a11y.resume(a11y_active);
+        let layout_engine = self.layout_engine.as_mut().unwrap();
+        layout_engine.clear();
+        layout_engine.clear_if_scale_factor_changed(window_scale_factor);
+        // State the element took from the last frame goes back for the next one to find.
+        self.rendered_frame
+            .element_states
+            .extend(offscreen.element_states.drain());
+        offscreen.scene.finish();
+        let image = self
+            .platform_window
+            .render_scene_to_image(&offscreen.scene, device_size);
+        arena_scope.exit(&cx.element_arena).clear(cx);
+        image
     }
 
     /// Borrows the most recently rendered frame's scene, so benchmarks can validate their
@@ -3456,8 +3528,14 @@ impl Window {
             .retain(|callback| callback(self, cx));
     }
 
-    /// Returns the appearance of the current window.
+    /// Returns the appearance of the current window: the app's own where [`App::set_window_appearance`] set one.
     pub fn appearance(&self) -> WindowAppearance {
+        appearance_override().unwrap_or(self.appearance)
+    }
+
+    /// The appearance of the Windows backdrop before the app overrides its own colors.
+    #[cfg(target_os = "windows")]
+    pub fn system_appearance(&self) -> WindowAppearance {
         self.appearance
     }
 
@@ -3543,6 +3621,23 @@ impl Window {
     /// Events may not be received during a move operation.
     pub fn start_window_move(&self) {
         self.platform_window.start_window_move()
+    }
+
+    /// Drags files out of the window while the left button is held, as the platform drags files (X11's XDnD):
+    /// into other apps, and into the window's own native views that take drops. False where the platform cannot.
+    pub fn start_file_drag(&self, paths: Vec<std::path::PathBuf>) -> bool {
+        let entries = paths.into_iter().map(|path| {
+            let directory = path.is_dir();
+            (path, directory)
+        });
+        self.platform_window
+            .start_external_drag(&crate::ExternalDragPayload::Files(crate::FileDragPaths::new(entries)))
+    }
+
+    /// On macOS, the part of the titlebar strip, in window coordinates, whose clicks the app takes
+    /// itself instead of AppKit dragging the window from there; `None` leaves the whole strip to AppKit.
+    pub fn set_titlebar_opaque_rect(&self, rect: Option<Bounds<Pixels>>) {
+        self.platform_window.set_titlebar_opaque_rect(rect)
     }
 
     /// When using client side decorations, set this to the width of the invisible decorations (Wayland and X11)
@@ -4922,6 +5017,29 @@ impl Window {
         result
     }
 
+    /// Invoke the given function with what it paints faded by `fade` (window coordinates), in place of a fade
+    /// around it. This method should only be called during the paint phase of element drawing.
+    pub fn with_content_fade<R>(
+        &mut self,
+        fade: Option<ContentFade<Pixels>>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.invalidator.debug_assert_paint();
+        let Some(fade) = fade else {
+            return f(self);
+        };
+        let previous = std::mem::replace(&mut self.content_fade, fade);
+        let result = f(self);
+        self.content_fade = previous;
+        result
+    }
+
+    /// The fade over what is painted now, in scaled pixels.
+    #[inline]
+    fn scaled_content_fade(&self) -> ContentFade<ScaledPixels> {
+        self.content_fade.scale(self.scale_factor())
+    }
+
     /// Perform prepaint on child elements in a "retryable" manner, so that any side effects
     /// of prepaints can be discarded before prepainting again. This is used to support autoscroll
     /// where we need to prepaint children to detect the autoscroll bounds, then adjust the
@@ -5396,6 +5514,7 @@ impl Window {
             corner_radii,
             border_widths: snapped_border_widths,
             border_style: quad.border_style,
+            fade: self.scaled_content_fade(),
         };
         self.insert_quad(quad);
     }
@@ -5669,6 +5788,7 @@ impl Window {
                     color: state.color,
                     tile,
                     transformation: TransformationMatrix::unit(),
+                    fade: self.scaled_content_fade(),
                 });
             } else {
                 self.next_frame.scene.insert_primitive(MonochromeSprite {
@@ -5679,6 +5799,7 @@ impl Window {
                     color: state.color,
                     tile,
                     transformation: TransformationMatrix::unit(),
+                    fade: self.scaled_content_fade(),
                 });
             }
         }
@@ -5746,6 +5867,7 @@ impl Window {
                 content_mask: state.content_mask,
                 tile,
                 opacity: self.element_opacity,
+                fade: self.scaled_content_fade(),
             });
         }
         Ok(())
@@ -5828,6 +5950,7 @@ impl Window {
             color: color.opacity(element_opacity),
             tile,
             transformation,
+            fade: self.scaled_content_fade(),
         };
         match animation {
             Some(animation) => self
@@ -5946,6 +6069,7 @@ impl Window {
             corner_radii,
             tile: sub_tile,
             opacity,
+            fade: self.scaled_content_fade(),
         });
         Ok(())
     }
@@ -6564,6 +6688,7 @@ impl Window {
             // find nothing hovered.
             PlatformInput::FileDrop(
                 FileDropEvent::Entered { .. }
+                | FileDropEvent::LinksEntered { .. }
                 | FileDropEvent::Pending { .. }
                 | FileDropEvent::Submit { .. },
             ) => InputModality::Mouse,
@@ -6608,6 +6733,8 @@ impl Window {
                 PlatformInput::MouseUp(mouse_up)
             }
             PlatformInput::MouseExited(mouse_exited) => {
+                // The pointer is where it left the window, so what asks for it no longer finds it inside.
+                self.mouse_position = mouse_exited.position;
                 self.modifiers = mouse_exited.modifiers;
                 PlatformInput::MouseExited(mouse_exited)
             }
@@ -6635,6 +6762,15 @@ impl Window {
                 FileDropEvent::Entered { position, paths } => {
                     self.mouse_position = position;
                     cx.enter_platform_file_drag(self.handle.window_id(), position, paths);
+                    PlatformInput::MouseMove(MouseMoveEvent {
+                        position,
+                        pressed_button: Some(MouseButton::Left),
+                        modifiers: Modifiers::default(),
+                    })
+                }
+                FileDropEvent::LinksEntered { position, links } => {
+                    self.mouse_position = position;
+                    cx.enter_platform_link_drag(self.handle.window_id(), position, links);
                     PlatformInput::MouseMove(MouseMoveEvent {
                         position,
                         pressed_button: Some(MouseButton::Left),
@@ -7540,6 +7676,23 @@ impl Window {
     where
         T: Clone + Into<PromptButton>,
     {
+        self.prompt_with_icon(level, message, detail, answers, None, cx)
+    }
+
+    /// [`Self::prompt`] with `icon` (an image file's bytes) in place of the app's icon, where the platform's dialog
+    /// shows one.
+    pub fn prompt_with_icon<T>(
+        &mut self,
+        level: PromptLevel,
+        message: &str,
+        detail: Option<&str>,
+        answers: &[T],
+        icon: Option<&[u8]>,
+        cx: &mut App,
+    ) -> oneshot::Receiver<usize>
+    where
+        T: Clone + Into<PromptButton>,
+    {
         let prompt_builder = cx.prompt_builder.take();
         let Some(prompt_builder) = prompt_builder else {
             unreachable!("Re-entrant window prompting is not supported by GPUI");
@@ -7553,7 +7706,7 @@ impl Window {
         let receiver = match &prompt_builder {
             PromptBuilder::Default => self
                 .platform_window
-                .prompt(level, message, detail, &answers)
+                .prompt_with_icon(level, message, detail, &answers, icon)
                 .unwrap_or_else(|| {
                     self.build_custom_prompt(&prompt_builder, level, message, detail, &answers, cx)
                 }),
@@ -7924,8 +8077,16 @@ impl Window {
                         modifiers: Modifiers::default(),
                         click_count: 1,
                     });
+                    // An assistive press is not the pointer: put it back where it was, so nothing stays hovered.
+                    let pointer = self.mouse_position;
                     self.dispatch_event(mouse_down, cx);
                     self.dispatch_event(mouse_up, cx);
+                    let mouse_move = PlatformInput::MouseMove(crate::MouseMoveEvent {
+                        position: pointer,
+                        pressed_button: None,
+                        modifiers: Modifiers::default(),
+                    });
+                    self.dispatch_event(mouse_move, cx);
                 }
             }
             accesskit::Action::Focus => {
@@ -12874,5 +13035,27 @@ mod inspector_tests {
             }
         })
         .expect("closed inspector has no bookkeeping and no style overrides");
+    }
+}
+
+/// The app's own appearance over the system's, for every window: 0 none, 1 light, 2 dark.
+static APPEARANCE_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Sets the appearance every window reports from [`Window::appearance`] over the system's, or gives the system's back
+/// with `None` ([`App::set_window_appearance`]). Windows draw with it from their next frame.
+pub(crate) fn set_appearance_override(appearance: Option<WindowAppearance>) {
+    let value = match appearance {
+        None => 0,
+        Some(WindowAppearance::Light | WindowAppearance::VibrantLight) => 1,
+        Some(WindowAppearance::Dark | WindowAppearance::VibrantDark) => 2,
+    };
+    APPEARANCE_OVERRIDE.store(value, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn appearance_override() -> Option<WindowAppearance> {
+    match APPEARANCE_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Some(WindowAppearance::Light),
+        2 => Some(WindowAppearance::Dark),
+        _ => None,
     }
 }

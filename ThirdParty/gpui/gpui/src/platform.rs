@@ -712,6 +712,9 @@ pub struct SystemNotification {
     /// Buttons offered on the notification. Platforms that cannot display
     /// action buttons show the notification without them.
     pub actions: Vec<SystemNotificationAction>,
+    /// A picture shown beside the text, such as the sender's icon: a PNG
+    /// file. Platforms that cannot show one leave it out.
+    pub image: Option<std::path::PathBuf>,
 }
 
 /// A button offered on a [`SystemNotification`].
@@ -1349,6 +1352,19 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         detail: Option<&str>,
         answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>>;
+    /// A prompt showing `icon` (an image file's bytes) in place of the app's icon, where the platform can; elsewhere
+    /// the icon is left out.
+    fn prompt_with_icon(
+        &self,
+        level: PromptLevel,
+        msg: &str,
+        detail: Option<&str>,
+        answers: &[PromptButton],
+        icon: Option<&[u8]>,
+    ) -> Option<oneshot::Receiver<usize>> {
+        let _ = icon;
+        self.prompt(level, msg, detail, answers)
+    }
     fn activate(&self);
     /// Requests that the operating system draw attention to this window.
     fn request_attention(&self) {}
@@ -1487,6 +1503,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     }
     fn request_decorations(&self, _decorations: WindowDecorations) {}
     fn start_window_move(&self) {}
+    /// macOS: the part of the titlebar strip, in window coordinates, whose clicks the app takes
+    /// instead of AppKit dragging the window from there.
+    fn set_titlebar_opaque_rect(&self, _rect: Option<Bounds<Pixels>>) {}
     fn can_start_external_drag(&self) -> bool {
         false
     }
@@ -1565,9 +1584,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Renders the given scene to a texture and returns the pixel data as a BGRA image.
     /// This does not present the frame to screen - useful for visual testing where we want
     /// to capture what would be rendered without displaying it or requiring the window to be visible.
-    #[cfg(any(test, feature = "test-support"))]
     fn render_to_image(&self, _scene: &Scene) -> Result<crate::BgraImage> {
         anyhow::bail!("render_to_image not implemented for this platform")
+    }
+
+    /// Renders a scene of the given size with the window's renderer into an image, presenting
+    /// nothing: a scene drawn off screen, sized apart from the window.
+    fn render_scene_to_image(&self, _scene: &Scene, _size: Size<DevicePixels>) -> Result<crate::BgraImage> {
+        anyhow::bail!("render_scene_to_image not implemented for this platform")
     }
 }
 
@@ -3224,6 +3248,8 @@ pub enum PromptButton {
     Ok(SharedString),
     /// Cancel button
     Cancel(SharedString),
+    /// An action with destructive styling, independent of the default and cancel roles.
+    Destructive(SharedString),
     /// Other button
     Other(SharedString),
 }
@@ -3244,6 +3270,11 @@ impl PromptButton {
         PromptButton::Cancel(label.into())
     }
 
+    /// Create a destructive button.
+    pub fn destructive(label: impl Into<SharedString>) -> Self {
+        PromptButton::Destructive(label.into())
+    }
+
     /// Returns true if this button is a cancel button.
     #[allow(dead_code)]
     pub fn is_cancel(&self) -> bool {
@@ -3255,7 +3286,7 @@ impl PromptButton {
         match self {
             PromptButton::Ok(label) => label,
             PromptButton::Cancel(label) => label,
-            PromptButton::Other(label) => label,
+            PromptButton::Other(label) | PromptButton::Destructive(label) => label,
         }
     }
 }

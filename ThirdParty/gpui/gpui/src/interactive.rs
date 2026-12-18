@@ -873,6 +873,15 @@ impl FileDragPaths {
     }
 }
 
+/// Links dragged in from the platform, without files: the addresses dragged, and the dragged text, which may be one.
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+pub struct ExternalLinks {
+    /// The addresses, in the order they were dragged; no file's.
+    pub urls: Vec<String>,
+    /// The plain text dragged along, if any.
+    pub text: Option<String>,
+}
+
 /// A file drop event from the platform, generated when files are dragged and dropped onto the window.
 #[derive(Debug, Clone)]
 pub enum FileDropEvent {
@@ -882,6 +891,13 @@ pub enum FileDropEvent {
         position: Point<Pixels>,
         /// The paths of the files that are being dragged.
         paths: ExternalPaths,
+    },
+    /// Links, and no files, have entered the window.
+    LinksEntered {
+        /// The position of the mouse relative to the window.
+        position: Point<Pixels>,
+        /// The links that are being dragged.
+        links: ExternalLinks,
     },
     /// The files are being dragged over the window
     Pending {

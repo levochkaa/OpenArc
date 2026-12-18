@@ -44,6 +44,45 @@ impl ContentMask<Pixels> {
     }
 }
 
+/// A linear fade over what is painted, as a gradient mask over content: drawn fully up to `start`, then fading along
+/// the line from `start` to `end`, and drawn at `remains` (0 to 1) from `end` on. A fade whose ends meet draws
+/// everything. Quads and sprites (text, symbols, images) follow it; shadows, underlines and paths do not.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct ContentFade<P: Clone + Debug + Default + PartialEq> {
+    /// Where the fade starts: content up to here is drawn fully.
+    pub start: Point<P>,
+    /// Where the fade ends: content from here on is drawn at `remains`.
+    pub end: Point<P>,
+    /// How much of what lies past `end` stays drawn.
+    pub remains: f32,
+    /// Keeps the fade eight words long, so the records that hold it stay in whole texels for WebGL.
+    pub padding: [f32; 3],
+}
+
+impl<P: Clone + Debug + Default + PartialEq> ContentFade<P> {
+    /// A fade from `start` to `end` that leaves `remains` of what lies past its end.
+    pub fn new(start: Point<P>, end: Point<P>, remains: f32) -> Self {
+        Self {
+            start,
+            end,
+            remains,
+            padding: [0.; 3],
+        }
+    }
+}
+
+impl ContentFade<Pixels> {
+    /// Scale the fade's pixel units by the given scaling factor.
+    pub fn scale(&self, factor: f32) -> ContentFade<ScaledPixels> {
+        ContentFade::new(
+            self.start.scale(factor),
+            self.end.scale(factor),
+            self.remains,
+        )
+    }
+}
+
 /// A boolean stored as a `u32` so that GPU-facing structs contain no
 /// compiler-inserted padding bytes, which would be undefined behavior to
 /// reinterpret as `&[u8]` when writing instance buffers. Guaranteed to be
@@ -671,6 +710,9 @@ impl Primitive {
     }
 
     fn clipped_bounds(&self) -> Bounds<ScaledPixels> {
+        if let Primitive::NativeView(native_view) = self {
+            return native_view.shown_bounds();
+        }
         self.transformation()
             .transform_bounds(*self.bounds())
             .intersect(&self.content_mask().bounds)
@@ -1002,6 +1044,7 @@ pub struct Quad {
     pub border_color: Hsla,
     pub corner_radii: Corners<ScaledPixels>,
     pub border_widths: Edges<ScaledPixels>,
+    pub fade: ContentFade<ScaledPixels>,
 }
 
 impl From<Quad> for Primitive {
@@ -1076,6 +1119,7 @@ pub struct MonochromeSprite {
     pub content_mask: ContentMask<ScaledPixels>,
     pub color: Hsla,
     pub transformation: TransformationMatrix,
+    pub fade: ContentFade<ScaledPixels>,
 }
 
 /// Refers to an animation of the scene a sprite is inserted into.
@@ -1141,6 +1185,7 @@ pub struct SubpixelSprite {
     pub content_mask: ContentMask<ScaledPixels>,
     pub color: Hsla,
     pub transformation: TransformationMatrix,
+    pub fade: ContentFade<ScaledPixels>,
 }
 
 impl From<SubpixelSprite> for Primitive {
@@ -1161,6 +1206,7 @@ pub struct PolychromeSprite {
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub corner_radii: Corners<ScaledPixels>,
+    pub fade: ContentFade<ScaledPixels>,
 }
 
 impl From<PolychromeSprite> for Primitive {
@@ -1196,6 +1242,11 @@ impl HitboxId {
         Self(self.0.wrapping_add(1))
     }
 
+    /// An id no hitbox has, for a primitive that takes no mouse input.
+    pub(crate) const fn none() -> Self {
+        Self(u64::MAX)
+    }
+
     /// A placeholder for tests where the identity of the hitbox does not matter.
     #[cfg(any(test, feature = "test-support"))]
     pub const fn placeholder() -> Self {
@@ -1212,6 +1263,11 @@ impl NativeViewId {
 
     pub(crate) fn next(self) -> Self {
         Self(self.0 + 1)
+    }
+
+    /// An id no view has, for the `index`th primitive of a scene that erases without a view.
+    pub(crate) fn eraser(index: usize) -> Self {
+        Self(u64::MAX / 2 + index as u64)
     }
 
     /// Makes an ID for a test that needs one without a window to attach a view to.
@@ -1238,9 +1294,45 @@ pub struct PaintNativeView {
     pub bounds: Bounds<ScaledPixels>,
     /// The clip applied to the view.
     pub content_mask: ContentMask<ScaledPixels>,
+    /// How far from its bounds the view shows, moved by the compositor alone.
+    pub offset: Point<ScaledPixels>,
+    /// How large the view shows against its bounds, about their top left
+    /// corner before the offset, scaled by the compositor alone.
+    pub scale: f32,
+    /// The radii of the view's corners on its bounds, before the scale.
+    pub corner_radii: Corners<ScaledPixels>,
+    /// No view, but an eraser ([`crate::Window::erase_outside_corners`]): it erases only what lies inside its
+    /// bounds and outside their rounded corners.
+    pub erases_outside: bool,
     /// The color to show where the view has not caught up with these bounds,
     /// or a transparent color for none.
     pub background: Hsla,
+}
+
+impl PaintNativeView {
+    /// Where the view's hole shows, clipped: its bounds scaled about their top
+    /// left corner, then moved by the offset, as the renderer cuts it. What is
+    /// painted after the view and overlaps this is drawn over it; ordered by
+    /// its laid-out bounds alone, a scaled or moved hole would erase what was
+    /// painted after it.
+    pub fn shown_bounds(&self) -> Bounds<ScaledPixels> {
+        let origin = self.bounds.origin;
+        let mask = self.content_mask.bounds;
+        let bounds = Bounds {
+            origin: origin + self.offset,
+            size: self.bounds.size.map(|length| length * self.scale),
+        };
+        // An unscaled view's clip stays where it is laid out, as the renderer keeps it.
+        let mask = if self.scale == 1. {
+            mask
+        } else {
+            Bounds {
+                origin: origin + self.offset + (mask.origin - origin) * self.scale,
+                size: mask.size.map(|length| length * self.scale),
+            }
+        };
+        bounds.intersect(&mask)
+    }
 }
 
 impl From<PaintNativeView> for Primitive {

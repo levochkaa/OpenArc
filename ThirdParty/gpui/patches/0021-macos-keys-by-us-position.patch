@@ -2,11 +2,11 @@ macOS: with Command or Control held, a key the keyboard layout types as no Latin
 Hebrew layout without a Latin Command layout) is named by its place on a US keyboard, as AppKit apps find their
 shortcuts by the physical key, so cmd-b and the rest reach their bindings on any layout.
 
-diff --git a/gpui_macos/src/events.rs b/gpui_macos/src/events.rs
-index 029862d1..272350f7 100644
---- a/gpui_macos/src/events.rs
-+++ b/gpui_macos/src/events.rs
-@@ -461,6 +461,16 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
+diff --git a/gpui_platform_macos/src/events.rs b/gpui_platform_macos/src/events.rs
+index 72ff318..8c29413 100644
+--- a/gpui_platform_macos/src/events.rs
++++ b/gpui_platform_macos/src/events.rs
+@@ -463,6 +463,16 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
                  chars_ignoring_modifiers = chars_with_cmd;
              }
  
@@ -23,7 +23,7 @@ index 029862d1..272350f7 100644
              if !control && !command && !function {
                  let mut mods = NO_MOD;
                  if shift {
-@@ -501,6 +511,23 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
+@@ -503,6 +513,23 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
      }
  }
  
@@ -47,9 +47,9 @@ index 029862d1..272350f7 100644
  fn always_use_command_layout() -> bool {
      if chars_for_modified_key(0, NO_MOD).is_ascii() {
          return false;
-@@ -577,3 +604,20 @@ fn chars_for_modified_key(code: CGKeyCode, modifiers: u32) -> String {
+@@ -600,3 +627,20 @@ mod tests {
+         assert_eq!(equivalents, cases.map(|(_, expected)| expected));
      }
-     String::from_utf16(&buffer[..buffer_size]).unwrap_or_default()
  }
 +
 +#[cfg(test)]

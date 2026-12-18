@@ -2,6 +2,7 @@
 
 mod direct_manipulation;
 mod events;
+mod native_views;
 mod registry;
 
 use std::{
@@ -49,6 +50,7 @@ use crate::util::{
 use crate::window::direct_manipulation::DirectManipulationHandler;
 use gpui::*;
 
+use native_views::NativeViews;
 pub(crate) use registry::WindowRegistry;
 
 /// Shared by the windows of one platform, independent of the current GPU session.
@@ -209,6 +211,8 @@ pub(crate) struct WindowsWindowInner {
     hwnd: HWND,
     resources: Rc<WindowResources>,
     destroyed: Cell<bool>,
+    /// The GPUI window was dropped: the HWND only waits to be destroyed (`Drop for WindowsWindow`).
+    dropped: Cell<bool>,
     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
     state: WindowsWindowState,
     system_settings: WindowsSystemSettings,
@@ -218,6 +222,7 @@ pub(crate) struct WindowsWindowInner {
     is_resizable: bool,
     is_minimizable: bool,
     parent_hwnd: Option<HWND>,
+    pub(crate) native_views: NativeViews,
 }
 
 impl WindowsWindowState {
@@ -522,6 +527,10 @@ impl WindowsWindowInner {
         }
     }
 
+    pub(crate) fn hwnd(&self) -> HWND {
+        self.hwnd
+    }
+
     fn new(context: &mut WindowCreateContext, hwnd: HWND) -> Result<Rc<Self>> {
         let state = WindowsWindowState::new(
             hwnd,
@@ -537,6 +546,7 @@ impl WindowsWindowInner {
             hwnd,
             resources: context.resources.clone(),
             destroyed: Cell::new(false),
+            dropped: Cell::new(false),
             dialog_owner: crate::dialog::DialogOwner::new(hwnd),
             state,
             handle: context.handle,
@@ -546,6 +556,7 @@ impl WindowsWindowInner {
             is_minimizable: context.is_minimizable,
             system_settings: WindowsSystemSettings::new(),
             parent_hwnd: context.parent_hwnd,
+            native_views: NativeViews::default(),
         }))
     }
 
@@ -929,12 +940,15 @@ impl Drop for WindowsWindow {
             return;
         }
         self.inner.unregister();
+        // What the HWND is sent until it is destroyed (input, sizes, activation) has no GPUI window to go to.
+        self.inner.dropped.set(true);
         // Hiding the HWND can report deactivation and visibility changes after
         // the GPUI window is gone.
         self.inner.state.callbacks.active_status_change.take();
         self.inner.state.callbacks.visibility_change.take();
         self.inner.state.callbacks.request_frame.take();
         self.inner.dialog_owner.close();
+        self.inner.native_views.detach_all(self.inner.hwnd);
         unsafe { ShowWindowAsync(self.inner.hwnd, SW_HIDE).ok().log_err() };
         let this = self.inner.clone();
         let destruction = self.inner.resources.executor.spawn(async move {
@@ -1284,12 +1298,51 @@ impl PlatformWindow for WindowsWindow {
             .set(Some(callback));
     }
 
+    fn render_scene_to_image(
+        &self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+    ) -> Result<gpui::BgraImage> {
+        self.state
+            .renderer
+            .borrow_mut()
+            .render_scene_to_image(scene, size)
+    }
+
     fn draw(&self, scene: &Scene) {
         self.state
             .renderer
             .borrow_mut()
             .draw(scene, self.state.background_appearance.get())
             .log_err();
+        self.native_views.scene_drawn(scene);
+    }
+
+    unsafe fn attach_native_view(
+        &self,
+        id: NativeViewId,
+        view: std::ptr::NonNull<std::ffi::c_void>,
+    ) -> Option<Box<dyn std::any::Any>> {
+        self.native_views.attach(&self.inner, id, view)
+    }
+
+    fn set_focused_native_view(&self, id: Option<NativeViewId>) {
+        self.native_views.set_focused(self.hwnd, id);
+    }
+
+    fn on_hit_test_native_view(
+        &self,
+        callback: Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
+    ) {
+        self.native_views.set_hit_test_callback(callback);
+    }
+
+    fn on_native_view_focused(&self, callback: Box<dyn FnMut(NativeViewId)>) {
+        self.native_views.set_focused_callback(callback);
+    }
+
+    fn on_key_down_before_native_view(&self, callback: Box<dyn FnMut(KeyDownEvent) -> bool>) {
+        self.native_views.set_key_down_before_callback(callback);
     }
 
     #[cfg(feature = "test-support")]
@@ -1534,6 +1587,27 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                     paths: ExternalPaths(paths),
                 });
                 self.handle_drag_drop(input);
+            } else if let Some(text) = dropped_text(idata_obj) {
+                // Links and text from a page or another app, without files: an external drag of `ExternalLinks`,
+                // as macOS brings them.
+                *pdweffect = DROPEFFECT_COPY;
+                let mut cursor_position = cursor_position;
+                ScreenToClient(self.0.hwnd, &mut cursor_position)
+                    .ok()
+                    .log_err();
+                let scale_factor = self.0.state.scale_factor.get();
+                let input = PlatformInput::FileDrop(FileDropEvent::LinksEntered {
+                    position: logical_point(
+                        cursor_position.x as f32,
+                        cursor_position.y as f32,
+                        scale_factor,
+                    ),
+                    links: ExternalLinks {
+                        urls: Vec::new(),
+                        text: Some(text),
+                    },
+                });
+                self.handle_drag_drop(input);
             } else {
                 *pdweffect = DROPEFFECT_NONE;
             }
@@ -1730,6 +1804,40 @@ enum CaptionButtonPress {
 impl CaptionButtonPress {
     fn is_held(self) -> bool {
         self != Self::Idle
+    }
+}
+
+/// The plain text a drag carries (`CF_UNICODETEXT`): a link's address or a selection.
+unsafe fn dropped_text(data: &IDataObject) -> Option<String> {
+    let format = FORMATETC {
+        cfFormat: CF_UNICODETEXT.0,
+        ptd: std::ptr::null_mut() as _,
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as _,
+    };
+    unsafe {
+        if data.QueryGetData(&format as _) != S_OK {
+            return None;
+        }
+        let mut medium = data.GetData(&format as _).log_err()?;
+        let global = medium.u.hGlobal;
+        let text = if global.is_invalid() {
+            None
+        } else {
+            let pointer = windows::Win32::System::Memory::GlobalLock(global) as *const u16;
+            let text = (!pointer.is_null()).then(|| {
+                let mut length = 0;
+                while *pointer.add(length) != 0 {
+                    length += 1;
+                }
+                String::from_utf16_lossy(std::slice::from_raw_parts(pointer, length))
+            });
+            windows::Win32::System::Memory::GlobalUnlock(global).ok();
+            text
+        };
+        ReleaseStgMedium(&mut medium);
+        text.filter(|text| !text.trim().is_empty())
     }
 }
 

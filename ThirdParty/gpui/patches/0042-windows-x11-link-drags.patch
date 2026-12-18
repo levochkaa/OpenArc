@@ -2,11 +2,11 @@ Windows and X11: links and text dragged from a page or another app, without file
 FileDropEvent::LinksEntered with ExternalLinks, as macOS brings them (0019): Windows reads the drag's CF_UNICODETEXT,
 X11 a text/uri-list's web addresses or a plain text type's text. Before, only files were taken there.
 
-diff --git a/gpui_linux/src/linux/x11/client.rs b/gpui_linux/src/linux/x11/client.rs
-index db821bf3..67518fbe 100644
---- a/gpui_linux/src/linux/x11/client.rs
-+++ b/gpui_linux/src/linux/x11/client.rs
-@@ -1024,22 +1024,39 @@ impl X11Client {
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index f509cf0..e9d5dea 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -1058,22 +1058,39 @@ impl X11Client {
                  let Some(reply) = reply else {
                      return Some(());
                  };
@@ -60,11 +60,11 @@ index db821bf3..67518fbe 100644
                      drop(state);
                      window.handle_input(input);
                      self.0.borrow_mut().xdnd_state.retrieved = true;
-diff --git a/gpui_windows/src/window.rs b/gpui_windows/src/window.rs
-index 329254e4..7a63d487 100644
---- a/gpui_windows/src/window.rs
-+++ b/gpui_windows/src/window.rs
-@@ -1293,6 +1293,27 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index e5b696a..bf5fd9b 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -1587,6 +1587,27 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                      paths: ExternalPaths(paths),
                  });
                  self.handle_drag_drop(input);
@@ -92,10 +92,10 @@ index 329254e4..7a63d487 100644
              } else {
                  *pdweffect = DROPEFFECT_NONE;
              }
-@@ -1377,6 +1398,40 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
+@@ -1786,6 +1807,40 @@ impl CaptionButtonPress {
      }
  }
-
+ 
 +/// The plain text a drag carries (`CF_UNICODETEXT`): a link's address or a selection.
 +unsafe fn dropped_text(data: &IDataObject) -> Option<String> {
 +    let format = FORMATETC {
@@ -131,5 +131,5 @@ index 329254e4..7a63d487 100644
 +}
 +
  #[derive(Debug, Clone)]
- pub(crate) struct ClickState {
+ struct ClickState {
      button: Cell<MouseButton>,

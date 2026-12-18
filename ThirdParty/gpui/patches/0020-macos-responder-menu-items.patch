@@ -5,10 +5,10 @@ action, which GPUI validates as any other, so the item works where no view takes
 disabled: AppKit enables an item whose target takes its action whatever it was set to, so it gets none.
 
 diff --git a/gpui/src/platform/app_menu.rs b/gpui/src/platform/app_menu.rs
-index 3ab8a7c9..a6afccf9 100644
+index 883bdba..cb3c763 100644
 --- a/gpui/src/platform/app_menu.rs
 +++ b/gpui/src/platform/app_menu.rs
-@@ -338,6 +338,10 @@ pub enum OsAction {
+@@ -273,6 +273,10 @@ pub enum OsAction {
  
      /// Takes the key window into or out of full screen (macOS: `toggleFullScreen:`)
      ToggleFullScreen,
@@ -19,11 +19,11 @@ index 3ab8a7c9..a6afccf9 100644
  }
  
  pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {
-diff --git a/gpui_macos/src/platform.rs b/gpui_macos/src/platform.rs
-index 94e9e2dc..893d9ec5 100644
---- a/gpui_macos/src/platform.rs
-+++ b/gpui_macos/src/platform.rs
-@@ -405,6 +405,7 @@ impl MacPlatform {
+diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
+index fc09684..1e6b2e6 100644
+--- a/gpui_platform_macos/src/platform.rs
++++ b/gpui_platform_macos/src/platform.rs
+@@ -396,6 +396,7 @@ impl MacPlatform {
                          Some(gpui::OsAction::Zoom) => sel!(performZoom:),
                          Some(gpui::OsAction::BringAllToFront) => sel!(arrangeInFront:),
                          Some(gpui::OsAction::ToggleFullScreen) => sel!(toggleFullScreen:),
@@ -31,7 +31,7 @@ index 94e9e2dc..893d9ec5 100644
                          None => sel!(handleGPUIMenuItem:),
                      };
  
-@@ -460,6 +461,11 @@ impl MacPlatform {
+@@ -451,6 +452,11 @@ impl MacPlatform {
                          item.setState(NSControlStateValueOn);
                      }
                      item.setEnabled(!disabled);
@@ -43,7 +43,7 @@ index 94e9e2dc..893d9ec5 100644
  
                      let tag = actions.len() as NSInteger;
                      item.setTag(tag);
-@@ -1617,6 +1623,28 @@ extern "C-unwind" fn open_urls(this: &AnyObject, _: Sel, _: *mut AnyObject, urls
+@@ -1586,6 +1592,28 @@ extern "C-unwind" fn open_urls(this: &AnyObject, _: Sel, _: *mut AnyObject, urls
      }
  }
  

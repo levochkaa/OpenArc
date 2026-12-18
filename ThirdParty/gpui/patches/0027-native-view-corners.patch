@@ -6,10 +6,10 @@ background, shows around its corners, antialiased along their edge. The offset a
 the view.
 
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index f9d55f54..7bbe681c 100644
+index cbf1d10..7587267 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
-@@ -1209,6 +1209,8 @@ pub struct PaintNativeView {
+@@ -1289,6 +1289,8 @@ pub struct PaintNativeView {
      /// How large the view shows against its bounds, about their top left
      /// corner before the offset, scaled by the compositor alone.
      pub scale: f32,
@@ -19,7 +19,7 @@ index f9d55f54..7bbe681c 100644
      /// or a transparent color for none.
      pub background: Hsla,
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 736def00..7839fe66 100644
+index d78a7be..79a8950 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -1,6 +1,6 @@
@@ -27,27 +27,27 @@ index 736def00..7839fe66 100644
  use crate::{
 -    AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
 +    AnyWindowHandle, App, Bounds, Corners, Element, ElementId, FocusHandle, FocusId, Focusable,
-     GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
-     InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
-     Style, Styled, Window, div,
-@@ -88,6 +88,8 @@ pub(crate) struct NativeViewState {
+     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
+     IntoElement, LayoutId, NativeViewId, PaintNativeView, ParentElement, Pixels, Point, Style,
+     Styled, Window, div,
+@@ -76,6 +76,8 @@ pub(crate) struct NativeViewState {
      /// Whether the element's clip applies to the view where it shows, scaled,
      /// rather than to its element before the scale.
      clips_where_shown: Cell<bool>,
 +    /// The radii the view's corners are rounded with, on its own frame.
 +    corner_radii: Cell<Corners<Pixels>>,
-     /// The hitbox of the occurrence that shows the view, which is the one
-     /// painted first in a frame that paints the view more than once.
-     shown_hitbox: Cell<Option<HitboxId>>,
-@@ -128,6 +130,7 @@ impl NativeView {
+     reserved_actions: RefCell<FxHashSet<TypeId>>,
+     _attachment: Box<dyn Any>,
+ }
+@@ -113,6 +115,7 @@ impl NativeView {
              offset: Cell::new(Point::default()),
              scale: Cell::new(1.),
              clips_where_shown: Cell::new(false),
 +            corner_radii: Cell::new(Corners::default()),
-             shown_hitbox: Cell::new(None),
              reserved_actions: RefCell::default(),
              _attachment: attachment,
-@@ -205,6 +208,22 @@ impl NativeView {
+         });
+@@ -189,6 +192,22 @@ impl NativeView {
          });
      }
  
@@ -70,7 +70,7 @@ index 736def00..7839fe66 100644
      /// Makes key bindings for `A` apply before the view sees the key.
      ///
      /// The view otherwise sees every key first and can keep any of them, so
-@@ -339,6 +358,7 @@ impl Element for NativeViewElement {
+@@ -312,6 +331,7 @@ impl Element for NativeViewElement {
              content_mask,
              offset,
              scale,
@@ -78,202 +78,10 @@ index 736def00..7839fe66 100644
              background: self.0.0.background.get(),
          });
      }
-diff --git a/gpui_apple/build.rs b/gpui_apple/build.rs
-index f8c5a58b..f81e0cfb 100644
---- a/gpui_apple/build.rs
-+++ b/gpui_apple/build.rs
-@@ -70,6 +70,7 @@ mod apple_build {
-             "PolychromeSprite".into(),
-             "SurfaceInputIndex".into(),
-             "SurfaceBounds".into(),
-+            "NativeViewBounds".into(),
-             "TransformationMatrix".into(),
-         ]);
-         config.no_includes = true;
-diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
-index 54038362..471397c6 100644
---- a/gpui_apple/src/metal_renderer.rs
-+++ b/gpui_apple/src/metal_renderer.rs
-@@ -2,8 +2,8 @@ use crate::metal_atlas::MetalAtlas;
- use anyhow::{Context as _, Result};
- use block2::RcBlock;
- use gpui::{
--    AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
--    ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
-+    AtlasTextureId, Bounds, ContentMask, Corners, DevicePixels, PaintSurface, PaintedPath,
-+    PrimitiveBatch, ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
- };
- use image::RgbaImage;
- use objc2::{Message, rc::Retained, runtime::ProtocolObject};
-@@ -346,15 +346,15 @@ impl MetalRenderer {
-             MTLPixelFormat::BGRA8Unorm,
-             true,
-         )?;
--        // Blending is off so that the transparent output replaces what was drawn beneath it.
--        let native_views_pipeline_state = build_pipeline_state(
-+        // What was drawn beneath the view is scaled by one minus the output's alpha: erased where the view
-+        // covers it, kept outside its rounded corners.
-+        let native_views_pipeline_state = build_erasing_pipeline_state(
-             &device,
-             &library,
-             "native_views",
-             "native_view_vertex",
-             "native_view_fragment",
-             MTLPixelFormat::BGRA8Unorm,
--            false,
-         )?;
- 
-         let depth_write_state = build_depth_stencil_state(&device, true)?;
-@@ -897,7 +897,7 @@ impl MetalRenderer {
-         }
- 
-         command_encoder.setRenderPipelineState(&self.native_views_pipeline_state);
--        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
-+        // SAFETY: The NativeViewBounds instances match the shader layout and slot.
-         // Metal retains the buffer, and writer.finish publishes its writes.
-         unsafe {
-             command_encoder.setVertexBuffer_offset_atIndex(
-@@ -905,6 +905,11 @@ impl MetalRenderer {
-                 instance_bindings.native_views.offset,
-                 SurfaceInputIndex::Surfaces as usize,
-             );
-+            command_encoder.setFragmentBuffer_offset_atIndex(
-+                Some(&instance_bindings.native_views.buffer),
-+                instance_bindings.native_views.offset,
-+                SurfaceInputIndex::Surfaces as usize,
-+            );
-             command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                 MTLPrimitiveType::TriangleStrip,
-                 0,
-@@ -1380,6 +1385,43 @@ fn build_pipeline_state(
-         .with_context(|| format!("creating {label} render pipeline"))
- }
- 
-+/// A pipeline whose output only takes away: what was drawn is multiplied by one minus the output's alpha.
-+fn build_erasing_pipeline_state(
-+    device: &ProtocolObject<dyn MTLDevice>,
-+    library: &ProtocolObject<dyn MTLLibrary>,
-+    label: &str,
-+    vertex_fn_name: &str,
-+    fragment_fn_name: &str,
-+    pixel_format: MTLPixelFormat,
-+) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
-+    let vertex_fn = library
-+        .newFunctionWithName(&NSString::from_str(vertex_fn_name))
-+        .with_context(|| format!("locating vertex function {vertex_fn_name}"))?;
-+    let fragment_fn = library
-+        .newFunctionWithName(&NSString::from_str(fragment_fn_name))
-+        .with_context(|| format!("locating fragment function {fragment_fn_name}"))?;
-+
-+    let descriptor = MTLRenderPipelineDescriptor::new();
-+    descriptor.setLabel(Some(&NSString::from_str(label)));
-+    descriptor.setVertexFunction(Some(vertex_fn.as_ref()));
-+    descriptor.setFragmentFunction(Some(fragment_fn.as_ref()));
-+    // SAFETY: Index zero is within the pipeline's color attachment array.
-+    let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
-+    color_attachment.setPixelFormat(pixel_format);
-+    color_attachment.setBlendingEnabled(true);
-+    color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
-+    color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
-+    color_attachment.setSourceRGBBlendFactor(MTLBlendFactor::Zero);
-+    color_attachment.setSourceAlphaBlendFactor(MTLBlendFactor::Zero);
-+    color_attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
-+    color_attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
-+    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
-+
-+    device
-+        .newRenderPipelineStateWithDescriptor_error(&descriptor)
-+        .with_context(|| format!("creating {label} render pipeline"))
-+}
-+
- fn build_depth_stencil_state(
-     device: &ProtocolObject<dyn MTLDevice>,
-     write_depth: bool,
-@@ -1447,12 +1489,18 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
-                     },
-                 }
-             };
--            SurfaceBounds {
-+            NativeViewBounds {
-                 bounds: Bounds {
-                     origin: origin + native_view.offset,
-                     size: native_view.bounds.size.map(|length| length * scale),
-                 },
-                 content_mask,
-+                corner_radii: Corners {
-+                    top_left: native_view.corner_radii.top_left * scale,
-+                    top_right: native_view.corner_radii.top_right * scale,
-+                    bottom_right: native_view.corner_radii.bottom_right * scale,
-+                    bottom_left: native_view.corner_radii.bottom_left * scale,
-+                },
-             }
-         }))?,
-     })
-@@ -1648,6 +1696,15 @@ pub struct SurfaceBounds {
-     pub content_mask: ContentMask<ScaledPixels>,
- }
- 
-+/// Where a native view's hole is cut: its shown bounds, their clip, and its rounded corners.
-+#[derive(Clone, Debug)]
-+#[repr(C)]
-+pub struct NativeViewBounds {
-+    pub bounds: Bounds<ScaledPixels>,
-+    pub content_mask: ContentMask<ScaledPixels>,
-+    pub corner_radii: Corners<ScaledPixels>,
-+}
-+
- #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
- pub struct MetalHeadlessRenderer {
-     renderer: MetalRenderer,
-diff --git a/gpui_apple/src/shaders.metal b/gpui_apple/src/shaders.metal
-index 93978a40..35c943cf 100644
---- a/gpui_apple/src/shaders.metal
-+++ b/gpui_apple/src/shaders.metal
-@@ -1004,24 +1004,34 @@ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
- 
- struct NativeViewVertexOutput {
-   float4 position [[position]];
-+  uint native_view_id [[flat]];
- };
- 
- vertex NativeViewVertexOutput native_view_vertex(
-     uint vertex_id [[vertex_id]], uint native_view_id [[instance_id]],
--    constant SurfaceBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
-+    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
-     constant Size_DevicePixels *viewport_size
-     [[buffer(GlobalInputIndex_ViewportSize)]]) {
-   float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
--  SurfaceBounds native_view = native_views[native_view_id];
-+  NativeViewBounds native_view = native_views[native_view_id];
-   ClippedVertex clipped = clip_to_mask(unit_vertex, native_view.bounds,
-                                        native_view.content_mask.bounds);
-   return NativeViewVertexOutput{
--      to_device_position_impl(clipped.position, viewport_size)};
-+      to_device_position_impl(clipped.position, viewport_size), native_view_id};
- }
- 
--// The pipeline does not blend, so this erases what was drawn beneath the view.
--fragment float4 native_view_fragment(NativeViewVertexOutput input [[stage_in]]) {
--  return float4(0.);
-+// The pipeline scales what was drawn beneath the view by one minus this alpha: erased inside the view, kept
-+// outside its rounded corners, in between along their edge.
-+fragment float4 native_view_fragment(
-+    NativeViewVertexOutput input [[stage_in]],
-+    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]]) {
-+  NativeViewBounds native_view = native_views[input.native_view_id];
-+  if (!has_rounded_corners(native_view.corner_radii)) {
-+    return float4(0., 0., 0., 1.);
-+  }
-+  float distance = quad_sdf(input.position.xy, native_view.bounds,
-+                            native_view.corner_radii);
-+  return float4(0., 0., 0., saturate(0.5 - distance));
- }
- 
- float4 hsla_to_rgba(Hsla hsla) {
-diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
-index 0034a6de..e7f8230a 100644
---- a/gpui_macos/src/window/native_views.rs
-+++ b/gpui_macos/src/window/native_views.rs
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index 0034a6d..e7f8230 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -96,6 +96,47 @@ struct AttachedView {
      container: Retained<NSView>,
      /// Where the view was last placed, or `None` while it is hidden.
@@ -448,3 +256,195 @@ index 0034a6de..e7f8230a 100644
      let to_rect = |[x, y, width, height]: [f64; 4]| {
          NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
      };
+diff --git a/gpui_renderer_metal/build.rs b/gpui_renderer_metal/build.rs
+index 761d786..d38a4d3 100644
+--- a/gpui_renderer_metal/build.rs
++++ b/gpui_renderer_metal/build.rs
+@@ -270,6 +270,7 @@ fn generate_shader_bindings(crate_dir: &Path, out_dir: &Path) -> PathBuf {
+         "PolychromeSprite".into(),
+         "SurfaceInputIndex".into(),
+         "SurfaceBounds".into(),
++        "NativeViewBounds".into(),
+         "TransformationMatrix".into(),
+     ]);
+     config.no_includes = true;
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index 5d5a4ac..d54c105 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -3,8 +3,8 @@ use anyhow::{Context as _, Result};
+ use block2::RcBlock;
+ use gpui::BgraImage;
+ use gpui::{
+-    AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
+-    ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
++    AtlasTextureId, Bounds, ContentMask, Corners, DevicePixels, PaintSurface, PaintedPath,
++    PrimitiveBatch, ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
+ };
+ use objc2::{Message, rc::Retained, runtime::ProtocolObject};
+ use objc2_core_foundation::{CFRetained, CGSize};
+@@ -345,15 +345,15 @@ impl MetalRenderer {
+             MTLPixelFormat::BGRA8Unorm,
+             true,
+         )?;
+-        // Blending is off so that the transparent output replaces what was drawn beneath it.
+-        let native_views_pipeline_state = build_pipeline_state(
++        // What was drawn beneath the view is scaled by one minus the output's alpha: erased where the view
++        // covers it, kept outside its rounded corners.
++        let native_views_pipeline_state = build_erasing_pipeline_state(
+             &device,
+             &library,
+             "native_views",
+             "native_view_vertex",
+             "native_view_fragment",
+             MTLPixelFormat::BGRA8Unorm,
+-            false,
+         )?;
+ 
+         let depth_write_state = build_depth_stencil_state(&device, true)?;
+@@ -901,7 +901,7 @@ impl MetalRenderer {
+         }
+ 
+         command_encoder.setRenderPipelineState(&self.native_views_pipeline_state);
+-        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
++        // SAFETY: The NativeViewBounds instances match the shader layout and slot.
+         // Metal retains the buffer, and writer.finish publishes its writes.
+         unsafe {
+             command_encoder.setVertexBuffer_offset_atIndex(
+@@ -909,6 +909,11 @@ impl MetalRenderer {
+                 instance_bindings.native_views.offset,
+                 SurfaceInputIndex::Surfaces as usize,
+             );
++            command_encoder.setFragmentBuffer_offset_atIndex(
++                Some(&instance_bindings.native_views.buffer),
++                instance_bindings.native_views.offset,
++                SurfaceInputIndex::Surfaces as usize,
++            );
+             command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                 MTLPrimitiveType::TriangleStrip,
+                 0,
+@@ -1386,6 +1391,43 @@ fn build_pipeline_state(
+         .with_context(|| format!("creating {label} render pipeline"))
+ }
+ 
++/// A pipeline whose output only takes away: what was drawn is multiplied by one minus the output's alpha.
++fn build_erasing_pipeline_state(
++    device: &ProtocolObject<dyn MTLDevice>,
++    library: &ProtocolObject<dyn MTLLibrary>,
++    label: &str,
++    vertex_fn_name: &str,
++    fragment_fn_name: &str,
++    pixel_format: MTLPixelFormat,
++) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
++    let vertex_fn = library
++        .newFunctionWithName(&NSString::from_str(vertex_fn_name))
++        .with_context(|| format!("locating vertex function {vertex_fn_name}"))?;
++    let fragment_fn = library
++        .newFunctionWithName(&NSString::from_str(fragment_fn_name))
++        .with_context(|| format!("locating fragment function {fragment_fn_name}"))?;
++
++    let descriptor = MTLRenderPipelineDescriptor::new();
++    descriptor.setLabel(Some(&NSString::from_str(label)));
++    descriptor.setVertexFunction(Some(vertex_fn.as_ref()));
++    descriptor.setFragmentFunction(Some(fragment_fn.as_ref()));
++    // SAFETY: Index zero is within the pipeline's color attachment array.
++    let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
++    color_attachment.setPixelFormat(pixel_format);
++    color_attachment.setBlendingEnabled(true);
++    color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
++    color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
++    color_attachment.setSourceRGBBlendFactor(MTLBlendFactor::Zero);
++    color_attachment.setSourceAlphaBlendFactor(MTLBlendFactor::Zero);
++    color_attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
++    color_attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
++    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
++
++    device
++        .newRenderPipelineStateWithDescriptor_error(&descriptor)
++        .with_context(|| format!("creating {label} render pipeline"))
++}
++
+ fn build_depth_stencil_state(
+     device: &ProtocolObject<dyn MTLDevice>,
+     write_depth: bool,
+@@ -1453,12 +1495,18 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+                     },
+                 }
+             };
+-            SurfaceBounds {
++            NativeViewBounds {
+                 bounds: Bounds {
+                     origin: origin + native_view.offset,
+                     size: native_view.bounds.size.map(|length| length * scale),
+                 },
+                 content_mask,
++                corner_radii: Corners {
++                    top_left: native_view.corner_radii.top_left * scale,
++                    top_right: native_view.corner_radii.top_right * scale,
++                    bottom_right: native_view.corner_radii.bottom_right * scale,
++                    bottom_left: native_view.corner_radii.bottom_left * scale,
++                },
+             }
+         }))?,
+     })
+@@ -1654,6 +1702,15 @@ pub struct SurfaceBounds {
+     pub content_mask: ContentMask<ScaledPixels>,
+ }
+ 
++/// Where a native view's hole is cut: its shown bounds, their clip, and its rounded corners.
++#[derive(Clone, Debug)]
++#[repr(C)]
++pub struct NativeViewBounds {
++    pub bounds: Bounds<ScaledPixels>,
++    pub content_mask: ContentMask<ScaledPixels>,
++    pub corner_radii: Corners<ScaledPixels>,
++}
++
+ #[cfg(any(test, feature = "headless-renderer"))]
+ pub struct MetalHeadlessRenderer {
+     renderer: MetalRenderer,
+diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
+index 6f79571..6d477a7 100644
+--- a/gpui_renderer_metal/src/shaders.metal
++++ b/gpui_renderer_metal/src/shaders.metal
+@@ -1013,24 +1013,34 @@ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
+ 
+ struct NativeViewVertexOutput {
+   float4 position [[position]];
++  uint native_view_id [[flat]];
+ };
+ 
+ vertex NativeViewVertexOutput native_view_vertex(
+     uint vertex_id [[vertex_id]], uint native_view_id [[instance_id]],
+-    constant SurfaceBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
++    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
+     constant Size_DevicePixels *viewport_size
+     [[buffer(GlobalInputIndex_ViewportSize)]]) {
+   float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-  SurfaceBounds native_view = native_views[native_view_id];
++  NativeViewBounds native_view = native_views[native_view_id];
+   ClippedVertex clipped = clip_to_mask(unit_vertex, native_view.bounds,
+                                        native_view.content_mask.bounds);
+   return NativeViewVertexOutput{
+-      to_device_position_impl(clipped.position, viewport_size)};
++      to_device_position_impl(clipped.position, viewport_size), native_view_id};
+ }
+ 
+-// The pipeline does not blend, so this erases what was drawn beneath the view.
+-fragment float4 native_view_fragment(NativeViewVertexOutput input [[stage_in]]) {
+-  return float4(0.);
++// The pipeline scales what was drawn beneath the view by one minus this alpha: erased inside the view, kept
++// outside its rounded corners, in between along their edge.
++fragment float4 native_view_fragment(
++    NativeViewVertexOutput input [[stage_in]],
++    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]]) {
++  NativeViewBounds native_view = native_views[input.native_view_id];
++  if (!has_rounded_corners(native_view.corner_radii)) {
++    return float4(0., 0., 0., 1.);
++  }
++  float distance = quad_sdf(input.position.xy, native_view.bounds,
++                            native_view.corner_radii);
++  return float4(0., 0., 0., saturate(0.5 - distance));
+ }
+ 
+ float4 hsla_to_rgba(Hsla hsla) {

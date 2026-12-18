@@ -28,6 +28,7 @@ use crate::messages::{
     WM_GPUI_SHOW_WINDOW_MENU, WM_GPUI_START_EXTERNAL_DRAG,
 };
 use crate::util::{HiLoWord, configure_dwm_dark_mode, logical_point, system_appearance};
+use crate::window_identity::clear_window_app_identity;
 use crate::window::{
     CaptionButton, CaptionButtonPress, WindowsWindowInner, WindowsWindowState,
     is_window_presentable, start_file_drag,
@@ -44,6 +45,11 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        // The GPUI window is gone and the HWND waits to be destroyed: input, sizes and activation it is sent meanwhile
+        // would each fail to find the window.
+        if self.dropped.get() && msg != WM_DESTROY {
+            return unsafe { DefWindowProcW(handle, msg, wparam, lparam) };
+        }
         let handled = match msg {
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
@@ -267,6 +273,8 @@ impl WindowsWindowInner {
     }
 
     fn handle_destroy_msg(&self) -> Option<isize> {
+        self.native_views.detach_all(self.hwnd());
+        clear_window_app_identity(self.hwnd());
         self.destroyed.set(true);
         // Windows also destroys owned windows when their owner is destroyed.
         self.unregister();
@@ -286,7 +294,14 @@ impl WindowsWindowInner {
     }
 
     fn handle_mouse_move_msg(&self, handle: HWND, lparam: LPARAM, wparam: WPARAM) -> Option<isize> {
-        self.start_tracking_mouse(handle, TME_LEAVE);
+        let mut screen_point = POINT {
+            x: lparam.signed_loword().into(),
+            y: lparam.signed_hiword().into(),
+        };
+        unsafe { ClientToScreen(handle, &mut screen_point).ok().log_err() };
+        if message_is_at_pointer(screen_point) {
+            self.start_tracking_mouse(handle, TME_LEAVE);
+        }
 
         let x = lparam.signed_loword() as f32;
         let y = lparam.signed_hiword() as f32;
@@ -353,6 +368,20 @@ impl WindowsWindowInner {
                 .hovered_status_change
                 .set(Some(callback));
         }
+        // The pointer can leave without a last move near the edge: a child window inside this one (a native
+        // view) takes it from the middle. The window hears where it went, not where it last moved, so what
+        // it hovered lets go; a move back to where the last one was is then a real move again.
+        let mut cursor_point = POINT::default();
+        if unsafe { GetCursorPos(&mut cursor_point) }.is_ok()
+            && unsafe { ScreenToClient(handle, &mut cursor_point) }.as_bool()
+        {
+            let scale_factor = self.state.scale_factor.get();
+            self.state.mouse_position.set(logical_point(
+                cursor_point.x as f32,
+                cursor_point.y as f32,
+                scale_factor,
+            ));
+        }
         if let Some(mut func) = self.state.callbacks.input.take() {
             func(PlatformInput::MouseExited(MouseExitEvent {
                 position: self.state.mouse_position.get(),
@@ -380,6 +409,21 @@ impl WindowsWindowInner {
 
     // It's a known bug that you can't trigger `ctrl-shift-0`. See:
     // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
+    /// The key press a `WM_KEYDOWN` stands for, as GPUI would dispatch it.
+    pub(crate) fn key_down_event(&self, wparam: WPARAM, lparam: LPARAM) -> Option<KeyDownEvent> {
+        let input = handle_key_event(wparam, lparam, &self.state, |keystroke, prefer_character_input| {
+            PlatformInput::KeyDown(KeyDownEvent {
+                keystroke,
+                is_held: lparam.0 & (0x1 << 30) > 0,
+                prefer_character_input,
+            })
+        })?;
+        match input {
+            PlatformInput::KeyDown(event) => Some(event),
+            _ => None,
+        }
+    }
+
     pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
         let Some(input) = handle_key_event(
             wparam,
@@ -873,21 +917,22 @@ impl WindowsWindowInner {
         if activated {
             this.state.last_reported_modifiers.set(None);
             this.state.last_reported_capslock.set(None);
-
-            if let Some(mut func) = this.state.callbacks.input.take() {
-                let input = PlatformInput::ModifiersChanged(ModifiersChangedEvent {
-                    modifiers: current_modifiers(),
-                    capslock: current_capslock(),
-                });
-                func(input);
-                this.state.callbacks.input.set(Some(func));
-            }
         }
 
+        // From the executor, as the status change: activating a window from inside a GPUI update (closing a pop-up,
+        // `activate_window`) sends this message at once, while the app is borrowed.
         self.resources
             .executor
             .spawn(async move {
                 this.state.a11y.update_window_focus(activated);
+                if activated && let Some(mut func) = this.state.callbacks.input.take() {
+                    let input = PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                        modifiers: current_modifiers(),
+                        capslock: current_capslock(),
+                    });
+                    func(input);
+                    this.state.callbacks.input.set(Some(func));
+                }
                 if let Some(mut func) = this.state.callbacks.active_status_change.take() {
                     func(activated);
                     this.state.callbacks.active_status_change.set(Some(func));
@@ -1139,7 +1184,13 @@ impl WindowsWindowInner {
     }
 
     fn handle_nc_mouse_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
-        self.start_tracking_mouse(handle, TME_LEAVE | TME_NONCLIENT);
+        let screen_point = POINT {
+            x: lparam.signed_loword().into(),
+            y: lparam.signed_hiword().into(),
+        };
+        if message_is_at_pointer(screen_point) {
+            self.start_tracking_mouse(handle, TME_LEAVE | TME_NONCLIENT);
+        }
         self.restore_cursor_after_hide();
 
         let mut func = self.state.callbacks.input.take()?;
@@ -1679,17 +1730,18 @@ impl WindowsWindowInner {
     }
 
     fn start_tracking_mouse(&self, handle: HWND, flags: TRACKMOUSEEVENT_FLAGS) {
-        if !self.state.mouse_tracking.replace(true) {
-            unsafe {
-                TrackMouseEvent(&mut TRACKMOUSEEVENT {
-                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-                    dwFlags: flags,
-                    hwndTrack: handle,
-                    dwHoverTime: HOVER_DEFAULT,
-                })
-                .log_err()
-            };
-        }
+        // Asked for on every move: the system keeps one tracking request, which another window of the
+        // thread (a native view's) replaces without a leave message, and the next leave must still come.
+        self.state.mouse_tracking.set(true);
+        unsafe {
+            TrackMouseEvent(&mut TRACKMOUSEEVENT {
+                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: flags,
+                hwndTrack: handle,
+                dwHoverTime: HOVER_DEFAULT,
+            })
+            .log_err()
+        };
         if !self.state.hovered.replace(true) {
             if let Some(mut callback) = self.state.callbacks.hovered_status_change.take() {
                 callback(true);
@@ -1889,6 +1941,16 @@ pub(super) fn notify_frame_changed(handle: HWND) {
         )
         .log_err();
     }
+}
+
+/// Whether the message being handled is a move of the pointer itself, at `screen_point`: one a program
+/// posted to the window says another place than the pointer's. Asking to track the pointer for such a
+/// message would report it gone at once.
+fn message_is_at_pointer(screen_point: POINT) -> bool {
+    let position = unsafe { GetMessagePos() };
+    let x = (position & 0xffff) as u16 as i16 as i32;
+    let y = ((position >> 16) & 0xffff) as u16 as i16 as i32;
+    (x - screen_point.x).abs() <= 1 && (y - screen_point.y).abs() <= 1
 }
 
 #[cfg(test)]

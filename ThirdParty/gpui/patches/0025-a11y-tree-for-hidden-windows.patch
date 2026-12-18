@@ -4,10 +4,10 @@ browser window's Boost editor behind another app's window) listed nothing until 
 AccessKit wants the tree by the next refresh; a window not visible now draws it at once.
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index e8b4f612..0bebc591 100644
+index ec9daaa..77c9e36 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -2059,7 +2059,17 @@ impl Window {
+@@ -2050,7 +2050,17 @@ impl Window {
                  .spawn(async move {
                      while activation_receiver.recv().await.is_ok() {
                          handle

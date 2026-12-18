@@ -3,10 +3,10 @@ which a macOS menu item sends as performMiniaturize:, performZoom:, arrangeInFro
 then handles them, puts its window items after Zoom, and adds no Enter Full Screen item of its own.
 
 diff --git a/gpui/src/platform/app_menu.rs b/gpui/src/platform/app_menu.rs
-index 27c20c00..3ab8a7c9 100644
+index 19f63e0..883bdba 100644
 --- a/gpui/src/platform/app_menu.rs
 +++ b/gpui/src/platform/app_menu.rs
-@@ -326,6 +326,18 @@ pub enum OsAction {
+@@ -261,6 +261,18 @@ pub enum OsAction {
  
      /// The 'redo' action
      Redo,
@@ -25,11 +25,11 @@ index 27c20c00..3ab8a7c9 100644
  }
  
  pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {
-diff --git a/gpui_macos/src/platform.rs b/gpui_macos/src/platform.rs
-index 5dc8564f..94e9e2dc 100644
---- a/gpui_macos/src/platform.rs
-+++ b/gpui_macos/src/platform.rs
-@@ -398,6 +398,13 @@ impl MacPlatform {
+diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
+index dcd2398..fc09684 100644
+--- a/gpui_platform_macos/src/platform.rs
++++ b/gpui_platform_macos/src/platform.rs
+@@ -389,6 +389,13 @@ impl MacPlatform {
                          // we don't have a NSTextView/NSTextField to enable them on.
                          Some(gpui::OsAction::Undo) => sel!(handleGPUIMenuItem:),
                          Some(gpui::OsAction::Redo) => sel!(handleGPUIMenuItem:),

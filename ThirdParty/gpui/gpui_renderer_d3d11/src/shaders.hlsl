@@ -26,6 +26,33 @@ struct Bounds {
     float2 size;
 };
 
+// A linear fade over what a primitive draws, in device pixels: whole at `start`, gone from `end` on.
+// What lies past `end` stays drawn at `remains`.
+struct ContentFade {
+    float2 start;
+    float2 end;
+    float remains;
+    float3 padding;
+};
+
+float4 content_fade_vector(ContentFade fade) {
+    return float4(fade.start, fade.end);
+}
+
+// How much of a point a fade (`start.xy`, `end.xy`, leaving `remains`) keeps; a fade whose ends meet keeps all of it.
+float content_fade_alpha(float4 fade, float remains, float2 position) {
+    float2 axis = fade.zw - fade.xy;
+    float length_squared = dot(axis, axis);
+    if (length_squared == 0.0) {
+        return 1.0;
+    }
+    return lerp(1.0, remains, saturate(dot(position - fade.xy, axis) / length_squared));
+}
+
+bool has_content_fade(ContentFade fade) {
+    return any(fade.start != fade.end);
+}
+
 struct Corners {
     float top_left;
     float top_right;
@@ -491,6 +518,7 @@ struct Quad {
     Hsla border_color;
     Corners corner_radii;
     Edges border_widths;
+    ContentFade fade;
 };
 
 bool has_rounded_corners(Corners corner_radii) {
@@ -516,6 +544,8 @@ struct QuadFragmentInput {
     float4 position: SV_Position;
     nointerpolation float4 border_color: COLOR0;
     PreparedBackground background;
+    nointerpolation float4 fade: TEXCOORD5;
+    nointerpolation float fade_remains: TEXCOORD6;
 };
 
 // Opaque rectangles are drawn by the opaque pass instead of the quad pass.
@@ -523,7 +553,8 @@ bool is_opaque_rectangle(Quad quad) {
     return quad.background.tag == 0u
         && quad.background.solid.a >= 1.0
         && !has_rounded_corners(quad.corner_radii)
-        && !has_border(quad.border_widths);
+        && !has_border(quad.border_widths)
+        && !has_content_fade(quad.fade);
 }
 
 StructuredBuffer<Quad> quads: register(t1);
@@ -551,12 +582,15 @@ QuadFragmentInput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_
     bool simple = !is_shaped(quad) && quad.background.tag == 0u;
     output.quad_id = quad_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u);
     output.background = prepare_background(quad.background);
+    output.fade = content_fade_vector(quad.fade);
+    output.fade_remains = quad.fade.remains;
     return output;
 }
 
 float4 quad_fragment(QuadFragmentInput input): SV_Target {
+    float fade = content_fade_alpha(input.fade, input.fade_remains, input.position.xy);
     if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-        return input.background.color0;
+        return input.background.color0 * float4(1.0, 1.0, 1.0, fade);
     }
 
     Quad quad = quads[input.quad_id];
@@ -620,7 +654,7 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
 
     // Fast path for points that must be part of the background
     if (is_within_inner_straight_border && !is_near_rounded_corner) {
-        return background;
+        return background * float4(1.0, 1.0, 1.0, fade);
     }
 
     // Signed distance of the point to the outside edge of the quad's border
@@ -830,7 +864,7 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
         color = over(background, border_color);
     }
 
-    return color * float4(1.0, 1.0, 1.0, saturate(antialias_threshold - outer_sdf));
+    return color * float4(1.0, 1.0, 1.0, saturate(antialias_threshold - outer_sdf) * fade);
 }
 
 /*
@@ -1259,6 +1293,7 @@ struct MonochromeSprite {
     Bounds content_mask;
     Hsla color;
     TransformationMatrix transformation;
+    ContentFade fade;
 };
 
 struct MonochromeSpriteFragmentInput {
@@ -1267,6 +1302,8 @@ struct MonochromeSpriteFragmentInput {
     nointerpolation float4 color: COLOR;
     float4 clip_distance: SV_ClipDistance;
     nointerpolation float4 tile_texel_centers: TEXCOORD2;
+    nointerpolation float4 fade: TEXCOORD3;
+    nointerpolation float fade_remains: TEXCOORD4;
 };
 
 StructuredBuffer<MonochromeSprite> mono_sprites: register(t1);
@@ -1297,6 +1334,8 @@ MonochromeSpriteFragmentInput monochrome_sprite_vertex(uint vertex_id: SV_Vertex
     output.color = color;
     output.clip_distance = clip_distance;
     output.tile_texel_centers = tile_texel_centers(sprite.tile);
+    output.fade = content_fade_vector(sprite.fade);
+    output.fade_remains = sprite.fade.remains;
     return output;
 }
 
@@ -1356,7 +1395,7 @@ float4 monochrome_sprite_fragment(MonochromeSpriteFragmentInput input): SV_Targe
         input.tile_position, input.tile_texel_centers.xy, input.tile_texel_centers.zw);
     float sample = t_sprite.Sample(s_sprite, tile_position).r;
     float alpha_corrected = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
-    return float4(input.color.rgb, input.color.a * alpha_corrected);
+    return float4(input.color.rgb, input.color.a * alpha_corrected * content_fade_alpha(input.fade, input.fade_remains, input.position.xy));
 }
 
 MonochromeSpriteFragmentInput subpixel_sprite_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
@@ -1375,7 +1414,7 @@ SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentIn
 
     SubpixelSpriteFragmentOutput output;
     output.foreground = float4(input.color.rgb, 1.0f);
-    output.alpha = float4(input.color.a * alpha_corrected, 1.0f);
+    output.alpha = float4(input.color.a * alpha_corrected * content_fade_alpha(input.fade, input.fade_remains, input.position.xy), 1.0f);
     return output;
 }
 
@@ -1394,6 +1433,7 @@ struct PolychromeSprite {
     Bounds bounds;
     Bounds content_mask;
     Corners corner_radii;
+    ContentFade fade;
 };
 
 struct PolychromeSpriteFragmentInput {
@@ -1402,6 +1442,8 @@ struct PolychromeSpriteFragmentInput {
     float2 tile_position: POSITION;
     nointerpolation float opacity: TEXCOORD1;
     nointerpolation float4 tile_texel_centers: TEXCOORD2;
+    nointerpolation float4 fade: TEXCOORD3;
+    nointerpolation float fade_remains: TEXCOORD4;
 };
 
 StructuredBuffer<PolychromeSprite> poly_sprites: register(t1);
@@ -1421,6 +1463,8 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
     output.sprite_id = sprite_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u);
     output.opacity = sprite.opacity;
     output.tile_texel_centers = tile_texel_centers(sprite.tile);
+    output.fade = content_fade_vector(sprite.fade);
+    output.fade_remains = sprite.fade.remains;
     return output;
 }
 
@@ -1429,8 +1473,9 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     float2 tile_position = clamp(
         input.tile_position, input.tile_texel_centers.xy, input.tile_texel_centers.zw);
     float4 color = t_sprite.Sample(s_sprite, tile_position);
+    float opacity = input.opacity * content_fade_alpha(input.fade, input.fade_remains, input.position.xy);
     if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-        return float4(color.rgb, color.a * input.opacity);
+        return float4(color.rgb, color.a * opacity);
     }
 
     PolychromeSprite sprite = poly_sprites[input.sprite_id];
@@ -1438,6 +1483,6 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
         color.rgb = dot(color.rgb, GRAYSCALE_FACTORS);
     }
     float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
-    color.a *= input.opacity * saturate(0.5 - distance);
+    color.a *= opacity * saturate(0.5 - distance);
     return color;
 }

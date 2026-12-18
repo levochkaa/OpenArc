@@ -39,12 +39,20 @@ impl SystemNotificationState {
     pub(crate) fn show(
         &self,
         executor: &BackgroundExecutor,
-        app_name: Option<&str>,
+        app_identity: Option<(&str, &str)>,
         notification: SystemNotification,
     ) {
         let mut builder = notify_rust::Notification::new();
-        if let Some(app_name) = app_name {
-            builder.appname(app_name);
+        // The app's name; its icon and desktop entry by its identifier, as its package installs them.
+        if let Some((identifier, name)) = app_identity {
+            builder.appname(name);
+            if !identifier.is_empty() {
+                builder.icon(identifier);
+                builder.hint(notify_rust::Hint::DesktopEntry(identifier.to_string()));
+            }
+        }
+        if let Some(image) = notification.image.as_deref().and_then(|image| image.to_str()) {
+            builder.image_path(image);
         }
         builder
             .summary(&notification.title)

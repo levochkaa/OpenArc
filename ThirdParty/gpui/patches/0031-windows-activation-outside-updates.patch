@@ -3,11 +3,41 @@ WM_ACTIVATE at once, whose modifiers event then found the app borrowed ("RefCell
 goes from the executor with the status change. A dropped window's HWND, which waits to be destroyed, answers
 its messages by default instead of failing to find the window for each.
 
-diff --git a/gpui_windows/src/events.rs b/gpui_windows/src/events.rs
-index ed509109..47a2dc12 100644
---- a/gpui_windows/src/events.rs
-+++ b/gpui_windows/src/events.rs
-@@ -85,6 +85,11 @@ impl WindowsWindowInner {
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index 9cd4724..9d484b4 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -211,6 +211,8 @@ pub(crate) struct WindowsWindowInner {
+     hwnd: HWND,
+     resources: Rc<WindowResources>,
+     destroyed: Cell<bool>,
++    /// The GPUI window was dropped: the HWND only waits to be destroyed (`Drop for WindowsWindow`).
++    dropped: Cell<bool>,
+     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
+     state: WindowsWindowState,
+     system_settings: WindowsSystemSettings,
+@@ -544,6 +546,7 @@ impl WindowsWindowInner {
+             hwnd,
+             resources: context.resources.clone(),
+             destroyed: Cell::new(false),
++            dropped: Cell::new(false),
+             dialog_owner: crate::dialog::DialogOwner::new(hwnd),
+             state,
+             handle: context.handle,
+@@ -937,6 +940,8 @@ impl Drop for WindowsWindow {
+             return;
+         }
+         self.inner.unregister();
++        // What the HWND is sent until it is destroyed (input, sizes, activation) has no GPUI window to go to.
++        self.inner.dropped.set(true);
+         // Hiding the HWND can report deactivation and visibility changes after
+         // the GPUI window is gone.
+         self.inner.state.callbacks.active_status_change.take();
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index 03bfb03..0c98465 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -44,6 +44,11 @@ impl WindowsWindowInner {
          wparam: WPARAM,
          lparam: LPARAM,
      ) -> LRESULT {
@@ -19,7 +49,7 @@ index ed509109..47a2dc12 100644
          let handled = match msg {
              // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
              // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
-@@ -842,19 +847,20 @@ impl WindowsWindowInner {
+@@ -889,21 +894,22 @@ impl WindowsWindowInner {
          if activated {
              this.state.last_reported_modifiers.set(None);
              this.state.last_reported_capslock.set(None);
@@ -36,8 +66,10 @@ index ed509109..47a2dc12 100644
  
 +        // From the executor, as the status change: activating a window from inside a GPUI update (closing a pop-up,
 +        // `activate_window`) sends this message at once, while the app is borrowed.
-         self.executor
+         self.resources
+             .executor
              .spawn(async move {
+                 this.state.a11y.update_window_focus(activated);
 +                if activated && let Some(mut func) = this.state.callbacks.input.take() {
 +                    let input = PlatformInput::ModifiersChanged(ModifiersChangedEvent {
 +                        modifiers: current_modifiers(),
@@ -49,33 +81,3 @@ index ed509109..47a2dc12 100644
                  if let Some(mut func) = this.state.callbacks.active_status_change.take() {
                      func(activated);
                      this.state.callbacks.active_status_change.set(Some(func));
-diff --git a/gpui_windows/src/window.rs b/gpui_windows/src/window.rs
-index 23c42373..b4cd1115 100644
---- a/gpui_windows/src/window.rs
-+++ b/gpui_windows/src/window.rs
-@@ -99,6 +99,8 @@ pub(crate) struct WindowsWindowInner {
-     hwnd: HWND,
-     platform: Weak<WindowsPlatformInner>,
-     pub(crate) destroyed: Cell<bool>,
-+    /// The GPUI window was dropped: the HWND only waits to be destroyed (`Drop for WindowsWindow`).
-+    pub(crate) dropped: Cell<bool>,
-     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
-     drop_target_helper: IDropTargetHelper,
-     pub(crate) state: WindowsWindowState,
-@@ -302,6 +304,7 @@ impl WindowsWindowInner {
-             hwnd,
-             platform: context.platform.clone(),
-             destroyed: Cell::new(false),
-+            dropped: Cell::new(false),
-             dialog_owner: crate::dialog::DialogOwner::new(hwnd),
-             drop_target_helper: context.drop_target_helper.clone(),
-             state,
-@@ -643,6 +646,8 @@ impl Drop for WindowsWindow {
-             return;
-         }
-         self.inner.unregister();
-+        // What the HWND is sent until it is destroyed (input, sizes, activation) has no GPUI window to go to.
-+        self.inner.dropped.set(true);
-         // Hiding the HWND can report deactivation and visibility changes after
-         // the GPUI window is gone.
-         self.inner.state.callbacks.active_status_change.take();

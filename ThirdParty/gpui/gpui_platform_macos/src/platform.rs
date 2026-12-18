@@ -193,6 +193,9 @@ pub(crate) struct MacPlatformState {
     /// Mirrors `[NSCursor setHiddenUntilMouseMoves:]` state, which AppKit doesn't expose.
     cursor_visible: Arc<AtomicBool>,
     system_notifications: crate::system_notifications::SystemNotificationState,
+    /// Set for an app attached to a host that owns `NSApp` and its run loop: the host is
+    /// asked to quit instead of GPUI terminating `NSApp` itself.
+    host_quit: Option<Rc<dyn Fn()>>,
 }
 
 /// The activation policy that stands for a windowing mode: an app is headless while it has no
@@ -257,8 +260,25 @@ impl MacPlatform {
             system_power_observers_registered: false,
             cursor_visible: Arc::new(AtomicBool::new(true)),
             system_notifications: crate::system_notifications::SystemNotificationState::new(),
+            host_quit: None,
         });
         Self(state, marker)
+    }
+
+    /// A platform attached to a host that owns the process and runs `NSApp`'s run loop, such
+    /// as a browser engine whose message loop calls `-[NSApplication run]`.
+    ///
+    /// `NSApp` is GPUI's application class (`GPUIApplication`) unless the host made it first;
+    /// a host may add methods of its own to GPUI's class, or bring its own class, as an engine
+    /// whose message pump needs its application class does. `Platform::run` sets GPUI's
+    /// application delegate and returns at once; AppKit calls the delegate's
+    /// `applicationDidFinishLaunching:` when the host starts the run loop, which runs the
+    /// launch callback, or GPUI runs it at once when the loop already runs. `Platform::quit` calls `request_host_quit`
+    /// instead of terminating `NSApp`, so the host can shut its engine down first.
+    pub fn new_attached(request_host_quit: impl Fn() + 'static) -> Self {
+        let platform = Self::new(false);
+        platform.0.lock().host_quit = Some(Rc::new(request_host_quit));
+        platform
     }
 
     unsafe fn create_menu_bar(
@@ -369,6 +389,14 @@ impl MacPlatform {
                         // we don't have a NSTextView/NSTextField to enable them on.
                         Some(gpui::OsAction::Undo) => sel!(handleGPUIMenuItem:),
                         Some(gpui::OsAction::Redo) => sel!(handleGPUIMenuItem:),
+                        // The window's own selectors: AppKit handles them, and with them in the Window menu it
+                        // places its window items (Fill, Center, Move & Resize) after Zoom and adds no Enter Full
+                        // Screen of its own.
+                        Some(gpui::OsAction::Minimize) => sel!(performMiniaturize:),
+                        Some(gpui::OsAction::Zoom) => sel!(performZoom:),
+                        Some(gpui::OsAction::BringAllToFront) => sel!(arrangeInFront:),
+                        Some(gpui::OsAction::ToggleFullScreen) => sel!(toggleFullScreen:),
+                        Some(gpui::OsAction::Responder(name)) => responder_selector(name, delegate),
                         None => sel!(handleGPUIMenuItem:),
                     };
 
@@ -424,6 +452,11 @@ impl MacPlatform {
                         item.setState(NSControlStateValueOn);
                     }
                     item.setEnabled(!disabled);
+                    // AppKit enables an item whose target takes its action, whatever it was set to: a disabled
+                    // item has none, so it stays disabled.
+                    if *disabled {
+                        item.setAction(None);
+                    }
 
                     let tag = actions.len() as NSInteger;
                     item.setTag(tag);
@@ -516,6 +549,7 @@ impl Platform for MacPlatform {
 
     fn run(&self, on_finish_launching: Box<dyn FnOnce()>) {
         let mut state = self.0.lock();
+        let attached = state.host_quit.is_some();
         if state.headless {
             drop(state);
             on_finish_launching();
@@ -543,12 +577,29 @@ impl Platform for MacPlatform {
             let _: () = msg_send![app, setDelegate: app_delegate];
 
             let self_ptr = self as *const Self as *mut c_void;
-            mac_platform_ivar(&*app)
-                .load_ptr::<*mut c_void>(&*app)
-                .write(self_ptr);
+            // An attached host may have made `NSApp` an instance of its own class, which has
+            // no `platform` ivar; GPUI reads the platform from its delegate there.
+            let app_has_ivar = (*app).class().instance_variable(MAC_PLATFORM_IVAR).is_some();
+            if app_has_ivar {
+                mac_platform_ivar(&*app)
+                    .load_ptr::<*mut c_void>(&*app)
+                    .write(self_ptr);
+            }
             mac_platform_ivar(&*app_delegate)
                 .load_ptr::<*mut c_void>(&*app_delegate)
                 .write(self_ptr);
+
+            // The host runs the loop and outlives this call; the platform stays attached to
+            // `NSApp` and its delegate until the process exits. A loop that already runs
+            // finished launching before GPUI's delegate was set, so GPUI finishes now.
+            if attached {
+                let running: Bool = msg_send![app, isRunning];
+                if running.as_bool() {
+                    will_finish_launching(&*app_delegate, sel!(applicationWillFinishLaunching:), ptr::null_mut());
+                    did_finish_launching(&*app_delegate, sel!(applicationDidFinishLaunching:), ptr::null_mut());
+                }
+                return;
+            }
 
             autoreleasepool(|_| {
                 let _: () = msg_send![app, run];
@@ -573,8 +624,22 @@ impl Platform for MacPlatform {
         // this, we make quitting the application asynchronous so that we aren't holding borrows to
         // the app state on the stack when we actually terminate the app.
 
+        if let Some(host_quit) = self.0.lock().host_quit.clone() {
+            let context = Box::into_raw(Box::new(host_quit)).cast::<c_void>();
+            unsafe {
+                DispatchQueue::main().exec_async_f(context, quit_host);
+            }
+            return;
+        }
+
         unsafe {
             DispatchQueue::main().exec_async_f(ptr::null_mut(), quit);
+        }
+
+        extern "C" fn quit_host(context: *mut c_void) {
+            // SAFETY: `quit` boxed this on the main thread, and the main queue runs it there once.
+            let host_quit = unsafe { Box::from_raw(context.cast::<Rc<dyn Fn()>>()) };
+            host_quit();
         }
 
         extern "C" fn quit(_: *mut c_void) {
@@ -1371,7 +1436,7 @@ extern "C-unwind" fn did_finish_launching(this: &AnyObject, _: Sel, _: *mut AnyO
             state.finish_launching.take()
         };
         if let Some(callback) = callback {
-            callback();
+            AppleDispatcher::during_launch(callback);
         }
     }
 }
@@ -1525,6 +1590,28 @@ extern "C-unwind" fn open_urls(this: &AnyObject, _: Sel, _: *mut AnyObject, urls
         callback(urls);
         platform.0.lock().open_urls.get_or_insert(callback);
     }
+}
+
+/// The selector of a responder-chain item. The app's delegate, last in the chain, answers it with the item's
+/// action, so the item works where no view takes it, and only there is it validated as a GPUI action.
+unsafe fn responder_selector(name: &str, delegate: *mut AnyObject) -> Sel {
+    let Ok(name) = std::ffi::CString::new(name) else {
+        return sel!(handleGPUIMenuItem:);
+    };
+    let selector = Sel::register(&name);
+    unsafe {
+        let class = (*delegate).class();
+        if !class.responds_to(selector) {
+            let handler: extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) = handle_menu_item;
+            objc2::ffi::class_addMethod(
+                class as *const AnyClass as *mut AnyClass,
+                selector,
+                std::mem::transmute::<_, objc2::runtime::Imp>(handler),
+                c"v@:@".as_ptr(),
+            );
+        }
+    }
+    selector
 }
 
 extern "C-unwind" fn handle_menu_item(this: &AnyObject, _: Sel, item: *mut AnyObject) {

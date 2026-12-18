@@ -42,9 +42,14 @@ fn main() {
     let shader_path = crate_dir.join("src/shaders.metal");
     let header_path = generate_shader_bindings(&crate_dir, &out_dir);
 
-    #[cfg(feature = "runtime_shaders")]
-    {
+    // Only an Apple host has the Metal compiler: a build cross-compiled elsewhere that is given no compiled
+    // shaders stitches them for the app to compile when it starts, as the `runtime_shaders` feature does.
+    println!("cargo::rustc-check-cfg=cfg(gpui_runtime_shaders)");
+    let apple_host = env::var("HOST").is_ok_and(|host| host.contains("apple"));
+    if cfg!(feature = "runtime_shaders") || (!apple_host && env::var_os("GPUI_SHADERS_DIR").is_none()) {
         emit_stitched_shaders(&header_path, &shader_path, &out_dir);
+        println!("cargo:rustc-cfg=gpui_runtime_shaders");
+        return;
     }
 
     #[cfg(not(feature = "runtime_shaders"))]
@@ -245,6 +250,7 @@ fn generate_shader_bindings(crate_dir: &Path, out_dir: &Path) -> PathBuf {
         "Pixels".into(),
         "Hsla".into(),
         "ContentMask".into(),
+        "ContentFade".into(),
         "Uniforms".into(),
         "AtlasTile".into(),
         "GlobalInputIndex".into(),
@@ -264,6 +270,7 @@ fn generate_shader_bindings(crate_dir: &Path, out_dir: &Path) -> PathBuf {
         "PolychromeSprite".into(),
         "SurfaceInputIndex".into(),
         "SurfaceBounds".into(),
+        "NativeViewBounds".into(),
         "TransformationMatrix".into(),
     ]);
     config.no_includes = true;
@@ -315,7 +322,6 @@ fn find_gpui_crate_dir() -> PathBuf {
 
 /// To enable runtime compilation, we need to "stitch" the shaders file with the generated header
 /// so that it is self-contained.
-#[cfg(feature = "runtime_shaders")]
 fn emit_stitched_shaders(header_path: &Path, shader_path: &Path, out_dir: &Path) {
     let header_contents = fs::read_to_string(header_path)
         .unwrap_or_else(|error| panic!("Failed to read {}: {error}", header_path.display()));

@@ -17,9 +17,28 @@ use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_foundation::{NSActivityOptions, NSObjectProtocol, NSProcessInfo, NSString, NSThread};
 use std::{ffi::c_void, ptr::NonNull, time::Duration};
 
+thread_local! {
+    static LAUNCH_TASKS: std::cell::RefCell<Option<Vec<RunnableVariant>>> = const { std::cell::RefCell::new(None) };
+}
+
 pub struct AppleDispatcher;
 
 impl AppleDispatcher {
+    /// Opening a restored page can spin a nested AppKit loop while launch still
+    /// holds the mutable App borrow. Requeue foreground tasks after it returns.
+    pub fn during_launch(callback: impl FnOnce()) {
+        LAUNCH_TASKS.with(|tasks| {
+            if tasks.borrow().is_some() {
+                return callback();
+            }
+            tasks.replace(Some(Vec::new()));
+            callback();
+            for runnable in tasks.take().unwrap_or_default() {
+                Self::new().dispatch_on_main_thread(runnable, Priority::default());
+            }
+        });
+    }
+
     pub fn new() -> Self {
         Self
     }
@@ -192,6 +211,17 @@ fn set_audio_thread_priority() -> anyhow::Result<()> {
 extern "C" fn trampoline(context: *mut c_void) {
     let runnable =
         unsafe { Runnable::<RunnableMeta>::from_raw(NonNull::new_unchecked(context as *mut ())) };
+
+    // Only the launch thread has a queue. Keep worker and timer tasks running.
+    let Some(runnable) = LAUNCH_TASKS.with_borrow_mut(|tasks| match tasks {
+        Some(pending) => {
+            pending.push(runnable);
+            None
+        }
+        None => Some(runnable),
+    }) else {
+        return;
+    };
 
     let location = runnable.metadata().location;
     let spawned = runnable.metadata().spawned;

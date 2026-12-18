@@ -261,6 +261,22 @@ pub enum OsAction {
 
     /// The 'redo' action
     Redo,
+
+    /// Minimizes the key window (macOS: `performMiniaturize:`)
+    Minimize,
+
+    /// Zooms the key window (macOS: `performZoom:`)
+    Zoom,
+
+    /// Brings the app's windows to the front (macOS: `arrangeInFront:`)
+    BringAllToFront,
+
+    /// Takes the key window into or out of full screen (macOS: `toggleFullScreen:`)
+    ToggleFullScreen,
+
+    /// An action the focused native view answers first (macOS: this selector, such as `checkSpelling:`, through
+    /// the responder chain, as a web page's own view takes it); the item's action runs where no view does.
+    Responder(&'static str),
 }
 
 pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {

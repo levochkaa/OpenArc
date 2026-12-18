@@ -122,6 +122,38 @@ impl raw_window_handle::HasDisplayHandle for WebDisplaySource {
     }
 }
 
+/// Set when the X server refuses this process's shared memory (MIT-SHM), as a root X server without
+/// CAP_IPC_OWNER does (Xvfb in a container, the program as another user).
+static X11_SHARED_MEMORY_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// Notes that the X server cannot attach shared memory this process makes. From Mesa 24.2 its
+/// software GL hands every frame to an X11 window through MIT-SHM, with no fallback when the
+/// server refuses it, so its windows stay black; the software Vulkan device puts images instead.
+pub fn note_x11_shared_memory_refused() {
+    X11_SHARED_MEMORY_REFUSED.store(true, Ordering::Relaxed);
+}
+
+/// Whether Mesa's software GL can show what it draws: not when the X server refuses this
+/// process's shared memory and Mesa (24.2 or later) presents only through it.
+fn software_gl_presents(driver_info: &str) -> bool {
+    !X11_SHARED_MEMORY_REFUSED.load(Ordering::Relaxed)
+        || !mesa_presents_through_shared_memory(driver_info)
+}
+
+/// Mesa's X11 EGL software path presents through MIT-SHM from 24.2. `driver_info` is the GL
+/// version string, such as "4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5".
+fn mesa_presents_through_shared_memory(driver_info: &str) -> bool {
+    let Some(version) = driver_info.split("Mesa ").nth(1) else {
+        return false;
+    };
+    let mut numbers = version
+        .split(|character: char| !character.is_ascii_digit())
+        .map(|number| number.parse::<u32>().unwrap_or(0));
+    let major = numbers.next().unwrap_or(0);
+    let minor = numbers.next().unwrap_or(0);
+    (major, minor) >= (24, 2)
+}
+
 #[derive(Clone, Copy)]
 pub struct CompositorGpuHint {
     pub vendor_id: u32,
@@ -709,8 +741,19 @@ impl WgpuContext {
                 wgpu::DeviceType::VirtualGpu => 3,
                 wgpu::DeviceType::Cpu => 4,
             };
-            let backend_priority: u8 = match info.backend {
-                wgpu::Backend::Vulkan | wgpu::Backend::Metal | wgpu::Backend::Dx12 => 0,
+            // Mesa 23's software Vulkan device presents nothing to an X11 window (Xvfb, XWayland under
+            // WSLg), while the software GL device draws, so among CPU renderers GL comes first, unless
+            // the X server refuses the shared memory the software GL presents through.
+            let backend_priority: u8 = match (info.device_type, info.backend) {
+                (wgpu::DeviceType::Cpu, wgpu::Backend::Gl) => {
+                    if software_gl_presents(&info.driver_info) {
+                        0
+                    } else {
+                        2
+                    }
+                }
+                (wgpu::DeviceType::Cpu, _) => 1,
+                (_, wgpu::Backend::Vulkan | wgpu::Backend::Metal | wgpu::Backend::Dx12) => 0,
                 _ => 1,
             };
 
@@ -897,6 +940,16 @@ mod tests {
         assert!(gl_supports_instance_buffers(
             storage | Flags::BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED
         ));
+    }
+
+    #[test]
+    fn mesa_presents_through_shared_memory_from_24_2() {
+        use super::mesa_presents_through_shared_memory as shm;
+        assert!(shm("4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5"));
+        assert!(shm("4.5 (Core Profile) Mesa 24.2.0"));
+        assert!(!shm("4.5 (Core Profile) Mesa 24.1.7"));
+        assert!(!shm("4.5 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.4"));
+        assert!(!shm("OpenGL ES 3.2 NVIDIA 550.54"));
     }
 
     #[test]

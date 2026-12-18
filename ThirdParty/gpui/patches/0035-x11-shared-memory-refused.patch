@@ -4,11 +4,11 @@ CAP_IPC_OWNER, the program as another user): the windows stay black. The X11 cli
 server attaches a segment of its own and, when it refuses, the software Vulkan device (which puts images
 on a server without DRI3) ranks above the software GL device of such a Mesa.
 
-diff --git a/gpui_linux/Cargo.toml b/gpui_linux/Cargo.toml
-index b8e9b779..40340709 100644
---- a/gpui_linux/Cargo.toml
-+++ b/gpui_linux/Cargo.toml
-@@ -237,6 +237,7 @@ features = [
+diff --git a/gpui_platform_linux/Cargo.toml b/gpui_platform_linux/Cargo.toml
+index f656601..916d880 100644
+--- a/gpui_platform_linux/Cargo.toml
++++ b/gpui_platform_linux/Cargo.toml
+@@ -226,6 +226,7 @@ features = [
      "resource_manager",
      "sync",
      "dri3",
@@ -16,22 +16,22 @@ index b8e9b779..40340709 100644
  ]
  optional = true
  
-diff --git a/gpui_linux/src/linux/x11/client.rs b/gpui_linux/src/linux/x11/client.rs
-index d2098fa9..db821bf3 100644
---- a/gpui_linux/src/linux/x11/client.rs
-+++ b/gpui_linux/src/linux/x11/client.rs
-@@ -489,6 +489,10 @@ impl X11Connection {
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 4990c09..f509cf0 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -507,6 +507,10 @@ impl X11Connection {
  
          let screen = &xcb_connection.setup().roots[x_root_index];
          let compositor_gpu = detect_compositor_gpu(&xcb_connection, screen);
 +        if x11_refuses_shared_memory(&xcb_connection) {
 +            log::info!("x11: the server refuses this process's shared memory (MIT-SHM)");
-+            gpui_wgpu::note_x11_shared_memory_refused();
++            gpui_renderer_wgpu::note_x11_shared_memory_refused();
 +        }
  
          let xcb_connection = Rc::new(xcb_connection);
  
-@@ -2303,6 +2307,46 @@ fn detect_compositor_gpu(
+@@ -2334,6 +2338,46 @@ fn detect_compositor_gpu(
      crate::linux::compositor_gpu_hint_from_dev_t(metadata.rdev())
  }
  
@@ -78,10 +78,10 @@ index d2098fa9..db821bf3 100644
  fn check_compositor_present(xcb_connection: &XCBConnection, root: xproto::Window) -> bool {
      // Method 1: Check for _NET_WM_CM_S{root}
      let atom_name = format!("_NET_WM_CM_S{}", root);
-diff --git a/gpui_wgpu/src/wgpu_context.rs b/gpui_wgpu/src/wgpu_context.rs
-index 21af4d66..b1094cc1 100644
---- a/gpui_wgpu/src/wgpu_context.rs
-+++ b/gpui_wgpu/src/wgpu_context.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
+index 3b90f4d..1c2f4ff 100644
+--- a/gpui_renderer_wgpu/src/wgpu_context.rs
++++ b/gpui_renderer_wgpu/src/wgpu_context.rs
 @@ -122,6 +122,38 @@ impl raw_window_handle::HasDisplayHandle for WebDisplaySource {
      }
  }
@@ -121,7 +121,7 @@ index 21af4d66..b1094cc1 100644
  #[derive(Clone, Copy)]
  pub struct CompositorGpuHint {
      pub vendor_id: u32,
-@@ -637,10 +669,17 @@ impl WgpuContext {
+@@ -709,10 +741,17 @@ impl WgpuContext {
                  wgpu::DeviceType::VirtualGpu => 3,
                  wgpu::DeviceType::Cpu => 4,
              };
@@ -142,10 +142,10 @@ index 21af4d66..b1094cc1 100644
                  (wgpu::DeviceType::Cpu, _) => 1,
                  (_, wgpu::Backend::Vulkan | wgpu::Backend::Metal | wgpu::Backend::Dx12) => 0,
                  _ => 1,
-@@ -791,6 +830,16 @@ fn parse_pci_id(id: &str) -> anyhow::Result<u32> {
+@@ -903,6 +942,16 @@ mod tests {
+         ));
+     }
  
- #[cfg(test)]
- mod tests {
 +    #[test]
 +    fn mesa_presents_through_shared_memory_from_24_2() {
 +        use super::mesa_presents_through_shared_memory as shm;
@@ -156,6 +156,6 @@ index 21af4d66..b1094cc1 100644
 +        assert!(!shm("OpenGL ES 3.2 NVIDIA 550.54"));
 +    }
 +
-     use super::{DeviceErrorState, parse_pci_id};
- 
      #[test]
+     fn device_errors_are_observed_independently() {
+         let errors = DeviceErrorState::default();
