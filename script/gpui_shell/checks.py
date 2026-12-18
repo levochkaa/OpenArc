@@ -630,7 +630,8 @@ def chat_steps(driver: Driver) -> list[Step]:
         problems = []
         if not any(item.startswith("user: Please open") for item in items):
             problems.append(f"no message in {items!r} (the field holds {state.get('chat_field')!r})")
-        if not any(item.startswith("tool Done: Opened") and "blue.html" in item for item in items):
+        # The step's verb follows the interface's language, which is the system's (Russian on the Windows laptop).
+        if not any(item.startswith("tool Done: ") and "blue.html" in item for item in items):
             problems.append(f"no page opened in {items!r}")
         if not any(item.startswith("assistant: Done. The browser said") for item in items):
             problems.append(f"no answer in {items!r}")
