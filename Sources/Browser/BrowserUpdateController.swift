@@ -19,6 +19,8 @@ import Sparkle
     var isMediaActive: () -> Bool = { false }
     /// Whether a download is under way, which the relaunch would cut off: the update waits for it too.
     var hasActiveDownloads: () -> Bool = { false }
+    /// Starts the app now on disk in place of this process, for a bundle replaced while it runs.
+    var relaunch: () -> Void = { BrowserUpdateController.relaunchFromDisk() }
 
     // MARK: Private
 
@@ -115,6 +117,7 @@ import Sparkle
             userDriverDelegate: nil,
         )
         idleMonitor.onChange = { [weak self] in self?.scheduleIdleInstall() }
+        followBundleReplacement()
     }
 
     deinit {
@@ -126,6 +129,29 @@ import Sparkle
         alert.messageText = BrowserStrings.updateUnavailable
         alert.informativeText = detail ?? BrowserStrings.updateUnavailableDetail
         alert.runModal()
+    }
+
+    /// Reopens the app once this process has quit, with this launch's arguments, and asks it to quit as the
+    /// system does, which both interfaces answer (AppKit's delegate, the GPUI shell's quit event).
+    static func relaunchFromDisk() {
+        let waiter = Process()
+        waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        let open = arguments.contains("--no-activate") ? "/usr/bin/open -g -n" : "/usr/bin/open -n"
+        waiter.arguments = [
+            "-c",
+            "pid=$1; app=$2; shift 2; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.2; done; "
+                + "exec \(open) \"$app\" --args \"$@\"",
+            "sh",
+            String(ProcessInfo.processInfo.processIdentifier),
+            Bundle.main.bundlePath,
+        ] + arguments
+        do {
+            try waiter.run()
+        } catch {
+            NSLog("OpenArc relaunch: \(error)")
+        }
+        NSRunningApplication.current.terminate()
     }
 
     func start() {
@@ -169,8 +195,15 @@ import Sparkle
 
     func performToastAction() {
         guard let toast else { return }
+        if toast.action == .relaunch {
+            // Nothing asks to stay, as for an update's own relaunch; the toast stays until the app is gone.
+            isInstallingUpdate = true
+            relaunch()
+            return
+        }
         toastState.dismiss()
         switch toast.action {
+        case .relaunch: break
         case .restart:
             guard let immediateInstallHandler else {
                 checkForUpdates(nil)
@@ -181,6 +214,19 @@ import Sparkle
         case .download(let url):
             NSWorkspace.shared.open(url)
         }
+    }
+
+    /// A bundle replaced under the running app shows the toast that relaunches into it; the disk is read again
+    /// when the app comes forward, since an app moved away whole renames no folder the watch sees.
+    private func followBundleReplacement() {
+        let replacement = BrowserBundleReplacement.shared
+        replacement.onReplaced = { [weak self] in self?.toastState.bundleReplaced() }
+        replacement.start()
+        if replacement.isReplaced { toastState.bundleReplaced() }
+        NotificationCenter.default
+            .publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { _ in MainActor.assumeIsolated { _ = BrowserBundleReplacement.shared.check() } }
+            .store(in: &cancellables)
     }
 
     private func showStatus(_ status: BrowserUpdateProgress, bringForward: Bool = true) {

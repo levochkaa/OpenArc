@@ -3224,6 +3224,12 @@ impl BrowserWindow {
         if ASKING.get() {
             return;
         }
+        // The Mac app quits to put an update in place, or to start the build now on disk: the toast's Restart was
+        // the answer already, as in the AppKit interface.
+        if openarc_native::updates::installing() {
+            self.quit_now(cx);
+            return;
+        }
         // Downloads under way in any window would be cancelled, so Quit asks about them first; Settings' Warn Before
         // Quitting asks while tabs are open. One sheet on the window, as the Mac app's quit warning.
         let warning = quit_warning(

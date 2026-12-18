@@ -6,6 +6,8 @@ import AppKit
 
 /// Page for a tab whose renderer crashed: "Tab crashed. Maybe reload
 /// the page?" with "reload" as a link, and Chromium's error code below.
+/// When the app was replaced on disk while it runs, no page process starts
+/// until a relaunch, so the page says that an update is ready instead.
 final class BrowserSadTabView: BrowserNativeSurface, NSTextViewDelegate {
     // MARK: Internal
 
@@ -17,6 +19,8 @@ final class BrowserSadTabView: BrowserNativeSurface, NSTextViewDelegate {
     var onReload: () -> Void = {}
 
     private(set) var errorCode = 0
+    /// The page shows the relaunch into the app now on disk in place of the crash.
+    private(set) var offersRelaunch = false
 
     // MARK: Private
 
@@ -73,10 +77,13 @@ final class BrowserSadTabView: BrowserNativeSurface, NSTextViewDelegate {
         code.frame = NSRect(x: (bounds.width - width) / 2, y: y, width: width, height: codeHeight)
     }
 
-    func update(errorCode: Int) {
+    func update(errorCode: Int, bundleReplaced: Bool = false) {
         self.errorCode = errorCode
+        offersRelaunch = bundleReplaced
         let link = BrowserStrings.sadTabReloadLink
-        let text = String(format: BrowserStrings.sadTabMessage, link)
+        let text = bundleReplaced
+            ? BrowserStrings.updateReadyTitle + "\n" + BrowserStrings.updateReadyDetail
+            : String(format: BrowserStrings.sadTabMessage, link)
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         let attributed = NSMutableAttributedString(string: text, attributes: [
@@ -84,13 +91,13 @@ final class BrowserSadTabView: BrowserNativeSurface, NSTextViewDelegate {
             .foregroundColor: BrowserChromeColors.primaryText,
             .paragraphStyle: paragraph,
         ])
-        if let range = text.range(of: link) {
+        if !bundleReplaced, let range = text.range(of: link) {
             attributed.addAttribute(.link, value: Self.reloadLink, range: NSRange(range, in: text))
         }
         message.textStorage?.setAttributedString(attributed)
         setAccessibilityLabel(text)
         code.stringValue = String(format: BrowserStrings.sadTabErrorCode, errorCode)
-        code.isHidden = errorCode == 0
+        code.isHidden = errorCode == 0 || bundleReplaced
         needsLayout = true
     }
 

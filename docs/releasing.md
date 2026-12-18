@@ -17,6 +17,14 @@ distributed notifications `com.levochkaa.OpenArc.test.idleDidStart` and `idleDid
 `OPENARC_TEST_UPDATES_ANY_NETWORK=1` lets it update automatically off Wi-Fi, and the shell's control file has
 `idle on|off` and `media` on Windows and Linux.
 
+A build put over the app by hand while it runs is not an update Sparkle knows of: the running Chrome engine starts
+its page processes from its framework's version folder, which the new bundle no longer has, so no new page starts.
+`BrowserBundleReplacement` watches that folder (and looks again when the app comes forward and when a page's process
+goes away); once it is gone the update toast shows New OpenArc Version Available with Restart and Update, which
+relaunches into the app now on disk, and a crash page says the same in place of "Tab crashed" and its error code, in
+both interfaces. That Restart, like an update's, quits without Warn Before Quitting's question. Install by hand only
+after quitting the app.
+
 `MARKETING_VERSION` names the next stable release. The first pre-release after a stable release raises it once (`0.5.8` → `0.5.9`), and later pre-releases raise only `CURRENT_PROJECT_VERSION`. The stable release keeps that version and takes the next build number: for example, pre-releases `0.5.9` (23) and `0.5.9` (24), then release `0.5.9` (25), followed by pre-release `0.5.10`. A stable release here is a GitHub release that is not a pre-release, or the iOS version released on the App Store. The iOS app shares both numbers: once a version is released on the App Store, App Store Connect closes its train and TestFlight accepts no more builds of it. Beta App Review also fully reviews the first build of each version, while later builds of the same version usually skip it, so fewer versions mean fewer waits for external testers.
 
 ## Editions

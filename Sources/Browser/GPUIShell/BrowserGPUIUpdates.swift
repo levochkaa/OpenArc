@@ -28,6 +28,12 @@ import Foundation
         controller?.isInstallingUpdate ?? false
     }
 
+    /// Whether the app was replaced on disk while it runs: the shell's crash page then offers the relaunch.
+    @objc static var bundleReplaced: Bool {
+        BrowserBundleReplacement.shared.check()
+        return BrowserBundleReplacement.shared.isReplaced
+    }
+
     /// The toast's Automatic Updates checkbox and Settings' switch.
     @objc static var automaticUpdatesEnabled: Bool {
         get { controller?.automaticUpdatesEnabled ?? true }

@@ -10,6 +10,9 @@ import Foundation
 extension BrowserChromeModel {
     func handleRenderProcessTerminated(tabID: String, errorCode: Int) {
         forgetPageMedia(id: tabID)
+        // A page process that could not start may mean the app was replaced on disk: then the crash page and the
+        // update toast offer the relaunch.
+        BrowserBundleReplacement.shared.check()
         guard tabs.contains(where: { $0.id == tabID }) else { return }
         if visibleTabIDs.contains(tabID) {
             crashedTabErrorCodes[tabID] = errorCode

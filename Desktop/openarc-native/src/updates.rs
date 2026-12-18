@@ -21,6 +21,7 @@ mod mac {
         pub fn oa_updates_perform_toast_action();
         pub fn oa_updates_check();
         pub fn oa_updates_installing() -> bool;
+        pub fn oa_updates_bundle_replaced() -> bool;
         pub fn oa_updates_set_automatic(enabled: bool);
         pub fn oa_updates_set_media_active(active: bool);
         pub fn oa_updates_set_downloading(downloading: bool);
@@ -86,6 +87,16 @@ pub fn installing() -> bool {
     #[cfg(target_os = "macos")]
     // SAFETY: on the main thread.
     return unsafe { mac::oa_updates_installing() };
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// The Mac app was replaced on disk while it runs: no new page process starts until a relaunch, which the update
+/// toast offers, so a crash page says so in place of its error code.
+pub fn bundle_replaced() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: on the main thread.
+    return unsafe { mac::oa_updates_bundle_replaced() };
     #[cfg(not(target_os = "macos"))]
     false
 }

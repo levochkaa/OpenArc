@@ -2,6 +2,7 @@
 //! killed: a triangle, "Tab crashed. Maybe reload the page?" with "reload" as a link, and Chromium's termination
 //! status below as the error code. As in Chrome, a tab whose renderer went away while it was not on screen loads
 //! again when it is shown, and a split pane beside it shows the crash page instead (`BrowserChromeModel+CrashedTabs`).
+//! When the Mac app was replaced on disk while it runs, the page says that an update is ready instead, as AppKit's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -126,10 +127,20 @@ impl BrowserWindow {
     pub(super) fn sad_tab_element(&self, tab: &str, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let code = self.crashes.code(tab)?;
         let icon = symbol("exclamationmark.triangle", 28., Weight::Regular);
+        // The Mac app replaced on disk under this process: no page process starts until the relaunch the update
+        // toast offers, so the page says an update is ready in place of the crash and its code.
+        let replaced = openarc_native::updates::bundle_replaced();
         // The message with its reload link in the place the translation gives it.
-        let (template, link) =
-            (crate::ui::settings::t("browser.sad_tab.message"), crate::ui::settings::t("browser.sad_tab.reload"));
-        let link_range = template.find("%@").map(|start| start..start + link.len());
+        let (template, link) = if replaced {
+            let (title, detail) = (
+                crate::ui::settings::t("browser.updates.ready.title"),
+                crate::ui::settings::t("browser.updates.ready_detail"),
+            );
+            (format!("{title}\n{detail}"), String::new())
+        } else {
+            (crate::ui::settings::t("browser.sad_tab.message"), crate::ui::settings::t("browser.sad_tab.reload"))
+        };
+        let link_range = template.find("%@").filter(|_| !replaced).map(|start| start..start + link.len());
         let color = link_color(theme.dark);
         let highlight = HighlightStyle {
             color: Some(color),
@@ -171,7 +182,7 @@ impl BrowserWindow {
                         .text_color(theme.primary_text)
                         .child(message),
                 )
-                .when(code != 0, |page| {
+                .when(code != 0 && !replaced, |page| {
                     page.child(
                         div()
                             .mt(px(6.))

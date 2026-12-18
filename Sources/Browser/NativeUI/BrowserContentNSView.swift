@@ -573,8 +573,9 @@ final class BrowserContentNSView: NSView {
                 crashPages[id] = page
                 return page
             }()
-            if page.errorCode != code || page.accessibilityLabel() == nil {
-                page.update(errorCode: code)
+            let replaced = BrowserBundleReplacement.shared.isReplaced
+            if page.errorCode != code || page.offersRelaunch != replaced || page.accessibilityLabel() == nil {
+                page.update(errorCode: code, bundleReplaced: replaced)
             }
             page.isHidden = viewport.isHidden || !visible.contains(id)
         }

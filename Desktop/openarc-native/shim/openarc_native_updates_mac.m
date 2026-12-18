@@ -14,6 +14,7 @@
 + (BOOL)automaticUpdatesEnabled;
 + (void)setAutomaticUpdatesEnabled:(BOOL)enabled;
 @optional
++ (BOOL)bundleReplaced;
 + (void)setMediaActive:(BOOL)active;
 + (void)setDownloading:(BOOL)downloading;
 @end
@@ -48,6 +49,12 @@ void oa_updates_check(void) {
 
 bool oa_updates_installing(void) {
   return [OpenArcUpdatesClass() isInstallingUpdate];
+}
+
+/// Whether the app's bundle was replaced on disk while it runs, so no new page process starts until a relaunch.
+bool oa_updates_bundle_replaced(void) {
+  Class<OpenArcUpdatesBridge> bridge = OpenArcUpdatesClass();
+  return [(Class)bridge respondsToSelector:@selector(bundleReplaced)] && [bridge bundleReplaced];
 }
 
 void oa_updates_set_automatic(bool enabled) {

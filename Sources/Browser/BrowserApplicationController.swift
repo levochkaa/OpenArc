@@ -4492,6 +4492,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             self?.allChromeModels.contains(where: \.hasActiveMedia) ?? false
         }
         updateController?.hasActiveDownloads = { BrowserDockDownloads.shared.progress.activeCount > 0 }
+        updateController?.relaunch = { [weak self] in self?.relaunchApplication() }
     }
 
     /// What a page's context menu needs from the application.

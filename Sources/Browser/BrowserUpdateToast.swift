@@ -9,12 +9,22 @@ struct BrowserUpdateToast: Identifiable, Equatable {
         case restart
         /// The update couldn't be installed in place, so it is downloaded to install by hand.
         case download(URL)
+        /// The app on disk is already another build: start it in place of this one.
+        case relaunch
     }
 
     static let ready = BrowserUpdateToast(
         title: BrowserStrings.updateReadyTitle,
         actionTitle: BrowserStrings.updateRestartAction,
         action: .restart,
+    )
+
+    /// The app's bundle was replaced while it runs (`BrowserBundleReplacement`): no new page starts until a
+    /// relaunch into the build now on disk.
+    static let replaced = BrowserUpdateToast(
+        title: BrowserStrings.updateReadyTitle,
+        actionTitle: BrowserStrings.updateRestartAction,
+        action: .relaunch,
     )
 
     let id = UUID()
@@ -39,9 +49,13 @@ struct BrowserUpdateToastState {
     /// Offered when the full archive of the failed update is unknown.
     static let downloadPageURL = URL(string: "https://openarc.su")!
 
-    private(set) var toast: BrowserUpdateToast?
+    private(set) var isBundleReplaced = false
 
+    private var updateToast: BrowserUpdateToast?
     private var fullArchiveURL: URL?
+
+    /// A replaced bundle comes before anything the updater has to say: it needs no install, only a relaunch.
+    var toast: BrowserUpdateToast? { isBundleReplaced ? .replaced : updateToast }
 
     /// Codes from Sparkle's SUErrors.h: extraction errors run from 3000 and installation errors
     /// to 4999. Cancelling the authorization prompt (4007) or postponing it (4008) is no failure.
@@ -54,23 +68,27 @@ struct BrowserUpdateToastState {
         if let fullArchiveURL {
             self.fullArchiveURL = fullArchiveURL
         }
-        toast = .ready
+        updateToast = .ready
     }
 
     /// Returns whether the failure was one of installing a downloaded update.
     @discardableResult mutating func updateFailed(sparkleErrorCode code: Int) -> Bool {
         guard Self.isInstallationFailure(sparkleErrorCode: code) else { return false }
-        toast = .failed(download: fullArchiveURL ?? Self.downloadPageURL)
+        updateToast = .failed(download: fullArchiveURL ?? Self.downloadPageURL)
         fullArchiveURL = nil
         return true
     }
 
+    mutating func bundleReplaced() {
+        isBundleReplaced = true
+    }
+
     mutating func dismiss() {
-        toast = nil
+        updateToast = nil
     }
 
     mutating func reset() {
-        toast = nil
+        updateToast = nil
         fullArchiveURL = nil
     }
 }
