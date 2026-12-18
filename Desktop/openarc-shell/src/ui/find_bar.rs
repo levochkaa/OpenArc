@@ -7,6 +7,7 @@ use gpui::{
     actions, div, prelude::*, px, svg,
 };
 
+use crate::ui::settings::ts;
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button},
     motion::Curve,
@@ -65,7 +66,7 @@ impl EventEmitter<FindEvent> for FindBar {}
 impl FindBar {
     pub fn new(theme: Theme, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            let mut input = TextInput::new("Find in page…", cx);
+            let mut input = TextInput::new(ts("browser.find_bar.placeholder"), cx);
             input.text_color = theme.find_bar_text.into();
             input.placeholder_color = theme.find_bar_placeholder.into();
             input

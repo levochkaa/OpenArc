@@ -9,6 +9,7 @@ use gpui::{
     div, point, prelude::*, px, size,
 };
 
+use crate::ui::settings::ts;
 use crate::{
     engine::{PageCommand, PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -366,7 +367,7 @@ mod import;
 mod library;
 mod library_icon;
 mod library_tray;
-pub(crate) use library::TRASH_TITLE;
+pub(crate) use library::trash_title;
 pub(crate) use library_tray::relative_date;
 mod file_viewer;
 pub(super) mod link_status;
@@ -2554,7 +2555,11 @@ impl BrowserWindow {
             return;
         }
         let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
-        let space_title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+        let space_title = if space.title.is_empty() {
+            crate::ui::settings::t("browser.share.kind.space")
+        } else {
+            space.title.clone()
+        };
         let profile_name = crate::profiles::profiles()
             .iter()
             .find(|profile| profile.directory_name == directory)
@@ -2563,19 +2568,16 @@ impl BrowserWindow {
             self.set_space_profile(space_id, directory, window, cx);
             return;
         }
-        let title = format!("Change {space_title}’s Profile?");
-        let message = format!(
-            "Each profile has different browser data, so you might get logged out of some websites, see different \
-             Favorites up top, or need to reinstall extensions. {space_title} will use {profile_name}."
-        );
+        let title = crate::ui::settings::tf("browser.profile_move.space_title", &[&space_title]);
+        let message = crate::ui::settings::tf("browser.profile_move.space_message", &[&space_title, &profile_name]);
         let (space_id, directory) = (space_id.to_owned(), directory.to_owned());
         cx.spawn_in(window, async move |this, cx| {
             let question = openarc_native::Confirmation {
                 title: &title,
                 message: &message,
-                confirm: "Change Profile",
-                cancel: "Cancel",
-                suppression: Some("Don’t ask again"),
+                confirm: ts("browser.profile_move.space_confirm"),
+                cancel: ts("browser.action.cancel"),
+                suppression: Some(ts("browser.profile_move.dont_ask")),
             };
             let (confirmed, suppressed) = crate::ui::dialogs::confirm(cx, &question).await;
             if !confirmed {
@@ -2593,7 +2595,11 @@ impl BrowserWindow {
     /// `moveSpaceToNewProfile`.
     pub(super) fn move_space_to_new_profile(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
-        let name = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+        let name = if space.title.is_empty() {
+            crate::ui::settings::t("browser.share.kind.space")
+        } else {
+            space.title.clone()
+        };
         if let Some(directory) = crate::profiles::create(&name) {
             self.set_space_profile(space_id, &directory, window, cx);
         }
@@ -3787,7 +3793,7 @@ impl BrowserWindow {
             primary: primary.clone(),
             ai_search: self.asks_chat(query).then(|| CoreCommandSuggestion {
                 kind: CoreCommandSuggestionKind::AiSearch,
-                display_text: "Ask in Chat".to_owned(),
+                display_text: crate::ui::settings::t("browser.command_bar.ask_chat"),
                 resolved_url: "openarc://chat/".to_owned(),
                 command_id: None,
                 tab_ids: Vec::new(),

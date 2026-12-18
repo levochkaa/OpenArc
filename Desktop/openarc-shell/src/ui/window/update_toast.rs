@@ -9,6 +9,7 @@ use std::time::Duration;
 use gpui::{AnyElement, Context, FontWeight, Pixels, Role, SharedString, Task, Window, div, img, prelude::*, px, svg};
 
 use super::BrowserWindow;
+use crate::ui::settings::ts;
 use crate::ui::{
     motion::{Animated, Curve},
     settings::{controls, prefs},
@@ -157,7 +158,12 @@ impl BrowserWindow {
                             ))
                         }),
                 )
-                .child(controls::text("Automatic Updates", 12., FontWeight::NORMAL, gray(foreground, 0.85)))
+                .child(controls::text(
+                    ts("browser.settings.general.automatic_updates"),
+                    12.,
+                    FontWeight::NORMAL,
+                    gray(foreground, 0.85),
+                ))
                 .on_click(move |_, _, cx| {
                     prefs::set_flag(prefs::key::AUTOMATIC_UPDATES, !automatic);
                     crate::ui::updates::set_automatic(!automatic, cx);

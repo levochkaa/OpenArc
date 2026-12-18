@@ -4,6 +4,7 @@
 
 use gpui::{Context, EventEmitter, FontWeight, Pixels, Role, SharedString, Window, div, prelude::*, px, svg};
 
+use crate::ui::settings::{t, tf, ts};
 use crate::{
     engine::{Download, DownloadState},
     ui::{
@@ -63,10 +64,10 @@ pub enum DownloadsEvent {
 pub fn byte_string(bytes: i64) -> String {
     let bytes = bytes.max(0) as f64;
     match bytes {
-        0. => "Zero KB".to_owned(),
-        b if b < 999_500. => format!("{} KB", (b / 1_000.).round() as i64),
-        b if b < 999_950_000. => format!("{} MB", trimmed(format!("{:.1}", b / 1_000_000.))),
-        b => format!("{} GB", trimmed(format!("{:.2}", b / 1_000_000_000.))),
+        0. => t("browser.bytes.zero"),
+        b if b < 999_500. => tf("browser.bytes.kilobytes", &[&((b / 1_000.).round() as i64).to_string()]),
+        b if b < 999_950_000. => tf("browser.bytes.megabytes", &[&trimmed(format!("{:.1}", b / 1_000_000.))]),
+        b => tf("browser.bytes.gigabytes", &[&trimmed(format!("{:.2}", b / 1_000_000_000.))]),
     }
 }
 
@@ -82,19 +83,19 @@ pub fn trimmed(text: String) -> String {
 /// The row's state on the trailing edge.
 pub fn status(state: DownloadState) -> &'static str {
     match state {
-        DownloadState::InProgress => "Downloading",
-        DownloadState::Complete => "Done",
-        DownloadState::Canceled => "Canceled",
-        DownloadState::Interrupted => "Interrupted",
+        DownloadState::InProgress => ts("browser.downloads.status.in_progress"),
+        DownloadState::Complete => ts("browser.downloads.status.completed"),
+        DownloadState::Canceled => ts("browser.downloads.status.canceled"),
+        DownloadState::Interrupted => ts("browser.downloads.status.interrupted"),
     }
 }
 
 /// The row's second line: how far it is, or how it ended.
 pub fn detail(download: &Download) -> String {
     match download.state {
-        DownloadState::Complete => "Completed".to_owned(),
-        DownloadState::Canceled => "Canceled".to_owned(),
-        DownloadState::Interrupted => "Interrupted".to_owned(),
+        DownloadState::Complete => t("browser.downloads.detail.completed"),
+        DownloadState::Canceled => t("browser.downloads.status.canceled"),
+        DownloadState::Interrupted => t("browser.downloads.status.interrupted"),
         DownloadState::InProgress => {
             let received = byte_string(download.received_bytes);
             let speed = (download.bytes_per_second > 0).then(|| byte_string(download.bytes_per_second));
@@ -158,7 +159,7 @@ impl Render for DownloadsTray {
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
                 .child(label)
         };
-        let reveal_label = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
+        let reveal_label = ts("browser.downloads.reveal");
         let count = self.downloads.len();
         let rows: Vec<_> = self
             .downloads
@@ -172,8 +173,11 @@ impl Render for DownloadsTray {
                     DownloadState::Interrupted => ("exclamationmark.triangle", theme.secondary_text),
                 };
                 let icon = symbol(symbol_name, 15., Weight::Semibold);
-                let name: SharedString =
-                    if download.file_name.is_empty() { "Download".into() } else { download.file_name.clone().into() };
+                let name: SharedString = if download.file_name.is_empty() {
+                    t("browser.downloads.default_file_name").into()
+                } else {
+                    download.file_name.clone().into()
+                };
                 let id = format!("browser.downloads.item.{}", download.id);
                 let fraction = (download.total_bytes > 0)
                     .then(|| (download.received_bytes as f32 / download.total_bytes as f32).clamp(0., 1.));
@@ -261,7 +265,7 @@ impl Render for DownloadsTray {
                                 .gap(px(12.))
                                 .child(link(
                                     format!("browser.downloads.open.{}", download.id).into(),
-                                    "Open",
+                                    ts("browser.downloads.open"),
                                     DownloadsEvent::Open(path.clone()),
                                     cx,
                                 ))

@@ -16,6 +16,7 @@ use gpui::{
 };
 
 use super::BrowserWindow;
+use crate::ui::settings::ts;
 use crate::{
     engine::MediaAction,
     media::{MediaTabs, MiniPlayerItem},
@@ -300,14 +301,17 @@ impl BrowserWindow {
         let mut controls: Vec<AnyElement> = vec![self.render_mini_player_tab_button(&item, theme, window, cx)];
         match item.call {
             None => {
-                let (play_symbol, play_title) =
-                    if item.playing { ("pause.fill", "Pause") } else { ("play.fill", "Play") };
+                let (play_symbol, play_title) = if item.playing {
+                    ("pause.fill", ts("browser.mini_player.pause"))
+                } else {
+                    ("play.fill", ts("browser.mini_player.play"))
+                };
                 controls.push(
                     button(
                         self,
                         "previous",
                         "backward.end.fill",
-                        "Previous Track",
+                        ts("browser.mini_player.previous_track"),
                         PlayerAction::PreviousTrack,
                         PressEffect::Left,
                         style,
@@ -337,7 +341,7 @@ impl BrowserWindow {
                         self,
                         "next",
                         "forward.end.fill",
-                        "Next Track",
+                        ts("browser.mini_player.next_track"),
                         PlayerAction::NextTrack,
                         PressEffect::Right,
                         style,
@@ -354,7 +358,11 @@ impl BrowserWindow {
                         self,
                         "microphone",
                         if call.microphone_on { "mic.fill" } else { "mic.slash.fill" },
-                        if call.microphone_on { "Mute Microphone" } else { "Unmute Microphone" },
+                        if call.microphone_on {
+                            ts("browser.mini_player.mute_microphone")
+                        } else {
+                            ts("browser.mini_player.unmute_microphone")
+                        },
                         PlayerAction::ToggleMicrophone,
                         PressEffect::Compress,
                         style,
@@ -369,7 +377,11 @@ impl BrowserWindow {
                         self,
                         "camera",
                         if call.camera_on { "video.fill" } else { "video.slash.fill" },
-                        if call.camera_on { "Turn Off Camera" } else { "Turn On Camera" },
+                        if call.camera_on {
+                            ts("browser.mini_player.turn_off_camera")
+                        } else {
+                            ts("browser.mini_player.turn_on_camera")
+                        },
                         PlayerAction::ToggleCamera,
                         PressEffect::Compress,
                         style,
@@ -389,7 +401,7 @@ impl BrowserWindow {
                 self,
                 "mute",
                 if item.muted { "speaker.slash.fill" } else { "speaker.wave.2.fill" },
-                if item.muted { "Unmute Tab" } else { "Mute Tab" },
+                if item.muted { ts("browser.tab.unmute_action") } else { ts("browser.tab.mute_action") },
                 PlayerAction::ToggleMute,
                 PressEffect::Compress,
                 style,
@@ -506,7 +518,7 @@ impl BrowserWindow {
                 self,
                 "close",
                 "drawn.xmark",
-                "Close",
+                ts("browser.mini_player.close"),
                 PlayerAction::Close,
                 PressEffect::None,
                 close_style,
@@ -522,7 +534,7 @@ impl BrowserWindow {
                     self,
                     "picture-in-picture",
                     "pip.enter",
-                    "Back to Picture in Picture",
+                    ts("browser.mini_player.back_to_picture_in_picture"),
                     PlayerAction::BackToPictureInPicture,
                     PressEffect::None,
                     close_style,
@@ -577,7 +589,7 @@ impl BrowserWindow {
                 svg().path(globe.path).size_full().text_color(theme.secondary_text).into_any_element()
             }
         };
-        let tip = TooltipContent::new("Back to Tab").placed(Placement::AboveCapsule);
+        let tip = TooltipContent::new(ts("browser.mini_player.back_to_tab")).placed(Placement::AboveCapsule);
         let hover_id = id.clone();
         let tab = item.tab_id.clone();
         div()

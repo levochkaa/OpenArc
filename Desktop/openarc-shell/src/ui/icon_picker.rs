@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use crate::ui::settings::ts;
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Rgba, ScrollStrategy,
     Subscription, UniformListScrollHandle, Window, div, prelude::*, px, svg, uniform_list,
@@ -117,7 +118,7 @@ impl EventEmitter<IconPickerEvent> for IconPicker {}
 impl IconPicker {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| {
-            let mut input = TextInput::new("Search", cx);
+            let mut input = TextInput::new(ts("browser.icon_picker.search"), cx);
             input.text_color = gpui::hsla(0., 0., 1., 0.85).into();
             // The dark search field's placeholder, as bright as its magnifier.
             input.placeholder_color = gpui::hsla(0., 0., 1., 0.55);
@@ -350,8 +351,8 @@ impl Render for IconPicker {
                     .flex()
                     .rounded(px(6.))
                     .bg(gpui::hsla(0., 0., 1., 0.11))
-                    .child(tab_cell("Emoji", Tab::Emoji, emoji, cx))
-                    .child(tab_cell("Icon", Tab::Icon, !emoji, cx)),
+                    .child(tab_cell(ts("browser.icon_picker.emoji"), Tab::Emoji, emoji, cx))
+                    .child(tab_cell(ts("browser.icon_picker.icon"), Tab::Icon, !emoji, cx)),
             )
             .child(
                 uniform_list(

@@ -35,9 +35,14 @@ const MINIMUM: f64 = 240.;
 /// Windows and Linux: the handle's width on the tools' inner edge, as the Mac's.
 #[cfg(not(target_os = "macos"))]
 const HANDLE: f32 = 5.;
-/// The handle's menu, by side (0 right, 1 bottom, 2 left, 3 a window of their own), as the Mac's.
+/// The handle's menu, by side (0 right, 1 bottom, 2 left, 3 a window of their own), as the Mac's: its titles' keys.
 #[cfg(not(target_os = "macos"))]
-const SIDE_TITLES: [&str; 4] = ["Dock to Right", "Dock to Bottom", "Dock to Left", "Undock into Separate Window"];
+const SIDE_TITLES: [&str; 4] = [
+    "browser.devtools.dock_right",
+    "browser.devtools.dock_bottom",
+    "browser.devtools.dock_left",
+    "browser.devtools.undock",
+];
 
 thread_local! {
     /// The tools' share of the page's frame, for every window, as `gDockedDevToolsFraction`.
@@ -458,7 +463,7 @@ impl BrowserWindow {
             if side == 3 {
                 menu.push(openarc_native::MenuItem::separator());
             }
-            let mut item = openarc_native::MenuItem::new(*title, true);
+            let mut item = openarc_native::MenuItem::new(crate::ui::settings::t(title), true);
             item.checked = side == current;
             menu.push(item);
         }

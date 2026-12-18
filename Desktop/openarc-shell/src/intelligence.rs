@@ -214,7 +214,7 @@ fn stream(task: &str, request: Value, mut event: impl FnMut(StreamEvent) + 'stat
 /// not happen. Without the model any change is told. It blocks: run it off the main thread.
 pub fn page_watch_verdict(condition: &str, previous: &str, current: &str) -> Option<String> {
     if !is_available() {
-        return Some(crate::page_watches::CHANGED.to_owned());
+        return Some(crate::page_watches::changed());
     }
     let request = serde_json::json!({ "condition": condition, "previous": previous, "current": current });
     ask_blocking("pageWatchVerdict", &request)

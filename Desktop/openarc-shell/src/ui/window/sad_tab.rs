@@ -19,8 +19,6 @@ use crate::{
     },
 };
 
-const MESSAGE: &str = "Tab crashed. Maybe reload the page?";
-const LINK: &str = "reload";
 /// The message's widest, inside 24 pt on each side.
 const MAX_WIDTH: f32 = 360.;
 
@@ -128,20 +126,22 @@ impl BrowserWindow {
     pub(super) fn sad_tab_element(&self, tab: &str, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let code = self.crashes.code(tab)?;
         let icon = symbol("exclamationmark.triangle", 28., Weight::Regular);
-        let start = MESSAGE.find(LINK).unwrap_or_default();
+        // The message with its reload link in the place the translation gives it.
+        let (template, link) =
+            (crate::ui::settings::t("browser.sad_tab.message"), crate::ui::settings::t("browser.sad_tab.reload"));
+        let link_range = template.find("%@").map(|start| start..start + link.len());
         let color = link_color(theme.dark);
-        let text = StyledText::new(MESSAGE).with_highlights([(
-            start..start + LINK.len(),
-            HighlightStyle {
-                color: Some(color),
-                underline: Some(UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false }),
-                ..HighlightStyle::default()
-            },
-        )]);
+        let highlight = HighlightStyle {
+            color: Some(color),
+            underline: Some(UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false }),
+            ..HighlightStyle::default()
+        };
+        let text = StyledText::new(template.replacen("%@", &link, 1))
+            .with_highlights(link_range.clone().map(|range| (range, highlight)));
         let this = cx.entity().downgrade();
         let reload_tab = tab.to_owned();
         let message = InteractiveText::new(SharedString::from(format!("browser.sad-tab.message.{tab}")), text)
-            .on_click(vec![start..start + LINK.len()], move |_, window, cx| {
+            .on_click(link_range.into_iter().collect(), move |_, window, cx| {
                 this.update(cx, |this, cx| this.reload_crashed_tab(&reload_tab, window, cx)).ok();
             });
         Some(
@@ -178,7 +178,7 @@ impl BrowserWindow {
                             .h(px(16.))
                             .text_size(px(11.))
                             .text_color(theme.secondary_text)
-                            .child(format!("Error code: {code}")),
+                            .child(crate::ui::settings::tf("browser.sad_tab.error_code", &[&code.to_string()])),
                     )
                 })
                 .into_any_element(),

@@ -22,6 +22,7 @@ use openarc_native::pip::{self as native, Frame, State};
 #[cfg(not(target_os = "macos"))]
 #[path = "pip_native.rs"]
 mod native;
+use crate::ui::settings::ts;
 #[cfg(not(target_os = "macos"))]
 use native::{Frame, State};
 
@@ -1459,8 +1460,9 @@ impl PipOverlay {
             fill: None,
             command: Command::Send(command),
         };
-        let close = bar("close", "xmark", "Close", width >= LABELED_WIDTH, "close");
-        let minimize = bar("minimize", "minus", "Minimize", width >= LABELED_WIDTH, "minimize");
+        let close = bar("close", "xmark", ts("browser.picture_in_picture.close"), width >= LABELED_WIDTH, "close");
+        let minimize =
+            bar("minimize", "minus", ts("browser.picture_in_picture.minimize"), width >= LABELED_WIDTH, "minimize");
         let close_size = close.size(window);
         let minimize_size = minimize.size(window);
         let close_x = width - inset - close_size.0;
@@ -1470,7 +1472,13 @@ impl PipOverlay {
         let host = display_host(&self.state.source_title);
         let site_width = (8. + text_width(&host, 13., FontWeight::SEMIBOLD, window) + 4. + 8.).ceil();
         let right = minimize_x - gap;
-        let mut back = bar("back", "arrow.up.left", "Back to Tab", width >= LABELED_BACK_WIDTH, "backToTab");
+        let mut back = bar(
+            "back",
+            "arrow.up.left",
+            ts("browser.picture_in_picture.back_to_tab"),
+            width >= LABELED_BACK_WIDTH,
+            "backToTab",
+        );
         if back.shows_title && right - (inset + back.size(window).0 + gap) < site_width {
             back.shows_title = false;
         }
@@ -1577,7 +1585,7 @@ impl PipOverlay {
                     } else {
                         "play.fill"
                     },
-                    if playing { "Pause" } else { "Play" },
+                    if playing { ts("browser.mini_player.pause") } else { ts("browser.mini_player.play") },
                     Style::Round {
                         size: if large {
                             75.
@@ -1595,20 +1603,43 @@ impl PipOverlay {
         }
         if playback && self.can_seek() && !sliding {
             placed.push((
-                key("replay", "gobackward.10", "Back 10 Seconds", seek_style, Command::SeekBy(-10.)),
+                key(
+                    "replay",
+                    "gobackward.10",
+                    ts("browser.picture_in_picture.replay_10"),
+                    seek_style,
+                    Command::SeekBy(-10.),
+                ),
                 -seek_offset,
             ));
             placed.push((
-                key("forward", "goforward.10", "Forward 10 Seconds", seek_style, Command::SeekBy(10.)),
+                key(
+                    "forward",
+                    "goforward.10",
+                    ts("browser.picture_in_picture.forward_10"),
+                    seek_style,
+                    Command::SeekBy(10.),
+                ),
                 seek_offset,
             ));
         }
         if playback && (state.previous_track || state.next_track) && roomy {
             let track = Style::Plain { size: 32., point_size: 15. };
-            let mut previous =
-                key("previous", "backward.end.fill", "Previous Track", track, Command::Send("previousTrack"));
+            let mut previous = key(
+                "previous",
+                "backward.end.fill",
+                ts("browser.mini_player.previous_track"),
+                track,
+                Command::Send("previousTrack"),
+            );
             previous.enabled = state.previous_track;
-            let mut next = key("next", "forward.end.fill", "Next Track", track, Command::Send("nextTrack"));
+            let mut next = key(
+                "next",
+                "forward.end.fill",
+                ts("browser.mini_player.next_track"),
+                track,
+                Command::Send("nextTrack"),
+            );
             next.enabled = state.next_track;
             placed.push((previous, -seek_offset - 52.));
             placed.push((next, seek_offset + 52.));
@@ -1617,7 +1648,7 @@ impl PipOverlay {
             let mut hang_up = key(
                 "hang-up",
                 "phone.down.fill",
-                "Leave Call",
+                ts("browser.picture_in_picture.leave_call"),
                 Style::Round { size: 48., point_size: 20. },
                 Command::Send("hangUp"),
             );
@@ -1629,7 +1660,11 @@ impl PipOverlay {
                 key(
                     "microphone",
                     if state.microphone_muted { "mic.slash.fill" } else { "mic.fill" },
-                    if state.microphone_muted { "Unmute Microphone" } else { "Mute Microphone" },
+                    if state.microphone_muted {
+                        ts("browser.mini_player.unmute_microphone")
+                    } else {
+                        ts("browser.mini_player.mute_microphone")
+                    },
                     Style::Round { size: 40., point_size: 17. },
                     Command::Send("toggleMicrophone"),
                 ),
@@ -1641,7 +1676,11 @@ impl PipOverlay {
                 key(
                     "camera",
                     if state.camera_on { "video.fill" } else { "video.slash.fill" },
-                    if state.camera_on { "Turn Off Camera" } else { "Turn On Camera" },
+                    if state.camera_on {
+                        ts("browser.mini_player.turn_off_camera")
+                    } else {
+                        ts("browser.mini_player.turn_on_camera")
+                    },
                     Style::Round { size: 40., point_size: 17. },
                     Command::Send("toggleCamera"),
                 ),
@@ -1686,7 +1725,11 @@ impl PipOverlay {
                 } else {
                     "speaker.wave.2.fill"
                 },
-                title: if self.state.muted { "Unmute" } else { "Mute" },
+                title: if self.state.muted {
+                    ts("browser.picture_in_picture.unmute")
+                } else {
+                    ts("browser.picture_in_picture.mute")
+                },
                 style: Style::Plain { size: 28., point_size: 14. },
                 shows_title: false,
                 compact: false,
@@ -1705,7 +1748,7 @@ impl PipOverlay {
                 right_edge = mute_x - volume_width;
                 let value = if self.state.muted { 0. } else { volume };
                 let active = self.volume_drag;
-                elements.push(self.render_slider("volume", "Volume", rect, value, active));
+                elements.push(self.render_slider("volume", ts("browser.mini_player.volume"), rect, value, active));
             }
         }
         let can_seek = self.can_seek();
@@ -1757,14 +1800,20 @@ impl PipOverlay {
             self.progress_rect = Some(progress);
             let value = self.progress_drag.unwrap_or_else(|| self.position() / self.state.duration);
             let active = self.progress_drag.is_some();
-            elements.push(self.render_slider("progress", "Playback Position", progress, value, active));
+            elements.push(self.render_slider(
+                "progress",
+                ts("browser.picture_in_picture.progress"),
+                progress,
+                value,
+                active,
+            ));
         }
         if self.state.skip_ad {
             let skip_y = (if call || !can_seek { row_y } else { row_y - 18. }) - 8. - 28.;
             let skip = Key {
                 id: "skip-ad",
                 symbol: "forward.fill",
-                title: "Skip Ad",
+                title: ts("browser.picture_in_picture.skip_ad"),
                 style: Style::Bar,
                 shows_title: false,
                 compact: false,

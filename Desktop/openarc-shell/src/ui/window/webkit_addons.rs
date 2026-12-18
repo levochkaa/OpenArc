@@ -150,9 +150,9 @@ impl BrowserWindow {
 #[cfg(target_os = "macos")]
 fn fetch_from_amo(url: &str) -> Result<Vec<u8>, String> {
     use openarc_core::extensions::store::{self, CoreWebExtensionSource};
-    let failed = |status: u16| format!("The extension could not be downloaded (HTTP {status}).");
+    let failed = |status: u16| crate::ui::settings::tf("browser.webkit_addon.error.download", &[&status.to_string()]);
     if !store::is_trusted_download(url, CoreWebExtensionSource::FirefoxAddons) {
-        return Err("The download did not come from the store.".to_owned());
+        return Err(crate::ui::settings::t("browser.webkit_addon.error.not_from_store"));
     }
     match openarc_native::request("GET", url, &[], None) {
         Some((200, data)) => Ok(data),
@@ -165,7 +165,8 @@ fn fetch_from_amo(url: &str) -> Result<Vec<u8>, String> {
 #[cfg(target_os = "macos")]
 fn amo_record(slug: &str) -> Result<openarc_core::extensions::store::CoreAmoAddon, String> {
     use openarc_core::extensions::store;
-    let record_url = store::amo_addon_url(slug).ok_or("Not an add-on page.")?;
+    let record_url = store::amo_addon_url(slug)
+        .ok_or_else(|| crate::ui::settings::t("browser.webkit_addon.error.not_addon_page"))?;
     store::amo_addon(&fetch_from_amo(&record_url)?).map_err(|error| error.to_string())
 }
 
@@ -362,7 +363,7 @@ fn show_failure(error: &str, window: &mut Window, cx: &mut gpui::App) {
         gpui::PromptLevel::Critical,
         &crate::ui::settings::strings::t("browser.webkit_addon.failed"),
         Some(error),
-        &["OK"],
+        &[crate::ui::settings::ts("browser.js_dialog.ok")],
         cx,
     );
     cx.spawn(async move |_| answer.await.ok()).detach();

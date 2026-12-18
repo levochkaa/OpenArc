@@ -11,6 +11,7 @@
 
 use gpui::AsyncWindowContext;
 
+use crate::ui::settings::{t, ts};
 use openarc_native::settings::AlertActions;
 /// What a link prompt gave, as [`openarc_native::LinkAnswer`].
 pub use openarc_native::{LinkAnswer, RemoveButton};
@@ -27,7 +28,7 @@ pub async fn prompt(cx: &mut AsyncWindowContext, title: &str, value: &str) -> Op
         let request = imp::Request {
             title: title.to_owned(),
             field: Some((value.to_owned(), String::new())),
-            buttons: vec!["OK".to_owned(), "Cancel".to_owned()],
+            buttons: vec![t("browser.js_dialog.ok"), t("browser.action.cancel")],
             cancel: Some(1),
             ..imp::Request::default()
         };
@@ -46,7 +47,9 @@ pub async fn prompt_explained(cx: &mut AsyncWindowContext, title: &str, message:
     }
     #[cfg(not(target_os = "macos"))]
     {
-        name_prompt_explained(cx, title, message, value, "", "OK").await.map(|text| text.trim().to_owned())
+        name_prompt_explained(cx, title, message, value, "", ts("browser.js_dialog.ok"))
+            .await
+            .map(|text| text.trim().to_owned())
     }
 }
 
@@ -69,7 +72,7 @@ pub async fn name_prompt(
         let request = imp::Request {
             title: title.to_owned(),
             field: Some((value.to_owned(), placeholder.to_owned())),
-            buttons: vec![confirm.to_owned(), "Cancel".to_owned()],
+            buttons: vec![confirm.to_owned(), t("browser.action.cancel")],
             cancel: Some(1),
             ..imp::Request::default()
         };
@@ -92,7 +95,7 @@ pub async fn name_prompt_explained(
         title: title.to_owned(),
         message: message.to_owned(),
         field: Some((value.to_owned(), placeholder.to_owned())),
-        buttons: vec![confirm.to_owned(), "Cancel".to_owned()],
+        buttons: vec![confirm.to_owned(), t("browser.action.cancel")],
         cancel: Some(1),
         ..imp::Request::default()
     };
@@ -121,15 +124,15 @@ pub async fn link_prompt(
         let mut buttons = vec![confirm.to_owned()];
         let (cancel, remove_at) = match place {
             RemoveButton::Second => {
-                buttons.extend([remove.to_owned(), "Cancel".to_owned()]);
+                buttons.extend([remove.to_owned(), t("browser.action.cancel")]);
                 (2, Some(1))
             }
             RemoveButton::Last => {
-                buttons.extend(["Cancel".to_owned(), remove.to_owned()]);
+                buttons.extend([t("browser.action.cancel"), remove.to_owned()]);
                 (1, Some(2))
             }
             RemoveButton::Hidden => {
-                buttons.push("Cancel".to_owned());
+                buttons.push(t("browser.action.cancel"));
                 (1, None)
             }
         };
@@ -232,7 +235,7 @@ async fn alert_with_actions(
         title: title.to_owned(),
         message: message.to_owned(),
         buttons: if buttons.is_empty() {
-            vec!["OK".to_owned()]
+            vec![t("browser.js_dialog.ok")]
         } else {
             buttons.iter().map(|&b| b.to_owned()).collect()
         },
@@ -378,28 +381,38 @@ pub async fn page_dialog(
     use crate::engine::PageDialogKind;
     let host =
         origin.split_once("://").map_or(origin, |(_, rest)| rest).split(['/', '?', '#']).next().unwrap_or_default();
-    let title = if host.is_empty() { "This page says".to_owned() } else { format!("{host} says") };
+    let title = if host.is_empty() {
+        t("browser.webkit.dialog.title")
+    } else {
+        crate::ui::settings::tf("browser.page_dialog.host_title", &[host])
+    };
     match kind {
         PageDialogKind::Alert => {
-            alert(cx, &title, message, &["OK"]).await;
+            alert(cx, &title, message, &[ts("browser.js_dialog.ok")]).await;
             (true, None)
         }
-        PageDialogKind::Confirm => (alert(cx, &title, message, &["OK", "Cancel"]).await == 0, None),
+        PageDialogKind::Confirm => {
+            (alert(cx, &title, message, &[ts("browser.js_dialog.ok"), ts("browser.action.cancel")]).await == 0, None)
+        }
         // An HTTP sign-in prompt is cancelled until its form is drawn here (engine::PageEngine::answer_sign_in).
         // Answered with the name and password (`answer_page_dialog`, `sign_in`).
         PageDialogKind::SignIn => (false, None),
         PageDialogKind::BeforeUnload => {
             // The engine names what the page is leaving for: a reload, or another page.
-            let (title, confirm) =
-                if message == "reload" { ("Reload site?", "Reload") } else { ("Leave site?", "Leave") };
-            let leave = alert(cx, title, "Changes you made may not be saved.", &[confirm, "Cancel"]).await;
+            let (title, confirm) = if message == "reload" {
+                (ts("browser.page_dialog.reload_title"), ts("browser.context.reload"))
+            } else {
+                (ts("browser.page_dialog.leave_title"), ts("browser.page_dialog.leave"))
+            };
+            let buttons = [confirm, ts("browser.action.cancel")];
+            let leave = alert(cx, title, ts("browser.page_dialog.unsaved_changes"), &buttons).await;
             (leave == 0, None)
         }
         PageDialogKind::Prompt => {
             #[cfg(target_os = "macos")]
             let answer = {
                 let _ = message;
-                openarc_native::name_prompt(&title, default_text, "", "OK")
+                openarc_native::name_prompt(&title, default_text, "", ts("browser.js_dialog.ok"))
             };
             #[cfg(not(target_os = "macos"))]
             let answer = {
@@ -407,7 +420,7 @@ pub async fn page_dialog(
                     title,
                     message: message.to_owned(),
                     field: Some((default_text.to_owned(), String::new())),
-                    buttons: vec!["OK".to_owned(), "Cancel".to_owned()],
+                    buttons: vec![t("browser.js_dialog.ok"), t("browser.action.cancel")],
                     cancel: Some(1),
                     ..imp::Request::default()
                 };
@@ -496,7 +509,7 @@ pub async fn message(cx: &mut AsyncWindowContext, title: &str) {
         }
     }
     #[cfg(not(target_os = "macos"))]
-    alert(cx, title, "", &["OK"]).await;
+    alert(cx, title, "", &[ts("browser.js_dialog.ok")]).await;
 }
 
 /// Windows and Linux: chooses the button titled `label` of the dialog shown last, as its click does, for the control
@@ -530,16 +543,16 @@ pub async fn sign_in(cx: &mut AsyncWindowContext, origin: &str, message: &str) -
     #[cfg(not(target_os = "macos"))]
     {
         let detail = if message.is_empty() {
-            format!("{origin} requires a username and password")
+            crate::ui::settings::tf("browser.http_auth.message", &[origin])
         } else {
             format!("{origin}\n{message}")
         };
         let request = imp::Request {
-            title: "Sign in".to_owned(),
+            title: t("browser.http_auth.title"),
             message: detail,
-            field: Some((String::new(), "Username".to_owned())),
-            password: Some("Password".to_owned()),
-            buttons: vec!["Sign In".to_owned(), "Cancel".to_owned()],
+            field: Some((String::new(), t("browser.password.username"))),
+            password: Some(t("browser.password.password")),
+            buttons: vec![t("browser.sync.account.sign_in_with_code"), t("browser.action.cancel")],
             cancel: Some(1),
             ..imp::Request::default()
         };

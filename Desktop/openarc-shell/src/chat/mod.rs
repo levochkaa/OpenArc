@@ -921,9 +921,9 @@ fn failure_text(failure: &Failure) -> String {
     match failure {
         Failure::Denied(reason) => tf("browser.chat.sign_in_denied", &[reason]),
         Failure::InvalidCallback(reason) | Failure::InvalidTokenResponse(reason) => reason.clone(),
-        Failure::TokenRequest { status, body } => format!("OpenAI answered {status}: {body}"),
+        Failure::TokenRequest { status, body } => tf("browser.chat.sign_in_denied", &[&format!("{status}: {body}")]),
         Failure::PortInUse => t("browser.chat.sign_in_port_in_use"),
-        Failure::Unreachable => "OpenAI did not answer.".to_owned(),
+        Failure::Unreachable => t("browser.max.chatgpt.unreachable"),
     }
 }
 
@@ -1014,7 +1014,7 @@ pub fn install_agent(cx: &mut App) {
         sender.send_blocking(Progress::Done(result)).ok();
     });
     if spawned.is_err() {
-        update(cx, |chats, _| chats.install = InstallState::Failed("Could not start the download.".into()));
+        update(cx, |chats, _| chats.install = InstallState::Failed(tf("browser.chat.install_download_failed", &["0"])));
         return;
     }
     cx.spawn(async move |cx| {

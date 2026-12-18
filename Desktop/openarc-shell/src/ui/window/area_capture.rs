@@ -15,6 +15,7 @@ use gpui::{
 };
 
 use super::BrowserWindow;
+use crate::ui::settings::ts;
 use crate::{
     engine::PageId,
     session::TabId,
@@ -31,7 +32,10 @@ const MINIMUM_SIZE: f32 = 4.;
 const ELEMENT_FRAME_WIDTH: f32 = 4.;
 /// How bright the gray page behind a capture stays.
 const BACKDROP_BRIGHTNESS: f32 = 0.75;
-const HINT: &str = "Click or drag to capture a portion of this page";
+
+fn hint() -> &'static str {
+    ts("browser.capture.area_hint")
+}
 
 // The card (`BrowserCaptureCardView`).
 const MENU_WIDTH: f32 = 273.;
@@ -39,7 +43,12 @@ const FRAME_WIDTH: f32 = 4.;
 const GAP: f32 = 10.;
 const ROW_HEIGHT: f32 = 32.;
 const ROW_STRIDE: f32 = 40.;
-const FILE_NAME: &str = "OpenArc Capture";
+
+/// A saved capture's name, without its extension.
+fn file_name() -> &'static str {
+    ts("browser.capture.file_name")
+}
+
 /// The first Capture's note about Shift-Command dragging was shown (`BrowserRootView.captureHintSeenKey`).
 const CAPTURE_HINT_SEEN: &str = "browser.capture.hintSeen";
 
@@ -148,14 +157,14 @@ impl SendToMenu {
 
     fn title(&self, action: CardAction) -> &'static str {
         match action {
-            CardAction::ToggleLibrary if self.saved_to_library => "Saved to Library",
-            CardAction::ToggleLibrary => "Save to Library",
-            CardAction::Copy => "Copy",
-            CardAction::Save => "Save…",
-            CardAction::SendMessage => "Send via Messages…",
-            CardAction::Edit => "Edit",
-            CardAction::Retake => "Retake",
-            CardAction::NewEasel => "New Easel",
+            CardAction::ToggleLibrary if self.saved_to_library => ts("browser.capture.card.saved_to_library"),
+            CardAction::ToggleLibrary => ts("browser.capture.card.save_to_library"),
+            CardAction::Copy => ts("browser.capture.card.copy"),
+            CardAction::Save => ts("browser.capture.card.save"),
+            CardAction::SendMessage => ts("browser.capture.card.send_message"),
+            CardAction::Edit => ts("browser.capture.card.edit"),
+            CardAction::Retake => ts("browser.capture.card.retake"),
+            CardAction::NewEasel => ts("browser.capture.card.new_easel"),
         }
     }
 
@@ -563,7 +572,7 @@ impl AreaCaptureOverlay {
                 div()
                     .id("browser.capture-area.hint")
                     .role(gpui::Role::Label)
-                    .aria_label(HINT)
+                    .aria_label(hint())
                     .h(px(66.))
                     .px(px(26.))
                     .flex()
@@ -582,7 +591,7 @@ impl AreaCaptureOverlay {
                     .text_size(px(15.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(srgb(93, 55, 169))
-                    .child(HINT),
+                    .child(hint()),
             )
             .into_any_element()
     }
@@ -1412,7 +1421,8 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                 let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
                 let directory = home.map(PathBuf::from).unwrap_or_default().join("Downloads");
                 let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
-                let chosen = crate::ui::dialogs::save_path(window, cx, &format!("{FILE_NAME}.png"), &panel, &directory);
+                let chosen =
+                    crate::ui::dialogs::save_path(window, cx, &format!("{}.png", file_name()), &panel, &directory);
                 let png = card.png.clone();
                 cx.spawn_in(window, async move |this, cx| {
                     let Some(path) = chosen.await else { return };
@@ -1768,7 +1778,7 @@ fn card_file(card: &mut OpenCard) -> Option<PathBuf> {
         return Some(path.clone());
     }
     let directory = std::env::temp_dir().join("OpenArc Captures").join(crate::session::new_id());
-    let path = directory.join(format!("{FILE_NAME}.png"));
+    let path = directory.join(format!("{}.png", file_name()));
     std::fs::create_dir_all(&directory).ok()?;
     std::fs::write(&path, &card.png).ok()?;
     let modified = std::fs::metadata(&path).and_then(|metadata| metadata.modified()).ok();

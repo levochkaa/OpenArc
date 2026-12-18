@@ -29,6 +29,7 @@ use openarc_core::easels::{
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use crate::ui::settings::ts;
 use crate::{
     easels::{
         self, EaselStore,
@@ -113,7 +114,11 @@ const PANEL_HEIGHT: f32 = 44.;
 const PANEL_INSET: f32 = 12.;
 const DOT: f32 = 16.;
 const DOT_PITCH: f32 = 21.;
-const PLACEHOLDER: &str = "Start typing to enter text";
+
+/// An empty text object's prompt.
+fn placeholder() -> &'static str {
+    ts("browser.easel.text_placeholder")
+}
 
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     let key = |keys: String| crate::ui::keys(keys);
@@ -666,7 +671,7 @@ fn layout_text(
 /// How tall a text box `width` Easel points wide is for its text at `fit` of its style's size, in Easel points.
 fn measure(text: &CoreEaselText, width: f64, fit: f64, window: &Window) -> f64 {
     let (string, formats) =
-        if text.string.is_empty() { (PLACEHOLDER, &[][..]) } else { (text.string.as_str(), text.formats.as_slice()) };
+        if text.string.is_empty() { (placeholder(), &[][..]) } else { (text.string.as_str(), text.formats.as_slice()) };
     let inner = px(((width - 2. * TEXT_INSET).max(1.)) as f32);
     let marks = Marks { formats, ..Marks::default() };
     let layout = layout_text(text, string, inner, fit as f32, gpui::black(), marks, window);
@@ -801,7 +806,7 @@ fn paint_objects(
                 if text.string.is_empty() && !hint {
                     continue;
                 }
-                let string = if hint { PLACEHOLDER } else { text.string.as_str() };
+                let string = if hint { placeholder() } else { text.string.as_str() };
                 let color = if hint { Hsla { a: 0.35, ..ink } } else { ink };
                 let inset = px(TEXT_INSET as f32 * scale);
                 // A frame keeps its size; text that would overflow it shrinks.
@@ -2055,11 +2060,11 @@ impl EaselView {
         cx.spawn_in(window, async move |this, cx| {
             let Some(answer) = crate::ui::dialogs::link_prompt(
                 cx,
-                "Link to",
+                ts("browser.easel.link_title"),
                 &current,
                 "https://",
-                "Link",
-                "Remove Link",
+                ts("browser.easel.link_done"),
+                ts("browser.easel.link_remove"),
                 openarc_native::RemoveButton::Second,
             )
             .await
@@ -2497,31 +2502,43 @@ impl EaselView {
                 }
                 for link in &text_links {
                     let name = core::link_host(link.clone());
-                    items.push((MenuItem::new(format!("Open {name}"), true), MenuChoice::OpenLink(link.clone())));
+                    items.push((
+                        MenuItem::new(crate::ui::settings::tf("browser.easel.open_link", &[&name]), true),
+                        MenuChoice::OpenLink(link.clone()),
+                    ));
                 }
                 if !text_links.is_empty() {
                     items.push((MenuItem::separator(), MenuChoice::None));
                 }
                 if let Some(link) = editor::link_of(&object) {
                     let title = if link.is_live {
-                        "Show as Card"
+                        ts("browser.easel.show_as_card")
                     } else if link.video_url_string.is_some() {
-                        "Play Video"
+                        ts("browser.easel.play_video")
                     } else {
-                        "Show Live Page"
+                        ts("browser.easel.show_live_page")
                     };
                     items.push((MenuItem::new(title, true), MenuChoice::LinkLive(!link.is_live)));
-                    items.push((MenuItem::new("Open Page", true), MenuChoice::OpenLink(link.url_string.clone())));
-                    items.push((MenuItem::new("Copy Page Link", true), MenuChoice::CopyLink(link.url_string.clone())));
+                    items.push((
+                        MenuItem::new(ts("browser.easel.open_page"), true),
+                        MenuChoice::OpenLink(link.url_string.clone()),
+                    ));
+                    items.push((
+                        MenuItem::new(ts("browser.easel.copy_page_link"), true),
+                        MenuChoice::CopyLink(link.url_string.clone()),
+                    ));
                     items.push((MenuItem::separator(), MenuChoice::None));
                 }
                 if let Some(capture) = editor::capture_of(&object) {
-                    items.push((MenuItem::new("Open Page", true), MenuChoice::OpenPage(capture.url_string.clone())));
                     items.push((
-                        MenuItem::new("Copy Page Link", true),
+                        MenuItem::new(ts("browser.easel.open_page"), true),
+                        MenuChoice::OpenPage(capture.url_string.clone()),
+                    ));
+                    items.push((
+                        MenuItem::new(ts("browser.easel.copy_page_link"), true),
                         MenuChoice::CopyLink(capture.url_string.clone()),
                     ));
-                    let mut live = MenuItem::new("Update from the Page", true);
+                    let mut live = MenuItem::new(ts("browser.easel.live_capture"), true);
                     live.checked = capture.is_live;
                     items.push((live, MenuChoice::Live(!capture.is_live)));
                     items.push((MenuItem::separator(), MenuChoice::None));
@@ -2536,29 +2553,32 @@ impl EaselView {
                     items.push((MenuItem::separator(), MenuChoice::None));
                 }
                 if editor::text_of(&object).is_some_and(|text| !text.is_title) {
-                    items.push((MenuItem::new("Use as Easel Title", true), MenuChoice::MakeTitle));
+                    items.push((MenuItem::new(ts("browser.easel.make_title"), true), MenuChoice::MakeTitle));
                     items.push((MenuItem::separator(), MenuChoice::None));
                 }
-                items.push((MenuItem::new("Bring to Front", true), MenuChoice::BringToFront));
-                items.push((MenuItem::new("Send to Back", true), MenuChoice::SendToBack));
-                items.push((MenuItem::new("Delete", true), MenuChoice::Delete));
+                items.push((MenuItem::new(ts("browser.easel.bring_to_front"), true), MenuChoice::BringToFront));
+                items.push((MenuItem::new(ts("browser.easel.send_to_back"), true), MenuChoice::SendToBack));
+                items.push((MenuItem::new(ts("browser.easel.delete_object"), true), MenuChoice::Delete));
                 items.push((MenuItem::separator(), MenuChoice::None));
-                items.push((MenuItem::new("Cut", true), MenuChoice::Cut));
-                items.push((MenuItem::new("Copy", true), MenuChoice::Copy));
-                items.push((MenuItem::new("Paste", can_paste), MenuChoice::Paste(None)));
+                items.push((MenuItem::new(ts("browser.menu.cut"), true), MenuChoice::Cut));
+                items.push((MenuItem::new(ts("browser.menu.copy"), true), MenuChoice::Copy));
+                items.push((MenuItem::new(ts("browser.menu.paste"), can_paste), MenuChoice::Paste(None)));
                 items.push((MenuItem::separator(), MenuChoice::None));
-                items.push((MenuItem::new("Duplicate", true), MenuChoice::Duplicate));
+                items.push((MenuItem::new(ts("browser.easel.duplicate"), true), MenuChoice::Duplicate));
             }
             None => {
-                items.push((MenuItem::new("Paste", can_paste), MenuChoice::Paste(Some(point))));
+                items.push((MenuItem::new(ts("browser.menu.paste"), can_paste), MenuChoice::Paste(Some(point))));
                 items.push((MenuItem::separator(), MenuChoice::None));
-                items.push((MenuItem::new("Color Palette", true), MenuChoice::None));
-                for (palette, title) in [(CoreEaselPalette::Vibrant, "Vibrant"), (CoreEaselPalette::Chill, "Chill")] {
+                items.push((MenuItem::new(ts("browser.easel.color_palette"), true), MenuChoice::None));
+                for (palette, title) in [
+                    (CoreEaselPalette::Vibrant, ts("browser.easel.palette.vibrant")),
+                    (CoreEaselPalette::Chill, ts("browser.easel.palette.chill")),
+                ] {
                     let mut item = MenuItem::new(title, true).nested(1);
                     item.checked = editor.document.palette == palette;
                     items.push((item, MenuChoice::Palette(palette)));
                 }
-                let mut guides = MenuItem::new("Use Alignment Guides", true);
+                let mut guides = MenuItem::new(ts("browser.easel.use_alignment_guides"), true);
                 guides.checked = editor.document.uses_alignment_guides;
                 items.push((guides, MenuChoice::Guides(!editor.document.uses_alignment_guides)));
             }
@@ -2674,9 +2694,9 @@ impl EaselView {
         let items = [
             MenuItem::new(t("browser.share.easel"), true),
             MenuItem::separator(),
-            MenuItem::new("Share via…", crate::platform::SHARES),
-            MenuItem::new("Save as Image…", true),
-            MenuItem::new("Copy as Image", true),
+            MenuItem::new(ts("browser.easel.share_via"), crate::platform::SHARES),
+            MenuItem::new(ts("browser.easel.save_image"), true),
+            MenuItem::new(ts("browser.easel.copy_image"), true),
             MenuItem::separator(),
             MenuItem::new(t("browser.easel.export_page"), true),
         ];
@@ -3003,7 +3023,14 @@ impl EaselView {
     ) {
         let ui = |weight: FontWeight| Font { weight, ..gpui::font(theme::ui_font_family()) };
         if capture.is_live {
-            let badge = truncated("Live", px(10.), &ui(FontWeight::SEMIBOLD), gpui::white(), px(200.), window);
+            let badge = truncated(
+                ts("browser.easel.live_badge"),
+                px(10.),
+                &ui(FontWeight::SEMIBOLD),
+                gpui::white(),
+                px(200.),
+                window,
+            );
             let pill = Bounds::new(rect.origin + point(px(8.), px(8.)), size(badge.width + px(12.), px(18.)));
             window.paint_quad(fill(pill, gpui::hsla(0., 0.62, 0.525, 0.9)).corner_radii(px(9.)));
             badge.paint(pill.origin + point(px(6.), px(0.)), px(18.), TextAlign::Left, None, window, cx).ok();
@@ -3114,12 +3141,12 @@ impl EaselView {
             tool_button(
                 "browser.easel.capture".to_owned(),
                 "plus.rectangle.on.rectangle",
-                "Capture Part of a Page",
+                ts("browser.easel.tool.capture"),
                 false,
                 dark,
             )
-            .aria_description("Capture Part of a Page")
-            .child(self.tool_tip("Capture Part of a Page".to_owned()))
+            .aria_description(ts("browser.easel.tool.capture"))
+            .child(self.tool_tip(crate::ui::settings::t("browser.easel.tool.capture")))
             .left(px(x + 5.))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(EaselEvent::Capture))),
         )
@@ -3131,14 +3158,20 @@ impl EaselView {
             .right(px(PANEL_INSET))
             .w(px(PANEL_HEIGHT))
             .child(
-                tool_button("browser.easel.share".to_owned(), "person.crop.circle.badge.plus", "Share", false, dark)
-                    .aria_description("Share")
-                    .child(self.tool_tip("Share".to_owned()))
-                    .left(px(3.))
-                    .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                        let position = event.position();
-                        this.show_share_menu(position, window, cx);
-                    })),
+                tool_button(
+                    "browser.easel.share".to_owned(),
+                    "person.crop.circle.badge.plus",
+                    ts("browser.easel.share"),
+                    false,
+                    dark,
+                )
+                .aria_description(ts("browser.easel.share"))
+                .child(self.tool_tip(crate::ui::settings::t("browser.easel.share")))
+                .left(px(3.))
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    let position = event.position();
+                    this.show_share_menu(position, window, cx);
+                })),
             )
             // Where the panel is, for the share picker to point at.
             .child(canvas(move |bounds, _, _| share_bounds.set(bounds), |_, _, _, _| ()).absolute().inset_0())
@@ -3276,15 +3309,17 @@ impl EaselView {
             .bg(if dark { gpui::black() } else { gpui::white() })
             .when(!dark, |menu| menu.border_1().border_color(gpui::hsla(0., 0., 0., 0.08)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(button("browser.easel.text.larger", "Larger Text", 2.).child(glyph("plus", can_grow)).on_click(
-                cx.listener(move |this, _, window, cx| {
-                    if can_grow {
-                        this.step_text_style(true, window, cx);
-                    }
-                }),
-            ))
             .child(
-                button("browser.easel.text.font", "Change Font", 29.)
+                button("browser.easel.text.larger", ts("browser.easel.text_larger"), 2.)
+                    .child(glyph("plus", can_grow))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if can_grow {
+                            this.step_text_style(true, window, cx);
+                        }
+                    })),
+            )
+            .child(
+                button("browser.easel.text.font", ts("browser.easel.text_font"), 29.)
                     .text_size(px(13. * z))
                     .font_family(SERIF_FAMILY)
                     .text_color(tint)
@@ -3292,13 +3327,13 @@ impl EaselView {
                     .on_click(cx.listener(|this, _, window, cx| this.cycle_font(window, cx))),
             )
             .child(
-                button("browser.easel.text.smaller", "Smaller Text", 56.).child(glyph("minus", can_shrink)).on_click(
-                    cx.listener(move |this, _, window, cx| {
+                button("browser.easel.text.smaller", ts("browser.easel.text_smaller"), 56.)
+                    .child(glyph("minus", can_shrink))
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         if can_shrink {
                             this.step_text_style(false, window, cx);
                         }
-                    }),
-                ),
+                    })),
             )
     }
 

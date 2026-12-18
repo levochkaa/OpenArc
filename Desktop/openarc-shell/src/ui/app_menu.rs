@@ -20,6 +20,7 @@ use super::{
         WatchPage, ZoomWindow,
     },
 };
+use crate::ui::settings::ts;
 
 gpui::actions!(
     openarc,
@@ -68,7 +69,7 @@ pub fn set_jump_list() {
     };
     let tasks = [
         (t("browser.dock_menu.new_tab"), "--new-tab"),
-        ("New Window".to_owned(), "--new-window"),
+        (crate::ui::settings::t("browser.menu.new_window"), "--new-window"),
         (t("browser.dock_menu.show_small_windows"), "--show-small-windows"),
         (t("browser.dock_menu.close_small_windows"), "--close-small-windows"),
     ];
@@ -244,9 +245,10 @@ pub fn set(state: &MenuState, cx: &gpui::App) {
 
 pub(crate) fn page_engine_title(on_webkit: bool) -> String {
     if on_webkit {
-        "Open Page in Chromium".to_owned()
+        t("browser.menu.open_page_in_chromium")
     } else {
-        format!("Open Page in {}", crate::engine::webkit::display_name())
+        // The system's web view by its own name on Windows and Linux.
+        t("browser.menu.open_page_in_webkit").replace("WebKit", crate::engine::webkit::display_name())
     }
 }
 
@@ -256,7 +258,11 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
     let extra = &state.extra;
     let [undo, redo] = text_services::undo_items();
     let spaces = state.spaces.iter().zip(&state.space_ids).enumerate().map(|(index, (title, id))| {
-        let title = if title.is_empty() { format!("Space {}", index + 1) } else { title.clone() };
+        let title = if title.is_empty() {
+            tf("browser.space.default_title", &[&(index + 1).to_string()])
+        } else {
+            title.clone()
+        };
         MenuItem::action(title, SelectSpace(id.clone())).checked(state.extra.selected_space == Some(index))
     });
     vec![
@@ -517,15 +523,15 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                             MenuItem::action(t("browser.menu.network_inspector"), commands::ShowNetworkInspector)
                                 .disabled(!extra.has_tab),
                             MenuItem::action(
-                                "Allow JavaScript from Apple Events",
+                                ts("browser.menu.allow_javascript_from_apple_events"),
                                 commands::ToggleJavaScriptFromAppleEvents,
                             )
                             .checked(extra.javascript_from_apple_events),
                             MenuItem::action(
                                 if extra.developer_mode == Some(true) {
-                                    "Turn off Developer Mode for this site"
+                                    ts("browser.menu.developer_mode_off")
                                 } else {
-                                    "Turn on Developer Mode for this site"
+                                    ts("browser.menu.developer_mode_on")
                                 },
                                 commands::ToggleDeveloperMode,
                             )

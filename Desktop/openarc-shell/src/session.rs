@@ -52,9 +52,10 @@ pub use today::{TODAY_FOLDER_PREFIX, TodayRow};
 pub const DEFAULT_SPACE_TITLE: &str = "Space 1";
 /// The profile database's file in a session folder.
 pub const DATABASE_FILE_NAME: &str = "OpenArc.sqlite";
-const NEW_TAB_TITLE: &str = "New Tab";
 /// A new folder's title.
-const DEFAULT_FOLDER_TITLE: &str = "Untitled";
+fn default_folder_title() -> String {
+    crate::ui::settings::t("browser.pinned_tab_folder.default_title")
+}
 const BLANK_PAGE: &str = "about:blank";
 
 pub type TabId = String;
@@ -127,7 +128,7 @@ impl Tab {
             .or_else(|| named(&self.record.page_title))
             .or_else(|| openarc_core::web::display::file_tab_title(self.url()))
             .or_else(|| url_display_string(self.record.url_string.clone()).filter(|text| !text.is_empty()))
-            .unwrap_or_else(|| NEW_TAB_TITLE.to_owned())
+            .unwrap_or_else(|| crate::ui::settings::t("browser.tab.new"))
     }
 
     /// The address bar's short form of the page's address; empty for a new tab.
@@ -1447,8 +1448,8 @@ impl Session {
 
     /// Rename a folder: the title trimmed; an empty one keeps "Untitled".
     pub(crate) fn set_folder_title_now(&mut self, folder_id: &str, title: &str) -> bool {
-        let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()))
-            .unwrap_or_else(|| DEFAULT_FOLDER_TITLE.to_owned());
+        let title =
+            openarc_core::tab_selection::trimmed_title(Some(title.to_owned())).unwrap_or_else(default_folder_title);
         match self.folders.iter_mut().find(|folder| folder.id == folder_id) {
             Some(folder) if folder.title != title => {
                 folder.title = title;
@@ -1478,7 +1479,7 @@ impl Session {
             id: folder_id.clone(),
             space_id,
             parent_folder_id: Some(parent_id.to_owned()),
-            title: DEFAULT_FOLDER_TITLE.to_owned(),
+            title: default_folder_title(),
             system_image_name: None,
             is_expanded: true,
             pinned_sibling_rank: None,
@@ -1798,7 +1799,7 @@ impl Session {
             id: folder_id.clone(),
             space_id: space_id.to_owned(),
             parent_folder_id: None,
-            title: DEFAULT_FOLDER_TITLE.to_owned(),
+            title: default_folder_title(),
             system_image_name: None,
             is_expanded: true,
             pinned_sibling_rank: None,
@@ -2455,7 +2456,7 @@ impl Session {
             id: folder_id.clone(),
             space_id: space.clone(),
             parent_folder_id: None,
-            title: DEFAULT_FOLDER_TITLE.to_owned(),
+            title: default_folder_title(),
             system_image_name: None,
             is_expanded: true,
             pinned_sibling_rank: None,

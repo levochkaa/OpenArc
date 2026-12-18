@@ -21,6 +21,7 @@ use super::{
     area_capture::AreaCaptureHost as _,
     page_tools::{self, PageToolsHost as _, SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer},
 };
+use crate::ui::settings::ts;
 use crate::{
     boosts::{self, BoostTarget},
     engine::{PageEngine, PageId},
@@ -471,7 +472,7 @@ impl SiteControls {
         y += SPACING - KEY_GAP;
 
         // Extensions, wrapping four to a row.
-        children.push(Self::heading("Extensions", y, dark));
+        children.push(Self::heading(ts("browser.extensions.section.title"), y, dark));
         children.push(
             div()
                 .id("browser.extensions.manage")
@@ -574,7 +575,7 @@ impl SiteControls {
         // The site's Boosts: a click turns one on or off, its arrow edits it.
         if !snapshot.boosts.is_empty() {
             y += SPACING + 6.;
-            children.push(Self::heading("Boosts", y, dark));
+            children.push(Self::heading(ts("browser.site_control.boosts"), y, dark));
             y += 18. + 6.;
             for boost in &snapshot.boosts {
                 let id: SharedString = format!("browser.site-control.boost-row.{}", boost.id).into();
@@ -586,7 +587,8 @@ impl SiteControls {
                         "paintbrush.pointed.fill",
                         boost.enabled,
                         boost.title.clone(),
-                        if boost.enabled { "On" } else { "Off" }.to_owned(),
+                        if boost.enabled { ts("browser.site_setting.on") } else { ts("browser.site_setting.off") }
+                            .to_owned(),
                         y,
                     )
                     .role(gpui::Role::CheckBox)
@@ -620,7 +622,7 @@ impl SiteControls {
         // The site's settings that differ from the defaults; a click offers the other values.
         if !snapshot.settings.is_empty() {
             y += SPACING + 6.;
-            children.push(Self::heading("Settings", y, dark));
+            children.push(Self::heading(ts("browser.site_control.settings"), y, dark));
             y += 18. + 6.;
             for &(kind, value) in &snapshot.settings {
                 let id: SharedString = format!("browser.site-control.setting.{}", kind.name()).into();
@@ -661,7 +663,7 @@ impl SiteControls {
         if snapshot.security != CorePageSecurity::None {
             let secure = snapshot.security == CorePageSecurity::Secure;
             let dangerous = snapshot.security == CorePageSecurity::Dangerous;
-            let text = if secure { "Secure" } else { "Not Secure" };
+            let text = if secure { ts("browser.site_control.secure") } else { ts("browser.site_control.not_secure") };
             // The label's frame: its text and the 2 pt inset of a text cell on each side.
             let text_width = if secure { 45. } else { 69. };
             // A certificate error in the system's red; plain http stays gray.
@@ -764,48 +766,52 @@ impl SiteControls {
 /// A setting's name in its row.
 fn setting_title(kind: SiteSettingKind) -> &'static str {
     match kind {
-        SiteSettingKind::ContentBlocking => "Ads and Trackers",
-        SiteSettingKind::Camera => "Camera",
-        SiteSettingKind::Microphone => "Microphone",
-        SiteSettingKind::Location => "Location",
-        SiteSettingKind::Notifications => "Notifications",
-        SiteSettingKind::Clipboard => "Clipboard",
-        SiteSettingKind::Popups => "Pop-ups and Redirects",
-        SiteSettingKind::Sound => "Sound",
-        SiteSettingKind::AutomaticDownloads => "Automatic Downloads",
-        SiteSettingKind::Midi => "MIDI Devices",
-        SiteSettingKind::WindowManagement => "Window Management",
-        SiteSettingKind::LocalFonts => "Fonts",
-        SiteSettingKind::IdleDetection => "Idle Detection",
-        SiteSettingKind::AutoPictureInPicture => "Automatic Picture in Picture",
+        SiteSettingKind::ContentBlocking => ts("browser.site_setting.content_blocking"),
+        SiteSettingKind::Camera => ts("browser.site_setting.camera"),
+        SiteSettingKind::Microphone => ts("browser.site_setting.microphone"),
+        SiteSettingKind::Location => ts("browser.site_setting.location"),
+        SiteSettingKind::Notifications => ts("browser.site_setting.notifications"),
+        SiteSettingKind::Clipboard => ts("browser.site_setting.clipboard"),
+        SiteSettingKind::Popups => ts("browser.site_setting.popups"),
+        SiteSettingKind::Sound => ts("browser.site_setting.sound"),
+        SiteSettingKind::AutomaticDownloads => ts("browser.site_setting.automatic_downloads"),
+        SiteSettingKind::Midi => ts("browser.site_setting.midi"),
+        SiteSettingKind::WindowManagement => ts("browser.site_setting.window_management"),
+        SiteSettingKind::LocalFonts => ts("browser.site_setting.local_fonts"),
+        SiteSettingKind::IdleDetection => ts("browser.site_setting.idle_detection"),
+        SiteSettingKind::AutoPictureInPicture => ts("browser.site_setting.auto_picture_in_picture"),
         SiteSettingKind::JavaScript => "JavaScript",
-        SiteSettingKind::Cookies => "Cookies and Site Data",
-        SiteSettingKind::SidebarPreview => "Hover Preview",
-        SiteSettingKind::DeveloperMode => "Developer Mode",
+        SiteSettingKind::Cookies => ts("browser.site_setting.cookies"),
+        SiteSettingKind::SidebarPreview => ts("browser.site_setting.sidebar_preview"),
+        SiteSettingKind::DeveloperMode => ts("browser.site_setting.developer_mode"),
     }
 }
 
 /// A value as its row says it.
 fn value_title(value: SiteSettingValue) -> &'static str {
     match value {
-        SiteSettingValue::Allow => "Allowed",
-        SiteSettingValue::Block => "Blocked",
-        SiteSettingValue::Ask | SiteSettingValue::Default => "Ask",
-        SiteSettingValue::On => "On",
-        SiteSettingValue::Off => "Off",
+        SiteSettingValue::Allow => ts("browser.settings.site_permissions.allowed"),
+        SiteSettingValue::Block => ts("browser.settings.site_permissions.blocked"),
+        SiteSettingValue::Ask | SiteSettingValue::Default => ts("browser.site_setting.ask"),
+        SiteSettingValue::On => ts("browser.site_setting.on"),
+        SiteSettingValue::Off => ts("browser.site_setting.off"),
     }
 }
 
 /// A value as the setting's menu offers it.
 fn menu_title(kind: SiteSettingKind, value: SiteSettingValue) -> &'static str {
     match (kind, value) {
-        (SiteSettingKind::ContentBlocking, SiteSettingValue::Block) => "Block Ads and Trackers",
-        (SiteSettingKind::ContentBlocking, SiteSettingValue::Allow) => "Allow Ads on This Site",
-        (_, SiteSettingValue::Allow) => "Allow",
-        (_, SiteSettingValue::Block) => "Block",
-        (_, SiteSettingValue::Ask | SiteSettingValue::Default) => "Ask Every Time",
-        (_, SiteSettingValue::On) => "On",
-        (_, SiteSettingValue::Off) => "Off",
+        (SiteSettingKind::ContentBlocking, SiteSettingValue::Block) => {
+            ts("browser.site_setting.content_blocking.block")
+        }
+        (SiteSettingKind::ContentBlocking, SiteSettingValue::Allow) => {
+            ts("browser.site_setting.content_blocking.allow")
+        }
+        (_, SiteSettingValue::Allow) => ts("browser.site_permission.allow"),
+        (_, SiteSettingValue::Block) => ts("browser.site_permission.block"),
+        (_, SiteSettingValue::Ask | SiteSettingValue::Default) => ts("browser.site_setting.ask_action"),
+        (_, SiteSettingValue::On) => ts("browser.site_setting.on"),
+        (_, SiteSettingValue::Off) => ts("browser.site_setting.off"),
     }
 }
 
@@ -961,7 +967,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let opened = cx.open_window(options, move |popup, cx| {
             // Named, though it draws no title bar: a check captures the popover's window by it.
             #[cfg(not(target_os = "macos"))]
-            popup.set_window_title("Site Controls");
+            popup.set_window_title(ts("browser.site_control_center.action"));
             crate::platform::make_popover_window(popup);
             crate::platform::popover_material(popup, Some(tip_x), arrow(), Some(dark));
             crate::platform::attach_child_window(parent, popup);
@@ -1106,7 +1112,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             })
             .collect();
         menu.push(MenuItem::separator());
-        menu.push(MenuItem::new("All Site Settings…", true));
+        menu.push(MenuItem::new(ts("browser.site_control.all_site_settings"), true));
         let page = self.site_page();
         let profile = self.site_profile();
         cx.spawn_in(window, async move |this, cx| {
@@ -1524,33 +1530,32 @@ impl BrowserWindow {
         let developer_mode = developer_mode_on(&url);
         let can_edit_boost = self.current_boost_host().is_some() && page_tools::is_web(&url);
         let mut items = vec![
-            (MenuItem::new("Clear Cache", has_page), Choice::ClearCache),
-            (MenuItem::new("Clear Cookies", has_page), Choice::ClearCookies),
+            (MenuItem::new(ts("browser.site_control.clear_cache"), has_page), Choice::ClearCache),
+            (MenuItem::new(ts("browser.site_control.clear_cookies"), has_page), Choice::ClearCookies),
             (MenuItem::separator(), Choice::None),
         ];
         if let Some(on) = developer_mode {
-            let title =
-                if on { "Turn off Developer Mode for this site" } else { "Turn on Developer Mode for this site" };
+            let title = if on { ts("browser.menu.developer_mode_off") } else { ts("browser.menu.developer_mode_on") };
             items.push((MenuItem::new(title, true), Choice::DeveloperMode));
             // Format JSON: the site's JSON documents as a tree while it is in Developer Mode.
             if on {
-                let mut format = MenuItem::new("Format JSON", true);
+                let mut format = MenuItem::new(ts("browser.developer.format_json"), true);
                 format.checked = openarc_native::defaults_bool(page_tools::FORMATS_JSON, true);
                 items.push((format, Choice::FormatJson));
             }
         }
         items.extend([
-            (MenuItem::new("Manage Boosts…", true), Choice::ManageBoosts),
-            (MenuItem::new("New Boost…", can_edit_boost), Choice::NewBoost),
-            (MenuItem::new("New Boost from Description…", self.can_describe_boost()), Choice::DescribeBoost),
+            (MenuItem::new(ts("browser.site_control.manage_boosts"), true), Choice::ManageBoosts),
+            (MenuItem::new(ts("browser.site_control.new_boost_menu"), can_edit_boost), Choice::NewBoost),
+            (MenuItem::new(ts("browser.menu.describe_boost"), self.can_describe_boost()), Choice::DescribeBoost),
             (MenuItem::separator(), Choice::None),
-            (MenuItem::new("Show Video Viewer", self.can_use_page_tools()), Choice::VideoViewer),
-            (MenuItem::new("Manage", true), Choice::Manage),
-            (MenuItem::new("Add Extension…", true), Choice::Add),
+            (MenuItem::new(ts("browser.menu.toggle_video_viewer"), self.can_use_page_tools()), Choice::VideoViewer),
+            (MenuItem::new(ts("browser.extensions.manage"), true), Choice::Manage),
+            (MenuItem::new(ts("browser.extensions.add"), true), Choice::Add),
             (MenuItem::separator(), Choice::None),
             (
                 MenuItem::new(
-                    "All Site Settings…",
+                    ts("browser.site_control.all_site_settings"),
                     openarc_core::site_permissions::origin(url.clone())
                         .is_some_and(|origin| origin.starts_with("http")),
                 ),

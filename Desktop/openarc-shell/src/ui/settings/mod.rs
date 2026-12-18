@@ -9,7 +9,7 @@
 
 pub(crate) mod accounts;
 pub(crate) mod advanced;
-pub(crate) use advanced::short_date;
+pub(crate) use advanced::{date_time, medium_date, short_date};
 pub mod controls;
 mod engines;
 mod general;
@@ -51,7 +51,7 @@ pub(crate) use advanced::import_locations;
 use controls::Colors;
 pub(crate) use general::relative_time;
 pub(crate) use profiles::{import_site_searches_from, site_searches};
-pub use strings::{t, tf};
+pub use strings::{t, tf, ts};
 
 actions!(openarc, [OpenSettings]);
 

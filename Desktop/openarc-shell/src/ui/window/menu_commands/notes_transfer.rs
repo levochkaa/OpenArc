@@ -16,7 +16,7 @@ use openarc_core::notes::{
 
 use super::super::BrowserWindow;
 use crate::{
-    notes::{self, Note, UNTITLED},
+    notes::{self, Note, untitled},
     ui::settings::strings::t,
 };
 
@@ -176,7 +176,7 @@ pub(crate) fn export(
     let names = core_notes::notes_export_file_names(
         notes.iter().map(|note| note.title.clone()).collect(),
         existing,
-        UNTITLED.to_owned(),
+        untitled().to_owned(),
     );
     let mut written = Vec::new();
     for (note, name) in notes.iter().zip(names) {

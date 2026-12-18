@@ -19,7 +19,7 @@ pub(crate) fn strings(count: usize) -> CoreEaselExportStrings {
         t("browser.easel.export_index_summary").replacen("%d", &count.to_string(), 1).replacen("%@", &date, 1)
     };
     CoreEaselExportStrings {
-        untitled: crate::easels::UNTITLED.to_owned(),
+        untitled: crate::easels::untitled().to_owned(),
         footer: t("browser.easel.export_footer").replacen("%@", &date, 1),
         all_easels: t("browser.easel.export_all_easels"),
         index_title: t("browser.easel.export_index_title"),

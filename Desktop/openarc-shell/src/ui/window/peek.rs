@@ -292,7 +292,11 @@ impl BrowserWindow {
                 .iter()
                 .map(|space| PeekSpace {
                     id: space.id.clone(),
-                    title: if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() },
+                    title: if space.title.is_empty() {
+                        crate::ui::settings::t("browser.share.kind.space")
+                    } else {
+                        space.title.clone()
+                    },
                     icon: space.system_image_name.clone(),
                 })
                 .collect()

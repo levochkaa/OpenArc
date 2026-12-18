@@ -16,7 +16,9 @@ const KEY: &str = "browser.settings.boosts";
 const ENABLED_KEY: &str = "browser.settings.boostsEnabled";
 
 /// The name of a Boost the user has not renamed.
-pub const DEFAULT_TITLE: &str = "My Boost";
+pub fn default_title() -> &'static str {
+    crate::ui::settings::ts("browser.boost.default_title")
+}
 
 /// The sizes the editor offers, 1 being the site's own.
 pub const TEXT_ZOOM_LEVELS: [f64; 5] = [0.9, 1., 1.1, 1.25, 1.5];
@@ -33,7 +35,7 @@ pub fn candidate_hosts(host: &str) -> Vec<String> {
 
 /// The name lists and the editor show.
 pub fn display_title(boost: &CoreBoost) -> String {
-    core::boost_display_title(boost.title.clone()).unwrap_or_else(|| DEFAULT_TITLE.to_owned())
+    core::boost_display_title(boost.title.clone()).unwrap_or_else(|| default_title().to_owned())
 }
 
 /// The page's size, 1 when the site keeps its own.
@@ -476,9 +478,9 @@ mod tests {
     #[test]
     fn a_boost_without_a_name_shows_the_default_one() {
         let mut boost = new_boost("example.com");
-        assert_eq!(display_title(&boost), DEFAULT_TITLE);
+        assert_eq!(display_title(&boost), default_title());
         boost.title = Some("  ".to_owned());
-        assert_eq!(display_title(&boost), DEFAULT_TITLE);
+        assert_eq!(display_title(&boost), default_title());
         boost.title = Some("Calm".to_owned());
         assert_eq!(display_title(&boost), "Calm");
     }

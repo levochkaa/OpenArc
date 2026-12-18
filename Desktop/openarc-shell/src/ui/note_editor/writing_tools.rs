@@ -139,7 +139,7 @@ impl NoteEditor {
                 {
                     return;
                 }
-                self.undo_name = Some("Writing Tools");
+                self.undo_name = Some(crate::ui::settings::ts("browser.writing_tools.title"));
                 self.snapshot(false);
                 let area = self.area_mut(field);
                 let marks = area.document.marks_at(range.start).clone();

@@ -15,6 +15,7 @@ use std::{
 use gpui::{AnyElement, Context, MouseButton, Pixels, Role, SharedString, Window, div, prelude::*, px, svg};
 
 use super::BrowserWindow;
+use crate::ui::settings::{t, ts};
 use crate::{
     engine::DownloadState,
     ui::{
@@ -241,11 +242,11 @@ impl BrowserWindow {
                     .unwrap_or_default()
                     .to_owned();
                 let progress = if download.state == DownloadState::Interrupted {
-                    "Failed to Download".to_owned()
+                    t("browser.downloads.tray_failed")
                 } else if host.is_empty() {
-                    "Canceled".to_owned()
+                    t("browser.downloads.status.canceled")
                 } else {
-                    format!("Canceled · from {host}")
+                    crate::ui::settings::tf("browser.downloads.tray_canceled_from_host", &[&host])
                 };
                 TrayEntry { progress: Some(progress), canceled: true, ..entry(download) }
             })
@@ -737,14 +738,13 @@ impl BrowserWindow {
     ) {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let mac = cfg!(target_os = "macos");
         let picture = super::media::is_picture(&entry.path);
         let items: Vec<(MenuItem, u8)> = if entry.is_file() {
             let file = entry.path.to_string_lossy();
             let mut items = vec![
                 (
                     MenuItem::new(
-                        if picture { "Copy Image" } else { "Copy File" },
+                        if picture { ts("browser.downloads.copy_image") } else { ts("browser.downloads.copy_file") },
                         crate::platform::can_copy_file(picture),
                     ),
                     1,
@@ -761,18 +761,18 @@ impl BrowserWindow {
             }
             let open = match openarc_native::default_app_name(&file) {
                 Some(application) => crate::ui::settings::strings::tf("browser.downloads.open_in_app", &[&application]),
-                None => "Open".to_owned(),
+                None => t("browser.downloads.open"),
             };
             items.extend([
                 (MenuItem::new(open, true), 2),
-                (MenuItem::new(if mac { "Show in Finder" } else { "Show in Folder" }, true), 3),
+                (MenuItem::new(ts("browser.downloads.reveal"), true), 3),
                 (MenuItem::separator(), 0),
-                (MenuItem::new("Remove from List", true), 6),
-                (MenuItem::new(super::library::TRASH_TITLE, true), 4),
+                (MenuItem::new(ts("browser.downloads.remove_from_list"), true), 6),
+                (MenuItem::new(super::library::trash_title(), true), 4),
             ]);
             items
         } else if entry.cancel.is_some() {
-            vec![(MenuItem::new("Cancel Download", true), 5)]
+            vec![(MenuItem::new(ts("browser.downloads.cancel"), true), 5)]
         } else {
             return;
         };

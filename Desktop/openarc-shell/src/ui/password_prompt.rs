@@ -6,6 +6,7 @@
 
 use gpui::{Context, EventEmitter, FontWeight, Pixels, Role, SharedString, Window, div, prelude::*, px};
 
+use crate::ui::settings::{t, ts};
 use crate::ui::theme::{self, Theme};
 
 pub const WIDTH: Pixels = px(320.);
@@ -195,19 +196,29 @@ impl Render for PasswordPrompt {
         };
         let (title, detail, buttons) = match &self.ask {
             PasswordAsk::Save { host, username, update } => {
-                let title =
-                    if *update { format!("Update password for {host}?") } else { format!("Save password for {host}?") };
-                let detail = if username.is_empty() { "No username".to_owned() } else { username.clone() };
+                let key = if *update { "browser.password.update_title" } else { "browser.password.save_title" };
+                let title = crate::ui::settings::tf(key, &[host]);
+                let detail = if username.is_empty() { t("browser.password.no_username") } else { username.clone() };
                 let row = div()
                     .mt(px(12.))
                     .flex()
                     .justify_end()
                     .gap(px(6.))
-                    .child(button("browser.password.never".into(), "Never".into(), PasswordChoice::Never, cx))
-                    .child(button("browser.password.not-now".into(), "Not Now".into(), PasswordChoice::NotNow, cx))
+                    .child(button(
+                        "browser.password.never".into(),
+                        t("browser.password.never").into(),
+                        PasswordChoice::Never,
+                        cx,
+                    ))
+                    .child(button(
+                        "browser.password.not-now".into(),
+                        t("browser.password.not_now").into(),
+                        PasswordChoice::NotNow,
+                        cx,
+                    ))
                     .child(button(
                         "browser.password.save".into(),
-                        if *update { "Update" } else { "Save" }.into(),
+                        if *update { ts("browser.password.update") } else { ts("browser.password.save") }.into(),
                         PasswordChoice::Save,
                         cx,
                     ));
@@ -216,7 +227,7 @@ impl Render for PasswordPrompt {
             PasswordAsk::Fill { host, accounts } => {
                 let mut list = div().mt(px(10.)).flex().flex_col().gap(px(4.));
                 for (index, account) in accounts.iter().take(3).enumerate() {
-                    let label = if account.is_empty() { "No username".to_owned() } else { account.clone() };
+                    let label = if account.is_empty() { t("browser.password.no_username") } else { account.clone() };
                     list = list.child(button(
                         format!("browser.password.fill.{index}").into(),
                         label.into(),
@@ -224,9 +235,17 @@ impl Render for PasswordPrompt {
                         cx,
                     ));
                 }
-                list =
-                    list.child(button("browser.password.not-now".into(), "Not Now".into(), PasswordChoice::NotNow, cx));
-                (format!("Sign in to {host}"), "Choose a saved account to fill".to_owned(), list)
+                list = list.child(button(
+                    "browser.password.not-now".into(),
+                    t("browser.password.not_now").into(),
+                    PasswordChoice::NotNow,
+                    cx,
+                ));
+                (
+                    crate::ui::settings::tf("browser.password.fill_title", &[host]),
+                    t("browser.password.fill_detail"),
+                    list,
+                )
             }
         };
         div()

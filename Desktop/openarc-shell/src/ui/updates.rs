@@ -67,7 +67,7 @@ fn unavailable(cx: &mut App) {
         cx,
         &t("browser.updates.unavailable"),
         &t("browser.updates.unavailable_detail"),
-        &["OK"],
+        &[crate::ui::settings::ts("browser.js_dialog.ok")],
         |_, _| {},
     );
 }
@@ -282,7 +282,7 @@ mod desktop {
                         cx,
                         &t("browser.updates.ready.title"),
                         &t("browser.updates.ready_detail"),
-                        &["OK"],
+                        &[crate::ui::settings::ts("browser.js_dialog.ok")],
                         |_, _| {},
                     );
                 }
@@ -326,12 +326,17 @@ mod desktop {
                 let up_to_date = matches!(desktop.state, State::Idle);
                 show(cx);
                 if manual && up_to_date {
-                    let message = format!(
-                        "OpenArc {} ({}) is the newest version available.",
-                        openarc_update::VERSION,
-                        openarc_update::BUILD
+                    let message = crate::ui::settings::tf(
+                        "browser.updates.up_to_date.message",
+                        &[openarc_update::VERSION, &openarc_update::BUILD.to_string()],
                     );
-                    crate::ui::dialogs::alert_then(cx, "You're up to date!", &message, &["OK"], |_, _| {});
+                    crate::ui::dialogs::alert_then(
+                        cx,
+                        &crate::ui::settings::t("browser.updates.up_to_date.title"),
+                        &message,
+                        &[crate::ui::settings::ts("browser.js_dialog.ok")],
+                        |_, _| {},
+                    );
                 }
             });
         })

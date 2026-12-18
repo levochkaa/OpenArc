@@ -19,6 +19,7 @@ use openarc_core::{
     },
 };
 
+use crate::ui::settings::ts;
 use crate::ui::{
     motion::{Animated, Curve, reduce_motion},
     space_theme,
@@ -185,22 +186,22 @@ fn swatch_image(colors: &[CoreThemeColor]) -> Arc<RenderImage> {
 pub(crate) fn spoken_name(color: &CoreThemeColor) -> String {
     let name = core_theme::color_name(color.clone());
     let base = match name.hue {
-        CoreThemeHueName::White => "White",
-        CoreThemeHueName::Black => "Black",
-        CoreThemeHueName::Gray => "Gray",
-        CoreThemeHueName::Orange => "Orange",
-        CoreThemeHueName::Yellow => "Yellow",
-        CoreThemeHueName::Green => "Green",
-        CoreThemeHueName::Teal => "Teal",
-        CoreThemeHueName::Blue => "Blue",
-        CoreThemeHueName::Purple => "Purple",
-        CoreThemeHueName::Pink => "Pink",
-        CoreThemeHueName::Red => "Red",
+        CoreThemeHueName::White => ts("browser.color.white"),
+        CoreThemeHueName::Black => ts("browser.color.black"),
+        CoreThemeHueName::Gray => ts("browser.color.gray"),
+        CoreThemeHueName::Orange => ts("browser.color.orange"),
+        CoreThemeHueName::Yellow => ts("browser.color.yellow"),
+        CoreThemeHueName::Green => ts("browser.color.green"),
+        CoreThemeHueName::Teal => ts("browser.color.teal"),
+        CoreThemeHueName::Blue => ts("browser.color.blue"),
+        CoreThemeHueName::Purple => ts("browser.color.purple"),
+        CoreThemeHueName::Pink => ts("browser.color.pink"),
+        CoreThemeHueName::Red => ts("browser.color.red"),
     };
     match name.shade {
         CoreThemeShade::Plain => base.to_owned(),
-        CoreThemeShade::Light => format!("Light {base}"),
-        CoreThemeShade::Dark => format!("Dark {base}"),
+        CoreThemeShade::Light => crate::ui::settings::tf("browser.color.light", &[base]),
+        CoreThemeShade::Dark => crate::ui::settings::tf("browser.color.dark", &[base]),
     }
 }
 
@@ -209,8 +210,11 @@ fn joined(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),
-        [one, two] => format!("{one} and {two}"),
-        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+        [one, two] => crate::ui::settings::tf("browser.list.pair", &[one, two]),
+        [rest @ .., last] => {
+            let separator = crate::ui::settings::t("browser.list.separator");
+            crate::ui::settings::tf("browser.list.end", &[&rest.join(&separator), last])
+        }
     }
 }
 
@@ -970,9 +974,24 @@ impl Render for ThemeEditor {
         let has_colors = !self.theme.colors.is_empty();
         let can_add = self.can_add();
         let modes = [
-            ("browser.space-theme.mode.automatic", "Match System Appearance", "sparkles", CoreThemeMode::Automatic),
-            ("browser.space-theme.mode.light", "Light", "sun.max.fill", CoreThemeMode::Light),
-            ("browser.space-theme.mode.dark", "Dark", "moon.stars.fill", CoreThemeMode::Dark),
+            (
+                "browser.space-theme.mode.automatic",
+                ts("browser.space.theme.mode_automatic"),
+                "sparkles",
+                CoreThemeMode::Automatic,
+            ),
+            (
+                "browser.space-theme.mode.light",
+                ts("browser.space.theme.mode_light"),
+                "sun.max.fill",
+                CoreThemeMode::Light,
+            ),
+            (
+                "browser.space-theme.mode.dark",
+                ts("browser.space.theme.mode_dark"),
+                "moon.stars.fill",
+                CoreThemeMode::Dark,
+            ),
         ];
         let mut root = div()
             .id("browser.space-theme")
@@ -1011,7 +1030,7 @@ impl Render for ThemeEditor {
             .child(
                 self.glyph_button(
                     "browser.space-theme.remove-color",
-                    "Remove Color",
+                    ts("browser.space.theme.remove_color"),
                     "minus",
                     13.,
                     (EDIT_XS[0], EDIT_Y),
@@ -1024,7 +1043,7 @@ impl Render for ThemeEditor {
             .child(
                 self.glyph_button(
                     "browser.space-theme.add-color",
-                    "Add Color",
+                    ts("browser.space.theme.add_color"),
                     "plus",
                     13.,
                     (EDIT_XS[1], EDIT_Y),
@@ -1038,7 +1057,7 @@ impl Render for ThemeEditor {
             .child(
                 self.glyph_button(
                     "browser.space-theme.previous-page",
-                    "Previous Colors",
+                    ts("browser.space.theme.previous_page"),
                     "chevron.left",
                     14.,
                     (ARROW_XS[0], PRESET_Y),
@@ -1051,7 +1070,7 @@ impl Render for ThemeEditor {
             .child(
                 self.glyph_button(
                     "browser.space-theme.next-page",
-                    "Next Colors",
+                    ts("browser.space.theme.next_page"),
                     "chevron.right",
                     14.,
                     (ARROW_XS[1], PRESET_Y),

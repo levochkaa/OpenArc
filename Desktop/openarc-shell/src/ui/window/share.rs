@@ -308,7 +308,7 @@ fn ask(title: &str, detail: &str, confirm: &str, cancel: Option<&str>, window: &
 
 /// Tells something with only OK to press.
 fn tell(title: &str, detail: &str, window: &mut Window, cx: &mut App) {
-    ask(title, detail, "OK", None, window, cx);
+    ask(title, detail, crate::ui::settings::ts("browser.js_dialog.ok"), None, window, cx);
 }
 
 impl BrowserWindow {

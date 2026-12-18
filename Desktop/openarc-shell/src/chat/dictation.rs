@@ -94,22 +94,23 @@ pub fn languages() -> Vec<(String, String)> {
         .collect()
 }
 
+/// A language by its own name, which reads the same whatever the app's language is.
 fn language_name(code: &str) -> String {
     match code {
         "en" => "English",
-        "ru" => "Russian",
-        "de" => "German",
-        "fr" => "French",
-        "es" => "Spanish",
-        "it" => "Italian",
-        "pt" => "Portuguese",
-        "uk" => "Ukrainian",
-        "ja" => "Japanese",
-        "zh" => "Chinese",
-        "ko" => "Korean",
-        "nl" => "Dutch",
-        "pl" => "Polish",
-        "tr" => "Turkish",
+        "ru" => "Русский",
+        "de" => "Deutsch",
+        "fr" => "Français",
+        "es" => "Español",
+        "it" => "Italiano",
+        "pt" => "Português",
+        "uk" => "Українська",
+        "ja" => "日本語",
+        "zh" => "中文",
+        "ko" => "한국어",
+        "nl" => "Nederlands",
+        "pl" => "Polski",
+        "tr" => "Türkçe",
         _ => return code.to_owned(),
     }
     .to_owned()
@@ -166,7 +167,7 @@ pub async fn transcribe(samples: Vec<i16>, cx: &AsyncApp) -> Result<String, Stri
         })
         .await;
     let Some((status, body)) = answer else {
-        return Err(tf("browser.chat.dictation_service_failed", &["0", "OpenAI did not answer."]));
+        return Err(tf("browser.chat.dictation_service_failed", &["0", &t("browser.max.chatgpt.unreachable")]));
     };
     let json: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     if !(200..300).contains(&status) {

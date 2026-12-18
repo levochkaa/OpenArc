@@ -18,7 +18,9 @@ use openarc_core::{
 };
 
 /// The name of an Easel whose title is empty.
-pub const UNTITLED: &str = "Untitled Easel";
+pub fn untitled() -> &'static str {
+    crate::ui::settings::ts("browser.easel.untitled")
+}
 
 /// Seconds between 1970 and 2001, where the Easel's dates count from.
 const REFERENCE_DATE: f64 = 978_307_200.;
@@ -59,7 +61,7 @@ pub fn title(document: &CoreEaselDocument) -> String {
         CoreEaselContent::Text { text } => Some(text.string.clone()),
         _ => None,
     });
-    core::easel_title(text, UNTITLED.to_owned())
+    core::easel_title(text, untitled().to_owned())
 }
 
 /// Where the content ends, in Easel points.
@@ -69,7 +71,7 @@ pub fn content_bottom(document: &CoreEaselDocument) -> f64 {
 
 /// A new Easel holding only its title, "Untitled Easel" without one.
 pub fn new_document(title: Option<String>) -> CoreEaselDocument {
-    core::easel_new(crate::session::new_id(), crate::session::new_id(), title, now(), UNTITLED.to_owned())
+    core::easel_new(crate::session::new_id(), crate::session::new_id(), title, now(), untitled().to_owned())
 }
 
 /// The app's Easels on disk. Every change is written at once.

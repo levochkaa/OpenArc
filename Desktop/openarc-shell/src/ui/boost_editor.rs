@@ -20,6 +20,7 @@ use resvg::tiny_skia::{
     Color, FillRule, GradientStop, Mask, Paint, PathBuilder, Pixmap, RadialGradient, Rect, SpreadMode, Transform,
 };
 
+use crate::ui::settings::ts;
 use crate::{
     boosts::{self, BoostStore, BoostTarget},
     ui::{
@@ -75,7 +76,10 @@ const CONTRAST_RANGE: (f64, f64) = (0.5, 1.5);
 const BRIGHTNESS_RANGE: (f64, f64) = (0.5, 1.5);
 /// CSS applies this long after typing stops.
 const CSS_COMMIT_DELAY: Duration = Duration::from_millis(300);
-const ZAP_HINT: &str = "Click parts of the page to zap them. Press Esc when you're done.";
+
+fn zap_hint() -> &'static str {
+    ts("browser.boost_editor.zap_hint")
+}
 
 /// The editor's colors, light and dark as the AppKit editor's dynamic ones.
 #[derive(Clone, Copy)]
@@ -171,7 +175,7 @@ fn wrapped_height(text: &str, size: f32, width: f32, window: &Window) -> f32 {
 
 /// The zap hint's height, as it wraps in the editor.
 pub fn zap_hint_height(window: &Window) -> f32 {
-    wrapped_height(ZAP_HINT, 11., CONTENT, window)
+    wrapped_height(zap_hint(), 11., CONTENT, window)
 }
 
 /// The editor's height: its controls top to bottom.
@@ -204,10 +208,10 @@ fn case_title(case: CoreBoostTextCase) -> &'static str {
 
 fn case_menu_title(case: Option<CoreBoostTextCase>) -> &'static str {
     match case {
-        None => "Original",
-        Some(CoreBoostTextCase::Capitalize) => "Capitalize",
-        Some(CoreBoostTextCase::Uppercase) => "UPPERCASE",
-        Some(CoreBoostTextCase::Lowercase) => "lowercase",
+        None => ts("browser.boost_editor.case_original"),
+        Some(CoreBoostTextCase::Capitalize) => ts("browser.boost_editor.case_capitalize"),
+        Some(CoreBoostTextCase::Uppercase) => ts("browser.boost_editor.case_uppercase"),
+        Some(CoreBoostTextCase::Lowercase) => ts("browser.boost_editor.case_lowercase"),
     }
 }
 
@@ -663,8 +667,8 @@ impl BoostEditor {
         use openarc_native::MenuItem;
         let has_content = self.store.borrow().boost(&self.target.id).is_some_and(boosts::has_content);
         let mut items = vec![
-            MenuItem::new("Rename this Boost…", true),
-            MenuItem::new("Reset All Edits", has_content),
+            MenuItem::new(ts("browser.boost_editor.rename"), true),
+            MenuItem::new(ts("browser.boost_editor.reset_all"), has_content),
             MenuItem::new(t("browser.boost.shuffle"), true),
             MenuItem::separator(),
         ];
@@ -676,7 +680,7 @@ impl BoostEditor {
         } else {
             4
         };
-        items.push(MenuItem::new("Delete this Boost", true));
+        items.push(MenuItem::new(ts("browser.boost_editor.delete_menu"), true));
         self.show_menu(point(px(below.0), px(below.1)), items, window, cx, move |this, index, cx| match index {
             2 => this.shuffle(cx),
             4 if delete == 6 => cx.emit(BoostEditorEvent::Share),
@@ -918,9 +922,9 @@ impl BoostEditor {
     /// knob, and an 18 by 14 pt capsule knob.
     fn render_slider(&self, index: usize, value: f64, enabled: bool, palette: &Palette, dark: bool) -> AnyElement {
         let (title, id) = match index {
-            0 => ("Contrast", "contrast"),
-            1 => ("Brightness", "brightness"),
-            _ => ("Original Saturation", "original-saturation"),
+            0 => (ts("browser.boost_editor.contrast"), "contrast"),
+            1 => (ts("browser.boost_editor.brightness"), "brightness"),
+            _ => (ts("browser.boost_editor.original_saturation"), "original-saturation"),
         };
         let (low, high) = Self::slider_range(index);
         let fraction = ((value - low) / (high - low)).clamp(0., 1.) as f32;
@@ -1170,7 +1174,7 @@ impl Render for BoostEditor {
                 self.render_button(
                     Button {
                         id: "close",
-                        label: "Close",
+                        label: ts("browser.boost_editor.close"),
                         frame: (11., (HEADER - 16.) / 2., 16., 16.),
                         style: ButtonStyle::Round,
                         title: "",
@@ -1189,7 +1193,7 @@ impl Render for BoostEditor {
                 self.render_button(
                     Button {
                         id: "title",
-                        label: "Rename this Boost…",
+                        label: ts("browser.boost_editor.rename"),
                         frame: ((WIDTH - title_width) / 2., (HEADER - 24.) / 2., title_width, 24.),
                         style: ButtonStyle::Plain,
                         title: &title,
@@ -1210,7 +1214,7 @@ impl Render for BoostEditor {
                 self.render_button(
                     Button {
                         id: "undo",
-                        label: "Undo",
+                        label: ts("browser.boost_editor.undo"),
                         frame: (WIDTH - 11. - 22., (HEADER - 22.) / 2., 22., 22.),
                         style: ButtonStyle::Plain,
                         title: "",
@@ -1233,13 +1237,13 @@ impl Render for BoostEditor {
         let tools: [(&str, &str, &str, bool, bool); 3] = [
             (
                 "invert",
-                "Invert lightness",
+                ts("browser.boost_editor.invert"),
                 if colors.inverts_lightness { "lightbulb.fill" } else { "lightbulb" },
                 colors.inverts_lightness,
                 true,
             ),
-            ("advanced", "Advanced color controls", "slider.horizontal.3", self.advanced, true),
-            ("reset-colors", "Reset to original colors", "nosign", false, boost.colors.is_some()),
+            ("advanced", ts("browser.boost_editor.advanced"), "slider.horizontal.3", self.advanced, true),
+            ("reset-colors", ts("browser.boost_editor.reset_colors"), "nosign", false, boost.colors.is_some()),
         ];
         for (index, (id, label, glyph, active, enabled)) in tools.into_iter().enumerate() {
             let button = self.render_button(
@@ -1281,15 +1285,15 @@ impl Render for BoostEditor {
         root = root.child(self.render_fonts(y, boost.font_family.as_deref(), &palette, cx));
         y += FONT_GRID_HEIGHT + GAP;
         let pair = (CONTENT - PAIR_GAP) / 2.;
-        let size_title = if zoom == 1. { "Size".to_owned() } else { percent(zoom) };
-        let case_title = boost.text_case.map_or("Case", case_title);
+        let size_title = if zoom == 1. { t("browser.boost_editor.size") } else { percent(zoom) };
+        let case_title = boost.text_case.map_or(ts("browser.boost_editor.case"), case_title);
         let size_y = y;
         root = root
             .child(
                 self.render_button(
                     Button {
                         id: "size",
-                        label: "Change text size",
+                        label: ts("browser.boost_editor.size_help"),
                         frame: (INSET, y, pair, ROW),
                         style: ButtonStyle::Filled,
                         title: &size_title,
@@ -1310,7 +1314,7 @@ impl Render for BoostEditor {
                 self.render_button(
                     Button {
                         id: "case",
-                        label: "Change text case",
+                        label: ts("browser.boost_editor.case_help"),
                         frame: (INSET + pair + PAIR_GAP, y, pair, ROW),
                         style: ButtonStyle::Filled,
                         title: case_title,
@@ -1332,10 +1336,10 @@ impl Render for BoostEditor {
             self.render_button(
                 Button {
                     id: "zap",
-                    label: "Zap",
+                    label: ts("browser.boost_editor.zap"),
                     frame: (INSET, y, CONTENT, ROW),
                     style: ButtonStyle::Filled,
-                    title: "Zap",
+                    title: ts("browser.boost_editor.zap"),
                     symbol: Some("bolt.fill"),
                     active: self.zapping,
                     enabled: self.zapping || self.can_zap,
@@ -1363,7 +1367,7 @@ impl Render for BoostEditor {
                     .text_size(px(11.))
                     .line_height(line(11.))
                     .text_color(palette.secondary)
-                    .child(ZAP_HINT),
+                    .child(zap_hint()),
             );
             y += 6. + hint;
         }
@@ -1376,10 +1380,10 @@ impl Render for BoostEditor {
             self.render_button(
                 Button {
                     id: "code",
-                    label: "Code",
+                    label: ts("browser.boost_editor.code"),
                     frame: (INSET, y, CONTENT, ROW),
                     style: ButtonStyle::Filled,
-                    title: "Code",
+                    title: ts("browser.boost_editor.code"),
                     symbol: Some("curlybraces"),
                     active: self.code_open,
                     enabled: true,
@@ -1577,9 +1581,9 @@ impl Render for BoostCode {
         };
         let shown = if self.shows_css { self.css.clone() } else { self.java_script.clone() };
         let detail = if self.shows_css {
-            "Applies as you type."
+            ts("browser.boost_editor.css_detail")
         } else {
-            "Runs once each page has loaded. Saving it reloads this site's pages."
+            ts("browser.boost_editor.javascript_detail")
         };
         div()
             .id("browser.boost-editor.code-panel")

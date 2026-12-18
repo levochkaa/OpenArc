@@ -474,7 +474,7 @@ impl BrowserWindow {
                 openarc_native::settings::alert(
                     &t("browser.save_page.error.title"),
                     &t("browser.save_page.error.browser_save_failed"),
-                    &[&t("browser.action.ok")],
+                    &[&t("browser.js_dialog.ok")],
                 );
             }
         })
@@ -506,7 +506,7 @@ impl BrowserWindow {
                     openarc_native::settings::alert(
                         &t("browser.save_page.error.title"),
                         &t("browser.save_page.error.browser_save_failed"),
-                        &[&t("browser.action.ok")],
+                        &[&t("browser.js_dialog.ok")],
                     );
                 }
             })
@@ -965,7 +965,7 @@ fn save_page_base_name(title: &str, url: &str) -> String {
     while name.contains("--") {
         name = name.replace("--", "-");
     }
-    if name.is_empty() { "Page".to_owned() } else { name }
+    if name.is_empty() { crate::ui::settings::t("browser.save_page.default_filename") } else { name }
 }
 
 /// The format a page saves in for the name chosen off the Mac, as the engines number them: 1 one MHTML file, 2 the

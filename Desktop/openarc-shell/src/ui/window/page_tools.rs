@@ -14,6 +14,7 @@ use gpui::{Context, Window, actions};
 use openarc_core::site_controls::{ReaderSettings, SiteDarkMode};
 
 use super::BrowserWindow;
+use crate::ui::settings::ts;
 use crate::{
     engine::{PageEngine, PageId},
     session::TabId,
@@ -133,11 +134,16 @@ fn reader_options(can_summarize: bool, dark: bool) -> String {
         "canSummarize": can_summarize,
         "dark": dark,
         "labels": {
-            "summarize": "Summarize",
-            "summary": "Summary",
-            "close": "Close",
-            "appearance": "Appearance",
-            "themes": { "light": "Light", "sepia": "Sepia", "gray": "Gray", "dark": "Dark" },
+            "summarize": ts("browser.reader.summarize"),
+            "summary": ts("browser.reader.summary"),
+            "close": ts("browser.reader.close"),
+            "appearance": ts("browser.reader.appearance"),
+            "themes": {
+                "light": ts("browser.reader.theme.light"),
+                "sepia": ts("browser.reader.theme.sepia"),
+                "gray": ts("browser.reader.theme.gray"),
+                "dark": ts("browser.reader.theme.dark"),
+            },
         },
     })
     .to_string()
@@ -340,11 +346,16 @@ pub(crate) trait PageToolsHost: Sized + 'static {
             return;
         }
         let labels = serde_json::json!({
-            "summarize": "Summarize",
-            "summary": "Summary",
-            "close": "Close",
-            "appearance": "Appearance",
-            "themes": { "light": "Light", "sepia": "Sepia", "gray": "Gray", "dark": "Dark" },
+            "summarize": ts("browser.reader.summarize"),
+            "summary": ts("browser.reader.summary"),
+            "close": ts("browser.reader.close"),
+            "appearance": ts("browser.reader.appearance"),
+            "themes": {
+                "light": ts("browser.reader.theme.light"),
+                "sepia": ts("browser.reader.theme.sepia"),
+                "gray": ts("browser.reader.theme.gray"),
+                "dark": ts("browser.reader.theme.dark"),
+            },
         });
         let done = answer_to(window, cx, move |this: &mut Self, answer, window, cx| {
             if answer.as_deref() != Some("opened") {

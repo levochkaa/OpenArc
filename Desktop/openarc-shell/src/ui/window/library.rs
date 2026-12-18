@@ -15,6 +15,7 @@ use gpui::{
 use super::{BrowserWindow, sidebar::SpaceMenuSource};
 use openarc_core::sync::model::CoreTabArchiveEntry;
 
+use crate::ui::settings::ts;
 use crate::{
     engine::{Download, DownloadState},
     session::SidebarRow,
@@ -32,9 +33,13 @@ use crate::{
 };
 
 pub const WIDTH: f32 = 417.;
+
 /// A download's way to the Trash, as the platform's file manager names it (Explorer's Delete sends a file to the
 /// Recycle Bin).
-pub(crate) const TRASH_TITLE: &str = if cfg!(windows) { "Delete" } else { "Move to Trash" };
+pub(crate) fn trash_title() -> String {
+    t("browser.downloads.move_to_trash")
+}
+
 const COLUMN_WIDTH: f32 = 112.;
 const SECTION_X: f32 = 8.;
 /// The list beside the column sits a little darker than the window.
@@ -141,10 +146,10 @@ impl LibrarySection {
     fn filters(self) -> &'static [(&'static str, Option<&'static str>)] {
         match self {
             LibrarySection::Downloads => &[
-                ("All", None),
-                ("Images", Some("image")),
-                ("Documents", Some("document")),
-                ("Archives", Some("archive")),
+                ("browser.library.filter_all", None),
+                ("browser.library.filter_images", Some("image")),
+                ("browser.library.filter_documents", Some("document")),
+                ("browser.library.filter_archives", Some("archive")),
             ],
             _ => &[],
         }
@@ -270,9 +275,7 @@ fn day_header(day: i64, today: i64) -> String {
                 };
             }
             let (year, month, date) = civil_from_days(day);
-            const MONTHS: [&str; 12] =
-                ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-            format!("{} {date}, {year}", MONTHS[(month - 1) as usize])
+            crate::ui::settings::medium_date(year, month, date)
         }
     }
 }
@@ -330,25 +333,25 @@ fn download_kind(file_name: &str) -> &'static str {
     let extension = file_name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
     let is = |list: &[&str]| list.contains(&extension.as_str());
     if is(&["zip"]) {
-        "Zip Archive"
+        ts("browser.library.download_kind.zip_archive")
     } else if is(&["dmg", "iso", "img", "sparseimage", "sparsebundle", "toast", "cdr"]) {
-        "Disk Image"
+        ts("browser.library.download_kind.disk_image")
     } else if is(&[
         "gz", "tgz", "bz2", "tbz", "xz", "txz", "7z", "rar", "tar", "zst", "lz", "lzma", "cpio", "xar", "jar",
     ]) {
-        "Archive"
+        ts("browser.library.download_kind.archive")
     } else if is(&["pdf"]) {
         "PDF"
     } else if is(&[
         "png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp", "svg", "ico", "avif", "raw",
     ]) {
-        "Image"
+        ts("browser.library.download_kind.image")
     } else if is(&["mov", "mp4", "m4v", "avi", "mkv", "webm", "mpg", "mpeg", "3gp", "wmv"]) {
-        "Movie"
+        ts("browser.library.download_kind.movie")
     } else if is(&["mp3", "m4a", "wav", "aiff", "aif", "flac", "aac", "ogg", "oga", "opus", "caf", "wma"]) {
-        "Audio"
+        ts("browser.library.download_kind.audio")
     } else {
-        "Download"
+        ts("browser.library.download_kind.download")
     }
 }
 
@@ -1040,7 +1043,7 @@ impl BrowserWindow {
                             let reveal = reveal.clone();
                             let position = event.position;
                             cx.spawn_in(window, async move |_, cx| {
-                                let label = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
+                                let label = ts("browser.downloads.reveal");
                                 let menu = [openarc_native::MenuItem::new(label, true)];
                                 if anchor.show(cx, position, &menu).await == Some(0) {
                                     cx.update(|_, cx| cx.reveal_path(&reveal)).ok();
@@ -1196,12 +1199,12 @@ impl BrowserWindow {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         cx.spawn_in(window, async move |this, cx| {
             let menu = vec![
-                MenuItem::new("Open", true),
+                MenuItem::new(ts("browser.easel.open_menu"), true),
                 MenuItem::separator(),
                 MenuItem::new(t("browser.easel.export_page"), true),
                 MenuItem::new(t("browser.easel.export_all"), true),
                 MenuItem::separator(),
-                MenuItem::new("Delete Easel", true),
+                MenuItem::new(ts("browser.easel.delete_menu"), true),
             ];
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| match chosen {
@@ -1681,7 +1684,10 @@ impl BrowserWindow {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         cx.spawn_in(window, async move |this, cx| {
-            let menu = vec![MenuItem::new("Restore", true), MenuItem::new("Delete", true)];
+            let menu = vec![
+                MenuItem::new(ts("browser.archive.restore"), true),
+                MenuItem::new(ts("browser.menu.delete"), true),
+            ];
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| {
                 if chosen == 0 {
@@ -1719,30 +1725,36 @@ impl BrowserWindow {
         let path = download.path.clone();
         let exists = !path.is_empty() && std::path::Path::new(&path).exists();
         let image = matches_kind(&download.file_name, "image");
-        let reveal = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
+        let reveal = ts("browser.downloads.reveal");
         let items: Vec<(MenuItem, Choice)> = match download.state {
             DownloadState::Complete if exists => vec![
-                (MenuItem::new(if image { "Open Image" } else { "Open" }, true), Choice::Open),
                 (
                     MenuItem::new(
-                        if image { "Copy Image" } else { "Copy File" },
+                        if image { ts("browser.downloads.open_image") } else { ts("browser.downloads.open") },
+                        true,
+                    ),
+                    Choice::Open,
+                ),
+                (
+                    MenuItem::new(
+                        if image { ts("browser.downloads.copy_image") } else { ts("browser.downloads.copy_file") },
                         crate::platform::can_copy_file(image),
                     ),
                     Choice::Copy,
                 ),
                 (MenuItem::new(reveal, true), Choice::Reveal),
                 (MenuItem::separator(), Choice::None),
-                (MenuItem::new("Remove from List", true), Choice::Remove),
-                (MenuItem::new(TRASH_TITLE, true), Choice::Trash),
+                (MenuItem::new(ts("browser.downloads.remove_from_list"), true), Choice::Remove),
+                (MenuItem::new(trash_title(), true), Choice::Trash),
             ],
             DownloadState::InProgress => {
-                let mut items = vec![(MenuItem::new("Cancel Download", true), Choice::Cancel)];
+                let mut items = vec![(MenuItem::new(ts("browser.downloads.cancel"), true), Choice::Cancel)];
                 if !path.is_empty() {
                     items.push((MenuItem::new(reveal, true), Choice::Reveal));
                 }
                 items
             }
-            _ => vec![(MenuItem::new("Remove from List", true), Choice::Remove)],
+            _ => vec![(MenuItem::new(ts("browser.downloads.remove_from_list"), true), Choice::Remove)],
         };
         let id = download.id;
         cx.spawn_in(window, async move |this, cx| {
@@ -1783,7 +1795,7 @@ impl BrowserWindow {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let mut options: Vec<(String, Option<String>)> =
-            section.filters().iter().map(|(title, value)| ((*title).to_owned(), value.map(str::to_owned))).collect();
+            section.filters().iter().map(|(title, value)| (t(title), value.map(str::to_owned))).collect();
         if section == LibrarySection::Mobile {
             options.push((t("browser.library.filter_all"), None));
             options.extend(
@@ -1794,7 +1806,7 @@ impl BrowserWindow {
         }
         if section == LibrarySection::Archive {
             // The Spaces, then how the tabs closed, apart from them.
-            options = std::iter::once(("All".to_owned(), None))
+            options = std::iter::once((crate::ui::settings::t("browser.library.filter_all"), None))
                 .chain(
                     self.session.spaces.iter().map(|space| (space.title.clone(), Some(format!("space:{}", space.id)))),
                 )
@@ -2057,7 +2069,11 @@ impl BrowserWindow {
             .id(id.clone())
             .role(Role::Button)
             .accessibility_id(id)
-            .aria_label(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
+            .aria_label(if space.title.is_empty() {
+                crate::ui::settings::t("browser.share.kind.space")
+            } else {
+                space.title.clone()
+            })
             .absolute()
             .top(px(SPACE_CARD_INSET))
             .w(px(SPACE_CARD_WIDTH))
@@ -2107,7 +2123,7 @@ impl BrowserWindow {
                 card_button(
                     &format!("browser.library.space.{}.theme", space.id),
                     symbol("paintbrush.pointed.fill", 13., Weight::Regular),
-                    "Edit Theme Color…",
+                    ts("browser.space.edit_theme_action"),
                     (edit_x, HEADER_CENTER - 12.),
                     6.,
                     card_theme.library_space_card_control,
@@ -2122,7 +2138,7 @@ impl BrowserWindow {
                 card_button(
                     &format!("browser.library.space.{}.more", space.id),
                     symbol("ellipsis", 13.5, Weight::Semibold),
-                    "More",
+                    ts("browser.library.more_actions"),
                     (SPACE_CARD_WIDTH - 34.5, height - 34.),
                     9.,
                     card_theme.secondary_text,

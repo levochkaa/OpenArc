@@ -17,6 +17,7 @@ use super::{
     sidebar_drop::{self, DropFeedback, DropProposal, DropRow},
     window_drag::{self, BarPress},
 };
+use crate::ui::settings::ts;
 use crate::{
     session::{SidebarRow, TODAY_FOLDER_PREFIX, TodayRow},
     ui::{
@@ -1402,7 +1403,11 @@ impl BrowserWindow {
         let mut placed_splits = std::collections::HashSet::new();
         // An incognito or Blank Window has no Spaces: its tabs go under a heading of their own.
         if self.is_spaceless() {
-            let title = if self.is_incognito() { "Incognito Tabs" } else { "This Window" };
+            let title = if self.is_incognito() {
+                ts("browser.incognito.tabs.title")
+            } else {
+                ts("browser.sidebar.blank_window_tabs")
+            };
             entries.push(("incognito".into(), INCOGNITO_HEADING_HEIGHT, incognito_heading(title, theme)));
         }
         // A collapsed pinned section shows none of its rows; the divider stays.
@@ -2233,7 +2238,7 @@ impl BrowserWindow {
             )
             .role(Role::Button)
             .accessibility_id(format!("browser.sidebar.{name}-tab.{tab_id}"))
-            .aria_label(if muted { "Unmute Tab" } else { "Mute Tab" })
+            .aria_label(if muted { ts("browser.tab.unmute_action") } else { ts("browser.tab.mute_action") })
             .absolute()
             .left(pressed_x(label_x - px(1.)))
             .top(pressed_y((theme::row_height() - MUTE_BUTTON_SIZE) / 2.))
@@ -2300,9 +2305,9 @@ impl BrowserWindow {
                 caption: (caption_progress > 0.).then(|| {
                     let separates = icon_hovered && window.modifiers().platform;
                     let text: SharedString = if separates {
-                        "Separate From Pinned Tab".into()
+                        t("browser.pinned_tab.separate").into()
                     } else if icon_hovered {
-                        "Back to Pinned URL".into()
+                        t("browser.pinned_tab.back_to_pinned_url").into()
                     } else if let Some(host) = &developer_host {
                         host.clone().into()
                     } else if let Some(hint) = &rename_hint {
@@ -2310,7 +2315,7 @@ impl BrowserWindow {
                     } else if let Some(caption) = &meeting_caption {
                         caption.clone().into()
                     } else {
-                        "Back to Pinned URL".into()
+                        t("browser.pinned_tab.back_to_pinned_url").into()
                     };
                     (text, caption_progress)
                 }),
@@ -2431,7 +2436,7 @@ impl BrowserWindow {
                 let mut content = TooltipContent::new(title_for_tip.clone());
                 // The tab shown renames on a click: its tooltip says how.
                 if selected {
-                    content.caption = Some("Double-click to rename".into());
+                    content.caption = Some(t("browser.tab.rename_tooltip_caption").into());
                 }
                 content
             };
@@ -2806,9 +2811,9 @@ impl BrowserWindow {
         let library_tip = self.button_tooltip(
             "browser.sidebar.library",
             if downloading {
-                TooltipContent::new("Downloads").keys(&["⇧", "⌘", "J"])
+                TooltipContent::new(ts("browser.library.downloads")).keys(&["⇧", "⌘", "J"])
             } else {
-                TooltipContent::new("View Library").keys(&["⇧", "⌘", "L"])
+                TooltipContent::new(ts("browser.menu.view_library")).keys(&["⇧", "⌘", "L"])
             }
             .placed(tooltip::Placement::TrailingCapsule),
             cx,
@@ -2876,7 +2881,7 @@ impl BrowserWindow {
             });
         let create_tip = self.button_tooltip(
             "browser.sidebar.create-space",
-            TooltipContent::new("New Space").placed(tooltip::Placement::AboveCapsule),
+            TooltipContent::new(ts("browser.space.new_action")).placed(tooltip::Placement::AboveCapsule),
             cx,
         );
         // The plus turns into a cross while its menu shows.
@@ -3160,7 +3165,8 @@ enum TabMenuAction {
 }
 
 fn share_item(tab: &crate::session::Tab) -> openarc_native::MenuItem {
-    let mut item = openarc_native::MenuItem::new("Share", crate::platform::SHARES && !tab.url().is_empty());
+    let mut item =
+        openarc_native::MenuItem::new(ts("browser.tab.share_action"), crate::platform::SHARES && !tab.url().is_empty());
     // macOS builds a submenu of services. Windows opens its picker when the item is chosen.
     if cfg!(target_os = "macos") {
         item.share = Some((tab.url().to_owned(), tab.display_title()));
@@ -3173,9 +3179,18 @@ impl BrowserWindow {
         use openarc_native::MenuItem;
         let (above, below) = self.session.temporary_neighbors(tab_id);
         [
-            (MenuItem::new("Archive Other Tabs", !above.is_empty() || !below.is_empty()), TabMenuAction::ArchiveOthers),
-            (MenuItem::new("Archive Tabs Below", !below.is_empty()), TabMenuAction::ArchiveBelow),
-            (MenuItem::new("Archive Tabs Above", !above.is_empty()), TabMenuAction::ArchiveAbove),
+            (
+                MenuItem::new(ts("browser.tab.archive_other_tabs_action"), !above.is_empty() || !below.is_empty()),
+                TabMenuAction::ArchiveOthers,
+            ),
+            (
+                MenuItem::new(ts("browser.tab.archive_tabs_below_action"), !below.is_empty()),
+                TabMenuAction::ArchiveBelow,
+            ),
+            (
+                MenuItem::new(ts("browser.tab.archive_tabs_above_action"), !above.is_empty()),
+                TabMenuAction::ArchiveAbove,
+            ),
         ]
     }
 
@@ -3198,7 +3213,7 @@ impl BrowserWindow {
             self.show_easel_tab_menu(tab_id, &easel, position, anchor, window, cx);
             return;
         }
-        let mut copy = MenuItem::new("Copy Link", true);
+        let mut copy = MenuItem::new(ts("browser.tab.copy_link_action"), true);
         if selected {
             copy = copy.shortcut("c", modifiers::COMMAND | modifiers::SHIFT);
         }
@@ -3219,9 +3234,9 @@ impl BrowserWindow {
             }
         }
         items.push((MenuItem::separator(), TabMenuAction::None));
-        items.push((MenuItem::new("Change Icon…", true), TabMenuAction::ChangeIcon));
+        items.push((MenuItem::new(ts("browser.tab.change_icon_action"), true), TabMenuAction::ChangeIcon));
         if tab.record.system_image_name.is_some() {
-            items.push((MenuItem::new("Site Icon", true), TabMenuAction::SiteIcon));
+            items.push((MenuItem::new(ts("browser.tab.site_icon_action"), true), TabMenuAction::SiteIcon));
         }
         let in_today = tab.record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary;
         let folder_tabs = self.picked_folder_tabs(tab_id);
@@ -3229,9 +3244,15 @@ impl BrowserWindow {
             // Today tabs get a folder in Today, in the order they are listed.
             let ordered: Vec<String> =
                 self.session.rows(tab.space_id()).temporary.into_iter().filter(|id| folder_tabs.contains(id)).collect();
-            items.push((MenuItem::new("New Folder", true), TabMenuAction::NewTodayFolder(ordered)));
+            items.push((
+                MenuItem::new(ts("browser.pinned_tab_folder.new_action"), true),
+                TabMenuAction::NewTodayFolder(ordered),
+            ));
         } else if !folder_tabs.is_empty() {
-            items.push((MenuItem::new("New Folder", true), TabMenuAction::NewFolder(folder_tabs)));
+            items.push((
+                MenuItem::new(ts("browser.pinned_tab_folder.new_action"), true),
+                TabMenuAction::NewFolder(folder_tabs),
+            ));
         }
         if in_today {
             let current = self.session.today_group_of(tab_id).cloned();
@@ -3242,17 +3263,21 @@ impl BrowserWindow {
                 .filter(|(id, _)| current.as_ref().is_none_or(|current| current.id != *id))
                 .collect();
             if !folders.is_empty() {
-                items.push((MenuItem::new("Move to Folder", true), TabMenuAction::None));
+                items.push((MenuItem::new(ts("browser.today_folder.move_to"), true), TabMenuAction::None));
                 for (id, title) in folders {
                     items.push((MenuItem::new(title, true).nested(1), TabMenuAction::MoveToTodayFolder(id)));
                 }
             }
             if let Some(current) = current {
-                let title = if current.is_folder == Some(true) { "Remove from Folder" } else { "Remove from Group" };
+                let title = if current.is_folder == Some(true) {
+                    ts("browser.today_folder.remove_tab")
+                } else {
+                    ts("browser.today_folder.remove_from_group")
+                };
                 items.push((MenuItem::new(title, true), TabMenuAction::RemoveFromTodayGroup));
             }
         }
-        items.push((MenuItem::new("Rename…", true), TabMenuAction::Rename));
+        items.push((MenuItem::new(ts("browser.tab.rename_action"), true), TabMenuAction::Rename));
         if !self.is_incognito() {
             let enabled = self.boosts.borrow().editable_host(tab.url()).is_some();
             let title = crate::ui::settings::strings::t("browser.tab.customize_page_action");
@@ -3261,16 +3286,22 @@ impl BrowserWindow {
         // Only a tab that plays sound, or one already silenced, has anything to mute.
         let muted = self.muted.contains(tab_id);
         items.push((
-            MenuItem::new(if muted { "Unmute" } else { "Mute" }, muted || self.audible.contains(tab_id)),
+            MenuItem::new(
+                if muted { ts("browser.tab.menu_unmute_action") } else { ts("browser.tab.menu_mute_action") },
+                muted || self.audible.contains(tab_id),
+            ),
             TabMenuAction::SetMuted(!muted),
         ));
         if tab.is_pinned() || tab.is_favorite() {
-            items.push((MenuItem::new("Edit Pinned Page", true), TabMenuAction::None));
+            items.push((MenuItem::new(ts("browser.pinned_tab.edit_page"), true), TabMenuAction::None));
             items.push((
-                MenuItem::new("Replace Pinned URL with Current", true).nested(1),
+                MenuItem::new(ts("browser.pinned_tab.replace_url_with_current_action"), true).nested(1),
                 TabMenuAction::ReplacePinnedUrl,
             ));
-            items.push((MenuItem::new("Edit Pinned URL…", true).nested(1), TabMenuAction::EditPinnedUrl));
+            items.push((
+                MenuItem::new(ts("browser.pinned_tab.edit_url_action"), true).nested(1),
+                TabMenuAction::EditPinnedUrl,
+            ));
         }
         // A tab can override the site default without changing another tab on the same site.
         let address = tab.record.pinned_url_string.as_deref().unwrap_or(tab.url());
@@ -3296,10 +3327,10 @@ impl BrowserWindow {
         let split_item = match shown.as_deref() {
             Some(shown) if shown == tab_id => {
                 let room = self.session.split_panes(tab_id).len() < openarc_core::split_view::MAXIMUM_PANES;
-                Some((MenuItem::new("Add Split View", room), TabMenuAction::AddSplitView))
+                Some((MenuItem::new(ts("browser.menu.add_split_view"), room), TabMenuAction::AddSplitView))
             }
             Some(shown) => Some((
-                MenuItem::new("Open in Split View", self.session.can_open_in_split(tab_id, shown)),
+                MenuItem::new(ts("browser.split.open_in_split_view"), self.session.can_open_in_split(tab_id, shown)),
                 TabMenuAction::OpenInSplitView(shown.to_owned()),
             )),
             None => None,
@@ -3311,17 +3342,20 @@ impl BrowserWindow {
         self.add_arrange_items(tab_id, split_item.is_none(), &mut items);
         items.push((MenuItem::separator(), TabMenuAction::None));
         if tab.is_pinned() {
-            items.push((MenuItem::new("Remove Pin", true), TabMenuAction::RemovePin));
+            items.push((MenuItem::new(ts("browser.tab.remove_pin"), true), TabMenuAction::RemovePin));
         } else if tab.is_favorite() {
             // A Favorite's page closes and its tile stays.
-            let mut close = MenuItem::new("Close Tab", true);
+            let mut close = MenuItem::new(ts("browser.tab.close_action"), true);
             if selected {
                 close = close.shortcut("w", modifiers::COMMAND);
             }
             items.push((close, TabMenuAction::Archive));
-            items.push((MenuItem::new("Remove Favorite", true), TabMenuAction::RemoveFavorite));
+            items.push((
+                MenuItem::new(ts("browser.app_tab.remove_favorite_action"), true),
+                TabMenuAction::RemoveFavorite,
+            ));
         } else {
-            let mut archive = MenuItem::new("Archive Tab", true);
+            let mut archive = MenuItem::new(ts("browser.tab.archive_action"), true);
             if selected {
                 archive = archive.shortcut("w", modifiers::COMMAND);
             }
@@ -3337,12 +3371,12 @@ impl BrowserWindow {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let action = match (items[chosen].1.clone(), favorite_title) {
-                (TabMenuAction::EditPinnedUrl, _) => {
-                    TabMenuAction::SetPinnedUrl(crate::ui::dialogs::prompt(cx, "Edit Pinned URL", &pinned_url).await)
-                }
-                (TabMenuAction::Rename, Some(title)) => {
-                    TabMenuAction::RenameFavorite(crate::ui::dialogs::prompt(cx, "Rename Tab", &title).await)
-                }
+                (TabMenuAction::EditPinnedUrl, _) => TabMenuAction::SetPinnedUrl(
+                    crate::ui::dialogs::prompt(cx, ts("browser.pinned_tab.edit_url_prompt.title"), &pinned_url).await,
+                ),
+                (TabMenuAction::Rename, Some(title)) => TabMenuAction::RenameFavorite(
+                    crate::ui::dialogs::prompt(cx, ts("browser.tab.rename_prompt.title"), &title).await,
+                ),
                 (action, _) => action,
             };
             this.update_in(cx, |this, window, cx| {
@@ -3371,18 +3405,18 @@ impl BrowserWindow {
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         let shown = self.session.shown_tab().map(|shown| shown.id().to_owned());
         let mut items: Vec<(MenuItem, TabMenuAction)> =
-            vec![(MenuItem::new("Change Icon…", true), TabMenuAction::ChangeIcon)];
+            vec![(MenuItem::new(ts("browser.tab.change_icon_action"), true), TabMenuAction::ChangeIcon)];
         if tab.record.system_image_name.is_some() {
-            items.push((MenuItem::new("Site Icon", true), TabMenuAction::SiteIcon));
+            items.push((MenuItem::new(ts("browser.tab.site_icon_action"), true), TabMenuAction::SiteIcon));
         }
-        items.push((MenuItem::new("Rename…", true), TabMenuAction::Rename));
+        items.push((MenuItem::new(ts("browser.tab.rename_action"), true), TabMenuAction::Rename));
         let split_item = match shown.as_deref() {
             Some(shown) if shown == tab_id => {
                 let room = self.session.split_panes(tab_id).len() < openarc_core::split_view::MAXIMUM_PANES;
-                Some((MenuItem::new("Add Split View", room), TabMenuAction::AddSplitView))
+                Some((MenuItem::new(ts("browser.menu.add_split_view"), room), TabMenuAction::AddSplitView))
             }
             Some(shown) => Some((
-                MenuItem::new("Open in Split View", self.session.can_open_in_split(tab_id, shown)),
+                MenuItem::new(ts("browser.split.open_in_split_view"), self.session.can_open_in_split(tab_id, shown)),
                 TabMenuAction::OpenInSplitView(shown.to_owned()),
             )),
             None => None,
@@ -3393,8 +3427,9 @@ impl BrowserWindow {
         }
         self.add_arrange_items(tab_id, split_item.is_none(), &mut items);
         items.push((MenuItem::separator(), TabMenuAction::None));
-        items.push((MenuItem::new("Remove Easel from Sidebar", true), TabMenuAction::RemoveEasel));
-        items.push((MenuItem::new("Delete Easel", true), TabMenuAction::DeleteEasel(easel.to_owned())));
+        items.push((MenuItem::new(ts("browser.easel.remove_from_sidebar"), true), TabMenuAction::RemoveEasel));
+        items
+            .push((MenuItem::new(ts("browser.easel.delete_menu"), true), TabMenuAction::DeleteEasel(easel.to_owned())));
         let tab_id = tab_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
@@ -3434,7 +3469,7 @@ impl BrowserWindow {
         }
         items.push((MenuItem::new(t("browser.tab.move_to_space_action"), true), TabMenuAction::None));
         for space in &self.session.spaces {
-            let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+            let title = if space.title.is_empty() { t("browser.share.kind.space") } else { space.title.clone() };
             let mut item = MenuItem::new(title, true).nested(1).symbol(&space.system_image_name);
             item.checked = space.id == tab.space_id();
             items.push((item, TabMenuAction::MoveTo(space.id.clone())));
@@ -3494,7 +3529,7 @@ impl BrowserWindow {
             apply(self, window, cx);
             return;
         }
-        let name = if destination.title.is_empty() { "Space" } else { &destination.title };
+        let name = if destination.title.is_empty() { ts("browser.share.kind.space") } else { &destination.title };
         let prefix = if split { "browser.profile_move.tabs" } else { "browser.profile_move.tab" };
         let title = tf(&format!("{prefix}_title"), &[name]);
         let message = tf(&format!("{prefix}_message"), &[name]);
@@ -4625,7 +4660,7 @@ impl BrowserWindow {
             .id(row_id.clone())
             .role(Role::Group)
             .accessibility_id(row_id)
-            .aria_label(format!("Split View: {label}"))
+            .aria_label(format!("{}: {label}", t("browser.split.button")))
             .relative()
             .w(width)
             .h(theme::row_height())
@@ -4865,21 +4900,26 @@ impl BrowserWindow {
         let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id).cloned() else { return };
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let others: Vec<_> = self.session.spaces.iter().filter(|other| other.id != space_id).cloned().collect();
-        let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+        let title = if space.title.is_empty() { t("browser.share.kind.space") } else { space.title.clone() };
         let mut items: Vec<(MenuItem, SpaceMenuAction)> = vec![
-            (MenuItem::new("Change Space Icon…", true), SpaceMenuAction::ChangeIcon),
-            (MenuItem::new("Rename Space…", true), SpaceMenuAction::Rename),
-            (MenuItem::new("Edit Theme Color…", true), SpaceMenuAction::EditTheme),
+            (MenuItem::new(ts("browser.space.change_icon_action"), true), SpaceMenuAction::ChangeIcon),
+            (MenuItem::new(ts("browser.space.rename_action"), true), SpaceMenuAction::Rename),
+            (MenuItem::new(ts("browser.space.edit_theme_action"), true), SpaceMenuAction::EditTheme),
         ];
         // Show or Hide Space Header, beside the sidebar only, as the Mac app's Library card leaves it out.
         if source != SpaceMenuSource::Library {
-            let title = if super::shows_space_header() { "Hide Space Header" } else { "Show Space Header" };
+            let title = if super::shows_space_header() {
+                ts("browser.space.hide_header_action")
+            } else {
+                ts("browser.space.show_header_action")
+            };
             items.push((MenuItem::new(title, true), SpaceMenuAction::ToggleHeader));
         }
         // Set Profile lists the profiles, the Space's own checked, as the Mac app's `updateSpaceProfileMenu`.
         crate::profiles::refresh();
         let profiles = crate::profiles::profiles();
-        items.push((MenuItem::new("Set Profile", !profiles.is_empty()), SpaceMenuAction::None));
+        items
+            .push((MenuItem::new(ts("browser.space.set_profile_action"), !profiles.is_empty()), SpaceMenuAction::None));
         let current = self.session.space_profile(space_id);
         let current = current.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE);
         for profile in &profiles {
@@ -4889,20 +4929,26 @@ impl BrowserWindow {
         }
         if !profiles.is_empty() {
             items.push((MenuItem::separator().nested(1), SpaceMenuAction::None));
-            items.push((MenuItem::new("New Profile…", true).nested(1), SpaceMenuAction::NewProfile));
+            items.push((
+                MenuItem::new(ts("browser.space.menu_new_profile"), true).nested(1),
+                SpaceMenuAction::NewProfile,
+            ));
         }
         items.push((MenuItem::separator(), SpaceMenuAction::None));
         if source == SpaceMenuSource::Header {
-            items.push((MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder));
-            items.push((MenuItem::new("Live Folders", true), SpaceMenuAction::None));
+            items.push((MenuItem::new(ts("browser.pinned_tab_folder.new_action"), true), SpaceMenuAction::NewFolder));
+            items.push((MenuItem::new(ts("browser.live_folders.menu"), true), SpaceMenuAction::None));
             items.push((MenuItem::new("GitHub", true).nested(1), SpaceMenuAction::GitHubLiveFolder));
         }
-        items.push((MenuItem::new("Share Space…", true), SpaceMenuAction::Share));
+        items.push((MenuItem::new(ts("browser.share.space"), true), SpaceMenuAction::Share));
         if source != SpaceMenuSource::Dock && !others.is_empty() {
             items.push((MenuItem::separator(), SpaceMenuAction::None));
-            items.push((MenuItem::new(format!("Export “{title}” into Folder"), true), SpaceMenuAction::None));
+            items.push((
+                MenuItem::new(crate::ui::settings::tf("browser.space.export_into_folder", &[&title]), true),
+                SpaceMenuAction::None,
+            ));
             for other in &others {
-                let name = if other.title.is_empty() { "Space".to_owned() } else { other.title.clone() };
+                let name = if other.title.is_empty() { t("browser.share.kind.space") } else { other.title.clone() };
                 items.push((
                     MenuItem::new(name, true).nested(1).symbol(&other.system_image_name),
                     SpaceMenuAction::ExportInto(other.id.clone()),
@@ -4912,15 +4958,15 @@ impl BrowserWindow {
         if source != SpaceMenuSource::Library {
             items.extend([
                 (MenuItem::separator(), SpaceMenuAction::None),
-                (MenuItem::new("Manage Spaces…", true), SpaceMenuAction::Manage),
+                (MenuItem::new(ts("browser.menu.manage_spaces"), true), SpaceMenuAction::Manage),
             ]);
         }
         let resettable = !self.session.resettable_tabs(space_id).is_empty();
         items.extend([
             (MenuItem::separator(), SpaceMenuAction::None),
-            (MenuItem::new("Reset all tabs in this Space", resettable), SpaceMenuAction::Reset),
+            (MenuItem::new(ts("browser.menu.reset_space_tabs"), resettable), SpaceMenuAction::Reset),
             (MenuItem::separator(), SpaceMenuAction::None),
-            (MenuItem::new("Delete Space", self.session.spaces.len() > 1), SpaceMenuAction::Delete),
+            (MenuItem::new(ts("browser.space.delete_action"), self.session.spaces.len() > 1), SpaceMenuAction::Delete),
         ]);
         let space_id = space_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
@@ -5044,15 +5090,15 @@ impl BrowserWindow {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let items: Vec<(MenuItem, Choice)> = if folder {
             vec![
-                (MenuItem::new("Rename…", true), Choice::Rename),
+                (MenuItem::new(ts("browser.tab.rename_action"), true), Choice::Rename),
                 (MenuItem::separator(), Choice::None),
-                (MenuItem::new("Remove Folder", true), Choice::Ungroup),
-                (MenuItem::new("Archive Tabs in Folder", true), Choice::Archive),
+                (MenuItem::new(ts("browser.today_folder.remove"), true), Choice::Ungroup),
+                (MenuItem::new(ts("browser.today_folder.archive"), true), Choice::Archive),
             ]
         } else {
             vec![
-                (MenuItem::new("Ungroup", true), Choice::Ungroup),
-                (MenuItem::new("Archive Tabs in Group", true), Choice::Archive),
+                (MenuItem::new(ts("browser.max.sidebar.ungroup"), true), Choice::Ungroup),
+                (MenuItem::new(ts("browser.max.sidebar.archive_group"), true), Choice::Archive),
             ]
         };
         let group = group_id.to_owned();
@@ -5112,25 +5158,37 @@ impl BrowserWindow {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let moves = self.session.spaces.iter().any(|space| space.id != folder.space_id);
         let mut items: Vec<(MenuItem, FolderMenuAction)> = vec![
-            (MenuItem::new("New Nested Folder…", true), FolderMenuAction::NewNested),
-            (MenuItem::new(format!("Turn “{}” into Space", folder.title), true), FolderMenuAction::TurnIntoSpace),
-            (MenuItem::new("Copy All Links", true), FolderMenuAction::CopyAllLinks),
+            (MenuItem::new(ts("browser.pinned_tab_folder.new_nested"), true), FolderMenuAction::NewNested),
+            (
+                MenuItem::new(
+                    crate::ui::settings::tf("browser.pinned_tab_folder.turn_into_space", &[&folder.title]),
+                    true,
+                ),
+                FolderMenuAction::TurnIntoSpace,
+            ),
+            (MenuItem::new(ts("browser.pinned_tab_folder.copy_all_links"), true), FolderMenuAction::CopyAllLinks),
             // With Option (Alt) held: the same links as a Markdown list.
-            (MenuItem::new("Copy All Links as Markdown", true).alternate(), FolderMenuAction::CopyAllLinksAsMarkdown),
-            (MenuItem::new("Share Folder…", true), FolderMenuAction::Share),
+            (
+                MenuItem::new(ts("browser.pinned_tab_folder.copy_all_links_markdown"), true).alternate(),
+                FolderMenuAction::CopyAllLinksAsMarkdown,
+            ),
+            (MenuItem::new(ts("browser.share.folder"), true), FolderMenuAction::Share),
             (MenuItem::separator(), FolderMenuAction::None),
-            (MenuItem::new("Change Icon…", true), FolderMenuAction::ChangeIcon),
+            (MenuItem::new(ts("browser.tab.change_icon_action"), true), FolderMenuAction::ChangeIcon),
         ];
         if folder.system_image_name.is_some() {
-            items.push((MenuItem::new("No Icon", true), FolderMenuAction::FolderIcon));
+            items.push((
+                MenuItem::new(ts("browser.pinned_tab_folder.no_icon_action"), true),
+                FolderMenuAction::FolderIcon,
+            ));
         }
-        items.push((MenuItem::new("Rename…", true), FolderMenuAction::Rename));
+        items.push((MenuItem::new(ts("browser.tab.rename_action"), true), FolderMenuAction::Rename));
         items.push((MenuItem::separator(), FolderMenuAction::None));
-        items.push((MenuItem::new("Duplicate", true), FolderMenuAction::Duplicate));
+        items.push((MenuItem::new(ts("browser.tab.duplicate_action"), true), FolderMenuAction::Duplicate));
         if moves {
-            items.push((MenuItem::new("Move to", true), FolderMenuAction::None));
+            items.push((MenuItem::new(ts("browser.tab.move_to_space_action"), true), FolderMenuAction::None));
             for space in self.session.spaces.iter().filter(|space| space.id != folder.space_id) {
-                let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+                let title = if space.title.is_empty() { t("browser.share.kind.space") } else { space.title.clone() };
                 items.push((
                     MenuItem::new(title, true).nested(1).symbol(&space.system_image_name),
                     FolderMenuAction::MoveTo(space.id.clone()),
@@ -5138,7 +5196,7 @@ impl BrowserWindow {
             }
         }
         items.push((MenuItem::separator(), FolderMenuAction::None));
-        items.push((MenuItem::new("Delete", true), FolderMenuAction::Delete));
+        items.push((MenuItem::new(ts("browser.menu.delete"), true), FolderMenuAction::Delete));
         let folder_id = folder_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
@@ -5303,14 +5361,18 @@ impl BrowserWindow {
             items.push((MenuItem::separator(), SplitMenuAction::None));
         }
         items.extend([
-            (MenuItem::new("Separate All Tabs", true), SplitMenuAction::SeparateAll),
+            (MenuItem::new(t("browser.split.separate_all_tabs"), true), SplitMenuAction::SeparateAll),
             (
                 MenuItem::new(t("browser.split.add_tab"), members.len() < openarc_core::split_view::MAXIMUM_PANES),
                 SplitMenuAction::AddSplitView,
             ),
             (
                 MenuItem::new(
-                    if vertical { "Convert to Horizontal Split View" } else { "Convert to Vertical Split View" },
+                    t(if vertical {
+                        "browser.split.convert_to_horizontal"
+                    } else {
+                        "browser.split.convert_to_vertical"
+                    }),
                     true,
                 ),
                 SplitMenuAction::ToggleOrientation,
@@ -5331,8 +5393,11 @@ impl BrowserWindow {
                 (MenuItem::separator().nested(1), SplitMenuAction::None),
                 (share_item(tab).nested(1), pane(TabMenuAction::Share)),
                 (
-                    MenuItem::new(if muted { "Unmute" } else { "Mute" }, muted || self.audible.contains(member))
-                        .nested(1),
+                    MenuItem::new(
+                        t(if muted { "browser.tab.menu_unmute_action" } else { "browser.tab.menu_mute_action" }),
+                        muted || self.audible.contains(member),
+                    )
+                    .nested(1),
                     pane(TabMenuAction::SetMuted(!muted)),
                 ),
                 (
@@ -5348,9 +5413,9 @@ impl BrowserWindow {
             ]);
         }
         items.push((MenuItem::separator(), SplitMenuAction::None));
-        items.push((MenuItem::new("Change Icon…", true), SplitMenuAction::ChangeIcon));
+        items.push((MenuItem::new(t("browser.split.change_icon_action"), true), SplitMenuAction::ChangeIcon));
         if group.system_image_name.is_some() {
-            items.push((MenuItem::new("No Icon", true), SplitMenuAction::NoIcon));
+            items.push((MenuItem::new(t("browser.pinned_tab_folder.no_icon_action"), true), SplitMenuAction::NoIcon));
         }
         items.push((MenuItem::new(t("browser.tab.rename_action"), true), SplitMenuAction::Rename));
         items.push((MenuItem::separator(), SplitMenuAction::None));
@@ -5362,7 +5427,7 @@ impl BrowserWindow {
         if !self.is_spaceless() {
             items.push((MenuItem::new(t("browser.tab.move_to_space_action"), true), SplitMenuAction::None));
             for space in &self.session.spaces {
-                let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+                let title = if space.title.is_empty() { t("browser.share.kind.space") } else { space.title.clone() };
                 let mut item = MenuItem::new(title, true).nested(1).symbol(&space.system_image_name);
                 item.checked = space.id == tab.space_id();
                 items.push((item, SplitMenuAction::MoveTo(space.id.clone())));

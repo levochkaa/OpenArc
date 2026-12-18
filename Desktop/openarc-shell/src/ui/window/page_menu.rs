@@ -110,9 +110,12 @@ fn items(params: &ContextMenuParams, can_go_back: bool, can_go_forward: bool) ->
                     "reload" => named(true, Choice::Reload).map(|(item, choice)| (item.shortcut("r", control), choice)),
                     "print" => named(true, Choice::Print),
                     "inspect" => named(true, Choice::Inspect),
-                    "spelling:none" => Some((MenuItem::new("No Guesses Found", false), Choice::None)),
+                    "spelling:none" => Some((
+                        MenuItem::new(crate::ui::settings::ts("browser.spelling.no_guesses"), false),
+                        Choice::None,
+                    )),
                     "spelling:add" => Some((
-                        MenuItem::new("Add to Dictionary", true),
+                        MenuItem::new(crate::ui::settings::ts("browser.spelling.add_to_dictionary"), true),
                         Choice::AddToDictionary(params.misspelled_word.clone()),
                     )),
                     spelling if spelling.starts_with("spelling:replace:") => spelling

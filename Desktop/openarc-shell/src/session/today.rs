@@ -12,7 +12,7 @@ use openarc_core::{
     },
 };
 
-use super::{DEFAULT_FOLDER_TITLE, Session, TabId, new_id};
+use super::{Session, TabId, default_folder_title, new_id};
 
 /// Tidy Tabs' Undo name (`BrowserStrings.maxTidyTabs`).
 pub const TIDY_TABS: &str = "browser.max.tidy_tabs";
@@ -150,7 +150,7 @@ impl Session {
         let folder = CoreTodayGroup {
             id: new_id(),
             space_id: space,
-            title: DEFAULT_FOLDER_TITLE.to_owned(),
+            title: default_folder_title(),
             tab_sync_ids: plan.member_sync_ids,
             is_folder: Some(true),
             is_collapsed: None,

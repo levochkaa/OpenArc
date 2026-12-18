@@ -12,7 +12,7 @@ use gpui::{
 };
 use openarc_native::processes::{self, Usage};
 
-use super::settings::{controls, controls::Colors, t};
+use super::settings::{controls, controls::Colors, t, tf};
 use crate::ui::theme;
 
 actions!(openarc, [OpenTaskManager]);
@@ -52,7 +52,7 @@ fn open(cx: &mut App) {
     // On whole points, as `NSWindow.center` places it.
     let framed = size(window_size.width, window_size.height + px(TITLE_BAR));
     let origin = crate::ui::window::windows::centered_in(visible, framed).origin;
-    let title = t("browser.menu.task_manager").replace("Open ", "");
+    let title = t("browser.task_manager.title");
     let options = WindowOptions {
         display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),
@@ -164,11 +164,11 @@ fn memory(bytes: u64) -> String {
     if bytes < KB {
         format!("{bytes} bytes")
     } else if bytes < KB * KB {
-        format!("{:.0} KB", bytes / KB)
+        tf("browser.bytes.kilobytes", &[&format!("{:.0}", bytes / KB)])
     } else if bytes < KB * KB * KB {
-        format!("{} MB", crate::ui::downloads::trimmed(format!("{:.1}", bytes / (KB * KB))))
+        tf("browser.bytes.megabytes", &[&crate::ui::downloads::trimmed(format!("{:.1}", bytes / (KB * KB)))])
     } else {
-        format!("{} GB", crate::ui::downloads::trimmed(format!("{:.2}", bytes / (KB * KB * KB))))
+        tf("browser.bytes.gigabytes", &[&crate::ui::downloads::trimmed(format!("{:.2}", bytes / (KB * KB * KB)))])
     }
 }
 

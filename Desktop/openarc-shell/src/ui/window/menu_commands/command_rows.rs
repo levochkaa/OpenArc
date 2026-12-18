@@ -227,18 +227,23 @@ fn display_title(id: &str, state: &MenuState) -> Option<String> {
                 t("browser.settings.content.show_bookmarks_bar")
             }
         }
-        "toggleSplitOrientation" => {
-            if state.split_vertical { "Convert to Horizontal Split View" } else { "Convert to Vertical Split View" }
-                .to_owned()
-        }
+        "toggleSplitOrientation" => t(if state.split_vertical {
+            "browser.split.convert_to_horizontal"
+        } else {
+            "browser.split.convert_to_vertical"
+        }),
         "toggleSidebarPosition" => {
-            if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" }.to_owned()
+            t(if state.sidebar_on_right { "browser.menu.move_sidebar_left" } else { "browser.menu.move_sidebar_right" })
         }
-        "expandCurrentSplit" => {
-            if state.split_expanded { "Show All Split Panes" } else { "Expand Current Split" }.to_owned()
+        "expandCurrentSplit" => t(if state.split_expanded {
+            "browser.menu.show_all_split_panes"
+        } else {
+            "browser.menu.expand_current_split"
+        }),
+        "toggleSiteToolbar" => {
+            t(if state.site_toolbar { "browser.menu.hide_toolbar" } else { "browser.menu.show_toolbar" })
         }
-        "toggleSiteToolbar" => if state.site_toolbar { "Hide Toolbar" } else { "Show Toolbar" }.to_owned(),
-        "togglePinTab" => if state.shown_pinned { "Unpin Tab" } else { "Pin Tab" }.to_owned(),
+        "togglePinTab" => t(if state.shown_pinned { "browser.menu.unpin_tab" } else { "browser.menu.pin_tab" }),
         _ => return None,
     })
 }

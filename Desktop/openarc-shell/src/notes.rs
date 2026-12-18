@@ -20,7 +20,9 @@ use openarc_core::{
 use crate::session::SessionStorage;
 
 /// The title of a note without one, and its title field's placeholder.
-pub const UNTITLED: &str = "Untitled";
+pub fn untitled() -> &'static str {
+    crate::ui::settings::ts("browser.notes.untitled")
+}
 
 /// A note: its title and its body as Markdown; pictures live beside it, named in the Markdown as
 /// `note-image:<id>`.
@@ -37,7 +39,7 @@ pub struct Note {
 impl Note {
     /// The title, or "Untitled" for a note without one.
     pub fn display_title(&self) -> String {
-        core_notes::display_title(&self.title, UNTITLED)
+        core_notes::display_title(&self.title, untitled())
     }
 
     /// No title and no text: closing it deletes it.
@@ -93,7 +95,7 @@ pub struct NotesStore {
 
 impl NotesStore {
     pub fn new(storage: Option<Rc<dyn SessionStorage>>) -> Self {
-        let index = CoreNotesIndex::new(UNTITLED.to_owned());
+        let index = CoreNotesIndex::new(untitled().to_owned());
         let mut notes = HashMap::new();
         if let Some(storage) = &storage {
             match storage.load_notes() {

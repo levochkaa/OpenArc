@@ -6,6 +6,7 @@ use gpui::{App, AppContext as _, Context, Window, WindowBounds, WindowOptions, p
 
 use super::BrowserWindow;
 use crate::extensions::{self, ActionResult};
+use crate::ui::settings::ts;
 
 /// The panel: 320 by 200 points until the page says its size, under the system's title bar, 40 pt in from the browser
 /// window's leading edge and 10 pt below its top (`actionWindowOffset`).
@@ -229,26 +230,33 @@ pub(crate) fn menu_items(
     let mut items = vec![
         (MenuItem::new(extension.name.clone(), true), MenuChoice::Store),
         (MenuItem::separator(), MenuChoice::None),
-        (MenuItem::new("This Can Read and Change Site Data", true), MenuChoice::None),
-        (MenuItem::new("When You Click the Extension", true).nested(1), MenuChoice::None),
+        (MenuItem::new(ts("browser.extensions.site_access.menu"), true), MenuChoice::None),
+        (MenuItem::new(ts("browser.extensions.site_access.on_click"), true).nested(1), MenuChoice::None),
     ];
     if let Some(host) = host {
-        items.push((MenuItem::new(format!("On {host}"), true).nested(1), MenuChoice::None));
+        items.push((
+            MenuItem::new(crate::ui::settings::tf("browser.extensions.site_access.current_site", &[&host]), true)
+                .nested(1),
+            MenuChoice::None,
+        ));
     }
-    let mut all_sites = MenuItem::new("On All Sites", true).nested(1);
+    let mut all_sites = MenuItem::new(ts("browser.extensions.site_access.all_sites"), true).nested(1);
     all_sites.symbol = Some("checkmark".to_owned());
     items.extend([
         (all_sites, MenuChoice::None),
         (MenuItem::separator().nested(1), MenuChoice::None),
-        (MenuItem::new("Learn More About Site Access", true).nested(1), MenuChoice::None),
+        (MenuItem::new(ts("browser.extensions.site_access.learn_more"), true).nested(1), MenuChoice::None),
         (MenuItem::separator(), MenuChoice::None),
-        (MenuItem::new("Remove from OpenArc", true), MenuChoice::Remove),
-        (MenuItem::new(if pinned { "Unpin" } else { "Pin" }, true), MenuChoice::TogglePinned),
+        (MenuItem::new(ts("browser.extensions.remove_from_openarc"), true), MenuChoice::Remove),
+        (
+            MenuItem::new(if pinned { ts("browser.extensions.unpin") } else { ts("browser.extensions.pin") }, true),
+            MenuChoice::TogglePinned,
+        ),
         (MenuItem::separator(), MenuChoice::None),
-        (MenuItem::new("Manage Extension", true), MenuChoice::Details),
-        (MenuItem::new("View Web Permissions", true), MenuChoice::Details),
+        (MenuItem::new(ts("browser.extensions.manage_extension"), true), MenuChoice::Details),
+        (MenuItem::new(ts("browser.extensions.view_web_permissions"), true), MenuChoice::Details),
         (MenuItem::separator(), MenuChoice::None),
-        (MenuItem::new("Inspect Popup", false), MenuChoice::None),
+        (MenuItem::new(ts("browser.extensions.inspect_popup"), false), MenuChoice::None),
     ]);
     items
 }

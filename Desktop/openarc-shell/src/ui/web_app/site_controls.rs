@@ -13,6 +13,7 @@ use std::rc::Rc;
 use gpui::{Context, Pixels, Point, Window, point, px};
 
 use super::{EDGE, TOOLBAR_PADDING, WebApp};
+use crate::ui::settings::ts;
 use crate::{
     boosts,
     engine::{PageEngine, PageId},
@@ -185,28 +186,27 @@ impl WebApp {
         let has_page = self.site_page().is_some();
         let can_edit_boost = self.current_boost_host().is_some() && page_tools::is_web(&url);
         let mut items = vec![
-            (MenuItem::new("Clear Cache", has_page), Choice::ClearCache),
-            (MenuItem::new("Clear Cookies", has_page), Choice::ClearCookies),
+            (MenuItem::new(ts("browser.site_control.clear_cache"), has_page), Choice::ClearCache),
+            (MenuItem::new(ts("browser.site_control.clear_cookies"), has_page), Choice::ClearCookies),
             (MenuItem::separator(), Choice::None),
         ];
         if let Some(on) = panel::developer_mode_on(&url) {
-            let title =
-                if on { "Turn off Developer Mode for this site" } else { "Turn on Developer Mode for this site" };
+            let title = if on { ts("browser.menu.developer_mode_off") } else { ts("browser.menu.developer_mode_on") };
             items.push((MenuItem::new(title, true), Choice::DeveloperMode));
         }
         items.extend([
             // The Boosts' list is the browser window's Library.
-            (MenuItem::new("Manage Boosts…", false), Choice::None),
-            (MenuItem::new("New Boost…", can_edit_boost), Choice::NewBoost),
-            (MenuItem::new("New Boost from Description…", can_edit_boost), Choice::DescribeBoost),
+            (MenuItem::new(ts("browser.site_control.manage_boosts"), false), Choice::None),
+            (MenuItem::new(ts("browser.site_control.new_boost_menu"), can_edit_boost), Choice::NewBoost),
+            (MenuItem::new(ts("browser.menu.describe_boost"), can_edit_boost), Choice::DescribeBoost),
             (MenuItem::separator(), Choice::None),
-            (MenuItem::new("Show Video Viewer", self.can_use_page_tools()), Choice::VideoViewer),
-            (MenuItem::new("Manage", true), Choice::Manage),
-            (MenuItem::new("Add Extension…", true), Choice::Add),
+            (MenuItem::new(ts("browser.menu.toggle_video_viewer"), self.can_use_page_tools()), Choice::VideoViewer),
+            (MenuItem::new(ts("browser.extensions.manage"), true), Choice::Manage),
+            (MenuItem::new(ts("browser.extensions.add"), true), Choice::Add),
             (MenuItem::separator(), Choice::None),
             (
                 MenuItem::new(
-                    "All Site Settings…",
+                    ts("browser.site_control.all_site_settings"),
                     openarc_core::site_permissions::origin(url.clone())
                         .is_some_and(|origin| origin.starts_with("http")),
                 ),

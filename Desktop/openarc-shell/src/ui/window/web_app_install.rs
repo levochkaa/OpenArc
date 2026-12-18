@@ -234,7 +234,7 @@ impl BrowserWindow {
                                 view,
                                 &t("browser.web_app.operation_failed.title"),
                                 &error_message(&error),
-                                "OK",
+                                crate::ui::settings::ts("browser.js_dialog.ok"),
                             )
                         };
                     }

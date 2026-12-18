@@ -26,6 +26,7 @@ use gpui::{
 };
 use openarc_core::downloads::viewer::{CoreFileViewerEngine, CoreFileViewerKind};
 
+use crate::ui::settings::{t, ts};
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -359,10 +360,13 @@ impl FileViewer {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let picture = kind(&file, self.engine.as_ref()) == Some(CoreFileViewerKind::Image);
         let items = vec![
-            MenuItem::new(if picture { "Copy Image" } else { "Copy File" }, crate::platform::can_copy_file(picture)),
-            MenuItem::new(if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" }, true),
+            MenuItem::new(
+                if picture { ts("browser.downloads.copy_image") } else { ts("browser.downloads.copy_file") },
+                crate::platform::can_copy_file(picture),
+            ),
+            MenuItem::new(ts("browser.downloads.reveal"), true),
             MenuItem::separator(),
-            MenuItem::new(crate::ui::window::TRASH_TITLE, true),
+            MenuItem::new(crate::ui::window::trash_title(), true),
         ];
         cx.spawn_in(window, async move |this, cx| {
             let Some(chosen) = anchor.show(cx, position, &items).await else { return };
@@ -468,7 +472,7 @@ impl Render for FileViewer {
         let close = self.bar_button(
             "browser.file-viewer.close",
             "xmark",
-            "Close",
+            ts("browser.command_bar.close"),
             8.,
             true,
             &theme,
@@ -478,7 +482,7 @@ impl Render for FileViewer {
         let previous = self.bar_button(
             "browser.file-viewer.previous",
             "chevron.left",
-            "Previous File",
+            ts("browser.file_viewer.previous"),
             8. + BUTTON + 8.,
             self.index > 0,
             &theme,
@@ -488,7 +492,7 @@ impl Render for FileViewer {
         let next = self.bar_button(
             "browser.file-viewer.next",
             "chevron.right",
-            "Next File",
+            ts("browser.file_viewer.next"),
             8. + BUTTON * 2. + 10.,
             self.index + 1 < self.files.len(),
             &theme,
@@ -499,7 +503,7 @@ impl Render for FileViewer {
             Some(application) => {
                 crate::ui::settings::strings::tf("browser.downloads.open_in_app", &[application.as_str()])
             }
-            None => "Open".to_owned(),
+            None => t("browser.downloads.open"),
         };
         let arrow = symbol("arrow.up.right", 11., Weight::Semibold);
         let hover = theme.current_url_button_hover;

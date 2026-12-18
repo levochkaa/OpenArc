@@ -13,6 +13,7 @@ use gpui::{
     RenderImage, Role, SharedString, Task, Window, actions, div, img, point, prelude::*, px, size, svg,
 };
 
+use crate::ui::settings::ts;
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -526,7 +527,7 @@ impl PeekPanel {
             return;
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let mut items = vec![MenuItem::new("Open In", false)];
+        let mut items = vec![MenuItem::new(ts("browser.peek.open_in"), false)];
         items.extend(self.spaces.iter().map(|space| MenuItem::new(space.title.clone(), true).symbol(&space.icon)));
         let spaces = self.spaces.clone();
         // The menu runs its own event loop, so it shows outside this update.
@@ -837,12 +838,20 @@ impl Render for PeekPanel {
         // The window's own background, as the small window's bar shows it.
         let background = if theme.dark { gpui::rgba(0x1b1b1bff) } else { gpui::rgba(0xececebff) };
         let host = page_link::panel_address(&self.url);
-        let close =
-            self.bar_button("browser.peek.close", "xmark", "Close", 6., scale, &theme, |this, cx| this.close(cx), cx);
+        let close = self.bar_button(
+            "browser.peek.close",
+            "xmark",
+            ts("browser.command_bar.close"),
+            6.,
+            scale,
+            &theme,
+            |this, cx| this.close(cx),
+            cx,
+        );
         let open = self.bar_button(
             "browser.peek.open-in-tab",
             "arrow.up.left.and.arrow.down.right",
-            "Open as Tab",
+            ts("browser.peek.open_in_tab"),
             width - 6. - BUTTON,
             scale,
             &theme,
@@ -852,7 +861,7 @@ impl Render for PeekPanel {
         let split = self.bar_button(
             "browser.peek.open-in-split",
             "rectangle.split.2x1",
-            "Open in Split View",
+            ts("browser.peek.open_in_split_view"),
             width - 6. - BUTTON * 2. - 2.,
             scale,
             &theme,

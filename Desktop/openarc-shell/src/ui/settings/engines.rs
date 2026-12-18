@@ -107,7 +107,7 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
                     gpui::PromptLevel::Info,
                     &t("browser.settings.engine.other_profiles"),
                     None,
-                    &[gpui::PromptButton::ok("OK")],
+                    &[gpui::PromptButton::ok(crate::ui::settings::ts("browser.js_dialog.ok"))],
                     cx,
                 );
                 return;

@@ -20,7 +20,9 @@ const REFERENCE_DATE: f64 = 978_307_200.;
 const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) \
                           Version/26.0 Safari/605.1.15";
 /// What a notification says when the page's text changed and no model judges the change.
-pub const CHANGED: &str = "The page changed since OpenArc last checked it.";
+pub fn changed() -> String {
+    crate::ui::settings::t("browser.page_watch.changed")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Frequency {

@@ -10,6 +10,7 @@ use super::{
     BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload, ToggleSidebar,
     window_drag::{self, BarPress},
 };
+use crate::ui::settings::ts;
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
     fade::{FadeEdge, fade_toward},
@@ -264,7 +265,11 @@ impl BrowserWindow {
             "browser.sidebar.toggle",
             TooltipContent {
                 keys: vec!["⌘".into(), "S".into()],
-                ..TooltipContent::new(if self.sidebar_visible { "Hide sidebar" } else { "Show sidebar" })
+                ..TooltipContent::new(if self.sidebar_visible {
+                    ts("browser.sidebar.hide")
+                } else {
+                    ts("browser.sidebar.show")
+                })
             },
             cx,
         );
@@ -295,7 +300,9 @@ impl BrowserWindow {
         .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)));
         let back_tip = self.button_tooltip(
             "browser.site.back",
-            TooltipContent { keys: vec!["⌘".into(), "[".into()], ..TooltipContent::new("Go back") },
+            TooltipContent {
+                keys: vec!["⌘".into(), "[".into()], ..TooltipContent::new(ts("browser.navigation.back"))
+            },
             cx,
         );
         let back = chrome_button_hovered(
@@ -327,7 +334,10 @@ impl BrowserWindow {
         });
         let forward_tip = self.button_tooltip(
             "browser.site.forward",
-            TooltipContent { keys: vec!["⌘".into(), "]".into()], ..TooltipContent::new("Go forward") },
+            TooltipContent {
+                keys: vec!["⌘".into(), "]".into()],
+                ..TooltipContent::new(ts("browser.navigation.forward"))
+            },
             cx,
         );
         let forward = chrome_button_hovered(
@@ -360,9 +370,12 @@ impl BrowserWindow {
         let reload_tip = self.button_tooltip(
             "browser.site.reload",
             if shows_stop {
-                TooltipContent::new("Stop Loading")
+                TooltipContent::new(ts("browser.navigation.stop_loading"))
             } else {
-                TooltipContent { keys: vec!["⌘".into(), "R".into()], ..TooltipContent::new("Reload this page") }
+                TooltipContent {
+                    keys: vec!["⌘".into(), "R".into()],
+                    ..TooltipContent::new(ts("browser.navigation.refresh"))
+                }
             },
             cx,
         );
@@ -581,9 +594,16 @@ impl BrowserWindow {
             // Over the row: its press is the button's, not the row's.
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
-        let copy_tip =
-            self.button_tooltip("browser.site.copy-url", TooltipContent::new("Copy Link").keys(&["⇧", "⌘", "C"]), cx);
-        let site_tip = self.button_tooltip("browser.site.controls", TooltipContent::new("Site Control Center"), cx);
+        let copy_tip = self.button_tooltip(
+            "browser.site.copy-url",
+            TooltipContent::new(ts("browser.tab.copy_link_action")).keys(&["⇧", "⌘", "C"]),
+            cx,
+        );
+        let site_tip = self.button_tooltip(
+            "browser.site.controls",
+            TooltipContent::new(ts("browser.site_control_center.action")),
+            cx,
+        );
         let copy_symbol = if self.link_copied.is_some() { "checkmark" } else { "link" };
         let copy = action(
             "browser.site.copy-url",
@@ -689,7 +709,8 @@ impl BrowserWindow {
             .collect();
         let chat = if shows_chat {
             let id = "browser.site.chat";
-            let chat_tip = self.button_tooltip(id, TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
+            let chat_tip =
+                self.button_tooltip(id, TooltipContent::new(ts("browser.menu.show_chat")).keys(&["⌘", "B"]), cx);
             let style = ButtonStyle::current_url(theme);
             Some(
                 chrome_button_hovered(
@@ -739,9 +760,9 @@ impl BrowserWindow {
             .role(Role::Button)
             .accessibility_id("browser.sidebar.url")
             .aria_label(if placeholder {
-                "Search or Enter URL...".to_owned()
+                crate::ui::settings::t("browser.command_bar.placeholder")
             } else if dangerous {
-                format!("Not Secure, {url}")
+                format!("{}, {url}", crate::ui::settings::t("browser.site_control.not_secure"))
             } else {
                 url.clone()
             })
@@ -824,7 +845,7 @@ impl BrowserWindow {
                     .text_size(px(13.))
                     .line_height(px(17.))
                     .text_color(if placeholder { theme.address_prompt() } else { theme.current_url_text })
-                    .child(if placeholder { "Search or Enter URL...".to_owned() } else { url }),
+                    .child(if placeholder { crate::ui::settings::t("browser.command_bar.placeholder") } else { url }),
             ))
             .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
                 row.children(extension_buttons).children(plugin_buttons).child(copy).child(site).children(chat)

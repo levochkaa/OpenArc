@@ -1,8 +1,8 @@
 //! Native and GPUI windows share the same localized string tables.
 
 use std::{
-    collections::HashMap,
-    sync::{OnceLock, RwLock},
+    collections::{HashMap, HashSet},
+    sync::{Mutex, OnceLock, RwLock},
 };
 
 pub(super) const PREFERENCE: &str = "browser.settings.appLanguage";
@@ -192,6 +192,20 @@ pub fn t(key: &str) -> String {
         .unwrap_or_else(|| key.to_owned())
 }
 
+/// [`t`] as a `&'static str`, for a label kept where the code holds a literal's type: a `match` arm, a field, a row
+/// of a table. Each different text is kept once for the life of the process.
+pub fn ts(key: &str) -> &'static str {
+    static KEPT: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let text = t(key);
+    let mut kept = KEPT.get_or_init(Mutex::default).lock().expect("kept texts");
+    if let Some(&found) = kept.get(text.as_str()) {
+        return found;
+    }
+    let text: &'static str = Box::leak(text.into_boxed_str());
+    kept.insert(text);
+    text
+}
+
 /// The suffix of the keys this system reads before the Mac's own ([`t`]).
 const SYSTEM: Option<&str> = if cfg!(target_os = "windows") {
     Some("windows")
@@ -280,6 +294,13 @@ mod tests {
     fn reads_the_mac_apps_strings() {
         assert_eq!(t("browser.settings.general"), "General");
         assert_eq!(t("browser.no.such.key"), "browser.no.such.key");
+    }
+
+    #[test]
+    fn keeps_one_copy_of_a_text() {
+        let first = ts("browser.settings.general");
+        assert_eq!(first, "General");
+        assert!(std::ptr::eq(first, ts("browser.settings.general")));
     }
 
     #[test]

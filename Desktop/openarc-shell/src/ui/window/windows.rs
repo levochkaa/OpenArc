@@ -1904,7 +1904,7 @@ fn small_window_space_target(source: &SmallWindowSource, cx: &App) -> Option<Win
 pub(crate) fn small_window_space_title(source: &SmallWindowSource, cx: &App) -> Option<String> {
     let view = small_window_space_target(source, cx)?.read(cx).ok()?;
     let space = view.session.selected_space();
-    Some(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
+    Some(if space.title.is_empty() { crate::ui::settings::t("browser.share.kind.space") } else { space.title.clone() })
 }
 
 pub(crate) fn small_window_spaces(
@@ -2795,10 +2795,10 @@ impl BrowserWindow {
     /// The window's title while it shows no tab: the Space's, or an incognito window's own.
     pub(super) fn title_without_tab(&self) -> String {
         if self.windows.blank {
-            return "Blank Window".to_owned();
+            return crate::ui::settings::t("browser.menu.blank_window");
         }
         if self.windows.incognito {
-            return "New Incognito Window".to_owned();
+            return crate::ui::settings::t("browser.menu.new_incognito_window");
         }
         self.session.selected_space().title.clone()
     }

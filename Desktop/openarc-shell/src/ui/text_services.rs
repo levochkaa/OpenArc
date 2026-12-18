@@ -5,6 +5,7 @@
 //! Fields, the note editor and the Easel's text handle what they can; elsewhere the item shows unavailable, as
 //! AppKit's does with no text view in front.
 
+use crate::ui::settings::ts;
 use gpui::{Action, Menu, MenuItem, OsAction};
 
 gpui::actions!(
@@ -119,31 +120,34 @@ fn item(title: &'static str, action: impl Action, selector: &'static str) -> Men
 /// steps, the step named.
 pub fn undo_items() -> [MenuItem; 2] {
     let (undo, redo) = UNDO_NAMES.with(std::cell::Cell::get);
-    let title = |verb: &str, name: Option<&str>| match name {
-        Some(name) if !name.is_empty() => format!("{verb} {name}"),
-        _ => verb.to_owned(),
+    // "Undo Typing", in the words the command bar's Undo and Redo rows use.
+    let title = |plain: &str, named: &str, name: Option<&str>| match name {
+        Some(name) if !name.is_empty() => crate::ui::settings::tf(named, &[name]),
+        _ => crate::ui::settings::t(plain),
     };
+    let undo_title = || title("browser.menu.undo", "browser.command_bar.action.undo", undo);
+    let redo_title = || title("browser.menu.redo", "browser.command_bar.action.redo", redo);
     let (browser_undo, browser_redo) = BROWSER_ROUTE.with(std::cell::Cell::get);
     [
         if browser_undo {
-            MenuItem::action(title("Undo", undo), Undo)
+            MenuItem::action(undo_title(), Undo)
         } else {
-            MenuItem::os_action(title("Undo", undo), Undo, OsAction::Responder("undo:"))
+            MenuItem::os_action(undo_title(), Undo, OsAction::Responder("undo:"))
         },
         if browser_redo {
-            MenuItem::action(title("Redo", redo), Redo)
+            MenuItem::action(redo_title(), Redo)
         } else {
-            MenuItem::os_action(title("Redo", redo), Redo, OsAction::Responder("redo:"))
+            MenuItem::os_action(redo_title(), Redo, OsAction::Responder("redo:"))
         },
     ]
 }
 
 pub fn paste_and_match_style() -> MenuItem {
-    item("Paste and Match Style", PasteAndMatchStyle, "pasteAndMatchStyle:")
+    item(ts("browser.menu.paste_and_match_style"), PasteAndMatchStyle, "pasteAndMatchStyle:")
 }
 
 pub fn delete() -> MenuItem {
-    item("Delete", Delete, "delete:")
+    item(ts("browser.menu.delete"), Delete, "delete:")
 }
 
 /// The Edit menu's submenus after Find: Spelling and Grammar, Substitutions, Transformations, Speech, Format.
@@ -151,15 +155,19 @@ pub fn submenus() -> Vec<MenuItem> {
     let checks = checks();
     vec![
         MenuItem::submenu(
-            Menu::new("Spelling and Grammar").items([
-                item("Show Spelling and Grammar", ShowSpellingAndGrammar, "showGuessPanel:"),
-                item("Check Document Now", CheckDocumentNow, "checkSpelling:"),
-                item("Check Spelling While Typing", ToggleContinuousSpellChecking, "toggleContinuousSpellChecking:")
-                    .checked(checks.spelling),
-                item("Check Grammar With Spelling", ToggleGrammarChecking, "toggleGrammarChecking:")
+            Menu::new(ts("browser.menu.spelling")).items([
+                item(ts("browser.menu.show_spelling"), ShowSpellingAndGrammar, "showGuessPanel:"),
+                item(ts("browser.menu.check_document"), CheckDocumentNow, "checkSpelling:"),
+                item(
+                    ts("browser.menu.check_while_typing"),
+                    ToggleContinuousSpellChecking,
+                    "toggleContinuousSpellChecking:",
+                )
+                .checked(checks.spelling),
+                item(ts("browser.menu.check_grammar"), ToggleGrammarChecking, "toggleGrammarChecking:")
                     .checked(checks.grammar),
                 item(
-                    "Correct Spelling Automatically",
+                    ts("browser.menu.correct_spelling"),
                     ToggleAutomaticSpellingCorrection,
                     "toggleAutomaticSpellingCorrection:",
                 )
@@ -167,34 +175,39 @@ pub fn submenus() -> Vec<MenuItem> {
             ]),
         ),
         MenuItem::submenu(
-            Menu::new("Substitutions").items([
-                item("Show Substitutions", ShowSubstitutions, "orderFrontSubstitutionsPanel:"),
-                item("Smart Copy/Paste", ToggleSmartCopyPaste, "toggleSmartInsertDelete:")
+            Menu::new(ts("browser.menu.substitutions")).items([
+                item(ts("browser.menu.show_substitutions"), ShowSubstitutions, "orderFrontSubstitutionsPanel:"),
+                item(ts("browser.menu.smart_copy_paste"), ToggleSmartCopyPaste, "toggleSmartInsertDelete:")
                     .checked(checks.smart_copy_paste),
-                item("Smart Quotes", ToggleSmartQuotes, "toggleAutomaticQuoteSubstitution:").checked(checks.quotes),
-                item("Smart Dashes", ToggleSmartDashes, "toggleAutomaticDashSubstitution:").checked(checks.dashes),
-                item("Smart Links", ToggleSmartLinks, "toggleAutomaticLinkDetection:").checked(checks.links),
-                item("Data Detectors", ToggleDataDetectors, "toggleAutomaticDataDetection:")
+                item(ts("browser.menu.smart_quotes"), ToggleSmartQuotes, "toggleAutomaticQuoteSubstitution:")
+                    .checked(checks.quotes),
+                item(ts("browser.menu.smart_dashes"), ToggleSmartDashes, "toggleAutomaticDashSubstitution:")
+                    .checked(checks.dashes),
+                item(ts("browser.menu.smart_links"), ToggleSmartLinks, "toggleAutomaticLinkDetection:")
+                    .checked(checks.links),
+                item(ts("browser.menu.data_detectors"), ToggleDataDetectors, "toggleAutomaticDataDetection:")
                     .checked(checks.data_detectors),
-                item("Text Replacement", ToggleTextReplacement, "toggleAutomaticTextReplacement:")
+                item(ts("browser.menu.text_replacement"), ToggleTextReplacement, "toggleAutomaticTextReplacement:")
                     .checked(checks.replacement),
             ]),
         ),
-        MenuItem::submenu(Menu::new("Transformations").items([
-            item("Make Upper Case", UppercaseWord, "uppercaseWord:"),
-            item("Make Lower Case", LowercaseWord, "lowercaseWord:"),
-            item("Capitalize", CapitalizeWord, "capitalizeWord:"),
+        MenuItem::submenu(Menu::new(ts("browser.menu.transformations")).items([
+            item(ts("browser.menu.upper_case"), UppercaseWord, "uppercaseWord:"),
+            item(ts("browser.menu.lower_case"), LowercaseWord, "lowercaseWord:"),
+            item(ts("browser.menu.capitalize"), CapitalizeWord, "capitalizeWord:"),
         ])),
-        MenuItem::submenu(Menu::new("Speech").items([
-            item("Start Speaking", StartSpeaking, "startSpeaking:"),
-            item("Stop Speaking", StopSpeaking, "stopSpeaking:"),
+        MenuItem::submenu(Menu::new(ts("browser.menu.speech")).items([
+            item(ts("browser.menu.start_speaking"), StartSpeaking, "startSpeaking:"),
+            item(ts("browser.menu.stop_speaking"), StopSpeaking, "stopSpeaking:"),
         ])),
         // Format ▸ Font: the Mac app's own items, which the shell's editors take, and a page's selection otherwise.
-        MenuItem::submenu(Menu::new("Format").items([MenuItem::submenu(Menu::new("Font").items([
-            MenuItem::action("Bold", Bold),
-            MenuItem::action("Italic", Italic),
-            MenuItem::action("Underline", Underline),
-        ]))])),
+        MenuItem::submenu(Menu::new(ts("browser.menu.format")).items([MenuItem::submenu(
+            Menu::new(ts("browser.menu.font")).items([
+                MenuItem::action(ts("browser.menu.bold"), Bold),
+                MenuItem::action(ts("browser.menu.italic"), Italic),
+                MenuItem::action(ts("browser.menu.underline"), Underline),
+            ]),
+        )])),
     ]
 }
 

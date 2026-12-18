@@ -16,6 +16,7 @@ use openarc_core::web_apps::WebAppConfiguration;
 
 mod site_controls;
 
+use crate::ui::settings::ts;
 use crate::{
     engine::{PageCommand, PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -184,58 +185,68 @@ fn set_menus(configuration: &WebAppConfiguration, cx: &mut App) {
         Menu::new(name.clone()).items([
             MenuItem::action(t("browser.web_app.info_action"), ShowWebAppInfo),
             MenuItem::separator(),
-            MenuItem::os_submenu("Services", gpui::SystemMenuType::Services),
+            MenuItem::os_submenu(ts("browser.menu.services"), gpui::SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action(format!("Hide {name}"), crate::ui::window::HideApp),
-            MenuItem::action("Hide Others", crate::ui::window::HideOtherApps),
-            MenuItem::action("Show All", crate::ui::window::ShowAllApps),
+            MenuItem::action(tf("browser.menu.hide", &[&name]), crate::ui::window::HideApp),
+            MenuItem::action(ts("browser.menu.hide_others"), crate::ui::window::HideOtherApps),
+            MenuItem::action(ts("browser.menu.show_all"), crate::ui::window::ShowAllApps),
             MenuItem::separator(),
-            MenuItem::action(format!("Quit {name}"), Quit),
+            MenuItem::action(tf("browser.menu.quit", &[&name]), Quit),
         ]),
-        Menu::new("File").items([
+        Menu::new(ts("browser.menu.file")).items([
             MenuItem::action(t("browser.web_app.open_in_browser_action"), OpenWebAppInBrowser),
             MenuItem::separator(),
-            MenuItem::action("Print", PrintWebAppPage),
+            MenuItem::action(ts("browser.menu.print"), PrintWebAppPage),
             MenuItem::separator(),
             MenuItem::action(t("browser.web_app.close_window_action"), CloseTab),
         ]),
-        Menu::new("Edit").items([
+        Menu::new(ts("browser.menu.edit")).items([
             // A page undoes its own typing: the items go to the view with the keyboard, with their keys.
-            MenuItem::os_action("Undo", crate::ui::text_services::Undo, OsAction::Responder("undo:")),
-            MenuItem::os_action("Redo", crate::ui::text_services::Redo, OsAction::Responder("redo:")),
+            MenuItem::os_action(ts("browser.menu.undo"), crate::ui::text_services::Undo, OsAction::Responder("undo:")),
+            MenuItem::os_action(ts("browser.menu.redo"), crate::ui::text_services::Redo, OsAction::Responder("redo:")),
             MenuItem::separator(),
-            MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
+            MenuItem::os_action(ts("browser.menu.cut"), text_input::Cut, OsAction::Cut),
+            MenuItem::os_action(ts("browser.menu.copy"), text_input::Copy, OsAction::Copy),
+            MenuItem::os_action(ts("browser.menu.paste"), text_input::Paste, OsAction::Paste),
             crate::ui::text_services::paste_and_match_style(),
             MenuItem::separator(),
-            MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+            MenuItem::os_action(ts("browser.menu.select_all"), text_input::SelectAll, OsAction::SelectAll),
             MenuItem::separator(),
-            MenuItem::submenu(Menu::new("Find").items([
-                MenuItem::action("Find…", FindInPage),
-                MenuItem::action("Find Next", FindNextInWebApp),
-                MenuItem::action("Find Previous", FindPreviousInWebApp),
+            MenuItem::submenu(Menu::new(ts("browser.menu.find.title")).items([
+                MenuItem::action(ts("browser.menu.find"), FindInPage),
+                MenuItem::action(ts("browser.menu.find_next"), FindNextInWebApp),
+                MenuItem::action(ts("browser.menu.find_previous"), FindPreviousInWebApp),
             ])),
         ]),
-        Menu::new("View").items([
-            MenuItem::action("Refresh the Page", Reload),
-            MenuItem::action("Force Refresh the Page", ForceReloadWebApp),
+        Menu::new(ts("browser.menu.view")).items([
+            MenuItem::action(ts("browser.menu.refresh_page"), Reload),
+            MenuItem::action(ts("browser.menu.force_refresh"), ForceReloadWebApp),
             MenuItem::separator(),
             MenuItem::action(t("browser.web_app.always_show_toolbar_in_fullscreen"), ToggleWebAppToolbarInFullScreen)
                 .checked(toolbar),
             MenuItem::action(t("browser.web_app.always_show_full_urls"), ToggleWebAppFullUrls).checked(full_urls),
         ]),
-        Menu::new("View History")
-            .items([MenuItem::action("Go Back", GoBack), MenuItem::action("Go Forward", GoForward)]),
-        Menu::new("Window").items([
+        Menu::new(ts("browser.menu.history")).items([
+            MenuItem::action(ts("browser.menu.go_back"), GoBack),
+            MenuItem::action(ts("browser.menu.go_forward"), GoForward),
+        ]),
+        Menu::new(ts("browser.menu.window")).items([
             // AppKit adds Minimize All and Zoom All as their Option alternates.
-            MenuItem::os_action("Minimize Window", crate::ui::window::MinimizeWindow, OsAction::Minimize),
-            MenuItem::os_action("Zoom", crate::ui::window::ZoomWindow, OsAction::Zoom),
+            MenuItem::os_action(ts("browser.menu.minimize"), crate::ui::window::MinimizeWindow, OsAction::Minimize),
+            MenuItem::os_action(ts("browser.menu.zoom"), crate::ui::window::ZoomWindow, OsAction::Zoom),
             // In Window, after the system's Fill and Center (`keep_full_screen_after_center`), as the AppKit
             // interface's installed site has it.
-            MenuItem::os_action("Enter Full Screen", crate::ui::window::EnterFullScreen, OsAction::ToggleFullScreen),
+            MenuItem::os_action(
+                ts("browser.menu.enter_full_screen"),
+                crate::ui::window::EnterFullScreen,
+                OsAction::ToggleFullScreen,
+            ),
             MenuItem::separator(),
-            MenuItem::os_action("Bring All to Front", crate::ui::window::BringAllToFront, OsAction::BringAllToFront),
+            MenuItem::os_action(
+                ts("browser.menu.bring_all_to_front"),
+                crate::ui::window::BringAllToFront,
+                OsAction::BringAllToFront,
+            ),
         ]),
     ]);
     openarc_native::leave_writing_tools();
@@ -682,13 +693,13 @@ impl WebApp {
             item(t("browser.web_app.zoom_out_action"), has_page && Some(&zoom) != ZOOM_PERCENTAGES.first()).nested(1),
             item(t("browser.web_app.zoom_reset_action"), has_page && zoom != 100).nested(1),
             item(t("browser.web_app.zoom_in_action"), has_page && Some(&zoom) != ZOOM_PERCENTAGES.last()).nested(1),
-            item("Print".to_owned(), has_page),
-            item("Find…".to_owned(), has_page),
+            item(crate::ui::settings::t("browser.menu.print"), has_page),
+            item(crate::ui::settings::t("browser.menu.find"), has_page),
             item(t("browser.web_app.edit_menu"), true),
-            item("Cut".to_owned(), true).nested(1),
-            item("Copy".to_owned(), true).nested(1),
-            item("Paste".to_owned(), true).nested(1),
-            item("Select All".to_owned(), true).nested(1),
+            item(crate::ui::settings::t("browser.menu.cut"), true).nested(1),
+            item(crate::ui::settings::t("browser.menu.copy"), true).nested(1),
+            item(crate::ui::settings::t("browser.menu.paste"), true).nested(1),
+            item(crate::ui::settings::t("browser.menu.select_all"), true).nested(1),
             item(t("browser.web_app.cast_action"), has_page),
         ];
         cx.spawn_in(window, async move |this, cx| {
@@ -738,7 +749,7 @@ impl WebApp {
         let Some(page) = self.shown() else { return self.configuration.name.clone() };
         if full_urls {
             return openarc_core::web::display::url_full_display_string(page.url.clone())
-                .unwrap_or_else(|| "New Tab".to_owned());
+                .unwrap_or_else(|| crate::ui::settings::t("browser.tab.new"));
         }
         let title = page.title.trim();
         if !title.is_empty() {
@@ -788,7 +799,7 @@ impl WebApp {
         )
         .role(Role::Button)
         .accessibility_id("browser.webapp.reload")
-        .aria_label(if shows_stop { "Stop Loading" } else { "Reload" })
+        .aria_label(if shows_stop { ts("browser.navigation.stop_loading") } else { ts("browser.context.reload") })
         .absolute()
         .left(back_x + button + BUTTON_SPACING)
         .top(px(0.))

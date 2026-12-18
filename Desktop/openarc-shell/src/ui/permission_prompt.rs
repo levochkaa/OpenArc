@@ -14,6 +14,7 @@ use gpui::{
 };
 
 use crate::engine::{PageEngine, PageEvent, PageId};
+use crate::ui::settings::ts;
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button},
     symbols::{Weight, symbol},
@@ -218,24 +219,22 @@ impl Permissions {
 
 /// What one kind of request asks, as the AppKit interface's `BrowserSitePermissionKind` says it, and its symbol.
 fn kind(name: &str) -> (&'static str, &'static str) {
-    let computer = if cfg!(target_os = "macos") { "Mac" } else { "computer" };
-    match (name, computer) {
-        ("camera", _) => ("video", "Use your camera"),
-        ("microphone", _) => ("mic", "Use your microphone"),
-        ("location", _) => ("location", "Know your location"),
-        ("notifications", _) => ("bell", "Show notifications"),
-        ("clipboard", _) => ("doc.on.clipboard", "See text and images you copy"),
-        ("midi", _) => ("pianokeys", "Use your MIDI devices"),
-        ("windowManagement", _) => ("macwindow.on.rectangle", "Manage windows on all your displays"),
-        ("localFonts", "Mac") => ("textformat", "Use the fonts on your Mac"),
-        ("localFonts", _) => ("textformat", "Use the fonts on your computer"),
-        ("idleDetection", "Mac") => ("moon.zzz", "Know when you are using your Mac"),
-        ("idleDetection", _) => ("moon.zzz", "Know when you are using your computer"),
-        ("storageAccess", _) => ("externaldrive", "Use its cookies on this site"),
-        ("multipleDownloads", _) => ("square.and.arrow.down.on.square", "Download several files"),
-        (_, "Mac") => ("hand.raised", "Use other features of your Mac"),
-        _ => ("hand.raised", "Use other features of your computer"),
-    }
+    // The three that name the Mac have their own words for Windows and Linux (`strings::t`).
+    let (symbol, key) = match name {
+        "camera" => ("video", "browser.site_permission.camera"),
+        "microphone" => ("mic", "browser.site_permission.microphone"),
+        "location" => ("location", "browser.site_permission.location"),
+        "notifications" => ("bell", "browser.site_permission.notifications"),
+        "clipboard" => ("doc.on.clipboard", "browser.site_permission.clipboard"),
+        "midi" => ("pianokeys", "browser.site_permission.midi"),
+        "windowManagement" => ("macwindow.on.rectangle", "browser.site_permission.window_management"),
+        "localFonts" => ("textformat", "browser.site_permission.local_fonts"),
+        "idleDetection" => ("moon.zzz", "browser.site_permission.idle_detection"),
+        "storageAccess" => ("externaldrive", "browser.site_permission.storage_access"),
+        "multipleDownloads" => ("square.and.arrow.down.on.square", "browser.site_permission.multiple_downloads"),
+        _ => ("hand.raised", "browser.site_permission.other"),
+    };
+    (symbol, ts(key))
 }
 
 /// The site as the prompt names it: its host, or the whole origin when it has none.
@@ -259,7 +258,7 @@ impl PermissionPrompt {
     pub fn new(prompt: u64, origin: &str, kinds: Vec<String>, theme: Theme) -> Self {
         Self {
             prompt,
-            title: format!("{} wants to", display_origin(origin)).into(),
+            title: crate::ui::settings::tf("browser.site_permission.title", &[&display_origin(origin)]).into(),
             kinds,
             theme,
             shown_at: Instant::now(),
@@ -391,8 +390,20 @@ impl Render for PermissionPrompt {
                     .flex()
                     .justify_end()
                     .gap(px(8.))
-                    .child(button("browser.site-permission.block", "Block", false, false, cx))
-                    .child(button("browser.site-permission.allow", "Allow", true, true, cx)),
+                    .child(button(
+                        "browser.site-permission.block",
+                        ts("browser.site_permission.block"),
+                        false,
+                        false,
+                        cx,
+                    ))
+                    .child(button(
+                        "browser.site-permission.allow",
+                        ts("browser.site_permission.allow"),
+                        true,
+                        true,
+                        cx,
+                    )),
             )
             .child(close)
     }

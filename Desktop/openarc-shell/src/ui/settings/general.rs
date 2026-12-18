@@ -534,8 +534,9 @@ pub(crate) fn relative_time(seconds_since_epoch: f64) -> String {
     let now =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|now| now.as_secs_f64()).unwrap_or(0.);
     let ago = (now - seconds_since_epoch).max(0.);
+    // One key for exactly one of a unit and one for several, as the string tables hold no plural rules.
     let (count, unit) = match ago {
-        ago if ago < 60. => (ago as u64, "second"),
+        ago if ago < 60. => return t("browser.relative_time.now"),
         ago if ago < 3600. => ((ago / 60.) as u64, "minute"),
         ago if ago < 86_400. => ((ago / 3600.) as u64, "hour"),
         ago if ago < 7. * 86_400. => ((ago / 86_400.) as u64, "day"),
@@ -543,15 +544,16 @@ pub(crate) fn relative_time(seconds_since_epoch: f64) -> String {
         ago if ago < 365. * 86_400. => ((ago / (30. * 86_400.)) as u64, "month"),
         ago => ((ago / (365. * 86_400.)) as u64, "year"),
     };
-    if count == 0 {
-        return "in 0 seconds".to_owned();
+    if count == 1 {
+        return t(&format!("browser.relative_time.{unit}"));
     }
-    format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
+    tf(&format!("browser.relative_time.{unit}s"), &[&count.to_string()])
 }
 
 fn filter_lists_row(settings: &CoreContentBlockingSettings, colors: &Colors) -> AnyElement {
     let status = match lists_downloaded_at(settings) {
-        Some(date) => tf("browser.settings.privacy.filter_lists.updated", &[&relative_time(date)]),
+        // The sentence ends with its own period, after a time that may end with an abbreviation's.
+        Some(date) => tf("browser.settings.privacy.filter_lists.updated", &[relative_time(date).trim_end_matches('.')]),
         None => t("browser.settings.privacy.filter_lists.bundled"),
     };
     let enabled = settings.blocks_ads || settings.blocks_trackers || settings.blocks_cookie_banners;

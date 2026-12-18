@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use super::theme;
+use crate::ui::settings::ts;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Control {
@@ -98,7 +99,14 @@ pub fn window_controls(window: &mut Window, cx: &mut App) -> Option<Div> {
                 .role(gpui::Role::Button)
                 .accessibility_id(format!("browser.window.control.{index}"))
                 .aria_label(
-                    ["Close Window", "Minimize Window", "Full Screen"].get(index as usize).copied().unwrap_or_default(),
+                    [
+                        ts("browser.web_app.close_window_action"),
+                        ts("browser.menu.minimize"),
+                        ts("browser.window.full_screen_button"),
+                    ]
+                    .get(index as usize)
+                    .copied()
+                    .unwrap_or_default(),
                 )
                 // Their kinds, which give them the window buttons' subroles.
                 .aria_role_description(

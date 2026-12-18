@@ -10,6 +10,7 @@ use gpui::{Bounds, Context, Pixels, Window, point, px, size};
 use openarc_native::commands::{self as native, Finding, checking};
 
 use super::{Field, NoteEditor};
+use crate::ui::settings::ts;
 use crate::{
     notes::document::{Mark, byte_to_utf16, utf16_to_byte},
     ui::text_services::{self as services, TextChecks, Transformation},
@@ -94,7 +95,7 @@ impl NoteEditor {
     fn delete_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let field = self.focused(window);
         let range = self.smart_delete_range(field);
-        self.undo_name = Some("Delete");
+        self.undo_name = Some(ts("browser.menu.delete"));
         self.delete_range(field, range, cx);
     }
 

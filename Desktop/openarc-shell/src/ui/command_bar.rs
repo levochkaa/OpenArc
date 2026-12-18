@@ -9,6 +9,7 @@ use gpui::{
     actions, div, prelude::*, px, svg,
 };
 
+use crate::ui::settings::{t, ts};
 use crate::{
     instant_answers::{InstantAnswer, Kind},
     session::TabId,
@@ -261,7 +262,7 @@ pub fn row_id(suggestion: &Suggestion) -> String {
         Suggestion::Command { plugin, command, title, .. } => {
             ("command", "", title, format!("openarc-plugin-command:{plugin}/{command}"), "")
         }
-        Suggestion::Ask { prompt } => ("aiSearch", "", "Ask in Chat", ask_url(prompt), ""),
+        Suggestion::Ask { prompt } => ("aiSearch", "", ts("browser.command_bar.ask_chat"), ask_url(prompt), ""),
         Suggestion::Named { action, .. } => {
             ("command", "", &action.title, openarc_core::command_actions::named_action_identity(action.clone()), "")
         }
@@ -339,7 +340,7 @@ fn ask_url(prompt: &str) -> String {
 impl CommandBar {
     pub fn new(mode: CommandBarMode, text: String, theme: Theme, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            let mut input = TextInput::new("Search or Enter URL...", cx);
+            let mut input = TextInput::new(ts("browser.command_bar.placeholder"), cx);
             input.text_color = theme.primary_text.into();
             input.placeholder_color = theme.command_prompt(mode == CommandBarMode::NewTab).into();
             input.set_text(text, true, cx);
@@ -528,7 +529,7 @@ impl CommandBar {
         if self.searching_site() {
             super::settings::t("browser.command_bar.site_search.placeholder")
         } else {
-            "Search or Enter URL...".to_owned()
+            t("browser.command_bar.placeholder")
         }
     }
 
@@ -875,7 +876,7 @@ impl CommandBar {
         let badge_width = badge.as_ref().map(|text| px(text.chars().count() as f32 * 9. + 14.));
         let switch_label = match suggestion {
             Suggestion::SwitchToTab { space: Some(space), .. } => space.clone(),
-            _ => "Switch to Tab".to_owned(),
+            _ => t("browser.command_bar.switch_to_tab"),
         };
         let (symbol_name, title, detail, switches) = match suggestion {
             Suggestion::Command { title, detail, symbol, .. } => (
@@ -899,7 +900,7 @@ impl CommandBar {
                 false,
             ),
             // AppKit's AI search row: "Ask in Chat — typed text" under sparkles.
-            Suggestion::Ask { prompt } => ("sparkles", "Ask in Chat".to_owned(), format!("— {prompt}"), false),
+            Suggestion::Ask { prompt } => ("sparkles", t("browser.command_bar.ask_chat"), format!("— {prompt}"), false),
             // An open tab shows only its title, with Switch to Tab.
             Suggestion::SwitchToTab { title, .. } => ("globe", title.clone(), String::new(), true),
             // "Title — detail", the detail after a dash.
@@ -1341,7 +1342,7 @@ impl CommandBar {
         let theme = &self.theme;
         let copies = answer.copy.is_some();
         let copied = self.answer_copied.is_some();
-        let source = if copied { Some("Copied".to_owned()) } else { answer.source.clone() };
+        let source = if copied { Some(t("browser.instant_answer.copied")) } else { answer.source.clone() };
         let action = symbol(
             if copied {
                 "checkmark"

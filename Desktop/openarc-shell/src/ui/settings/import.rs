@@ -55,7 +55,13 @@ pub fn import_bookmarks_html(target: WindowHandle<BrowserWindow>, window: &mut g
         count => tf("browser.settings.import_bookmarks_html_result", &[&count.to_string()]),
     };
     // NSAlert's own button when none is added.
-    let answer = window.prompt(gpui::PromptLevel::Info, &title, Some(&message), &[gpui::PromptButton::ok("OK")], cx);
+    let answer = window.prompt(
+        gpui::PromptLevel::Info,
+        &title,
+        Some(&message),
+        &[gpui::PromptButton::ok(crate::ui::settings::ts("browser.js_dialog.ok"))],
+        cx,
+    );
     cx.spawn(async move |_| {
         let _ = answer.await;
     })

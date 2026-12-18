@@ -16,10 +16,11 @@ use gpui::{
 use openarc_core::notes::markdown::CoreNoteBlock;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use crate::ui::settings::ts;
 use crate::{
     notes::{
-        UNTITLED,
         document::{self, Document, IMAGE_CHARACTER, Mark, Marks, byte_to_utf16, utf16_to_byte},
+        untitled,
     },
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
@@ -563,7 +564,7 @@ impl NoteEditor {
 
     /// The note as Markdown, its title first, as Copy as Markdown and Export give it.
     pub fn markdown_document(&self) -> String {
-        let title = openarc_core::notes::display_title(self.title.document.text(), UNTITLED);
+        let title = openarc_core::notes::display_title(self.title.document.text(), untitled());
         openarc_core::notes::export_document(&title, &self.body.document.to_markdown())
     }
 
@@ -595,7 +596,7 @@ impl NoteEditor {
     // MARK: Editing
 
     fn snapshot(&mut self, coalesce: bool) {
-        let name = self.undo_name.take().unwrap_or("Typing");
+        let name = self.undo_name.take().unwrap_or_else(|| ts("browser.easel.undo.typing"));
         if coalesce && self.coalescing {
             return;
         }
@@ -911,7 +912,7 @@ impl NoteEditor {
         self.copy(window, cx);
         let field = self.focused(window);
         let selection = self.smart_delete_range(field);
-        self.undo_name = Some("Cut");
+        self.undo_name = Some(ts("browser.menu.cut"));
         self.delete_range(field, selection, cx);
     }
 
@@ -923,7 +924,7 @@ impl NoteEditor {
         let text = item.text();
         if field == Field::Title || plain {
             if let Some(text) = text {
-                self.undo_name = Some("Paste");
+                self.undo_name = Some(ts("browser.menu.paste"));
                 let text = self.smart_paste_text(field, &text);
                 self.replace_selection(field, &text, cx);
             }
@@ -944,7 +945,7 @@ impl NoteEditor {
         let markdown = item.metadata().cloned().or(text.clone());
         if let Some(markdown) = markdown {
             let pasted = Document::from_markdown(&markdown);
-            self.undo_name = Some("Paste");
+            self.undo_name = Some(ts("browser.menu.paste"));
             self.snapshot(false);
             if pasted.paragraph_count() == 1 {
                 // One line keeps the paragraph it lands in.
@@ -1059,9 +1060,16 @@ impl NoteEditor {
         let remove = if current.is_some() { RemoveButton::Last } else { RemoveButton::Hidden };
         let current = current.unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
-            let answer =
-                crate::ui::dialogs::link_prompt(cx, "Link to", &current, "https://", "Add Link", "Remove Link", remove)
-                    .await;
+            let answer = crate::ui::dialogs::link_prompt(
+                cx,
+                ts("browser.notes.link_prompt"),
+                &current,
+                "https://",
+                ts("browser.notes.link_apply"),
+                ts("browser.notes.link_remove"),
+                remove,
+            )
+            .await;
             let link = match answer {
                 Some(LinkAnswer::Link(typed)) if typed.is_empty() => return,
                 Some(LinkAnswer::Link(typed)) if typed.contains("://") || typed.starts_with("mailto:") => Some(typed),
@@ -1082,10 +1090,10 @@ impl NoteEditor {
     fn show_paragraph_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let blocks = [
-            ("Text", CoreNoteBlock::Paragraph),
-            ("Heading 1", CoreNoteBlock::Heading { level: 1 }),
-            ("Heading 2", CoreNoteBlock::Heading { level: 2 }),
-            ("Heading 3", CoreNoteBlock::Heading { level: 3 }),
+            (ts("browser.notes.format.text"), CoreNoteBlock::Paragraph),
+            (ts("browser.notes.format.heading1"), CoreNoteBlock::Heading { level: 1 }),
+            (ts("browser.notes.format.heading2"), CoreNoteBlock::Heading { level: 2 }),
+            (ts("browser.notes.format.heading3"), CoreNoteBlock::Heading { level: 3 }),
         ];
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<openarc_native::MenuItem> =
@@ -1102,13 +1110,13 @@ impl NoteEditor {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         self.save_now(cx);
         let document = self.markdown_document();
-        let title = openarc_core::notes::display_title(self.title.document.text(), UNTITLED);
+        let title = openarc_core::notes::display_title(self.title.document.text(), untitled());
         cx.spawn_in(window, async move |this, cx| {
             let menu = vec![
-                MenuItem::new("Copy as Markdown", true),
-                MenuItem::new("Export as Markdown…", true),
+                MenuItem::new(ts("browser.notes.copy_markdown"), true),
+                MenuItem::new(ts("browser.notes.export_markdown"), true),
                 MenuItem::separator(),
-                MenuItem::new("Delete Note…", true),
+                MenuItem::new(ts("browser.notes.delete"), true),
             ];
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             match chosen {
@@ -1120,10 +1128,10 @@ impl NoteEditor {
                 }
                 3 => {
                     let question = openarc_native::Confirmation {
-                        title: &format!("Delete “{title}”?"),
-                        message: "The note and its images are deleted for good. This can’t be undone.",
-                        confirm: "Delete",
-                        cancel: "Cancel",
+                        title: &crate::ui::settings::tf("browser.notes.delete_confirm_title", &[&title]),
+                        message: ts("browser.notes.delete_confirm_message"),
+                        confirm: ts("browser.notes.delete_button"),
+                        cancel: ts("browser.notes.cancel_button"),
                         suppression: None,
                     };
                     if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0 {
@@ -1138,7 +1146,7 @@ impl NoteEditor {
 
     /// Export as Markdown…: the note's file where the person chooses, its pictures in `attachments` beside it.
     fn export_markdown(&mut self, title: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let name = format!("{}.md", openarc_core::notes::export_file_name(title, UNTITLED));
+        let name = format!("{}.md", openarc_core::notes::export_file_name(title, untitled()));
         let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join("Downloads");
         // `UTType(filenameExtension: "md")`, a sheet on the note's window on macOS.
         let panel = crate::ui::dialogs::FilePanel { types: &["md"], title: "", message: "" };
@@ -1408,8 +1416,8 @@ impl NoteEditor {
         // The placeholder of an empty field, laid out as typed text is.
         let placeholder = document.is_empty().then(|| {
             let (text, size, weight) = match field {
-                Field::Title => (UNTITLED, TITLE_SIZE, FontWeight::BOLD),
-                Field::Body => ("Start writing", BODY_SIZE, FontWeight::NORMAL),
+                Field::Title => (untitled(), TITLE_SIZE, FontWeight::BOLD),
+                Field::Body => (ts("browser.notes.body_placeholder"), BODY_SIZE, FontWeight::NORMAL),
             };
             window
                 .text_system()
@@ -1749,14 +1757,34 @@ impl NoteEditor {
         let document = &self.body.document;
         let block = document.block(document.paragraph_at(selection.start));
         let buttons: [(&str, &str, &str, bool); 8] = [
-            ("textformat.size", "Text", "paragraph", false),
-            ("bold", "Bold", "bold", document.has_mark(Mark::Bold, &selection)),
-            ("italic", "Italic", "italic", document.has_mark(Mark::Italic, &selection)),
-            ("underline", "Underline", "underline", document.has_mark(Mark::Underline, &selection)),
-            ("strikethrough", "Strikethrough", "strikethrough", document.has_mark(Mark::Strikethrough, &selection)),
-            ("list.bullet", "Bulleted List", "bulleted", matches!(block, CoreNoteBlock::Bulleted { .. })),
-            ("list.number", "Numbered List", "numbered", matches!(block, CoreNoteBlock::Numbered { .. })),
-            ("link", "Link", "link", document.link_at(selection.start).is_some()),
+            ("textformat.size", ts("browser.notes.format.text"), "paragraph", false),
+            ("bold", ts("browser.notes.format.bold"), "bold", document.has_mark(Mark::Bold, &selection)),
+            ("italic", ts("browser.notes.format.italic"), "italic", document.has_mark(Mark::Italic, &selection)),
+            (
+                "underline",
+                ts("browser.notes.format.underline"),
+                "underline",
+                document.has_mark(Mark::Underline, &selection),
+            ),
+            (
+                "strikethrough",
+                ts("browser.notes.format.strikethrough"),
+                "strikethrough",
+                document.has_mark(Mark::Strikethrough, &selection),
+            ),
+            (
+                "list.bullet",
+                ts("browser.notes.format.bulleted_list"),
+                "bulleted",
+                matches!(block, CoreNoteBlock::Bulleted { .. }),
+            ),
+            (
+                "list.number",
+                ts("browser.notes.format.numbered_list"),
+                "numbered",
+                matches!(block, CoreNoteBlock::Numbered { .. }),
+            ),
+            ("link", ts("browser.notes.format.link"), "link", document.link_at(selection.start).is_some()),
         ];
         let style = ButtonStyle {
             width: None,

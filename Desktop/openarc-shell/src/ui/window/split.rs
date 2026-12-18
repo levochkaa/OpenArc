@@ -13,6 +13,7 @@ use openarc_core::sync::model::{CoreTabSplitGroup, CoreTabSplitOrientation};
 
 use super::{BrowserWindow, PageCommand};
 use crate::session::SplitInsertion;
+use crate::ui::settings::ts;
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button},
     motion::{Animated, Curve},
@@ -1039,8 +1040,8 @@ impl BrowserWindow {
             (format!("browser.split.pane-bar.{name}.{tab_id}"), symbol_name, label, enabled)
         };
         let buttons = [
-            button("back", "chevron.left", "Back", tab.can_go_back),
-            button("forward", "chevron.right", "Forward", tab.can_go_forward),
+            button("back", "chevron.left", ts("browser.context.back"), tab.can_go_back),
+            button("forward", "chevron.right", ts("browser.context.forward"), tab.can_go_forward),
         ];
         let y = px(((PANE_BAR - 28.) / 2.).round());
         let mut bar = div()
@@ -1089,7 +1090,7 @@ impl BrowserWindow {
                 )
                 .role(Role::Button)
                 .accessibility_id(id)
-                .aria_label(if loading { "Stop Loading" } else { "Reload" })
+                .aria_label(if loading { ts("browser.navigation.stop_loading") } else { ts("browser.context.reload") })
                 .absolute()
                 .left(x)
                 .top(y)

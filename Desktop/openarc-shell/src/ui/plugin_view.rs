@@ -232,7 +232,11 @@ impl PluginView {
         colors: &Colors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let title = if action.title.is_empty() { "Run".to_owned() } else { action.title.clone() };
+        let title = if action.title.is_empty() {
+            crate::ui::settings::t("browser.plugins.action.run")
+        } else {
+            action.title.clone()
+        };
         let id =
             SharedString::from(format!("browser.plugin.action.{}", action.handler.clone().unwrap_or(title.clone())));
         let icon = action.icon.clone();

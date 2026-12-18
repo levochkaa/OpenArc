@@ -49,15 +49,15 @@ impl Tool {
     }
 
     pub fn title(self) -> &'static str {
-        match self {
-            Tool::Pointer => "Select",
-            Tool::Image => "Image",
-            Tool::Text => "Text",
-            Tool::Circle => "Circle",
-            Tool::Rectangle => "Rectangle",
-            Tool::Arrow => "Arrow",
-            Tool::Freehand => "Pen",
-        }
+        crate::ui::settings::ts(match self {
+            Tool::Pointer => "browser.easel.tool.pointer",
+            Tool::Image => "browser.easel.tool.image",
+            Tool::Text => "browser.easel.tool.text",
+            Tool::Circle => "browser.easel.tool.circle",
+            Tool::Rectangle => "browser.easel.tool.rectangle",
+            Tool::Arrow => "browser.easel.tool.arrow",
+            Tool::Freehand => "browser.easel.tool.pen",
+        })
     }
 
     /// Its accessibility identifier's last part, as the Mac app names it.

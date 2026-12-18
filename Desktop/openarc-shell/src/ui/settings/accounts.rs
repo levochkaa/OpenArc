@@ -772,7 +772,7 @@ fn sync_row(on: bool, colors: &Colors, cx: &App) -> AnyElement {
         SyncStatus::Paused => t("browser.sync.account.paused"),
         SyncStatus::LastSynced(date) => {
             let seconds = date.duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64());
-            tf("browser.sync.account.last_synced", &[&openarc_native::settings::date_time_text(seconds)])
+            tf("browser.sync.account.last_synced", &[&super::date_time(seconds)])
         }
         SyncStatus::Syncing => t("browser.sync.account.syncing"),
     };
@@ -1013,7 +1013,13 @@ fn stop_sharing(link: &SharedLink, cx: &mut App) {
                         | crate::share::ShareError::Server(Some(message)) => message,
                         _ => t("browser.share.failed.detail"),
                     };
-                    crate::ui::dialogs::alert_then(cx, &t("browser.share.failed"), &detail, &["OK"], |_, _| {});
+                    crate::ui::dialogs::alert_then(
+                        cx,
+                        &t("browser.share.failed"),
+                        &detail,
+                        &[crate::ui::settings::ts("browser.js_dialog.ok")],
+                        |_, _| {},
+                    );
                 }
             }
             refresh(cx);

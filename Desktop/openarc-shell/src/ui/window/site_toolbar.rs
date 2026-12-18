@@ -17,6 +17,7 @@ use super::{
     site_controls::SiteControlsHost as _,
     window_drag::{self, BarPress},
 };
+use crate::ui::settings::ts;
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
     motion::{Animated, Curve},
@@ -549,7 +550,7 @@ impl BrowserWindow {
         }
         if shows_chat {
             let id = "browser.site.chat";
-            let tip = self.button_tooltip(id, TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
+            let tip = self.button_tooltip(id, TooltipContent::new(ts("browser.menu.show_chat")).keys(&["⌘", "B"]), cx);
             let style = ButtonStyle::chrome(theme);
             children.push(
                 chrome_button_hovered(id, "text.bubble", style, PressEffect::Compress, true, theme, window, cx, tip)
@@ -767,39 +768,62 @@ impl BrowserWindow {
         ) = match item {
             "back" => {
                 let enabled = tab.is_some_and(|tab| tab.can_go_back);
-                let tip = TooltipContent { keys: vec!["⌘".into(), "[".into()], ..TooltipContent::new("Go back") };
-                ("browser.site.back".into(), "arrow.backward".into(), PressEffect::Left, enabled, "Back".into(), tip)
+                let tip = TooltipContent {
+                    keys: vec!["⌘".into(), "[".into()],
+                    ..TooltipContent::new(ts("browser.navigation.back"))
+                };
+                (
+                    "browser.site.back".into(),
+                    "arrow.backward".into(),
+                    PressEffect::Left,
+                    enabled,
+                    crate::ui::settings::t("browser.context.back").into(),
+                    tip,
+                )
             }
             "forward" => {
                 let enabled = tab.is_some_and(|tab| tab.can_go_forward);
-                let tip = TooltipContent { keys: vec!["⌘".into(), "]".into()], ..TooltipContent::new("Go forward") };
+                let tip = TooltipContent {
+                    keys: vec!["⌘".into(), "]".into()],
+                    ..TooltipContent::new(ts("browser.navigation.forward"))
+                };
                 let id = "browser.site.forward".into();
-                (id, "arrow.forward".into(), PressEffect::Right, enabled, "Forward".into(), tip)
+                (
+                    id,
+                    "arrow.forward".into(),
+                    PressEffect::Right,
+                    enabled,
+                    crate::ui::settings::t("browser.context.forward").into(),
+                    tip,
+                )
             }
             "reload" => {
                 let stop = self.shows_stop();
                 let tip = if stop {
-                    TooltipContent::new("Stop Loading")
+                    TooltipContent::new(ts("browser.navigation.stop_loading"))
                 } else {
-                    TooltipContent { keys: vec!["⌘".into(), "R".into()], ..TooltipContent::new("Reload this page") }
+                    TooltipContent {
+                        keys: vec!["⌘".into(), "R".into()],
+                        ..TooltipContent::new(ts("browser.navigation.refresh"))
+                    }
                 };
                 let (symbol_name, effect) = if stop {
                     ("xmark", PressEffect::Compress)
                 } else {
                     ("arrow.clockwise", PressEffect::RotateClockwise)
                 };
-                let label = if stop { "Stop Loading" } else { "Reload" };
+                let label = if stop { ts("browser.navigation.stop_loading") } else { ts("browser.context.reload") };
                 ("browser.site.reload".into(), symbol_name.into(), effect, has_tab, label.into(), tip)
             }
             "copyLink" => {
                 let symbol_name = if self.link_copied.is_some() { "checkmark" } else { "link" };
-                let tip = TooltipContent::new("Copy Link").keys(&["⇧", "⌘", "C"]);
+                let tip = TooltipContent::new(ts("browser.tab.copy_link_action")).keys(&["⇧", "⌘", "C"]);
                 (
                     "browser.site.copy-url".into(),
                     symbol_name.into(),
                     PressEffect::Compress,
                     has_tab,
-                    "Copy Link".into(),
+                    crate::ui::settings::t("browser.tab.copy_link_action").into(),
                     tip,
                 )
             }
@@ -811,9 +835,16 @@ impl BrowserWindow {
                 (id, "rectangle.split.2x1".into(), PressEffect::Compress, enabled, title, tip)
             }
             "siteControls" => {
-                let tip = TooltipContent::new("Site Control Center");
+                let tip = TooltipContent::new(ts("browser.site_control_center.action"));
                 let id = "browser.site.controls".into();
-                (id, "drawn.site-controls".into(), PressEffect::Compress, has_tab, "Site Control Center".into(), tip)
+                (
+                    id,
+                    "drawn.site-controls".into(),
+                    PressEffect::Compress,
+                    has_tab,
+                    crate::ui::settings::t("browser.site_control_center.action").into(),
+                    tip,
+                )
             }
             command => {
                 let id = command.strip_prefix("command:")?;

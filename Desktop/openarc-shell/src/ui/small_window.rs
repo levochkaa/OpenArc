@@ -10,6 +10,7 @@ use gpui::{
     actions, div, point, prelude::*, px, rgba, size, svg,
 };
 
+use crate::ui::settings::ts;
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -1084,7 +1085,11 @@ impl SmallWindow {
             .iter()
             .map(|space| PickerSpace {
                 id: space.id.clone(),
-                title: if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() },
+                title: if space.title.is_empty() {
+                    crate::ui::settings::t("browser.share.kind.space")
+                } else {
+                    space.title.clone()
+                },
                 icon: space.system_image_name.clone(),
                 tint: crate::ui::space_theme::theme(space).and_then(|theme| {
                     theme.colors.first().map(|key| gpui::Rgba {
@@ -1098,7 +1103,7 @@ impl SmallWindow {
             .collect();
         let highlighted = spaces.iter().position(|space| Some(&space.id) == selected.as_ref()).unwrap_or(0);
         let search = cx.new(|cx| {
-            let mut input = TextInput::new("Search Spaces...", cx);
+            let mut input = TextInput::new(ts("browser.peek.search_spaces"), cx);
             input.text_color = gpui::white().into();
             input.placeholder_color = gpui::Hsla::from(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.45 });
             input

@@ -10,6 +10,7 @@ use std::{cell::RefCell, time::Duration};
 use gpui::{Context, Entity, Task, Window, actions};
 
 use super::BrowserWindow;
+use crate::ui::settings::ts;
 use crate::{
     instant_answers, page_watches,
     ui::command_bar::{CommandBar, CommandBarMode, OpenKind, Suggestion},
@@ -312,9 +313,9 @@ impl BrowserWindow {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let entries = self.recently_closed();
-        let mut items = vec![MenuItem::header("Recently Closed")];
+        let mut items = vec![MenuItem::header(ts("browser.menu.recently_closed"))];
         if entries.is_empty() {
-            items.push(MenuItem::new("No Closed Tabs", false));
+            items.push(MenuItem::new(ts("browser.menu.recently_closed_empty"), false));
         } else {
             items.extend(entries.iter().map(|(_, title)| MenuItem::new(title.clone(), true).symbol("globe")));
         }

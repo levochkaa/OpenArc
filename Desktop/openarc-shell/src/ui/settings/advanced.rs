@@ -246,7 +246,7 @@ fn export_data(owner: gpui::WindowHandle<crate::ui::window::BrowserWindow>, wind
                         gpui::PromptLevel::Critical,
                         &t("browser.session.recovery.export_failed"),
                         Some(&error),
-                        &[gpui::PromptButton::ok("OK")],
+                        &[gpui::PromptButton::ok(crate::ui::settings::ts("browser.js_dialog.ok"))],
                         cx,
                     );
                     cx.spawn(async move |_| {
@@ -418,11 +418,37 @@ fn agent_approvals(colors: &Colors) -> Vec<AnyElement> {
     rows
 }
 
-/// A date as `Date.formatted(date: .abbreviated, time: .omitted)` writes it in English: "Dec 6, 2026".
+/// A date as `Date.formatted(date: .abbreviated, time: .omitted)` writes it, in the app's language: "Dec 6, 2026".
 pub(crate) fn short_date(seconds_since_epoch: f64) -> String {
     let seconds = seconds_since_epoch.floor() as i64;
-    let days = (seconds + openarc_native::utc_offset_seconds_at(seconds)).div_euclid(86_400);
-    // Days since 1970 to a civil date (Howard Hinnant's algorithm).
+    let (year, month, day) = civil_date((seconds + openarc_native::utc_offset_seconds_at(seconds)).div_euclid(86_400));
+    medium_date(year, month, day)
+}
+
+/// A year, month and day with the month's short name, in the order the app's language writes them.
+pub(crate) fn medium_date(year: i64, month: i64, day: i64) -> String {
+    tf("browser.date.medium", &[&month_name(month), &day.to_string(), &year.to_string()])
+}
+
+/// A moment's day and time: the system's words on the Mac ("Dec 7 at 14:05"), the app's language elsewhere.
+pub(crate) fn date_time(seconds_since_epoch: f64) -> String {
+    if cfg!(target_os = "macos") {
+        return openarc_native::settings::date_time_text(seconds_since_epoch);
+    }
+    let seconds = seconds_since_epoch.floor() as i64;
+    let local = seconds.saturating_add(openarc_native::utc_offset_seconds_at(seconds));
+    let (_, month, day) = civil_date(local.div_euclid(86_400));
+    let time = openarc_native::page_tools::short_time((local.rem_euclid(86_400) / 60) as i32);
+    format!("{}, {time}", tf("browser.date.month_day", &[&month_name(month), &day.to_string()]))
+}
+
+/// A month's short name, as a date holds it ("Dec"); `month` counts from 1.
+fn month_name(month: i64) -> String {
+    t(&format!("browser.date.month.{month}"))
+}
+
+/// The year, month and day of a count of days since 1970 (Howard Hinnant's algorithm).
+fn civil_date(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let day_of_era = z - era * 146_097;
@@ -431,9 +457,7 @@ pub(crate) fn short_date(seconds_since_epoch: f64) -> String {
     let month_index = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_index + 2) / 5 + 1;
     let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    format!("{} {day}, {year}", MONTHS[(month - 1) as usize])
+    (year_of_era + era * 400 + i64::from(month <= 2), month, day)
 }
 
 /// The window profile's remembered camera and microphone answers, one row per site with Forget.

@@ -300,16 +300,10 @@ fn row(login: SavedLogin, colors: &Colors, cx: &mut Context<SettingsWindow>) -> 
     )
 }
 
-/// The tab's intro: the Mac app's words on macOS, where it names Touch ID; what the system asks elsewhere.
+/// The tab's intro: the Mac app's words on macOS, where it names Touch ID; what the system asks elsewhere, in the
+/// key's Windows and Linux texts.
 fn intro() -> String {
-    if cfg!(windows) {
-        "Copying or editing a password asks for Windows Hello or your Windows password once, until you leave this tab."
-            .to_owned()
-    } else if cfg!(target_os = "linux") {
-        "Passwords are kept in your system's keyring, which your sign-in unlocks.".to_owned()
-    } else {
-        t("browser.settings.passwords.intro")
-    }
+    t("browser.settings.passwords.intro")
 }
 
 pub(super) fn render(

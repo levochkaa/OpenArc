@@ -16,6 +16,7 @@ use gpui::{
 use openarc_core::space_theme::CoreSpaceTheme;
 
 use super::BrowserWindow;
+use crate::ui::settings::{t, ts};
 use crate::ui::{
     floating_menu::{self, FloatingMenu, FloatingMenuEvent, FloatingMenuItem},
     motion::{Animated, Curve},
@@ -254,35 +255,35 @@ impl BrowserWindow {
         let mut items = vec![
             FloatingMenuItem::Action {
                 symbol: "rectangle.stack.badge.plus",
-                title: "New Space",
+                title: ts("browser.space.new_action"),
                 keys: None,
                 enabled: true,
                 id: "browser.sidebar.create-menu.space",
             },
             FloatingMenuItem::Action {
                 symbol: "folder",
-                title: "New Folder",
+                title: ts("browser.pinned_tab_folder.new_action"),
                 keys: None,
                 enabled: true,
                 id: "browser.sidebar.create-menu.folder",
             },
             FloatingMenuItem::Action {
                 symbol: "scribble.variable",
-                title: "New Easel",
+                title: ts("browser.menu.new_easel"),
                 keys: Some("⌃⇧E"),
                 enabled: true,
                 id: "browser.sidebar.create-menu.easel",
             },
             FloatingMenuItem::Action {
                 symbol: "paintbrush.pointed",
-                title: "New Boost",
+                title: ts("browser.site_control.new_boost"),
                 keys: None,
                 enabled: self.current_boost_host().is_some(),
                 id: "browser.sidebar.create-menu.boost",
             },
             FloatingMenuItem::Action {
                 symbol: "note.text",
-                title: "New Note",
+                title: ts("browser.menu.new_note"),
                 keys: Some("⌃⇧N"),
                 enabled: true,
                 id: "browser.sidebar.create-menu.note",
@@ -290,14 +291,14 @@ impl BrowserWindow {
             FloatingMenuItem::Separator,
             FloatingMenuItem::Action {
                 symbol: "rectangle.split.2x1",
-                title: "New Split",
+                title: ts("browser.dock_menu.new_split"),
                 keys: Some("⌃⇧="),
                 enabled: can_split,
                 id: "browser.sidebar.create-menu.split",
             },
             FloatingMenuItem::Action {
                 symbol: "plus.square",
-                title: "New Tab",
+                title: ts("browser.tab.new"),
                 keys: Some("⌘T"),
                 enabled: true,
                 id: "browser.sidebar.create-menu.tab",
@@ -309,7 +310,7 @@ impl BrowserWindow {
                 separator,
                 FloatingMenuItem::Action {
                     symbol: "bubble.left.and.text.bubble.right",
-                    title: "New Chat",
+                    title: ts("browser.menu.new_chat"),
                     keys: Some("⇧⌘O"),
                     enabled: self.supports_chats(cx),
                     id: "browser.sidebar.create-menu.chat",
@@ -446,7 +447,7 @@ impl BrowserWindow {
         if self.is_spaceless() || self.space_draft.is_some() {
             return;
         }
-        let name = cx.new(|cx| TextInput::new("Space name…", cx));
+        let name = cx.new(|cx| TextInput::new(ts("browser.space.creation.name_placeholder"), cx));
         cx.subscribe(&name, |this, _, event: &TextInputEvent, cx| match event {
             TextInputEvent::Confirmed => this.pending_space_commit = true,
             _ => cx.notify(),
@@ -532,7 +533,7 @@ impl BrowserWindow {
             })
             .collect();
         items.push(MenuItem::separator());
-        let mut new_profile = MenuItem::new("New Profile", true).symbol("plus");
+        let mut new_profile = MenuItem::new(ts("browser.menu.new_profile"), true).symbol("plus");
         new_profile.checked = draft.creates_profile;
         items.push(new_profile);
         let directories: Vec<String> = profiles.into_iter().map(|profile| profile.directory_name).collect();
@@ -579,7 +580,7 @@ impl BrowserWindow {
         // The profile choice, hidden where there are no profiles to choose from, as AppKit's pop-up.
         let profiles = crate::profiles::profiles();
         let profile_title: SharedString = if draft.creates_profile {
-            "New Profile".into()
+            t("browser.menu.new_profile").into()
         } else {
             let chosen = draft.profile.as_deref().unwrap_or(self.session.window_profile());
             profiles

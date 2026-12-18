@@ -5,6 +5,7 @@
 use gpui::{AnyElement, AppContext as _, Context, Entity, Pixels, Subscription, Window, prelude::*};
 
 use super::BrowserWindow;
+use crate::ui::settings::ts;
 use crate::{
     easels,
     engine::PageId,
@@ -113,10 +114,10 @@ impl BrowserWindow {
         let easel_id = easel_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let question = openarc_native::Confirmation {
-                title: "Are you sure you want to delete this Easel?",
-                message: "Doing so will delete the Easel permanently.",
-                confirm: "Delete",
-                cancel: "Cancel",
+                title: ts("browser.easel.delete_title"),
+                message: ts("browser.easel.delete_message"),
+                confirm: ts("browser.easel.delete_confirm"),
+                cancel: ts("browser.action.cancel"),
                 suppression: None,
             };
             if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0 {

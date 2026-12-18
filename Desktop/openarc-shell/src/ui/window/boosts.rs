@@ -14,6 +14,7 @@ use gpui::{
 use openarc_core::boosts::{CoreBoost, CoreBoostRefresh};
 
 use super::BrowserWindow;
+use crate::ui::settings::ts;
 use crate::{
     boosts::{self, BoostStore, BoostTarget, ZapSession},
     engine::{PageEngine, PageId},
@@ -218,8 +219,14 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let current =
             self.boosts_store().borrow().boost(&target.id).and_then(|boost| boost.title.clone()).unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(typed) =
-                crate::ui::dialogs::name_prompt(cx, "Rename this Boost", &current, boosts::DEFAULT_TITLE, "Done").await
+            let Some(typed) = crate::ui::dialogs::name_prompt(
+                cx,
+                ts("browser.boost.rename_title"),
+                &current,
+                boosts::default_title(),
+                ts("browser.boost.rename_done"),
+            )
+            .await
             else {
                 return;
             };
@@ -245,10 +252,10 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let id = id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let question = openarc_native::Confirmation {
-                title: "Delete this Boost?",
-                message: "This can't be undone.",
-                confirm: "Delete",
-                cancel: "Cancel",
+                title: ts("browser.boost.delete_title"),
+                message: ts("browser.boost.delete_detail"),
+                confirm: ts("browser.boost.delete_confirm"),
+                cancel: ts("browser.boost.cancel"),
                 suppression: None,
             };
             if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0 {
@@ -951,7 +958,11 @@ impl BrowserWindow {
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
         let enabled = boost.is_enabled;
         let title = boosts::display_title(boost);
-        let detail = if enabled { host.clone() } else { format!("{host} · Off") };
+        let detail = if enabled {
+            host.clone()
+        } else {
+            format!("{host} · {}", crate::ui::settings::t("browser.boost.state_off"))
+        };
         let row_width = width - 17.;
         let url = format!("https://{host}/");
         // A Boost's site sits on a white-framed tile, its icon at 22 pt.
@@ -1013,11 +1024,11 @@ impl BrowserWindow {
         let enabled = self.boosts.borrow().boost(id).is_some_and(|boost| boost.is_enabled);
         cx.spawn_in(window, async move |this, cx| {
             let menu = vec![
-                MenuItem::new("Rename…", true),
-                MenuItem::new(if enabled { "Turn Off" } else { "Turn On" }, true),
+                MenuItem::new(ts("browser.boost.rename_menu"), true),
+                MenuItem::new(if enabled { ts("browser.boost.turn_off") } else { ts("browser.boost.turn_on") }, true),
                 MenuItem::new(crate::ui::settings::strings::t("browser.share.boost"), true),
                 MenuItem::separator(),
-                MenuItem::new("Delete…", true),
+                MenuItem::new(ts("browser.boost.delete_menu"), true),
             ];
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| match chosen {
