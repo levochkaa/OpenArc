@@ -10,10 +10,10 @@ import Foundation
 /// from the chat or Settings, and the download must match this checksum.
 struct BrowserChatAgentRelease: Equatable {
     static let current = BrowserChatAgentRelease(
-        version: "1.8.0",
-        url: URL(string: "https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-darwin-arm64.tar.gz")!,
-        sha256: "d5e34f47eea56ec0aad6ef1a3bebb7256dc33392cae5b642f51a35a8443604c4",
-        size: 48_179_247,
+        version: "1.10.0",
+        url: URL(string: "https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-darwin-arm64.tar.gz")!,
+        sha256: "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
+        size: 48_220_918,
     )
 
     let version: String

@@ -10,7 +10,7 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-pub const VERSION: &str = "1.8.0";
+pub const VERSION: &str = "1.10.0";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Archive {
@@ -36,22 +36,22 @@ pub struct AgentRelease {
 pub fn current(os: &str, arch: &str) -> Option<AgentRelease> {
     let (asset, sha256, size) = match (os, arch) {
         ("macos", "aarch64") => {
-            ("pi-darwin-arm64.tar.gz", "d5e34f47eea56ec0aad6ef1a3bebb7256dc33392cae5b642f51a35a8443604c4", 48_179_247)
+            ("pi-darwin-arm64.tar.gz", "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f", 48_220_918)
         }
         ("macos", "x86_64") => {
-            ("pi-darwin-x64.tar.gz", "54f3bfabcac202c0787aa80e5948798e4d35afeed8e492dab8e11e1cad21eccb", 50_688_734)
+            ("pi-darwin-x64.tar.gz", "ef00212bb6347f81c9c0ab1fde4d07ba958ffb26078e07e6c6202ab1907fe4e6", 50_728_611)
         }
         ("linux", "x86_64") => {
-            ("pi-linux-x64.tar.gz", "acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0", 59_026_468)
+            ("pi-linux-x64.tar.gz", "9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82", 59_061_180)
         }
         ("linux", "aarch64") => {
-            ("pi-linux-arm64.tar.gz", "028f26cc2d025091b994193660d5dc08ad50a71b4ec14928661ae3c9ab6e2f9e", 58_892_743)
+            ("pi-linux-arm64.tar.gz", "8a481b3a167f8442813e2263b1f6025a99480ac39b1d02f841b4627a8b2aaaba", 58_927_410)
         }
         ("windows", "x86_64") => {
-            ("pi-windows-x64.zip", "0281e77aa0f6f0c7d7dbdc06dd1506595641fc33668bade8ab5e319d686ed879", 62_045_181)
+            ("pi-windows-x64.zip", "ebfb395df6253aebf410f1efb27c8bc763d126b525f6a6b0adef6b952e5761cb", 62_081_072)
         }
         ("windows", "aarch64") => {
-            ("pi-windows-arm64.zip", "d7360bf2c005df7c263385b7de5673f3cdc0cf3ec82aa4f19715f3ab8631f44c", 56_721_719)
+            ("pi-windows-arm64.zip", "28cd1c08118f53f643067af6f10b035cfa23138613da4356f67543400ed6f527", 56_756_807)
         }
         _ => return None,
     };
