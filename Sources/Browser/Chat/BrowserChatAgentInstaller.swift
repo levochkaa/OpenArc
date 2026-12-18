@@ -9,12 +9,29 @@ import Foundation
 /// The release of pi (github.com/earendil-works/pi) the chat runs. The app does not carry it: the person installs it
 /// from the chat or Settings, and the download must match this checksum.
 struct BrowserChatAgentRelease: Equatable {
-    static let current = BrowserChatAgentRelease(
-        version: "1.10.0",
-        url: URL(string: "https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-darwin-arm64.tar.gz")!,
-        sha256: "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
-        size: 48_220_918,
-    )
+    /// The build for the slice that runs: the app is universal, and an Intel Mac cannot run the arm64 build.
+    static let current: BrowserChatAgentRelease = {
+        let version = "1.10.0"
+        #if arch(arm64)
+        let (asset, sha256, size) = (
+            "pi-darwin-arm64.tar.gz",
+            "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
+            Int64(48_220_918),
+        )
+        #else
+        let (asset, sha256, size) = (
+            "pi-darwin-x64.tar.gz",
+            "ef00212bb6347f81c9c0ab1fde4d07ba958ffb26078e07e6c6202ab1907fe4e6",
+            Int64(50_728_611),
+        )
+        #endif
+        return BrowserChatAgentRelease(
+            version: version,
+            url: URL(string: "https://github.com/earendil-works/pi/releases/download/v\(version)/\(asset)")!,
+            sha256: sha256,
+            size: size,
+        )
+    }()
 
     let version: String
     let url: URL
