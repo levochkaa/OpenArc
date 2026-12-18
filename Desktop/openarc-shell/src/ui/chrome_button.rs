@@ -443,8 +443,13 @@ pub fn chrome_button_hovered(
             }
         }
     };
+    // A click that opens a popover can stop propagation before a bubbling mouse-up reaches the
+    // button. End tracking in capture on both sides of the hitbox so the next exit can clear hover.
     let release = |motion: gpui::Entity<ButtonMotion>, curve: Curve| {
-        move |_: &gpui::MouseUpEvent, _: &mut Window, cx: &mut App| {
+        move |event: &gpui::MouseUpEvent, _: &mut Window, cx: &mut App| {
+            if event.button != MouseButton::Left || !motion.read(cx).armed {
+                return;
+            }
             motion.update(cx, |motion, cx| {
                 motion.armed = false;
                 motion.press.set(0., curve);
@@ -510,7 +515,7 @@ pub fn chrome_button_hovered(
             button
                 .when(tracks, |button| button.child(tracking))
                 .on_mouse_down(MouseButton::Left, press_down)
-                .on_mouse_up(MouseButton::Left, release(motion.clone(), style.press_curve))
+                .capture_any_mouse_up(release(motion.clone(), style.press_curve))
                 .on_mouse_up_out(MouseButton::Left, release(motion.clone(), style.press_curve))
         })
 }

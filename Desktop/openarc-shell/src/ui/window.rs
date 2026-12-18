@@ -5372,14 +5372,33 @@ impl Render for BrowserWindow {
     }
 }
 
-/// Covers the corners of the page area with the window's background, so the page, which the platform
-/// composites as a plain rectangle, shows with rounded corners. GPUI paints it after the page, over it.
+/// AppKit tracks the pointer in its own loop while a menu or popover is up. Once the owner has the keys
+/// again, hit-test the live pointer, even if the page took the last move or a click ended tracking.
+#[cfg(target_os = "macos")]
+pub(crate) fn resume_hover(window: &Window) {
+    window.on_next_frame(|window, cx| {
+        if !window.is_window_active() || window.last_input_was_keyboard() || cx.has_active_drag() {
+            return;
+        }
+        let (x, y) = openarc_native::pip::mouse_location();
+        let position = screen_frames::local_point(window, point(px(x as f32), px(y as f32)), cx);
+        let moved = MouseMoveEvent { position, pressed_button: None, modifiers: window.modifiers() };
+        window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+    });
+}
+
 /// Gives a window the keys back once the update that runs now has ended. A window cannot be reached through its handle
 /// while it is being updated, so an activation asked for from inside its own update (a click, a menu's answer) would
 /// be lost, and the window would stay without the keys once the popover that had them goes.
 pub(crate) fn activate_after_update(window: gpui::AnyWindowHandle, cx: &mut App) {
     cx.defer(move |cx| {
-        window.update(cx, |_, window, _| window.activate_window()).ok();
+        window
+            .update(cx, |_, window, _| {
+                window.activate_window();
+                #[cfg(target_os = "macos")]
+                resume_hover(window);
+            })
+            .ok();
     });
 }
 
@@ -5469,6 +5488,8 @@ fn paint_corner_paths(bounds: gpui::Bounds<Pixels>, backgrounds: [Option<gpui::R
     }
 }
 
+/// Covers the corners of the page area with the window's background, so the page, which the platform
+/// composites as a plain rectangle, shows with rounded corners. GPUI paints it after the page, over it.
 pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {
     gpui::canvas(|_, _, _| {}, move |bounds, _, window, _| paint_corner_paths(bounds, backgrounds.map(Some), window))
         .absolute()

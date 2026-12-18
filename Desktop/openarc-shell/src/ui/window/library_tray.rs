@@ -781,6 +781,7 @@ impl BrowserWindow {
             let chosen = anchor.show(cx, position, &menu).await;
             // The pointer where the menu left it takes what lies under it again, as AppKit's tracking areas do once
             // a menu closes: the Library button under it shows its tooltip.
+            #[cfg(not(target_os = "macos"))]
             cx.update(|window, cx| {
                 let moved = gpui::MouseMoveEvent {
                     position: window.mouse_position(),

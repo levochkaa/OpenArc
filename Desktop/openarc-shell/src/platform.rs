@@ -522,14 +522,13 @@ pub fn exclude_from_windows_menu(window: &Window) {
 pub struct MenuAnchor {
     #[cfg(target_os = "macos")]
     view: *mut c_void,
-    #[cfg(not(target_os = "macos"))]
     window: gpui::AnyWindowHandle,
 }
 
 impl MenuAnchor {
     pub fn of(window: &Window) -> Option<Self> {
         #[cfg(target_os = "macos")]
-        return ns_view(window).map(|view| Self { view });
+        return ns_view(window).map(|view| Self { view, window: window.window_handle() });
         #[cfg(not(target_os = "macos"))]
         Some(Self { window: window.window_handle() })
     }
@@ -546,11 +545,13 @@ impl MenuAnchor {
     ) -> Option<usize> {
         #[cfg(target_os = "macos")]
         {
-            let _ = cx;
             // SAFETY: the view was live when the anchor was taken, and the window outlives its menu's task.
-            unsafe {
+            let choice = unsafe {
                 openarc_native::popup_menu(self.view, f32::from(position.x) as f64, f32::from(position.y) as f64, items)
-            }
+            };
+            // Cancellation also ends tracking, without necessarily sending the owner a mouse event.
+            cx.update(|cx| self.window.update(cx, |_, window, _| crate::ui::window::resume_hover(window))).ok();
+            choice
         }
         #[cfg(not(target_os = "macos"))]
         crate::ui::popup_menu::show(self.window, cx, position, items).await
