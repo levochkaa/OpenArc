@@ -495,6 +495,12 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             driver.person_drag(start, (start[0] + dx, start[1] + dy), scale)
         return run
 
+    def copied_url(state: dict) -> list[str]:
+        copied = driver.command("clipboard")
+        problems = [] if copied == state.get("url") else [f"copied {copied!r}, not {state.get('url')!r}"]
+        # The pointer still rests on the button: it shows hovered, not held down.
+        return problems + expect(state, hovered="browser.site.copy-url")
+
     def window_moved(state: dict) -> list[str]:
         before, moved = seen.get("origin"), seen.get("moved")
         now = driver.window_origin()
@@ -522,6 +528,15 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-hover", lambda: driver.person_move(*center("browser.site.split-view")),
          dict(hovered=lambda identifier: bool(identifier))),
         ("person-hover-leaves-to-page", lambda: driver.person_move_page(0.6, 0.5), dict(hovered=None)),
+        # Copy URL copies the page's address and comes back up (the check's own clipboard takes it).
+        ("person-copy-url", click("browser.site.copy-url"), copied_url),
+        # Back and Forward walk the tab's history.
+        ("person-history-page", open_location(f"{site}/green.html"), dict(shown="Green")),
+        ("person-back-button", click("browser.site.back"), dict(shown="Blue")),
+        ("person-forward-button", click("browser.site.forward"), dict(shown="Green")),
+        # The Split View button offers its sides.
+        ("person-split-menu", click("browser.site.split-view"), dict(menu=lambda items: bool(items))),
+        ("person-split-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
         # An empty place of the toolbar moves the window, and back.
         *([("person-toolbar-drags-window", drag_toolbar(40, 30), window_moved),
            ("person-toolbar-drags-back", drag_toolbar(-40, -30), window_moved)] if driver.moves_windows() else []),

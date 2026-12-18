@@ -633,6 +633,18 @@ int oa_native_x11_pointer(int* x, int* y) {
   return XQueryPointer(display, DefaultRootWindow(display), &root, &child, x, y, &window_x, &window_y, &mask);
 }
 
+/// Gives `window` an empty input shape: the pointer goes to whatever lies under it, as under a tooltip.
+void oa_native_x11_pass_pointer(uint64_t window) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return;
+  }
+  XErrorHandler previous = XSetErrorHandler(IgnoreErrors);
+  XShapeCombineRectangles(display, (Window)window, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
 /// Limits what `window` shows to `count` rectangles (x, y, width, height in pixels), or shows all of it again with a
 /// negative count. Only the bounding shape: where no compositing manager draws a clear window as such.
 void oa_native_x11_clip(uint64_t window, const int* rects, int count) {

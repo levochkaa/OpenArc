@@ -582,7 +582,12 @@ pub fn ignore_mouse(window: &Window) {
         }
     }
     #[cfg(target_os = "linux")]
-    let _ = window;
+    {
+        let popup = native_window(window);
+        if !popup.is_null() {
+            openarc_native::pass_pointer_through(popup as usize as u64);
+        }
+    }
 }
 
 /// macOS: a popover's window, borderless with the system's shadow around the card it draws.

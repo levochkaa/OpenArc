@@ -26,6 +26,7 @@ unsafe extern "C" {
     fn oa_native_x11_set_visible(window: u64, visible: i32);
     fn oa_native_x11_pointer(x: *mut i32, y: *mut i32) -> i32;
     fn oa_native_x11_clip(window: u64, rects: *const i32, count: i32);
+    fn oa_native_x11_pass_pointer(window: u64);
 }
 
 /// Whether the default X11 screen has a compositing manager.
@@ -45,6 +46,13 @@ pub fn clip_window(window: u64, rects: Option<&[[i32; 4]]>) -> bool {
     // SAFETY: `count` rectangles of four values that outlive the call; a bad id only makes X report an error.
     unsafe { oa_native_x11_clip(window, flat.as_ptr(), count) };
     true
+}
+
+/// Makes a window that only shows something (a tooltip) pass the pointer to the window under it: what the pointer
+/// rests on below keeps its hover, and loses it when the pointer leaves.
+pub fn pass_pointer_through(window: u64) {
+    // SAFETY: an X11 call on a window id; a bad id only makes X report an error, which the shim ignores.
+    unsafe { oa_native_x11_pass_pointer(window) };
 }
 
 /// Keeps the window `overlay` over `target`, at its place and size (Picture in Picture's controls): the target's
