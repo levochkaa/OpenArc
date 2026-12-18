@@ -350,6 +350,29 @@ import Testing
         #expect(row.title == "find")
     }
 
+    /// A row the pointer was on when it left the list hears no mouse-exited: the table hands it out again for
+    /// another row, or the bar closes on a click on it. It must not come back lit with the pointer elsewhere.
+    @Test func aSuggestionRowLeavingTheListEndsItsHover() throws {
+        let row = BrowserCommandSuggestionNSView()
+        let event = try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 1,
+            windowNumber: 0, context: nil, eventNumber: 1, clickCount: 0, pressure: 0,
+        ))
+        row.mouseEntered(with: event)
+        #expect(row.hovered)
+        row.prepareForReuse()
+        #expect(!row.hovered, "A reused row starts without hover")
+        row.mouseEntered(with: event)
+        row.viewDidHide()
+        #expect(!row.hovered, "A hidden row ends its hover")
+        row.mouseEntered(with: event)
+        row.viewDidMoveToWindow()
+        #expect(!row.hovered, "A row out of its window ends its hover")
+        row.mouseEntered(with: event)
+        row.mouseExited(with: event)
+        #expect(!row.hovered)
+    }
+
     @Test func alreadyPresentedCompactEditorStillRequestsInitialSelectAll() {
         let model = BrowserCommandBarModel(suggestionProvider: FakeSuggestionProvider(), submitHandler: { _ in })
         model.present(initialQuery: "https://example.com")

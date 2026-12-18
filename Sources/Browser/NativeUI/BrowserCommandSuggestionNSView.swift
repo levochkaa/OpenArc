@@ -23,6 +23,10 @@ final class BrowserCommandSuggestionNSView: NSButton {
     /// The row's ×, on a visited page under the pointer or selected: takes the page out of the suggestions.
     var onRemove: (() -> Void)?
 
+    private(set) var hovered = false {
+        didSet { updateRemoveButton() }
+    }
+
     // MARK: Private
 
     private let tile = BrowserNativeSurface()
@@ -40,9 +44,6 @@ final class BrowserCommandSuggestionNSView: NSButton {
     private let chipLabel = NSTextField(labelWithString: "")
     private let removeButton = BrowserCommandSuggestionRemoveButton()
     private var isRemovable = false
-    private var hovered = false {
-        didSet { updateRemoveButton() }
-    }
 
     private var isSelectedSuggestion = false
     private var selectionColor: NSColor?
@@ -127,6 +128,23 @@ final class BrowserCommandSuggestionNSView: NSButton {
 
     override func mouseExited(with _: NSEvent) { hovered = false
         needsDisplay = true
+    }
+
+    /// A row that leaves the list under the pointer hears no mouse-exited: the table hands it out again for
+    /// another row, or the bar closes on a click on it, and it would stay lit wherever the pointer is by then.
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        endHover()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        endHover()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { endHover() }
     }
 
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance()
@@ -293,6 +311,13 @@ final class BrowserCommandSuggestionNSView: NSButton {
 
     @objc private func pressed() { onPress() }
 
+    private func endHover() {
+        removeButton.endHover()
+        guard hovered else { return }
+        hovered = false
+        needsDisplay = true
+    }
+
     private func updateRemoveButton() {
         let shows = isRemovable && (hovered || isSelectedSuggestion)
         guard removeButton.isHidden == shows else { return }
@@ -362,4 +387,6 @@ private final class BrowserCommandSuggestionRemoveButton: NSView {
         ink.withAlphaComponent(0.15).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
     }
+
+    func endHover() { if hovered { hovered = false } }
 }
