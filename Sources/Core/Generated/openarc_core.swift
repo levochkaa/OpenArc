@@ -50955,6 +50955,34 @@ public func coreNotesLocalImageReferences(markdown: String) -> [CoreNoteImageRef
 })
 }
 /**
+ * The pull that shows `offset` past the end, for a finger that takes hold of something already out there.
+ * Past 99 % of `dimension` it answers for 99 %.
+ */
+public func coreOverscrollDistance(offset: Double, dimension: Double, resistance: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_overscroll_distance(
+        FfiConverterDouble.lower(offset),
+        FfiConverterDouble.lower(dimension),
+        FfiConverterDouble.lower(resistance),uniffiCallStatus
+    )
+})
+}
+/**
+ * How far past its end a thing shows for a pull `distance` past it, at most `dimension`, showing `resistance` of a
+ * short pull. A pull back (negative) shows nothing.
+ */
+public func coreOverscrollOffset(distance: Double, dimension: Double, resistance: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_overscroll_offset(
+        FfiConverterDouble.lower(distance),
+        FfiConverterDouble.lower(dimension),
+        FfiConverterDouble.lower(resistance),uniffiCallStatus
+    )
+})
+}
+/**
  * A key system Chromium may fail.
  */
 public func coreIsProtectedKeySystem(keySystem: String) -> Bool  {
@@ -56117,6 +56145,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_notes_local_image_references() != 50707) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_overscroll_distance() != 6863) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_overscroll_offset() != 3710) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_is_protected_key_system() != 58757) {

@@ -43,6 +43,7 @@ pub mod mobile_search;
 pub mod mobile_workspace;
 pub mod new_documents;
 pub mod notes;
+pub mod overscroll;
 pub mod page_engine;
 pub mod page_highlights;
 pub mod page_menu;

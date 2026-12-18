@@ -58,16 +58,12 @@ import WebKit
     /// the point where the page reached its top: one to one at first,
     /// giving harder, never past 850.
     static func stretch(_ travel: CGFloat) -> CGFloat {
-        guard travel > 0 else { return 0 }
-        let limit: CGFloat = 850
-        return (1 - 1 / (travel / limit + 1)) * limit
+        CGFloat(coreOverscrollOffset(distance: Double(travel), dimension: 850, resistance: 1))
     }
 
     /// The finger travel `stretch(_:)` turns into `stretch` points.
     static func travel(forStretch stretch: CGFloat) -> CGFloat {
-        let limit: CGFloat = 850
-        let share = min(max(stretch, 0) / limit, 0.99)
-        return (1 / (1 - share) - 1) * limit
+        CGFloat(coreOverscrollDistance(offset: Double(stretch), dimension: 850, resistance: 1))
     }
 
     /// The share of the ring drawn at a pull of `pull` points.

@@ -3946,7 +3946,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
     private func rubberBand(_ value: CGFloat, limit: CGFloat) -> CGFloat {
         guard value > 0 else { return value }
-        return limit * (1 - 1 / (value / limit * 0.55 + 1))
+        return CGFloat(coreOverscrollOffset(distance: Double(value), dimension: Double(limit), resistance: 0.55))
     }
 
     /// Lays out both pages for a swipe that is `progress` of the way done.

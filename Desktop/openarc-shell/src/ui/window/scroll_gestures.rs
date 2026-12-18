@@ -6,6 +6,7 @@
 use std::time::Instant;
 
 use gpui::TouchPhase;
+use openarc_core::overscroll;
 
 /// Gives a gesture its axis from its first point that moves, leaning sideways since a swipe rarely starts level
 /// (`BrowserSwipeAxisLock`); a gesture that began scrolling a list stays a scroll, so a drift never takes it over.
@@ -48,21 +49,15 @@ const MAXIMUM_OVERSHOOT: f32 = 80.;
 /// The events of a trackpad's fling come this often.
 const EVENT_INTERVAL: f32 = 1. / 60.;
 
-/// How far a pull of `distance` past an end shows, held back toward `limit` (`rubberBandDistance`).
+/// How far a pull of `distance` past an end shows, held back toward `limit` on the overscroll hyperbola
+/// (`rubberBandDistance`).
 pub(super) fn rubber_band(distance: f32, limit: f32, stiffness: f32) -> f32 {
-    if distance <= 0. || limit <= 0. {
-        return 0.;
-    }
-    limit * (1. - 1. / (distance * stiffness / limit + 1.))
+    overscroll::offset(distance.into(), limit.into(), stiffness.into()) as f32
 }
 
 /// The pull whose rubber band shows `shown`, for fingers that take hold of an edge moving back.
 fn unbanded(shown: f32, limit: f32, stiffness: f32) -> f32 {
-    if shown <= 0. || limit <= 0. {
-        return 0.;
-    }
-    let held = (shown / limit).min(0.99);
-    limit / stiffness * (1. / (1. - held) - 1.)
+    overscroll::distance(shown.into(), limit.into(), stiffness.into()) as f32
 }
 
 #[derive(Clone, Copy, Debug)]

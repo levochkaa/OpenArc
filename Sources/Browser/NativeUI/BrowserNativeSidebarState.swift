@@ -554,11 +554,11 @@ import QuartzCore
     }
 
     func rubberBandDistance(_ distance: CGFloat, limit: CGFloat, stiffness: CGFloat = 0.15) -> CGFloat {
-        guard distance > 0, limit > 0 else {
-            return 0
-        }
-
-        return limit * (1 - 1 / (distance * stiffness / limit + 1))
+        CGFloat(coreOverscrollOffset(
+            distance: Double(distance),
+            dimension: Double(limit),
+            resistance: Double(stiffness),
+        ))
     }
 
     func renderedSnapshot(for snapshot: BrowserSidebarSnapshot) -> BrowserSidebarSnapshot {

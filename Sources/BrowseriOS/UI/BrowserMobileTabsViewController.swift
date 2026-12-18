@@ -404,7 +404,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     private static func phonePagerRubberBand(_ overshoot: CGFloat) -> CGFloat {
-        overshoot / (1 + overshoot / 120)
+        CGFloat(coreOverscrollOffset(distance: Double(overshoot), dimension: 120, resistance: 1))
     }
 
     func render() {
