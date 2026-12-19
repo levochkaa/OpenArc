@@ -688,6 +688,27 @@ export function registerFolderSyncTests(context: Context) {
     }
   });
 
+  it("a row sent again without its folder state under the same mutation ID is refused, not run again", async () => {
+    // A client whose server stopped carrying folder state sends a queued row without it. If the server had
+    // applied the row as it was and the answer was lost, running what is left would undo later edits.
+    const { id, devices: [a, b] } = await account();
+    const s = randomUUID(), f = randomUUID(), mutationID = randomUUID();
+    await push(a, [space(s), folder(f, s)]);
+    const title = async () => (await pool().query("SELECT title FROM folders WHERE user_id=$1 AND id=$2", [id, f])).rows[0].title;
+    await push(a, [{ kind: "patch", entityType: "folder", entityID: f, fields: { title: "Articles", isExpanded: false } }], mutationID);
+    await push(b, [{ kind: "patch", entityType: "folder", entityID: f, fields: { title: "Papers" } }]);
+    const before = (await pool().query("SELECT count(*)::int AS count FROM sync_events WHERE user_id=$1", [id])).rows[0].count;
+    const refused = await post<{ message: string }>("/v1/sync/push", a.token, { deviceID: a.id, protocolVersion: 4, mutationID,
+      operations: [{ kind: "patch", entityType: "folder", entityID: f, fields: { title: "Articles" } }] }, 409);
+    assert.equal(refused.message, "Mutation ID was already used for different content", "Clients match this message");
+    assert.equal(await title(), "Papers");
+    assert.equal((await pool().query("SELECT count(*)::int AS count FROM sync_events WHERE user_id=$1", [id])).rows[0].count, before);
+    // The row as it was still replays its receipt.
+    const replayed = await push(a, [{ kind: "patch", entityType: "folder", entityID: f, fields: { title: "Articles", isExpanded: false } }], mutationID);
+    assert.equal(replayed.events.at(-1)?.data.title, "Articles", "The original answer");
+    assert.equal(await title(), "Papers");
+  });
+
   it("folder migration preserves legacy receipt JSON/digests and rows while enabling typed tombstones", async () => {
     const client = await pool().connect();
     const schema = `folder_migration_${randomUUID().replaceAll("-", "")}`;

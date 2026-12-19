@@ -31,6 +31,8 @@ pub enum TransportError {
     UnsupportedProtocol,
     /// The server asks for the version's bootstrap from cursor zero (409).
     Bootstrap(i64),
+    /// The server already has a receipt for the pushed row's identity with other content (409).
+    Conflict,
     Status(u16),
     Unreadable(String),
     InvalidReceipt,
@@ -43,6 +45,7 @@ impl std::fmt::Display for TransportError {
             Self::ServerChanged => write!(formatter, "the session belongs to another server"),
             Self::UnsupportedProtocol => write!(formatter, "unsupported sync protocol"),
             Self::Bootstrap(version) => write!(formatter, "protocol {version} needs a bootstrap from cursor 0"),
+            Self::Conflict => write!(formatter, "the change's identity was already used for other content"),
             Self::Status(status) => write!(formatter, "the server answered {status}"),
             Self::Unreadable(reason) => write!(formatter, "unreadable answer: {reason}"),
             Self::InvalidReceipt => write!(formatter, "the receipt does not fit the queued change"),
@@ -73,11 +76,12 @@ fn exchange(
     if (200..300).contains(&status) {
         return Ok(answer);
     }
-    if status == 409
-        && path == "/v1/sync/pull"
-        && let Some(version) = wire::sync_bootstrap_version(Bytes(answer))
-    {
-        return Err(TransportError::Bootstrap(version));
+    if status == 409 && path == "/v1/sync/pull" {
+        if let Some(version) = wire::sync_bootstrap_version(Bytes(answer)) {
+            return Err(TransportError::Bootstrap(version));
+        }
+    } else if status == 409 && path == "/v1/sync/push" && wire::sync_push_conflict(Bytes(answer)) {
+        return Err(TransportError::Conflict);
     }
     Err(TransportError::Status(status))
 }

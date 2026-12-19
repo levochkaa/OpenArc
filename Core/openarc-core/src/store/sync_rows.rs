@@ -441,27 +441,84 @@ pub fn set_folder_state_offered(db: &Connection, offered: bool) -> Result<()> {
 
 /// Forgets folder state with the account.
 pub fn forget_folder_state(db: &Connection) -> Result<()> {
-    set_preference(db, migrations::SYNC_FOLDER_STATE, None)?;
-    set_preference(db, migrations::SYNC_FOLDER_STATE_OWED, None)
+    for key in [
+        migrations::SYNC_FOLDER_STATE,
+        migrations::SYNC_FOLDER_STATE_OWED,
+        migrations::SYNC_FOLDER_STATE_WITHHELD,
+        migrations::SYNC_ROWS_APPLIED,
+    ] {
+        set_preference(db, key, None)?;
+    }
+    Ok(())
+}
+
+/// A set of identities kept under a preference as a JSON array.
+fn identities(db: &Connection, key: &str) -> Result<HashSet<String>> {
+    Ok(preference(db, key)?.and_then(|ids| serde_json::from_str(&ids).ok()).unwrap_or_default())
+}
+
+fn set_identities(db: &Connection, key: &str, ids: HashSet<String>) -> Result<()> {
+    if ids.is_empty() {
+        return set_preference(db, key, None);
+    }
+    let mut ids: Vec<String> = ids.into_iter().collect();
+    ids.sort();
+    set_preference(db, key, Some(&serde_json::to_string(&ids).unwrap_or_default()))
+}
+
+fn add_identities(db: &Connection, key: &str, ids: impl IntoIterator<Item = String>) -> Result<()> {
+    let mut known = identities(db, key)?;
+    let count = known.len();
+    known.extend(ids);
+    if known.len() == count { Ok(()) } else { set_identities(db, key, known) }
+}
+
+/// Whether the identity was in the set, which no longer has it.
+fn remove_identity(db: &Connection, key: &str, id: &str) -> Result<bool> {
+    let mut known = identities(db, key)?;
+    if !known.remove(id) {
+        return Ok(false);
+    }
+    set_identities(db, key, known)?;
+    Ok(true)
 }
 
 /// The folders whose state the person set here while the server could not take it.
 fn owed_folder_states(db: &Connection) -> Result<HashSet<String>> {
-    let stored = preference(db, migrations::SYNC_FOLDER_STATE_OWED)?;
-    Ok(stored.and_then(|ids| serde_json::from_str(&ids).ok()).unwrap_or_default())
+    identities(db, migrations::SYNC_FOLDER_STATE_OWED)
 }
 
 fn owe_folder_states(db: &Connection, ids: impl IntoIterator<Item = String>) -> Result<()> {
-    let mut owed = owed_folder_states(db)?;
-    let known = owed.len();
-    owed.extend(ids);
-    if owed.len() == known {
-        return Ok(());
+    add_identities(db, migrations::SYNC_FOLDER_STATE_OWED, ids)
+}
+
+/// The server answered that the row's identity already has a receipt for other content. For a row rewritten
+/// without folder state that means the server applied the row as it was before: sending what is left would
+/// run its operations a second time, over what other devices did since. True when it is such a row; it then
+/// stays in the queue, unsent, until the next pull, which brings what it did and drops it.
+pub fn note_row_conflict(db: &Connection, id: &str) -> Result<bool> {
+    if row_awaits_pull(db, id)? {
+        return Ok(true);
     }
-    let mut ids: Vec<String> = owed.into_iter().collect();
-    ids.sort();
-    let stored = serde_json::to_string(&ids).unwrap_or_default();
-    set_preference(db, migrations::SYNC_FOLDER_STATE_OWED, Some(&stored))
+    if !remove_identity(db, migrations::SYNC_FOLDER_STATE_WITHHELD, id)? {
+        return Ok(false);
+    }
+    add_identities(db, migrations::SYNC_ROWS_APPLIED, [id.to_owned()])?;
+    Ok(true)
+}
+
+/// Whether the server already applied the queued row and a pull is to drop it.
+pub fn row_awaits_pull(db: &Connection, id: &str) -> Result<bool> {
+    Ok(identities(db, migrations::SYNC_ROWS_APPLIED)?.contains(id))
+}
+
+/// In a pull's transaction: drops the rows the server had applied before they were rewritten. The pull read
+/// the log to its end after the server said so, so the baseline now holds what those rows did.
+pub fn drop_applied_rows(db: &Connection) -> Result<()> {
+    for id in identities(db, migrations::SYNC_ROWS_APPLIED)? {
+        db.execute("DELETE FROM browser_sync_outbox WHERE mutation_id = ?", [id])?;
+    }
+    set_preference(db, migrations::SYNC_ROWS_APPLIED, None)
 }
 
 /// Starts (or resumes) writing folder state, once the server offers it and the profile writes version 4
@@ -484,9 +541,13 @@ pub fn adopt_folder_state(db: &Connection, baseline: &Baseline, local: Option<&C
 }
 
 /// Rewrites a queued row for a server that does not carry folder state, which refuses the field: the row
-/// goes on without it, under a new identity since its content changed, and a row that only set states goes
-/// away. The folders stay as the person left them here, and their state is owed to the account: it goes up
-/// when a server carries it again. Rows behind this one are not held up.
+/// goes on without it, and a row that only set states goes away. The folders stay as the person left them
+/// here, and their state is owed to the account: it goes up when a server carries it again. Rows behind
+/// this one are not held up.
+///
+/// The row keeps its identity. If the server applied it as it was and the answer was lost, the identity has
+/// a receipt for the other content and the server refuses the rewritten row (`note_row_conflict`) instead
+/// of running its operations again.
 pub fn withhold_folder_state(db: &Connection, id: &str) -> Result<()> {
     let row: Option<(Vec<u8>, i64)> = db
         .query_row("SELECT payload, protocol_version FROM browser_sync_outbox WHERE mutation_id = ?", [id], |row| {
@@ -508,15 +569,12 @@ pub fn withhold_folder_state(db: &Connection, id: &str) -> Result<()> {
         db.execute("DELETE FROM browser_sync_outbox WHERE mutation_id = ?", [id])?;
         return Ok(());
     }
-    let rewritten = CoreQueuedMutation::Folders { id: uuid::random(), operations };
+    let rewritten = CoreQueuedMutation::Folders { id: id.to_owned(), operations };
     let payload = codec::queued_mutation_json(&rewritten)
         .write(codec::queued_mutation_format(&rewritten))
         .map_err(|_| CoreStoreError::MutationTooLarge)?;
-    db.execute(
-        "UPDATE browser_sync_outbox SET mutation_id = ?, payload = ? WHERE mutation_id = ?",
-        params![rewritten.id(), payload, id],
-    )?;
-    Ok(())
+    db.execute("UPDATE browser_sync_outbox SET payload = ? WHERE mutation_id = ?", params![payload, id])?;
+    add_identities(db, migrations::SYNC_FOLDER_STATE_WITHHELD, [id.to_owned()])
 }
 
 // MARK: - Projection
@@ -722,6 +780,7 @@ pub fn acknowledge(
     }
     db.execute("DELETE FROM browser_sync_outbox WHERE mutation_id = ?", [id])?;
     db.execute("DELETE FROM browser_sync_automatic_expiry WHERE mutation_id = ?", [id])?;
+    remove_identity(db, migrations::SYNC_FOLDER_STATE_WITHHELD, id)?;
     write_projection(db, &baseline, memo)
 }
 
@@ -738,6 +797,7 @@ pub fn complete_bootstrap(
     memo: &Arc<CoreSyncReplayMemo>,
 ) -> Result<CoreSessionSnapshot> {
     require_owner(db, owner)?;
+    drop_applied_rows(db)?;
     let pending: Vec<CoreQueuedMutation> = read_queue(db, None)?.into_iter().map(|row| row.0).collect();
     if !pending.iter().all(|mutation| (4..=7).contains(&mutation.protocol_version())) {
         return Err(CoreStoreError::BootstrapRequiresLegacyDrain);

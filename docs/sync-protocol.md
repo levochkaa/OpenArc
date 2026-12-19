@@ -49,6 +49,8 @@ A push version is for a new kind of row. A new optional field of an existing rec
 
 The service keeps what the last completed pull listed, as it keeps the push versions. A queued row with a field the server stopped listing must not stand at the head of the queue, where it would hold up every row behind it: the capability's own rules say how the row goes without the field. `folderState` is the first: [whether a folder is open](sync-folders.md#open-and-closed).
 
+A server lists a capability only when it takes everything the capability names. For `folderState` that is `isExpanded`, `isExpandedIfUnset` and a folder patch without fields. The first two commits of this work (`take and carry whether a folder is open on the server`, `sync whether a folder is open`) listed `folderState` with a schema that refuses the last two: a client's offer of its state would get 400 at the head of its queue. They were never deployed. Deploy only a server that includes `take an empty folder patch and a state offered only to a folder without one`.
+
 ## Client transition
 
 The coordinator negotiates push versions across every bootstrap page. An upgrade reads the history from cursor zero once, at the newest version the server offers without a gap, since only that read commits: a profile at version 2 whose legacy rows drained goes straight to version 7. A device joining an account therefore reads the log twice, at version 2 to join and at the newest version to bootstrap. Capability upgrade, remote baseline, projection and pull cursor commit in one SQLite transaction. New actions become v3 after successful discovery; failed discovery cannot partially enable them. Old-server responses without the additive capability field retain v2 behavior.

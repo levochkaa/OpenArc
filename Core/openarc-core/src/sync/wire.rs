@@ -86,6 +86,12 @@ pub fn sync_bootstrap_version(body: Bytes) -> Option<i64> {
     }
 }
 
+/// Whether a push's 409 body says the row's `mutationID` already has a receipt for other content.
+#[uniffi::export(name = "core_sync_push_conflict")]
+pub fn sync_push_conflict(body: Bytes) -> bool {
+    codec::error_message(&body).is_some_and(|message| message == openarc_sync_protocol::MUTATION_ID_REUSED)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -110,5 +116,17 @@ mod tests {
             sync_bootstrap_version(Bytes(br#"{"message":"Protocol 6 bootstrap requires cursor 0"}"#.to_vec())),
             Some(6)
         );
+    }
+
+    #[test]
+    fn only_the_reused_identity_is_a_push_conflict() {
+        let conflict = |body: &str| sync_push_conflict(Bytes(body.as_bytes().to_vec()));
+        assert!(conflict(
+            r#"{"message":"Mutation ID was already used for different content","error":"Conflict","statusCode":409}"#
+        ));
+        assert!(!conflict(
+            r#"{"message":"Protocol 4 bootstrap requires cursor 0","error":"Conflict","statusCode":409}"#
+        ));
+        assert!(!conflict("<html>409</html>"));
     }
 }

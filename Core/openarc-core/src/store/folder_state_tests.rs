@@ -415,15 +415,16 @@ fn a_queued_state_goes_without_it_to_a_server_that_stopped_carrying_it() {
     );
 
     // The server is rolled back. The toggle's row goes away, the folder is created without its state under
-    // a new identity (its content changed), and the rename is as it was.
+    // its own identity, and the rename is as it was.
     store.set_sync_folder_state_offered(owner(), false).unwrap();
     for row in &rows {
         store.withhold_sync_folder_state(owner(), row.clone()).unwrap();
     }
     let after = queued_ids(&store);
     assert_eq!(after.len(), 2);
-    assert!(!rows.contains(&after[0]), "A changed row is a new mutation");
-    assert_eq!(after[1], rows[2], "A row without state is not touched");
+    assert_eq!(after, rows[1..], "Each row keeps its identity, so the server knows one it already applied");
+    let withheld = || store.preference(migrations::SYNC_FOLDER_STATE_WITHHELD.into()).unwrap();
+    assert_eq!(withheld(), Some(format!(r#"["{}"]"#, rows[1])), "The rewritten row is remembered as such");
     let operations = queued(&store);
     assert!(!crate::sync::folders::carries_state(&operations));
     assert!(matches!(&operations[0], CoreFolderOperation::CreateFolder { id, data, .. }
@@ -441,14 +442,75 @@ fn a_queued_state_goes_without_it_to_a_server_that_stopped_carrying_it() {
     store.set_sync_folder_state_offered(owner(), true).unwrap();
     store.apply_remote_sync_events(Vec::new(), 4, owner(), true).unwrap();
     let operations = queued(&store);
-    let set: Vec<(&str, bool)> = operations[2..]
+    let said: Vec<(&str, Says)> = operations[2..]
         .iter()
-        .filter_map(|operation| match operation {
-            CoreFolderOperation::PatchFolder { id, fields } => Some((id.as_str(), fields.is_expanded?)),
+        .map(|operation| match operation {
+            CoreFolderOperation::PatchFolder { id, fields } => {
+                match (fields.is_expanded, fields.is_expanded_if_unset) {
+                    (Some(open), None) => (id.as_str(), Sets(open)),
+                    (None, Some(open)) => (id.as_str(), Offers(open)),
+                    other => panic!("a patch of the state, not {other:?}"),
+                }
+            }
             other => panic!("a patch, not {other:?}"),
         })
         .collect();
-    assert_eq!(set, [("closed", true), ("made-here", true)]);
+    // The two the person set here are set; `unknown`, which no device said anything of, is offered.
+    assert_eq!(said, [("closed", Sets(true)), ("unknown", Offers(false)), ("made-here", Sets(true))]);
+
+    // The server's answer to the rewritten row ends the memory of the rewrite.
+    let created = titled_folder_event(5, "made-here", "Made here", 3.0, None);
+    store.acknowledge_sync_mutation(rows[1].clone(), 4, vec![created], owner()).unwrap();
+    assert_eq!(withheld(), None);
+}
+
+#[test]
+fn a_rewritten_row_the_server_had_applied_waits_for_a_pull_and_goes_with_it() {
+    let store = bootstrapped("applied", true);
+    // One row renames a folder and closes it; a second renames another.
+    let mut edited = stored(&store);
+    let folder = edited.pinned_tab_folders.as_mut().unwrap().iter_mut().find(|folder| folder.id == "open").unwrap();
+    folder.title = "Articles".into();
+    folder.is_expanded = false;
+    let write = |snapshot| CoreSessionWrite {
+        snapshot,
+        origin: CoreSessionWriteOrigin::Local { sync_move: None },
+        archive_action: None,
+        archive_projection_snapshot: None,
+    };
+    store.write_session_batch(vec![write(edited)]).unwrap();
+    let mut edited = stored(&store);
+    edited.pinned_tab_folders.as_mut().unwrap().iter_mut().find(|folder| folder.id == "closed").unwrap().title =
+        "Later".into();
+    store.write_session_batch(vec![write(edited)]).unwrap();
+    let rows = queued_ids(&store);
+    assert_eq!(rows.len(), 2);
+
+    // A conflict on a row that was never rewritten is not this case.
+    assert!(!store.note_sync_row_conflict(owner(), rows[0].clone()).unwrap());
+    assert!(!store.sync_row_awaits_pull(owner(), rows[0].clone()).unwrap());
+
+    // The server stops carrying the state, the row goes without it, and the server says its identity was
+    // used for other content: it had applied the row as it was. The row stays, unsent, for the next pull.
+    store.set_sync_folder_state_offered(owner(), false).unwrap();
+    store.withhold_sync_folder_state(owner(), rows[0].clone()).unwrap();
+    assert!(store.note_sync_row_conflict(owner(), rows[0].clone()).unwrap());
+    assert!(store.sync_row_awaits_pull(owner(), rows[0].clone()).unwrap());
+    assert!(store.note_sync_row_conflict(owner(), rows[0].clone()).unwrap(), "Said twice, it is the same");
+    assert_eq!(queued_ids(&store), rows);
+    assert_eq!(open(&stored(&store), "open"), Some(false), "What the row did still shows");
+
+    // The pull brings what the row did, and what another device did after it: the folder has another name.
+    let events = vec![titled_folder_event(5, "open", "Articles", 0.0, Some(false)), {
+        titled_folder_event(6, "open", "Papers", 0.0, Some(false))
+    }];
+    let pulled = store.apply_remote_sync_events(events, 6, owner(), true).unwrap();
+    assert_eq!(queued_ids(&store), rows[1..], "Only the row behind it is left");
+    assert!(!store.sync_row_awaits_pull(owner(), rows[0].clone()).unwrap());
+    let folder = pulled.pinned_tab_folders.iter().flatten().find(|folder| folder.id == "open").unwrap();
+    assert_eq!((folder.title.as_str(), folder.is_expanded), ("Papers", false), "The other device's name stands");
+    let later = pulled.pinned_tab_folders.iter().flatten().find(|folder| folder.id == "closed").unwrap();
+    assert_eq!(later.title, "Later", "The queued rename still shows");
 }
 
 #[test]
@@ -457,7 +519,13 @@ fn forgetting_the_account_forgets_what_its_server_carried() {
     store.set_sync_folder_state_offered(owner(), false).unwrap();
     toggle(&store, "open", false);
     assert!(owed(&store).is_some());
+    for key in [migrations::SYNC_FOLDER_STATE_WITHHELD, migrations::SYNC_ROWS_APPLIED] {
+        store.set_preference(key.into(), Some(r#"["row"]"#.into())).unwrap();
+    }
     store.forget_sync_account().unwrap();
+    for key in [migrations::SYNC_FOLDER_STATE_WITHHELD, migrations::SYNC_ROWS_APPLIED] {
+        assert_eq!(store.preference(key.into()).unwrap(), None);
+    }
     assert_eq!((state(&store), owed(&store)), (None, None));
     assert_eq!(open(&stored(&store), "open"), Some(false), "The folders stay as they were");
 }

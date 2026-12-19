@@ -114,7 +114,7 @@ impl SyncService {
             if let Some(receipt) = receipt {
                 let stored: String = receipt.get("payload_digest");
                 if Some(&stored) != digest.as_ref() {
-                    return Err(ApiError::Conflict("Mutation ID was already used for different content".to_string()));
+                    return Err(ApiError::Conflict(openarc_sync_protocol::MUTATION_ID_REUSED.to_string()));
                 }
                 let response: Value = receipt.get("response");
                 tx.commit().await?;

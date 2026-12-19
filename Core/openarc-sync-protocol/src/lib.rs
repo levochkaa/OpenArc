@@ -13,6 +13,9 @@ pub const FOLDER_STATE_CAPABILITY: &str = "folderState";
 /// What the server carries beyond its push versions, listed in every pull's answer.
 pub const CAPABILITIES: [&str; 1] = [FOLDER_STATE_CAPABILITY];
 
+/// The message of the 409 a push gets when its `mutationID` already has a receipt for other content.
+pub const MUTATION_ID_REUSED: &str = "Mutation ID was already used for different content";
+
 /// Where a tab lives: a Space's unpinned list, its pinned list, or a web app.
 pub const PLACEMENTS: [&str; 3] = ["temporary", "spacePinned", "app"];
 

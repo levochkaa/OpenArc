@@ -1,5 +1,6 @@
 //! The service's steps against a scripted server: which pulls a device joining an account makes.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -183,6 +184,22 @@ struct Server {
     states: Vec<(&'static str, bool)>,
     /// How many pushes it refused, as a server whose schema does not know a field answers 400.
     refused: usize,
+    /// The answer to each mutation it applied, by identity, with the content it applied: the same content
+    /// again gets the same answer, other content a conflict.
+    receipts: HashMap<String, (String, CoreSyncPushResponse)>,
+    /// How many pushes it refused because their identity had a receipt for other content (409).
+    conflicts: usize,
+    /// The next push is applied and its answer never arrives, as when the connection is cut.
+    loses_next_answer: bool,
+}
+
+/// What the server does with a push.
+enum Answer {
+    Receipt(CoreSyncPushResponse),
+    /// No answer the client can read: the schema refused the row, or the answer was lost.
+    Failed,
+    /// The identity already has a receipt for other content.
+    Conflict,
 }
 
 impl Server {
@@ -214,6 +231,9 @@ impl Server {
             folder: ("Reading".into(), None),
             states: Vec::new(),
             refused: 0,
+            receipts: HashMap::new(),
+            conflicts: 0,
+            loses_next_answer: false,
         }
     }
 
@@ -240,53 +260,88 @@ impl Server {
         }
     }
 
-    /// A push, or `None` when the server refuses it. Version 4 rows here only patch the account's folder; a
-    /// server that does not carry folder state refuses a row that names the state, as its schema does.
-    fn push(&mut self, mutation: &CoreQueuedMutation) -> Option<CoreSyncPushResponse> {
-        match mutation {
-            CoreQueuedMutation::Legacy { id, changes } => Some(self.push_records(id, changes)),
-            CoreQueuedMutation::Folders { id, operations } => {
-                if !self.carries_folder_state() && super::folders::carries_state(operations) {
-                    self.refused += 1;
-                    return None;
-                }
-                let mut events = Vec::new();
-                let mut outcomes = Vec::new();
-                for (index, operation) in operations.iter().enumerate() {
-                    let CoreFolderOperation::PatchFolder { id, fields } = operation else {
-                        panic!("a patch of a folder, not {operation:?}")
-                    };
-                    assert_eq!(id, ACCOUNT_FOLDER);
-                    if let Some(title) = &fields.title {
-                        self.folder.0 = title.clone();
-                    }
-                    if let Some(open) = fields.is_expanded {
-                        self.folder.1 = Some(open);
-                        self.states.push(("set", open));
-                    } else if let Some(open) = fields.is_expanded_if_unset {
-                        // Taken only by a folder without a state.
-                        self.folder.1 = self.folder.1.or(Some(open));
-                        self.states.push(("offer", open));
-                    }
-                    let stored = folder_event(self.log.len() as i64 + 1, id, &self.folder.0, self.folder.1);
-                    self.log.push(stored.clone());
-                    events.push(stored);
-                    outcomes.push(CoreSyncOutcome {
-                        operation_index: index as i64,
-                        status: CoreSyncOutcomeStatus::Applied,
-                        reason: None,
-                    });
-                }
-                Some(CoreSyncPushResponse {
-                    protocol_version: Some(4),
-                    mutation_id: Some(id.clone()),
-                    cursor: self.log.len() as i64,
-                    events,
-                    outcomes,
-                })
-            }
-            other => panic!("unexpected row {other:?}"),
+    /// A push as the server takes it: the schema first, then the receipt of the identity, then the operations.
+    fn push(&mut self, mutation: &CoreQueuedMutation) -> Answer {
+        if let CoreQueuedMutation::Folders { operations, .. } = mutation
+            && !self.carries_folder_state()
+            && super::folders::carries_state(operations)
+        {
+            // A server that does not carry folder state refuses a row that names it, as its schema does.
+            self.refused += 1;
+            return Answer::Failed;
         }
+        let content = format!("{mutation:?}");
+        if let Some((applied, answer)) = self.receipts.get(mutation.id()) {
+            if *applied == content {
+                return Answer::Receipt(answer.clone());
+            }
+            self.conflicts += 1;
+            return Answer::Conflict;
+        }
+        let answer = match mutation {
+            CoreQueuedMutation::Legacy { id, changes } => self.push_records(id, changes),
+            CoreQueuedMutation::Folders { id, operations } => self.push_folder_patches(id, operations),
+            other => panic!("unexpected row {other:?}"),
+        };
+        self.receipts.insert(mutation.id().to_owned(), (content, answer.clone()));
+        if std::mem::take(&mut self.loses_next_answer) { Answer::Failed } else { Answer::Receipt(answer) }
+    }
+
+    /// Version 4 rows here only patch the account's folder.
+    fn push_folder_patches(&mut self, id: &str, operations: &[CoreFolderOperation]) -> CoreSyncPushResponse {
+        let mut events = Vec::new();
+        let mut outcomes = Vec::new();
+        for (index, operation) in operations.iter().enumerate() {
+            let CoreFolderOperation::PatchFolder { id, fields } = operation else {
+                panic!("a patch of a folder, not {operation:?}")
+            };
+            assert_eq!(id, ACCOUNT_FOLDER);
+            if let Some(title) = &fields.title {
+                self.folder.0 = title.clone();
+            }
+            if let Some(open) = fields.is_expanded {
+                self.folder.1 = Some(open);
+                self.states.push(("set", open));
+            } else if let Some(open) = fields.is_expanded_if_unset {
+                // Taken only by a folder without a state.
+                self.folder.1 = self.folder.1.or(Some(open));
+                self.states.push(("offer", open));
+            }
+            events.push(self.write_folder());
+            outcomes.push(CoreSyncOutcome {
+                operation_index: index as i64,
+                status: CoreSyncOutcomeStatus::Applied,
+                reason: None,
+            });
+        }
+        CoreSyncPushResponse {
+            protocol_version: Some(4),
+            mutation_id: Some(id.to_owned()),
+            cursor: self.log.len() as i64,
+            events,
+            outcomes,
+        }
+    }
+
+    /// Writes the account's folder to the log as it stands. A server that does not carry folder state writes
+    /// its events without one, and keeps the state the folder has.
+    fn write_folder(&mut self) -> CoreSyncEvent {
+        let state = self.folder.1.filter(|_| self.carries_folder_state());
+        let event = folder_event(self.log.len() as i64 + 1, ACCOUNT_FOLDER, &self.folder.0, state);
+        self.log.push(event.clone());
+        event
+    }
+
+    /// Another device renames the account's folder.
+    fn rename_folder(&mut self, title: &str) {
+        self.folder.0 = title.into();
+        self.write_folder();
+    }
+
+    /// Another device opens or closes the account's folder.
+    fn set_folder_open(&mut self, open: bool) {
+        self.folder.1 = Some(open);
+        self.write_folder();
     }
 
     /// A version 2 push of full records; none of them names a deleted identity here.
@@ -325,8 +380,9 @@ fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Se
                     CoreSyncEffectResult::Pulled { response: server.pull(cursor, protocol_version) }
                 }
                 CoreSyncEffect::Push { mutation, .. } => match server.push(&mutation) {
-                    Some(response) => CoreSyncEffectResult::Pushed { response },
-                    None => CoreSyncEffectResult::PushFailed,
+                    Answer::Receipt(response) => CoreSyncEffectResult::Pushed { response },
+                    Answer::Failed => CoreSyncEffectResult::PushFailed,
+                    Answer::Conflict => CoreSyncEffectResult::PushConflicted,
                 },
                 CoreSyncEffect::WaitForInputPause => CoreSyncEffectResult::InputPaused,
                 CoreSyncEffect::ExpiryCandidates {
@@ -534,4 +590,144 @@ fn a_server_without_folder_state_gets_rows_without_it_and_the_rows_behind_them()
     assert_eq!((queued(&store), server.folder.1), (0, Some(false)));
     assert_eq!(folder(&store), Some(("Articles".into(), false)));
     assert_eq!(host.failures().len(), 1);
+}
+
+/// A device that joined the account and whose server carries folder state; its folder is the account's.
+fn joined_with_folder_state(name: &str) -> (Arc<CoreSessionStore>, Arc<Host>, Arc<CoreSyncService>, Server) {
+    let (store, host, service, _) = joining(name);
+    let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
+    server.capabilities = Some(vec!["folderState".into()]);
+    run(&service, &store, &mut server);
+    (store, host, service, server)
+}
+
+fn account_folder(store: &CoreSessionStore) -> (String, bool) {
+    let snapshot = store.load_snapshot().unwrap().unwrap();
+    let folder = snapshot.pinned_tab_folders.into_iter().flatten().find(|folder| folder.id == ACCOUNT_FOLDER);
+    folder.map(|folder| (folder.title, folder.is_expanded)).expect("the account's folder")
+}
+
+#[test]
+fn a_row_the_server_applied_before_its_rewrite_is_not_applied_again() {
+    let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
+    let queued = |store: &CoreSessionStore| store.pending_sync_queue(owner.clone(), 10).unwrap();
+    let (store, host, service, mut server) = joined_with_folder_state("applied-before-rewrite");
+    edit_account_folder(&store, |folder| folder.is_expanded = true);
+    service.request_push(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!((queued(&store).len(), server.folder.clone()), (0, ("Reading".into(), Some(true))));
+
+    // One row renames the folder and closes it. The server applies it, and the answer is lost: the server
+    // is being rolled back and the connection is cut.
+    edit_account_folder(&store, |folder| {
+        folder.title = "Articles".into();
+        folder.is_expanded = false;
+    });
+    let row = queued(&store);
+    assert_eq!(row.len(), 1);
+    host.expect_failures();
+    server.loses_next_answer = true;
+    service.request_push(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.folder, ("Articles".into(), Some(false)));
+    assert_eq!(server.receipts.len(), 3, "The join's row, the first toggle and this row");
+    assert_eq!(queued(&store).len(), 1, "The device does not know the row was applied");
+
+    // The server from before folder state is up, and another device renames the folder.
+    server.capabilities = None;
+    server.rename_folder("Papers");
+    let applied = server.log.len();
+
+    // The device pulls, learns the server carries no state, and rewrites its row without it: what is left is
+    // the rename to "Articles". Applied again it would undo the other device's rename. The row keeps its
+    // identity, so the server finds the receipt of the row as it was, and refuses.
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.conflicts, 1);
+    assert_eq!(server.log.len(), applied, "No operation ran a second time");
+    assert_eq!(server.folder, ("Papers".into(), Some(false)));
+    assert_eq!(server.receipts.len(), 3);
+
+    // The row is gone with the pull that followed, and the device shows the account's folder.
+    assert!(queued(&store).is_empty());
+    assert_eq!(account_folder(&store), ("Papers".into(), false));
+    assert_eq!(host.failures(), [(CoreSyncPhase::Push, CoreSyncFailure::Transport)], "Only the lost answer");
+    for key in ["browser.sync.folderStateWithheld", "browser.sync.rowsApplied"] {
+        assert_eq!(store.preference(key.into()).unwrap(), None);
+    }
+
+    // The queue goes on: the next edit reaches the server.
+    edit_account_folder(&store, |folder| folder.title = "Reading list".into());
+    service.request_push(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.folder.0, "Reading list");
+    assert!(queued(&store).is_empty());
+
+    // When the server carries the state again, the device has nothing to say: the account has its state.
+    server.capabilities = Some(vec!["folderState".into()]);
+    let said = server.states.len();
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.states.len(), said);
+    assert_eq!((account_folder(&store).1, server.folder.1), (false, Some(false)));
+    assert_eq!(host.failures().len(), 1);
+}
+
+#[test]
+fn a_rewritten_row_the_server_never_saw_is_applied_once_and_acknowledged() {
+    let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
+    let queued = |store: &CoreSessionStore| store.pending_sync_queue(owner.clone(), 10).unwrap();
+    let (store, host, service, mut server) = joined_with_folder_state("rewritten-once");
+    // The row never left: the server is rolled back first, and a pull says so.
+    edit_account_folder(&store, |folder| {
+        folder.title = "Articles".into();
+        folder.is_expanded = true;
+    });
+    let id = queued(&store)[0].id().to_owned();
+    server.capabilities = None;
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!((server.refused, server.conflicts), (0, 0));
+    assert_eq!(server.folder, ("Articles".into(), None), "The rename arrived, without the state");
+    assert!(server.receipts.contains_key(&id), "Under the row's own identity");
+    assert!(queued(&store).is_empty());
+    assert_eq!(store.preference("browser.sync.folderStateWithheld".into()).unwrap(), None);
+    assert_eq!(account_folder(&store), ("Articles".into(), true), "Open here, as its person left it");
+    assert!(host.failures.lock().unwrap().is_none(), "No failure was expected, and none came");
+
+    // With the state carried again, the folder's state goes up as the person's choice.
+    server.capabilities = Some(vec!["folderState".into()]);
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.states.last(), Some(&("set", true)));
+    assert_eq!((account_folder(&store).1, server.folder.1), (true, Some(true)));
+}
+
+#[test]
+fn a_folders_state_survives_an_event_without_it_read_in_the_same_pull() {
+    let (store, _, service, mut server) = joined_with_folder_state("state-in-one-pull");
+    // The device closes the folder, and the account has it closed.
+    edit_account_folder(&store, |folder| folder.is_expanded = true);
+    edit_account_folder(&store, |folder| folder.is_expanded = false);
+    service.request_push(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.folder.1, Some(false));
+
+    // Another device opens it. Then the server is rolled back and someone renames the folder: that event
+    // names no state. This device reads both in one pull, which keeps only the newer event of the folder.
+    server.set_folder_open(true);
+    server.capabilities = None;
+    server.rename_folder("Papers");
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(account_folder(&store), ("Papers".into(), false), "Its own state while the server carries none");
+
+    // The server carries the state again and nothing new happened to the folder. The device knows the
+    // account has it open: it shows it open and says nothing.
+    server.capabilities = Some(vec!["folderState".into()]);
+    let said = server.states.len();
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(account_folder(&store), ("Papers".into(), true));
+    assert_eq!((server.states.len(), server.folder.1), (said, Some(true)));
 }

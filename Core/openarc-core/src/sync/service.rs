@@ -153,6 +153,9 @@ pub enum CoreSyncEffectResult {
         response: CoreSyncPushResponse,
     },
     PushFailed,
+    /// The server refused the row: its identity already has a receipt for other content (the 409 whose body
+    /// `core_sync_push_conflict` knows).
+    PushConflicted,
     InputPaused,
     Candidates {
         batch: CoreSyncExpiryCandidateBatch,
@@ -229,6 +232,18 @@ pub fn validate_receipt(mutation: &CoreQueuedMutation, response: &CoreSyncPushRe
             validate_events(response, MOBILE_TAB_ENTITY_TYPE, &ids)
         }
         _ => Ok(()),
+    }
+}
+
+/// Whether a folder is open outlives an event that names no state: a server from before folder state wrote
+/// such an event, and never took the state back. When a pull keeps only the newer of two events of a folder,
+/// the newer one takes the state of the older if it has none.
+fn carry_folder_state(older: &CoreSyncEvent, newer: &mut CoreSyncEvent) {
+    if let (CoreSyncEventData::Folder { data: older }, CoreSyncEventData::Folder { data: newer }) =
+        (&older.data, &mut newer.data)
+        && newer.is_expanded.is_none()
+    {
+        newer.is_expanded = older.is_expanded;
     }
 }
 
@@ -655,6 +670,11 @@ impl CoreSyncService {
                 return Ok(());
             }
             let Some(mutation) = self.store.pending_sync_queue(owner.clone(), 1)?.into_iter().next() else { break };
+            if self.store.sync_row_awaits_pull(owner.clone(), mutation.id().to_owned())? {
+                // The server applied this row already; the pull that brings what it did also drops it.
+                self.state().pending_pull = Some(context.clone());
+                return Ok(());
+            }
             if !self.state().supported_push_versions.contains(&mutation.protocol_version()) {
                 // Never rewrite or bypass an immutable row after a server downgrade.
                 return Err(CoreSyncFailure::UnsupportedSyncProtocol);
@@ -723,6 +743,18 @@ impl CoreSyncService {
             {
                 CoreSyncEffectResult::Pushed { response } => response,
                 CoreSyncEffectResult::PushFailed => return Err(CoreSyncFailure::Transport),
+                CoreSyncEffectResult::PushConflicted => {
+                    if !self.current(context) {
+                        return Ok(());
+                    }
+                    // A row rewritten without folder state that the server had applied as it was: it must
+                    // not run again. Any other row with a used identity fails as before.
+                    if self.store.note_sync_row_conflict(owner.clone(), mutation.id().to_owned())? {
+                        self.state().pending_pull = Some(context.clone());
+                        return Ok(());
+                    }
+                    return Err(CoreSyncFailure::Transport);
+                }
                 _ => return Ok(()),
             };
             if !self.current(context) {
@@ -880,10 +912,17 @@ impl CoreSyncService {
             }
             let full_page = response.events.len() >= protocol::DEFAULT_PULL_LIMIT;
             // Only the newest state of each identity is needed: memory follows entities, not the log.
-            for event in response.events {
+            for mut event in response.events {
                 let key = (event.entity_type.clone(), event.entity_id.clone());
-                if event.server_seq > latest.get(&key).map_or(-1, |known| known.server_seq) {
-                    latest.insert(key, event);
+                match latest.get_mut(&key) {
+                    Some(known) if event.server_seq > known.server_seq => {
+                        carry_folder_state(known, &mut event);
+                        *known = event;
+                    }
+                    Some(known) => carry_folder_state(&event, known),
+                    None => {
+                        latest.insert(key, event);
+                    }
                 }
             }
             cursor = response.cursor;

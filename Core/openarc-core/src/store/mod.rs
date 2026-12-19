@@ -1053,6 +1053,7 @@ WHERE id = 1",
             baseline.apply(&space_events).map_err(|_| CoreStoreError::InvalidEvent)?;
             let renames =
                 if joins { sync_rows::join_account(db, &mut baseline, &self.default_space_title)? } else { Vec::new() };
+            sync_rows::drop_applied_rows(db)?;
             sync_rows::adopt_folder_state(db, &baseline, session_rows::read(db)?.as_ref())?;
             sync_rows::apply_boost_events(db, &events)?;
             sync_rows::apply_mobile_tab_events(db, &events)?;
@@ -1087,6 +1088,24 @@ WHERE id = 1",
         self.write(|db| {
             sync_rows::require_owner(db, &owner)?;
             sync_rows::withhold_folder_state(db, &mutation_id)
+        })
+    }
+
+    /// The server refused the queued row `mutation_id`: its identity already has a receipt for other content.
+    /// True when the row was rewritten without folder state, which means the server applied it as it was; the
+    /// row then waits, unsent, for the next pull to drop it. False for any other row.
+    pub fn note_sync_row_conflict(&self, owner: CoreSyncOwner, mutation_id: String) -> Result<bool> {
+        self.write(|db| {
+            sync_rows::require_owner(db, &owner)?;
+            sync_rows::note_row_conflict(db, &mutation_id)
+        })
+    }
+
+    /// Whether the server already applied the queued row `mutation_id` and the next pull is to drop it.
+    pub fn sync_row_awaits_pull(&self, owner: CoreSyncOwner, mutation_id: String) -> Result<bool> {
+        self.read(|db| {
+            sync_rows::require_owner(db, &owner)?;
+            sync_rows::row_awaits_pull(db, &mutation_id)
         })
     }
 

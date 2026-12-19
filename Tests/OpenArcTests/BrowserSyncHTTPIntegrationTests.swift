@@ -1221,10 +1221,144 @@ import Testing
         #expect(states(first) == ["Reading": false, "Office": true])
         #expect(states(second) == ["Reading": false, "Office": true])
 
+        // A row sent again without its state under the same identity: the server knows it applied the row as
+        // it was, and the transport tells that answer from any other failure.
+        let configuration = try #require(BrowserSyncConfiguration(baseURL: fixture.baseURL))
+        let client = BrowserRemoteSyncClient(
+            configuration: configuration,
+            session: URLSession(configuration: .ephemeral),
+        )
+        let device = account.devices[0]
+        let authSession = BrowserAuthSession(
+            accessToken: device.accessToken, userID: device.userID, userEmail: nil, deviceID: device.deviceID,
+            serverURL: fixture.baseURL,
+        )
+        let row = UUID().uuidString
+        _ = try await client.push(
+            mutation: BrowserSyncFolderMutation(id: row, operations: [
+                .patchFolder(id: work.id, fields: .init(title: "Desk", isExpanded: false)),
+            ]),
+            authSession: authSession,
+        )
+        try await second.saveAndSend(session(second, folder: work.id, title: "Bureau"))
+        await #expect {
+            _ = try await client.push(
+                mutation: BrowserSyncFolderMutation(id: row, operations: [
+                    .patchFolder(id: work.id, fields: .init(title: "Desk")),
+                ]),
+                authSession: authSession,
+            )
+        } throws: { error in
+            if case BrowserRemoteSyncError.mutationAlreadyUsed = error {
+                true
+            } else {
+                false
+            }
+        }
+
         server = try await fixture.inspect(account)
         #expect(server.folders.first { $0.id == reading.id }?.isExpanded == false)
-        #expect(server.folders.first { $0.id == work.id }?.isExpanded == true)
-        #expect(server.folders.first { $0.id == work.id }?.title == "Office")
+        #expect(server.folders.first { $0.id == work.id }?.isExpanded == false)
+        #expect(server.folders.first { $0.id == work.id }?.title == "Bureau")
+        await first.disconnect()
+        await second.disconnect()
+        try await fixture.complete(account)
+    }
+
+    @Test func rowAppliedBeforeAServerRollbackRunsOnceAndTheQueueMovesOn() async throws {
+        let fixture = try SyncHTTPFixture.load()
+        let account = try fixture.account("folder-state-rollback")
+        let directory = SyncHTTPProfile.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let space = BrowserSpaceSessionSnapshot(id: UUID().uuidString, title: "Folders", systemImageName: "folder")
+        let work = BrowserPinnedTabFolderSessionSnapshot(
+            id: UUID().uuidString, spaceID: space.id, title: "Work", isExpanded: true,
+        )
+        func folder(_ profile: SyncHTTPProfile) -> [String: Bool] {
+            Dictionary(
+                (profile.store.loadSnapshot()?.pinnedTabFolders ?? []).map { ($0.title, $0.isExpanded) },
+                uniquingKeysWith: { first, _ in first },
+            )
+        }
+        // The profile's session with its folder renamed, opened or closed, as its window saves it.
+        func session(
+            _ profile: SyncHTTPProfile, title: String? = nil, isExpanded: Bool? = nil,
+        ) throws -> BrowserTabSessionSnapshot {
+            let stored = try #require(profile.store.loadSnapshot())
+            return BrowserTabSessionSnapshot(
+                spaces: stored.spaces,
+                pinnedTabFolders: stored.pinnedTabFolders?.map {
+                    .init(
+                        id: $0.id, spaceID: $0.spaceID, parentFolderID: $0.parentFolderID, title: title ?? $0.title,
+                        systemImageName: $0.systemImageName, isExpanded: isExpanded ?? $0.isExpanded,
+                        pinnedSiblingRank: $0.pinnedSiblingRank,
+                    )
+                },
+                tabs: stored.tabs,
+            )
+        }
+        func serverFolder() async throws -> SyncHTTPFixture.Inspection.Folder {
+            try #require(try await fixture.inspect(account).folders.first { $0.id == work.id })
+        }
+
+        let first = try SyncHTTPProfile(fixture: fixture, device: account.devices[0], directory: directory)
+        first.store.saveSnapshot(BrowserTabSessionSnapshot(spaces: [space], pinnedTabFolders: [work], tabs: [
+            BrowserTabSessionSnapshotTab(
+                id: UUID().uuidString, urlString: "https://pinned.example", pinnedURLString: "https://pinned.example",
+                placement: .spacePinned, spaceID: space.id, pinnedFolderID: work.id,
+            ),
+        ]))
+        await first.activate()
+        let second = try SyncHTTPProfile(fixture: fixture, device: account.devices[1], directory: directory)
+        await second.activate()
+        #expect(folder(second) == ["Work": true])
+
+        // One row renames the folder and closes it. The server applies it and the answer is lost.
+        try await fixture.command("drop", deviceID: account.devices[0].deviceID)
+        try await first.saveAndSend(session(first, title: "Desk", isExpanded: false))
+        try await fixture.command("release", deviceID: account.devices[0].deviceID)
+        var server = try await serverFolder()
+        #expect(server.title == "Desk" && server.isExpanded == false)
+        let row = try #require(try first.store.pendingSyncQueue(for: first.owner).first)
+        #expect(try first.store.pendingSyncQueue(for: first.owner).count == 1)
+
+        // The other device gives the folder another name. Then the server is one from before folder state.
+        await second.pull()
+        try await second.saveAndSend(session(second, title: "Bureau"))
+        try await fixture.setFolderState(false, account: account)
+
+        // The device sends its row again as it was, and that server's schema refuses it.
+        try await first.sendSavedChanges()
+        #expect(try first.store.pendingSyncQueue(for: first.owner) == [row])
+
+        // A pull says the server carries no state. The row goes without it under its own identity; the
+        // server has the receipt of the row as it was and refuses to run the rename again. The next pull
+        // drops the row. The other device's name stands on the server and here.
+        await first.pull()
+        #expect(try first.store.pendingSyncQueue(for: first.owner).isEmpty)
+        server = try await serverFolder()
+        #expect(server.title == "Bureau" && server.isExpanded == false)
+        #expect(folder(first) == ["Bureau": false])
+
+        // The queue moves on: a rename reaches the server, and opening the folder waits here.
+        try await first.saveAndSend(session(first, isExpanded: true))
+        #expect(try first.store.pendingSyncQueue(for: first.owner).isEmpty)
+        try await first.saveAndSend(session(first, title: "Table"))
+        #expect(try first.store.pendingSyncQueue(for: first.owner).isEmpty)
+        server = try await serverFolder()
+        #expect(server.title == "Table" && server.isExpanded == false)
+        #expect(folder(first) == ["Table": true])
+
+        // The server carries the state again: what the person did meanwhile goes up, and the other device
+        // takes it.
+        try await fixture.setFolderState(true, account: account)
+        await first.pull()
+        #expect(try first.store.pendingSyncQueue(for: first.owner).isEmpty)
+        server = try await serverFolder()
+        #expect(server.title == "Table" && server.isExpanded == true)
+        await second.pull()
+        #expect(folder(second) == ["Table": true])
+        #expect(folder(first) == ["Table": true])
         await first.disconnect()
         await second.disconnect()
         try await fixture.complete(account)
@@ -1439,6 +1573,16 @@ struct SyncHTTPFixture: Decodable {
             let versions: [Int]
         }
         _ = try await send(Command(userID: account.userID, versions: versions))
+    }
+
+    /// Whether the account's server carries folder state: without it the fixture answers as a server from
+    /// before it does.
+    func setFolderState(_ enabled: Bool, account: Account) async throws {
+        struct Command: Encodable { let action = "setfolderstate"
+            let userID: String
+            let enabled: Bool
+        }
+        _ = try await send(Command(userID: account.userID, enabled: enabled))
     }
 
     func rotateDevice(_ account: Account) async throws -> Device {

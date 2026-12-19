@@ -404,6 +404,11 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
             {
                 throw bootstrap
             }
+            if path == "/v1/sync/push", (response as? HTTPURLResponse)?.statusCode == 409,
+               coreSyncPushConflict(body: data)
+            {
+                throw BrowserRemoteSyncError.mutationAlreadyUsed
+            }
             throw BrowserRemoteSyncError.unexpectedResponse(data)
         }
         return data
@@ -417,6 +422,8 @@ enum BrowserRemoteSyncError: Error {
     /// The server refused the access token, and a renewed one too.
     case unauthorized
     case unexpectedResponse(Data)
+    /// The server already has a receipt for the pushed row's identity with other content.
+    case mutationAlreadyUsed
     case unexpectedOpenAPIResponse
     case invalidPullCursor
     case unsupportedSyncProtocol
@@ -1191,6 +1198,10 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
             case .push(let mutation, let session):
                 do {
                     result = try await .pushed(response: push(.init(mutation), authSession: .init(session)))
+                } catch BrowserRemoteSyncError.mutationAlreadyUsed {
+                    // The core knows whether the row is one it rewrote; any other row fails as a push does.
+                    transportError = BrowserRemoteSyncError.mutationAlreadyUsed
+                    result = .pushConflicted
                 } catch {
                     transportError = error
                     result = .pushFailed

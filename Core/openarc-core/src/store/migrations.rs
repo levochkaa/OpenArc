@@ -18,6 +18,11 @@ pub const SYNC_JOIN_PENDING: &str = "browser.sync.joinPending";
 pub const SYNC_FOLDER_STATE: &str = "browser.sync.folderState";
 /// The folders (a JSON array of identities) opened or closed here while the server could not take it.
 pub const SYNC_FOLDER_STATE_OWED: &str = "browser.sync.folderStateOwed";
+/// The queued rows (a JSON array of mutation identities) rewritten without folder state.
+pub const SYNC_FOLDER_STATE_WITHHELD: &str = "browser.sync.folderStateWithheld";
+/// The queued rows (a JSON array of mutation identities) the server applied before they were rewritten; the
+/// next pull, which brings what they did, drops them.
+pub const SYNC_ROWS_APPLIED: &str = "browser.sync.rowsApplied";
 
 type Migration = fn(&Transaction) -> Result<()>;
 

@@ -510,8 +510,10 @@ async fn run(job: Arc<CoreSyncJob>, cx: &mut AsyncApp) {
                 match answer {
                     Ok(response) => CoreSyncEffectResult::Pushed { response },
                     Err(error) => {
+                        // The core knows whether the row is one it rewrote; any other row fails as a push does.
+                        let conflicted = matches!(error, TransportError::Conflict);
                         remember(error, cx);
-                        CoreSyncEffectResult::PushFailed
+                        if conflicted { CoreSyncEffectResult::PushConflicted } else { CoreSyncEffectResult::PushFailed }
                     }
                 }
             }

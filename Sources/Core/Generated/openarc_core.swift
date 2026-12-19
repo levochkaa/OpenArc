@@ -4039,6 +4039,13 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
      */
     func loadSyncMobileTabState() throws  -> CoreSyncMobileTabState?
     
+    /**
+     * The server refused the queued row `mutation_id`: its identity already has a receipt for other content.
+     * True when the row was rewritten without folder state, which means the server applied it as it was; the
+     * row then waits, unsent, for the next pull to drop it. False for any other row.
+     */
+    func noteSyncRowConflict(owner: CoreSyncOwner, mutationId: String) throws  -> Bool
+    
     func pauseSync() throws 
     
     func pendingSyncQueue(owner: CoreSyncOwner, limit: Int64) throws  -> [CoreQueuedMutation]
@@ -4129,6 +4136,11 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
      * How many queue replays this store skipped; tests read it.
      */
     func syncReplayReuses()  -> UInt64
+    
+    /**
+     * Whether the server already applied the queued row `mutation_id` and the next pull is to drop it.
+     */
+    func syncRowAwaitsPull(owner: CoreSyncOwner, mutationId: String) throws  -> Bool
     
     /**
      * The Spaces that took a new identity when this device joined its account, once: the app moves what it
@@ -4593,6 +4605,22 @@ open func loadSyncMobileTabState()throws  -> CoreSyncMobileTabState?  {
 })
 }
     
+    /**
+     * The server refused the queued row `mutation_id`: its identity already has a receipt for other content.
+     * True when the row was rewritten without folder state, which means the server applied it as it was; the
+     * row then waits, unsent, for the next pull to drop it. False for any other row.
+     */
+open func noteSyncRowConflict(owner: CoreSyncOwner, mutationId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_note_sync_row_conflict(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterString.lower(mutationId),uniffiCallStatus
+    )
+})
+}
+    
 open func pauseSync()throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coresessionstore_pause_sync(
@@ -4897,6 +4925,20 @@ open func syncReplayReuses() -> UInt64  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coresessionstore_sync_replay_reuses(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Whether the server already applied the queued row `mutation_id` and the next pull is to drop it.
+     */
+open func syncRowAwaitsPull(owner: CoreSyncOwner, mutationId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_row_awaits_pull(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterString.lower(mutationId),uniffiCallStatus
     )
 })
 }
@@ -37282,6 +37324,11 @@ public enum CoreSyncEffectResult: Equatable, Hashable {
     case pushed(response: CoreSyncPushResponse
     )
     case pushFailed
+    /**
+     * The server refused the row: its identity already has a receipt for other content (the 409 whose body
+     * `core_sync_push_conflict` knows).
+     */
+    case pushConflicted
     case inputPaused
     case candidates(batch: CoreSyncExpiryCandidateBatch
     )
@@ -37321,12 +37368,14 @@ public struct FfiConverterTypeCoreSyncEffectResult: FfiConverterRustBuffer {
         
         case 5: return .pushFailed
         
-        case 6: return .inputPaused
+        case 6: return .pushConflicted
         
-        case 7: return .candidates(batch: try FfiConverterTypeCoreSyncExpiryCandidateBatch.read(from: &buf)
+        case 7: return .inputPaused
+        
+        case 8: return .candidates(batch: try FfiConverterTypeCoreSyncExpiryCandidateBatch.read(from: &buf)
         )
         
-        case 8: return .candidatesFailed(error: try FfiConverterTypeCoreStoreError.read(from: &buf)
+        case 9: return .candidatesFailed(error: try FfiConverterTypeCoreStoreError.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -37360,17 +37409,21 @@ public struct FfiConverterTypeCoreSyncEffectResult: FfiConverterRustBuffer {
             writeInt(&buf, Int32(5))
         
         
-        case .inputPaused:
+        case .pushConflicted:
             writeInt(&buf, Int32(6))
         
         
-        case let .candidates(batch):
+        case .inputPaused:
             writeInt(&buf, Int32(7))
+        
+        
+        case let .candidates(batch):
+            writeInt(&buf, Int32(8))
             FfiConverterTypeCoreSyncExpiryCandidateBatch.write(batch, into: &buf)
             
         
         case let .candidatesFailed(error):
-            writeInt(&buf, Int32(8))
+            writeInt(&buf, Int32(9))
             FfiConverterTypeCoreStoreError.write(error, into: &buf)
             
         }
@@ -54609,6 +54662,17 @@ public func coreSyncPushBody(mutation: CoreQueuedMutation, deviceId: String)thro
 })
 }
 /**
+ * Whether a push's 409 body says the row's `mutationID` already has a receipt for other content.
+ */
+public func coreSyncPushConflict(body: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_push_conflict(
+        FfiConverterData.lower(body),uniffiCallStatus
+    )
+})
+}
+/**
  * The oldest macOS a release edition (docs/releasing.md) is offered on: the Ladybird edition's, Ladybird's, since
  * on an older Mac it would run only WebKit, the WebKit edition's whole. The full edition runs there without
  * Ladybird. `script/release_edition.sh` writes the same version into the edition's `LSMinimumSystemVersion`, so its
@@ -57751,6 +57815,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sync_push_body() != 22417) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_sync_push_conflict() != 26093) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_edition_minimum_system_version() != 3250) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -58420,6 +58487,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresessionstore_load_sync_mobile_tab_state() != 62633) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_note_sync_row_conflict() != 15311) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresessionstore_pause_sync() != 57380) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -58499,6 +58569,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_sync_replay_reuses() != 56382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_row_awaits_pull() != 62999) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_take_sync_space_renames() != 19630) {
