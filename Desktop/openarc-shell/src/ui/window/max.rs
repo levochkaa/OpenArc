@@ -45,6 +45,8 @@ const PREVIEW_REST_DELAY: Duration = Duration::from_millis(500);
 const PREVIEW_LEAVE_DELAY: Duration = Duration::from_millis(400);
 const PREVIEW_CACHE: usize = 40;
 const PREVIEW_WIDTH: f32 = 348.;
+/// The 5-Second Preview card's corners.
+const PREVIEW_RADIUS: Pixels = px(12.);
 /// The 5-Second Preview card's padding.
 const PREVIEW_INSET: Pixels = px(14.);
 const RENAME_CARD_HEIGHT: f32 = 70.;
@@ -1561,7 +1563,7 @@ impl BrowserWindow {
             .p(inset)
             .pb(inset - px(4.))
             .opacity(opacity)
-            .rounded(px(12.))
+            .rounded(PREVIEW_RADIUS)
             .bg(gpui::white())
             .border_1()
             .border_color(black(0.08))
@@ -1606,7 +1608,8 @@ impl BrowserWindow {
                 .top(px(0.))
                 .size_full(),
             )
-            .child(crate::platform::over_pages::marker());
+            // Rounded as the card: a square hole would show the page's frame in its corners.
+            .child(crate::platform::over_pages::marker_rounded(PREVIEW_RADIUS));
         Some(deferred(anchored().position(origin).child(card)).with_priority(2).into_any_element())
     }
 

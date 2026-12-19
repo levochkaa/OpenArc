@@ -508,7 +508,8 @@ impl BrowserWindow {
                             zoom::ZoomNote { percent, since }
                                 .render(fill, ink)?
                                 .relative()
-                                .child(crate::platform::over_pages::marker()),
+                                // Rounded as the card: a square hole would show the page's frame in its corners.
+                                .child(crate::platform::over_pages::marker_rounded(zoom::NOTE_RADIUS)),
                         )
                         .into_any_element(),
                 );

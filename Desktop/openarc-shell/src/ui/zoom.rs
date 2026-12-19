@@ -64,6 +64,8 @@ const NOTE_HOLD: Duration = Duration::from_millis(4800);
 const NOTE_FADE: Duration = Duration::from_millis(200);
 /// The note's height, its distance from the page's trailing edge and top, and its text's inset.
 const NOTE_HEIGHT: f32 = 41.5;
+/// The note's corners.
+pub const NOTE_RADIUS: gpui::Pixels = px(12.);
 const PANEL_INSET: f32 = 8.;
 const NOTE_PADDING: f32 = 10.5;
 
@@ -117,7 +119,7 @@ impl ZoomNote {
                 .pt(px(1.))
                 .flex()
                 .items_center()
-                .rounded(px(12.))
+                .rounded(NOTE_RADIUS)
                 .bg(fill)
                 .opacity(opacity)
                 .text_size(px(14. * scale))
