@@ -202,8 +202,25 @@ pub fn keychain_accounts(_prefix: &str) -> Vec<(String, String)> {
     Vec::new()
 }
 
+/// The name a download of `url` gets: the address's last path segment, without what a file name cannot hold;
+/// `download` for an address without one.
+fn file_name(url: &str) -> String {
+    let address = url.split(['?', '#']).next().unwrap_or(url);
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let path = rest.split_once('/').map_or("", |(_, path)| path);
+    let name: String = path
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|character| character.is_alphanumeric() || "._-".contains(*character))
+        .collect();
+    if name.trim_matches('.').is_empty() { "download".to_owned() } else { name }
+}
+
 /// Fetches `url` with these headers (empty ones left out) and writes the body to `destination`: the answer's JSON
-/// (`status`, `bytes`, `file`, `contentType`, or `error`). Waits for the answer, so call it off the main thread.
+/// (`status`, `bytes`, `file`, the name to keep it under, or `error`). Waits for the answer, so call it off the main
+/// thread.
 pub fn download(url: &str, cookie: &str, user_agent: &str, referer: &str, destination: &str) -> String {
     let headers: Vec<(&str, &str)> = [("Cookie", cookie), ("User-Agent", user_agent), ("Referer", referer)]
         .into_iter()
@@ -214,7 +231,8 @@ pub fn download(url: &str, cookie: &str, user_agent: &str, referer: &str, destin
             Ok(()) => serde_like(&[
                 ("status", status.to_string()),
                 ("bytes", body.len().to_string()),
-                ("file", quoted(destination)),
+                // The file's name, as the Mac answers: the caller makes the path it is kept at from it.
+                ("file", quoted(&file_name(url))),
             ]),
             Err(error) => serde_like(&[("error", quoted(&error.to_string()))]),
         },
@@ -241,4 +259,18 @@ fn quoted(text: &str) -> String {
 fn serde_like(fields: &[(&str, String)]) -> String {
     let body: Vec<String> = fields.iter().map(|(key, value)| format!("\"{key}\":{value}")).collect();
     format!("{{{}}}", body.join(","))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_download_is_named_after_its_address() {
+        assert_eq!(file_name("https://example.com/files/report.pdf?version=2#page=3"), "report.pdf");
+        assert_eq!(file_name("https://example.com/a/b/r%C3%A9sum%C3%A9 (1).txt"), "rC3A9sumC3A91.txt");
+        for unnamed in ["https://example.com", "https://example.com/", "https://example.com/files/", "https://a/.."] {
+            assert_eq!(file_name(unnamed), "download", "{unnamed}");
+        }
+    }
 }
