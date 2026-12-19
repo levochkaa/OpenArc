@@ -11,8 +11,12 @@ import Foundation
 @MainActor final class BrowserBundleReplacement {
     // MARK: Internal
 
+    /// Watches only in a launch that runs Chromium: a WebKit or Ladybird launch starts no process from the folder
+    /// and keeps no hold on the Chrome engine's framework.
     static let shared = BrowserBundleReplacement(
-        versionFolder: BrowserBundleReplacement.engineVersionFolder(bundlePath: Bundle.main.bundlePath),
+        versionFolder: BrowserInterfaceChoice.currentGPUIShellEngine() == .chrome
+            ? BrowserBundleReplacement.engineVersionFolder(bundlePath: Bundle.main.bundlePath)
+            : nil,
     )
 
     /// The bundle on disk no longer holds what this process started from.

@@ -26,11 +26,12 @@ An engine whose framework needs a newer macOS than the Mac's counts as missing: 
 
 ## The GPUI shell
 
-The [GPUI shell](gpui-shell.md) uses Chrome's loop when the bundle includes it, even when Settings selects WebKit or
-Ladybird. This lets pages switch back to Chrome without restarting. The last `--openarc-engine=` overrides Settings
-for this launch. On macOS, an explicit `--openarc-engine=webkit` starts GPUI's own loop. A bundle without Chrome also
-uses GPUI's loop and can open Ladybird pages with a saved preference or `--openarc-engine=ladybird`. Both loops open
-installed web apps directly at their start URL.
+On macOS the [GPUI shell](gpui-shell.md) uses Chrome's loop only when the Chrome engine is the launch's engine: the
+last `--openarc-engine=`, else Settings, in a bundle that includes it. A WebKit or Ladybird launch, and a bundle
+without Chrome, use GPUI's own loop and load no Chromium; pages there switch between WebKit and Ladybird without a
+restart, and the Chrome engine takes a relaunch. A launch on Chrome's loop switches to WebKit or Ladybird and back
+without restarting, Chromium staying loaded until the next launch. On Windows and Linux the shell uses Chrome's loop
+whenever the bundle includes it. Both loops open installed web apps directly at their start URL.
 
 On macOS, restarting for an engine change drops the previous engine arguments. Legacy `cef` means Chrome (`EngineKind::from_key`). Windows and Linux migrate the
 old preference and profile folder (`launch::migrate_from_cef`).
@@ -38,7 +39,7 @@ old preference and profile folder (`launch::migrate_from_cef`).
 | Shell launched on | Switches without a relaunch to | Needs a relaunch |
 | --- | --- | --- |
 | Chrome engine | WebKit, Ladybird, back to the Chrome engine | — |
-| WebKit (no Chrome engine, or `--openarc-engine=webkit` on the Mac) | Ladybird, back to WebKit | the Chrome engine |
+| GPUI's own loop (no Chrome engine; on the Mac also a WebKit or Ladybird launch) | WebKit and Ladybird, either way | the Chrome engine |
 
 - `PageEngines` (`Desktop/openarc-shell/src/engine/switching.rs`) is the one `PageEngine` the windows hold. Each page
   belongs to the engine that made it, and every call about a page goes to that engine; new pages open on the active

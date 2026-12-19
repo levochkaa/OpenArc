@@ -46,23 +46,32 @@ import Foundation
         launchInterface(arguments: ProcessInfo.processInfo.arguments)
     }
 
-    /// The engine the GPUI shell launches on: the Chrome engine, and WebKit only for `--openarc-engine=webkit` or a
-    /// bundle without the Chrome engine, on GPUI's own loop. A WebKit or Ladybird choice launches it on the Chrome
-    /// engine too; the shell then starts that engine inside the process and keeps Chromium to switch back to.
-    static func gpuiShellEngine(arguments: [String], chromeEngineAvailable: Bool) -> BrowserEngine {
-        if arguments.last(where: { $0.hasPrefix(BrowserEngineChoice.argumentPrefix) })
-            == BrowserEngineChoice.argumentPrefix + BrowserEngine.webKit.key
-        {
-            return .webKit
-        }
-        return chromeEngineAvailable ? .chrome : .webKit
+    /// The engine whose loop the GPUI shell launches on: the Chrome engine when it is the launch's engine
+    /// (`BrowserEngineChoice.launchEngine`: `--openarc-engine=`, else the setting, in a bundle that carries it), and
+    /// otherwise `.webKit`, GPUI's own loop, where the shell starts WebKit or Ladybird itself and no Chromium loads.
+    /// A WebKit or Ladybird choice made while the app runs on the Chrome engine keeps Chromium until the next launch.
+    static func gpuiShellEngine(
+        arguments: [String],
+        preferred: BrowserEngine,
+        chromeEngineAvailable: Bool,
+        ladybirdAvailable: Bool,
+    ) -> BrowserEngine {
+        let launch = BrowserEngineChoice.launchEngine(
+            arguments: arguments,
+            preferred: preferred,
+            chromeEngineAvailable: chromeEngineAvailable,
+            ladybirdAvailable: ladybirdAvailable,
+        )
+        return launch == .chrome ? .chrome : .webKit
     }
 
     @objc(currentGPUIShellEngine) static func currentGPUIShellEngine() -> BrowserEngine {
         BrowserEngineChoice.migrateStoredChromiumEngine()
         return gpuiShellEngine(
             arguments: ProcessInfo.processInfo.arguments,
+            preferred: BrowserEngineChoice.preferredEngine(),
             chromeEngineAvailable: BrowserEngineChoice.isChromeEngineAvailable,
+            ladybirdAvailable: BrowserEngineChoice.isLadybirdEngineAvailable,
         )
     }
 }

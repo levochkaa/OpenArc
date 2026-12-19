@@ -5,8 +5,8 @@ OpenArc's desktop interface: the same window on macOS, Windows and Linux, drawn 
 the process at launch (**Launch on the Mac** below) and keeps what the shell calls on the Mac: the runtime paths and
 the engine choice, updates, the chat panel, authentication, Apple Intelligence, the scripting classes and App
 Intents. On Windows and Linux the shell is the whole app.
-The Mac app's earlier AppKit interface no longer starts for a person. Its code is being removed; until it is gone,
-only the developer's comparison copy runs it ([gpui-parity.md](gpui-parity.md)).
+The Mac app's earlier AppKit interface no longer starts for a person, and no check starts it either
+([gpui-parity.md](gpui-parity.md)). Its code is being removed.
 
 ## Launch on the Mac
 
@@ -20,16 +20,22 @@ and `./build.sh local-release` refuse such a bundle (`openarc_check_gpui_shell`)
 No setting, argument or environment variable picks another interface. Settings ▸ General has no Interface row, and
 what earlier builds read (`browser.settings.interface` in the defaults, `--openarc-ui=`, `OPENARC_UI`) counts for
 nothing. One developer-only switch stays until the AppKit code goes: `--openarc-developer-appkit`, honoured only
-beside a `--runtime-suffix=` or `--web-app-bundle=` with a value (`BrowserInterfaceChoice`), which `parity.py` gives
-its AppKit copy.
+beside a `--runtime-suffix=` or `--web-app-bundle=` with a value (`BrowserInterfaceChoice`). No script passes it
+now.
 
 The shell reads the profile the AppKit interface wrote: the session (`BrowserSessionStoragePath`, the core's
 `CoreSessionStore`), the defaults, the engine's data folder. Someone who used the AppKit interface finds the same
 windows, Spaces and tabs.
 
-The shell launches on the Chrome engine, also under a WebKit or Ladybird choice, and starts that engine itself
-(`BrowserInterfaceChoice.gpuiShellEngine`). `--openarc-engine=webkit`, or a bundle without the Chrome engine, launches
-it on WebKit alone, on GPUI's own loop. Its Engine pop-up (`engines::engine_row`) writes `BrowserEngineChoice`'s keys,
+On the Mac the shell launches on the Chrome engine only when that is the launch's engine: the last
+`--openarc-engine=`, else the Engine setting, in a bundle that carries it (`BrowserInterfaceChoice.gpuiShellEngine`,
+`BrowserEngineChoice.launchEngine`). A WebKit or Ladybird launch runs on GPUI's own loop, the shell starts that
+engine itself, and no Chromium loads: none of its processes, and the main process holds nothing of
+`OpenArc Framework` (the watch for a replaced bundle follows the framework only in a Chromium launch). Chromium then
+still runs in two cases: the app launched on the Chrome engine and the person switched to WebKit or Ladybird while
+it runs, until the next launch; and a Chrome launch whose site rule sends a page to WebKit, where both run. A
+launch without Chromium opens every page on its own engine, WebKit beside Ladybird for the sites a rule sends
+there; a rule for Chromium waits for a Chrome launch. Its Engine pop-up (`engines::engine_row`) writes `BrowserEngineChoice`'s keys,
 then `engine::apply_preferred_engine` moves the pages where the process can; otherwise it offers a relaunch, which
 drops this launch's `--openarc-engine=` and keeps the rest (`--runtime-suffix`). WebKit and
 Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `engine/switching.rs`);
@@ -258,7 +264,7 @@ Windows and Linux in the scenario and on the Mac's GPUI copy with `script/gpui_s
 | `Sources/Browser/GPUIShell`, `Sources/Browser/BrowserInterfaceChoice.swift` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`); the classes the shell finds by name for chat, updates, authentication and Apple Intelligence. |
 | `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, `windows-package` lays out a release, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
 | `script/release_windows.sh`, `script/windows/` | The Windows release: the installer (NSIS), Authenticode, the update feed ([releasing.md](releasing.md#windows)). |
-| `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The parity check: the AppKit and GPUI windows side by side, the same steps on both, pictures and frame-by-frame transitions ([gpui-parity.md](gpui-parity.md)). |
+| `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The Mac's scenario: the shell's copy on a fixture, each step checked and captured, pictures compared with an accepted run's, transitions frame by frame ([gpui-parity.md](gpui-parity.md)). |
 | `script/gpui_shell/checks.py` | The scenario both of the next two play: the parity scenario's steps without the pointer's, then the Chrome engine's own (hidden browser, extension content script and popup, find, `window.opener`, permission prompts, a kept and filled sign-in, a download into the run's folder, a finished archive and disk image sent to the system's app and a video opened in the file viewer, the renderers' sandbox), each checked through the shell's control file and captured. |
 | `script/gpui_shell/linux_check.py` | `checks.py` on the Linux build host (Xvfb, the Chrome engine): keys, text and clicks through the X server, sign-ins in a Secret Service of the run's own (oo7-daemon on a private session bus). |
 | `script/gpui_shell/linux_headless_check.py`, `linux_headless_host.py` | [Headless mode](headless.md) on the Linux build host: `openarc serve` from a shell without a display, driven with the `openarc` commands, its service and its account. |
@@ -654,17 +660,14 @@ slot.
 - On the Mac, what else only the AppKit interface had: the agent's `repl` ([agent-access.md](agent-access.md);
   `openarc repl` answers "Unknown command"), Help ▸ Troubleshooting ▸ Record Trace…, and the telemetry a build with
   a Sentry DSN sends (`BrowserTelemetry`; no build sets one by default).
-- On the Mac's WebKit and Ladybird pages (`script/smoke_test.sh --engine webkit` and `--engine ladybird`, on a full
-  bundle and on the `webkit` and `ladybird` editions, 2026-12-20): `openarc history` lists no visit, Dark Mode for
-  This Site leaves the page light, and on Ladybird allowing a site's notifications never asks macOS. On WebKit the
-  find bar counted 2/2 for the first match, and the check found no WebContent process it could tie to the copy.
-- With `--openarc-engine=webkit` a bundle that carries the Chrome engine still maps `OpenArc Framework` into the
-  main process, though no Chromium helper runs; with a Ladybird choice Chromium keeps running beside Ladybird, as
-  **Launch on the Mac** says. The smoke test's chromium-engine check expects neither and fails there. The `webkit`
-  and `ladybird` editions load no Chromium.
+- On the Mac's WebKit and Ladybird pages Adaptive Dark Mode starts once a page has loaded, so a light page shows
+  light first; the AppKit interface's WebKit pages ran the script as each document started, in frames too.
 - A copy that never becomes the active app (`--parity-background`): its menu items stay disabled, an extension's
-  popup opens only once a page took the keyboard, and Chromium's print preview did not show in 3 of 5 smoke runs,
-  leaving the page held.
+  popup opens only once a page took the keyboard, and what Chrome anchors to its hidden window (the print preview)
+  opens out of sight and holds its page: the engine's layer puts that window over OpenArc's only once a page there
+  took the keyboard in a key window (`pageFocused` in `Chromium/engine/openarc/chrome_page.mm`). A window whose
+  pages never had the keyboard has the same gap for a person; following the window as soon as a page shows there
+  (`activateInChrome`) closes it and needs an engine rebuild.
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
   and unit-tested there but not yet signed in live. Web sign-in needs the Chrome engine (its callback is handed over

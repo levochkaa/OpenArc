@@ -53,8 +53,8 @@ int BrowserRunGPUIShell(int argc, char* argv[]) {
     if (!BrowserLoadRuntimeConfiguration(&bundle_path, &root_cache, &cache)) {
       return 1;
     }
-    // The shell launches on the Chrome engine, or on WebKit for --openarc-engine=webkit or a bundle without
-    // Chromium (BrowserInterfaceChoice.gpuiShellEngine); it starts a WebKit or Ladybird choice itself.
+    // The shell launches on the Chrome engine when it is this launch's engine, else on its own loop, where it
+    // starts WebKit or Ladybird itself and no Chromium loads (BrowserInterfaceChoice.gpuiShellEngine).
     BrowserEngine engine = [BrowserInterfaceChoice currentGPUIShellEngine];
     NSString* chrome_framework = nil;
     NSMutableArray<NSString*>* chrome_arguments = [NSMutableArray array];
