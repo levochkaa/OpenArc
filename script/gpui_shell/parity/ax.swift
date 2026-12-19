@@ -152,6 +152,10 @@ guard arguments.count >= 3, let pid = pid_t(arguments[2]) else {
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ window: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+/// An event's place in its window, from the window's top left corner.
+@_silgen_name("CGEventSetWindowLocation")
+func CGEventSetWindowLocation(_ event: CGEvent, _ location: CGPoint)
+
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 5)
 var windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
@@ -420,6 +424,17 @@ case "swipe":
     guard arguments.count > 6, let x = Double(arguments[3]), let y = Double(arguments[4]),
           let dx = Double(arguments[5]), let windowNumber = Int64(arguments[6]) else { exit(2) }
     let steps = 12
+    let throughSystem = arguments.count > 7 && arguments[7] == "hid"
+    // Where the window stands, for an event posted to the process: the window server gives a real one its window
+    // and its place in it, and without them the process takes the event for no window.
+    var windowOrigin: CGPoint?
+    let listed = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(windowNumber)) as? [[String: Any]]
+    var windowFrame = CGRect.zero
+    if let bounds = listed?.first?[kCGWindowBounds as String] as? NSDictionary,
+       CGRectMakeWithDictionaryRepresentation(bounds, &windowFrame)
+    {
+        windowOrigin = windowFrame.origin
+    }
     func post(_ phase: Int64, _ delta: Double) {
         guard let event = CGEvent(
             scrollWheelEvent2Source: nil,
@@ -437,10 +452,17 @@ case "swipe":
         // A background app takes the event for the window it names.
         event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: windowNumber)
         event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: windowNumber)
-        // Through the system's event stream, as a trackpad's, to the window under the pointer; else to the process.
-        if arguments.count > 7, arguments[7] == "hid" {
+        // Through the system's event stream, as a trackpad's, to the window under the pointer; else to the process,
+        // for the window by its number and the place in it (top-left origin), so it plays in the background.
+        if throughSystem {
             event.post(tap: .cghidEventTap)
         } else {
+            if let field = CGEventField(rawValue: 51) {
+                event.setIntegerValueField(field, value: windowNumber)
+            }
+            if let windowOrigin {
+                CGEventSetWindowLocation(event, CGPoint(x: x - windowOrigin.x, y: y - windowOrigin.y))
+            }
             event.postToPid(pid)
         }
         usleep(16000)

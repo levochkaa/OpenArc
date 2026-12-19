@@ -1578,6 +1578,11 @@ SCENARIO: list[dict] = [
     # In the first Space (renamed Reading above), by its identifier: a card drag reorders the Spaces, and the
     # dock's buttons carry no names.
     {"name": "archive-space", "press": "browser.sidebar.select-space.default-space", "settle": 1.2},
+    # Two fingers sideways on the first Space's sidebar pull the Library in over it, here on Spaces: the cards slide
+    # in on the window's own background over the sidebar, which fades in its place, and the page moves away. A swipe
+    # back over the Library returns to the sidebar.
+    {"name": "library-swipe-open", "swipe": [110, 400, 500], "post": True, "record": 1.2},
+    {"name": "library-swipe-close", "swipe": [600, 400, -500], "post": True, "record": 1.2},
     {"name": "archive-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
     {"name": "archive-closed", "keys": ["cmd", "w"], "settle": 1.2},
     # New Tab's menu lists the recently closed tabs, the one just closed first.
@@ -2312,7 +2317,18 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
             moment = copy.type(step["type"])
     if sent is not None:
         sent[copy.kind] = moment
-    if "swipe" in step:
+    if "swipe" in step and step.get("post"):
+        # A trackpad swipe at a point of the window, sideways by `dx`, posted to the copy for its window: it plays
+        # in the background, without the pointer.
+        wx, wy, dx = step["swipe"]
+        window_x, window_y, _, _ = copy.bounds()
+        moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        run([str(BIN / "ax"), "swipe", str(copy.pid), str(window_x + wx), str(window_y + wy), str(dx),
+             str(copy.window)], check=False)
+        note_own_input()
+        if sent is not None:
+            sent[copy.kind] = moment
+    elif "swipe" in step:
         # A trackpad swipe at a point of the window, sideways by `dx`: the copy comes to the front, the pointer rests
         # there and the gesture goes through the system's event stream, as a trackpad's does.
         wx, wy, dx = step["swipe"]

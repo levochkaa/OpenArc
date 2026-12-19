@@ -1324,8 +1324,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`). GPUI: a trackpad gesture over the pages
   takes its axis from its first moving point, leaning sideways; the pages follow at half the fingers' distance with
   AppKit's rubber band past the ends; a quick swipe (under 0.5 s) turns the page, a slow one has to pass the middle,
-  and the pages go on from where the fingers left them; on the first Space a swipe right pulls the Library in
-  (`swipe-next` 0.1 %, `swipe-back` 0.8 %: `ax swipe` posts a phased trackpad gesture through the system's event
+  and the pages go on from where the fingers left them; on the first Space a swipe right pulls the Library in over
+  the sidebar, which fades in its place (opacity 1 − 2 × progress; AppKit also shrinks it to 0.95, which GPUI,
+  without a transform for elements, does not), while the page moves away: beside the Library, or off the window's
+  far edge at its size when Spaces leave it under 320 pt (`library-swipe-open`, `library-swipe-close`: `ax swipe`
+  without `hid` posts the gesture to the copy for its window, by the window's number and the place in it, so these
+  play in the background)
+  (`swipe-next` 0.1 %, `swipe-back` 0.8 %: `ax swipe … hid` posts a phased trackpad gesture through the system's event
   stream, so they are pointer steps; after `swipe-back` the pointer rests on a row, which GPUI shows hovered and
   AppKit does not until the pointer moves). Past the last Space the page gives way against a softer band (limit
   110 pt) and the circle with a plus sits in the gap, its ring filling over 150 swipe points; full, it fills and pops
