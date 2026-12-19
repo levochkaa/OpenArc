@@ -43,8 +43,8 @@ pub(crate) fn trash_title() -> String {
 
 const COLUMN_WIDTH: f32 = 112.;
 const SECTION_X: f32 = 8.;
-/// The list beside the column sits a little darker than the window.
-const LIST_SHADE: gpui::Rgba = gpui::Rgba { r: 0., g: 0., b: 0., a: 0.15 };
+/// The column of sections starts this much darker than the window at the window's edge.
+const COLUMN_SHADE: gpui::Rgba = gpui::Rgba { r: 0., g: 0., b: 0., a: 0.15 };
 const SECTION_SIZE: (f32, f32) = (97., 80.);
 const SECTION_STRIDE: f32 = 100.;
 const SEARCH_X: f32 = 120.;
@@ -797,23 +797,12 @@ impl BrowserWindow {
             .w(width)
             .h(height)
             .child(self.library_swipe_events(cx))
-            // The lists sit a little darker than the window; Space cards lie on the window's own background.
-            .when(section != LibrarySection::Spaces, |root| {
-                root.child(
-                    div()
-                        .absolute()
-                        .left(px(COLUMN_WIDTH))
-                        .top(px(0.))
-                        .w((width - px(COLUMN_WIDTH)).max(px(0.)))
-                        .h(height)
-                        .bg(LIST_SHADE),
-                )
-            })
+            // Every section lies on the window's own background: the Library has no backdrop of its own.
             // The column of sections lightens toward its edge and ends in a thin light line, so it stands over the
             // list beside it.
             .child(div().absolute().left(px(0.)).top(px(0.)).w(px(COLUMN_WIDTH)).h(height).bg(gpui::linear_gradient(
                 90.,
-                gpui::linear_color_stop(LIST_SHADE, 0.),
+                gpui::linear_color_stop(COLUMN_SHADE, 0.),
                 gpui::linear_color_stop(theme.library_column_light, 1.),
             )))
             .child(

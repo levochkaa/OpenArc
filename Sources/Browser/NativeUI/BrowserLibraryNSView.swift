@@ -57,8 +57,8 @@ enum BrowserLibraryLayout {
     static let width: CGFloat = 417
     static let columnWidth: CGFloat = 112
     static let sectionX: CGFloat = 8
-    /// The list beside the column sits a little darker than the window.
-    static let listShade = NSColor.black.withAlphaComponent(0.15)
+    /// The column of sections starts this much darker than the window at the window's edge.
+    static let columnShade = NSColor.black.withAlphaComponent(0.15)
     static let sectionSize = NSSize(width: 97, height: 80)
     static let sectionStride: CGFloat = 100
     static let searchX: CGFloat = 120
@@ -161,7 +161,6 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     }
 
     private let model: BrowserChromeModel
-    private let listBackground = BrowserNativeSurface()
     /// The column of sections lightens toward its edge and ends in a thin light line,
     /// so it stands over the list beside it.
     private let columnShade = BrowserLibraryColumnShade()
@@ -227,10 +226,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityIdentifier("browser.library")
-        addSubview(listBackground)
         addSubview(columnShade)
-        listBackground.strokeWidth = 0
-        listBackground.fillColor = BrowserLibraryLayout.listShade
         for section in BrowserLibrarySection.allCases {
             let button = BrowserLibrarySectionButton(section: section)
             button.onClick = { [weak model] _ in model?.librarySection = section }
@@ -375,11 +371,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             size: NSSize(width: controlsWidth, height: BrowserWindowControlsLayout.controlsHeight),
         )
         let listX = BrowserLibraryLayout.columnWidth
-        listBackground.frame = NSRect(x: listX, y: 0, width: max(bounds.width - listX, 0), height: height)
+        // Every section lies on the window's own background: no backdrop of the Library's own.
         columnShade.frame = NSRect(x: 0, y: 0, width: listX + 1, height: height)
-        // Space cards lie on the window's own background; the lists sit a little darker.
         let showsSpaces = shownSection == .spaces
-        listBackground.isHidden = showsSpaces
         let showsFilter = shownSection == .archive || shownSection == .downloads ||
             (shownSection == .mobile && mobileDevices.count > 1)
         let searchX = BrowserLibraryLayout.searchX
@@ -1582,9 +1576,9 @@ private final class BrowserLibraryColumnShade: NSView {
 
     private func updateColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            // From the list's own shade at the window edge to a lift at the list.
+            // From a shade at the window edge to a lift at the list.
             gradient.colors = [
-                BrowserLibraryLayout.listShade.cgColor,
+                BrowserLibraryLayout.columnShade.cgColor,
                 BrowserChromeColors.libraryColumnLight.cgColor,
             ]
             edge.backgroundColor = BrowserChromeColors.libraryColumnEdge.cgColor
