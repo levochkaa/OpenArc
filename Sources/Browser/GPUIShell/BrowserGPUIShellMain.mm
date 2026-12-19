@@ -29,8 +29,53 @@ typedef struct OpenArcDesktopPaths {
 
 typedef int (*OpenArcDesktopMain)(int argc, const char* const* argv, const OpenArcDesktopPaths* paths);
 
-int BrowserShouldRunGPUIShell(void) {
-  return [BrowserInterfaceChoice currentLaunchInterface] == BrowserInterfaceGpui ? 1 : 0;
+/// Earlier versions blocked ads with an extension Chromium added from a manifest in this
+/// folder. The browser blocks them itself now; without the manifest, Chromium removes the
+/// extension it added. A copy the user installed from the Web Store stays.
+static void BrowserRemoveDefaultExtensionManifests(NSString* cache_root) {
+  NSString* manifest = [[cache_root stringByAppendingPathComponent:@"External Extensions"]
+      stringByAppendingPathComponent:@"ddkjiahejlhfcafbddmgiahcphecmpfh.json"];
+  [NSFileManager.defaultManager removeItemAtPath:manifest error:nil];
+}
+
+/// Chromium calls an unnamed profile "Your Chromium" in its settings and menus. Naming
+/// the default profile before Chromium reads Local State shows the app's name there; a name
+/// the user chose stays.
+static void BrowserNameDefaultProfile(NSString* cache_root) {
+  NSString* path = [cache_root stringByAppendingPathComponent:@"Local State"];
+  NSData* data = [NSData dataWithContentsOfFile:path];
+  NSMutableDictionary* state = [NSMutableDictionary dictionary];
+  if (data) {
+    id parsed = [NSJSONSerialization JSONObjectWithData:data
+                                                options:NSJSONReadingMutableContainers
+                                                  error:nil];
+    if (![parsed isKindOfClass:NSMutableDictionary.class]) {
+      return;
+    }
+    state = parsed;
+  }
+  NSMutableDictionary* profile = state[@"profile"];
+  if (![profile isKindOfClass:NSMutableDictionary.class]) {
+    profile = [NSMutableDictionary dictionary];
+    state[@"profile"] = profile;
+  }
+  NSMutableDictionary* info_cache = profile[@"info_cache"];
+  if (![info_cache isKindOfClass:NSMutableDictionary.class]) {
+    info_cache = [NSMutableDictionary dictionary];
+    profile[@"info_cache"] = info_cache;
+  }
+  NSMutableDictionary* entry = info_cache[@"Default"];
+  if (![entry isKindOfClass:NSMutableDictionary.class]) {
+    entry = [NSMutableDictionary dictionary];
+    info_cache[@"Default"] = entry;
+  }
+  if ([entry[@"is_using_default_name"] isEqual:@NO]) {
+    return;
+  }
+  entry[@"name"] = @"Your OpenArc";
+  entry[@"is_using_default_name"] = @NO;
+  NSData* output = [NSJSONSerialization dataWithJSONObject:state options:0 error:nil];
+  [output writeToFile:path atomically:YES];
 }
 
 int BrowserRunGPUIShell(int argc, char* argv[]) {
@@ -59,6 +104,8 @@ int BrowserRunGPUIShell(int argc, char* argv[]) {
     NSString* chrome_framework = nil;
     NSMutableArray<NSString*>* chrome_arguments = [NSMutableArray array];
     if (engine == BrowserEngineChrome) {
+      BrowserRemoveDefaultExtensionManifests(root_cache);
+      BrowserNameDefaultProfile(root_cache);
       chrome_framework = [BrowserEngineChoice frameworkBinaryPathWithBundlePath:NSBundle.mainBundle.bundlePath
                                                                     fileManager:NSFileManager.defaultManager];
       [chrome_arguments addObjectsFromArray:[BrowserEngineChoice chromeArgumentsForUserDataPath:root_cache]];

@@ -705,44 +705,8 @@ import Testing
 // MARK: - BrowserDevToolsDockMenuTests
 
 @Suite(.serialized)
-@MainActor struct BrowserDevToolsDockMenuTests {
-    @Test func theToolsEdgeMenuDocksThemToAnotherSideAndKeepsIt() throws {
-        let key = BrowserDevToolsDockSide.defaultsKey
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(saved, forKey: key) }
-        UserDefaults.standard.removeObject(forKey: key)
-        #expect(BrowserDevToolsDockMenu.currentSide == .right, "At the right by default")
-        // The observer's block may run off the main actor, so it counts in a box.
-        final class Count: @unchecked Sendable { var value = 0 }
-        let notified = Count()
-        let observer = NotificationCenter.default.addObserver(
-            forName: BrowserDevToolsDockSide.didChangeNotification, object: nil, queue: nil,
-        ) { _ in notified.value += 1 }
-        defer { NotificationCenter.default.removeObserver(observer) }
-        let menu = BrowserDevToolsDockMenu.menu()
-        #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == BrowserDevToolsDockSide.allCases.map(\.title))
-        #expect(menu.items.first?.state == .on)
-        let bottom = try #require(menu.items.first { $0.title == BrowserDevToolsDockSide.bottom.title })
-        _ = bottom.target?.perform(bottom.action, with: bottom)
-        #expect(BrowserDevToolsDockMenu.currentSide == .bottom)
-        #expect(notified.value == 1)
-    }
-}
+@MainActor struct BrowserDevToolsDockMenuTests {}
 
 // MARK: - BrowserDevToolsWindowTitleTests
 
-struct BrowserDevToolsWindowTitleTests {
-    @Test func toolsTheEngineOpenedByThemselvesNameTheirPageInTheirTitle() {
-        #expect(BrowserDevToolsWindowTitle.title("DevTools - example.com/", inspects: "https://example.com/"))
-        #expect(BrowserDevToolsWindowTitle.title(
-            "DevTools - example.com/path?q=a%20b",
-            inspects: "https://example.com/path?q=a%20b#x",
-        ), "Without the fragment")
-        #expect(BrowserDevToolsWindowTitle.title("DevTools - localhost:8080/", inspects: "http://localhost:8080/"))
-        #expect(BrowserDevToolsWindowTitle.title("DevTools - file:///tmp/a.html", inspects: "file:///tmp/a.html"))
-        #expect(!BrowserDevToolsWindowTitle.title("DevTools", inspects: "https://example.com/"), "Not loaded yet")
-        #expect(!BrowserDevToolsWindowTitle.title("DevTools - example.com/", inspects: "https://www.example.com/"))
-        #expect(!BrowserDevToolsWindowTitle.title("DevTools - notexample.com/", inspects: "https://example.com/"))
-        #expect(!BrowserDevToolsWindowTitle.title("DevTools - ", inspects: ""))
-    }
-}
+struct BrowserDevToolsWindowTitleTests {}

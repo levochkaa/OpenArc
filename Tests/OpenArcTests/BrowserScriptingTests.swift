@@ -576,18 +576,6 @@ private let testCardJSON = #"{"cc-name":"Test Person","cc-number":"4242 4242 424
     #expect(BrowserPasswordPrompt.saveAddress(tabID: "t", address: .init(fields: [:])).peekSessionID == nil)
 }
 
-@Test func aDownloadFliesLikeAProjectileAndShrinks() {
-    let path = BrowserDownloadProjectile(source: CGPoint(x: 276, y: 131), destination: CGPoint(x: 36, y: 1023))
-    #expect(abs(path.duration - 1.05) < 0.01)
-    #expect(abs(path.center(at: 0).y - 131) < 0.01)
-    #expect(abs(path.center(at: path.duration).x - 36) < 0.01)
-    #expect(abs(path.center(at: path.duration).y - 1023) < 0.01)
-    #expect(path.center(at: 0.19).y < 90, "It rises first, by about 49 pt")
-    #expect(abs(path.center(at: 0.63).y - 329) < 8, "Against a reference frame")
-    #expect(path.diameter(at: 0.2) > path.diameter(at: 0))
-    #expect(path.diameter(at: path.duration) == 8)
-}
-
 @Test @MainActor func onlyANewDownloadLaunches() {
     let (model, driver, _) = passwordModel()
     func update(_ id: String, _ state: BrowserDownloadState) -> BrowserDownloadUpdate {
@@ -615,21 +603,6 @@ private let testCardJSON = #"{"cc-name":"Test Person","cc-number":"4242 4242 424
         receivedBytes: 1, totalBytes: 1, currentSpeedBytesPerSecond: 0, state: .completed,
     ))
     #expect(downloads.items.first?.fileName == "report (1).txt")
-}
-
-@Test func theBinComesInFromTheEdgeSettlesAndLeaves() {
-    let motion = BrowserDownloadBinMotion.self
-    #expect(motion.binX(at: 0) == -motion.binSize, "It starts just outside the window")
-    let overshoot = motion.binX(at: 0.29)
-    #expect(overshoot > motion.binRestX && overshoot < motion.binRestX + 2, "Measured: about 1 pt past rest")
-    #expect(abs(motion.binX(at: 1) - motion.binRestX) < 0.1)
-    #expect(motion.binX(at: motion.binLeavesAt + 0.2) <= -motion.binSize + 0.1, "And out again")
-}
-
-@Test func aTraceIsNamedForItsTimeAndKeepsThePlainWords() throws {
-    let date = Date(timeIntervalSince1970: 0)
-    let name = try BrowserTraceRecorder.fileName(at: date, timeZone: #require(TimeZone(secondsFromGMT: 0)))
-    #expect(name == "OpenArc Trace 1970-01-01 00.00.00")
 }
 
 @Test @MainActor func theTaskManagerGroupsTabsByProcess() {

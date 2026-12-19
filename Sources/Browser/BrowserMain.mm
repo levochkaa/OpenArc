@@ -1,8 +1,4 @@
-#import "Browser/ChromeEngine/BrowserChromeEngineMain.h"
 #import "Browser/GPUIShell/BrowserGPUIShellMain.h"
-#import "Browser/LadybirdEngine/BrowserLadybirdEngineMain.h"
-#import "Browser/SwiftBridge.h"
-#import "Browser/WebKit/BrowserWebKitEngineMain.h"
 #import <Cocoa/Cocoa.h>
 #include <dlfcn.h>
 #include <objc/message.h>
@@ -347,102 +343,8 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                            }));
 }
 
-namespace shared {
-
-/// Earlier versions blocked ads with an extension Chromium added from a manifest in this
-/// folder. The browser blocks them itself now; without the manifest, Chromium removes the
-/// extension it added. A copy the user installed from the Web Store stays.
-static void BrowserRemoveDefaultExtensionManifests(NSString* cache_root) {
-  NSString* manifest = [[cache_root stringByAppendingPathComponent:@"External Extensions"]
-      stringByAppendingPathComponent:@"ddkjiahejlhfcafbddmgiahcphecmpfh.json"];
-  [NSFileManager.defaultManager removeItemAtPath:manifest error:nil];
-}
-
-/// Chromium calls an unnamed profile "Your Chromium" in its settings and menus. Naming
-/// the default profile before Chromium reads Local State shows the app's name there; a name
-/// the user chose stays.
-static void BrowserNameDefaultProfile(NSString* cache_root) {
-  NSString* path = [cache_root stringByAppendingPathComponent:@"Local State"];
-  NSData* data = [NSData dataWithContentsOfFile:path];
-  NSMutableDictionary* state = [NSMutableDictionary dictionary];
-  if (data) {
-    id parsed = [NSJSONSerialization JSONObjectWithData:data
-                                                options:NSJSONReadingMutableContainers
-                                                  error:nil];
-    if (![parsed isKindOfClass:NSMutableDictionary.class]) {
-      return;
-    }
-    state = parsed;
-  }
-  NSMutableDictionary* profile = state[@"profile"];
-  if (![profile isKindOfClass:NSMutableDictionary.class]) {
-    profile = [NSMutableDictionary dictionary];
-    state[@"profile"] = profile;
-  }
-  NSMutableDictionary* info_cache = profile[@"info_cache"];
-  if (![info_cache isKindOfClass:NSMutableDictionary.class]) {
-    info_cache = [NSMutableDictionary dictionary];
-    profile[@"info_cache"] = info_cache;
-  }
-  NSMutableDictionary* entry = info_cache[@"Default"];
-  if (![entry isKindOfClass:NSMutableDictionary.class]) {
-    entry = [NSMutableDictionary dictionary];
-    info_cache[@"Default"] = entry;
-  }
-  if ([entry[@"is_using_default_name"] isEqual:@NO]) {
-    return;
-  }
-  entry[@"name"] = @"Your OpenArc";
-  entry[@"is_using_default_name"] = @NO;
-  NSData* output = [NSJSONSerialization dataWithJSONObject:state options:0 error:nil];
-  [output writeToFile:path atomically:YES];
-}
-
-/// The Chrome engine runs the whole process on Chrome's framework.
-static int BrowserRunOnChromeEngine(int argc, char* argv[]) {
-  @autoreleasepool {
-    NSString* cache_root = nil;
-    if (!BrowserLoadRuntimeConfiguration(nullptr, &cache_root, nullptr)) {
-      return 1;
-    }
-    BrowserRemoveDefaultExtensionManifests(cache_root);
-    BrowserNameDefaultProfile(cache_root);
-    return BrowserRunChromeEngine(argc, argv, cache_root);
-  }
-}
-
-/// The Ladybird engine runs the whole process on Ladybird's libraries; no Chromium loads.
-static int BrowserRunOnLadybirdEngine(int argc, char* argv[]) {
-  @autoreleasepool {
-    NSString* cache_root = nil;
-    if (!BrowserLoadRuntimeConfiguration(nullptr, &cache_root, nullptr)) {
-      return 1;
-    }
-    return BrowserRunLadybirdEngine(argc, argv, cache_root);
-  }
-}
-
-int main(int argc, char* argv[]) {
-  // The GPUI shell draws the app's windows and brings its own engine setup (docs/gpui-shell.md).
-  if (BrowserShouldRunGPUIShell()) {
-    return BrowserRunGPUIShell(argc, argv);
-  }
-  // The developer's comparison copy alone gets here (docs/gpui-parity.md): the AppKit interface.
-  // Runs while the engine loads, before a restored page can ask for the same.
-  BrowserStartLaunchWarmup();
-  if (BrowserShouldRunLadybirdEngine()) {
-    return BrowserRunOnLadybirdEngine(argc, argv);
-  }
-  if (BrowserShouldRunWebKitEngine()) {
-    return BrowserRunWebKitEngine(argc, argv);
-  }
-  // The Chrome engine, the launch engine wherever the bundle carries it (BrowserEngineChoice.launchEngine).
-  return BrowserRunOnChromeEngine(argc, argv);
-}
-
-}  // namespace shared
-
 int main(int argc, char* argv[]) {
   BrowserApplyParityBackground(argc, argv);
-  return shared::main(argc, argv);
+  // The GPUI shell draws the app's windows and brings its own engine setup (docs/gpui-shell.md).
+  return BrowserRunGPUIShell(argc, argv);
 }

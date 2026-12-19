@@ -357,7 +357,6 @@ targets:
           - BrowserTabControllerDriver.swift
           - BrowserWindowSessions.swift
       - path: Sources/Browser/Assets.xcassets
-      - path: Sources/Browser/BrowserShareFlowController.swift
       - path: Sources/BrowseriOS/Resources/Reader/Readability.js
         group: Sources/Browser/Resources
         buildPhase: resources

@@ -154,40 +154,6 @@ import Testing
         #expect(view.pageBackground.fillColor == navy)
     }
 
-    @Test func pageToolbarTouchesThePageEvenWithBookmarks() {
-        var layout = BrowserWindowChromeLayout(
-            windowSize: CGSize(width: 2560, height: 1410),
-            sidebarWidth: 228,
-            isSidebarVisible: true,
-            isHoverSidebarPresented: false,
-            isOverlayChromeVisible: false,
-            isFullscreen: false,
-            showsSiteToolbar: true,
-            showsBookmarksBar: false,
-            extensionSidePanelWidth: nil,
-            pageToolbar: true,
-        )
-        #expect(layout.toolbarFrame == CGRect(x: 228, y: 10, width: 2322, height: 32))
-        #expect(layout.contentFrame.minY == layout.toolbarFrame.maxY)
-        layout.pageToolbar = false
-        #expect(layout.contentFrame.minY - layout.toolbarFrame.maxY == BrowserChromeLayout.bookmarksBarContentGap)
-        let bookmarks = BrowserWindowChromeLayout(
-            windowSize: layout.windowSize,
-            sidebarWidth: 228,
-            isSidebarVisible: true,
-            isHoverSidebarPresented: false,
-            isOverlayChromeVisible: false,
-            isFullscreen: false,
-            showsSiteToolbar: true,
-            showsBookmarksBar: true,
-            extensionSidePanelWidth: 260,
-            pageToolbar: true,
-        )
-        #expect(bookmarks.bookmarksFrame.maxY < bookmarks.toolbarFrame.minY)
-        #expect(bookmarks.toolbarFrame.maxY == bookmarks.contentFrame.minY)
-        #expect(bookmarks.toolbarFrame.width == bookmarks.contentFrame.width)
-    }
-
     @Test func splitMenuPicksTheDirectionBeforeOpeningSearch() {
         for (index, title, insertion, orientation) in [
             (0, BrowserStrings.splitAddRight, CoreSplitInsertion.after, BrowserTabSplitOrientation.horizontal),

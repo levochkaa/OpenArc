@@ -4,43 +4,6 @@ import AppKit
 import Foundation
 import Testing
 
-@Test func webAppWindowUsesCustomBorderlessChrome() {
-    #expect(BrowserWebAppLayout.windowStyleMask.contains(.borderless))
-    #expect(!BrowserWebAppLayout.windowStyleMask.contains(.titled))
-    #expect(!BrowserWebAppLayout.windowStyleMask.contains(.fullSizeContentView))
-}
-
-@Test func webAppWindowLayoutReservesToolbarAndDraggableWindowEdges() {
-    let layout = BrowserWebAppWindowLayout(isFullscreen: false, showsToolbar: true)
-
-    #expect(layout.toolbarHorizontalInset == BrowserWebAppLayout.windowEdgeInset)
-    #expect(layout.toolbarTopInset == BrowserWebAppLayout.windowEdgeInset)
-    #expect(layout.contentHorizontalInset == BrowserWebAppLayout.windowEdgeInset)
-    #expect(layout.contentBottomInset == BrowserWebAppLayout.windowEdgeInset)
-    #expect(layout.edgeDragInset == BrowserWebAppLayout.windowEdgeInset)
-    #expect(layout.contentMinY == BrowserWebAppLayout.toolbarSurfaceHeight)
-    #expect(layout.windowControlsWidth == BrowserWindowControlsLayout.totalWidth)
-}
-
-@Test func fullscreenWebAppToolbarKeepsItsOwnPaddingWithoutWindowControls() {
-    let layout = BrowserWebAppWindowLayout(isFullscreen: true, showsToolbar: true)
-
-    #expect(layout.toolbarHorizontalInset == 0)
-    #expect(layout.toolbarTopInset == BrowserWebAppLayout.windowEdgeInset)
-    #expect(layout.contentHorizontalInset == 0)
-    #expect(layout.contentBottomInset == 0)
-    #expect(layout.edgeDragInset == 0)
-    #expect(layout.contentMinY == BrowserWebAppLayout.toolbarSurfaceHeight)
-    #expect(layout.windowControlsWidth == 0)
-}
-
-@Test func fullscreenWebAppWithoutToolbarUsesWholeViewport() {
-    let layout = BrowserWebAppWindowLayout(isFullscreen: true, showsToolbar: false)
-
-    #expect(layout.toolbarTopInset == 0)
-    #expect(layout.contentMinY == 0)
-}
-
 @Test func webAppConfigurationRequiresValidSameOriginWebURLs() throws {
     let bundleURL = URL(fileURLWithPath: "/Applications/SoundCloud.app", isDirectory: true)
     let hostBundleURL = URL(fileURLWithPath: "/Applications/OpenArc.app", isDirectory: true)
@@ -323,16 +286,4 @@ private func fallbackWebAppMetadata(pageURL: URL) -> BrowserWebAppInstallMetadat
         backgroundColor: nil,
         iconURL: nil,
     )
-}
-
-@MainActor @Test func webAppTitleIsWideEnoughForItsWholeText() {
-    let label = NSTextField(labelWithString: "Peek")
-    label.font = .systemFont(ofSize: 12.5, weight: .medium)
-    label.lineBreakMode = .byTruncatingTail
-    let width = BrowserWebAppLayout.titleWidth(of: label, room: 600)
-    let text = ("Peek" as NSString).size(withAttributes: [.font: label.font as Any]).width
-
-    // The label draws its text inside 2 pt on each side.
-    #expect(width >= ceil(text + 4))
-    #expect(BrowserWebAppLayout.titleWidth(of: label, room: 20) == 20)
 }

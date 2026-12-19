@@ -706,19 +706,6 @@ import WebKit
         #expect(!BrowserCaptureCardPresenter.menu(for: incognito).canSaveToLibrary)
     }
 
-    @Test func anEaselsCaptureButtonCopiesThePartInsteadOfOpeningTheCard() throws {
-        let (model, driver) = makeEaselModel()
-        let content = BrowserContentNSView(hostView: NSView())
-        content.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        content.bindTabCreation(to: model)
-        model.easelCaptureTargetID = "easel"
-        #expect(model.beginAreaCapture())
-        let overlay = try #require(content.areaCapture)
-        overlay.onFinish(CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.2))
-        #expect(driver.regionCaptures == [CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.2)])
-        #expect(content.captureCard == nil)
-    }
-
     private func makeEaselModel(
         windowMode: BrowserWindowMode = .normal,
     ) -> (BrowserChromeModel, FakeBrowserTabDriver) {

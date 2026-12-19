@@ -74,14 +74,6 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
      "panes":[{"url":"https://a.example/one","title":"First"},{"url":"https://b.example/two#here"}]}
     """
 
-    @Test @MainActor func linkCopyMessageNamesWhatWasShared() {
-        #expect(BrowserShareFlowController.copiedMessage(.folder) == "Copied Folder URL")
-        #expect(BrowserShareFlowController.copiedMessage(.boost) == "Copied Boost URL")
-        #expect(BrowserShareFlowController.copiedMessage(.easel) == "Copied Easel URL")
-        #expect(BrowserShareFlowController.copiedMessage(.split) == "Copied Shared URL")
-        #expect(BrowserShareFlowController.copiedMessage(.space) == "Copied Shared URL")
-    }
-
     @Test func shareLinksNameOneIdentifier() throws {
         let url = try #require(BrowserShareLink.url(id: "AbCdEfGh12"))
         #expect(url.absoluteString == "openarc://share/AbCdEfGh12")
@@ -336,35 +328,6 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         let again = try #require(model.selectedSplitGroup)
         #expect(again.id != group.id)
         #expect(Set(group.tabSyncIDs).isDisjoint(with: again.tabSyncIDs))
-    }
-
-    @Test func aSharedEaselStaysInTheSpaceAndAccountThatOpenedTheLink() async throws {
-        let f = SidebarDragFixture()
-        let model = f.model
-        let transport = FakeShareTransport()
-        var session: BrowserAuthSession? = Self.session
-        let store = BrowserShareStore(transport: transport) { session }
-        model.shareStore = store
-        let id = "AbCdEfGh12"
-        let url = try #require(URL(string: "https://share.example/s/\(id)"))
-        var current = true
-        let flow = BrowserShareFlowController(isCurrent: { _, _ in current }, openAccountSettings: {})
-        for change in ["space", "account", "window", "id", "none"] {
-            transport.content = BrowserSharedContent(
-                id: change == "id" ? "AbCdEfGh34" : id, kind: .easel, title: "Board",
-                icon: nil, colors: [], items: [], updatedAt: Date(), pageURL: url,
-            )
-            let request = try #require(flow.addShared(id: id, model: model, store: store, window: nil))
-            // The read resumes on the main actor only after this change.
-            if change == "space" { model.selectSpace(id: "t") }
-            if change == "account" { session = nil }
-            current = change != "window"
-            let before = f.driver.createdTabRequests.count
-            await request.value
-            #expect(f.driver.createdTabRequests.count == before + (change == "none" ? 1 : 0), "change = \(change)")
-            current = true
-            session = Self.session
-        }
     }
 
     @Test func aSharedSplitNeverFollowsAChangedDestinationOrOpensHalfItsPanes() throws {

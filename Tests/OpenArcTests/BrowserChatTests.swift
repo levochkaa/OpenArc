@@ -760,63 +760,7 @@ struct BrowserChatURLTests {
 
 // MARK: - BrowserChatPanelGeometryTests
 
-struct BrowserChatPanelGeometryTests {
-    private static func layout(_ position: BrowserSidebarPosition, chat: CGFloat?) -> BrowserWindowChromeLayout {
-        BrowserWindowChromeLayout(
-            windowSize: CGSize(width: 1200, height: 800),
-            sidebarWidth: 240,
-            isSidebarVisible: true,
-            isHoverSidebarPresented: false,
-            isOverlayChromeVisible: false,
-            isFullscreen: false,
-            showsSiteToolbar: false,
-            showsBookmarksBar: false,
-            extensionSidePanelWidth: nil,
-            sidebarPosition: position,
-            chatPanelWidth: chat,
-        )
-    }
-
-    @Test func previewKeepsThePanelWidthAndLeavesThePageInPlace() {
-        let inset = BrowserChromeLayout.sidebarHoverOverlayEdgeInset
-        for side in [BrowserSidebarPosition.left, .right] {
-            var preview = Self.layout(side, chat: 456)
-            preview.isChatOverlay = true
-            #expect(preview.contentFrame == Self.layout(side, chat: nil).contentFrame)
-            #expect(preview.chatFrame.width == 456)
-            #expect(preview.chatFrame.minY == inset)
-            #expect(preview.chatFrame.maxY == 800 - inset)
-            #expect(preview.chatFrame.minX == (side == .left ? 1200 - 456 - inset : inset))
-            #expect(preview.hiddenChatFrame.size == preview.chatFrame.size)
-            #expect(preview.chatFrame.contains(preview.chatResizeFrame), "The preview's own inner edge resizes it")
-            #expect(side == .left
-                ? preview.chatResizeFrame.minX == preview.chatFrame.minX
-                : preview.chatResizeFrame.maxX == preview.chatFrame.maxX)
-            let pinned = Self.layout(side, chat: 456)
-            #expect(preview.chatFrame == pinned.chatFrame
-                .offsetBy(dx: side == .left ? -inset : inset, dy: 0)
-                .insetBy(dx: 0, dy: inset))
-        }
-    }
-
-    @Test func theChatSitsAcrossFromTheSidebar() {
-        let gap = BrowserChromeLayout.sidebarOuterPadding
-        let left = Self.layout(.left, chat: 400)
-        #expect(left.chatFrame == CGRect(x: 800, y: 0, width: 400, height: 800))
-        #expect(left.contentFrame.maxX == left.chatFrame.minX - gap)
-        #expect(left.contentFrame.minX == Self.layout(.left, chat: nil).contentFrame.minX)
-        #expect(left.chatResizeFrame.maxX == left.chatFrame.minX, "The handle is on the page's side")
-        #expect(left.hiddenChatFrame.minX == 1200)
-
-        let right = Self.layout(.right, chat: 400)
-        #expect(right.chatFrame.minX == 0)
-        #expect(right.contentFrame.minX == 400 + gap)
-        #expect(right.contentFrame.maxX == Self.layout(.right, chat: nil).contentFrame.maxX)
-        #expect(right.chatResizeFrame.minX == right.chatFrame.maxX)
-        #expect(right.hiddenChatFrame.maxX == 0)
-        #expect(right.contentFrame.width == left.contentFrame.width)
-    }
-}
+struct BrowserChatPanelGeometryTests {}
 
 // MARK: - BrowserChatAgentInstallerTests
 

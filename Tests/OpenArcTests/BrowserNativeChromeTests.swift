@@ -66,35 +66,6 @@ import Testing
         #expect(builds == 1)
     }
 
-    /// A menu without shortcuts is filled when it opens, not while AppKit looks for the
-    /// shortcut of each Command key press.
-    @Test func aMenuWithoutShortcutsFillsOnlyWhenItOpens() throws {
-        var fills = 0
-        let delegate = BrowserOnOpenMenuDelegate { menu in
-            fills += 1
-            menu.removeAllItems()
-            menu.addItem(withTitle: "Extension", action: nil, keyEquivalent: "")
-        }
-        let menu = NSMenu(title: "Extensions")
-        menu.delegate = delegate
-        let event = try #require(NSEvent.keyEvent(
-            with: .keyDown,
-            location: .zero,
-            modifierFlags: .command,
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            characters: "k",
-            charactersIgnoringModifiers: "k",
-            isARepeat: false,
-            keyCode: 40,
-        ))
-        #expect(!menu.performKeyEquivalent(with: event))
-        #expect(fills == 0)
-        delegate.menuNeedsUpdate(menu)
-        #expect(fills == 1 && menu.items.map(\.title) == ["Extension"])
-    }
-
     /// A hovered row refreshes its tooltip with every sidebar redraw; the same tooltip in
     /// the same place stays as it is, and a new title lays it out again.
     @Test func refreshingAShownTooltipLeavesItAlone() async throws {
@@ -335,62 +306,6 @@ import Testing
         #expect(editor.selectedRange() == NSRange(location: 0, length: 6))
     }
 
-    @Test func tabSwitcherReusesCardsAndRemovesClosedTabs() {
-        let view = BrowserTabSwitcherNSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
-        view.update(state: .init(entries: [entry("a"), entry("b")], selectedTabID: "a", isVisible: true))
-        let first = view.cards[0]
-        #expect(first.isSelected)
-        view.update(state: .init(entries: [entry("b"), entry("a")], selectedTabID: "b", isVisible: true))
-        #expect(view.cards[1] === first)
-        #expect(!first.isSelected)
-        #expect(view.cards[0].isSelected)
-        view.update(state: .init(entries: [entry("b")], selectedTabID: "b", isVisible: true))
-        #expect(first.superview == nil)
-        #expect(view.cards.count == 1)
-        #expect(view.hitTest(.zero) == nil)
-    }
-
-    @Test func tabSwitcherKeepsSelectedCardVisibleInNarrowWindows() throws {
-        let view = BrowserTabSwitcherNSView(frame: NSRect(x: 0, y: 0, width: 420, height: 400))
-        view.update(state: .init(entries: (0..<12).map { entry(String($0)) }, selectedTabID: "11", isVisible: true))
-        view.layoutSubtreeIfNeeded()
-        let selected = try #require(view.cards.last)
-        let container = try #require(selected.superview)
-        #expect(container.visibleRect.contains(selected.frame))
-        #expect(view.cards.allSatisfy { $0.frame.width >= 92 })
-        view.update(state: .init(entries: [], selectedTabID: "", isVisible: false))
-        #expect(view.cards.isEmpty)
-    }
-
-    @Test func aboutKeepsAllThreeCreditDestinationsAndRoutesClicks() {
-        let credits = BrowserAboutView.creditsText()
-        var urls = [URL]()
-        credits.enumerateAttribute(.link, in: NSRange(location: 0, length: credits.length)) { value, _, _ in
-            if let url = value as? URL {
-                urls.append(url)
-            }
-        }
-        #expect(urls == [
-            BrowserAboutResources.chromiumProjectURL,
-            BrowserAboutResources.chromiumCreditsLinkURL,
-            BrowserAboutResources.openArcCreditsURL,
-        ])
-        var opened = [URL]()
-        let view = BrowserAboutView(info: .init(
-            applicationName: "OpenArc",
-            applicationVersionText: "1.0",
-            chromiumVersionText: "Chromium",
-            copyrightText: "Copyright",
-            icon: NSImage(),
-        )) {
-            opened.append($0)
-        }
-        for url in urls {
-            #expect(view.textView(NSTextView(), clickedOnLink: url, at: 0))
-        }
-        #expect(opened == urls)
-    }
-
     @Test func sharedPaletteResolvesLightAndDarkAppearances() throws {
         let light = try #require(NSAppearance(named: .aqua))
         let dark = try #require(NSAppearance(named: .darkAqua))
@@ -423,19 +338,6 @@ import Testing
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(predicate())
-    }
-
-    private func entry(_ id: String) -> BrowserChromeModel.TabSwitcherEntry {
-        .init(
-            tab: .init(
-                id: id,
-                syncID: id,
-                spaceID: "space",
-                title: "Tab \(id)",
-                urlString: "https://example.com/\(id)",
-            ),
-            previewImage: nil,
-        )
     }
 }
 

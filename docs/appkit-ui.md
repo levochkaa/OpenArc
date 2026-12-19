@@ -3,6 +3,8 @@
 The AppKit interface no longer starts for a person: every launch is the [GPUI shell](gpui-shell.md)'s. This page
 describes the AppKit code while it is being removed, which nothing starts now, and the native views the shell
 still hosts on the Mac (the chat panel, alerts, the screen share picker). New interface work goes into the shell.
+The app's entry, its application controller, the root views, the tab controller and what only they reached are gone
+(2026-12-20), so the sections below describe files that partly no longer exist.
 
 The macOS application UI uses AppKit and Swift. `BrowserRootView` owns the normal and incognito window hierarchy; `BrowserWebAppRootView` owns installed web-app windows. Neither root uses SwiftUI or `NSHostingView`.
 

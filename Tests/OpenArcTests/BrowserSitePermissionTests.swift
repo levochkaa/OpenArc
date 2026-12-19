@@ -477,50 +477,6 @@ import Testing
     #expect(request.displayOrigin == "meet.google.com:8443")
 }
 
-@MainActor @Test func contentViewShowsTheVisibleRequestAndAnswersIt() throws {
-    let fixture = try SitePermissionFixture()
-    defer { fixture.cleanup() }
-    let content = BrowserContentNSView(hostView: fixture.model.hostView)
-    content.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
-    content.bindTabCreation(to: fixture.model)
-    content.update(
-        hostView: fixture.model.hostView,
-        isContextReady: true,
-        hasSelectedTab: true,
-        isSidebarVisible: true,
-        usesWindowContentInsets: true,
-    )
-    #expect(content.permissionPrompt.isHidden)
-
-    fixture.request(1)
-    content.refreshPermissionPrompt()
-    content.layoutSubtreeIfNeeded()
-    #expect(!content.permissionPrompt.isHidden)
-    #expect(content.permissionPrompt.request?.id == 1)
-    #expect(content.permissionPrompt.frame.minX == 12)
-    #expect(content.permissionPrompt.frame.width == BrowserSitePermissionPromptView.width)
-    let allow = try #require(sitePermissionView("browser.site-permission.allow", in: content) as? BrowserActionButton)
-    let block = try #require(sitePermissionView("browser.site-permission.block", in: content) as? BrowserActionButton)
-    #expect(!allow.title.isEmpty && allow.title != "browser.site_permission.allow")
-    #expect(!block.title.isEmpty && block.title != "browser.site_permission.block")
-    #expect(block.frame.minX >= 0 && block.frame.maxX < allow.frame.minX)
-    #expect(allow.frame.maxX <= content.permissionPrompt.bounds.width)
-    #expect(sitePermissionView("browser.site-permission.kind.camera", in: content) != nil)
-    #expect(sitePermissionView("browser.site-permission.kind.microphone", in: content) != nil)
-    allow.performClick(nil)
-    #expect(fixture.resolutions() == ["1:allow"])
-    content.refreshPermissionPrompt()
-    #expect(content.permissionPrompt.isHidden)
-
-    // A new request ignores input for half a second, so a double click on
-    // one prompt cannot answer the next.
-    fixture.request(2, origin: "https://zoom.us")
-    content.refreshPermissionPrompt()
-    let now = ProcessInfo.processInfo.systemUptime
-    #expect(!content.permissionPrompt.acceptsInput(at: now))
-    #expect(content.permissionPrompt.acceptsInput(at: now + BrowserSitePermissionPromptView.inputDelay))
-}
-
 @MainActor private func sitePermissionView(_ identifier: String, in view: NSView) -> NSView? {
     if view.accessibilityIdentifier() == identifier {
         return view

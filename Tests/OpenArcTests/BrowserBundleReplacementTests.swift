@@ -101,26 +101,6 @@ import Testing
         #expect(state.toast == .replaced, "Only the relaunch ends it")
     }
 
-    @Test func theCrashPageOffersTheRelaunchInPlaceOfItsErrorCode() throws {
-        let page = BrowserSadTabView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
-        page.update(errorCode: 7)
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        let code = try #require(descendants(page).compactMap { $0 as? NSTextField }.first)
-        let message = try #require(descendants(page).compactMap { $0 as? NSTextView }.first)
-        #expect(!code.isHidden && !page.offersRelaunch)
-        page.update(errorCode: 7, bundleReplaced: true)
-        #expect(page.offersRelaunch)
-        #expect(code.isHidden, "No error code beside the offer")
-        #expect(page.accessibilityLabel() == BrowserStrings.updateReadyTitle + "\n" + BrowserStrings
-            .updateReadyDetail)
-        var hasLink = false
-        message.textStorage?.enumerateAttribute(.link, in: NSRange(location: 0, length: message.string.count)) {
-            value, _, _ in
-            if value != nil { hasLink = true }
-        }
-        #expect(!hasLink, "Reload would fail the same way")
-    }
-
     private func waitUntil(_ predicate: () -> Bool) async throws {
         for _ in 0..<200 where !predicate() {
             try await Task.sleep(for: .milliseconds(10))

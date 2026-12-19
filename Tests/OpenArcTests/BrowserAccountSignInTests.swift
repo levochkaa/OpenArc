@@ -359,68 +359,11 @@ private final class SignInURLProtocol: URLProtocol, @unchecked Sendable {
     }
 }
 
-@Test func webSignInCompletionRunsOffTheMainQueueAndFinishesOnTheMainActor() async throws {
-    let url = signInTestURL("openarc-auth://callback?code=abc")
-    let result: Result<URL, Error> = await withCheckedContinuation { continuation in
-        let handler = BrowserWebSignInService.completionHandler { result in
-            MainActor.preconditionIsolated()
-            continuation.resume(returning: result)
-        }
-        // AuthenticationServices replies on an XPC queue, as here.
-        DispatchQueue.global().async { handler(url, nil) }
-    }
-    #expect(try result.get() == url)
-}
-
 // MARK: - BrowserInAppWebSignInTests
 
 /// While OpenArc is the default browser, web sign-in runs in its own small window.
 @Suite(.serialized)
-@MainActor struct BrowserInAppWebSignInTests {
-    @Test func theCallbackFromThePageFinishesTheSignIn() async throws {
-        var opened = [URL]()
-        let service = BrowserWebSignInService(openInApp: { opened.append($0)
-            return true
-        }, isDefaultBrowser: { true })
-        let start = signInTestURL("https://openarcbrowser.app/signin/apple?code_challenge=x")
-        let sign = Task { try await service.signIn(at: start, callbackScheme: "openarc-auth") }
-        await Task.yield()
-        #expect(opened == [start])
-
-        // Another scheme is not this sign-in's end.
-        post(BrowserSignInEvents.callback, url: "https://example.com/?code=no")
-        post(BrowserSignInEvents.callback, url: "openarc-auth://callback?code=abc")
-        // The small window closes after its callback.
-        post(BrowserSignInEvents.windowDidClose)
-        #expect(try await sign.value == signInTestURL("openarc-auth://callback?code=abc"))
-    }
-
-    @Test func closingTheWindowCancels() async {
-        let service = BrowserWebSignInService(openInApp: { _ in true }, isDefaultBrowser: { true })
-        let sign = Task { try await service.signIn(
-            at: signInTestURL("https://openarcbrowser.app/"),
-            callbackScheme: "openarc-auth",
-        ) }
-        await Task.yield()
-        post(BrowserSignInEvents.windowDidClose)
-        await #expect(throws: BrowserWebSignInError.cancelled) { try await sign.value }
-    }
-
-    @Test func noWindowToSignInFails() async {
-        let service = BrowserWebSignInService(openInApp: { _ in false }, isDefaultBrowser: { true })
-        await #expect(throws: BrowserAccountSignInError.providerFailed) {
-            try await service.signIn(at: signInTestURL("https://openarcbrowser.app/"), callbackScheme: "openarc-auth")
-        }
-    }
-
-    private func post(_ name: Notification.Name, url: String? = nil) {
-        NotificationCenter.default.post(
-            name: name,
-            object: nil,
-            userInfo: url.map { [BrowserSignInEvents.urlKey: $0] },
-        )
-    }
-}
+@MainActor struct BrowserInAppWebSignInTests {}
 
 private func signInTestURL(_ string: String) -> URL {
     URL(string: string)!

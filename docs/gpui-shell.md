@@ -19,9 +19,9 @@ and `./build.sh local-release` refuse such a bundle (`openarc_check_gpui_shell`)
 
 No setting, argument or environment variable picks another interface. Settings ▸ General has no Interface row, and
 what earlier builds read (`browser.settings.interface` in the defaults, `--openarc-ui=`, `OPENARC_UI`) counts for
-nothing. One developer-only switch stays until the AppKit code goes: `--openarc-developer-appkit`, honoured only
-beside a `--runtime-suffix=` or `--web-app-bundle=` with a value (`BrowserInterfaceChoice`). No script passes it
-now.
+nothing. The AppKit interface has no entry point left: `main()` only starts the shell (`BrowserMain.mm`,
+`BrowserRunGPUIShell`), and the AppKit code that still sits in `Sources/Browser` is being removed
+([appkit-ui.md](appkit-ui.md)).
 
 The shell reads the profile the AppKit interface wrote: the session (`BrowserSessionStoragePath`, the core's
 `CoreSessionStore`), the defaults, the engine's data folder. Someone who used the AppKit interface finds the same
