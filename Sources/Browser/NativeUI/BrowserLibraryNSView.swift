@@ -74,6 +74,12 @@ enum BrowserLibraryLayout {
     static let newSpaceButtonSize: CGFloat = 32
     static let newSpaceButtonLeading: CGFloat = 31.5
     static let newSpaceButtonTrailing: CGFloat = 36.5
+    static let spaceCardCornerRadius: CGFloat = 12
+    /// A held card is this faint where it may not be dropped.
+    static let spaceCardRefusedOpacity: CGFloat = 0.5
+    /// A held card this near the strip's side edge scrolls the cards, up to this fast.
+    static let spaceDragScrollEdge: CGFloat = 32
+    static let spaceDragScrollSpeed: CGFloat = 480
     /// The lists start under the search field.
     static let listTop: CGFloat = 56
     static let rowHeight: CGFloat = 56
@@ -89,6 +95,16 @@ enum BrowserLibraryLayout {
     static func spacesWidth(spaceCount: Int) -> CGFloat {
         columnWidth + spaceCardLeading + CGFloat(spaceCount) * (spaceCardWidth + spaceCardGap) - spaceCardGap
             + newSpaceButtonLeading + newSpaceButtonSize + newSpaceButtonTrailing
+    }
+
+    /// The strip of Space cards, as the core measures a held card's place along it.
+    static func spaceStrip(count: Int) -> CoreSpaceStrip {
+        CoreSpaceStrip(leading: spaceCardLeading, cardWidth: spaceCardWidth, gap: spaceCardGap, count: UInt32(count))
+    }
+
+    /// Where the card at a place starts along the strip.
+    static func spaceCardX(place: Int) -> CGFloat {
+        spaceCardLeading + CGFloat(place) * (spaceCardWidth + spaceCardGap)
     }
 }
 
@@ -139,6 +155,10 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     private(set) var hasDeferredRefresh = false
     /// How many times the list's row views were built, for tests.
     private(set) var documentBuildCount = 0
+    /// Taps the trackpad as a held Space's card takes a new place.
+    var performSpaceDragTick: () -> Void = {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
 
     private let model: BrowserChromeModel
     private let listBackground = BrowserNativeSurface()
@@ -183,6 +203,17 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     private var listScrollObservation: NSObjectProtocol?
     private var spaceCards = [String: BrowserLibrarySpaceCard]()
     private let newSpaceButton = BrowserLibraryNewSpaceButton()
+    /// The Space card held to reorder the Spaces, until it lies in its place again.
+    private var spaceDrag: BrowserLibrarySpaceDrag?
+    private let spaceDragEvents = BrowserSidebarDragEventSession()
+    private let spaceTransitions = BrowserNativeFrameTransitions()
+    private let spaceLanding = BrowserNativeAnimation()
+    /// The outlined place a held card would take.
+    private let spaceDropMarker = BrowserNativeSurface()
+    /// Under a held card: the strip's own color, so the cards it passes over do not show
+    /// through, and the shadow that lifts it.
+    private let spaceLift = BrowserNativeSurface()
+    private var lastSpaceDragWindowPoint = CGPoint.zero
     private var archiveEntries = [BrowserTabArchiveEntry]()
     private var loadedArchiveKey: String?
     private var archiveTask: Task<Void, Never>?
@@ -264,6 +295,28 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         spacesScroll.scrollerStyle = .overlay
         spacesScroll.documentView = spacesDocument
         addSubview(spacesScroll)
+        let radius = BrowserLibraryLayout.spaceCardCornerRadius
+        let thickness = BrowserChromeLayout.sidebarDropIndicatorThickness
+        spaceDropMarker.cornerRadius = radius - thickness / 2
+        spaceDropMarker.strokeWidth = thickness
+        spaceDropMarker.strokeColor = BrowserChromeColors.sidebarDropIndicator
+        spaceDropMarker.fillColor = BrowserChromeColors.sidebarDropIndicator.withAlphaComponent(0.08)
+        spaceDropMarker.isHidden = true
+        spacesDocument.addSubview(spaceDropMarker)
+        spaceLift.cornerRadius = radius
+        spaceLift.strokeWidth = 0
+        spaceLift.fillColor = BrowserChromeColors.solidBackground
+        spaceLift.shadow = NSShadow()
+        spaceLift.shadow?.shadowColor = NSColor.black.withAlphaComponent(0.32)
+        spaceLift.shadow?.shadowBlurRadius = BrowserChromeLayout.sidebarDragPreviewShadowRadius
+        spaceLift.shadow?.shadowOffset = NSSize(width: 0, height: -BrowserChromeLayout.sidebarDragPreviewShadowY)
+        spaceLift.isHidden = true
+        spaceLift.wantsLayer = true
+        spacesDocument.addSubview(spaceLift)
+        spaceDragEvents.onMove = { [weak self] point in self?.updateSpaceDrag(atWindowPoint: point) }
+        spaceDragEvents.onRelease = { [weak self] point in self?.finishSpaceDrag(atWindowPoint: point) }
+        spaceDragEvents.onCancel = { [weak self] in self?.cancelSpaceDrag() }
+        spaceDragEvents.onTick = { [weak self] elapsed in self?.autoscrollSpaceDrag(elapsed: elapsed) }
         addSubview(emptyState)
         coalescedRefresh.observe([
             model.objectWillChange.eraseToAnyPublisher(),
@@ -375,9 +428,18 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         filterPill.isHidden = !showsFilter
         scroll.isHidden = showsSpaces
         spacesScroll.isHidden = !showsSpaces
-        guard !isHiddenOrHasHiddenAncestor else { return }
+        guard !isHiddenOrHasHiddenAncestor else {
+            settleSpaceDrag()
+            return
+        }
         layoutDocument()
         layoutSpaces()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        // A Space card held as the Library goes lies back in its place.
+        settleSpaceDrag()
     }
 
     override func viewDidUnhide() {
@@ -1066,20 +1128,31 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         document.frame = NSRect(x: 0, y: 0, width: width, height: max(y + 12, scroll.contentSize.height))
     }
 
-    /// A card per Space, in dock order, each looking like its sidebar.
-    private func layoutSpaces() {
-        guard shownSection == .spaces else { return }
+    /// A card per Space, in dock order, each looking like its sidebar. While one is held,
+    /// the others stand where they would with it dropped, and its place is outlined.
+    private func layoutSpaces(animated: Bool = false) {
+        guard shownSection == .spaces else {
+            settleSpaceDrag()
+            return
+        }
+        if let drag = spaceDrag, drag.phase == .dragging, drag.order != model.spaces.map(\.id) {
+            // The Spaces changed under the held card: it goes back among them.
+            settleSpaceDrag()
+            return
+        }
         let height = spacesScroll.contentSize.height
         let ids = Set(model.spaces.map(\.id))
         for id in Set(spaceCards.keys).subtracting(ids) {
             spaceCards.removeValue(forKey: id)?.removeFromSuperview()
         }
-        let leading = BrowserLibraryLayout.spaceCardLeading
-        let step = BrowserLibraryLayout.spaceCardWidth + BrowserLibraryLayout.spaceCardGap
-        var x = leading
         let model = model
         let snapshot = model.sidebarSnapshot
-        for space in model.spaces {
+        let drag = spaceDrag
+        // Only a held card moves the others; one that lands finds them in the Spaces' own order.
+        let places = drag.flatMap { $0.phase == .dragging ? $0.places : nil } ?? Array(model.spaces.indices)
+        let inset = BrowserLibraryLayout.spaceCardVerticalInset
+        let cardSize = NSSize(width: BrowserLibraryLayout.spaceCardWidth, height: max(height - inset * 2, 0))
+        for (index, space) in model.spaces.enumerated() {
             let card = spaceCards[space.id] ?? BrowserLibrarySpaceCard()
             if spaceCards[space.id] == nil {
                 spaceCards[space.id] = card
@@ -1097,31 +1170,41 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 model?.closeLibrary()
             }
             card.onEditTheme = { [weak model] in model?.onEditSpaceTheme?(space.id) }
-            // A card dragged sideways takes the place it is dropped at.
-            let restingX = x
-            card.onDragChanged = { [weak self, weak card] value in
-                guard let self, let card else { return }
-                if card !== spacesDocument.subviews.last {
-                    spacesDocument.addSubview(card, positioned: .above, relativeTo: nil)
-                }
-                card.frame.origin.x = restingX + value.translation.width
-            }
-            card.onDragEnded = { [weak self, weak model] value in
-                let index = Int(((restingX - leading + value.translation.width) / step).rounded())
-                model?.moveSpace(id: space.id, toIndex: index)
-                self?.layoutSpaces()
+            // A card dragged along the strip takes the place it is dropped at.
+            card.dragCoordinateView = spacesDocument
+            card.onBeginDragSession = { [weak self] value in
+                self?.beginSpaceDrag(id: space.id, value: value) ?? false
             }
             card.menuProvider = { [weak self] in
                 self?.spaceMenu(space) ?? NSMenu()
             }
-            let inset = BrowserLibraryLayout.spaceCardVerticalInset
-            card.frame = NSRect(
-                x: x,
-                y: inset,
-                width: BrowserLibraryLayout.spaceCardWidth,
-                height: max(height - inset * 2, 0),
+            if space.id == drag?.spaceID {
+                // The held card follows the pointer, then lands; only the strip's height reaches it.
+                card.frame.size = cardSize
+                spaceLift.frame = card.frame
+                continue
+            }
+            let origin = CGPoint(x: BrowserLibraryLayout.spaceCardX(place: places[index]), y: inset)
+            spaceTransitions.slide(
+                card,
+                to: NSRect(origin: origin, size: cardSize),
+                animated: animated,
+                curve: .rowMove,
             )
-            x += step
+        }
+        if let drag, drag.phase == .dragging, let target = drag.target {
+            let origin = CGPoint(x: BrowserLibraryLayout.spaceCardX(place: target), y: inset)
+            // It appears in place, then moves with the cards.
+            let moves = animated && !spaceDropMarker.isHidden
+            spaceDropMarker.isHidden = false
+            spaceTransitions.slide(
+                spaceDropMarker,
+                to: NSRect(origin: origin, size: cardSize),
+                animated: moves,
+                curve: .rowMove,
+            )
+        } else {
+            spaceDropMarker.isHidden = true
         }
         // A new Space starts from the button after the last one, halfway down.
         if newSpaceButton.superview == nil {
@@ -1132,10 +1215,188 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             spacesDocument.addSubview(newSpaceButton)
         }
         let buttonSize = BrowserLibraryLayout.newSpaceButtonSize
-        let buttonX = x - BrowserLibraryLayout.spaceCardGap + BrowserLibraryLayout.newSpaceButtonLeading
+        let buttonX = BrowserLibraryLayout.spaceCardX(place: model.spaces.count) - BrowserLibraryLayout.spaceCardGap
+            + BrowserLibraryLayout.newSpaceButtonLeading
         newSpaceButton.frame = NSRect(x: buttonX, y: (height - buttonSize) / 2, width: buttonSize, height: buttonSize)
-        x = buttonX + buttonSize + BrowserLibraryLayout.newSpaceButtonTrailing
-        spacesDocument.frame = NSRect(x: 0, y: 0, width: max(x, spacesScroll.contentSize.width), height: height)
+        let width = buttonX + buttonSize + BrowserLibraryLayout.newSpaceButtonTrailing
+        spacesDocument.frame = NSRect(x: 0, y: 0, width: max(width, spacesScroll.contentSize.width), height: height)
+    }
+}
+
+// MARK: - Reordering Spaces
+
+/// A Space's card dragged along the strip reorders the Spaces as a tile dragged in the
+/// sidebar's grid does: the other cards make room where it would land, that place is
+/// outlined, each new place taps the trackpad, and the card lands in it once let go.
+/// Outside the strip the card dims and goes back; Escape puts it back too.
+extension BrowserLibraryNSView {
+    /// The place a held card would take; none while no card is held or where it may not be dropped.
+    var spaceDragTarget: Int? { spaceDrag?.phase == .dragging ? spaceDrag?.target : nil }
+    var isDraggingSpace: Bool { spaceDrag?.phase == .dragging }
+    /// The outlined place, in the strip's document; none while it is hidden.
+    var spaceDropMarkerFrame: CGRect? { spaceDropMarker.isHidden ? nil : spaceDropMarker.frame }
+
+    /// A Space's card in the strip's document, and how faint it is.
+    func spaceCardFrame(id: String) -> CGRect? { spaceCards[id]?.frame }
+    func spaceCardOpacity(id: String) -> CGFloat? { spaceCards[id]?.alphaValue }
+
+    /// A point of the strip's document, in the window.
+    func windowPoint(inSpaceStrip point: CGPoint) -> CGPoint { spacesDocument.convert(point, to: nil) }
+
+    @discardableResult func beginSpaceDrag(id: String, value: BrowserNativeDragValue) -> Bool {
+        // A card still landing lies down first, so it can be picked up again at once.
+        settleSpaceDrag()
+        guard shownSection == .spaces, let card = spaceCards[id],
+              let from = model.spaces.firstIndex(where: { $0.id == id }) else { return false }
+        let anchor = value.grabAnchor ?? CGPoint(x: 0.5, y: 0.5)
+        spaceDrag = BrowserLibrarySpaceDrag(
+            spaceID: id,
+            order: model.spaces.map(\.id),
+            from: from,
+            grab: CGPoint(x: card.frame.width * anchor.x, y: card.frame.height * anchor.y),
+            pointer: value.location,
+        )
+        spaceTransitions.finishAll()
+        // Over the other cards by layer order; the card keeps its place among the strip's views.
+        spaceLift.layer?.zPosition = 1
+        card.layer?.zPosition = 2
+        spaceLift.isHidden = false
+        spaceDragEvents.start(in: window)
+        layoutSpaces()
+        updateSpaceDrag(atWindowPoint: spacesDocument.convert(value.location, to: nil))
+        return true
+    }
+
+    func updateSpaceDrag(atWindowPoint point: CGPoint) {
+        guard var drag = spaceDrag, drag.phase == .dragging else { return }
+        lastSpaceDragWindowPoint = point
+        let old = drag.target
+        let ticked = drag.move(
+            to: spacesDocument.convert(point, from: nil),
+            // Only over the strip does the card have a place.
+            accepted: spacesScroll.frame.contains(convert(point, from: nil)),
+            strip: BrowserLibraryLayout.spaceStrip(count: drag.order.count),
+        )
+        spaceDrag = drag
+        if ticked, model.userPreferencesStore.hapticFeedbackEnabled {
+            performSpaceDragTick()
+        }
+        if drag.target != old {
+            layoutSpaces(animated: true)
+        }
+        layoutHeldSpaceCard()
+    }
+
+    /// Let go over the strip, the card takes the outlined place; anywhere else it goes back.
+    func finishSpaceDrag(atWindowPoint point: CGPoint) {
+        guard spaceDrag?.phase == .dragging else { return }
+        updateSpaceDrag(atWindowPoint: point)
+        endSpaceDrag(cancelled: false)
+    }
+
+    func cancelSpaceDrag() {
+        guard let drag = spaceDrag else { return }
+        if drag.phase == .settling {
+            settleSpaceDrag()
+        } else {
+            endSpaceDrag(cancelled: true)
+        }
+    }
+
+    /// Ends a drag at once: every card lies in its place.
+    func settleSpaceDrag() {
+        guard let drag = spaceDrag else { return }
+        spaceDrag = nil
+        spaceDragEvents.stop()
+        spaceLanding.cancel()
+        spaceLift.isHidden = true
+        spaceDropMarker.isHidden = true
+        spaceCards[drag.spaceID]?.alphaValue = 1
+        spaceCards[drag.spaceID]?.layer?.zPosition = 0
+        layoutSpaces()
+    }
+
+    private func endSpaceDrag(cancelled: Bool) {
+        spaceDragEvents.stop()
+        guard var drag = spaceDrag, let card = spaceCards[drag.spaceID] else {
+            settleSpaceDrag()
+            return
+        }
+        let target = cancelled ? nil : drag.target
+        drag.phase = .settling
+        spaceDrag = drag
+        if let target, target != drag.from {
+            model.moveSpace(id: drag.spaceID, toIndex: target)
+        }
+        // The others take their places in the Spaces' order; the let-go card flies to its own.
+        layoutSpaces(animated: true)
+        guard let place = model.spaces.firstIndex(where: { $0.id == drag.spaceID }) else {
+            settleSpaceDrag()
+            return
+        }
+        let from = card.frame
+        let to = NSRect(
+            origin: CGPoint(
+                x: BrowserLibraryLayout.spaceCardX(place: place),
+                y: BrowserLibraryLayout.spaceCardVerticalInset,
+            ),
+            size: from.size,
+        )
+        let fromOpacity = card.alphaValue
+        spaceLanding.start(.landing) { [weak self, weak card] progress in
+            guard let self, let card else { return }
+            card.frame = BrowserNativeAnimation.interpolate(from, to, progress)
+            card.alphaValue = fromOpacity + (1 - fromOpacity) * progress
+            spaceLift.frame = card.frame
+            // The shadow goes as the card comes down.
+            spaceLift.alphaValue = 1 - progress
+        } completion: { [weak self] in self?.settleSpaceDrag() }
+    }
+
+    /// The held card under the pointer by the point it was picked up at, kept inside the
+    /// strip, and faint where it may not be dropped.
+    private func layoutHeldSpaceCard() {
+        guard let drag = spaceDrag, drag.phase == .dragging, let card = spaceCards[drag.spaceID] else { return }
+        let visible = spacesScroll.contentView.bounds
+        let size = card.frame.size
+        card.frame.origin = CGPoint(
+            x: min(max(drag.pointer.x - drag.grab.x, visible.minX), max(visible.maxX - size.width, visible.minX)),
+            y: min(max(drag.pointer.y - drag.grab.y, visible.minY), max(visible.maxY - size.height, visible.minY)),
+        )
+        // Only the card dims: what it lies on stays solid, so the cards under it do not show through.
+        card.alphaValue = drag.target == nil ? BrowserLibraryLayout.spaceCardRefusedOpacity : 1
+        spaceLift.frame = card.frame
+        spaceLift.alphaValue = 1
+    }
+
+    /// A card held near the strip's side edge scrolls the cards that way, faster deeper
+    /// into the edge, so a Space can go to a place out of view.
+    func autoscrollSpaceDrag(elapsed: TimeInterval) {
+        guard let drag = spaceDrag, drag.phase == .dragging else { return }
+        let clip = spacesScroll.contentView
+        let visible = clip.bounds
+        let point = spacesDocument.convert(lastSpaceDragWindowPoint, from: nil)
+        if point != drag.pointer {
+            // The cards scrolled under a still pointer.
+            updateSpaceDrag(atWindowPoint: lastSpaceDragWindowPoint)
+        }
+        guard point.y >= visible.minY, point.y <= visible.maxY,
+              point.x >= visible.minX - 8, point.x <= visible.maxX + 8 else { return }
+        let edge = min(BrowserLibraryLayout.spaceDragScrollEdge, visible.width / 4)
+        guard edge > 0 else { return }
+        let speed: CGFloat
+        if point.x < visible.minX + edge {
+            speed = -min((visible.minX + edge - point.x) / edge, 1) * BrowserLibraryLayout.spaceDragScrollSpeed
+        } else if point.x > visible.maxX - edge {
+            speed = min((point.x - visible.maxX + edge) / edge, 1) * BrowserLibraryLayout.spaceDragScrollSpeed
+        } else {
+            return
+        }
+        let x = min(max(visible.minX + speed * elapsed, 0), max(spacesDocument.frame.width - visible.width, 0))
+        guard x != visible.minX else { return }
+        clip.scroll(to: CGPoint(x: x, y: 0))
+        spacesScroll.reflectScrolledClipView(clip)
+        updateSpaceDrag(atWindowPoint: lastSpaceDragWindowPoint)
     }
 }
 

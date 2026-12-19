@@ -22102,6 +22102,72 @@ public func FfiConverterTypeCoreSpaceSnapshot_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * The Library's strip of Space cards: the first starts `leading` in, each is `card_width` wide and `gap` from the
+ * next.
+ */
+public struct CoreSpaceStrip: Equatable, Hashable {
+    public var leading: Double
+    public var cardWidth: Double
+    public var gap: Double
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(leading: Double, cardWidth: Double, gap: Double, count: UInt32) {
+        self.leading = leading
+        self.cardWidth = cardWidth
+        self.gap = gap
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSpaceStrip: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSpaceStrip: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSpaceStrip {
+        return
+            try CoreSpaceStrip(
+                leading: FfiConverterDouble.read(from: &buf), 
+                cardWidth: FfiConverterDouble.read(from: &buf), 
+                gap: FfiConverterDouble.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSpaceStrip, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.leading, into: &buf)
+        FfiConverterDouble.write(value.cardWidth, into: &buf)
+        FfiConverterDouble.write(value.gap, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSpaceStrip_lift(_ buf: RustBuffer) throws -> CoreSpaceStrip {
+    return try FfiConverterTypeCoreSpaceStrip.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSpaceStrip_lower(_ value: CoreSpaceStrip) -> RustBuffer {
+    return FfiConverterTypeCoreSpaceStrip.lower(value)
+}
+
+
+/**
  * A Space whose shown tab is chosen again, after a restore or a remote change.
  */
 public struct CoreSpaceTabChoice: Equatable, Hashable {
@@ -50944,6 +51010,37 @@ public func coreInstantAnswerQuery(text: String) -> CoreInstantAnswerQuery?  {
 })
 }
 /**
+ * The place among the Spaces that a card held with the pointer at `x` along the strip would take: the one whose
+ * card, with half the gap on either side, lies under the pointer; the first before the cards and the last after
+ * them. The card keeps `previous` until the pointer is 3 pt past that place's edge, so a pointer resting on an edge
+ * does not flip between two places. None without Spaces.
+ */
+public func coreLibrarySpaceDropPlace(strip: CoreSpaceStrip, x: Double, previous: UInt32?) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_library_space_drop_place(
+        FfiConverterTypeCoreSpaceStrip_lower(strip),
+        FfiConverterDouble.lower(x),
+        FfiConverterOptionUInt32.lower(previous),uniffiCallStatus
+    )
+})
+}
+/**
+ * The place each Space shows at while the card at `from` is held over the place `to`, for the Spaces in their order
+ * before the drag: the held card's is `to`, and the cards between the two places each move one place toward where
+ * it came from.
+ */
+public func coreLibrarySpacePlaces(count: UInt32, from: UInt32, to: UInt32) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_library_space_places(
+        FfiConverterUInt32.lower(count),
+        FfiConverterUInt32.lower(from),
+        FfiConverterUInt32.lower(to),uniffiCallStatus
+    )
+})
+}
+/**
  * Full weeks since the item, for the four weekly headings. Count local calendar
  * days, not elapsed hours: a day at a daylight saving transition can be shorter or longer.
  */
@@ -56608,6 +56705,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_instant_answer_query() != 47456) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_library_space_drop_place() != 15686) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_library_space_places() != 37900) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_library_weeks_ago() != 52239) {

@@ -5,6 +5,7 @@
 //! has nothing for yet show the Library's empty state.
 
 mod download;
+mod space_drag;
 
 use std::{collections::HashMap, time::SystemTime};
 
@@ -198,11 +199,8 @@ pub struct LibraryState {
     flight: Option<download::Flight>,
     reveal_download: bool,
     download_scroll: gpui::ScrollHandle,
-    /// A Space card held down: which, where the pointer was, how far it has gone, and whether it moved enough to
-    /// be a drag rather than a click.
-    card_drag: Option<(String, f32, f32, bool)>,
-    /// The click that ends a drag opens nothing.
-    card_dragged: bool,
+    /// A Space card held to reorder the Spaces, and the cards moving for it (`library/space_drag.rs`).
+    cards: space_drag::SpaceDrag,
     /// Media's pictures as made small for their tiles.
     thumbnails: super::media::Thumbnails,
     /// Media's pictures as last read off the main thread, for their query, while a read runs.
@@ -234,8 +232,7 @@ impl Default for LibraryState {
             flight: None,
             reveal_download: false,
             download_scroll: gpui::ScrollHandle::new(),
-            card_drag: None,
-            card_dragged: false,
+            cards: Default::default(),
             thumbnails: Default::default(),
             media: Default::default(),
             spaces_scroll: gpui::ScrollHandle::new(),
@@ -472,6 +469,8 @@ impl BrowserWindow {
         if self.library.section != Some(section) {
             self.library.search = None;
             self.library.filter = None;
+            // A Space card held as the section changes lies back in its place.
+            self.library.cards.settle();
         }
         // Moving to or from Spaces in the open Library widens or narrows it with the Library's spring.
         let spaces = if section == LibrarySection::Spaces { 1. } else { 0. };
@@ -603,6 +602,7 @@ impl BrowserWindow {
 
     pub(super) fn close_library(&mut self, cx: &mut Context<Self>) {
         if self.library.section.take().is_some() {
+            self.library.cards.settle();
             self.library.prepare_downloads();
             self.library.shown.set(0., Curve::LIBRARY);
             cx.notify();
@@ -1848,6 +1848,26 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let card_height = (f32::from(height) - SPACE_CARD_INSET * 2.).max(0.);
+        let order: Vec<String> = self.session.spaces.iter().map(|space| space.id.clone()).collect();
+        self.library.cards.check_order(&order);
+        self.library.cards.prune();
+        if self.library.cards.is_animating() {
+            window.request_animation_frame();
+        }
+        // The place a held card would take, outlined in the insertion line's color under the cards.
+        let marker = self.library.cards.marker().map(|x| {
+            let color = theme.sidebar_drop_indicator;
+            div()
+                .absolute()
+                .left(px(SPACE_CARD_LEADING + x))
+                .top(px(SPACE_CARD_INSET))
+                .w(px(SPACE_CARD_WIDTH))
+                .h(px(card_height))
+                .rounded(px(12.))
+                .border(px(2.))
+                .border_color(color)
+                .bg(gpui::Rgba { a: color.a * 0.08, ..color })
+        });
         let mut strip = div()
             .id("browser.library.spaces")
             .absolute()
@@ -1860,9 +1880,25 @@ impl BrowserWindow {
             .flex()
             .flex_row();
         let selected = self.session.selected_space().id.clone();
+        // Before the cards, so they are drawn over it; it takes no room in the row.
+        strip = strip.child(div().flex_none().relative().w(px(0.)).h(height).children(marker));
+        let view = space_drag::StripView {
+            scroll: -f32::from(self.library.spaces_scroll.offset().x),
+            width: f32::from(width - px(COLUMN_WIDTH)).max(0.),
+            height: f32::from(height),
+        };
         for (index, space) in self.session.spaces.clone().into_iter().enumerate() {
+            let place = self.library.cards.card_place(&space.id, index, view);
             strip = strip.child(div().flex_none().w(px(if index == 0 { SPACE_CARD_LEADING } else { SPACE_CARD_GAP })));
-            strip = strip.child(self.render_space_card(&space, space.id == selected, card_height, theme, window, cx));
+            strip = strip.child(self.render_space_card(
+                &space,
+                space.id == selected,
+                card_height,
+                place,
+                theme,
+                window,
+                cx,
+            ));
         }
         let plus = symbol("plus", 13., Weight::Semibold);
         strip = strip.child(div().flex_none().w(px(NEW_SPACE_LEADING))).child(
@@ -1885,7 +1921,7 @@ impl BrowserWindow {
         );
         // A held card follows the pointer anywhere in the window until it is let go.
         let browser = cx.entity().downgrade();
-        let dragging = self.library.card_drag.is_some();
+        let dragging = self.library.cards.is_pressed();
         strip
             .child(div().flex_none().w(px(NEW_SPACE_TRAILING)))
             .when(dragging, |strip| {
@@ -1896,18 +1932,13 @@ impl BrowserWindow {
                             let moved = browser.clone();
                             window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
                                 if phase == gpui::DispatchPhase::Bubble {
-                                    moved
-                                        .update(cx, |this, cx| {
-                                            this.card_pointer(f32::from(event.position.x), false, cx)
-                                        })
-                                        .ok();
+                                    moved.update(cx, |this, cx| this.card_pointer(event.position, false, cx)).ok();
                                 }
                             });
                             let up = browser.clone();
                             window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
                                 if phase == gpui::DispatchPhase::Bubble && event.button == MouseButton::Left {
-                                    up.update(cx, |this, cx| this.card_pointer(f32::from(event.position.x), true, cx))
-                                        .ok();
+                                    up.update(cx, |this, cx| this.card_pointer(event.position, true, cx)).ok();
                                 }
                             });
                         },
@@ -1919,11 +1950,13 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_space_card(
         &mut self,
         space: &openarc_core::sync::model::CoreSpaceSnapshot,
         selected: bool,
         height: f32,
+        place: space_drag::CardPlace,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -2057,13 +2090,6 @@ impl BrowserWindow {
         let chip = shows_chip.then(|| {
             profile_chip(profile, title_x + shown_title_width + 10., HEADER_CENTER - 9., chip_width, &card_theme)
         });
-        // A card dragged sideways follows the pointer over the others.
-        let dragged = self
-            .library
-            .card_drag
-            .as_ref()
-            .filter(|(id, _, _, moved)| *id == space.id && *moved)
-            .map(|(_, _, dx, _)| *dx);
         let press_space = space.id.clone();
         let card = div()
             .id(id.clone())
@@ -2165,14 +2191,12 @@ impl BrowserWindow {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, _, _| {
-                    this.library.card_dragged = false;
-                    this.library.card_drag = Some((press_space.clone(), f32::from(event.position.x), 0., false));
+                    this.card_pressed(&press_space, event.position);
                 }),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 // A press that dragged the card, whichever of its ends comes first, opens nothing.
-                let dragging = this.library.card_drag.as_ref().is_some_and(|(_, _, _, moved)| *moved);
-                if std::mem::take(&mut this.library.card_dragged) || dragging {
+                if this.library.cards.take_dragged() {
                     return;
                 }
                 this.select_space(&space_id, window, cx);
@@ -2183,41 +2207,39 @@ impl BrowserWindow {
             .relative()
             .w(px(SPACE_CARD_WIDTH))
             .h(px(SPACE_CARD_INSET * 2. + height))
-            .map(|slot| match dragged {
-                Some(dx) => {
-                    slot.child(gpui::deferred(div().absolute().left(px(dx)).size_full().child(card)).with_priority(1))
+            .map(|slot| {
+                let moved = div().absolute().left(px(place.offset.0)).top(px(place.offset.1)).size_full();
+                match place.lifted {
+                    // A held card follows the pointer over the others, on the strip's own color so they do not
+                    // show through, with the shadow that lifts it; let go, it comes down as it lands.
+                    Some((lift, opacity)) => slot.child(
+                        gpui::deferred(
+                            moved
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .top(px(SPACE_CARD_INSET))
+                                        .w(px(SPACE_CARD_WIDTH))
+                                        .h(px(height))
+                                        .rounded(px(12.))
+                                        .bg(theme.solid_background)
+                                        .shadow(vec![gpui::BoxShadow {
+                                            color: gpui::hsla(0., 0., 0., 0.32),
+                                            offset: gpui::point(px(0.), px(8.)),
+                                            blur_radius: px(14.),
+                                            spread_radius: px(0.),
+                                            inset: false,
+                                        }])
+                                        .opacity(lift),
+                                )
+                                .child(div().absolute().size_full().opacity(opacity).child(card)),
+                        )
+                        .with_priority(1),
+                    ),
+                    None => slot.child(moved.child(card)),
                 }
-                None => slot.child(card),
             })
             .into_any_element()
-    }
-
-    /// The pointer moving or let go while a card is held: it follows sideways, and takes the place it is dropped at
-    /// (one card and its gap, 264 pt, a place), as AppKit's cards do.
-    fn card_pointer(&mut self, x: f32, released: bool, cx: &mut Context<Self>) {
-        let Some((space, start, _, moved)) = self.library.card_drag.clone() else { return };
-        let dx = x - start;
-        let moved = moved || dx.abs() > 3.;
-        if !released {
-            self.library.card_drag = Some((space, start, dx, moved));
-            if moved {
-                cx.notify();
-            }
-            return;
-        }
-        self.library.card_drag = None;
-        if !moved {
-            return;
-        }
-        self.library.card_dragged = true;
-        if let Some(index) = self.session.spaces.iter().position(|candidate| candidate.id == space) {
-            let step = SPACE_CARD_WIDTH + SPACE_CARD_GAP;
-            let target = (index as f32 + dx / step).round().max(0.) as usize;
-            if self.session.move_space(&space, target) {
-                self.schedule_save(cx);
-            }
-        }
-        cx.notify();
     }
 }
 

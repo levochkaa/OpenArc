@@ -1,5 +1,6 @@
-//! Exit (Settings ▸ Shortcuts, Escape by default): leaves the window's top layer, the first of the command bar, find,
-//! a page's fullscreen, Library and an expanded split pane, as the Mac app's `performExit`. Over a page the website takes the
+//! Exit (Settings ▸ Shortcuts, Escape by default): leaves the window's top layer, the first of a Space card dragged
+//! in the Library (it goes back to its place), the command bar, find, a page's fullscreen, Library and an expanded
+//! split pane, as the Mac app's `performExit`. Over a page the website takes the
 //! first Escape and a second within half a second runs Exit; the window's own text fields keep theirs; elsewhere it
 //! runs at once (`core_escape_runs_exit`). Another shortcut given to it runs it at once, as a key binding.
 
@@ -50,7 +51,9 @@ impl BrowserWindow {
 
     /// Exit: leaves the top layer; false when none shows.
     pub(super) fn perform_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.command_bar.is_some() {
+        if self.cancel_card_drag(cx) {
+            // A Space card dragged in the Library goes back to its place; the Library stays.
+        } else if self.command_bar.is_some() {
             self.dismiss_command_bar(window, cx);
         } else if self.find_bar.is_some() {
             self.dismiss_find_bar(cx);

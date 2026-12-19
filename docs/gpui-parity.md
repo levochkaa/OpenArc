@@ -2088,8 +2088,12 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   the same (AppKit's Boost tile showed only the square and now shows the recorded icon too), a Space card's rows
   each tab's icon as its sidebar row has it (the icon service's included) or the globe. A download row's menu, from a right click or its "…" while the pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
   List, Move to Trash; Cancel Download while it runs); a Space card's ✎ edits its theme and its "…" and right click
-  show the Space's menu (`library-space-menu`); a card dragged sideways follows the pointer over the others and
-  takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.6 %, also with the pointer
+  show the Space's menu (`library-space-menu`); a card dragged along the strip follows the pointer on a shadow,
+  inside the strip, while the others make room at the place under the pointer and that place is outlined; let go,
+  it lands there, and outside the strip, or on Exit, it dims and goes back (`library/space_drag.rs`, as AppKit's
+  `BrowserLibrarySpaceDrag`, both asking the core's `library` for the place; each new place taps the trackpad on
+  the Mac; near the strip's side edge the cards scroll). The step's end state: `library-card-drag` 0.6 %, measured
+  before the cards made room, also with the pointer
   in front mode on 2026-12-09; the press waits until the copy is active and topmost there, as a press on an inactive
   AppKit window only brings it forward, and the sidebar after it
   shows the selected Space, `library-closed` 0.2 %). Media lists the pictures in Documents, Desktop, the screenshots folder, the captures and the download
