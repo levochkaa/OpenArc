@@ -3,7 +3,7 @@
 //! transaction.
 
 use crate::bytes::Bytes;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -413,11 +413,23 @@ pub fn write_projection(
         read_queue(db, None)?.into_iter().unzip();
     // Each ACK removes the head row; the memo lets it skip replaying the rest.
     let values = outbox::effective_changes_reusing(baseline, &pending, rows, memo);
-    let projected = if folder_sync_enabled(db)? {
+    let mut projected = if folder_sync_enabled(db)? {
         folders::snapshot(&values, local.as_ref())
     } else {
         outbox::snapshot(&values, local.as_ref())
     };
+    // Open or closed is each device's own. A folder the account brings to this device arrives closed, so a first
+    // sync does not unfold every folder of every Space; one this device already has keeps its state.
+    if let Some(folders) = &mut projected.pinned_tab_folders {
+        let known: HashSet<&str> = local
+            .iter()
+            .flat_map(|local| local.pinned_tab_folders.iter().flatten())
+            .map(|folder| folder.id.as_str())
+            .collect();
+        for folder in folders.iter_mut().filter(|folder| !known.contains(folder.id.as_str())) {
+            folder.is_expanded = false;
+        }
+    }
     let snapshot = match &local {
         Some(local) if outbox::identical_snapshots(&projected, local) => CoreSessionSnapshot {
             spaces: local.spaces.clone(),

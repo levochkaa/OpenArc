@@ -688,6 +688,36 @@ fn bootstraps_with_its_folders(name: &str, semantic: bool, version: i64) {
 }
 
 #[test]
+fn a_folder_the_account_brings_arrives_closed_and_the_devices_own_keep_their_state() {
+    let store = bound("folder-arrives-closed", fresh_profile());
+    let mut account = Account::with_deleted_default_space();
+    join(&store, &account, true);
+    drain(&store, &mut account);
+    store.complete_sync_bootstrap(account.events(), account.cursor(), owner(), 7, Vec::new(), Vec::new()).unwrap();
+    let cursor = account.cursor() + 1;
+    let arrived = event(
+        cursor,
+        CoreSyncEntityType::Folder,
+        "account-folder",
+        CoreSyncEventData::Folder {
+            data: CoreSyncEventFolderData {
+                id: "account-folder".into(),
+                space_id: Some(ACCOUNT_SPACE.into()),
+                parent_folder_id: None,
+                title: Some("Reading".into()),
+                system_image_name: None,
+                rank: Some(0.),
+            },
+        },
+    );
+    let projected = store.apply_remote_sync_events(vec![arrived], cursor, owner(), true).unwrap();
+    let folders = projected.pinned_tab_folders.unwrap_or_default();
+    let open = |id: &str| folders.iter().find(|folder| folder.id == id).map(|folder| folder.is_expanded);
+    assert_eq!(open("account-folder"), Some(false), "A folder from the account arrives closed");
+    assert_eq!(open("folder-1"), Some(true), "The device's own folder stays as it was");
+}
+
+#[test]
 fn a_joined_profile_bootstraps_version_4_with_its_folders() {
     bootstraps_with_its_folders("bootstrap-4", false, 4);
 }
