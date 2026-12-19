@@ -111,19 +111,30 @@ The Linux and Windows build host remained unavailable over SSH.
 
 The `person-*` steps of `script/gpui_shell/checks.py` press the window's basic controls with the system's own
 pointer and keyboard: the sidebar's button, Ctrl+S from a page, the toolbar's address, the site control center
-opened and closed by its button, hover and its leave to the page, a drag of the toolbar's empty place, a tab's row
-and the address row's menu. Run them on every desktop before a build goes out; a step pressed through the control
-file says nothing about what a pointer reaches.
+opened and closed by its button, hover and its leave to the page, Copy URL, Back and Forward, the Split View menu, a
+drag of the toolbar's empty place, a tab's row, New Tab and a suggestion's row of the command bar, Reload, a tab's
+close button under the pointer, Settings' close button and the address row's menu. Run them on every desktop before
+a build goes out; a step pressed through the control file says nothing about what a pointer reaches.
 
-On 2026-12-19, Debug builds based on `ec639c99e`:
+Judge how a pop-up looks (the command bar, a tooltip, a menu) from a capture of the screen
+(`windows_check.ps1 screen-shot`). `shot` and `capture` draw each window by itself: they show neither the system's
+frame and shadow around a pop-up nor what lies under its clear parts.
 
-| Platform | Runtime | Input | Person steps | Notes |
-| --- | --- | --- | --- | --- |
-| Windows 11 x86_64 | Native GPUI, Chrome | System pointer and keyboard | 18 of 18 | The build before the fixes failed the sidebar's button by hand: the press started a window move |
-| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | X server pointer and keyboard | 20 of 23 | No window manager on Xvfb, so the two window drags cannot move the window and are left out there from now on; hover did not let go when the pointer left for the page |
-| macOS 26.7.1 arm64 | Native AppKit and GPUI, Chrome | Background accessibility presses | 13 side-by-side steps, 0.0 to 1.6 % apart | Pointer steps (`parity.py --pointer`) not run |
+On 2026-12-19, Debug builds of `30a9d738a`, the scenario in English:
 
-The same day on Windows, by hand with the system's pointer: the welcome window moved by its background and closed
-from its button; Settings closed from its title bar; Show Bookmarks Bar applied at once; the app icon changed on
-both windows; Ctrl+Shift+S saved a page through the system's dialog; the first window kept its place over three
-launches; tabs left for another kept their size. No emulated runs.
+| Platform | Runtime | Input | Person steps | Whole scenario | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Windows 11 x86_64 | Native GPUI, Chrome | System pointer and keyboard | 33 of 33 | 354 of 360, clean exit | Two failures need the Korean input method, which the laptop lacks (`ladybird-ime-composing`, `-committed`). `find-matches`, `ime-devtools-composing`, `-committed` and `ladybird-blocker` failed in the long run and passed alone and after the pointer steps; the run before failed `import-sealed-cookie` the same way |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | X server pointer and keyboard | 29 of 29 | 347 of 347 | No window manager on Xvfb: the two window drags and Settings' close button are left out there |
+| macOS 26.7.1 arm64 | Native AppKit and GPUI, Chrome | Background accessibility presses | 13 side-by-side steps, 0.0 to 1.6 % apart (`ec639c99e`) | `./build.sh test` passed | Pointer steps (`parity.py --pointer`) not run |
+
+The pointer found, on Windows, what the scenario's own presses had passed: the first build failed the sidebar's
+button (the press started a window move); a tooltip showing as the window closed kept the app running without a
+window; the command bar's window had the system's frame around the panel, black, and a shadow box 40 pt from it; a
+drag of the toolbar now and then moved no window.
+
+By hand with the system's pointer on Windows, the same builds: the welcome window moved by its background and closed
+from its button; Show Bookmarks Bar applied at once; the app icon changed on both windows; Ctrl+Shift+S saved a
+page through the system's dialog; the first window kept its place over three launches; tabs left for another kept
+their size; in Russian the command bar and the tooltips read whole. Not run: the installer and an update's relaunch,
+the notice that another browser became the default, sign-in on an installed build. No emulated runs.
