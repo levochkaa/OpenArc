@@ -35,6 +35,9 @@ class Mac(Driver):
         copy.reset_defaults()
         copy.restore_profile()
         copy.refresh_library()
+        # The last run's answers go: the copy clears them only once it reads its control file, and a command sent
+        # before that would take the old answer of its number.
+        copy.control_path().with_suffix(".out").unlink(missing_ok=True)
         copy.launch()
         if not wait(lambda: bool(self.state().get("shown")), 40):
             raise RuntimeError(f"the copy shows no page; see {WORK / 'gpui.log'}")

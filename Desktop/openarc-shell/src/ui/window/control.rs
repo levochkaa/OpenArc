@@ -103,8 +103,9 @@
 //!                              fingers', or inertia after the end), `e` the end as the fingers lift, `c` a cancel,
 //!                              `l<dx>,<dy>` a mouse wheel's lines, `w<ms>` a wait (`window/gesture_check.rs`);
 //!                              `state` has `gesture_playing` while it plays, and what the gestures drive
-//!   new-space <title>          a new Space, selected; `select-space <title>` selects one and `delete-space <title>`
-//!                              deletes one with its tabs, without their menus and questions
+//!   new-space <title>          a new Space, selected; `select-space <title>` selects one (`#<n>` the nth, from 0)
+//!                              and `delete-space <title>` deletes one with its tabs, without their menus and questions
+//!   library <section>|close    opens the Library on a section by its key (`downloads`, `spaces`), or closes it
 //!   trace start                records each frame drawn from now on; `trace` gives them and stops: `; ` between
 //!                              frames, each `ms shown moving library-edge page-left page-width placed-x
 //!                              placed-width`, the last two where the page's own window stood after the frame
@@ -545,16 +546,35 @@ impl BrowserWindow {
             }
             "state" => self.control_state(window, cx),
             "gesture" => self.play_gesture(argument, window, cx),
-            // `new-space <title>` makes a Space and selects it, `select-space <title>` selects one, and `delete-space
-            // <title>` deletes one with its tabs, without their menus and questions.
+            // `library <section>` opens the Library on a section by its key (`downloads`, `spaces`, …), as its button
+            // in the Library does, and `library close` closes it, whichever window of the app has the keys.
+            "library" => {
+                if argument == "close" {
+                    self.close_library(cx);
+                    return "ok".to_owned();
+                }
+                let available = super::library::LibrarySection::available(self.is_spaceless());
+                match available.iter().copied().find(|section| section.key() == argument) {
+                    Some(section) => {
+                        self.open_library(section, window, cx);
+                        "ok".to_owned()
+                    }
+                    None => format!("error: no section {argument:?}"),
+                }
+            }
+            // `new-space <title>` makes a Space and selects it, `select-space <title>` selects one (`#<n>` the nth,
+            // from 0), and `delete-space <title>` deletes one with its tabs, without their menus and questions.
             "new-space" => match self.agent_new_space(argument, None, None, window, cx) {
                 Some(_) => "ok".to_owned(),
                 None => format!("error: no Space {argument:?}"),
             },
             "select-space" | "delete-space" => {
-                let Some(id) =
-                    self.session.spaces.iter().find(|space| space.title == argument).map(|space| space.id.clone())
-                else {
+                let index = argument.strip_prefix('#').and_then(|index| index.parse::<usize>().ok());
+                let space = match index {
+                    Some(index) => self.session.spaces.get(index),
+                    None => self.session.spaces.iter().find(|space| space.title == argument),
+                };
+                let Some(id) = space.map(|space| space.id.clone()) else {
                     return format!("error: no Space {argument:?}");
                 };
                 if command == "select-space" {

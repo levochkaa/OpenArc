@@ -641,42 +641,36 @@ def gesture_steps(driver: Driver) -> list[Step]:
             problems.append(f"{name}: the spring drew {sum(frame['moving'] for frame in frames)} frames")
         return problems
 
+    def show_library(section: str) -> None:
+        answer = driver.command(f"library {section}")
+        if answer != "ok":
+            raise RuntimeError(answer)
+        settle()
+
     def first_space():
-        if driver.state().get("library"):
-            driver.command("action openarc::ViewLibrary")
+        show_library("close")
         # A second Space to swipe to, where the run's profile has none.
         if driver.command("select-space Work") != "ok":
             driver.command("new-space Work")
+        driver.command("select-space #0")
         time.sleep(1.2)
-        for _ in range(4):
-            if round(driver.state().get("pager") or 0) == 0:
-                break
-            driver.command("action openarc::PreviousSpace")
-            time.sleep(1.2)
         # The swipe opens the section used last: Downloads, a list as wide as the Library is.
-        driver.command("action openarc::ViewDownloads")
-        settle()
-        driver.command("action openarc::ViewLibrary")
-        settle()
+        show_library("downloads")
+        show_library("close")
 
     def more_spaces():
         for title in ("Gesture One", "Gesture Two"):
             driver.command(f"new-space {title}")
             time.sleep(0.8)
-        for _ in range(4):
-            if round(driver.state().get("pager") or 0) == 0:
-                break
-            driver.command("action openarc::PreviousSpace")
-            time.sleep(1.2)
+        driver.command("select-space #0")
+        time.sleep(1.2)
 
     def fewer_spaces():
         for title in ("Gesture One", "Gesture Two"):
             driver.command(f"delete-space {title}")
             time.sleep(0.8)
-        driver.command("action openarc::ViewDownloads")
-        settle()
-        driver.command("action openarc::ViewLibrary")
-        settle()
+        show_library("downloads")
+        show_library("close")
 
     def list_at_rest(state: dict) -> list[str]:
         return at_rest(state) + expect(state, library=None, list_offset=0, space=lambda title: title != "Work")
@@ -713,7 +707,7 @@ def gesture_steps(driver: Driver) -> list[Step]:
         ("gesture-mac-close", play(library, gesture_swipe(-48, "mac")), closed()),
         # Moves with no start and no end, as a device without phases sends them: the Library follows, and counts
         # them as let go once they stop.
-        ("gesture-open-by-key", pressed("action openarc::ViewDownloads"), opened("Downloads")),
+        ("gesture-open-by-command", pressed("library downloads"), opened("Downloads")),
         ("gesture-phaseless", play(library, gesture_moves(-40, 0, 8)), closed()),
         # Between Spaces: the inertia turns no second page and scrolls no list.
         ("gesture-space-next", play(sidebar, gesture_swipe(-48)),
@@ -726,12 +720,12 @@ def gesture_steps(driver: Driver) -> list[Step]:
         ("gesture-list-fling", play(sidebar, f"s0,-8 {gesture_moves(0, -40, 5)} e {gesture_inertia(0, -40)}"),
          list_at_rest),
         ("gesture-list-cancel", play(sidebar, f"s0,8 {gesture_moves(0, 40, 4)} c"), list_at_rest),
-        # Spaces wider than the room the page leaves take the window, and the page leaves it whole: by the menu's
-        # spring, then by the swipe.
+        # Spaces wider than the room the page leaves take the window, and the page leaves it whole: opened by a
+        # command, on the spring alone, then by the swipe.
         ("gesture-spaces-ready", more_spaces, closed()),
-        ("gesture-spaces-open", pressed("action openarc::ManageSpaces", "gesture-spaces-open"),
+        ("gesture-spaces-open", pressed("library spaces", "gesture-spaces-open"),
          opened("Spaces", "gesture-spaces-open")),
-        ("gesture-spaces-left", pressed("action openarc::ViewLibrary", "gesture-spaces-left"),
+        ("gesture-spaces-left", pressed("library close", "gesture-spaces-left"),
          closed("gesture-spaces-left")),
         ("gesture-spaces-swipe-open", play(sidebar, gesture_swipe(48), "gesture-spaces-swipe-open"),
          opened("Spaces", "gesture-spaces-swipe-open")),

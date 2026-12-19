@@ -106,7 +106,7 @@ impl LibrarySection {
         }
     }
 
-    fn key(self) -> &'static str {
+    pub(super) fn key(self) -> &'static str {
         match self {
             LibrarySection::Media => "media",
             LibrarySection::Downloads => "downloads",
