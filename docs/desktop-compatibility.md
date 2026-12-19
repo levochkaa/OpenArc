@@ -285,6 +285,20 @@ The optimized Windows installer of the same commit was installed over a per-user
 pressed in it. Not run: the whole scenario on either desktop, the Mac's pointer steps, a first sign-in to an account
 on a built app.
 
+Later the same day, builds of `c66163bb1` (the above with the chat's preview, headless mode, a folder's open state
+synced, the touchpad's gestures and the app icon on Windows):
+
+| Platform | Runtime | Input | Steps | Notes |
+| --- | --- | --- | --- | --- |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug | X server pointer and keyboard, gestures through the control file | `window`, `downloads`, 4 `library-*`, 9 `floating-*`, 4 `rename-*`, 38 `person-*`, 28 `gesture-*`: 85 of 85 | The chat panel's Show Chat and Hide Chat tooltips show the keys in caps |
+| macOS 26.7.1 arm64 | Native AppKit and native GPUI, Chrome, Debug, isolated copies on a local sync server built from this commit | Agent CLI, the control file, accessibility presses | A folder made in the GPUI copy reached the AppKit copy in 18 s; closed in one, it closed in the other and on the server in 10 s, and opened again the other way in 10 s; 40 s later nothing had changed and both queues were empty | `parity.py`'s `sync` step with a probe after its sign-in; not a step of the scenario |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome, optimized installer | None | Installed over the owner's and started | The `person-*` steps were not played: the owner was at the laptop |
+
+`./build.sh local-release`: no warnings, tests passed on the second run (the first failed in the Debug tests while
+the Windows release compiled beside it; `./build.sh test` alone passed in between); `script/gpui_shell.sh test` 645 and
+`script/rust_core.sh test` 589 passed. The server of this commit runs in production since this day: migration 015 was
+tried on a copy of the production database first.
+
 ## The chat's preview
 
 On 2026-12-19, builds of `948ff950b` (the chat's preview goes with the pointer, its inner edge resizes it, its Show
