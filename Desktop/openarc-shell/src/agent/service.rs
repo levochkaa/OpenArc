@@ -38,6 +38,8 @@ use crate::{
 mod browser;
 mod customize;
 mod data;
+mod repl;
+pub(super) use repl::Repl;
 
 type Params = Map<String, Value>;
 type Answer = Result<Value, String>;
@@ -79,6 +81,8 @@ pub(super) struct Service {
     refused: Option<(Instant, server::Refusal)>,
     requests: Option<async_channel::Sender<Incoming>>,
     sessions: AgentSessions,
+    /// The sessions' JavaScript interpreters (`openarc repl`), by session.
+    repls: HashMap<String, std::rc::Rc<Repl>>,
     /// Refs by DOM node, for the document their snapshot read.
     refs: HashMap<String, (String, Vec<CoreAgentRef>)>,
     /// What each ref showed in its tab's snapshots.
@@ -105,6 +109,16 @@ pub(super) struct Service {
     denied: HashSet<i32>,
     /// Requests waiting for the person's answer, by the caller it is about.
     asking: HashMap<String, Vec<(i32, async_channel::Sender<bool>)>>,
+}
+
+impl Service {
+    pub(super) fn owner_of_tab(&self, tab: &str) -> Option<String> {
+        self.sessions.owner(tab).map(str::to_owned)
+    }
+
+    pub(super) fn adopt_child(&mut self, tab: &str, session: &str) {
+        self.sessions.adopt_child(tab, session);
+    }
 }
 
 /// Seconds since the service's clock started, for the sessions' idle time.
@@ -191,6 +205,7 @@ pub(super) fn refresh_access(cx: &mut App) {
         (false, true) => {
             if let Some(server) = service.server.take() {
                 log::info!("agent socket at {} closed", server.path().display());
+                repl::stop_all(service);
             }
         }
         _ => {}
@@ -633,6 +648,7 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "space.update" => update_space(cx, &params),
             "pin" => pin(cx, &params),
             "batch" => batch(cx, &params, caller).await,
+            "repl" => repl::repl(cx, &params, caller).await,
             "history" => data::history(cx, &params).await,
             "notes" => data::notes(cx, &params),
             "note" => data::note(cx, &params),
@@ -669,6 +685,17 @@ fn touch(cx: &AsyncApp, params: &Params) {
             }
         });
     }
+    // An interpreter goes with its session.
+    cx.update_global::<Agents, _>(|agents, _| {
+        let service = &mut agents.service;
+        let gone: Vec<String> =
+            service.repls.keys().filter(|name| service.sessions.get(name).is_none()).cloned().collect();
+        for name in gone {
+            if let Some(repl) = service.repls.remove(&name) {
+                repl.stop();
+            }
+        }
+    });
 }
 
 async fn batch(cx: &AsyncApp, params: &Params, caller: Option<&Caller>) -> Answer {
@@ -2464,11 +2491,14 @@ async fn screenshot(cx: &AsyncApp, params: &Params) -> Answer {
         .and_then(openarc_core::base64::decode)
         .ok_or("The page gave no picture. A background tab may need `openarc select` first.")?;
     let ext = if format == "jpeg" { "jpg" } else { format };
-    let path = output_path(params, ext);
     let bytes = data.len();
-    std::fs::write(&path, data).map_err(|error| error.to_string())?;
     let mut result = summary(cx, &target.tab.id);
-    result.insert("path".into(), path.into());
+    // The REPL's screenshot goes back with its answer and writes no file (`"save": false`).
+    if params.get("save") != Some(&Value::Bool(false)) {
+        let path = output_path(params, ext);
+        std::fs::write(&path, data).map_err(|error| error.to_string())?;
+        result.insert("path".into(), path.into());
+    }
     result.insert("format".into(), format.into());
     result.insert("bytes".into(), bytes.into());
     if let Some(Value::Array(viewport)) = viewport

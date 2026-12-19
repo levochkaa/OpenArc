@@ -93,6 +93,19 @@ fn access_chosen() -> bool {
 }
 
 /// The pill of the window whose view is `window`, while it shows or fades.
+/// The session whose own tab `tab` is: what that tab's page opens (a popup, a form sent to a new tab) is the
+/// agent's too, behind the page the person looks at.
+pub(crate) fn owner_of_tab(tab: &str, cx: &App) -> Option<String> {
+    cx.try_global::<Agents>()?.service.owner_of_tab(tab)
+}
+
+/// Gives `session` the tab one of its own tabs opened.
+pub(crate) fn adopt_child(tab: &str, session: &str, cx: &mut App) {
+    if cx.has_global::<Agents>() {
+        cx.global_mut::<Agents>().service.adopt_child(tab, session);
+    }
+}
+
 pub(crate) fn presence(window: EntityId, cx: &App) -> Option<PresenceView> {
     let presence = cx.try_global::<Agents>()?.presence.get(&window)?;
     // The fade's clock starts on the first frame that reads it: read the kept one, as the copy handed out keeps

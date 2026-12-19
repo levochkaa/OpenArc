@@ -1309,6 +1309,84 @@ fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<V
     }
 }
 
+// MARK: - The agent's REPL
+
+/// What the agent's interpreter asks of the browser while its code runs.
+pub(crate) struct ReplRequest {
+    pub id: Value,
+    pub method: String,
+    /// The arguments, as JSON.
+    pub params: String,
+}
+
+/// Why a command's code gave no result: the code's own error, or a host that stopped or took too long.
+pub(crate) enum ReplError {
+    Code(String),
+    Host,
+}
+
+/// The agent's interpreter (`openarc repl`, docs/agent-access.md): the plugin host with no plugin loaded
+/// (`--agent-repl`), in the sandbox the core gives it. The Mac's alone: the core has a launch command for it only
+/// there.
+pub(crate) struct ReplHost(Rc<host::Host>);
+
+impl ReplHost {
+    /// Starts an interpreter; what it asks for comes on the channel, which closes when it exits.
+    pub(crate) fn start() -> Result<(Self, async_channel::Receiver<ReplRequest>), String> {
+        #[cfg(target_os = "macos")]
+        {
+            let binary = host_binary().ok_or("This build has no JavaScript host.")?;
+            let argv = plugins::agent_repl_launch_command(binary.to_string_lossy().into_owned());
+            let (host, events) = host::Host::spawn("agent", &argv)?;
+            let (sender, requests) = async_channel::unbounded();
+            // The host's reading thread sends its events; another hands the requests on.
+            std::thread::spawn(move || {
+                while let Ok(event) = events.recv_blocking() {
+                    match event {
+                        host::Event::Request { id, method, params } => {
+                            if sender.send_blocking(ReplRequest { id, method, params }).is_err() {
+                                break;
+                            }
+                        }
+                        host::Event::Exit(_) => break,
+                        host::Event::Log { .. } => {}
+                    }
+                }
+            });
+            Ok((Self(Rc::new(host)), requests))
+        }
+        #[cfg(not(target_os = "macos"))]
+        Err("The JavaScript REPL runs on the Mac only.".into())
+    }
+
+    /// Runs `code` and waits for its result, a minute and a half at most.
+    pub(crate) async fn run(&self, code: &str, cx: &AsyncApp) -> Result<Value, ReplError> {
+        if !self.0.is_running() {
+            return Err(ReplError::Host);
+        }
+        match self.0.call(json!({ "code": code }), Duration::from_secs(90), cx).await {
+            Ok(value) => Ok(value),
+            // The host's own words for a timeout and for a host that is gone (`Host::call`).
+            Err(message) if message == "The plugin didn't answer in time." || message == "The plugin isn't running." => {
+                Err(ReplError::Host)
+            }
+            Err(message) => Err(ReplError::Code(message)),
+        }
+    }
+
+    pub(crate) fn answer(&self, message: &Value) {
+        self.0.send(message);
+    }
+
+    pub(crate) fn is_running(&self) -> bool {
+        self.0.is_running()
+    }
+
+    pub(crate) fn stop(&self) {
+        self.0.stop();
+    }
+}
+
 // MARK: - The host
 
 mod host {

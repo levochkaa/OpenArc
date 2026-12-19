@@ -100,6 +100,11 @@ impl AgentSessions {
         }
     }
 
+    /// The session that opened `tab`, or that a tab it opened gave it to.
+    pub fn owner(&self, tab: &str) -> Option<&str> {
+        self.sessions.iter().find(|(_, state)| state.owned.iter().any(|owned| owned == tab)).map(|(name, _)| name.as_str())
+    }
+
     /// Forgets a tab the session closed; its latest other tab that still `exists` becomes its current one.
     pub fn release(&mut self, tab: &str, session: &str, exists: impl Fn(&str) -> bool) {
         let Some(state) = self.sessions.get_mut(session) else { return };

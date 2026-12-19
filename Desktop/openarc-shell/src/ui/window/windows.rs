@@ -1261,6 +1261,94 @@ fn download_can_use_front(page: PageId, state: crate::engine::DownloadState) -> 
     !crate::userscripts::is_private_page(page)
 }
 
+thread_local! {
+    /// Pages just opened whose real opener DevTools was asked for (`asks_agent_opener`).
+    static ASKED_OPENERS: std::cell::RefCell<std::collections::HashSet<PageId>> = std::cell::RefCell::default();
+}
+
+/// A field of a page's DevTools target (`targetId`, `openerId`) in `Target.getTargetInfo`'s answer.
+fn target_field(answer: Option<&str>, field: &str) -> Option<String> {
+    let info: serde_json::Value = serde_json::from_str(answer?).ok()?;
+    info.get("targetInfo")?.get(field)?.as_str().filter(|value| !value.is_empty()).map(str::to_owned)
+}
+
+/// A page opened without an opener (`noopener`, a form sent to a new tab) is handed by the Chrome engine to the page
+/// that had the keyboard last: the person's, or one that has closed since. When an agent's own tab may have opened
+/// it, DevTools is asked for the page's real opener first, and the event is routed again with it: true then.
+fn asks_agent_opener(opener: PageId, page: PageId, url: &str, foreground: bool, cx: &mut App) -> bool {
+    if ASKED_OPENERS.with(|asked| asked.borrow_mut().remove(&page)) {
+        return false;
+    }
+    let chrome = |page: PageId| {
+        crate::engine::engines().is_none_or(|engines| engines.kind_of(page) == crate::engine::EngineKind::Chrome)
+    };
+    let Some(windows) = cx.try_global::<Windows>() else { return false };
+    // Every page an agent's session owns, in any window.
+    let mut candidates = Vec::new();
+    let mut opener_owned = false;
+    for entry in &windows.entries {
+        let Some(view) = entry.view.upgrade() else { continue };
+        for (candidate, tab) in &view.read(cx).tabs_by_page {
+            if crate::agent::owner_of_tab(tab, cx).is_some() {
+                opener_owned |= *candidate == opener;
+                if chrome(*candidate) {
+                    candidates.push(*candidate);
+                }
+            }
+        }
+    }
+    if opener_owned || candidates.is_empty() || !chrome(page) {
+        return false;
+    }
+    ASKED_OPENERS.with(|asked| asked.borrow_mut().insert(page));
+    // Every question goes out at once, and the answers have a second: a page on its way out may never answer.
+    let engine = windows.engine.clone();
+    let (answers, answered) = async_channel::unbounded::<Option<(PageId, Option<String>)>>();
+    for (asked, field) in
+        std::iter::once((page, "openerId")).chain(candidates.iter().map(|candidate| (*candidate, "targetId")))
+    {
+        let answers = answers.clone();
+        engine.devtools(
+            asked,
+            "Target.getTargetInfo",
+            "{}",
+            Box::new(move |answer| {
+                answers.try_send(Some((asked, target_field(answer.as_deref(), field)))).ok();
+            }),
+        );
+    }
+    let deadline = cx.background_executor().timer(std::time::Duration::from_secs(1));
+    cx.background_executor()
+        .spawn(async move {
+            deadline.await;
+            answers.try_send(None).ok();
+        })
+        .detach();
+    let url = url.to_owned();
+    cx.spawn(async move |cx| {
+        let (mut source, mut targets, mut real) = (None, HashMap::new(), None);
+        while real.is_none()
+            && let Ok(Some((asked, value))) = answered.recv().await
+        {
+            if asked == page {
+                // A page without an opener in DevTools either: the engine's own answer stands.
+                let Some(value) = value else { break };
+                source = Some(value);
+            } else if let Some(value) = value {
+                targets.insert(value, asked);
+            }
+            real = source.as_ref().and_then(|source| targets.get(source).copied());
+            if source.is_some() && targets.len() == candidates.len() {
+                break;
+            }
+        }
+        let opener = real.unwrap_or(opener);
+        cx.update(|cx| route(PageEvent::Opened { opener, page, url, foreground }, cx));
+    })
+    .detach();
+    true
+}
+
 /// Hands an engine event to the window whose page it is about. A page no window holds (an Easel's, an extension's
 /// panel, one closing as its window went) reports its coming and going to every window and the rest to the front
 /// one. A download goes to the browser window with the source page, including when another window is in front.
@@ -1288,6 +1376,11 @@ fn route(event: PageEvent, cx: &mut App) {
     }
     if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
         && open_from_panel(*opener, &event, cx)
+    {
+        return;
+    }
+    if let PageEvent::Opened { opener, page, url, foreground } = &event
+        && asks_agent_opener(*opener, *page, url, *foreground, cx)
     {
         return;
     }

@@ -2103,9 +2103,18 @@ impl BrowserWindow {
                 }
             }
             PageEvent::Opened { opener, page, url, foreground } => {
+                // What an agent's own tab opens is the agent's too: behind the page the person looks at, silent.
+                let agent = self
+                    .tabs_by_page
+                    .get(&opener)
+                    .and_then(|opener| crate::agent::owner_of_tab(opener, cx));
+                let foreground = foreground && agent.is_none();
                 let tab = self.session.open_page_tab(share::opened_page_address(&url), foreground);
                 if let Some(opener) = self.tabs_by_page.get(&opener).cloned() {
                     self.session.place_tab_opened(&tab, &opener);
+                }
+                if let Some(session) = &agent {
+                    crate::agent::adopt_child(&tab, session, cx);
                 }
                 match PageSurface::new(window, cx, reserve_shortcuts) {
                     // SAFETY: the surface's handle is live while the surface is.
@@ -2121,11 +2130,13 @@ impl BrowserWindow {
                 }
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
-                if !foreground {
-                    let tab = self.tabs_by_page.get(&page).cloned();
+                let tab = self.tabs_by_page.get(&page).cloned();
+                if agent.is_some() {
                     if let Some(tab) = tab {
-                        self.note_opened_in_background(&tab, cx);
+                        self.agent_mute(&tab, true, cx);
                     }
+                } else if !foreground && let Some(tab) = tab {
+                    self.note_opened_in_background(&tab, cx);
                 }
             }
             PageEvent::PermissionRequested { .. } | PageEvent::PermissionWithdrawn { .. } => {
