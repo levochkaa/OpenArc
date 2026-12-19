@@ -614,10 +614,10 @@ def gesture_steps(driver: Driver) -> list[Step]:
         place, _, steps = str(traces.get("record", "")).partition(" ")
         y, _, steps = steps.partition(" ")
         events = [step for step in steps.split() if not step.startswith("w")]
-        wanted = ["s8.0,0.0", "m-5.0,0.0", "m-5.0,0.0", "m-5.0,0.0", "e0.0,0.0", "m-2.0,0.0", "l0.00,1.00"]
+        wanted = ["s8.0,0.0", "m-5.0,0.0", "m-5.0,0.0", "m2.0,0.0", "e0.0,0.0", "m-2.0,0.0"]
         problems = [] if (place, y) == tuple(map(str, GESTURE_SIDEBAR)) and events == wanted else [
             f"recorded {traces.get('record')!r}"]
-        return problems + at_rest(state)
+        return problems + closed()(state)
 
     def at_rest(state: dict) -> list[str]:
         """Nothing a gesture began is still under way."""
@@ -731,17 +731,19 @@ def gesture_steps(driver: Driver) -> list[Step]:
         ("gesture-wheel", play(library, "l0,-3 l0,-3 l0,3 l0,3 l-1,0 l1,0"), opened("Downloads")),
         ("gesture-mac-close", play(library, gesture_swipe(-48, "mac")), closed()),
         # Moves with no start and no end, as a device without phases sends them: the Library follows, and counts
-        # them as let go once they stop.
+        # them as let go once they stop. Past half its width, so it closes however slowly the moves came: the wait
+        # that ends them makes the swipe a slow one where the events come 30 ms apart (Windows' timer).
         ("gesture-open-by-command", pressed("library downloads"), opened("Downloads")),
-        ("gesture-phaseless", play(library, gesture_moves(-40, 0, 8)), closed()),
+        ("gesture-phaseless", play(library, gesture_moves(-60, 0, 8)), closed()),
         # Between Spaces: the inertia turns no second page and scrolls no list.
         # Traced for its frames' times: no page moves here, so they tell what moving the page costs a frame above.
         ("gesture-space-next", play(sidebar, gesture_swipe(-48), "gesture-space-next"),
          lambda state: at_rest(state) + expect(state, space="Work", pager=1, library=None, list_offset=0)),
         ("gesture-space-back", play(sidebar, gesture_swipe(48)), closed()),
         ("gesture-space-stays", play(sidebar, gesture_drag(-5, 20)), closed()),
-        # What reaches the window is kept as steps to play again, as a swipe on a real touchpad would be.
-        ("gesture-recorded", record(sidebar, f"s8,0 {gesture_moves(-5, 0, 3)} e m-2,0 l0,1"), recorded),
+        # What reaches the window is kept as steps to play again, as a swipe on a real touchpad would be. The swipe
+        # ends where it began, so it turns no page.
+        ("gesture-recorded", record(sidebar, "s8,0 m-5,0 m-5,0 m2,0 e m-2,0"), recorded),
         # Past a list's end and let go, with inertia and with a cancel: the rows come back.
         ("gesture-list-pull", play(sidebar, f"s0,8 {gesture_moves(0, 40, 5)} e {gesture_inertia(0, 30)}"),
          list_at_rest),

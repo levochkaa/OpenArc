@@ -180,6 +180,96 @@ On 2026-12-19, Debug builds of `8842611ba` on GPUI `ae352876787d` with patch `00
 Not run: the 5-Second Preview's card, whose hole changed with the zoom note's; a Windows window without Mica (the
 opaque path ran on Linux); a light window over Mica; the whole scenario. No emulated runs.
 
+## Touchpad gestures
+
+A script cannot make a precision touchpad's scroll on Windows, so `checks.py`'s `gesture-*` steps play each
+platform's scroll events into the window through the control file (`gesture`, `trace`; [gpui-shell.md](gpui-shell.md),
+**Trackpad gestures**): the swipe into the Library and back in Windows' order (the end as the fingers lift, then
+inertia and nothing after it) and in the Mac's, slowly all the way with no inertia, held part of the way, pushed back
+out past where it began, a new touch during the inertia, a wheel, moves without phases, the swipe between Spaces, a
+list pulled past its end, and Spaces that take the whole window. `window`'s state tells whether anything a gesture
+began is still under way, and a trace tells, frame by frame, how far the page's own window stood from where the
+frame laid the page out. `linux_check.py` and `windows_check.py` play them in the scenario,
+`script/gpui_shell/mac_gestures.py` on the Mac's GPUI copy in the background. Run them on every desktop after a
+change to the swipes, the pager, the lists' elastic edges or the page's place.
+
+On 2026-12-19, Debug builds. Before the fixes (`ad7e6147c`, the steps alone) on Linux, 2 of 26 passed:
+
+| Step | Before | After |
+| --- | --- | --- |
+| A quick swipe in, Windows' order (`gesture-open`) | The inertia began a swipe back of no distance: the spring drew 2 frames, then the Library stood all the way in. In both frames the page's window stood at 228 pt, the wide place, 65 and 67 pt from where the frame laid it out. The swipe stayed, released | 54 frames, 38 of them the spring's; the page never more than 0.5 pt (a device pixel's rounding) from its place |
+| A quick swipe back (`gesture-close`) | The Library moved from under the pointer after 5 moves and the swipe waited 0.3 s for its fallback; for the 17 frames of the spring the page stood at its end place, up to 135 pt from where the frame laid it out (9 frames more than 1.5 pt) | 34 frames, 25 the spring's, none more than 0.5 pt apart |
+| Slowly all the way in (`gesture-slow-open`) | The sidebar left the frame under the fingers and the swipe never ended: the Library stood all the way in with no section, and no later swipe, step or Library command of the run moved it | The Library opens on its section; 64 frames, none apart, the page at two widths over the motion (the layout gave it a new one each frame under the fingers, as the Mac's shell still does: 54 in the same swipe) |
+| Every later step | Failed on the swipe left standing | Passed |
+
+After the fixes (`e24406120`), the steps `window`, `downloads`, the four `library-*`, 28 `gesture-*`, 9 `floating-*` and
+the `person-*`:
+
+| Platform | Runtime | Steps | Page apart from its place, worst | Notes |
+| --- | --- | --- | --- | --- |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, X server pointer | `window`, `downloads`, 4 `library-*`, 9 `floating-*`, 28 `person-*`: 43 of 43; `gesture-*` 28 of 28 | 0.5 pt over 9 traced motions | The first run failed the three `gesture-list-*`: `gesture-recorded` before them played a short quick swipe, which turned the page as one does. Its swipe now ends where it began; the gesture steps passed in a run of their own |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome, a background window | `window`, `downloads`, 4 `library-*`, 9 `floating-*`: 15 of 15; `gesture-*` 28 of 28; `person-*` not judged | 0.4 pt over 9 traced motions | The first run failed `gesture-phaseless` and the three steps after it: its swipe was short enough to count as slow where the played events come 30 ms apart (Windows' timer). It now passes half the Library's width; the gesture steps passed in a run of their own. `person-*`: 14 of 32, the 18 that press with the system's pointer did nothing, and the run ended with Settings left open. An elevated window of the laptop's uninstaller tool (IObit's Uninstaller Monitor, up after the test install below was removed) stood in front, and Windows discards input a program without its rights injects while it does: no input reached the system for an hour, the steps' clicks included |
+| macOS 26.7.1 arm64 | Native GPUI, Chrome, a background copy | `gesture-*` 28 of 28 (`mac_gestures.py`) | Not measured: the compositor places the page's view | Side by side with AppKit, `window`, `library-open`, `library-spaces`, `library-closed`, `library-swipe-open` and `library-swipe-close` 0.1 to 0.5 % apart. `./build.sh build` without warnings, `./build.sh test`, `script/gpui_shell.sh test` (629) and `script/gpui_vendor.sh --check` (0 of 52 fail) passed |
+
+The Mac's steps found a hang the others had not: View Downloads sent on to a background window that left it
+unhandled came back to be sent again without end (`windows::install_command_fallbacks`).
+
+The optimized Windows build (a test install, 240 Hz panel, `a9bea09ea`'s shell), with a page shown: the Library's
+spring by a command drew 80 frames in 328 ms, 4.0 ms a frame (5 at the 90th percentile, 11 at worst, the wide
+Spaces Library the same), and the page's own window stood within 0.4 pt of its place in every one of them, at two
+widths over the motion: the wider one while it moved and its own at the end. The Debug copy of the checks, a
+window behind the others, draws a frame of the same spring every 18 to 32 ms and every 35 to 64 ms with five Space
+cards, and the swipe between Spaces, where no page moves, the same: do not judge the swipe's smoothness from it.
+
+What the played events do not tell, and a real touchpad has to: how Direct Manipulation's deltas and the length of
+its inertia compare with the Mac's, on which the swipe's distances (half the fingers' travel, 417 pt for the
+Library) were set; whether the fingers' part of a swipe keeps the panel's frame rate, since GPUI takes Direct
+Manipulation's events once a frame, as it draws; and how the compositor shows a frame of the window and the move
+of the page's window made for it, which the trace reads from the system right after the frame and cannot see on
+the screen. The control file's `gesture-record` keeps a real swipe's events as steps of `gesture`: start a copy,
+`gesture-record start`, swipe, `gesture-record`, and the answer both tells what the touchpad sent and plays it
+again. On the Mac the posted swipe of `library-swipe-close` stops reaching the GPUI window once the page lies under
+its point: a posted scroll goes to the view under it, where a trackpad's stays with the view its gesture began on,
+and the swipe then ends by its 0.3 s fallback. Linux has no touchpad swipes at all: X11 scrolls in lines, as a
+wheel.
+
+## The app icon on Windows
+
+Settings ▸ Icon's choice on a test install beside the real one (`script/release_windows.sh --app-id
+OpenArcInstallTest`, optimized, Windows 11 at 150 %), started in the background and driven through the control
+file's `app-icon`, the taskbar judged from pictures of the screen. What Windows 11 shows where
+([gpui-shell.md](gpui-shell.md), **Symbols and pictures**):
+
+| Tried, with the app running | The taskbar's button |
+| --- | --- |
+| The window's icon (`WM_SETICON`, the class's icons) | Unchanged |
+| The Start menu shortcut's icon alone, with `SHCNE_UPDATEITEM` | Unchanged |
+| The windows' relaunch icon alone, with no shortcut | Unchanged |
+| Either, then `SHCNE_ASSOCCHANGED` | Unchanged |
+| The app started again, shortcut and relaunch icon alike | The new icon |
+| Started again with the shortcut on the program's icon and the relaunch icon another | The shortcut's |
+| Started again with no shortcut | The relaunch icon |
+| The windows taken off the taskbar and put back (`ITaskbarList`) 7 s after the shortcut changed | The new icon |
+| The same 0.5 to 2.5 s after the shortcut changed | The new icon in 5 of 13 tries; the old one in every first change after a start (6 of 6) and in 2 of 7 later ones |
+
+With the fix, on 2026-12-19:
+
+| Check | Result |
+| --- | --- |
+| An icon chosen in the running app | The taskbar's button shows it 9 s later at the latest (at once when the shell had read the shortcut again), the Start menu's entry (`shell:AppsFolder`) too, the shortcut names `App Icons\<name>.ico` in the profile |
+| The standard icon chosen | The shortcut names the program again, the button and the entry show its icon |
+| The app quit and started | The button shows the chosen icon from the start |
+| The installer run as an update (`/S /UPDATE`) | The shortcut keeps the chosen icon |
+| The installer run again as a new install | The shortcut has the program's icon; the next launch gives it the chosen one, and the button shows it |
+| The uninstaller | The shortcut, the folder and the registry entries are gone; the profile with `App Icons` stays, as a silent uninstall keeps it |
+
+Not checked: a button pinned to the taskbar (pinning cannot be scripted, and the laptop's own pins were left
+alone; the code gives a pin's shortcut the icon as it does the Start menu's), Alt+Tab and the Start menu as drawn
+(both need the person's keys; Alt+Tab shows the window's own icon, which the choice already set before this
+change), Windows 10. Three of about a dozen background starts of the test install (`--no-activate`) showed its
+button active or flashing a few seconds after the start, with and without this change, two of them with nobody at
+the laptop: the app or the system brought it forward; not looked into.
+
 ## The branches together
 
 On 2026-12-19, builds of `5f4acff56` (the floating panels, the touchpad's lift on Windows, the join of a device to an
