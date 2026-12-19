@@ -194,6 +194,11 @@ class Linux(Driver):
         except subprocess.TimeoutExpired:
             self.log(f"{name}: no picture from the host")
 
+    def picture_origin(self) -> tuple[int, int]:
+        # `shot` takes the whole screen.
+        left, top, _, _ = self.window()
+        return left, top
+
     def window(self) -> tuple[int, int, int, int]:
         """The shell's window: left, top, width, height on the screen. It is the largest shown window short of the
         whole screen (pop-ups are smaller)."""

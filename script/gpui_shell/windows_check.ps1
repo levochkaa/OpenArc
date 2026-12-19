@@ -12,7 +12,8 @@
 #   powershell -File windows_check.ps1 screen-shot <png>   capture it as the screen shows it, DWM's composition and
 #                                                          all: raised with its pop-ups over other windows for a
 #                                                          moment without taking the focus, then put back; only
-#                                                          while the user has been away for two minutes
+#                                                          while the user has been away for two minutes, and only
+#                                                          if no other app's window stayed over it
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 rclick <x> <y>      right click at window pixels
 #   powershell -File windows_check.ps1 drag <x,y> <x,y>    press at the first window pixel, move to the second while
@@ -1003,15 +1004,29 @@ public static class ShellWindow {
     foreach (var window in others) SetWindowPos(window, (IntPtr)(-1), 0, 0, 0, 0, keep);
     System.Threading.Thread.Sleep(500);
     RECT r; GetWindowRect(hwnd, out r);
+    // The screen's picture holds whatever is on the screen there: a window that stayed over the shell's (the raise
+    // refused, a window of a higher band) would be in it. Only the shell's own windows may be at its place.
+    string covering = null;
+    for (int row = 1; row < 5 && covering == null; row++) {
+      for (int column = 1; column < 5 && covering == null; column++) {
+        POINT point = new POINT { X = r.Left + (r.Right - r.Left) * column / 5, Y = r.Top + (r.Bottom - r.Top) * row / 5 };
+        IntPtr top = GetAncestor(WindowFromPoint(point), 2);  // GA_ROOT
+        uint owner; GetWindowThreadProcessId(top, out owner);
+        if (top != hwnd && owner != pid) covering = Describe(top);
+      }
+    }
     using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top)) {
-      using (var g = Graphics.FromImage(bitmap)) {
-        g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
+      if (covering == null) {
+        using (var g = Graphics.FromImage(bitmap)) {
+          g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
+        }
       }
       foreach (var window in others) SetWindowPos(window, (IntPtr)(-2), 0, 0, 0, 0, keep);
       SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
       // Back under the user's windows, the pop-ups still over the shell's window.
       foreach (var window in others) SetWindowPos(window, (IntPtr)1, 0, 0, 0, 0, keep);
       SetWindowPos(hwnd, (IntPtr)1, 0, 0, 0, 0, keep);
+      if (covering != null) return "another app's window covers the shell's (" + covering + "); not capturing the screen";
       bitmap.Save(path, ImageFormat.Png);
     }
     return "saved " + path;
@@ -1194,7 +1209,15 @@ public static class ShellWindow {
     return r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top) + " enabled=" + IsWindowEnabled(hwnd) +
       " owner=" + GetWindow(hwnd, 4) +  // GW_OWNER
       " style=" + GetWindowLongW(hwnd, -16).ToString("x8") + " exstyle=" + GetWindowLongW(hwnd, -20).ToString("x8") +
-      " region=" + region + ":" + box.Left + "," + box.Top + "," + box.Right + "," + box.Bottom + " cloaked=" + cloaked;
+      " region=" + region + ":" + box.Left + "," + box.Top + "," + box.Right + "," + box.Bottom + " cloaked=" + cloaked +
+      " client=" + ClientOffset(hwnd);
+  }
+
+  // Where the window's content begins in a picture of the whole window (its title bar and frame come first).
+  static string ClientOffset(IntPtr hwnd) {
+    RECT r; GetWindowRect(hwnd, out r);
+    POINT origin = new POINT { X = 0, Y = 0 }; ClientToScreen(hwnd, ref origin);
+    return (origin.X - r.Left) + "," + (origin.Y - r.Top);
   }
 
   // Every shown top-level window of the desktop, whichever process it is of: handle, process id, class, title.

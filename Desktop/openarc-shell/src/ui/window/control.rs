@@ -92,6 +92,11 @@
 //!                              sets one of them, as its menu in the site control center does
 //!   devtools-frame             the shown tab's docked Developer Tools as last laid out: `x y width height scale`, in
 //!                              the window's points from its top left, or `none`
+//!   over-pages                 what the window drew over its pages in its last frame (the floating sidebar, the
+//!                              chat's preview, pills, palettes): the window's pixels per point, then
+//!                              `x y width height radius` of each in the window's points, `; ` between them
+//!   chat-preview [off]         the chat's preview from the window's edge, as the pointer resting there shows it; it
+//!                              stays while the window is not the active one, until `off`
 
 use super::area_capture::AreaCaptureHost as _;
 use super::boosts::BoostsHost as _;
@@ -619,6 +624,28 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "devtools-frame" => self.docked_devtools_frame(window),
+            "over-pages" => {
+                let mut answer = window.scale_factor().to_string();
+                for (bounds, radius) in crate::platform::over_pages::parts(window) {
+                    let _ = write!(
+                        answer,
+                        "; {} {} {} {} {}",
+                        f32::from(bounds.origin.x),
+                        f32::from(bounds.origin.y),
+                        f32::from(bounds.size.width),
+                        f32::from(bounds.size.height),
+                        f32::from(radius)
+                    );
+                }
+                answer
+            }
+            "chat-preview" => {
+                if self.preview_chat_for_check(argument != "off", window, cx) {
+                    "ok".to_owned()
+                } else {
+                    "error: no chat in this window".to_owned()
+                }
+            }
             "site-settings" => {
                 let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
                 super::site_controls::site_setting_rows(self, &url)

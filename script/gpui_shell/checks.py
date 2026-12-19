@@ -76,6 +76,17 @@ class Driver:
     def shot(self, name: str) -> None:
         raise NotImplementedError
 
+    def screen_picture(self, name: str) -> Path | None:
+        """A picture of the window as the screen shows it, with what shows through its clear parts, kept in the
+        report as `<name>.png`; None when none could be taken."""
+        self.shot(name)
+        picture = self.report / f"{name}.png"
+        return picture if picture.is_file() else None
+
+    def picture_origin(self) -> tuple[int, int]:
+        """Where the window's content begins in `screen_picture`'s picture, in its pixels."""
+        raise NotImplementedError
+
     def take_keyboard(self) -> None:
         """A click on the sidebar's empty end takes the keyboard from the page, as a person's click does."""
         raise NotImplementedError
@@ -441,6 +452,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         ("library-left", press("action openarc::ViewLibrary"), dict(library=None, sidebar=True)),
+        *floating_panel_steps(driver, open_location),
         *person_steps(driver, open_location),
         *small_gaps_steps(driver, open_location),
         *engine_steps(driver, open_location, find),
@@ -632,6 +644,121 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-address-menu", click("browser.sidebar.url", "right"),
          dict(menu=lambda items: bool(items) and len(items) >= 3)),
         ("person-address-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
+    ]
+
+
+# The corners of a panel floating over the page (the floating sidebar's and the chat preview's), in points.
+FLOATING_PANEL_RADIUS = 12.
+# How far two pixels of one background may differ, a channel: a blurred background is not one flat color.
+SAME_BACKGROUND = 10
+
+
+def floating_panel_problems(picture, origin: tuple[int, int], scale: float, part: tuple[float, ...]) -> list[str]:
+    """What is wrong with a floating panel in a picture of the window (`picture`, RGB, the window's content from
+    `origin`): `part` is its `x y width height radius` in points, `scale` pixels a point.
+
+    The panel lies 5 pt from the window's edges, in the window's margin. Outside its rounded border each corner must
+    show what the window shows beside it there, not a square fill of the panel's; and the strip inside its edge,
+    where it has no content, must show the window's background, as the docked sidebar does."""
+    x, y, width, height, radius = part
+    left, top = origin[0] + round(x * scale), origin[1] + round(y * scale)
+    right, bottom = origin[0] + round((x + width) * scale), origin[1] + round((y + height) * scale)
+    corner = radius * scale
+    # In the corner's square and outside its arc; beside the panel, in the margin; inside the panel past its border.
+    inset, beside, edge = max(1, round(corner / 8)), max(2, round(corner / 6)), max(3, round(corner / 4))
+    if corner < 8 or left - beside < 0 or right + beside > picture.width:
+        return [f"no room to look at the corners of {part} at {scale}"]
+
+    def same(first: tuple[int, int], second: tuple[int, int]) -> bool:
+        return all(abs(a - b) <= SAME_BACKGROUND for a, b in zip(picture.getpixel(first), picture.getpixel(second)))
+
+    problems = []
+    rows = {"top": top + inset, "bottom": bottom - 1 - inset}
+    columns = {"left": (left + inset, left - beside), "right": (right - 1 - inset, right - 1 + beside)}
+    for row_name, row in rows.items():
+        for column_name, (inside, outside) in columns.items():
+            if not same((inside, row), (outside, row)):
+                problems.append(f"the panel at {x:g},{y:g} shows {picture.getpixel((inside, row))} outside its "
+                                f"{row_name} {column_name} corner, where the window shows "
+                                f"{picture.getpixel((outside, row))}")
+    # Level with the panel's middle: the margin between the panel and the window's edge it floats from, and the
+    # panel just inside that edge. A Space's theme changes little over so few pixels.
+    middle = (top + bottom) // 2
+    margin, place = ((left - beside, middle), (left + edge, middle)) if x < 2 * radius else (
+        (right - 1 + beside, middle), (right - 1 - edge, middle))
+    if not same(place, margin):
+        problems.append(f"the panel at {x:g},{y:g} is {picture.getpixel(place)} inside its edge, not the window's "
+                        f"{picture.getpixel(margin)}")
+    return problems
+
+
+def floating_panel_steps(driver: Driver, open_location) -> list[Step]:
+    """The sidebar floating over the page and the chat's preview from the window's other edge, in a picture of the
+    screen: each is cut to its rounded corners and lies on the window's own background, as the docked sidebar does,
+    over a dark page, a light one and a Space's theme. No pointer takes part: Reveal Current Tab floats the hidden sidebar out, and
+    the control file's `chat-preview` the chat."""
+    site = driver.site
+
+    def panels() -> tuple[float, list[tuple[float, ...]]]:
+        scale, *parts = driver.command("over-pages").split("; ")
+        rows = [tuple(float(value) for value in part.split()) for part in parts]
+        return float(scale), [row for row in rows if len(row) == 5 and row[4] == FLOATING_PANEL_RADIUS]
+
+    def page(name: str, title: str):
+        def run():
+            # Typed into the command bar: once more if the keys went by it as the panels left.
+            for _ in range(2):
+                open_location(f"{site}/{name}")()
+                if wait(lambda: driver.state().get("shown") == title, 8):
+                    return
+        return run
+
+    def float_out():
+        if driver.state().get("sidebar"):
+            driver.command("action openarc::ToggleSidebar")
+            time.sleep(1.5)
+        driver.command("action openarc::RevealCurrentTab")
+        answer = driver.command("chat-preview")
+        if answer != "ok":
+            raise RuntimeError(answer)
+        # Both come out on a spring.
+        time.sleep(1.5)
+
+    def put_back():
+        driver.command("chat-preview off")
+        if not driver.state().get("sidebar"):
+            driver.command("action openarc::ToggleSidebar")
+        time.sleep(1.5)
+
+    def floating(name: str):
+        def check(state: dict) -> list[str]:
+            from PIL import Image
+
+            scale, parts = panels()
+            if len(parts) != 2:
+                return [f"{len(parts)} floating panels, not the sidebar and the chat: {parts}"]
+            picture = driver.screen_picture(f"{name}-screen")
+            if picture is None:
+                return ["no picture of the screen"]
+            with Image.open(picture) as image:
+                image = image.convert("RGB")
+                origin = driver.picture_origin()
+                return [problem for part in parts for problem in floating_panel_problems(image, origin, scale, part)]
+        return check
+
+    return [
+        ("floating-dark-page", page("black.html", "Black"), dict(shown="Black", sidebar=True)),
+        ("floating-panels-dark", float_out, floating("floating-panels-dark")),
+        ("floating-dark-put-back", put_back, dict(sidebar=True, chat_shown=False)),
+        ("floating-light-page", page("white.html", "White"), dict(shown="White", sidebar=True)),
+        ("floating-panels-light", float_out, floating("floating-panels-light")),
+        ("floating-light-put-back", put_back, dict(sidebar=True, chat_shown=False)),
+        # In a Space with a theme both show the part of it that lies at their place, and nothing of it outside
+        # their corners.
+        ("floating-theme-space", lambda: driver.command("action openarc::NextSpace"), dict(space="Work")),
+        ("floating-panels-theme", float_out, floating("floating-panels-theme")),
+        ("floating-theme-put-back", lambda: (put_back(), driver.command("action openarc::PreviousSpace")),
+         dict(sidebar=True, chat_shown=False, space=lambda title: title != "Work")),
     ]
 
 

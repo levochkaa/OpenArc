@@ -336,6 +336,33 @@ class Windows(Driver):
         subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
                        check=False)
 
+    def screen_picture(self, name: str) -> Path | None:
+        self.report.mkdir(parents=True, exist_ok=True)
+        remote = f"{FOLDER}\\shot-{name}.png"
+        # The screen's picture takes the window over the person's own for a moment: it waits for them to leave the
+        # laptop alone for two minutes, up to three more. Then PrintWindow's picture stands in, which draws the
+        # window by itself with the system's backdrop under its clear parts.
+        for _ in range(18):
+            answer = windows("screen-shot", remote).strip()
+            if not answer.startswith("the user is at the computer"):
+                break
+            time.sleep(10)
+        if not answer.startswith("saved"):
+            self.log(f"{name}: {answer}; PrintWindow's picture instead")
+            windows("shot", remote)
+        picture = self.report / f"{name}.png"
+        picture.unlink(missing_ok=True)
+        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(picture)], check=False)
+        return picture if picture.is_file() else None
+
+    def picture_origin(self) -> tuple[int, int]:
+        # `window-info` ends with `client=<x>,<y>`: the content's place in a picture of the whole window.
+        info = windows("window-info")
+        found = re.search(r"client=(-?\d+),(-?\d+)", info)
+        if not found:
+            raise RuntimeError(f"no client origin in {info.strip()!r}")
+        return int(found[1]), int(found[2])
+
     def system_dialog(self, title: str) -> bool:
         return windows("titled", wire_text(title)).strip().startswith("shown")
 

@@ -783,10 +783,8 @@ pub mod over_pages {
     pub fn frame_start() -> impl IntoElement {
         gpui::canvas(
             |_, window, _| {
-                if super::PAGES_COVER_THE_WINDOW {
-                    let id = window.window_handle().window_id();
-                    DRAWN.with(|drawn| drawn.borrow_mut().remove(&id));
-                }
+                let id = window.window_handle().window_id();
+                DRAWN.with(|drawn| drawn.borrow_mut().remove(&id));
             },
             |_, _, _, _| {},
         )
@@ -804,10 +802,8 @@ pub mod over_pages {
     pub fn marker_rounded(radius: Pixels) -> impl IntoElement {
         gpui::canvas(
             move |bounds, window, _| {
-                if super::PAGES_COVER_THE_WINDOW
-                    && bounds.size.width > Pixels::ZERO
-                    && bounds.size.height > Pixels::ZERO
-                {
+                // On the Mac too, where no page needs a hole: a check reads the parts ([`parts`]).
+                if bounds.size.width > Pixels::ZERO && bounds.size.height > Pixels::ZERO {
                     let id = window.window_handle().window_id();
                     DRAWN.with(|drawn| {
                         let mut drawn = drawn.borrow_mut();
@@ -824,6 +820,12 @@ pub mod over_pages {
         .top_0()
         .left_0()
         .size_full()
+    }
+
+    /// The window's parts over its pages in its last frame, each with the radius of its corners, for a check.
+    pub fn parts(window: &Window) -> Vec<(Bounds<Pixels>, Pixels)> {
+        let id = window.window_handle().window_id();
+        DRAWN.with(|drawn| drawn.borrow().get(&id).cloned().unwrap_or_default())
     }
 
     /// A hole with corners rounded by `radius` device pixels, as rows of pixels: `rect` (left, top, right, bottom) is

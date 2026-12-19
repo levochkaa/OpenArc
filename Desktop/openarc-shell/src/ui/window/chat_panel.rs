@@ -73,6 +73,8 @@ pub(super) struct ChatPanel {
     reserve: Animated,
     /// A preview needs its own background until the page has moved out from underneath.
     pinning_preview: bool,
+    /// A check's preview (the control file's `chat-preview`) stays while the window is not the active one.
+    held_for_check: bool,
     /// How far in the panel is, 0 to 1.
     progress: Animated,
     width: f32,
@@ -97,6 +99,7 @@ impl Default for ChatPanel {
             wait_for_edge_exit: false,
             reserve: Animated::new(0.),
             pinning_preview: false,
+            held_for_check: false,
             progress: Animated::new(0.),
             width: DEFAULT_WIDTH,
             resize: None,
@@ -113,6 +116,7 @@ impl ChatPanel {
     fn present(&mut self, preview: bool) {
         self.reveal = None;
         self.wait_for_edge_exit = false;
+        self.held_for_check = false;
         self.pinning_preview = !preview && self.presentation == Presentation::Preview;
         self.presentation = if preview { Presentation::Preview } else { Presentation::Pinned };
         self.progress.set(1., if preview { Curve::FLOATING_SIDEBAR } else { Curve::SIDEBAR });
@@ -140,6 +144,7 @@ impl ChatPanel {
 
     fn dismiss(&mut self) {
         self.resize = None;
+        self.held_for_check = false;
         self.handle = ResizeHandle::default();
         self.pinning_preview = false;
         let floating = self.presentation.floating();
@@ -197,6 +202,21 @@ impl BrowserWindow {
         let panel = &self.chat_panel;
         // The page already leaves its content inset on the chat side.
         (px(panel.width + GAP) - self.content_edge()) * panel.reserve.value().clamp(0., 1.)
+    }
+
+    /// Shows the chat's preview as the pointer resting on the window's edge does, for a check, or sends it away as
+    /// the pointer leaving it does; false where the window has no chat to show.
+    pub(super) fn preview_chat_for_check(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !shown {
+            if self.chat_panel.presentation == Presentation::Preview {
+                self.dismiss_chat(cx);
+            }
+            return true;
+        }
+        self.present_chat(false, None, true, window, cx);
+        let shown = self.chat_panel.presentation == Presentation::Preview;
+        self.chat_panel.held_for_check = shown;
+        shown
     }
 
     fn dismiss_chat(&mut self, cx: &mut Context<Self>) {
@@ -459,6 +479,7 @@ impl BrowserWindow {
         let window_height = window.viewport_size().height;
         let on_right = !crate::ui::settings::prefs::sidebar_on_right();
         if self.chat_panel.presentation == Presentation::Preview
+            && !self.chat_panel.held_for_check
             && (!self.shows_chat_button(cx) || !window.is_window_active())
         {
             self.dismiss_chat(cx);
