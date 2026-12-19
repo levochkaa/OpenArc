@@ -7197,6 +7197,13 @@ def sign_out(copy: Copy) -> bool:
     return bool(wait_until(lambda: not copy.elements("browser.settings.account.sign-out"), 8, 0.5))
 
 
+def enter_email(copy: Copy) -> None:
+    """Accounts, signed out, shows the ways to sign in: Sign In with Email brings the address's field."""
+    if not copy.elements("browser.settings.account.email") and wait_until(
+            lambda: copy.press("browser.settings.account.continue-with-email"), 8, 0.5):
+        wait_until(lambda: copy.elements("browser.settings.account.email"), 8, 0.5)
+
+
 def signed_out_first(copies: tuple[Copy, Copy], result: dict, restart, out: Path, name: str) -> None:
     """Each copy starts the step's sign-in signed out. A session a stopped step left behind is signed out, and the
     copy starts again from the fixture by `restart`: showing Accounts with that session bound the profile to its
@@ -7319,6 +7326,7 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # One copy at a time, each with the code mailed to it.
         for copy in copies:
             mailed = len(server.codes())
+            enter_email(copy)
             act({"focus": "browser.settings.account.email", "type": SYNC_EMAIL}, copy)
             press(copy, "browser.settings.account.send-code")
             codes = wait_until(lambda: (codes := server.codes()) and len(codes) > mailed and codes, 20, 0.5)
@@ -7448,6 +7456,7 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         signed_out_first(copies, result, start, out, name)
         for copy in copies:
             mailed = len(server.codes())
+            enter_email(copy)
             act({"focus": "browser.settings.account.email", "type": SYNC_EMAIL}, copy)
             press(copy, "browser.settings.account.send-code")
             codes = wait_until(lambda: (codes := server.codes()) and len(codes) > mailed and codes, 20, 0.5)
