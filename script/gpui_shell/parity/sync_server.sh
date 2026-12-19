@@ -10,14 +10,17 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
-DATABASE=openarc-parity-sync-pg
-PORT=47760
-DATABASE_PORT=55433
-MAIL_PORT=2526
+# Another check on the same host (script/gpui_shell/linux_headless_check.py) runs a server of its own beside this one:
+# its own folder, and these names and ports from its environment.
+DATABASE=${OPENARC_SYNC_SERVER_DATABASE:-openarc-parity-sync-pg}
+PORT=${OPENARC_SYNC_SERVER_PORT:-47760}
+DATABASE_PORT=${OPENARC_SYNC_SERVER_DATABASE_PORT:-55433}
+MAIL_PORT=${OPENARC_SYNC_SERVER_MAIL_PORT:-2526}
+MAIL_SINK=${OPENARC_SYNC_SERVER_MAIL_SINK:-openarc-parity-mail-sink}
 
 stop() {
   pkill -f "$PWD/Backend/target/debug/openarc-sync-server" || true
-  pkill -f "openarc-parity-mail-sink" || true
+  pkill -f "python3 - $MAIL_SINK " || true
   docker rm --force "$DATABASE" >/dev/null 2>&1 || true
 }
 
@@ -41,7 +44,7 @@ case "${1:-start}" in
     done
     : >mail.log
     # A mail server that takes every message into mail.log.
-    setsid nohup python3 - openarc-parity-mail-sink "$MAIL_PORT" >mail-sink.log 2>&1 </dev/null <<'PYTHON' &
+    setsid nohup python3 - "$MAIL_SINK" "$MAIL_PORT" >mail-sink.log 2>&1 </dev/null <<'PYTHON' &
 import socketserver, sys
 
 class Session(socketserver.StreamRequestHandler):
