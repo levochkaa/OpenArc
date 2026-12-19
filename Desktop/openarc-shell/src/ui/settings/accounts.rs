@@ -549,6 +549,122 @@ fn sign_out(cx: &mut App) {
     refresh(cx);
 }
 
+// MARK: - The account without a window
+
+/// The account as `openarc account` prints it in headless mode (`crate::headless`): whether this build has a server,
+/// who is signed in, whether the profile syncs, and an email a code went to.
+pub(crate) fn command_line_status(cx: &mut App) -> serde_json::Value {
+    let last_sync = crate::ui::sync::last_sync(cx)
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_secs());
+    let state = model(cx);
+    let sync = state.binding_state.map(|binding| match binding {
+        CoreSyncBindingState::Enabled => "on",
+        CoreSyncBindingState::Paused => "paused",
+        CoreSyncBindingState::NeedsConsent => "off",
+        CoreSyncBindingState::DifferentAccount => "another account's profile",
+    });
+    serde_json::json!({
+        "available": state.server.is_some() && state.binding.is_some(),
+        "server": account::base_url(),
+        "signedIn": state.session.is_some(),
+        "email": state.session.as_ref().and_then(|session| session.user_email.clone()),
+        "sync": sync,
+        "lastSync": last_sync,
+        "codeSentTo": state.email_sign_in,
+        "error": state.last_error,
+    })
+}
+
+/// The server and a new sign-in step's generation, for a step the command line starts.
+fn begin_command_line_step(cx: &mut App) -> Result<(Arc<dyn AccountServer>, u64), String> {
+    let state = model(cx);
+    let (Some(server), Some(_)) = (state.server.clone(), state.binding.clone()) else {
+        return Err("This OpenArc has no account server or keeps its session in memory, so it cannot sign in.".into());
+    };
+    if let Some(session) = &state.session {
+        let who = session.user_email.clone().unwrap_or_else(|| "an account".into());
+        return Err(format!("Already signed in as {who}. To change accounts, run `openarc account signout` first."));
+    }
+    let generation = begin_sign_in(cx).ok_or("Another sign-in step is running. Try again in a moment.")?;
+    Ok((server, generation))
+}
+
+/// `openarc account signin <email>`: asks the server to email a code, as the panel's email step does.
+pub(crate) async fn command_line_send_code(email: String, cx: &gpui::AsyncApp) -> Result<serde_json::Value, String> {
+    let email = openarc_core::account::sign_in_email(&email).ok_or_else(|| t("browser.sync.account.invalid_email"))?;
+    let (server, generation) = cx.update(begin_command_line_step)?;
+    let sent = email.clone();
+    let answer = cx.background_executor().spawn(async move { server.start_email_sign_in(&sent) }).await;
+    cx.update(|cx| {
+        let state = model(cx);
+        if state.generation != generation {
+            return Err("Another sign-in step replaced this one.".to_owned());
+        }
+        state.signing_in = false;
+        let result = match answer {
+            Ok(resend_in) => {
+                state.email_sign_in = Some(email.clone());
+                state.can_resend = false;
+                state.last_error = None;
+                Ok(serde_json::json!({ "codeSentTo": email, "resendIn": resend_in }))
+            }
+            Err(error) => Err(message(&error)),
+        };
+        refresh(cx);
+        result
+    })
+}
+
+/// `openarc account verify <code> [email]`: signs in with the emailed code and binds the profile, exactly as the
+/// panel does (`complete_sign_in`). The email is the one the code went to, unless the command names it.
+pub(crate) async fn command_line_verify_code(
+    code: String,
+    email: Option<String>,
+    cx: &gpui::AsyncApp,
+) -> Result<serde_json::Value, String> {
+    let code = openarc_core::account::sign_in_code(&code).ok_or_else(|| t("browser.sync.account.invalid_code"))?;
+    let email = match email {
+        Some(email) => {
+            openarc_core::account::sign_in_email(&email).ok_or_else(|| t("browser.sync.account.invalid_email"))?
+        }
+        None => cx.update(|cx| model(cx).email_sign_in.clone()).ok_or(
+            "No code was asked for since OpenArc started. Run `openarc account signin <email>`, or name the email:              `openarc account verify <code> <email>`.",
+        )?,
+    };
+    let (server, generation) = cx.update(begin_command_line_step)?;
+    let answer = cx.background_executor().spawn(async move { server.verify_email_sign_in(&email, &code) }).await;
+    cx.update(|cx| {
+        let state = model(cx);
+        if state.generation != generation {
+            return Err("Another sign-in step replaced this one.".to_owned());
+        }
+        state.signing_in = false;
+        let result = match answer.and_then(|session| complete_sign_in(session, cx)) {
+            Ok(()) => {
+                let state = model(cx);
+                state.email_sign_in = None;
+                state.can_resend = false;
+                state.shares = Shares::Idle;
+                Ok(command_line_status(cx))
+            }
+            Err(error) => {
+                let text = message(&error);
+                model(cx).last_error = Some(text.clone());
+                Err(text)
+            }
+        };
+        refresh(cx);
+        result
+    })
+}
+
+/// `openarc account signout`: as the panel's Sign Out.
+pub(crate) fn command_line_sign_out(cx: &mut App) -> serde_json::Value {
+    sign_out(cx);
+    command_line_status(cx)
+}
+
 fn load_shares(cx: &mut App) {
     let state = model(cx);
     let Some(session) = state.session.clone() else { return };

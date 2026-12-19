@@ -34,6 +34,11 @@ impl SavedLogin {
         }
     }
 
+    /// The credential store's key the sign-in is kept under.
+    pub(crate) fn key(&self) -> &str {
+        &self.key
+    }
+
     /// The site as the rows name it: the origin's host (`BrowserSavedLogin.host`).
     pub fn host(&self) -> String {
         host(&self.origin)
@@ -105,8 +110,7 @@ pub fn keep(origin: &str, username: &str, password: &str, profile: &str) -> bool
 /// The sign-ins kept under `prefix` from the credential store's names and usernames: a site's first is
 /// `<prefix><origin>` with its username in the item, a further one `<prefix><origin>#<username>`. A username kept
 /// under both shows once, under the site's key.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-fn logins_from_keys(prefix: &str, items: Vec<(String, String)>) -> Vec<SavedLogin> {
+pub(crate) fn logins_from_keys(prefix: &str, items: Vec<(String, String)>) -> Vec<SavedLogin> {
     let mut logins: Vec<SavedLogin> = Vec::new();
     // The site's keys first, so a further key that repeats one of them is the one left out.
     let mut items: Vec<(String, String)> = items.into_iter().filter(|(key, _)| key.starts_with(prefix)).collect();
@@ -160,6 +164,10 @@ pub fn list(profile: &str, cx: &App) -> Task<Vec<SavedLogin>> {
     #[cfg(target_os = "linux")]
     {
         let prefix = crate::ui::password_prompt::credential_prefix(profile);
+        // Headless: the profile's own file keeps them (`crate::credentials`).
+        if let Some(store) = crate::credentials::file_store() {
+            return Task::ready(logins_from_keys(&prefix, store.names(&prefix)));
+        }
         cx.background_executor().spawn(async move {
             match secret_service_items(&prefix).await {
                 Ok(items) => logins_from_keys(&prefix, items),
@@ -204,7 +212,7 @@ pub fn password(login: &SavedLogin, profile: &str, cx: &App) -> Task<Option<Stri
     #[cfg(not(target_os = "macos"))]
     {
         let username = login.username.clone();
-        let read = cx.read_credentials(&login.key);
+        let read = crate::credentials::read(&login.key, cx);
         cx.background_executor().spawn(async move {
             match read.await {
                 Ok(Some((account, secret))) if account == username => {
@@ -261,7 +269,7 @@ pub(crate) fn write(
     if further && key != password_prompt::account_key(profile, origin, username) {
         return Task::ready(Err(anyhow::anyhow!("mismatched sign-in profile")));
     }
-    let write = cx.write_credentials(key, username, password.as_bytes());
+    let write = crate::credentials::write(key, username, password.as_bytes(), cx);
     let (profile, origin, username) = (profile.to_owned(), origin.to_owned(), username.to_owned());
     cx.spawn(async move |_| {
         write.await?;
@@ -278,6 +286,10 @@ pub(crate) fn write(
 fn remove(login: &SavedLogin, cx: &App) -> Task<anyhow::Result<()>> {
     #[cfg(target_os = "linux")]
     {
+        // Headless: the file keeps one item a key.
+        if crate::credentials::file_store().is_some() {
+            return crate::credentials::delete(&login.key, cx);
+        }
         let (key, username) = (login.key.clone(), login.username.clone());
         cx.background_executor().spawn(async move {
             let keyring = oo7::Keyring::new().await?;
@@ -384,10 +396,11 @@ pub fn update(
             password_prompt::account_key(profile, &login.origin, username)
         };
         let edited = SavedLogin { origin: login.origin.clone(), username: username.to_owned(), key: key.clone() };
-        let write = cx.write_credentials(&key, username, password.as_bytes());
+        let write = crate::credentials::write(&key, username, password.as_bytes(), cx);
         // Windows' credential of a key holds one username, which the write replaced; the Secret Service keeps an item
         // per key and username, so a renamed one leaves its old item behind.
-        let replaced = key == login.key && (cfg!(windows) || !renamed);
+        let one_item_a_key = cfg!(windows) || crate::credentials::file_store().is_some();
+        let replaced = key == login.key && (one_item_a_key || !renamed);
         let old = (!replaced).then(|| login.clone());
         let profile = profile.to_owned();
         cx.spawn(async move |cx| {

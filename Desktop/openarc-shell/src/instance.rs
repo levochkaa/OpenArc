@@ -149,6 +149,12 @@ fn socket_path() -> std::path::PathBuf {
     crate::launch::data_directory().join(format!("instance{suffix}.sock"))
 }
 
+/// Whether a shell already runs on the profile this launch names.
+#[cfg(target_os = "linux")]
+pub(crate) fn answers() -> bool {
+    std::os::unix::net::UnixStream::connect(socket_path()).is_ok()
+}
+
 /// The switch of the launch that follows an update, as the updater writes it (its `RELAUNCH_SWITCH`; the Mac build
 /// has no updater of this kind).
 #[cfg(any(target_os = "linux", windows, test))]

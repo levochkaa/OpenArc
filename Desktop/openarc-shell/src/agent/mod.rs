@@ -76,6 +76,12 @@ pub(crate) fn start_chat_socket(path: &std::path::Path, cx: &mut App) -> bool {
     service::start_chat_socket(path, cx)
 }
 
+/// The socket a browser started with `arguments` (the program first) serves agents on.
+#[cfg(target_os = "linux")]
+pub(crate) fn socket_path_for(arguments: Vec<String>) -> std::path::PathBuf {
+    service::socket_path_of(arguments)
+}
+
 /// Whether the person lets agents in: the setting, on until they turn it off. Each new agent is still asked about.
 pub(crate) fn access_enabled() -> bool {
     prefs::flag(key::AGENT_ACCESS, true)

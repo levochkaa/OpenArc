@@ -434,7 +434,9 @@ mod desktop {
     fn install_on_quit(cx: &mut App) {
         let Some(desktop) = cx.try_global::<Desktop>() else { return };
         let State::Ready(staged) = &desktop.state else { return };
-        if let Err(error) = openarc_update::install(staged, desktop.relaunch) {
+        // Headless, the supervisor's service starts the browser again; a launch from here would have no display.
+        let relaunch = desktop.relaunch && !crate::headless::enabled();
+        if let Err(error) = openarc_update::install(staged, relaunch) {
             log::error!("cannot install update {}: {error:#}", staged.build);
         }
     }

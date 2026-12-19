@@ -203,6 +203,11 @@ fn socket_path() -> (PathBuf, bool) {
     socket_path_for(crate::launch::args(), &socket_directory())
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn socket_path_of(arguments: Vec<String>) -> PathBuf {
+    socket_path_for(arguments, &socket_directory()).0
+}
+
 /// Where the browser's socket lives: the Mac app's Application Support folder, else the data folder the `openarc`
 /// command line looks in (`client::socket_path`).
 fn socket_directory() -> PathBuf {
@@ -297,14 +302,18 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
     let gate = cx.update_global::<Agents, _>(|agents, _| {
         let service = &mut agents.service;
         let stored = prefs::data(key::AGENT_APPROVALS);
-        if prefs::flag(key::AGENT_AUTO_APPROVE, false)
-            || service.allowed.contains(&pid)
-            || sessions::approvals_contain(stored.as_deref(), &caller.key)
-        {
-            return Gate::Open;
-        }
-        if service.denied.contains(&pid) {
-            return Gate::Closed;
+        let standing = standing_admission(
+            prefs::flag(key::AGENT_AUTO_APPROVE, false)
+                || service.allowed.contains(&pid)
+                || sessions::approvals_contain(stored.as_deref(), &caller.key),
+            service.denied.contains(&pid),
+            crate::headless::enabled(),
+            crate::headless::agents_allowed(),
+        );
+        match standing {
+            Some(true) => return Gate::Open,
+            Some(false) => return Gate::Closed,
+            None => {}
         }
         let (sender, receiver) = async_channel::bounded(1);
         let waiting = service.asking.entry(caller.key.clone()).or_default();
@@ -391,6 +400,19 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
         }
     };
     receiver.recv().await.unwrap_or(false)
+}
+
+/// What a request gets without a question: let in by an approval that stands (the setting, an earlier answer),
+/// refused by an earlier answer, or, in headless mode, decided by `serve --allow-agents`, since nobody is there to
+/// ask. `None` asks the person.
+fn standing_admission(approved: bool, denied: bool, headless: bool, headless_agents: bool) -> Option<bool> {
+    if approved || (headless && headless_agents) {
+        Some(true)
+    } else if denied || headless {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 #[cfg(any(test, not(target_os = "macos")))]
@@ -502,6 +524,8 @@ async fn serve(incoming: Incoming, cx: AsyncApp) {
             if admit(&caller, peer, &cx).await {
                 let answer = handle(&cx, request.method, request.params, Some(caller)).await;
                 sessions::encode_response(request.id.as_ref(), answer)
+            } else if crate::headless::enabled() {
+                sessions::encode_response(request.id.as_ref(), Err(crate::headless::REFUSAL.to_owned()))
             } else {
                 sessions::encode_response(
                     request.id.as_ref(),
@@ -511,6 +535,27 @@ async fn serve(incoming: Incoming, cx: AsyncApp) {
         }
     };
     incoming.reply.send(response).ok();
+}
+
+// MARK: - The account, without a window
+
+/// `openarc account …` in headless mode: the account's state, a sign-in with a code sent by email, a sign-out. A
+/// browser with a window signs in in Settings ▸ Accounts, where the person sees what they join.
+async fn account(cx: &AsyncApp, method: &str, params: &Params) -> Answer {
+    use crate::ui::settings::accounts;
+    if !crate::headless::enabled() {
+        return Err("This OpenArc has a window: sign in and out in Settings > Accounts.".into());
+    }
+    match method {
+        "account.status" => Ok(cx.update(accounts::command_line_status)),
+        "account.signin" => accounts::command_line_send_code(required(params, "email")?.to_owned(), cx).await,
+        "account.verify" => {
+            let email = text(params, "email").map(str::to_owned);
+            accounts::command_line_verify_code(required(params, "code")?.to_owned(), email, cx).await
+        }
+        "account.signout" => Ok(cx.update(accounts::command_line_sign_out)),
+        _ => Err(format!("Unknown command {method}. Run `openarc account help`.")),
+    }
 }
 
 // MARK: - Dispatch
@@ -595,6 +640,9 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "download" => data::download(cx, &params).await,
             "logins" => data::logins(&params),
             "signin" => data::sign_in(cx, &params).await,
+            "logins.add" => data::add_login(cx, &params).await,
+            "logins.remove" => data::remove_login(cx, &params).await,
+            method if method.starts_with("account.") => account(cx, method, &params).await,
             "bookmarks" => browser::bookmarks(cx, &params),
             "split" => browser::split(cx, &params),
             "commandbar" => browser::command_bar(cx, &params),
@@ -2707,6 +2755,20 @@ mod tests {
         assert_eq!(consent_answer(Some(3)), Answer::Deny);
         assert_eq!(consent_answer(Some(1)), Answer::Once);
         assert_eq!(consent_answer(Some(2)), Answer::Always);
+    }
+
+    #[test]
+    fn nobody_is_asked_where_nobody_can_answer() {
+        // A window: an approval or a refusal that stands, else the question.
+        assert_eq!(standing_admission(true, false, false, false), Some(true));
+        assert_eq!(standing_admission(false, true, false, false), Some(false));
+        assert_eq!(standing_admission(false, false, false, false), None);
+        // The headless flag alone changes nothing in a window.
+        assert_eq!(standing_admission(false, false, false, true), None);
+        // Headless: `--allow-agents` lets programs in; without it only earlier approvals do, and nothing waits.
+        assert_eq!(standing_admission(false, false, true, true), Some(true));
+        assert_eq!(standing_admission(false, false, true, false), Some(false));
+        assert_eq!(standing_admission(true, false, true, false), Some(true));
     }
 
     #[test]

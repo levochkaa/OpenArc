@@ -97,6 +97,10 @@ pub(super) fn is_open(cx: &App) -> bool {
 /// Opens the welcome when this launch should show it: forced with `--show-onboarding`, or not done yet and the
 /// session new (`is_new`: a tab at most). An existing session marks it done without showing it.
 pub fn open_at_launch(is_new: bool, cx: &mut App) {
+    // Nobody reads a welcome on a display nobody sees; a later launch in a window still shows it.
+    if crate::headless::enabled() {
+        return;
+    }
     let forced = crate::launch::args().into_iter().any(|argument| argument == "--show-onboarding");
     if !forced && prefs::flag(prefs::key::ONBOARDING_COMPLETED, false) {
         return;

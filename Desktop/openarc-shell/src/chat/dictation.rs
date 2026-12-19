@@ -28,7 +28,7 @@ fn transcriptions_url() -> String {
 
 /// Reads the key from the credential store, once at launch.
 pub fn load_key(cx: &mut App) {
-    let read = cx.read_credentials(&key_url());
+    let read = crate::credentials::read(&key_url(), cx);
     cx.spawn(async move |cx| {
         let key = read.await.ok().flatten().and_then(|(_, data)| String::from_utf8(data).ok());
         cx.update(|cx| {
@@ -54,9 +54,9 @@ pub fn set_key(text: &str, cx: &mut App) {
         });
     }
     let task = if text.is_empty() {
-        cx.delete_credentials(&key_url())
+        crate::credentials::delete(&key_url(), cx)
     } else {
-        cx.write_credentials(&key_url(), "openai", text.as_bytes())
+        crate::credentials::write(&key_url(), "openai", text.as_bytes(), cx)
     };
     cx.background_executor()
         .spawn(async move {

@@ -1605,11 +1605,11 @@ impl BrowserWindow {
         }
         #[cfg(not(target_os = "macos"))]
         let saved = Vec::<(String, Vec<u8>)>::new();
-        let mut reads = vec![cx.read_credentials(&password_prompt::credential_key(profile, origin))];
+        let mut reads = vec![crate::credentials::read(&password_prompt::credential_key(profile, origin), cx)];
         reads.extend(
             password_prompt::further_accounts(profile, origin)
                 .iter()
-                .map(|username| cx.read_credentials(&password_prompt::account_key(profile, origin, username))),
+                .map(|username| crate::credentials::read(&password_prompt::account_key(profile, origin, username), cx)),
         );
         cx.background_executor().spawn(async move {
             let mut kept = saved;

@@ -220,6 +220,8 @@ Mouse side buttons go back and forward. On both interfaces, the engine handles t
 | `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The parity check: the AppKit and GPUI windows side by side, the same steps on both, pictures and frame-by-frame transitions ([gpui-parity.md](gpui-parity.md)). |
 | `script/gpui_shell/checks.py` | The scenario both of the next two play: the parity scenario's steps without the pointer's, then the Chrome engine's own (hidden browser, extension content script and popup, find, `window.opener`, permission prompts, a kept and filled sign-in, a download into the run's folder, a finished archive and disk image sent to the system's app and a video opened in the file viewer, the renderers' sandbox), each checked through the shell's control file and captured. |
 | `script/gpui_shell/linux_check.py` | `checks.py` on the Linux build host (Xvfb, the Chrome engine): keys, text and clicks through the X server, sign-ins in a Secret Service of the run's own (oo7-daemon on a private session bus). |
+| `script/gpui_shell/linux_headless_check.py`, `linux_headless_host.py` | [Headless mode](headless.md) on the Linux build host: `openarc serve` from a shell without a display, driven with the `openarc` commands, its service and its account. |
+| `script/linux_headless.sh` | Installs a development build as a machine's headless OpenArc, in a folder the next build does not replace. |
 | `script/gpui_shell/windows_check.py` | `checks.py` on the Windows laptop, through `windows_check.ps1`, with pages served from the Linux build host over the shared loopback. |
 | `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own), sends it clicks and keys there, lists its windows and processes, takes a check's sign-ins out of the credential store, and captures a window as PrintWindow draws it (`shot`) or as the screen shows it (`screen-shot`), from an SSH session. |
 
@@ -378,7 +380,8 @@ script/gpui_shell.sh linux-stop
 ```
 
 This is the development layout; `script/release_linux.sh` builds the AppImage, .deb and .rpm that ship
-([releasing.md](releasing.md#linux)). `xdotool` drives it on either display. The profile is `$XDG_DATA_HOME/OpenArc` (`OPENARC_DATA_DIR` replaces it;
+([releasing.md](releasing.md#linux)). Without a display the app runs headless, `openarc serve`, on an X server of
+its own ([headless.md](headless.md)). `xdotool` drives it on either display. The profile is `$XDG_DATA_HOME/OpenArc` (`OPENARC_DATA_DIR` replaces it;
 the scripts use `~/openarc-desktop/data`); the Chrome engine's profile is `Chrome` in it, with its crash reports.
 `linux-run` starts the shell on a session bus of its own with no service folders (`/tmp/openarc-dev-bus`; `linux_check.py`
 has its own too), and a build not installed by a package or AppImage (no `install-kind` beside the program, no

@@ -227,7 +227,7 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
     };
     // Elsewhere the session is in the system's credential store, which answers later; sync waits for it.
     account::set_persistence(|data| transport::send(SyncCommand::PersistSession(data)));
-    let read = cx.read_credentials(&key);
+    let read = crate::credentials::read(&key, cx);
     cx.spawn(async move |cx| {
         let data = read.await.unwrap_or_else(|error| {
             log::error!("cannot read the account's session: {error:#}");
@@ -243,8 +243,8 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
 fn persist_session(data: Option<Vec<u8>>, cx: &mut App) {
     let Some(key) = account::credential_key() else { return };
     let written = match data {
-        Some(data) => cx.write_credentials(&key, "auth-session", &data),
-        None => cx.delete_credentials(&key),
+        Some(data) => crate::credentials::write(&key, "auth-session", &data, cx),
+        None => crate::credentials::delete(&key, cx),
     };
     cx.spawn(async move |_| {
         if let Err(error) = written.await {

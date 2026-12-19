@@ -95,15 +95,24 @@ fn chosen_base_url(
 
 /// The server the build ships with: the Mac app's Info.plist has it, from the `OPENARC_SYNC_BASE_URL` build setting;
 /// Windows and Linux builds compile the same setting in (`build.rs`). A check's copy there runs in the background on
-/// a data folder of its own, with no suffix, and leaves it out too.
+/// a data folder of its own, with no suffix, and leaves it out too; the headless browser also starts in the
+/// background, and is the person's own, with their account.
 fn packaged_base_url() -> Option<String> {
     #[cfg(target_os = "macos")]
     return openarc_native::settings::info_string("OpenArcSyncBaseURL");
     #[cfg(not(target_os = "macos"))]
     {
-        let background = crate::launch::args().iter().any(|argument| argument == "--no-activate");
-        (!background).then(|| env!("OPENARC_PACKAGED_SYNC_BASE_URL").to_owned())
+        let arguments = crate::launch::args();
+        let background = arguments.iter().any(|argument| argument == "--no-activate");
+        let headless = arguments.iter().any(|argument| argument == crate::headless::SWITCH);
+        packaged_for(background, headless).then(|| env!("OPENARC_PACKAGED_SYNC_BASE_URL").to_owned())
     }
+}
+
+/// Whether a launch talks to the packaged server: one a person starts, in a window or headless, and no check's copy.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn packaged_for(background: bool, headless: bool) -> bool {
+    !background || headless
 }
 
 /// The keychain service of the session: the app's bundle identifier with `.sync` (`BrowserAuthSessionStore`).
@@ -541,6 +550,13 @@ mod tests {
             chosen_base_url(environment("http://127.0.0.1:8080"), true, packaged).as_deref(),
             Some("http://127.0.0.1:8080")
         );
+    }
+
+    #[test]
+    fn a_check_in_the_background_has_no_server_and_the_headless_browser_has() {
+        assert!(packaged_for(false, false));
+        assert!(!packaged_for(true, false));
+        assert!(packaged_for(true, true));
     }
 
     /// The server compiled in is the one `project.yml` gives the Mac app.

@@ -282,6 +282,9 @@ and shipped three ways, uploaded to the same GitHub release as the Mac's archive
 | `openarc_<version>.<build>-1_amd64.deb` | `/opt/openarc`, `openarc` on the PATH | apt, from the package repository |
 | `openarc-<version>.<build>-1.x86_64.rpm` | the same | dnf, from the package repository |
 
+Each of them also runs without a display, as `openarc serve` ([headless.md](headless.md)). That mode needs Xvfb,
+which no package depends on: a desktop install has no use for it.
+
 Version and build number are the Mac's (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, compiled in by
 `Desktop/openarc-update`); the packages' version is `<version>.<build>`, so dpkg and rpm order builds as Sparkle does.
 

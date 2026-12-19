@@ -213,6 +213,10 @@ pub(super) async fn download(cx: &gpui::AsyncApp, params: &Params) -> Answer {
 /// The saved sign-ins: each one's site and username, never a password.
 fn saved_logins() -> Vec<(String, String)> {
     let prefix = password_prompt::credential_prefix(crate::profiles::WINDOW_PROFILE);
+    // Headless: the sign-ins the profile's own file keeps (`crate::credentials`).
+    if let Some(kept) = kept_logins() {
+        return kept.into_iter().map(|login| (login.origin, login.username)).collect();
+    }
     let mut logins: Vec<(String, String)> = openarc_native::agent::keychain_accounts(&prefix)
         .into_iter()
         .filter_map(|(server, account)| Some((server.strip_prefix(&prefix)?.to_owned(), account)))
@@ -221,6 +225,74 @@ fn saved_logins() -> Vec<(String, String)> {
         (password_prompt::host_of(&left.0), &left.1).cmp(&(password_prompt::host_of(&right.0), &right.1))
     });
     logins
+}
+
+/// Headless: the saved sign-ins from the profile's file, with the key each is kept under; `None` elsewhere.
+fn kept_logins() -> Option<Vec<crate::saved_logins::SavedLogin>> {
+    let prefix = password_prompt::credential_prefix(crate::profiles::WINDOW_PROFILE);
+    crate::credentials::file_store().map(|store| crate::saved_logins::logins_from_keys(&prefix, store.names(&prefix)))
+}
+
+const HEADLESS_LOGINS_ONLY: &str = "This OpenArc has a window: it keeps a sign-in when you sign in on the page, and \
+                                    Settings > Passwords edits them.";
+
+/// `openarc logins add`: keeps a sign-in the person typed at the command line, where no page prompt can offer to.
+/// Headless only. The password comes over the socket once and is never sent back.
+pub(super) async fn add_login(cx: &gpui::AsyncApp, params: &Params) -> Answer {
+    #[cfg(target_os = "linux")]
+    {
+        if crate::credentials::file_store().is_none() {
+            return Err(HEADLESS_LOGINS_ONLY.into());
+        }
+        let address = required(params, "url")?;
+        let address = if address.contains("://") { address.to_owned() } else { format!("https://{address}") };
+        let origin = openarc_core::import::password_origin(&address)
+            .ok_or("A sign-in belongs to a site: give its http or https address.")?;
+        let (username, password) = (required(params, "username")?.to_owned(), required(params, "password")?);
+        if password.is_empty() {
+            return Err("The password is empty.".into());
+        }
+        let login = openarc_core::import::CoreImportedLogin {
+            origin: origin.clone(),
+            username: username.clone(),
+            password: password.to_owned(),
+        };
+        let kept = cx.update(|cx| crate::saved_logins::import(crate::profiles::WINDOW_PROFILE, vec![login], cx)).await;
+        if kept == 1 {
+            Ok(json!({"origin": origin, "username": username}))
+        } else {
+            Err("The sign-in could not be kept.".into())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (cx, params);
+        Err(HEADLESS_LOGINS_ONLY.into())
+    }
+}
+
+/// `openarc logins remove`: forgets a kept sign-in. Headless only.
+pub(super) async fn remove_login(cx: &gpui::AsyncApp, params: &Params) -> Answer {
+    let Some(kept) = kept_logins() else { return Err(HEADLESS_LOGINS_ONLY.into()) };
+    let address = required(params, "url")?;
+    let address = if address.contains("://") { address.to_owned() } else { format!("https://{address}") };
+    let origin = password_prompt::origin_of(&address).ok_or("Give the site's address.")?;
+    let username = text(params, "username");
+    let matching: Vec<_> = kept
+        .into_iter()
+        .filter(|login| login.origin == origin && username.is_none_or(|name| login.username == name))
+        .collect();
+    match matching.as_slice() {
+        [] => Err(format!("No saved sign-in for {origin}. See `openarc logins`.")),
+        [login] => {
+            cx.update(|cx| crate::saved_logins::delete(login, crate::profiles::WINDOW_PROFILE, cx)).await;
+            Ok(json!({"removed": {"origin": login.origin, "username": login.username}}))
+        }
+        several => Err(format!(
+            "Several sign-ins for {origin}: {}. Name one.",
+            several.iter().map(|login| login.username.as_str()).collect::<Vec<_>>().join(", ")
+        )),
+    }
 }
 
 /// Names only: the saved sign-ins for a site, never their passwords.
@@ -238,6 +310,10 @@ pub(super) fn logins(params: &Params) -> Answer {
 
 /// Asks the person before a sign-in, as the AppKit interface does, in an alert over every app.
 async fn approve(cx: &gpui::AsyncApp, username: &str, host: &str) -> bool {
+    // Headless with `--allow-agents`: the person allowed saved sign-ins when they started it, and cannot be asked.
+    if crate::headless::agents_allowed() {
+        return true;
+    }
     let activate = cx.update(|cx| windows::engine(cx).is_some_and(|(_, activate)| activate));
     let (answered, answer) = async_channel::bounded(1);
     openarc_native::agent::ask(
@@ -287,8 +363,12 @@ pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     if initially_owned != owned() {
         return Err("The tab was handed off while waiting for sign-in approval.".into());
     }
-    let read =
-        cx.update(|cx| cx.read_credentials(&password_prompt::credential_key(crate::profiles::WINDOW_PROFILE, &origin)));
+    // The site's first sign-in is kept under the site's key; headless knows each one's own key.
+    let key = kept_logins()
+        .and_then(|kept| kept.into_iter().find(|login| login.origin == origin && login.username == username))
+        .map(|login| login.key().to_owned())
+        .unwrap_or_else(|| password_prompt::credential_key(crate::profiles::WINDOW_PROFILE, &origin));
+    let read = cx.update(|cx| crate::credentials::read(&key, cx));
     let password = match read.await {
         Ok(Some((account, secret))) if account == username => String::from_utf8_lossy(&secret).into_owned(),
         _ => return Err("The password could not be read.".into()),

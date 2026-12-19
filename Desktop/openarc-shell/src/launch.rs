@@ -353,8 +353,9 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
     command.arg(format!("--breakpad-dump-location={}", data.join("Chrome").join("Crash Reports").display()));
     // A development or check build keeps Chrome's key in its profile: on the build host's session bus Chrome would
     // ask the person's keyring, whose unlock prompt shows on their screen. Installed builds use the keyring.
+    // The headless browser too: no keyring is unlocked where nobody signs in to a desktop.
     #[cfg(target_os = "linux")]
-    if !openarc_update::installed() {
+    if !openarc_update::installed() || options.args.iter().any(|arg| arg == crate::headless::SWITCH) {
         command.arg("--password-store=basic");
     }
     log::info!("handing the process to Chrome: {command:?}");
