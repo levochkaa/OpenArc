@@ -1,0 +1,310 @@
+//! The service's steps against a scripted server: which pulls a profile's upgrade makes.
+
+use std::sync::Arc;
+
+use openarc_sync_protocol::DEFAULT_PULL_LIMIT;
+
+use super::codec::{CoreSyncPullResponse, CoreSyncPushResponse};
+use super::model::*;
+use super::service::*;
+use super::uuid;
+use crate::store::CoreSessionStore;
+use crate::store::records::*;
+
+const SERVER: &str = "https://sync.example";
+const ACCOUNT_SPACE: &str = "ACCOUNT-SPACE";
+/// Enough tabs for three pages of a pull.
+const ACCOUNT_TABS: usize = 2 * DEFAULT_PULL_LIMIT + 200;
+
+fn session() -> CoreAuthSession {
+    CoreAuthSession {
+        access_token: "token".into(),
+        user_id: "user".into(),
+        user_email: None,
+        device_id: "device".into(),
+        server_url: Some(SERVER.into()),
+    }
+}
+
+struct Host;
+
+impl CoreSyncHost for Host {
+    fn base_url(&self) -> String {
+        SERVER.into()
+    }
+
+    fn load_session(&self) -> Option<CoreAuthSession> {
+        Some(session())
+    }
+
+    fn now(&self) -> f64 {
+        1_800_000_000.0
+    }
+
+    fn apply_snapshot(&self, _: CoreSessionSnapshot) {}
+
+    fn archive_did_change(&self) {}
+
+    fn boosts_did_change(&self) {}
+
+    fn mobile_tabs_did_change(&self) {}
+
+    fn local_boosts(&self) -> Vec<CoreSyncBoostEntry> {
+        Vec::new()
+    }
+
+    fn local_mobile_tabs(&self) -> Vec<CoreSyncMobileTabEntry> {
+        Vec::new()
+    }
+
+    fn expiry_scheduling_state(&self) -> Option<CoreSyncExpirySchedulingState> {
+        None
+    }
+
+    fn refresh_expiry_activity(&self) -> bool {
+        false
+    }
+
+    fn operation_did_succeed(&self, _: CoreSyncPhase) {}
+
+    fn report_failure(&self, phase: CoreSyncPhase, failure: CoreSyncFailure) {
+        panic!("{phase:?} failed: {failure:?}");
+    }
+
+    fn schedule_retry(&self, _: CoreSyncContext) {}
+
+    fn clear_retry(&self) {}
+}
+
+fn event(seq: i64, entity_type: &str, id: &str, data: CoreSyncEventData) -> CoreSyncEvent {
+    let op = if matches!(data, CoreSyncEventData::Deleted { .. }) { "delete" } else { "upsert" };
+    CoreSyncEvent {
+        server_seq: seq,
+        device_id: None,
+        entity_type: entity_type.into(),
+        entity_id: id.into(),
+        op: op.into(),
+        data,
+        created_at: "2026-11-28T00:00:00Z".into(),
+    }
+}
+
+fn space_event(seq: i64, id: &str, title: &str, rank: f64) -> CoreSyncEvent {
+    let data = CoreSyncEventSpaceData {
+        id: id.into(),
+        title: Some(title.into()),
+        system_image_name: Some(DEFAULT_SPACE_ICON.into()),
+        rank: Some(rank),
+        is_pinned_section_collapsed: Some(false),
+        selected_tab_id: None,
+    };
+    event(seq, "space", id, CoreSyncEventData::Space { data })
+}
+
+fn tab_event(seq: i64, id: &str, space: &str, placement: CoreTabPlacement, rank: f64, url: &str) -> CoreSyncEvent {
+    let data = CoreSyncEventTabData {
+        id: id.into(),
+        space_id: Some(space.into()),
+        placement: Some(placement),
+        rank: Some(rank),
+        url_string: Some(url.into()),
+        pinned_url_string: None,
+        title: None,
+        user_title_override: None,
+        favicon_url_string: None,
+        last_activity_at: None,
+        pinned_folder_id: None,
+    };
+    event(seq, "tab", id, CoreSyncEventData::Tab { data })
+}
+
+/// The account's server: its log, the versions it offers, and every pull it answered.
+struct Server {
+    log: Vec<CoreSyncEvent>,
+    versions: Vec<i64>,
+    pulls: Vec<(i64, i64)>,
+}
+
+impl Server {
+    /// An account with one Space of many tabs.
+    fn new(versions: &[i64]) -> Self {
+        let mut log = vec![space_event(1, ACCOUNT_SPACE, "Account", -1.0)];
+        for index in 0..ACCOUNT_TABS {
+            let id = format!("account-{index}");
+            let url = format!("https://{id}.example/");
+            log.push(tab_event(
+                log.len() as i64 + 1,
+                &id,
+                ACCOUNT_SPACE,
+                CoreTabPlacement::Temporary,
+                index as f64,
+                &url,
+            ));
+        }
+        Self { log, versions: versions.to_vec(), pulls: Vec::new() }
+    }
+
+    fn pull(&mut self, cursor: i64, version: i64) -> CoreSyncPullResponse {
+        self.pulls.push((version, cursor));
+        let events: Vec<CoreSyncEvent> =
+            self.log.iter().filter(|event| event.server_seq > cursor).take(DEFAULT_PULL_LIMIT).cloned().collect();
+        CoreSyncPullResponse {
+            protocol_version: Some(version),
+            supported_push_versions: Some(self.versions.clone()),
+            cursor: events.last().map_or(cursor, |event| event.server_seq),
+            events,
+        }
+    }
+
+    /// A version 2 push of full records.
+    fn push(&mut self, mutation: &CoreQueuedMutation) -> CoreSyncPushResponse {
+        let CoreQueuedMutation::Legacy { id, changes } = mutation else { panic!("a version 2 row, not {mutation:?}") };
+        let mut events = Vec::new();
+        for change in changes {
+            assert_eq!(change.op, CoreSyncOp::Upsert);
+            let seq = self.log.len() as i64 + 1;
+            let stored = if let Some(data) = &change.space_data {
+                space_event(seq, &change.entity_id, &data.title, data.rank)
+            } else {
+                let data = change.tab_data.as_ref().expect("a Space or a tab");
+                tab_event(seq, &change.entity_id, &data.space_id, data.placement, data.rank, &data.url_string)
+            };
+            self.log.push(stored.clone());
+            events.push(stored);
+        }
+        CoreSyncPushResponse {
+            protocol_version: Some(2),
+            mutation_id: Some(id.clone()),
+            cursor: self.log.len() as i64,
+            events,
+            outcomes: Vec::new(),
+        }
+    }
+}
+
+/// Runs the service's pending jobs against the server until none is left, as the app's worker does.
+fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Server) {
+    while let Some(job) = service.clone().next_job(service.generation()) {
+        let mut result = CoreSyncEffectResult::Start;
+        loop {
+            result = match job.resume(result) {
+                CoreSyncEffect::Pull { cursor, protocol_version, .. } => {
+                    CoreSyncEffectResult::Pulled { response: server.pull(cursor, protocol_version) }
+                }
+                CoreSyncEffect::Push { mutation, .. } => {
+                    CoreSyncEffectResult::Pushed { response: server.push(&mutation) }
+                }
+                CoreSyncEffect::WaitForInputPause => CoreSyncEffectResult::InputPaused,
+                CoreSyncEffect::ExpiryCandidates {
+                    owner,
+                    state,
+                    now,
+                    ignoring_mutation_id,
+                    after,
+                    excluding,
+                    validating_entity_ids,
+                } => match store.sync_expiry_candidates(
+                    owner,
+                    state,
+                    now,
+                    ignoring_mutation_id,
+                    after,
+                    excluding,
+                    validating_entity_ids,
+                ) {
+                    Ok(batch) => CoreSyncEffectResult::Candidates { batch },
+                    Err(error) => CoreSyncEffectResult::CandidatesFailed { error },
+                },
+                CoreSyncEffect::Finished => break,
+            };
+        }
+    }
+}
+
+/// A fresh profile with a Today tab, signed in to the account and about to pull for the first time.
+fn joining(name: &str) -> (Arc<CoreSessionStore>, Arc<CoreSyncService>) {
+    let directory = std::env::temp_dir().join(format!("openarc-service-{}-{name}", uuid::random()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("OpenArc.sqlite");
+    let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    let snapshot = CoreSessionSnapshot {
+        spaces: Some(vec![CoreSpaceSnapshot {
+            id: DEFAULT_SPACE_ID.into(),
+            title: "Space 1".into(),
+            system_image_name: DEFAULT_SPACE_ICON.into(),
+            is_pinned_section_collapsed: false,
+            selected_tab_index: None,
+            color_name: None,
+            profile_directory: None,
+        }]),
+        pinned_tab_folders: None,
+        tabs: vec![CoreTabSnapshot {
+            id: Some("own-tab".into()),
+            url_string: "https://own.example/".into(),
+            pinned_url_string: None,
+            user_title_override: None,
+            placement: CoreTabPlacement::Temporary,
+            space_id: Some(DEFAULT_SPACE_ID.into()),
+            pinned_folder_id: None,
+            pinned_sibling_rank: None,
+            last_activity_timestamp: None,
+            page_title: None,
+            system_image_name: None,
+        }],
+        split_groups: None,
+    };
+    store
+        .write_session_batch(vec![CoreSessionWrite {
+            snapshot,
+            origin: CoreSessionWriteOrigin::Local { sync_move: None },
+            archive_action: None,
+            archive_projection_snapshot: None,
+        }])
+        .unwrap();
+    let service = CoreSyncService::new(store.clone(), Arc::new(Host), true, 60.0, 300.0);
+    service.account_session_did_change(Some(session()));
+    service.enable_sync(session()).unwrap();
+    service.request_pull(service.current_context().expect("a signed-in, enabled profile"));
+    (store, service)
+}
+
+#[test]
+fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version() {
+    let (store, service) = joining("newest");
+    let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
+    let end = server.log.len() as i64;
+    run(&service, &store, &mut server);
+
+    let limit = DEFAULT_PULL_LIMIT as i64;
+    assert_eq!(
+        server.pulls,
+        [
+            // The account's state, which the device's own session joins.
+            (2, 0),
+            (2, limit),
+            (2, 2 * limit),
+            // After the device's rows went up: its own events, then the upgrade, read once.
+            (2, end),
+            (7, 0),
+            (7, limit),
+            (7, 2 * limit),
+        ]
+    );
+    let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
+    assert_eq!(store.sync_pull_protocol_version(owner.clone()).unwrap(), 7);
+    assert!(store.pending_sync_queue(owner, 10).unwrap().is_empty());
+}
+
+#[test]
+fn an_upgrade_stops_at_the_newest_version_offered_without_a_gap() {
+    for (versions, newest) in [(vec![2, 3, 4], 4), (vec![2, 3, 4, 5], 5), (vec![2, 3, 4, 5, 7], 5), (vec![2, 3], 2)] {
+        let (store, service) = joining("gap");
+        let mut server = Server::new(&versions);
+        run(&service, &store, &mut server);
+        let read: Vec<i64> = server.pulls.iter().map(|pull| pull.0).collect();
+        let expected: Vec<i64> = if newest == 2 { vec![2; 4] } else { [vec![2; 4], vec![newest; 3]].concat() };
+        assert_eq!(read, expected, "{versions:?}");
+        let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
+        assert_eq!(store.sync_pull_protocol_version(owner).unwrap(), newest, "{versions:?}");
+    }
+}

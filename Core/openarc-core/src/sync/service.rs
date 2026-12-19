@@ -866,17 +866,17 @@ impl CoreSyncService {
                 let offers = |candidate: i64| advertised.as_ref().is_some_and(|versions| versions.contains(&candidate));
                 // Drain every legacy row before adoption. A local edit that arrives while the v4 pull runs
                 // makes the store refuse the upgrade, and the next cycle drains that row first.
+                let mut target = version;
                 if version == 2 && offers(4) && self.store.pending_sync_queue(owner.clone(), 1)?.is_empty() {
-                    version = 4;
-                    bootstrap = true;
-                    cursor = 0;
-                    latest.clear();
-                    advertised = None;
-                    continue;
+                    target = 4;
                 }
-                // Each upgrade replays the history from zero; only the newest read commits.
-                if (4..=6).contains(&version) && offers(version + 1) {
-                    version += 1;
+                // An upgrade replays the history from zero and only its read commits, so the newest
+                // version the server offers without a gap is read at once, not each one on the way to it.
+                while (4..=6).contains(&target) && offers(target + 1) {
+                    target += 1;
+                }
+                if target != version {
+                    version = target;
                     bootstrap = true;
                     cursor = 0;
                     latest.clear();

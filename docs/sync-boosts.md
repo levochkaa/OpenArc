@@ -42,7 +42,7 @@ A v6 pull returns everything a v5 pull does plus `boost` events (`{id, host, isE
 
 `BrowserSQLiteSessionStore` keeps the server's boosts in `browser_sync_boost_baseline`, apart from the tab baseline, and queues boost writes as protocol 6 rows in the same immutable FIFO outbox. `BrowserSyncBoostState` is that baseline with queued rows replayed on top. `boost_revision` changes with every baseline or queue change, and the coordinator tells its boost applier after a pull or acknowledgement that changed it.
 
-The coordinator climbs one version at a time, as from v4 to v5, replaying from cursor zero each time, and commits only the newest read. The v6 bootstrap rebuilds the boost baseline from cursor zero, keeping known tombstones, and in the same transaction queues local boosts the server has not seen (`adoptionOperations`). A local boost for a host the server already has replaces that boost's content under the server's identity: enabling sync is the latest write.
+The coordinator reads the history from cursor zero once, at the newest version the server offers without a gap, and commits that read. The v6 bootstrap rebuilds the boost baseline from cursor zero, keeping known tombstones, and in the same transaction queues local boosts the server has not seen (`adoptionOperations`). A local boost for a host the server already has replaces that boost's content under the server's identity: enabling sync is the latest write.
 
 `BrowserBoostSyncBridge` connects the store to `BrowserUserPreferencesStore.boosts`:
 

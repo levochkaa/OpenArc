@@ -195,7 +195,8 @@ import Testing
         .init(id: "blank", record: MobileTabSyncServer.record("about:blank")),
     ]
     await phone.start()
-    #expect(server.calls(of: "phone").starts(with: ["pull:5:1", "pull:6:0", "pull:7:0"]))
+    // The upgrade reads the history once, at the newest version offered, not at each version on the way.
+    #expect(server.calls(of: "phone").starts(with: ["pull:5:1", "pull:7:0"]))
     #expect(server.live.keys.sorted() == ["a"])
 
     await tablet.start()

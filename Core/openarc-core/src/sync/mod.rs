@@ -21,6 +21,8 @@ pub mod wire;
 mod codec_tests;
 #[cfg(test)]
 mod fixture_tests;
+#[cfg(test)]
+mod service_tests;
 
 use std::collections::HashMap;
 use std::sync::Arc;
