@@ -596,7 +596,9 @@ pub(super) fn install_command_fallbacks(cx: &mut App) {
                     window.activate_window();
                     FORWARDING.set(true);
                     window.dispatch_action(action, cx);
-                    FORWARDING.set(false);
+                    // The dispatch runs once this update is over: the guard stays until it has. Lifted before it,
+                    // a command the browser window left unhandled came back here and went to it again, without end.
+                    cx.defer(|_| FORWARDING.set(false));
                 })
                 .ok();
         });
