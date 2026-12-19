@@ -1018,6 +1018,7 @@ impl BrowserWindow {
                     .map(|presence| presence.label)
             )
         );
+        let extras = format!("{extras},\"renaming\":{}", optional(self.renaming_row()));
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
             text(&space.title),

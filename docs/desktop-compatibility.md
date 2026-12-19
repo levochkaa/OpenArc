@@ -133,6 +133,12 @@ button (the press started a window move); a tooltip showing as the window closed
 window; the command bar's window had the system's frame around the panel, black, and a shadow box 40 pt from it; a
 drag of the toolbar now and then moved no window.
 
+A title renamed in its row while ⌘S hides the sidebar: on the Mac the GPUI window then took no shortcut and no menu
+command until a click, as the keyboard stayed with the field that had left the window. `rename-open`,
+`rename-sidebar-hide` and `rename-sidebar-show` in `checks.py` play it with the system's Ctrl+S on Windows and
+Linux, where they passed before the fix too; `rename-hide-open`, `rename-hide` and `rename-hide-show` in `parity.py`
+play it on the Mac beside AppKit (0.0 to 0.1 % apart after the fix, 17 % before).
+
 By hand with the system's pointer on Windows, the same builds: the welcome window moved by its background and closed
 from its button; Show Bookmarks Bar applied at once; the app icon changed on both windows; Ctrl+Shift+S saved a
 page through the system's dialog; the first window kept its place over three launches; tabs left for another kept

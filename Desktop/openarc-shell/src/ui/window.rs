@@ -1124,6 +1124,7 @@ impl BrowserWindow {
         .detach();
         // The Boost editor keeps its place on the window's trailing edge.
         cx.observe_window_bounds(window, |this, window, cx| this.place_boost_editor(window, cx)).detach();
+        cx.on_focus_lost(window, |this, window, cx| this.restore_lost_focus(window, cx)).detach();
         let selected = this.session.selected_space().id.clone();
         let index = this.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
         this.space_pager.jump(index as f32);
@@ -1826,6 +1827,17 @@ impl BrowserWindow {
             .map(|live| live.surface.focus_handle(cx))
             .unwrap_or_else(|| self.focus_handle.clone());
         window.focus(&focus, cx);
+    }
+
+    /// What had the keyboard is no longer among the window's elements: a row's title field gone with the hidden
+    /// sidebar or a closed folder. The window's shortcuts and menu commands reach nothing from there, so the rename
+    /// ends as it does when its field is left, and the page takes the keyboard, or the window where no page shows.
+    fn restore_lost_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_rename(true, window, cx);
+        self.focus_page(window, cx);
+        if !window.focused(cx).is_some_and(|focused| focused.is_rendered(window)) {
+            window.focus(&self.focus_handle, cx);
+        }
     }
 
     /// A Split View pane's page frame beside its tab's docked Developer Tools, in its frame `width` by `height`.

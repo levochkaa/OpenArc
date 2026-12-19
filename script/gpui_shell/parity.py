@@ -1367,6 +1367,10 @@ SCENARIO: list[dict] = [
     {"name": "rename-open", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 0.6},
     {"name": "rename-typed", "type": "Reading", "settle": 1.2},
     {"name": "rename-done", "keys": ["return"], "settle": 1.0},
+    # Renamed again, the sidebar hidden takes the title's field with it, and ⌘S still brings the sidebar back.
+    {"name": "rename-hide-open", "press": "browser.sidebar.tab.", "label": "Reading", "settle": 0.6},
+    {"name": "rename-hide", "keys": ["cmd", "s"], "settle": 1.0},
+    {"name": "rename-hide-show", "keys": ["cmd", "s"], "settle": 1.0},
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},

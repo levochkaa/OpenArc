@@ -380,6 +380,13 @@ def scenario(driver: Driver) -> list[Step]:
             driver.type_text(text)
         return run
 
+    def rename(title: str):
+        def run():
+            # The title's field keeps the keyboard only in the window that has it.
+            driver.take_keyboard()
+            driver.command(f"press-tab {title}")
+        return run
+
     def command_bar():
         driver.take_keyboard()
         driver.command("action openarc::NewTab")
@@ -391,6 +398,11 @@ def scenario(driver: Driver) -> list[Step]:
         ("select-pinned", press("press-tab Green"), dict(shown="Green")),
         ("select-temporary", press("press-tab Orange"), dict(shown="Orange")),
         ("rename-select", press("press-tab Violet"), dict(shown="Violet")),
+        # A press on the tab shown renames it in its row. Ctrl+S from the title's field hides the sidebar and the
+        # field with it: the rename ends, and the window's shortcuts still work (Ctrl+S brings the sidebar back).
+        ("rename-open", rename("Violet"), dict(renaming="Violet")),
+        ("rename-sidebar-hide", lambda: driver.key("ctrl+s"), dict(sidebar=False, renaming=None)),
+        ("rename-sidebar-show", lambda: driver.key("ctrl+s"), dict(sidebar=True, renaming=None)),
         ("command-bar", command_bar, dict(command_bar=True)),
         ("command-bar-typed", lambda: driver.type_text("47731"), dict(command_bar=True)),
         ("command-bar-closed", lambda: driver.key("Escape"), dict(command_bar=False)),

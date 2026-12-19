@@ -3798,6 +3798,12 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// The row whose title is a field, for the checks: a tab's by its title, a Space's or folder's by its id.
+    pub(super) fn renaming_row(&self) -> Option<String> {
+        let renaming = self.renaming.as_ref()?;
+        Some(self.session.tab(&renaming.tab).map_or_else(|| renaming.tab.clone(), |tab| tab.display_title()))
+    }
+
     /// Ends renaming, keeping a changed title when `keep` is set.
     pub(super) fn finish_rename(&mut self, keep: bool, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(renaming) = self.renaming.take() else { return };
