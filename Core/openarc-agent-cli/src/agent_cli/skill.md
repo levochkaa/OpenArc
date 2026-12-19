@@ -62,6 +62,23 @@ enough. Refs stay valid on the same page.
 - Several profiles: `openarc profiles`, then `--profile <id>` on any command.
 - `openarc command <id>` runs browser commands; `openarc commands` lists them.
 
+## Without a display (Linux)
+
+On a Linux machine with no display OpenArc runs headless (`openarc serve`, kept running by
+`openarc service install`), and a command starts the service when the browser is down. The
+commands above work the same; nobody sits in front of it.
+
+- Started with `--allow-agents`, it asks nothing: your program is let in, and `signin` fills
+  a saved sign-in without a prompt. Without that flag your commands are refused; tell the
+  person, who decides.
+- `openarc account` says whether it is signed in to the person's OpenArc account, which
+  brings their Spaces and tabs from their other devices. The person signs in themselves
+  (`openarc account signin <email>`, then the code from their mailbox); never ask for the
+  code's mailbox or sign in for them.
+- A site's sign-in gets there when the person runs `openarc logins add <url> <username>` and
+  types the password. Cookies and passwords of their other devices are not there.
+- For a CAPTCHA, a passkey or a one-time code, stop for the person, as anywhere.
+
 ## JavaScript across calls on macOS
 
 For one action MCP `browser_act` takes a `command` like `snapshot -i` or `click @e3`.

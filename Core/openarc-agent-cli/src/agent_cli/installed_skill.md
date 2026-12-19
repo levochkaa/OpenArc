@@ -28,5 +28,8 @@ using the browser; `openarc help` lists every command.
   OpenArc is on. Ask the person to turn it on.
 - "OpenArc isn't reachable": OpenArc is closed or agents are off. Tell the person, then use
   another browser tool if the task can't wait.
+- A Linux machine without a display (a server, WSL): OpenArc runs there headless, as a service
+  a command starts when it is not running. The commands are the same and no window shows. If
+  none is set up, `openarc serve --help` says how; setting it up is the person's decision.
 - An unknown command: this OpenArc is older than the guide; ask the person to update it
   (OpenArc > Check for Updates).
