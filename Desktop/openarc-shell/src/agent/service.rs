@@ -912,6 +912,10 @@ async fn open(cx: &AsyncApp, params: &Params) -> Answer {
             .map_err(|_| "OpenArc has no window open.".to_owned())?;
         Ok::<_, String>((window, tab))
     })?;
+    // The id names no tab when a `tab.opening` hook stopped it (`Session::open_tab_now`).
+    if cx.update(|cx| find(&tab, cx)).is_none() {
+        return Err("A plugin's tab.opening hook stopped this tab.".into());
+    }
     if let Some(session) = &session {
         cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt(&tab, session, true));
         // An agent's page plays no sound over the person's.
