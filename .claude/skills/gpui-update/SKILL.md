@@ -52,6 +52,7 @@ For each conflict, in `$work/port`:
 - A patch that applied cleanly but calls something upstream removed, renamed or moved (crate names such as `gpui_platform_macos::`, private fields, glob imports): the build finds these.
 - New upstream code beside a patch's that needs the same change: a new sprite or quad field, a new `PlatformWindow` implementation, a second place that matches on an enum the patch extended. `git grep` the names the patch touches.
 - Shader patches (`0026`, `0027`, `0029`): varyings need free `@location` / `TEXCOORD` slots, WebGL records whole texels, and all four shader languages the same change.
+- A value upstream gave another meaning while its type stayed: the build finds none of these. On Windows a window's bounds became its visible frame's, title bar and border included, so every pop-up the shell places from its window's origin stood a title bar higher (patch `0051` keeps them the content's). The `person-*` steps and a `screen-shot` of a pop-up beside the build before find them (step 6).
 
 Changes OpenArc needs that no patch holds yet (found in step 3): commit them in `$work/port` as a new patch, `NNNN-short-name` with the next number, the body its header.
 
@@ -106,7 +107,7 @@ nice -n 15 ./build.sh build
 ```
 
 - Mac: `script/gpui_shell.sh run .build/xcode/Build/Products/Debug/OpenArc.app`, driven and captured in the background with cua-driver (`docs/gpui-shell.md`): the window draws, a tab loads in its rounded page, the window resized with the page in step, the command bar opens over the page, the sidebar hides and shows, a second window and a pop-up menu open, a text field takes text. Then `script/gpui_shell.sh stop`.
-- Windows and Linux, when the layouts are free: `script/gpui_shell/windows_check.py` and `linux_check.py`, all steps, the `person-*` ones included ([gpui-parity.md](../../../docs/gpui-parity.md)). Every FAIL is yours to fix.
+- Windows and Linux, when the layouts are free: `script/gpui_shell/windows_check.py` and `linux_check.py`, all steps, the `person-*` ones included ([gpui-parity.md](../../../docs/gpui-parity.md)). Every FAIL is yours to fix. Then look at the command bar, a tooltip, a menu and the site control center on a `screen-shot` (`windows_check.ps1`): each under or over what opened it, whole, with no frame of the system's around it. A press that reaches the wrong window is a placement error first: log the window rectangle and client origin of the window that took it.
 - Each patch you re-expressed by hand: check its behavior itself, by name, on its platform. Its header says what to look for.
 
 ## 7. Commit and report
