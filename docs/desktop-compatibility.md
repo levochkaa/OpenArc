@@ -124,8 +124,8 @@ On 2026-12-19, Debug builds of `30a9d738a`, the scenario in English:
 
 | Platform | Runtime | Input | Person steps | Whole scenario | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Windows 11 x86_64 | Native GPUI, Chrome | System pointer and keyboard | 33 of 33 | 354 of 360, clean exit | Two failures need the Korean input method, which the laptop lacks (`ladybird-ime-composing`, `-committed`). `find-matches`, `ime-devtools-composing`, `-committed` and `ladybird-blocker` failed in the long run and passed alone and after the pointer steps; the run before failed `import-sealed-cookie` the same way |
-| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | X server pointer and keyboard | 29 of 29 | 347 of 347 | No window manager on Xvfb: the two window drags and Settings' close button are left out there |
+| Windows 11 x86_64 | Native GPUI, Chrome | System pointer and keyboard | 32 of 32 | 354 of 360, clean exit | Two failures need the Korean input method, which the laptop lacks (`ladybird-ime-composing`, `-committed`). `find-matches`, `ime-devtools-composing`, `-committed` and `ladybird-blocker` failed in the long run and passed alone and after the pointer steps; the run before failed `import-sealed-cookie` the same way |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | X server pointer and keyboard | 28 of 28 | 347 of 347 | No window manager on Xvfb: the two window drags and Settings' close button are left out there |
 | macOS 26.7.1 arm64 | Native AppKit and GPUI, Chrome | Background accessibility presses | 13 side-by-side steps, 0.0 to 1.6 % apart (`ec639c99e`) | `./build.sh test` passed | Pointer steps (`parity.py --pointer`) not run |
 
 The pointer found, on Windows, what the scenario's own presses had passed: the first build failed the sidebar's
