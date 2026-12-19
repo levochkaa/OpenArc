@@ -1072,6 +1072,7 @@ impl BrowserWindow {
         let extras = format!("{extras},\"page_note\":{}", optional(self.page_note_text()));
         let (chat_presentation, chat_width) = self.chat_presentation();
         let extras = format!("{extras},\"chat_presentation\":\"{chat_presentation}\",\"chat_width\":{chat_width}");
+        let extras = format!("{extras},\"tooltips\":{}", crate::ui::tooltip::on_screen());
         let extras = format!(
             "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{},\"chat_pages\":{}",
             self.chat_shown(),

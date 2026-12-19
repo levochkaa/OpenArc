@@ -983,6 +983,14 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
          lambda: (driver.person_move(*center("browser.chat-panel.toggle")), time.sleep(1)),
          dict(chat_presentation="preview", hovered=None)),
         ("person-chat-preview-toggle-pins", press_chat_toggle, dict(chat_presentation="pinned")),
+        # The pointer rests on the button, whose tooltip shows; hidden by its shortcut's command, the panel takes
+        # the tooltip with it, though the pointer never moved (the button's hover ends with its last frame).
+        ("person-chat-toggle-tooltip", lambda: time.sleep(1.5), dict(chat_presentation="pinned", tooltips=1)),
+        ("person-chat-command-hides-tooltip",
+         lambda: (driver.command("action openarc::ToggleChat"), time.sleep(1.5)),
+         dict(chat_presentation="hidden", tooltips=0)),
+        ("person-chat-command-shows", lambda: (driver.command("action openarc::ToggleChat"), time.sleep(1.5)),
+         dict(chat_presentation="pinned")),
         ("person-chat-toggle-hides", press_chat_toggle, dict(chat_presentation="hidden")),
         # Its inner edge widens and narrows the preview, which stays.
         ("person-chat-preview-again", rest_on_chat_edge, dict(chat_presentation="preview")),

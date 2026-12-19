@@ -231,6 +231,11 @@ pub fn window_closed(closed: gpui::WindowId, cx: &mut gpui::App) {
     }
 }
 
+/// How many tooltips are on the screen, for a check.
+pub fn on_screen() -> usize {
+    SHOWN.with(|shown| shown.borrow().len())
+}
+
 /// Whether the window is a tooltip's: one alone keeps no app running.
 pub fn is_tooltip(window: gpui::AnyWindowHandle) -> bool {
     window.downcast::<TooltipView>().is_some()
