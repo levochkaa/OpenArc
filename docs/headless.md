@@ -16,7 +16,8 @@ Linux only. `openarc serve` elsewhere says so.
 
 `openarc serve` is a supervisor (`Desktop/openarc-shell/src/headless.rs`). It starts an X server that draws into
 memory (Xvfb), then the browser on that display, and ends both when it gets SIGTERM, SIGINT or SIGHUP: the browser
-has 20 seconds to close its pages, then it is killed. Both children get SIGTERM if the supervisor dies any other way.
+has 20 seconds to close its pages, then it is killed. Both children get SIGTERM if the supervisor dies any other
+way; the next `serve` removes the folder such a run left.
 
 The browser is the windowed app, not a second implementation. The shell's windows hold the tabs every agent command
 works on, and GPUI and the engine draw only to a window system, so a mode without one would be another program to

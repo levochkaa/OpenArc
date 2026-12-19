@@ -345,6 +345,14 @@ mod linux {
             .map(PathBuf::from)
             .filter(|folder| folder.is_dir())
             .unwrap_or_else(|| crate::launch::data_directory().join("headless"));
+        // A supervisor that was killed outright left its folder: those of processes that are gone go now.
+        for entry in std::fs::read_dir(&base).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let owner = name.to_str().and_then(|name| name.strip_prefix("openarc-headless-")?.parse::<u32>().ok());
+            if owner.is_some_and(|owner| !Path::new(&format!("/proc/{owner}")).exists()) {
+                std::fs::remove_dir_all(entry.path()).ok();
+            }
+        }
         let folder = base.join(format!("openarc-headless-{}", std::process::id()));
         std::fs::remove_dir_all(&folder).ok();
         std::fs::create_dir_all(&folder)?;
