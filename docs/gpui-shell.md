@@ -203,6 +203,48 @@ chooses, `.mhtml` one file, `.htm` the HTML alone, anything else the complete pa
 
 Mouse side buttons go back and forward. On both interfaces, the engine handles them over a page and the shell handles them over its own views. Sideways scrolling over the sidebar with a tilted wheel or Shift+wheel steps through Spaces one notch at a time, matching a trackpad's sideways swipe, while vertical scrolling stays on the lists. Dragging a Space icon sideways in the dock moves the Space, matching `BrowserSpaceDockNSView`. Finished downloads drag out of the downloads tray and the Library into pages and other apps. Windows uses the system file drag (`SHDoDragDrop`), X11 uses XDnD (GPUI patch 0043, `Window::start_file_drag`), and Mac uses the view's drag.
 
+## Trackpad gestures
+
+A two-finger scroll reaches the shell as scroll events with a phase, and each platform tells the same gesture its
+own way:
+
+| | Fingers | After the fingers lift |
+| --- | --- | --- |
+| macOS | a start without a delta (twice when the fingers rested first), moves, an end | momentum as moves with no phase, the last one of nothing |
+| Windows (Direct Manipulation, GPUI patch 0053) | a start that carries the first delta, moves, an end as the fingers lift; a swipe let go at rest ends without inertia | the viewport's inertia as moves, and nothing after them; a new touch during it starts the next gesture |
+| Linux (X11) | none: a touchpad scrolls in lines, as a wheel | none |
+| A mouse wheel, anywhere | moves in lines, no phases | none |
+
+`scroll_gestures::Touch` follows a window's gesture through these and names each event's part: its start, the
+fingers' moves, its end, its inertia (moves within half a second of the end or of each other), or a loose move from
+a device without phases. One handler on the window takes every pixel scroll first (`window/swipes.rs`) and hands the
+parts to the Space pager (`sidebar.rs`) and the Library's swipe back (`library.rs`):
+
+- The handler is the window's, since the sidebar leaves the frame once the Library is all the way in, the Library
+  once it is all the way out, and the Library moves away from under a pointer that stays where it is. A handler of
+  their own missed the gesture's end and left its swipe standing: the Library open with nothing to close it.
+- Where a gesture begins decides who may take it: the pages' frame as drawn last, or the Library's hitbox.
+- The inertia of a gesture a swipe took moves nothing and never reaches the lists: the lift decided where the swipe
+  goes. Before, a swipe in was followed by its own inertia over the Library, which began a swipe back of no
+  distance and cut the spring.
+- A swipe begins from where the Library stands, so a touch during its spring takes it from there.
+- A swipe over the Library that stops sending events counts as let go after 0.3 s: the only end a device without
+  phases gives.
+
+Windows and Linux move a page by its frame alone, since the page is a window of its own above what the shell draws.
+While the Library moves, under the fingers or on its spring, the page keeps the wider of its two widths and its
+frame travels with the Library's edge, so it is laid out once at the motion's end and never stands apart from the
+edge; the sidebar's slide carries it the same way. The Mac moves the page's view through the compositor
+(`PageSurface::set_offset`) and keeps the frame still.
+
+A script cannot make a precision touchpad's scroll on Windows, so the control file plays them
+(`window/gesture_check.rs`): `gesture <x> <y> <step>…` dispatches scroll events at a point of the window, 16 ms
+apart (`s<dx>,<dy>` a start, `m<dx>,<dy>` a move, `e` the end, `c` a cancel, `l<dx>,<dy>` a wheel's lines, `w<ms>` a
+wait); `trace start` and `trace` record each drawn frame with where the page's own window stood after it, as the
+system has it; `state` tells how far the Library is in, which swipe is under way, where the pager and the list
+stand and where the page was placed. `checks.py`'s `gesture-*` steps play each platform's sequence with them, on
+Windows and Linux in the scenario and on the Mac's GPUI copy with `script/gpui_shell/mac_gestures.py`.
+
 ## Layout
 
 | Path | What it is |

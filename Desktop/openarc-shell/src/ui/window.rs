@@ -4264,6 +4264,8 @@ impl BrowserWindow {
 
     /// The page at `left`, `width` wide. A page whose frame stands at `frame_left` while it shows at `left` keeps
     /// its view there and moves only on screen (`PageSurface::set_offset`), as it does while the sidebar slides.
+    /// On Windows and Linux nothing moves the page's own window but its frame, so there the frame itself stands at
+    /// `left` at that width: the page travels with what moves it, frame by frame, and is laid out no more often.
     fn render_content(
         &self,
         theme: &Theme,
@@ -4276,7 +4278,7 @@ impl BrowserWindow {
         window_height: Pixels,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let shift = left - frame_left;
+        let shift = if crate::platform::PAGES_COVER_THE_WINDOW { px(0.) } else { left - frame_left };
         // A note's editor fills the page's frame, clipped to its corners as a page is not.
         let height = window_height - self.page_top() - self.content_edge();
         // Behind a Peek card the page steps back about its middle, its view scaled by the compositor.
@@ -4801,7 +4803,11 @@ impl Render for BrowserWindow {
         // While the sidebar moves, the page's frame stays where it is with the sidebar gone, and the page moves on
         // screen only; while the Library moves, the frame keeps the wider of its two places. The frame's width comes
         // from an edge of its own: a page Spaces move off the window keeps the width it has beside the sidebar.
-        let page_width_left = if library_moving {
+        // On Windows and Linux the page is a window of its own and each new width has its engine lay it out, so
+        // there it keeps the wider place under the fingers too, not only on the spring.
+        let library_moving_page = library_moving
+            || (crate::platform::PAGES_COVER_THE_WINDOW && !page_fullscreen && self.library_follows_fingers());
+        let page_width_left = if library_moving_page {
             sidebar_content_left.min(library_width_edge)
         } else if moving || self.page_widened {
             inset
@@ -4809,7 +4815,7 @@ impl Render for BrowserWindow {
             sidebar_content_left + (library_width_edge - sidebar_content_left) * library_shown
         };
         let page_frame_left =
-            if library_moving || moving || self.page_widened { page_width_left } else { content_left };
+            if library_moving_page || moving || self.page_widened { page_width_left } else { content_left };
         let content_width = window_width - page_width_left - inset;
         let content_left = self.from_sidebar_edge(content_left, content_width, window_width);
         let page_frame_left = self.from_sidebar_edge(page_frame_left, content_width, window_width);
