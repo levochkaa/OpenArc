@@ -651,6 +651,20 @@ slot.
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - On the Mac, Settings ▸ Links' small window from any app stores its switch, but nothing registers the system-wide
   shortcut yet (the AppKit interface's `BrowserGlobalHotKey`).
+- On the Mac, what else only the AppKit interface had: the agent's `repl` ([agent-access.md](agent-access.md);
+  `openarc repl` answers "Unknown command"), Help ▸ Troubleshooting ▸ Record Trace…, and the telemetry a build with
+  a Sentry DSN sends (`BrowserTelemetry`; no build sets one by default).
+- On the Mac's WebKit and Ladybird pages (`script/smoke_test.sh --engine webkit` and `--engine ladybird`, on a full
+  bundle and on the `webkit` and `ladybird` editions, 2026-12-20): `openarc history` lists no visit, Dark Mode for
+  This Site leaves the page light, and on Ladybird allowing a site's notifications never asks macOS. On WebKit the
+  find bar counted 2/2 for the first match, and the check found no WebContent process it could tie to the copy.
+- With `--openarc-engine=webkit` a bundle that carries the Chrome engine still maps `OpenArc Framework` into the
+  main process, though no Chromium helper runs; with a Ladybird choice Chromium keeps running beside Ladybird, as
+  **Launch on the Mac** says. The smoke test's chromium-engine check expects neither and fails there. The `webkit`
+  and `ladybird` editions load no Chromium.
+- A copy that never becomes the active app (`--parity-background`): its menu items stay disabled, an extension's
+  popup opens only once a page took the keyboard, and Chromium's print preview did not show in 3 of 5 smoke runs,
+  leaving the page held.
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
   and unit-tested there but not yet signed in live. Web sign-in needs the Chrome engine (its callback is handed over

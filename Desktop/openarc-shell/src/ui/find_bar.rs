@@ -211,6 +211,11 @@ impl Render for FindBar {
             )
             .child(
                 div()
+                    .id("browser.find.query")
+                    .role(Role::TextInput)
+                    .accessibility_id("browser.find.query")
+                    .aria_label(crate::ui::settings::strings::t("browser.find_bar.placeholder"))
+                    .aria_value(self.text(cx))
                     .absolute()
                     .left(px(32.))
                     .right(px(if self.result == FindResult::None { 30.5 + 8. } else { 110. }))
@@ -244,6 +249,9 @@ impl Render for FindBar {
                 .child(
                     div()
                         .id("browser.find.count")
+                        .role(Role::Label)
+                        .accessibility_id("browser.find.count")
+                        .aria_value(count.clone())
                         .absolute()
                         .right(px(74.25 + 5.25 + 14.5 - 3.5))
                         .top((HEIGHT - px(16.)) / 2. + px(1.5))
@@ -260,6 +268,9 @@ impl Render for FindBar {
             bar = bar.child(
                 div()
                     .id("browser.find.not_found")
+                    .role(Role::Label)
+                    .accessibility_id("browser.find.not_found")
+                    .aria_value(crate::ui::settings::strings::t("browser.find_bar.not_found").to_uppercase())
                     .absolute()
                     .right(px(30.5 + 6. - 3.5))
                     .top((HEIGHT - px(13.)) / 2. + px(0.5))

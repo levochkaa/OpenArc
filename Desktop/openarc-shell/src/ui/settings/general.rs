@@ -442,7 +442,10 @@ fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Sett
             );
             let field = div()
                 .id(SharedString::from(format!("browser.settings.plugin-{name}.{}", setting.key)))
+                .role(gpui::Role::TextInput)
                 .accessibility_id(SharedString::from(format!("browser.settings.plugin-{name}.{}", setting.key)))
+                .aria_label(setting.title.clone())
+                .aria_value(value.as_str().unwrap_or_default().to_owned())
                 .w(px(controls::PICKER_WIDTH))
                 .child(field);
             rows.push(
