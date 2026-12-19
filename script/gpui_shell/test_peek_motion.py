@@ -20,7 +20,7 @@ RECORDING = os.getenv("OPENARC_PEEK_RECORDING")
 
 class PeekInputTests(unittest.TestCase):
     def test_card_zoom_does_not_change_its_tab(self):
-        copy = SimpleNamespace(kind="appkit", debugging_port=lambda: 12345)
+        copy = SimpleNamespace(kind="peer", debugging_port=lambda: 12345)
         steps = {s["name"]: s for s in runner.PEEK_ZOOM_STEPS}
         result = {}
 
@@ -73,7 +73,7 @@ class PeekInputTests(unittest.TestCase):
             runner.peek_input(STEPS["peek-open"], Mock(), {})
 
     def test_tab_switch_uses_action_uptime_after_both_lookups(self):
-        for kind in ("appkit", "gpui"):
+        for kind in ("peer", "gpui"):
             for step in (s for s in STEPS.values() if s.get("peek") == "press"):
                 copy = runner.Copy(kind)
                 copy.pid = 123
@@ -110,7 +110,7 @@ class PeekInputTests(unittest.TestCase):
     def test_background_zoom_and_restore_use_the_same_key_event_in_both_apps(self):
         for name, chord in (("peek-zoomed", "cmd+="), ("peek-zoom-reset", "cmd+0"),
                             ("peek-restore-owner", "cmd+shift+t"), ("peek-restore-from-page", "cmd+shift+t")):
-            for kind in ("appkit", "gpui"):
+            for kind in ("peer", "gpui"):
                 copy = Mock(kind=kind, gpui=kind == "gpui", pid=123)
                 with self.subTest(name=name, kind=kind), patch.object(
                         runner, "run", return_value=SimpleNamespace(stdout="2060.5")) as post:
@@ -123,7 +123,7 @@ class PeekInputTests(unittest.TestCase):
     def test_recording_timer_starts_after_input(self):
         calls = []
         first = runner.time.clock_gettime_ns(runner.time.CLOCK_UPTIME_RAW) / 1e6
-        copy = Mock(kind="appkit", pid=11, window=22, gpui=False)
+        copy = Mock(kind="peer", pid=11, window=22, gpui=False)
         copy.bounds.return_value = (10, 20, 1280, 820)
         copy.keys.side_effect = lambda *a, **kw: calls.append("key") or 5000
         with patch.object(runner.subprocess, "Popen") as launch:
@@ -141,11 +141,11 @@ class PeekMotionTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.out = Path(temp.name)
-        self.copies = (runner.Copy("appkit"), runner.Copy("gpui"))
+        self.copies = (runner.Copy("peer"), runner.Copy("gpui"))
         self.copies[0].window, self.copies[1].window = 21273, 21279
 
     def test_missing_or_static_frames_never_show_instant_motion(self):
-        copy = runner.Copy("appkit")
+        copy = runner.Copy("peer")
         copy.window = 1
         folder = self.out / "1"
         folder.mkdir()
@@ -153,8 +153,8 @@ class PeekMotionTests(unittest.TestCase):
             Image.new("RGB", (32, 20), "green").save(folder / f"{t}.png")
 
         def measure(sent):
-            return runner.analyse_motion("peek-open", self.out, (copy,), {"appkit": sent}, self.out,
-                                         peek=STEPS["peek-open"])["appkit"]
+            return runner.analyse_motion("peek-open", self.out, (copy,), {"peer": sent}, self.out,
+                                         peek=STEPS["peek-open"])["peer"]
         for sent in (8, 9, 11, 12):
             self.assertIn("problem", measure(sent))
         self.assertIsNone(measure(10)["starts_ms"])
@@ -175,8 +175,8 @@ class PeekMotionTests(unittest.TestCase):
                     if t == 500:  # Sidebar noise can give an otherwise frozen window real start and end times.
                         image.putpixel((2, 10), (120, 120, 120))
                     image.save(folder / f"{t}.png")
-                return runner.analyse_motion(name, self.out, (copy,), {"appkit": 100}, self.out,
-                                             peek=STEPS[name])["appkit"]
+                return runner.analyse_motion(name, self.out, (copy,), {"peer": 100}, self.out,
+                                             peek=STEPS[name])["peer"]
 
             self.assertIn("problem", measure(card, card))
             self.assertIn("problem", measure(page, page))
@@ -225,7 +225,7 @@ class PeekMotionTests(unittest.TestCase):
                         for x in range(center - word // 2, center + word // 2, 6):
                             frame.paste("white", (x, 200, x + 3, 216))
                     frame.save(folder / f"{time}.png")
-            motion = runner.analyse_motion(step, self.out, self.copies, {"appkit": 100, "gpui": 100},
+            motion = runner.analyse_motion(step, self.out, self.copies, {"peer": 100, "gpui": 100},
                                            self.out, peek=STEPS[step])
             for copy in self.copies:
                 facts = motion[copy.kind]
@@ -234,7 +234,6 @@ class PeekMotionTests(unittest.TestCase):
                 self.assertEqual(facts["document"], dict(tint_ms=10, partial_ms=10, full_ms=20,
                                                          label_ms=10 if copy.gpui else 40,
                                                          label_minus_full_ms=-10 if copy.gpui else 20))
-            self.assertEqual(motion["document_delta_ms"]["label_ms"], -30)
 
     def test_document_timing_does_not_invent_a_fade_or_text(self):
         files = [self.out / f"{i}.png" for i in range(3)]
@@ -292,7 +291,7 @@ class PeekMotionTests(unittest.TestCase):
                     if key != "document":
                         self.assertEqual(json.loads(json.dumps(facts[key])), value)
                 self.assertIsNotNone(facts["document"]["label_ms"])
-        self.assertLess(motion["appkit"]["document"]["label_minus_full_ms"], 0)
+        self.assertLess(motion["peer"]["document"]["label_minus_full_ms"], 0)
         self.assertGreater(motion["gpui"]["document"]["label_minus_full_ms"], 0)
 
     def test_repeated_open_and_tab_restore_have_different_motion(self):

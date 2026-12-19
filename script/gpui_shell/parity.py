@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""The GPUI shell's parity loop on the Mac (docs/gpui-parity.md).
+"""The GPUI shell's scenario on the Mac (docs/gpui-parity.md).
 
-Runs the AppKit interface and the GPUI shell side by side, each an isolated copy of one built OpenArc.app on the same
-engine, profile fixture, window size and appearance; plays one scenario on both through accessibility and background
-keys; and writes, per step, the two windows and their difference, and per transition, both recordings frame by frame.
+Plays one scenario on an isolated copy of a built OpenArc.app, on a profile fixture, at one window size and
+appearance, through accessibility, background keys and the shell's control file; checks each step's state; and
+writes, per step, the window's picture and, per transition, its recording frame by frame. A step's picture and facts
+are compared with those of the run last accepted as the reference (`run --accept`), kept beside the copy.
 
-  script/gpui_shell/parity.py prepare APP     make both copies and the profile fixture
+  script/gpui_shell/parity.py prepare APP     make the copy, its peer for the sync steps, and the profile fixture
   script/gpui_shell/parity.py run [STEP...]   play the scenario (or the named steps) and write the report
-  script/gpui_shell/parity.py stop            stop both copies
+  script/gpui_shell/parity.py run --accept    the same, and keep this run's pictures and facts as the reference
+  script/gpui_shell/parity.py stop            stop the copies
 
-Everything runs in the background: the copies start with --no-activate through LaunchServices, input goes to their
-processes, captures read their windows. Steps that need the real pointer (hover, press, drag) are marked and run only
+Everything runs in the background: the copy starts with --no-activate through LaunchServices, input goes to its
+process, captures read its windows. Steps that need the real pointer (hover, press, drag) are marked and run only
 with --pointer, which moves it: only while nobody uses the Mac.
 """
 
@@ -165,12 +167,16 @@ def wait_until(predicate, timeout: float, interval: float = 0.25):
 
 
 class Copy:
+    """The run's isolated copy of the app (`gpui`), or its `peer`: a second copy with a profile of its own, for the
+    steps that take two clients of one account (sync)."""
+
     def __init__(self, kind: str):
         self.kind = kind
-        self.gpui = kind == "gpui"
-        self.app = WORK / ("OpenArcParityGPUI.app" if self.gpui else "OpenArcParityAppKit.app")
+        # Every copy draws with the GPUI shell; the steps' branches for another interface no longer run.
+        self.gpui = True
+        self.app = WORK / ("OpenArcParityGPUI.app" if kind == "gpui" else "OpenArcParityPeer.app")
         self.bundle_id = f"com.levochkaa.OpenArc.parity-{kind}"
-        self.name = "OpenArc Parity GPUI" if self.gpui else "OpenArc Parity AppKit"
+        self.name = "OpenArc Parity GPUI" if kind == "gpui" else "OpenArc Parity Peer"
         self.suffix = f"parity-{kind}"
         # The runtime suffix the copy last started with, which names its pasteboard.
         self.launched_suffix = self.suffix
@@ -273,7 +279,7 @@ class Copy:
             shutil.copytree(FIXTURE / "Session", SUPPORT / f"Session-{self.suffix}")
 
     def debugging_port(self) -> int:
-        return 47741 if self.gpui else 47740
+        return 47741 if self.kind == "gpui" else 47740
 
     def launch(self, suffix: str | None = None, extra: list[str] | None = None, env: dict | None = None,
                urls: tuple = ()) -> int:
@@ -288,9 +294,6 @@ class Copy:
         # A socket of the copy's own: the default one is the person's OpenArc's.
         if not any(argument.startswith("--agent-socket=") for argument in arguments):
             arguments.append(f"--agent-socket={self.agent_socket()}")
-        if not self.gpui:
-            # Every launch is the GPUI shell's but the comparison copy's (`BrowserInterfaceChoice`).
-            arguments.insert(0, "--openarc-developer-appkit")
         log_path = WORK / f"{self.kind}.log"
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
         # Another browser's data comes from the run's fixture home (`import_home`), never the person's browsers.
@@ -305,7 +308,7 @@ class Copy:
             environment += ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"]
             # The video window opens a window's width and 40 pt left of where the engine puts it, the GPUI copy's two:
             # neither covers the other, and none moves once it shows.
-            environment += ["--env", f"OPENARC_PARITY_FLOATING_SLOT={2 if self.gpui else 1}"]
+            environment += ["--env", f"OPENARC_PARITY_FLOATING_SLOT={2 if self.kind == "gpui" else 1}"]
         if FRONT_ALLOWED:
             # The steps that bring the copy forward keep it there (`BrowserMain.mm`).
             environment += ["--env", "OPENARC_PARITY_ALLOW_FRONT=1"]
@@ -867,11 +870,11 @@ def prepare(source: Path) -> None:
     build_tools()
     log("Building the GPUI shell …")
     subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
-    appkit, gpui = Copy("appkit"), Copy("gpui")
-    for copy in (appkit, gpui):
+    gpui = Copy("gpui")
+    for copy in (gpui, Copy("peer")):
         log(f"Copying {source.name} as {copy.app.name} …")
         copy.make(source)
-    seed(appkit)
+    seed(gpui)
     import_home()
 
 
@@ -1073,6 +1076,30 @@ def add_favorites(database: Path) -> None:
             )
 
 
+def add_starter_tab(database: Path) -> None:
+    """Adds the page a first launch opened to the fixture's session, the first of the first Space's Today tabs: the
+    shell starts on the command bar instead, and steps on Windows and Linux carry this tab too."""
+    with sqlite3.connect(database) as connection:
+        space = connection.execute("select id from browser_spaces order by position limit 1").fetchone()[0]
+        first = connection.execute("select min(position) from browser_tabs where placement = 'temporary' "
+                                   "and space_id = ?", (space,)).fetchone()[0]
+        if first is None:
+            first = connection.execute("select coalesce(max(position), -1) + 1 from browser_tabs").fetchone()[0]
+        # Later rows move down one by one from the end: the positions are unique.
+        for (identifier,) in connection.execute("select id from browser_tabs where position >= ? "
+                                                "order by position desc", (first,)).fetchall():
+            connection.execute("update browser_tabs set position = position + 1 where id = ?", (identifier,))
+        connection.execute(
+            "insert into browser_tabs (id, url_string, placement, space_id, position, page_title, "
+            "last_activity_timestamp) values (?, 'https://www.google.com/', 'temporary', ?, ?, 'Google', ?)",
+            (str(uuid.uuid4()).upper(), space, first, time.time()),
+        )
+        # The first Space shows its second tab, Green, as every run of the scenario on every system starts.
+        connection.execute("update browser_spaces set selected_tab_index = case when id = ? then 1 end", (space,))
+        connection.execute("insert or replace into browser_preferences (key, value) "
+                           "values ('browser.session.selectedTabIndex', '1')")
+
+
 def add_bookmarks_fixture(profile: Path) -> None:
     """The bookmarks bar's fixture in a copy's engine profile: a bookmark, a folder with two, and enough long ones
     after them that the last go behind the » button."""
@@ -1179,7 +1206,7 @@ def add_easel_fixture(session: Path) -> None:
         )
 
 
-def easel_nudge_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def easel_nudge_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """After Select All from the sidebar, verify the move even for objects below the fold.
     The pictures can match when neither copy selected anything."""
     def positions(copy: Copy) -> dict[str, tuple[float, float]]:
@@ -1239,23 +1266,24 @@ def add_note_fixture(session: Path) -> None:
         )
 
 
-def seed(appkit: Copy) -> None:
-    """Writes the profile fixture with the AppKit copy's agent interface: two Spaces, pinned and temporary tabs."""
+def seed(copy: Copy) -> None:
+    """Writes the profile fixture with the copy's agent interface: two Spaces, pinned and temporary tabs, an empty
+    folder."""
     log("Writing the profile fixture …")
     for name in (f"CEF-{SEED_SUFFIX}", f"Session-{SEED_SUFFIX}"):
         shutil.rmtree(SUPPORT / name, ignore_errors=True)
     Path(SEED_SOCKET).unlink(missing_ok=True)
     pages = Pages()
     try:
-        appkit.launch(SEED_SUFFIX, [f"--agent-socket={SEED_SOCKET}"])
-        cli = appkit.app / "Contents" / "Resources" / "bin" / "openarc"
+        copy.launch(SEED_SUFFIX, [f"--agent-socket={SEED_SOCKET}"])
+        cli = copy.app / "Contents" / "Resources" / "bin" / "openarc"
         env = dict(os.environ, OPENARC_AGENT_SOCKET=SEED_SOCKET)
 
         def agent(*arguments: str):
             return run([str(cli), "--json", *arguments], env=env, timeout=60)
 
         if not wait_until(lambda: os.path.exists(SEED_SOCKET) and agent_ready(agent), 90, 0.5):
-            raise RuntimeError("the AppKit copy's agent socket did not answer")
+            raise RuntimeError("the copy's agent socket did not answer")
         for name in ("blue.html", "green.html"):
             agent("open", pages.url(name))
             agent("pin")
@@ -1263,20 +1291,16 @@ def seed(appkit: Copy) -> None:
             agent("open", pages.url(name))
         home = agent("spaces").stdout
         log(f"Spaces: {home.strip()[:300]}")
-        # Green goes into a folder of its own, through the Tabs menu, and keeps its default name.
-        tabs = json.loads(agent("tabs").stdout or "[]")
-        tabs = tabs.get("tabs", tabs) if isinstance(tabs, dict) else tabs
-        green = next((tab["id"] for tab in tabs if tab.get("title") == "Green"), None)
-        if green:
-            agent("select", green)
-            time.sleep(0.5)
-            run([str(BIN / "ax"), "menu", str(appkit.pid), "Tabs", "New Folder"], check=False)
-            time.sleep(0.8)
-            run([str(BIN / "ax"), "key", str(appkit.pid), "return"], check=False)
-            # The HID counts the posted key as the Mac's input: a run started soon after must not take it for the
-            # person's (`play`).
-            OWN_PREPARE_INPUT.write_text(str(time.time()))
-            time.sleep(0.5)
+        # An empty folder after the pinned rows, through Tabs ▸ New Folder…'s action; Return keeps its default name.
+        answer = copy.control("action openarc::NewFolder")
+        if answer != "ok":
+            raise RuntimeError(f"New Folder… did not run: {answer}")
+        time.sleep(0.8)
+        run([str(BIN / "ax"), "key", str(copy.pid), "return"], check=False)
+        # The HID counts the posted key as the Mac's input: a run started soon after must not take it for the
+        # person's (`play`).
+        OWN_PREPARE_INPUT.write_text(str(time.time()))
+        time.sleep(0.5)
         agent("space", "new", "Work", "--color", "#3b6fd8", "--icon", "star.fill")
         agent("space", "select", "Work")
         agent("open", pages.url("gray.html"))
@@ -1285,11 +1309,12 @@ def seed(appkit: Copy) -> None:
         # The session is written a moment after each change.
         time.sleep(4)
     finally:
-        appkit.stop()
+        copy.stop()
         pages.close()
     shutil.rmtree(FIXTURE, ignore_errors=True)
     FIXTURE.mkdir(parents=True)
     shutil.copytree(SUPPORT / f"Session-{SEED_SUFFIX}", FIXTURE / "Session")
+    add_starter_tab(FIXTURE / "Session" / "OpenArc.sqlite")
     add_favorites(FIXTURE / "Session" / "OpenArc.sqlite")
     for name in (f"CEF-{SEED_SUFFIX}", f"Session-{SEED_SUFFIX}"):
         shutil.rmtree(SUPPORT / name, ignore_errors=True)
@@ -1978,8 +2003,8 @@ def record_screen_events(result: dict, display_events: list[str], notes: list[st
     """Keep intercepted AppKit sheet requests separate from actual window and activation problems."""
     problems = list(display_events)
     for note in notes:
-        if note in ("appkit: parity-background: blocked AppKit sheet attention request",
-                    "gpui: parity-background: blocked AppKit sheet attention request"):
+        if note in ("gpui: parity-background: blocked AppKit sheet attention request",
+                    "peer: parity-background: blocked AppKit sheet attention request"):
             result.setdefault("blocked_sheet_requests", []).append(note)
         else:
             problems.append(note)
@@ -2063,8 +2088,8 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
     if check_frames and (ENGINE != "chrome" or any(s["name"] not in ("window", "share-frames") for s in steps)):
         raise ValueError("run share-frames on its own with the Chrome engine")
     POINTER_RUN[0] = pointer
-    appkit, gpui = Copy("appkit"), Copy("gpui")
-    copies = (appkit, gpui)
+    gpui = Copy("gpui")
+    copies = (gpui,)
     for copy in copies:
         if not copy.app.exists():
             raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
@@ -2166,7 +2191,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             else:
                 copy.launch()
             copy.find_window()
-        log(f"AppKit pid {appkit.pid} window {appkit.window}; GPUI pid {gpui.pid} window {gpui.window}")
+        log(f"The copy's pid {gpui.pid}, window {gpui.window}")
         # Pages load, icons arrive and the windows settle at their size; GPUI builds its accessibility tree on the
         # first read.
         time.sleep(6)
@@ -2473,7 +2498,7 @@ STILL_FOR = 0.75
 STILL_WAIT = 4.0
 
 
-def settle_both(copies: tuple[Copy, Copy], scratch: Path, step: dict | None = None) -> None:
+def settle_both(copies: tuple[Copy, ...], scratch: Path, step: dict | None = None) -> None:
     """Waits until both windows stay the same for a moment. With a step whose capture lays the copy's other windows
     over its window (`composite`), those count too: a docking DevTools window still moving over it."""
     last: dict[str, tuple[bytes, float]] = {}
@@ -2489,7 +2514,7 @@ def settle_both(copies: tuple[Copy, Copy], scratch: Path, step: dict | None = No
             seen = last.get(copy.kind)
             if seen is None or seen[0] != picture:
                 last[copy.kind] = (picture, now)
-        if all(kind in last and now - last[kind][1] >= STILL_FOR for kind in ("appkit", "gpui")):
+        if all(copy.kind in last and now - last[copy.kind][1] >= STILL_FOR for copy in copies):
             break
         time.sleep(0.25)
     for copy in copies:
@@ -2531,7 +2556,7 @@ def shown_first(elements: list[dict]) -> list[dict]:
     return sorted(elements, key=lambda element: not inside(element))
 
 
-def hover_frame(step: dict, copies: tuple[Copy, Copy]) -> list | None:
+def hover_frame(step: dict, copies: tuple[Copy, ...]) -> list | None:
     """Where the element is: both windows lay out alike, and AppKit lists no header button over accessibility.
     `at` gives a place in the window instead, in points from its top left corner, for what has no element. Where two
     rows share a label (a pinned tab and a Today tab of one page), `pick` takes the "top" or "bottom" one on screen."""
@@ -2578,7 +2603,7 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
 MARGIN_OF_POPOVERS = 13
 
 
-def open_link_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def open_link_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """A link another app opens with each copy (`open -g -a`, so neither comes forward): the window it opens in, the
     small window's or the browser window's, captured."""
     name = step["name"]
@@ -2603,8 +2628,8 @@ def open_link_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         else:
             copy.capture(path)
         shots[copy.kind] = path
-    result.update(compare(name, shots["appkit"], shots["gpui"], out))
-    if result.get("appkit_window") != result.get("gpui_window"):
+    result.update(compare(name, shots["gpui"], out))
+    if reference(name, "window", result.get("gpui_window")) != result.get("gpui_window"):
         result["differs"] = 1.0
     return result
 
@@ -2653,14 +2678,14 @@ def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF
     for copy in copies if close else ():
         copy.keys(["escape"])
     result["popup"] = placed
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
 
 
-def press_hold_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def press_hold_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """A press held on an element and let go, in each copy's window in the background: cua-driver posts the press,
     the rest and the release to the window, so neither the pointer nor the front moves. Each copy presses its own
     element (the two lists may order rows apart). The window is recorded frame by frame meanwhile, and captured whole
@@ -2771,7 +2796,7 @@ def press_hold_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     if curves:
         plot_curves(curves, out / f"{name}.curve.png", name)
         result["curve"] = f"{name}.curve.png"
-    if len(bands) == 2 and len(shots) == 2:
+    if len(bands) == len(copies) and len(shots) == len(copies):
         # The pressed element's band, at rest and held, in both copies, twice as large: the title's cut and the
         # controls with it.
         pieces = []
@@ -2795,8 +2820,8 @@ def press_hold_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             top += piece.height + 8
         sheet.save(out / f"{name}.band.png")
         result["band"] = f"{name}.band.png"
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
@@ -2823,7 +2848,7 @@ def windows_outside(copy: Copy, before: set, seconds: float) -> list[str]:
     return seen
 
 
-def devtools_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def devtools_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """Input in each copy's docked Developer Tools over the engine's DevTools port (`parity/cdp.mjs`), as the
     person's clicks and wheel reach the tools' page: `devtools_cdp` is cdp.mjs's command and its numbers, in CSS
     pixels of the tools."""
@@ -2837,11 +2862,11 @@ def devtools_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     time.sleep(step.get("settle", 1.0))
     settle_both(copies, out / f"{name}.settle", step)
     shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
-    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    result.update(compare(name, shots["gpui"], out))
     return result
 
 
-def pointer_sequence_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def pointer_sequence_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """The real pointer plays `pointer_sequence` in each copy brought to the front, from an anchor point: `offset`
     points from the leading top corner of the element (`element`, `label`, `pick`), a negative x counted from its
     trailing edge, or `at` points from the window's top left. Actions: `["move", dx, dy]` (from the anchor, in 12
@@ -2925,8 +2950,8 @@ def pointer_sequence_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> d
         time.sleep(step.get("between", 0.5))
     worst = 0.0
     for tag, pair in shots.items():
-        if len(pair) == 2:
-            compared = compare(f"{name}-{tag}", pair["appkit"], pair["gpui"], out)
+        if len(pair) == len(copies):
+            compared = compare(f"{name}-{tag}", pair["gpui"], out)
             result[f"{tag}_differs"] = compared["differs"]
             worst = max(worst, compared["differs"])
     result["differs"] = worst if shots else 1.0
@@ -2970,7 +2995,7 @@ def archive_sheet(copy: Copy, path: Path, expected: bool | None) -> str | None:
     return None
 
 
-def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     if "expected_link" in step:
@@ -3005,7 +3030,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = problem
             shots[copy.kind] = out / f"{name}.{copy.kind}.png"
         if all(path.exists() for path in shots.values()):
-            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+            result.update(compare(name, shots["gpui"], out))
         else:
             result["differs"] = 1.0
         return result
@@ -3048,7 +3073,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(step.get("settle", 1.0))
         settle_both(copies, out / f"{name}.settle")
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         return result
     if "nav_click" in step:
         # A middle click on the button in each copy, in the background.
@@ -3065,7 +3090,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(step.get("settle", 1.5))
         settle_both(copies, out / f"{name}.settle", step)
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         return result
     if "drag_url" in step:
         # A web address dragged in from another app (`parity/dragsource.swift`): its window shows at `from` in the
@@ -3092,7 +3117,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             move_pointer(x + 900, y + 300)
         time.sleep(step.get("settle", 1.5))
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         return result
     if "drag" in step:
         # The real pointer presses an element, carries it `by` points and lets go, in each copy brought to the front.
@@ -3178,14 +3203,14 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             time.sleep(0.3)
             move_pointer(x + 900, y + 300)
         time.sleep(step.get("settle", 1.0))
-        if step.get("record_release") and len(released) == 2:
+        if step.get("record_release") and len(released) == len(copies):
             result["motion"] = analyse_motion(f"{name}-release", landing_dir, copies, released, out,
                                               crop=step.get("motion_crop"))
         if step.get("hold"):
             shots = {copy.kind: out / f"{name}.{copy.kind}.png" for copy in copies}
         else:
             shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         return result
     if "record_popup" in step:
         return record_popup_step(step, copies, out)
@@ -3216,7 +3241,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             # The item changes the window, not a popover.
             settle_both(copies, out / f"{name}.settle", step)
             shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
-            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+            result.update(compare(name, shots["gpui"], out))
             return result
         if "press_label" in step:
             # A control in the popover, by its label: AppKit names the editor's controls no other way.
@@ -3232,7 +3257,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             # What the window shows once the popover is gone, the theme applied.
             time.sleep(1.0)
             shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
-            result["window"] = compare(f"{name}-window", shots["appkit"], shots["gpui"], out)
+            result["window"] = compare(f"{name}-window", shots["gpui"], out)
             return result
         result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS),
                                      not step.get("keep_open"), step.get("popup_arrow", 0)))
@@ -3241,15 +3266,16 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # The app menus, item by item with their shortcuts, read over accessibility: no focus, no pointer.
         menus = {copy.kind: run([str(BIN / "ax"), "menubar", str(copy.pid)], check=False).stdout.splitlines()
                  for copy in copies}
-        appkit, gpui = menus["appkit"], menus["gpui"]
-        result["menu_missing"] = [item for item in appkit if item not in gpui]
-        result["menu_extra"] = [item for item in gpui if item not in appkit]
-        result["differs"] = round((len(result["menu_missing"]) + len(result["menu_extra"])) / max(len(appkit), 1), 4)
+        gpui = menus["gpui"]
+        stored = reference(name, "menu", gpui)
+        result["menu_missing"] = [item for item in stored if item not in gpui]
+        result["menu_extra"] = [item for item in gpui if item not in stored]
+        result["differs"] = round((len(result["menu_missing"]) + len(result["menu_extra"])) / max(len(stored), 1), 4)
         if step.get("window_items"):
             # The windows the Window menu lists, in its order.
             listed = {kind: [item for item in items if item.startswith("Window >")] for kind, items in menus.items()}
             result["window_items"] = listed
-            if listed["appkit"] != listed["gpui"]:
+            if reference(name, "window-items", listed["gpui"]) != plain(listed["gpui"]):
                 result["differs"] = 1.0
         return result
     if "menu" in step:
@@ -3268,26 +3294,28 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 placed.update(popups[copy.kind].get("popup", {}))
             send_to_back()
             result["menu"] = menus
-            appkit, gpui = menus["appkit"], menus["gpui"]
-            if isinstance(appkit, list) and isinstance(gpui, list):
-                odd = [item for item in appkit if item not in gpui] + [item for item in gpui if item not in appkit]
-                result["menu_differs"] = round(len(odd) / max(len(appkit), 1), 4)
+            gpui = menus["gpui"]
+            stored = reference(name, "menu", gpui)
+            if isinstance(stored, list) and isinstance(gpui, list):
+                odd = [item for item in stored if item not in gpui] + [item for item in gpui if item not in stored]
+                result["menu_differs"] = round(len(odd) / max(len(stored), 1), 4)
             result["popup"] = placed
-            for kind in ("appkit", "gpui"):
+            for kind in popups:
                 result.update({key: value for key, value in popups[kind].items() if key.endswith("_problem")})
-            if all((out / f"{name}.{kind}.png").exists() for kind in ("appkit", "gpui")) and len(placed) == 2:
-                result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
+            if (out / f"{name}.gpui.png").exists() and len(placed) == len(copies):
+                result.update(compare(name, out / f"{name}.gpui.png", out))
             else:
                 result["differs"] = 1.0
             return result
         menus = {copy.kind: menu_items(step, copy, frame) for copy in copies}
         result["menu"] = menus
-        appkit, gpui = menus["appkit"], menus["gpui"]
-        if isinstance(appkit, list) and isinstance(gpui, list):
-            missing = [item for item in appkit if item not in gpui]
-            extra = [item for item in gpui if item not in appkit]
+        gpui = menus["gpui"]
+        stored = reference(name, "menu", gpui)
+        if isinstance(stored, list) and isinstance(gpui, list):
+            missing = [item for item in stored if item not in gpui]
+            extra = [item for item in gpui if item not in stored]
             result["menu_missing"], result["menu_extra"] = missing, extra
-            result["differs"] = round((len(missing) + len(extra)) / max(len(appkit), 1), 4)
+            result["differs"] = round((len(missing) + len(extra)) / max(len(stored), 1), 4)
         else:
             result["differs"] = 1.0
         if "choose" not in step:
@@ -3301,7 +3329,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             return result
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
         menu_differs = result["differs"]
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         result["menu_differs"] = menu_differs
         return result
     if "open_link" in step:
@@ -3361,7 +3389,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             # What the press did to the page beside the panel.
             settle_both(copies, out / f"{name}.settle")
             shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
-            result["window"] = compare(f"{name}-window", shots["appkit"], shots["gpui"], out)
+            result["window"] = compare(f"{name}-window", shots["gpui"], out)
         return result
     if "record" in step and FRONT_CURVES:
         # Each copy in front in turn, its window recorded alone: a window in front, active and uncovered, is paced
@@ -3420,7 +3448,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 shots[copy.kind] = path
                 continue
         shots[copy.kind] = capture_step_window(step, copy, path)
-    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    result.update(compare(name, shots["gpui"], out))
     if filename := step.get("download_file"):
         for copy in copies:
             path = copy.downloads() / filename
@@ -3435,12 +3463,13 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             return sorted({json.loads(line)["id"] for line in lines if line.startswith("{")})
         listed = {copy.kind: identifiers(copy) for copy in copies}
         result["ids"] = listed
-        result["ids_only_appkit"] = [line for line in listed["appkit"] if line not in listed["gpui"]]
-        result["ids_only_gpui"] = [line for line in listed["gpui"] if line not in listed["appkit"]]
+        stored = reference(step["name"], "ids", listed["gpui"])
+        result["ids_missing"] = [line for line in stored if line not in listed["gpui"]]
+        result["ids_new"] = [line for line in listed["gpui"] if line not in stored]
     return result
 
 
-def record_popup_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def record_popup_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """Records each copy's window region with every window of the copy in it, the popover the step opens or closes
     included, from the step's menu item (or GPUI action) or keys on: the popover's own open or close curve."""
     name = step["name"]
@@ -3908,7 +3937,7 @@ def click_in_window(copy: Copy, window: dict, x: float, y: float, button: str = 
     note_own_input()
 
 
-def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def windows_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     for copy in copies:
@@ -4071,20 +4100,20 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             shots[copy.kind] = path
     # Every window's frame: a new window sits 28 pt right of and below the first, at its size.
     result["frames"] = frames
-    if frames.get("appkit") != frames.get("gpui"):
+    if reference(name, "frames", frames.get("gpui")) != plain(frames.get("gpui")):
         result["frames_differ"] = True
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     if step["windows"] in ("click", "press", "drag_out"):
         # The first window, whose tab's page went to the new one.
         first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
-        result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
+        result["first_window"] = compare(f"{name}-first", first["gpui"], out)
     return result
 
 
-def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def relaunch_frames_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """Both copies quit and start again: the frame each first window opens at, before the run places it, and the
     frame each keeps under the first window's autosave key then are compared. `forget` drops the kept frames first,
     so both open centered at their own size."""
@@ -4107,7 +4136,8 @@ def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> di
         result["saved"][copy.kind] = run(["/usr/bin/defaults", "read", copy.bundle_id, key(copy)],
                                          check=False).stdout.strip()
     frames, saved = result["frames"], result["saved"]
-    same = frames.get("appkit") == frames.get("gpui") and saved.get("appkit") == saved.get("gpui")
+    same = (reference(name, "frames", frames.get("gpui")) == plain(frames.get("gpui"))
+            and reference(name, "saved", saved.get("gpui")) == saved.get("gpui"))
     result["frames_differ"] = not same
     result["differs"] = 0.0 if same else 1.0
     for copy in copies:
@@ -4116,7 +4146,7 @@ def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> di
     return result
 
 
-def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
+def relaunch_with_defaults(step: dict, copies: tuple[Copy, ...]) -> None:
     """Both copies quit, take these settings (`-bool`, `-int` or `-array` values, as the run writes its own) and start
     again where the run places them, with `relaunch_args` on their command line and `relaunch_env` in their
     environment; the step then captures the window as any other. The AppKit interface reads its settings once."""
@@ -4158,7 +4188,7 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
         copy.elements("browser.sidebar.")
 
 
-def whats_new_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def whats_new_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """The "See what's new" card after an update (`WHATS_NEW_STEPS`): `<name>-card.compare.png` holds the cards
     alone, `card_differs` their share of differing pixels; `opened` the address each copy's new tab loaded."""
     name = step["name"]
@@ -4183,9 +4213,9 @@ def whats_new_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         cards[copy.kind] = out / f"{name}-card.{copy.kind}.png"
         image.crop(tuple(round(value * scale) for value in (
             x - window_x, y - window_y, x - window_x + width, y - window_y + height))).save(cards[copy.kind])
-    result.update(compare(name, shots["appkit"], shots["gpui"], out))
-    if len(cards) == 2:
-        card = compare(f"{name}-card", cards["appkit"], cards["gpui"], out)
+    result.update(compare(name, shots["gpui"], out))
+    if len(cards) == len(copies):
+        card = compare(f"{name}-card", cards["gpui"], out)
         result["card_differs"], result["card_compare"] = card["differs"], card["compare"]
         if card["differs"] > 0.02:
             result["card_problem"] = f"cards differ by {card['differs']:.1%}, more than 2 %"
@@ -4211,7 +4241,7 @@ def whats_new_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
-def whats_new_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def whats_new_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """Help ▸ What's New in OpenArc (`whats_new_open: "menu"`, its item pressed with the copy in front, where GPUI
     enables its menus) or the command bar's What's New command (`"command"`, typed and chosen with Return): the release
     notes open in a new tab at the version's entry (`opened`)."""
@@ -4248,7 +4278,7 @@ def whats_new_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dic
             result[f"{copy.kind}_problem"] = f"no release notes at #{version}: {pages}"
     result["opened"] = opened
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
-    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    result.update(compare(name, shots["gpui"], out))
     return result
 
 
@@ -4286,7 +4316,7 @@ WEB_APP_STEPS: list[dict] = [
     {"name": "webapp-closed", "web_app": "close", "settle": 1.5},
 ]
 SCENARIO.extend(WEB_APP_STEPS)
-WEB_APP_PORTS = {"appkit": 47742, "gpui": 47743}
+WEB_APP_PORTS = {"peer": 47742, "gpui": 47743}
 WEB_APPS: dict[str, int] = {}
 
 
@@ -4341,7 +4371,7 @@ def web_app_copy(copy: Copy) -> types.SimpleNamespace:
     return app
 
 
-def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     for copy in copies:
@@ -4352,8 +4382,6 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                          f"--load-extension={ROOT / 'script' / 'smoke_test' / 'fixtures' / 'extension'}",
                          # The web app's own socket: the default one is the person's OpenArc's.
                          f"--agent-socket=/tmp/oa-parity-{copy.kind}-web-app.sock"]
-            if not copy.gpui:
-                arguments.insert(0, "--openarc-developer-appkit")
             shutil.rmtree(SUPPORT / f"Session-web-app-app-parity-{copy.kind}", ignore_errors=True)
             log_path = WORK / f"{copy.kind}-web-app.log"
             placed = ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"] if DISPLAY[0] is not None else []
@@ -4438,8 +4466,8 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result.update(capture_popups(name, apps, out, inset=step.get("popup_inset", 0), close=False))
         else:
             shots = {app.kind: capture_step_window(step, app, out / f"{name}.{app.kind}.png") for app in apps}
-            if len(shots) == 2:
-                result.update(compare(name, shots["appkit"], shots["gpui"], out))
+            if len(shots) == len(copies):
+                result.update(compare(name, shots["gpui"], out))
             else:
                 result["differs"] = 1.0
         for app in apps:
@@ -4464,14 +4492,16 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(0.5)
         return result
     if step["web_app"] == "more":
-        appkit, gpui = result.get("appkit_more", []), result.get("gpui_more", [])
-        result["more_only_appkit"] = [item for item in appkit if item not in gpui]
-        result["more_only_gpui"] = [item for item in gpui if item not in appkit]
+        gpui = result.get("gpui_more", [])
+        stored = reference(name, "more", gpui)
+        result["more_missing"] = [item for item in stored if item not in gpui]
+        result["more_new"] = [item for item in gpui if item not in stored]
     if step["web_app"] == "menubar":
-        appkit, gpui = result.get("appkit_menus", []), result.get("gpui_menus", [])
-        result["menu_only_appkit"] = [item for item in appkit if item not in gpui]
-        result["menu_only_gpui"] = [item for item in gpui if item not in appkit]
-        result["differs"] = 0.0 if appkit == gpui else 1.0
+        gpui = result.get("gpui_menus", [])
+        stored = reference(name, "menus", gpui)
+        result["menu_missing"] = [item for item in stored if item not in gpui]
+        result["menu_extra"] = [item for item in gpui if item not in stored]
+        result["differs"] = 0.0 if stored == plain(gpui) else 1.0
         return result
     time.sleep(step.get("settle", 1.0))
     shots = {}
@@ -4486,8 +4516,8 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             path = out / f"{name}.{copy.kind}.png"
             run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
             shots[copy.kind] = path
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     elif step["web_app"] == "close":
         # Both apps quit with their window.
         result["differs"] = 0.0 if not shots else 1.0
@@ -4590,11 +4620,11 @@ BAR_STEPS: list[dict] = [
      "capture": "window", "settle": 1.0},
     {"name": "bookmarks-bar", "menubar_press": "View > Show Bookmarks Bar",
      "gpui_action": "openarc::ToggleBookmarksBar", "capture": "window", "settle": 1.0},
-    {"name": "bookmarks-folder", "press": "browser.bookmarks.item.", "label": "Pages", "composite": "appkit",
+    {"name": "bookmarks-folder", "press": "browser.bookmarks.item.", "label": "Pages",
      "settle": 1.0},
     {"name": "bookmarks-folder-closed", "press": "browser.bookmarks.item.", "label": "Pages", "settle": 1.0},
     # Open again, Escape closes it while the page has the keys.
-    {"name": "bookmarks-folder-again", "press": "browser.bookmarks.item.", "label": "Pages", "composite": "appkit",
+    {"name": "bookmarks-folder-again", "press": "browser.bookmarks.item.", "label": "Pages",
      "settle": 1.0},
     {"name": "bookmarks-folder-escape", "keys": ["escape"], "settle": 1.0},
     # The bars' empty places move the window; with them above the page its top strip does not.
@@ -4603,14 +4633,13 @@ BAR_STEPS: list[dict] = [
     {"name": "window-move-page-top-bars", "window_move": [700, 95], "by": [50, 40], "moves": False,
      "pointer": True},
     {"name": "toolbar-customize", "menubar_press": "View > Customize Toolbar…",
-     "gpui_action": "openarc::CustomizeToolbar", "capture": "window", "composite": "appkit", "settle": 1.0},
+     "gpui_action": "openarc::CustomizeToolbar", "capture": "window", "settle": 1.0},
     # With the real pointer: Copy Link carried to the bar's start, Split View carried off it, then the defaults back.
     {"name": "toolbar-item-moved", "drag": "browser.site.copy-url", "by": [-150, 0], "slow": True, "settle": 1.0,
-     "pointer": True, "composite": "appkit"},
+     "pointer": True},
     {"name": "toolbar-item-removed", "drag": "browser.site.split-view", "by": [0, 200], "slow": True, "settle": 1.0,
-     "pointer": True, "composite": "appkit"},
-    {"name": "toolbar-customize-reset", "press": "browser.toolbar.customize-reset", "settle": 1.0,
-     "composite": "appkit"},
+     "pointer": True},
+    {"name": "toolbar-customize-reset", "press": "browser.toolbar.customize-reset", "settle": 1.0},
     {"name": "toolbar-customize-done", "press": "browser.toolbar.customize-done", "settle": 1.0},
     # Gray carried past Pages along the bookmarks bar.
     {"name": "bookmark-moved", "drag": "browser.bookmarks.item.", "label": "Gray", "by": [75, 0], "slow": True,
@@ -5054,7 +5083,7 @@ def check_peek_scales(step: dict, copy: Copy, result: dict) -> str | None:
     return None
 
 
-def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def peek_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     frames_dir = out / "frames" / name
@@ -5118,7 +5147,7 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step.get("separate_zoom") and (problem := check_peek_scales(step, copy, result)):
             result.setdefault(f"{copy.kind}_problem", problem)
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
-    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    result.update(compare(name, shots["gpui"], out))
     return result
 
 
@@ -5162,7 +5191,7 @@ def pip_windows(copy: Copy) -> list[dict]:
     return sorted((w for w in floating if w["bounds"] == video["bounds"]), key=lambda w: -w.get("z_index", 0))
 
 
-def window_move_step(step: dict, copies: tuple[Copy, Copy]) -> dict:
+def window_move_step(step: dict, copies: tuple[Copy, ...]) -> dict:
     """The real pointer presses a place in each copy's window (`window_move`, points from its top left) and carries it
     `by` points, or double-clicks there (`double_click`), the copy in front: where each window lands is compared, and
     whether it moved is what `moves` says. Each window goes back to its place after."""
@@ -5205,7 +5234,7 @@ def window_move_step(step: dict, copies: tuple[Copy, Copy]) -> dict:
     frames = result["frames"]
     moved = {kind: tuple(frame) != WINDOW_FRAME for kind, frame in frames.items()}
     result["moved"] = moved
-    same = frames.get("appkit") == frames.get("gpui")
+    same = reference(step["name"], "frames", frames.get("gpui")) == plain(frames.get("gpui"))
     result["differs"] = 0.0 if same and moved.get("gpui") == step.get("moves", True) else 1.0
     return result
 
@@ -5302,7 +5331,7 @@ def pip_pointer(step: dict, copy: Copy, out: Path, result: dict) -> None:
     time.sleep(0.3)
 
 
-def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def pip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     # Each copy's video window as it shows the same moment after its own pointer action, wherever it lies: the copies
@@ -5376,22 +5405,22 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             overlay = Image.open(out / f"{name}.{copy.kind}.layer0.png").convert("RGBA").getchannel("A")
             drawn = sum(1 for alpha in overlay.getdata() if alpha > 26)
             result[f"{copy.kind}_controls_drawn"] = round(drawn / max(overlay.width * overlay.height, 1), 4)
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     elif shots:
         result["differs"] = 1.0
     main = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
-    result["window"] = compare(f"{name}-window", main["appkit"], main["gpui"], out)
+    result["window"] = compare(f"{name}-window", main["gpui"], out)
     result.setdefault("differs", result["window"]["differs"])
     return result
 
 
-def tray_tooltip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def tray_tooltip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """The real pointer rests on the Library button, which shows the downloads tray, then on the file's row: the
     screen around the row is captured once its tooltip has shown."""
     name = step["name"]
     result: dict = {"name": name}
-    found = [e["frame"] for e in copies[1].elements("browser.sidebar.library") if e["id"] == "browser.sidebar.library"]
+    found = [e["frame"] for e in copies[-1].elements("browser.sidebar.library") if e["id"] == "browser.sidebar.library"]
     x, y, width, height = found[0] if found else [WINDOW_FRAME[0] + 10, WINDOW_FRAME[1] + 778, 28, 28]
     row: list | None = None
     for copy in reversed(copies):
@@ -5420,7 +5449,7 @@ def tray_tooltip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         park_pointer()
         time.sleep(0.8)
     if all((out / f"{name}.{copy.kind}.png").exists() for copy in copies):
-        result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
+        result.update(compare(name, out / f"{name}.gpui.png", out))
     else:
         result["differs"] = 1.0
     return result
@@ -5472,7 +5501,7 @@ def capture_with_viewer(copy: Copy, path: Path) -> Path:
     return path
 
 
-def download_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def download_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """A finished download clicked in the Library (`download_open`, pressed by its row's label): `expect: system` asks
     the system to open it, which the run's log takes instead (`OPENARC_SYSTEM_OPEN_LOG`); `expect: viewer` shows it in
     the file viewer over the window. `download_viewer_close` closes the viewer with Escape. `download_space` rests on
@@ -5522,7 +5551,7 @@ def download_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict
                 time.sleep(1.0)
                 # AppKit's download rows list no identifier: the GPUI copy lends the row's frame, as both lay out
                 # alike.
-                rows = [e for c in (copy, copies[1]) for e in c.elements("browser.library.")
+                rows = [e for c in (copy, copies[-1]) for e in c.elements("browser.library.")
                         if e["label"].startswith(label) and e["frame"]]
                 result[f"{copy.kind}_row"] = rows[0]["frame"] if rows else None
                 if rows:
@@ -5532,7 +5561,7 @@ def download_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict
                     move_pointer(x + width / 2, y + height / 2)
                     time.sleep(0.8)
             else:
-                result["appkit_skipped"] = "Space on a hovered row needs the real pointer (--pointer)"
+                result["row_skipped"] = "Space on a hovered row needs the real pointer (--pointer)"
                 continue
             copy.keys(["space"], post=True)
             time.sleep(step.get("settle", 2.0))
@@ -5548,21 +5577,21 @@ def download_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict
             if copy.gpui and not POINTER_RUN[0]:
                 copy.control("download-unhover")
             time.sleep(0.8)
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
-        result["differs"] = 1.0 if not result.get("appkit_skipped") else 0.0
+        result["differs"] = 1.0 if not result.get("row_skipped") else 0.0
     return result
 
 
-def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def tray_remove_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """The real pointer rests on the Library button, which shows the downloads tray; the tray's row of the file then
     takes a right click and its menu's Remove from List, the pointer still on the button. Both trays are captured
     before and after, and both menus read."""
     name = step["name"]
     result: dict = {"name": name}
     # The button sits at the dock's leading end in both windows; other identifiers start with its own.
-    found = [e["frame"] for e in copies[1].elements("browser.sidebar.library") if e["id"] == "browser.sidebar.library"]
+    found = [e["frame"] for e in copies[-1].elements("browser.sidebar.library") if e["id"] == "browser.sidebar.library"]
     x, y, width, height = found[0] if found else [WINDOW_FRAME[0] + 10, WINDOW_FRAME[1] + 778, 28, 28]
     result["button"] = [x, y, width, height]
     menus = {}
@@ -5587,9 +5616,9 @@ def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         park_pointer()
         time.sleep(0.8)
     result["menu"] = menus
-    shown = compare(f"{name}-shown", out / f"{name}-shown.appkit.png", out / f"{name}-shown.gpui.png", out)
+    shown = compare(f"{name}-shown", out / f"{name}-shown.gpui.png", out)
     result["shown"] = shown
-    result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
+    result.update(compare(name, out / f"{name}.gpui.png", out))
     return result
 
 
@@ -5608,7 +5637,7 @@ SCENARIO.extend(SIDEBAR_SIDE_STEPS)
 
 # The same page opens two different fields. Clicking its address edits it in place, while the keyboard
 # shortcut and New Tab open a centered bar. Run these on a fresh fixture so each address is available.
-def check_download_row(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
+def check_download_row(step: dict, copies: tuple[Copy, ...], result: dict) -> None:
     """Two empty lists look identical. Check both the saved path and the visible row."""
     if filename := step.get("download_row"):
         for copy in copies:
@@ -5635,7 +5664,7 @@ def address_pane_titles(copy: Copy) -> list[str]:
     return sorted(e["label"] for e in copy.elements(prefix) if not e["id"].startswith(prefix + "close."))
 
 
-def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
+def check_address_field(step: dict, copies: tuple[Copy, ...], result: dict) -> None:
     if step.get("split_window_controls"):
         # Preserve duplicates so that two sets of window buttons fail just like a missing set.
         prefix = "browser.window.control."
@@ -5663,11 +5692,12 @@ def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> 
             x, y, w, h = matches[0]["frame"]
             left, top, *_ = copy.bounds()
             result[f"{copy.kind}_field"] = [x - left, y - top, w, h]
-        if "appkit_field" in result and "gpui_field" in result:
-            # The native text field includes its own insets. Its baseline and height differ by a few points.
-            delta = [abs(a - b) for a, b in zip(result["appkit_field"], result["gpui_field"])]
-            if any(d > limit for d, limit in zip(delta, (1, 3, 1, 2))):
-                result["placement_problem"] = f"address field frames differ by {delta} pt"
+        if "gpui_field" in result:
+            # Where the field stood in the accepted run, to a point.
+            stored = reference(step["name"], "field", result["gpui_field"])
+            delta = [abs(a - b) for a, b in zip(stored, result["gpui_field"])]
+            if any(d > 1 for d in delta):
+                result["placement_problem"] = f"address field frame moved by {delta} pt"
     if step.get("address_closed"):
         for copy in copies:
             if address_editor_open(copy):
@@ -6049,7 +6079,7 @@ SCENARIO.append({"name": "share", "share": True, "settle": 1.5, "pointer": True}
 SCENARIO.append({"name": "share-frames", "share_frames": True, "by_name": True})
 
 
-def share_frames_step(copies: tuple[Copy, Copy], pages: Pages, out: Path) -> dict:
+def share_frames_step(copies: tuple[Copy, ...], pages: Pages, out: Path) -> dict:
     """Each child must receive its click. None may read a share, even when it targets the main frame."""
     result = {"name": "share-frames", "differs": 0.0}
     url = pages.url("share-frames.html")
@@ -6138,7 +6168,7 @@ def onboarding_window(copy: Copy) -> dict | None:
     return next((w for w in found if w.get("is_on_screen") and round(w["bounds"]["width"]) == 820), None)
 
 
-def onboarding_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def onboarding_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     for copy in copies:
@@ -6180,8 +6210,8 @@ def onboarding_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
         shots[copy.kind] = path
         result[f"{copy.kind}_frame"] = [round(window["bounds"][key]) for key in ("x", "y", "width", "height")]
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
@@ -6192,7 +6222,7 @@ def about_window(copy: Copy, width: int = 440) -> dict | None:
     return next((w for w in found if w.get("is_on_screen") and round(w["bounds"]["width"]) == width), None)
 
 
-def about_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def about_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     shots = {}
@@ -6221,8 +6251,8 @@ def about_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
         shots[copy.kind] = path
         result[f"{copy.kind}_frame"] = [round(window["bounds"][key]) for key in ("x", "y", "width", "height")]
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
@@ -6233,7 +6263,7 @@ def password_service(copy: Copy) -> str:
     return f"com.levochkaa.OpenArc.passwords.Default.runtime-{copy.suffix}"
 
 
-def set_logins(copies: tuple[Copy, Copy], logins: list[tuple[str, str]], keep: bool) -> None:
+def set_logins(copies: tuple[Copy, ...], logins: list[tuple[str, str]], keep: bool) -> None:
     """Writes the made-up sign-ins into each copy's own keychain service, or takes them out again. Only the copies'
     services are touched; the item's account is the origin and username as the stores keep them. `parity/keychain`
     writes them, signed as the copies are, so a copy reads a password (Copy, Edit) without a keychain prompt."""
@@ -6247,7 +6277,7 @@ def set_logins(copies: tuple[Copy, Copy], logins: list[tuple[str, str]], keep: b
                 run([str(BIN / "keychain"), "delete", password_service(copy), account], check=False)
 
 
-def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def settings_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     if step.get("logins"):
         set_logins(copies, step["logins"], True)
         try:
@@ -6257,7 +6287,7 @@ def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return settings_pane_step(step, copies, out)
 
 
-def settings_pane_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def settings_pane_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     shots = {}
@@ -6298,14 +6328,14 @@ def settings_pane_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict
             capture_settings(copy, window, path)
             shots[copy.kind] = path
             result[f"{copy.kind}_frame"] = [round(window["bounds"][key]) for key in ("x", "y", "width", "height")]
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
 
 
-def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result: dict) -> dict:
+def settings_sheet_step(step: dict, copies: tuple[Copy, ...], out: Path, result: dict) -> dict:
     """Presses a control of the shown pane (`presses` times) and captures the alert sheet it opens over Settings (a
     window of its own), then answers it with `answer`. For a pop-up, `settings_choices` names the items chosen in turn
     (one press each), the last one opening the sheet. With `settings_pointer` the real pointer clicks the control,
@@ -6423,8 +6453,8 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
         if "save_to" in step:
             saved = Path(step["save_to"]) / copy.kind / step.get("saved", "")
             result[f"{copy.kind}_saved"] = bool(wait_until(saved.exists, 5, 0.3))
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
@@ -6442,29 +6472,59 @@ def load(path: Path, size: tuple[int, int] | None = None) -> Image.Image:
     return image
 
 
-def compare(name: str, appkit_path: Path, gpui_path: Path, out: Path) -> dict:
-    """Both windows and where they differ, side by side; the score is the share of pixels that differ visibly."""
-    appkit, gpui = Image.open(appkit_path), Image.open(gpui_path)
-    size = (max(appkit.width, gpui.width), max(appkit.height, gpui.height))
-    appkit, gpui = load(appkit_path, size), load(gpui_path, size)
-    difference = ImageChops.difference(appkit, gpui).convert("L")
+# What a run compares its steps with: the pictures and facts of the run last accepted as the reference
+# (`run --accept`), kept beside the copies, outside the repository. A step without a stored reference only plays and
+# keeps its picture.
+REFERENCE = WORK / "reference"
+ACCEPT = [False]
+
+
+def plain(value):
+    """A value as JSON gives it back (tuples as lists), so it compares with a stored one."""
+    return json.loads(json.dumps(value))
+
+
+def reference(name: str, key: str, value):
+    """A step's fact (a menu's items, a window's frame) as the accepted run had it; this run's own where none is
+    stored, so the step compares it with nothing. `--accept` stores this run's."""
+    path = REFERENCE / f"{name}.{key}.json"
+    if ACCEPT[0]:
+        REFERENCE.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+    return json.loads(path.read_text()) if path.exists() else plain(value)
+
+
+def compare(name: str, path: Path, out: Path) -> dict:
+    """The step's picture beside the accepted run's and where they differ; the score is the share of pixels that
+    differ visibly. Without a stored picture the step's own is all there is."""
+    stored = REFERENCE / f"{name}.png"
+    if ACCEPT[0]:
+        REFERENCE.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, stored)
+    if not stored.exists():
+        # Nothing to compare with: the step played and its picture is kept.
+        return {"differs": 0.0, "unreferenced": True, "captured": Path(path).name}
+    before, now = Image.open(stored), Image.open(path)
+    size = (max(before.width, now.width), max(before.height, now.height))
+    before, now = load(stored, size), load(path, size)
+    difference = ImageChops.difference(before, now).convert("L")
     changed = difference.point(lambda value: 255 if value > 24 else 0)
     share = ImageStat.Stat(changed).mean[0] / 255
-    heat = Image.blend(ImageOps.grayscale(appkit).convert("RGB"), Image.new("RGB", size, (0, 0, 0)), 0.55)
+    heat = Image.blend(ImageOps.grayscale(before).convert("RGB"), Image.new("RGB", size, (0, 0, 0)), 0.55)
     heat.paste(Image.new("RGB", size, (255, 40, 40)), (0, 0), changed)
     scale = 0.5
-    panes = [image.resize((int(size[0] * scale), int(size[1] * scale)), Image.LANCZOS) for image in (appkit, gpui, heat)]
+    panes = [image.resize((int(size[0] * scale), int(size[1] * scale)), Image.LANCZOS) for image in (before, now, heat)]
     label = 36
     sheet = Image.new("RGB", (sum(p.width for p in panes) + 2 * 12, panes[0].height + label), (24, 24, 24))
     draw = ImageDraw.Draw(sheet)
     x = 0
-    for title, pane in zip(("AppKit", "GPUI", f"differs: {share:.1%}"), panes):
+    for title, pane in zip(("Reference", "This run", f"differs: {share:.1%}"), panes):
         sheet.paste(pane, (x, label))
         draw.text((x + 10, 10), title, fill=(235, 235, 235))
         x += pane.width + 12
-    path = out / f"{name}.compare.png"
-    sheet.save(path)
-    return {"differs": round(share, 4), "compare": path.name}
+    sheet_path = out / f"{name}.compare.png"
+    sheet.save(sheet_path)
+    return {"differs": round(share, 4), "compare": sheet_path.name}
 
 
 def leading_edge(image: Image.Image, y: int) -> float | None:
@@ -6475,7 +6535,7 @@ def leading_edge(image: Image.Image, y: int) -> float | None:
     return next((float(x) for x, value in enumerate(row) if abs(value - page) <= 12 and value > 60), None)
 
 
-def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent: dict, out: Path,
+def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, ...], sent: dict, out: Path,
                    edge_y: float | None = None, crop: list[float] | None = None, *, peek: dict | None = None) -> dict:
     """Progress of each window from its state before the input to its final one, per frame, aligned on the input.
 
@@ -6564,10 +6624,6 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                 picks.append(Image.open(f).convert("RGB").resize((256, 164), Image.LANCZOS))
                 next_time = t + 33
         strips[copy.kind] = picks
-    app, gpui = (summary.get(kind, {}).get("document", {}) for kind in ("appkit", "gpui"))
-    if app and gpui:
-        summary["document_delta_ms"] = {k: round(gpui[k] - v, 2) if v is not None and gpui.get(k) is not None else None
-                                         for k, v in app.items() if k.endswith("_ms")}
     curves = {kind: curve for kind, curve in curves.items() if curve}
     if curves:
         plot_curves(curves, out / f"{name}.curve.png", name)
@@ -6608,14 +6664,14 @@ def plot_curves(curves: dict, path: Path, title: str) -> None:
     for ms in range(0, int(end) + 1, 50):
         x, _ = point(ms, 0)
         draw.text((x - 8, height - margin + 6), f"{ms}", fill=(110, 110, 110))
-    colors = {"appkit": (30, 110, 230), "gpui": (225, 80, 40)}
+    colors = {"peer": (30, 110, 230), "gpui": (225, 80, 40)}
     for kind, curve in curves.items():
         draw.line([point(t, p) for t, p in curve if t >= start], fill=colors[kind], width=2)
         for t, p in curve:
             if t >= start:
                 x, y = point(t, p)
                 draw.ellipse([x - 2, y - 2, x + 2, y + 2], fill=colors[kind])
-    draw.text((margin, 10), f"{title}: progress per frame, ms from each one's last still frame (blue AppKit, red GPUI)",
+    draw.text((margin, 10), f"{title}: progress per frame, ms from the last still frame",
               fill=(40, 40, 40))
     image.save(path)
 
@@ -6625,16 +6681,20 @@ def outcome(result: dict) -> str:
     whether a switch is on) whether that matched, as its 0 or 1 says."""
     if "skipped" in result:
         return "skipped"
-    if "appkit_pane_titles" in result and "gpui_pane_titles" in result:
-        missed = [ui for ui in ("appkit", "gpui") if f"{ui}_page_key_problem" in result]
+    problems = sorted(key for key in result if key.endswith("_problem"))
+    flagged = f"; problems: {', '.join(problems)}" if problems else ""
+    if any(key.endswith("_pane_titles") for key in result):
+        missed = sorted(key[:-len("_page_key_problem")] for key in result if key.endswith("_page_key_problem"))
         return f"wrong keyboard focus in {', '.join(missed)}" if missed else "page focus restored"
     if "compare" not in result:
         criterion = next((label for key, label in (("moved", "window frames"), ("frames", "window frames"),
-                                                   ("appkit_enabled", "switch states"), ("appkit_pip", "video window"))
+                                                   ("gpui_enabled", "switch states"), ("gpui_pip", "video window"))
                           if key in result), None)
         if criterion:
-            return f"{criterion} {'match' if result.get('differs', 1.0) == 0 else 'differ'}"
-    return f"differs {result['differs']:.1%}"
+            return f"{criterion} {'as expected' if result.get('differs', 1.0) == 0 else 'not as expected'}{flagged}"
+    if result.get("unreferenced"):
+        return "played, no reference to compare with" + flagged
+    return f"differs {result.get('differs', 1.0):.1%}" + flagged
 
 
 def report(results: list[dict], out: Path) -> Path:
@@ -6652,12 +6712,12 @@ def report(results: list[dict], out: Path) -> Path:
             block.append("<pre>" + html.escape("\n".join(requests)) + "</pre>")
         motion = result.get("motion")
         if motion:
-            facts = {k: v for k, v in motion.items() if k in ("appkit", "gpui")}
+            facts = {k: v for k, v in motion.items() if k in ("peer", "gpui")}
             block.append(f"<pre>{html.escape(json.dumps(facts, indent=1))}</pre>")
             if "curve" in motion:
                 block.append(f"<img src='{motion['curve']}'>")
             if "strip" in motion:
-                block.append(f"<p>Every ~33 ms from the input; top AppKit, bottom GPUI</p><img src='{motion['strip']}'>")
+                block.append(f"<p>Every ~33 ms from the input</p><img src='{motion['strip']}'>")
         menu = result.get("menu")
         if menu:
             columns = "".join(
@@ -6671,9 +6731,9 @@ def report(results: list[dict], out: Path) -> Path:
             block.append(f"<img src='{result['compare']}'>")
         rows.append("\n".join(block))
     page = out / "index.html"
-    page.write_text("<!doctype html><meta charset=utf-8><title>GPUI parity</title><style>body{font:14px system-ui;"
+    page.write_text("<!doctype html><meta charset=utf-8><title>GPUI shell scenario</title><style>body{font:14px system-ui;"
                     "margin:24px;background:#f4f4f4}img{max-width:100%;display:block;margin:8px 0}"
-                    ".problem{color:#b00}</style><h1>GPUI parity</h1>" + "\n".join(rows))
+                    ".problem{color:#b00}</style><h1>GPUI shell scenario</h1>" + "\n".join(rows))
     (out / "results.json").write_text(json.dumps(results, indent=1))
     return page
 
@@ -6703,13 +6763,9 @@ SCENARIO.extend(CAPTURE_AREA_STEPS)
 
 
 def capture_step_window(step: dict, copy: Copy, path: Path) -> Path:
-    """The copy's window, or with `composite` the GPUI copy's window with its other windows over it, as the screen
-    shows them: the shell's overlays over a page are windows of their own, where AppKit's are views in the window.
-    `composite: "appkit"` does it for the AppKit copy instead, whose panels over the page are child windows where the
-    shell draws them in its window (the toolbar's palette, the bookmarks bar's folders); `composite: "both"` for both,
-    as for the engine's own dialogs over a page."""
-    wanted = step.get("composite")
-    if not wanted or (wanted != "both" and copy.gpui != (wanted != "appkit")):
+    """The copy's window, or with `composite` its window with its other windows over it, as the screen shows them:
+    the shell's overlays over a page, and the engine's own dialogs, are windows of their own."""
+    if not step.get("composite"):
         return copy.capture(path)
     copy.capture(path)
     found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
@@ -6812,7 +6868,7 @@ MAX_STEPS: list[dict] = [
 SCENARIO.extend(MAX_STEPS)
 
 
-def max_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def max_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """Plays a Max step's actions in both copies at once, then compares the windows. One copy after the other, the
     first one's state ran ahead by the second one's waits: its Tidy Downloads card gone (8 s) before the capture and
     Undo, its preview loaded and its Tidy Tabs done, the agent's pill left only in the second one."""
@@ -6833,7 +6889,7 @@ def max_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     if step.get("still", True):
         settle_both(copies, out / f"{step['name']}.settle")
     shots = {copy.kind: copy.capture(out / f"{step['name']}.{copy.kind}.png") for copy in copies}
-    result = {"name": step["name"], **compare(step["name"], shots["appkit"], shots["gpui"], out)}
+    result = {"name": step["name"], **compare(step["name"], shots["gpui"], out)}
     if any(notes.values()):
         result["notes"] = notes
     return result
@@ -6902,7 +6958,7 @@ def max_actions(actions: list, copy: Copy) -> str:
     return noted
 
 
-def today_groups_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def today_groups_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """Quits both copies, puts the fixture's session back with the step's headings over Space 1's Today tabs (found
     by title in the fixture), and starts them again."""
     database = FIXTURE / "Session" / "OpenArc.sqlite"
@@ -6931,7 +6987,7 @@ def today_groups_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     time.sleep(step.get("settle", 1.0))
     settle_both(copies, out / f"{step['name']}.settle")
     shots = {copy.kind: copy.capture(out / f"{step['name']}.{copy.kind}.png") for copy in copies}
-    return {"name": step["name"], **compare(step["name"], shots["appkit"], shots["gpui"], out)}
+    return {"name": step["name"], **compare(step["name"], shots["gpui"], out)}
 
 
 # MARK: - Agents
@@ -7205,7 +7261,7 @@ def enter_email(copy: Copy) -> None:
         wait_until(lambda: copy.elements("browser.settings.account.email"), 8, 0.5)
 
 
-def signed_out_first(copies: tuple[Copy, Copy], result: dict, restart, out: Path, name: str) -> None:
+def signed_out_first(copies: tuple[Copy, ...], result: dict, restart, out: Path, name: str) -> None:
     """Each copy starts the step's sign-in signed out. A session a stopped step left behind is signed out, and the
     copy starts again from the fixture by `restart`: showing Accounts with that session bound the profile to its
     account, which the new server's account would be refused as another's. Accounts shows again after."""
@@ -7230,7 +7286,7 @@ def signed_out_first(copies: tuple[Copy, Copy], result: dict, restart, out: Path
         result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
 
 
-def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def account_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     server = AccountServer()
@@ -7268,8 +7324,8 @@ def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 path = out / f"{name}.{copy.kind}.png"
                 capture_settings(copy, window, path)
                 shots[copy.kind] = path
-        if len(shots) == 2:
-            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        if len(shots) == len(copies):
+            result.update(compare(name, shots["gpui"], out))
         else:
             result["differs"] = 1.0
         # The session leaves the copies' keychain items again.
@@ -7292,10 +7348,16 @@ def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
-def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def sync_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
-    appkit, gpui = copies
+    # Two clients of one account: the run's copy and its peer, which makes what the copy then pulls.
+    (gpui,), peer = copies, Copy("peer")
+    if not peer.app.exists():
+        return {"name": name, "skipped": "no peer copy: run `parity.py prepare APP` again"}
+    peer.reset_defaults()
+    peer.restore_profile()
+    run_copies, copies = copies, (peer, gpui)
     server = SyncServer()
 
     def start(copy: Copy) -> None:
@@ -7337,10 +7399,10 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             act({"focus": "browser.settings.account.code", "type": codes[-1]}, copy)
             press(copy, "browser.settings.account.sign-in-with-code")
             time.sleep(2.0)
-        agent(appkit, "space", "new", SYNC_SPACE)
-        agent(appkit, "open", f"http://{HOST}:{PORT}/article.html")
-        agent(appkit, "pin")
-        # The GPUI copy pulls every 15 s; then the AppKit copy pulls once more, so both lines show one minute.
+        agent(peer, "space", "new", SYNC_SPACE)
+        agent(peer, "open", f"http://{HOST}:{PORT}/article.html")
+        agent(peer, "pin")
+        # The copy pulls every 15 s; then the peer pulls once more, so both lines show one minute.
         if not wait_until(lambda: SYNC_SPACE in agent(gpui, "spaces"), 60, 2):
             result["gpui_problem"] = "the synced Space did not arrive"
         time.sleep(16)
@@ -7351,8 +7413,8 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 path = out / f"{name}-account.{copy.kind}.png"
                 capture_settings(copy, window, path)
                 shots[copy.kind] = path
-        if len(shots) == 2:
-            result["account"] = compare(f"{name}-account", shots["appkit"], shots["gpui"], out)
+        if len(shots) == len(copies):
+            result["account"] = compare(f"{name}-account", shots["gpui"], out)
         # The browser windows without Settings over them, on the synced Space and its pinned page.
         for copy in copies:
             start(copy)
@@ -7368,7 +7430,7 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(step.get("settle", 2.0))
         settle_both(copies, out / f"{name}.settle")
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         # Both sign out, and the next steps start from the fixture again.
         settings_step({"name": f"{name}-close", "settings": "Accounts", "settle": 1.5}, copies, out)
         for copy in copies:
@@ -7379,16 +7441,16 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         for copy in copies:
             copy.stop()
             copy.restore_profile()
-        for copy in copies:
+        for copy in run_copies:
             copy.launch()
             copy.find_window()
         time.sleep(6)
-        for copy in copies:
+        for copy in run_copies:
             copy.place()
     return result
 
 
-def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def share_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     server = SyncServer()
@@ -7434,7 +7496,7 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"no button {answer!r}"
             note_own_input()
             time.sleep(0.8)
-        result[part] = (compare(f"{name}-{part}", shots["appkit"], shots["gpui"], out) if len(shots) == 2
+        result[part] = (compare(f"{name}-{part}", shots["gpui"], out) if len(shots) == len(copies)
                         else {"differs": 1.0})
 
     def from_menu(prefix: str, item: str, label: str = ""):
@@ -7523,7 +7585,7 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             copy.place()
         settle_both(copies, out / f"{name}.settle")
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         settings_step({"name": f"{name}-close", "settings": "Accounts", "settle": 1.5}, copies, out)
         for copy in copies:
             if not sign_out(copy):
@@ -7542,7 +7604,7 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
-def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     if step["agent"] == "consent":
@@ -7572,8 +7634,8 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 output, errors = "", "no answer"
             result[f"{copy.kind}_answer"] = (output.strip().splitlines() or [errors.strip()])[0][:200]
             result[f"{copy.kind}_tabs"] = len(output.strip().splitlines())
-        if len(shots) == 2:
-            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        if len(shots) == len(copies):
+            result.update(compare(name, shots["gpui"], out))
         else:
             result["differs"] = 1.0
         return result
@@ -7595,29 +7657,29 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             # Every command both list, and those whose availability differs.
             listed = {kind: {entry["id"]: entry for entry in answer} if isinstance(answer, list) else {}
                       for kind, answer in answers.items()}
-            appkit, gpui = listed["appkit"], listed["gpui"]
-            result["missing"] = [id for id in appkit if id not in gpui]
-            result["titles_differ"] = [id for id in appkit if id in gpui and appkit[id]["title"] != gpui[id]["title"]]
-            result["available_only_appkit"] = [id for id in appkit if appkit[id]["available"]
-                                               and not gpui.get(id, {}).get("available")]
-            result["available_only_gpui"] = [id for id in gpui if gpui[id]["available"]
-                                             and not appkit.get(id, {}).get("available")]
-            # `show`: the availability of these commands in each copy, as the step's point.
-            result["shown"] = {id: [listed[kind].get(id, {}).get("available") for kind in ("appkit", "gpui")]
-                               for id in step.get("show", [])}
-            result["differs"] = round(len(result["missing"]) / max(len(appkit), 1), 4)
+            gpui = listed["gpui"]
+            stored = reference(name, "commands", gpui)
+            result["missing"] = [id for id in stored if id not in gpui]
+            result["titles_differ"] = [id for id in stored if id in gpui and stored[id]["title"] != gpui[id]["title"]]
+            result["no_longer_available"] = [id for id in stored if stored[id]["available"]
+                                             and not gpui.get(id, {}).get("available")]
+            result["newly_available"] = [id for id in gpui if gpui[id]["available"]
+                                         and not stored.get(id, {}).get("available")]
+            # `show`: the availability of these commands, as the step's point.
+            result["shown"] = {id: gpui.get(id, {}).get("available") for id in step.get("show", [])}
+            result["differs"] = round(len(result["missing"]) / max(len(stored), 1), 4)
             return result
         if step.get("keep"):
             answers = {kind: {key: answer.get(key) for key in step["keep"]} if isinstance(answer, dict) else answer
                        for kind, answer in answers.items()}
         result["answers"] = answers
-        result["differs"] = 0.0 if answers["appkit"] == answers["gpui"] else 1.0
+        result["differs"] = 0.0 if reference(name, "answers", answers["gpui"]) == plain(answers["gpui"]) else 1.0
         if not step.get("capture"):
             return result
         answers_differ = result["differs"]
         time.sleep(step.get("settle", 1.0))
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result.update(compare(name, shots["gpui"], out))
         result["answers_differ"] = answers_differ
         return result
     if step["agent"] == "run":
@@ -7654,11 +7716,11 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = errors.strip()[:200]
     time.sleep(step.get("settle", 1.0))
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
-    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    result.update(compare(name, shots["gpui"], out))
     return result
 
 
-def plugin_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+def plugin_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     """The smoke test's plugin through each copy's own `openarc`: `consent` turns it on and captures the consent panel
     before pressing Allow, `run` runs a command and captures the window (a toast), `view` runs a command with a view
     and captures its panel, `theme` picks the plugin's theme and `disable` turns it off."""
@@ -7736,8 +7798,8 @@ def plugin_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     if step["plugin"] not in ("consent", "view"):
         time.sleep(step.get("settle", 1.0))
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
-    if len(shots) == 2:
-        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(shots) == len(copies):
+        result.update(compare(name, shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
@@ -7751,16 +7813,18 @@ def main() -> None:
     parser.add_argument("--pointer", action="store_true", help="also run steps that move the real pointer or show menus: only while nobody uses the Mac")
     parser.add_argument("--mac-free", action="store_true",
                         help="with --pointer: the owner said nobody uses the Mac, so pointer steps skip the idle check")
-    parser.add_argument("--keep", action="store_true", help="leave both copies running after the run")
+    parser.add_argument("--keep", action="store_true", help="leave the copy running after the run")
+    parser.add_argument("--accept", action="store_true",
+                        help="keep this run's pictures and facts as the reference later runs are compared with")
     options = parser.parse_args()
     if options.action == "prepare":
         if not options.names:
             parser.error("prepare needs the built OpenArc.app")
         prepare(Path(options.names[0]).resolve())
     elif options.action == "seed":
-        seed(Copy("appkit"))
+        seed(Copy("gpui"))
     elif options.action == "stop":
-        for copy in (Copy("appkit"), Copy("gpui")):
+        for copy in (Copy("gpui"), Copy("peer")):
             copy.stop()
     else:
         build_tools()
@@ -7777,12 +7841,12 @@ def main() -> None:
             steps.insert(0, SCENARIO[0])
         shutil.rmtree(options.out, ignore_errors=True)
         options.out.mkdir(parents=True)
+        ACCEPT[0] = options.accept
         try:
             results = play(steps, options.out, options.pointer, options.mac_free)
         finally:
             if not options.keep:
-                for copy in (Copy("appkit"), Copy("gpui")):
-                    copy.stop()
+                Copy("gpui").stop()
         page = report(results, options.out)
         for result in results:
             print(f"{result['name']:22} " + outcome(result))

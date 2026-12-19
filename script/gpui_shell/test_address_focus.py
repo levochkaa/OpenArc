@@ -37,21 +37,21 @@ class AddressFocusTests(unittest.TestCase):
     def test_each_shell_must_send_the_key_only_to_the_new_pane(self):
         for titles in (["Address Orange B", "Address Blue"], ["Address Orange", "Address Blue"],
                        ["Address Orange", "Address Blue B"], ["Address Orange B", "Address Blue B"]):
-            copies = (self.copy("appkit", titles), self.copy("gpui", titles))
+            copies = (self.copy("peer", titles), self.copy("gpui", titles))
             result = {}
             runner.check_address_field(self.step, copies, result)
             for copy in copies:
                 self.assertEqual(copy.kind + "_page_key_problem" in result, titles != ["Address Orange B", "Address Blue"])
 
     def test_focus_failure_is_visible_even_if_the_images_match(self):
-        copies = (self.copy("appkit", ["Address Orange B", "Address Blue"]),
+        copies = (self.copy("peer", ["Address Orange B", "Address Blue"]),
                   self.copy("gpui", ["Address Orange", "Address Blue"]))
         result = {"differs": 0.0}
         runner.check_address_field(self.step, copies, result)
         self.assertEqual(runner.outcome(result), "wrong keyboard focus in gpui")
 
     def test_sidebar_controls_leave_the_tree_and_return_when_pinned(self):
-        copy = runner.Copy("appkit")
+        copy = runner.Copy("peer")
         page = [{"id": "browser.split.pane-bar.close.1"}]
         sidebar = [{"id": "browser.sidebar." + key} for key in ("url", "new-tab")]
         for name, visible in (("address-split-toggle", False), ("address-split-reveal", True), ("reveal-tab", True)):
@@ -60,7 +60,7 @@ class AddressFocusTests(unittest.TestCase):
                 result = {}
                 copy.elements = Mock(return_value=rows)
                 runner.check_address_field(step, (copy,), result)
-                self.assertEqual("appkit_sidebar_problem" in result, rows != (page + sidebar if visible else page))
+                self.assertEqual("peer_sidebar_problem" in result, rows != (page + sidebar if visible else page))
 
     def test_split_has_one_set_of_window_buttons_during_sidebar_and_library_changes(self):
         copy = runner.Copy("gpui")
@@ -76,26 +76,26 @@ class AddressFocusTests(unittest.TestCase):
     def test_exit_library_returns_input_to_the_same_pane(self):
         step = next(s for s in runner.ADDRESS_STEPS if s["name"] == "address-split-library-key")
         before = ["Address Blue", "Address Orange B B"]
-        copies = (self.copy("appkit", before), self.copy("gpui", before))
+        copies = (self.copy("peer", before), self.copy("gpui", before))
         for copy in copies:
             self.assertIsNone(runner.act(step, copy))
             copy.keys.assert_called_once_with(["b"], post=True)
-        copies[0].elements = self.copy("appkit", ["Address Blue", "Address Orange B B B"]).elements
+        copies[0].elements = self.copy("peer", ["Address Blue", "Address Orange B B B"]).elements
         result = {}
         runner.check_address_field(step, copies, result)
         self.assertEqual(runner.outcome(result), "wrong keyboard focus in gpui")
 
     def test_sidebar_toggle_requires_a_second_key_in_the_same_pane(self):
         step = next(s for s in runner.ADDRESS_STEPS if s["name"] == "address-split-toggle-key")
-        copies = (self.copy("appkit", ["Address Blue", "Address Orange B"]),
+        copies = (self.copy("peer", ["Address Blue", "Address Orange B"]),
                   self.copy("gpui", ["Address Blue", "Address Orange B"]))
         for copy in copies:
             self.assertIsNone(runner.act(step, copy))
             copy.keys.assert_called_once_with(["b"], post=True)
-        copies[0].elements = self.copy("appkit", ["Address Blue", "Address Orange B B"]).elements
+        copies[0].elements = self.copy("peer", ["Address Blue", "Address Orange B B"]).elements
         result = {}
         runner.check_address_field(step, copies, result)
-        self.assertNotIn("appkit_page_key_problem", result)
+        self.assertNotIn("peer_page_key_problem", result)
         self.assertIn("gpui_page_key_problem", result)
 
 

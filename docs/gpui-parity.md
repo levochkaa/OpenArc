@@ -3,8 +3,7 @@
 The [GPUI shell](gpui-shell.md) is OpenArc's interface on macOS, Windows and Linux. The Mac app's earlier AppKit
 interface was its reference for layout, input, visual states, and animation timing
 ([appkit-animations.md](appkit-animations.md), [appkit-ui.md](appkit-ui.md)); it no longer starts for a person, and
-its code is being removed. Until it is gone, the loop below still starts it in its comparison copy with
-`--openarc-developer-appkit` ([gpui-shell.md](gpui-shell.md#launch-on-the-mac)). Windows and Linux use GPUI with
+its code is being removed. The loop below plays its scenario on the shell alone. Windows and Linux use GPUI with
 platform-specific shortcuts, input, and menus.
 
 The [Chrome engine](chrome-engine.md) is the default on every desktop platform. Check the same scenarios with
@@ -13,37 +12,45 @@ Linux. Record unsupported cases and missing hardware separately from passing che
 
 ## The loop
 
-Each run writes `binaries.json` after refreshing the GPUI library. Compare the Mach-O UUIDs by architecture before
-comparing runs, because the GPUI copy can use a different library than the one originally packaged with the app.
-
-Run `script/gpui_shell/parity.py run share-frames` by itself with the Chrome engine. Both isolated copies use the
-local server. Each must deliver three trusted clicks, keep the original page open, and make no request for a shared
-link. The cases cover a child targeting itself, and same-origin and cross-origin frames targeting the top page.
-
-`script/gpui_shell/parity.py` runs both interfaces side by side and compares them:
+`script/gpui_shell/parity.py` plays one scenario on the Mac's GPUI shell and checks each step:
 
 ```sh
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app   # copies and profile fixture
 script/gpui_shell/parity.py run                       # every step; or name steps: run sidebar-hide next-space
+script/gpui_shell/parity.py run --accept              # the same, and keep this run as the reference
 script/gpui_shell/parity.py stop
 ```
 
-- **Two isolated copies of one built app**, each with its own bundle id, defaults and profile suffix
-  (`OpenArcParityAppKit.app`, `parity-appkit`, started with `--openarc-developer-appkit`; `OpenArcParityGPUI.app`,
-  `parity-gpui`, with the shell's library inside). Both run the Chrome engine and start in the background with `--no-activate` through LaunchServices,
-  as the smoke test's copy does ([smoke-test.md](smoke-test.md)), with the solid chrome background: the blurred
-  one shows whatever lies behind the window (`window-blurred` starts both again with it on). Lev's OpenArc is never touched.
-- **One profile fixture.** `prepare` writes it with the AppKit copy's agent interface (`openarc open`, `pin`,
-  `space new`): two Spaces, two pinned and four temporary tabs on local pages
-  (`script/gpui_shell/parity/pages`, served on `openarc-parity.localhost:47731`: `localhost` and `127.0.0.1` would put them in Developer Mode).. Each `run` copies the fixture's session into
-  both profiles, so both windows start from the same state. The interfaces give a restored tab ids of their own,
-  so steps find rows by their title.
-- **One scenario for both.** `SCENARIO` in `parity.py` lists the steps. A step presses a control by its
-  accessibility identifier, sends keys or types, then waits and captures both windows. The GPUI shell gives its
-  controls the AppKit interface's identifiers (`browser.sidebar.tab.<id>`, `browser.site.back`,
-  `browser.sidebar.new-tab`) through GPUI's AccessKit support, so the same identifier finds the same control in
-  both. AccessKit maps them to UI Automation's `AutomationId` on Windows and AT-SPI on Linux, so the scenario
+It compared the AppKit interface and the shell side by side until the AppKit interface stopped starting; the
+measurements below (**Where it stands**, the inventory) are from those runs. Now:
+
+- **One isolated copy of a built app**, with its own bundle id, defaults and profile suffix (`OpenArcParityGPUI.app`,
+  `parity-gpui`). It runs the Chrome engine and starts in the background with `--no-activate` through
+  LaunchServices, as the smoke test's copy does ([smoke-test.md](smoke-test.md)), with the solid chrome background:
+  the blurred one shows whatever lies behind the window (`window-blurred` starts it again with it on). Lev's OpenArc
+  is never touched. A second copy, the peer (`OpenArcParityPeer.app`, `parity-peer`), starts only for the steps two
+  clients of one account take (`sync`): it makes what the run's copy then pulls.
+- **One profile fixture.** `prepare` writes it with the copy's agent interface (`openarc open`, `pin`,
+  `space new`) and the shell's control file (Tabs ▸ New Folder…'s action): two Spaces, two pinned and four temporary
+  tabs on local pages (`script/gpui_shell/parity/pages`, served on `openarc-parity.localhost:47731`: `localhost` and
+  `127.0.0.1` would put them in Developer Mode), an empty folder, two Favorites and the page a first launch opened,
+  the last three written into the session's database. Each `run` copies the fixture's session into the copy's
+  profile. A restored tab gets a new id, so steps find rows by their title. `linux_check.py` and `windows_check.py`
+  take the same fixture.
+- **One scenario.** `SCENARIO` in `parity.py` lists the steps. A step presses a control by its accessibility
+  identifier, sends keys or types, then waits, checks what the window shows (a control is there, a window opened, a
+  switch is on: a failed check is the step's `…_problem`) and captures the window. The shell names its controls
+  through GPUI's AccessKit support (`browser.sidebar.tab.<id>`, `browser.site.back`, `browser.sidebar.new-tab`);
+  AccessKit maps the identifiers to UI Automation's `AutomationId` on Windows and AT-SPI on Linux, so the scenario
   carries over to those systems.
+- **The reference.** `run --accept` keeps the run's pictures and facts (a menu's items, a window's frame, the
+  commands the agent lists) in `~/Library/Caches/OpenArcParity/reference`, outside the repository: hundreds of
+  pictures that change with every interface change do not belong in git, and a picture from another Mac's display
+  would differ anyway. A later run shows each step's picture beside the accepted one with the pixels that differ
+  (more than 24 levels of gray) and their share (`<step>.compare.png`), and reports a fact that changed. A step
+  without a stored reference only plays, checks its state and keeps its picture ("played, no reference to compare
+  with"). Accept a run after looking at its report; the reference is what the shell looked like then, not a
+  specification.
 - **Input without focus.** `parity/ax.swift` presses elements (`AXPress`) and posts keys to the process
   (`CGEventPostToPid`), with the Latin character set on the event, so the user's keyboard layout changes nothing.
   A combo that is a menu item's key equivalent presses that menu item, as the key does in an active app; a
@@ -58,9 +65,7 @@ script/gpui_shell/parity.py stop
   `popup_arrow` cuts the arrow a GPUI popover draws inside its window off its picture. A `record_popup` step records
   each copy's window region with all of the copy's windows in it (`frames app:PID:…`), so a popover's open or close
   curve shows.
-- **Pictures.** For each step: both windows and a third pane with the pixels that differ (more than 24 levels of
-  gray), and the share of such pixels (`<step>.compare.png`).
-- **Motion.** A step with `record` captures both windows with ScreenCaptureKit (`parity/frames.swift`, up to
+- **Motion.** A step with `record` captures the window with ScreenCaptureKit (`parity/frames.swift`, up to
   120 frames a second) while the input goes out. Its progress curve shows each window's frames from its state before
   the input (0) to its last one (1), in ms after the input. The curve works for a fade, a slide and a resize alike.
   `<step>.curve.png` plots both curves and `<step>.strip.png` shows the frames every 33 ms. `results.json` has the
@@ -181,6 +186,17 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   reference; the control file works there too.
 
 ## Where it stands
+
+**The first runs with one copy (2026-12-19 and 20, in the background, no `--pointer`).** The whole scenario played
+and was accepted as the reference: 682 steps, 130 of them skipped (they bring the copy to the front or move the
+pointer), 497 played with no problem and 55 with one. Of those, 16 only name what the background start held back (the
+copy asked for attention or tried to come forward: `screen_problem`), and the rest stand in nine groups (Portrait
+capture, a note's format bar, an Easel's text menu, Boosts, Peek, Picture in Picture, a split's name, Accounts and
+sync), where a step waits on one that was skipped: a menu, a selection or a press that needs the pointer. Those nine
+groups (135 steps) were played again on an idle Mac by this runner and by the two-copy runner it replaces: the same 31
+steps reported the same problem for the GPUI copy in both, so none comes from the change of runner. The Mac was busy
+with builds during the whole-scenario run (the Max steps' `openarc` calls ran into their 60 s limit), so its
+pictures are worth accepting again from a run on an idle Mac.
 
 **Today's background-checked fixes under the real pointer, and the steps above 2 % (2026-12-12, 18:30–22:30, fresh
 build, `--pointer` with the idle gate, `OPENARC_PARITY_ALLOW_FRONT=1`).** New steps (`POINTER_CHECK_STEPS`): the
