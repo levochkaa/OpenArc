@@ -48,7 +48,6 @@ struct BrowserEngineChoiceTests {
         #expect(next == kept)
         #expect(BrowserEngineChoice.launchEngine(arguments: next, preferred: .chrome, chromeEngineAvailable: true)
             == .chrome)
-        #expect(BrowserInterfaceChoice.relaunchArguments(arguments) == arguments.filter { $0 != "--openarc-ui=gpui" })
     }
 
     @Test func theWebKitToggleGoesBackToTheChromeEngineWhenItIsOff() throws {

@@ -423,13 +423,11 @@ static int BrowserRunOnLadybirdEngine(int argc, char* argv[]) {
 }
 
 int main(int argc, char* argv[]) {
-  // The GPUI shell is a second interface that brings its own engine setup (docs/gpui-shell.md).
+  // The GPUI shell draws the app's windows and brings its own engine setup (docs/gpui-shell.md).
   if (BrowserShouldRunGPUIShell()) {
-    int code = BrowserRunGPUIShell(argc, argv);
-    if (code != BROWSER_GPUI_SHELL_NOT_LOADED) {
-      return code;
-    }
+    return BrowserRunGPUIShell(argc, argv);
   }
+  // The developer's comparison copy alone gets here (docs/gpui-parity.md): the AppKit interface.
   // Runs while the engine loads, before a restored page can ask for the same.
   BrowserStartLaunchWarmup();
   if (BrowserShouldRunLadybirdEngine()) {

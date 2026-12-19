@@ -390,13 +390,13 @@ xcodebuild_arguments() {
   fi
 }
 
-# The GPUI shell's library (docs/gpui-shell.md), which the app's build then stages into Contents/Frameworks
-# (script/stage_engines.sh), so Settings ▸ Advanced ▸ Interface can pick it. Cargo builds it, on the Linux build
-# host when it answers (OPENARC_GPUI_BUILD_HOST=local builds here). A failed build stops the app's;
-# OPENARC_BUILD_GPUI_SHELL=0 skips it, and the app then stages the library built last, if any.
+# The GPUI shell's library (docs/gpui-shell.md), the app's interface, which the app's build then stages into
+# Contents/Frameworks (script/stage_engines.sh). Cargo builds it, on the Linux build host when it answers
+# (OPENARC_GPUI_BUILD_HOST=local builds here). A failed build stops the app's; OPENARC_BUILD_GPUI_SHELL=0 skips it,
+# and the app then stages the library built last, failing when there is none.
 build_gpui_shell() {
   if [[ "${OPENARC_BUILD_GPUI_SHELL:-1}" == "0" ]]; then
-    echo "note: OPENARC_BUILD_GPUI_SHELL=0; the app takes the GPUI shell built last, if any"
+    echo "note: OPENARC_BUILD_GPUI_SHELL=0; the app takes the GPUI shell built last"
     return
   fi
   local arguments=(build)

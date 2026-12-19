@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome 是默认设置。 WebKit 和 Ladybird 使用单独的 cookie，因此网站可能会要求您重新登录。使用 WebKit 或 Ladybird 启动 OpenArc 后切换回 Chrome 需要重新启动。";
-"browser.settings.interface" = "界面";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI是OpenArc的实验接口，与Windows和Linux共享。您的窗口和选项卡保持打开状态。切换需要重新启动。";
-"browser.settings.interface.missing" = "此版本不包含 GPUI，因此 OpenArc 使用 AppKit。";
-"browser.settings.interface.relaunch.title" = "重新启动可以更改界面吗？";
-"browser.settings.interface.relaunch.message" = "OpenArc 仅在启动时选择其接口，因此此开关需要重新启动。您的窗口和选项卡随后会重新打开。";
 "browser.settings.engine.webkit.only" = "此版本仅在 WebKit 上运行。";
 "browser.webkit_engine.internal_page.title" = "不适用于 WebKit";
 "browser.webkit_engine.internal_page" = "此页面属于 Chromium，当 OpenArc 在 WebKit 上运行时不可用。";

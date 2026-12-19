@@ -1,5 +1,4 @@
-//! Settings ▸ General's Engine and Interface rows on the Mac (`engineRow`, `interfaceRow`): what draws the pages and
-//! what draws the windows, under the AppKit interface's keys (`BrowserEngineChoice`, `BrowserInterfaceChoice`).
+//! Settings ▸ General's Engine row: what draws the pages, under the Mac app's keys (`BrowserEngineChoice`).
 
 use gpui::{AnyElement, IntoElement, Window};
 
@@ -172,48 +171,4 @@ fn offer_relaunch(title: &str, message: &str, setting: RelaunchSetting, window: 
         }
     })
     .detach();
-}
-
-/// Interface: AppKit or this shell for the app's windows, read by the app's `main()` at launch. This process draws
-/// with GPUI, so choosing AppKit asks to relaunch. The library is in the bundle, since this shell runs from it. Only the
-/// Mac has the AppKit interface.
-#[cfg(target_os = "macos")]
-pub(super) fn interface_row(colors: &Colors, window: &Window) -> AnyElement {
-    const OPTIONS: [(&str, &str); 2] =
-        [("appkit", "browser.settings.interface.appkit"), ("gpui", "browser.settings.interface.gpui")];
-    let current = prefs::choice(key::INTERFACE, &["appkit", "gpui"], "appkit");
-    let popup = controls::popup(
-        "browser.settings.interface",
-        t("browser.settings.interface"),
-        OPTIONS.iter().map(|(_, title)| t(title)).collect(),
-        OPTIONS.iter().position(|(value, _)| *value == current),
-        true,
-        colors,
-        window,
-        |index, window, cx| {
-            let Some((value, _)) = OPTIONS.get(index) else { return };
-            if prefs::choice(key::INTERFACE, &["appkit", "gpui"], "appkit") == *value {
-                return;
-            }
-            prefs::set_text(key::INTERFACE, Some(value));
-            refresh(cx);
-            if *value != "gpui" {
-                offer_relaunch(
-                    "browser.settings.interface.relaunch.title",
-                    "browser.settings.interface.relaunch.message",
-                    RelaunchSetting::Interface,
-                    window,
-                    cx,
-                );
-            }
-        },
-    );
-    controls::setting_row(
-        Some("interface"),
-        t("browser.settings.interface"),
-        Some(t("browser.settings.interface.detail")),
-        controls::picker_column(popup),
-        colors,
-    )
-    .into_any_element()
 }

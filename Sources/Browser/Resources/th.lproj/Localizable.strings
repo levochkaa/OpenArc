@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome เป็นค่าเริ่มต้น WebKit และ Ladybird ใช้คุกกี้แยกกัน ดังนั้นไซต์ต่างๆ อาจขอให้คุณลงชื่อเข้าใช้อีกครั้ง การสลับกลับเป็น Chrome หลังจากเริ่ม OpenArc ด้วย WebKit หรือ Ladybird จำเป็นต้องเปิดใหม่";
-"browser.settings.interface" = "อินเทอร์เฟซ";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI เป็นอินเทอร์เฟซทดลองของ OpenArc ซึ่งแชร์กับ Windows และ Linux หน้าต่างและแท็บของคุณยังคงเปิดอยู่ การสลับต้องมีการเปิดใหม่";
-"browser.settings.interface.missing" = "โครงสร้างนี้ไม่มี GPUI ดังนั้น OpenArc จึงใช้ AppKit";
-"browser.settings.interface.relaunch.title" = "เปิดใหม่เพื่อเปลี่ยนอินเทอร์เฟซ?";
-"browser.settings.interface.relaunch.message" = "OpenArc จะเลือกอินเทอร์เฟซเฉพาะเมื่อเริ่มต้นระบบ ดังนั้นสวิตช์นี้จึงจำเป็นต้องเปิดใช้งานใหม่ หน้าต่างและแท็บของคุณจะเปิดขึ้นอีกครั้งในภายหลัง";
 "browser.settings.engine.webkit.only" = "บิลด์นี้ทำงานบน WebKit เท่านั้น";
 "browser.webkit_engine.internal_page.title" = "ไม่มีให้บริการใน WebKit";
 "browser.webkit_engine.internal_page" = "หน้านี้เป็นของ Chromium และไม่สามารถใช้งานได้ในขณะที่ OpenArc ทำงานบน WebKit";

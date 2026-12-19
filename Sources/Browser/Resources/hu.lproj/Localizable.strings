@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "A Chrome az alapértelmezett. A WebKit és a Ladybird külön cookie-kat használ, így a webhelyek ismételt bejelentkezést kérhetnek. Az OpenArc WebKit vagy Ladybird segítségével történő elindítása után a Chrome-ra való visszaváltáshoz újra kell indítani.";
-"browser.settings.interface" = "Interfész";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "A GPUI az OpenArc kísérleti felülete, megosztva Windows és Linux rendszerrel. Az ablakok és a lapok nyitva maradnak. A váltáshoz újra kell indítani.";
-"browser.settings.interface.missing" = "Ez a build nem tartalmaz GPUI-t, ezért az OpenArc AppKit-et használ.";
-"browser.settings.interface.relaunch.title" = "Újraindítja a kezelőfelület módosításához?";
-"browser.settings.interface.relaunch.message" = "Az OpenArc csak indításkor választja ki a felületét, ezért ezt a kapcsolót újra kell indítani. Az ablakok és a lapok ezután újra megnyílnak.";
 "browser.settings.engine.webkit.only" = "Ez a build csak WebKiten fut.";
 "browser.webkit_engine.internal_page.title" = "Nem érhető el a WebKitben";
 "browser.webkit_engine.internal_page" = "Ez az oldal a Chromiumhoz tartozik, és nem érhető el, amíg az OpenArc a WebKiten fut.";

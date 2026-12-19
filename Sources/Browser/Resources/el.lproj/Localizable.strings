@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Το Chrome είναι το προεπιλεγμένο. Το WebKit και το Ladybird χρησιμοποιούν ξεχωριστά cookies, επομένως οι ιστότοποι ενδέχεται να σας ζητήσουν να συνδεθείτε ξανά. Η επιστροφή στο Chrome μετά την εκκίνηση του OpenArc με το WebKit ή το Ladybird απαιτεί επανεκκίνηση.";
-"browser.settings.interface" = "Διεπαφή";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "Το GPUI είναι η πειραματική διεπαφή του OpenArc, κοινή με Windows και Linux. Τα παράθυρα και οι καρτέλες σας παραμένουν ανοιχτά. Η εναλλαγή απαιτεί επανεκκίνηση.";
-"browser.settings.interface.missing" = "Αυτή η έκδοση δεν περιλαμβάνει GPUI, επομένως το OpenArc χρησιμοποιεί το AppKit.";
-"browser.settings.interface.relaunch.title" = "Επανεκκίνηση για αλλαγή της διεπαφής;";
-"browser.settings.interface.relaunch.message" = "Το OpenArc επιλέγει τη διεπαφή του μόνο κατά την εκκίνηση, επομένως αυτός ο διακόπτης χρειάζεται επανεκκίνηση. Τα παράθυρα και οι καρτέλες σας ανοίγουν ξανά μετά.";
 "browser.settings.engine.webkit.only" = "Αυτή η έκδοση εκτελείται μόνο στο WebKit.";
 "browser.webkit_engine.internal_page.title" = "Δεν είναι διαθέσιμο στο WebKit";
 "browser.webkit_engine.internal_page" = "Αυτή η σελίδα ανήκει στο Chromium και δεν είναι διαθέσιμη όσο το OpenArc εκτελείται στο WebKit.";

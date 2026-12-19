@@ -1,38 +1,37 @@
 # GPUI shell
 
-OpenArc's second desktop interface: the same window on macOS, Windows and Linux, drawn with
-[GPUI](../ThirdParty/gpui/README.md) in Rust. Every Mac build carries both interfaces: AppKit stays the default, and
-Settings ▸ General ▸ Interface switches to the GPUI shell at the next launch (**Switching interfaces on the Mac**
-below). On Windows and Linux the shell is the whole app.
-The goal is to match the AppKit interface on the Mac first, then on Windows and Linux, on the Chrome engine;
-[gpui-parity.md](gpui-parity.md) has the plan, what is missing, and the check that compares both windows.
+OpenArc's desktop interface: the same window on macOS, Windows and Linux, drawn with
+[GPUI](../ThirdParty/gpui/README.md) in Rust. On the Mac the shell is a library inside the Swift app, which hands it
+the process at launch (**Launch on the Mac** below) and keeps what the shell calls on the Mac: the runtime paths and
+the engine choice, updates, the chat panel, authentication, Apple Intelligence, the scripting classes and App
+Intents. On Windows and Linux the shell is the whole app.
+The Mac app's earlier AppKit interface no longer starts for a person. Its code is being removed; until it is gone,
+only the developer's comparison copy runs it ([gpui-parity.md](gpui-parity.md)).
 
-## Switching interfaces on the Mac
+## Launch on the Mac
 
-`main()` (`Sources/Browser/BrowserMain.mm`) decides before anything else starts, through
-`BrowserInterfaceChoice` (`Sources/Browser/BrowserInterfaceChoice.swift`):
+`main()` (`Sources/Browser/BrowserMain.mm`) hands every launch to the shell before anything else starts
+(`BrowserRunGPUIShell`): it loads `Contents/Frameworks/libopenarc_desktop.dylib` and calls its
+`openarc_desktop_main` with the runtime paths (`BrowserRuntimeConfiguration`). A bundle without the library, or with
+one that does not load (`dlopen` or its entry point fails), logs why and exits with 1: nothing else draws the
+windows. So a build fails without the library (`script/stage_engines.sh`), and `script/create_sparkle_release.sh`
+and `./build.sh local-release` refuse such a bundle (`openarc_check_gpui_shell`).
 
-1. `--openarc-ui=gpui` or `--openarc-ui=appkit` on the command line (the last one counts);
-2. else `OPENARC_UI=gpui` or `OPENARC_UI=appkit` in the environment;
-3. else the setting, `browser.settings.interface` (`appkit` or `gpui`, AppKit when unset) in the app's defaults, which
-   are per bundle id, so an isolated copy keeps its own.
+No setting, argument or environment variable picks another interface. Settings ▸ General has no Interface row, and
+what earlier builds read (`browser.settings.interface` in the defaults, `--openarc-ui=`, `OPENARC_UI`) counts for
+nothing. One developer-only switch stays until the AppKit code goes: `--openarc-developer-appkit`, honoured only
+beside a `--runtime-suffix=` or `--web-app-bundle=` with a value (`BrowserInterfaceChoice`), which `parity.py` gives
+its AppKit copy.
 
-GPUI loads `Contents/Frameworks/libopenarc_desktop.dylib`. A bundle without it, or a library that does not load
-(`dlopen` or its entry point fails), starts AppKit and logs why; nothing has started by then.
-
-Settings ▸ General ▸ Interface, beside Edition and Engine, shows the setting in both interfaces (AppKit's
-`interfaceRow`, the shell's `engines::interface_row`), dimmed with a note in a build without the library. Choosing the interface the process
-does not draw with offers Relaunch Now or Later. The relaunch drops `--openarc-ui=` and `OPENARC_UI` from this
-launch's arguments and environment, so the new launch takes the setting, and keeps the rest (`--runtime-suffix`,
-`--openarc-engine`). Sparkle's restart after an update passes no arguments either.
-
-Both interfaces read the same profile: the session (`BrowserSessionStoragePath`, the core's `CoreSessionStore`), the
-defaults, the engine's data folder. A relaunch into the other interface reopens the same windows, Spaces and tabs.
+The shell reads the profile the AppKit interface wrote: the session (`BrowserSessionStoragePath`, the core's
+`CoreSessionStore`), the defaults, the engine's data folder. Someone who used the AppKit interface finds the same
+windows, Spaces and tabs.
 
 The shell launches on the Chrome engine, also under a WebKit or Ladybird choice, and starts that engine itself
 (`BrowserInterfaceChoice.gpuiShellEngine`). `--openarc-engine=webkit`, or a bundle without the Chrome engine, launches
-it on WebKit alone, on GPUI's own loop. Its own Engine pop-up (`engines::engine_row`) writes the same keys as AppKit's,
-then `engine::apply_preferred_engine` moves the pages where the process can; otherwise it offers a relaunch. WebKit and
+it on WebKit alone, on GPUI's own loop. Its Engine pop-up (`engines::engine_row`) writes `BrowserEngineChoice`'s keys,
+then `engine::apply_preferred_engine` moves the pages where the process can; otherwise it offers a relaunch, which
+drops this launch's `--openarc-engine=` and keeps the rest (`--runtime-suffix`). WebKit and
 Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `engine/switching.rs`);
 [engine-switching.md](engine-switching.md) has what switches live and what each engine's pages lack in the shell.
 
@@ -256,7 +255,7 @@ Windows and Linux in the scenario and on the Mac's GPUI copy with `script/gpui_s
 | `Desktop/openarc-chrome` | OpenArc's Chrome engine for the shell. macOS: loads `OpenArc Framework.framework`, runs `ChromeMain`, makes and drives pages through the contract. Windows and Linux: the page table Chrome's process hands the shell's library (`embed.rs`). |
 | `Desktop/openarc-shell` | The shell: `session.rs` (the session over the core), `engine.rs`, `platform.rs`, `launch.rs` (process start), `ui/` (window, sidebar, command bar, text field, theme, icons). |
 | `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads; on Windows and Linux the `openarc` program, which starts the Chrome engine (or runs the shell on the system's web view without it), and the library the Chrome engine loads (`openarc_chrome_shell`). |
-| `Sources/Browser/GPUIShell`, `Sources/Browser/BrowserInterfaceChoice.swift` | The Mac app's side: the interface choice, then `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`). |
+| `Sources/Browser/GPUIShell`, `Sources/Browser/BrowserInterfaceChoice.swift` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`); the classes the shell finds by name for chat, updates, authentication and Apple Intelligence. |
 | `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, `windows-package` lays out a release, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
 | `script/release_windows.sh`, `script/windows/` | The Windows release: the installer (NSIS), Authenticode, the update feed ([releasing.md](releasing.md#windows)). |
 | `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The parity check: the AppKit and GPUI windows side by side, the same steps on both, pictures and frame-by-frame transitions ([gpui-parity.md](gpui-parity.md)). |
@@ -329,7 +328,7 @@ script/gpui_shell.sh run .build/xcode/Build/Products/Debug/OpenArc.app
 
 `run` copies the app to `~/Library/Caches/OpenArcGPUIShell/OpenArcGPUI.app` with its own bundle id
 (`com.levochkaa.OpenArc.gpuishell`), name and defaults, puts the library in it, signs it, and starts it in the
-background with `--openarc-ui=gpui --runtime-suffix=gpui-shell --no-activate --use-mock-keychain`, as the engine
+background with `--runtime-suffix=gpui-shell --no-activate --use-mock-keychain`, as the engine
 smoke test does ([smoke-test.md](smoke-test.md)). The copy keeps its profile in `CEF-gpui-shell` and
 `Session-gpui-shell`; `--fresh` starts from empty ones. Its log is `~/Library/Caches/OpenArcGPUIShell/app.log`;
 `-- --openarc-shell-log=debug` adds input and page events. With `--no-activate` the window opens behind other apps'
@@ -342,15 +341,16 @@ crate update or a new GPUI.
 
 `./build.sh build` builds the library first with `script/gpui_shell.sh build` (`--release` for `--release`), on the
 Linux build host or here as below, and stops if it fails; `OPENARC_BUILD_GPUI_SHELL=0` skips that step and stages the
-library built last. A `--release` build is universal like the app ([releasing.md](releasing.md#architectures)): it
+library built last, failing when there is none. A `--release` build is universal like the app ([releasing.md](releasing.md#architectures)): it
 builds `aarch64-apple-darwin` and `x86_64-apple-darwin` and merges them with `lipo` into
 `Desktop/target/universal/release`. Development builds use the current Mac's architecture. `OPENARC_MAC_ARCHS` accepts `arm64`, `x86_64`, or `arm64 x86_64`.
 Xcode's build then stages it (`script/stage_engines.sh`): the debug profile's library in a
 Debug app (about 58 MB), the release profile's stripped of local symbols and debug information in a Release one
 (about 33 MB for arm64 alone, 13 MB zipped), with `@rpath/libopenarc_desktop.dylib` as its id and signed with the app's identity.
-`OPENARC_GPUI_SHELL_LIBRARY=PATH` stages another library, `OPENARC_STAGE_GPUI_SHELL=0` none; `OPENARC_STAGE_CHROMIUM=0`
-(the Mac App Store's WebKit-only build) leaves it out too. A release signs it with the Developer ID and the hardened
-runtime like the rest of the app and stops without it ([releasing.md](releasing.md)). The library runs inside the
+`OPENARC_GPUI_SHELL_LIBRARY=PATH` stages another library. Staging fails the build when there is no library to
+stage, since the app would not start; a build without Chromium (`OPENARC_STAGE_CHROMIUM=0`) carries the shell too,
+which then runs on WebKit. A release signs it with the Developer ID and the hardened runtime like the rest of the
+app and stops without it ([releasing.md](releasing.md)). The library runs inside the
 app's process under the app's entitlements and needs none of its own.
 
 The library targets macOS 13, as the app does (`MACOSX_DEPLOYMENT_TARGET=13.0` and `arm64-apple-macos13.0` in
@@ -647,8 +647,10 @@ slot.
 ## Not done yet
 
 - Linux: native Wayland, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
+- What of the earlier AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
+- On the Mac, Settings ▸ Links' small window from any app stores its switch, but nothing registers the system-wide
+  shortcut yet (the AppKit interface's `BrowserGlobalHotKey`).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
   and unit-tested there but not yet signed in live. Web sign-in needs the Chrome engine (its callback is handed over

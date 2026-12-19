@@ -1,6 +1,6 @@
 # Engine smoke test
 
-`script/smoke_test.sh` checks that a build's engines work. It starts a copy of the app, drives real pages through the agent CLI and the copy's windows through cua-driver, and fails on anything broken. Unit tests (`./build.sh test`) use fake tab drivers and never start an engine, so run this after every Chromium or Ladybird update, before a Beta release. It runs in the background: the copy never activates and its windows stay behind other apps, so the Mac stays usable.
+`script/smoke_test.sh` checks that a build's engines work under the app's interface, the [GPUI shell](gpui-shell.md). It starts a copy of the app, drives real pages through the agent CLI and the copy's windows through cua-driver, and fails on anything broken. Unit tests (`./build.sh test`) use fake tab drivers and never start an engine, so run this after every Chromium or Ladybird update, before a Beta release. It runs in the background: the copy never activates and its windows stay behind other apps, so the Mac stays usable.
 
     ./script/chrome_engine.sh pull && ./build.sh build
     script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app

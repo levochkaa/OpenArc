@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "କ୍ରୋମ୍ ହେଉଛି ଡିଫଲ୍ଟ | ୱେବ୍ କିଟ୍ ଏବଂ ଲେଡିବର୍ଡ ଅଲଗା କୁକିଜ୍ ବ୍ୟବହାର କରନ୍ତି, ତେଣୁ ସାଇଟଗୁଡିକ ଆପଣଙ୍କୁ ପୁନର୍ବାର ସାଇନ୍ ଇନ୍ କରିବାକୁ କହିପାରେ | ୱେବ୍ କିଟ୍ କିମ୍ବା ଲେଡିବର୍ଡ ସହିତ OpenArc ଆରମ୍ଭ କରିବା ପରେ କ୍ରୋମକୁ ଫେରିଯିବା ଏକ ପୁନ unch ଚାଳନ ଆବଶ୍ୟକ କରେ";
-"browser.settings.interface" = "ଇଣ୍ଟରଫେସ୍";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI ହେଉଛି OpenArc ର ପରୀକ୍ଷାମୂଳକ ଇଣ୍ଟରଫେସ୍, ୱିଣ୍ଡୋଜ୍ ଏବଂ ଲିନକ୍ସ ସହିତ ଅଂଶୀଦାର | ଆପଣଙ୍କର ୱିଣ୍ଡୋ ଏବଂ ଟ୍ୟାବଗୁଡ଼ିକ ଖୋଲା ରହିବ | ସୁଇଚ୍ କରିବା ଏକ ପୁନ unch ଚାଳନ ଆବଶ୍ୟକ କରେ";
-"browser.settings.interface.missing" = "ଏହି ବିଲ୍ଡରେ GPUI ଅନ୍ତର୍ଭୂକ୍ତ ହୁଏ ନାହିଁ, ତେଣୁ OpenArc AppKit ବ୍ୟବହାର କରେ";
-"browser.settings.interface.relaunch.title" = "ଇଣ୍ଟରଫେସ୍ ପରିବର୍ତ୍ତନ କରିବାକୁ ପୁନ ela ଆରମ୍ଭ କରନ୍ତୁ?";
-"browser.settings.interface.relaunch.message" = "OpenArc କେବଳ ଷ୍ଟାର୍ଟଅପ୍ ରେ ଏହାର ଇଣ୍ଟରଫେସ୍ ବାଛିଥାଏ, ତେଣୁ ଏହି ସୁଇଚ୍ ପୁନ rel ଚାଳନ ଆବଶ୍ୟକ କରେ | ତୁମର ୱିଣ୍ଡୋ ଏବଂ ଟ୍ୟାବଗୁଡ଼ିକ ପରେ ଖୋଲିବ";
 "browser.settings.engine.webkit.only" = "ଏହି ବିଲ୍ଡ କେବଳ ୱେବ୍ କିଟ୍ ରେ ଚାଲିଥାଏ";
 "browser.webkit_engine.internal_page.title" = "ୱେବ୍ କିଟ୍ ରେ ଉପଲବ୍ଧ ନାହିଁ";
 "browser.webkit_engine.internal_page" = "ଏହି ପୃଷ୍ଠା କ୍ରୋମିୟମର ଅଟେ ଏବଂ ୱେବକାଇଟ୍ ରେ OpenArc ଚାଲୁଥିବାବେଳେ ଉପଲବ୍ଧ ନୁହେଁ";

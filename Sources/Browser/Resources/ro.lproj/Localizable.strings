@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome este implicit. WebKit și Ladybird utilizează module cookie separate, astfel încât site-urile vă pot solicita să vă conectați din nou. Trecerea înapoi la Chrome după pornirea OpenArc cu WebKit sau Ladybird necesită o relansare.";
-"browser.settings.interface" = "Interfață";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI este interfața experimentală a OpenArc, partajată cu Windows și Linux. Ferestrele și filele dvs. rămân deschise. Comutarea necesită o relansare.";
-"browser.settings.interface.missing" = "Această versiune nu include GPUI, așa că OpenArc folosește AppKit.";
-"browser.settings.interface.relaunch.title" = "Relansați pentru a schimba interfața?";
-"browser.settings.interface.relaunch.message" = "OpenArc își alege interfața doar la pornire, așa că acest comutator are nevoie de o relansare. Ferestrele și filele se redeschid după aceea.";
 "browser.settings.engine.webkit.only" = "Această versiune rulează numai pe WebKit.";
 "browser.webkit_engine.internal_page.title" = "Nu este disponibil în WebKit";
 "browser.webkit_engine.internal_page" = "Această pagină aparține Chromium și nu este disponibilă în timp ce OpenArc rulează pe WebKit.";

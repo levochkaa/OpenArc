@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 description = "Entry points of the GPUI desktop shell: a library the Mac app loads, an executable on Windows and Linux."
 
-# The Mac app loads the library when it starts with --openarc-ui=gpui. On Windows and Linux the executable starts
+# The Mac app loads the library when it starts. On Windows and Linux the executable starts
 # the Chrome engine, which loads the library (as openarc_chrome_shell), or runs the shell on the system's web view.
 [lib]
 crate-type = ["cdylib", "rlib"]

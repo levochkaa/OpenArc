@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome je zadani. WebKit i Ladybird koriste zasebne kolačiće, tako da vas web-mjesta mogu tražiti da se ponovno prijavite. Vraćanje na Chrome nakon pokretanja OpenArc-a s WebKitom ili Ladybirdom zahtijeva ponovno pokretanje.";
-"browser.settings.interface" = "Sučelje";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI je eksperimentalno sučelje OpenArc-a, koje se dijeli s Windowsima i Linuxom. Vaši prozori i kartice ostaju otvoreni. Prebacivanje zahtijeva ponovno pokretanje.";
-"browser.settings.interface.missing" = "Ova verzija ne uključuje GPUI, tako da OpenArc koristi AppKit.";
-"browser.settings.interface.relaunch.title" = "Ponovno pokrenuti radi promjene sučelja?";
-"browser.settings.interface.relaunch.message" = "OpenArc odabire svoje sučelje samo pri pokretanju, tako da ovaj prekidač treba ponovno pokrenuti. Vaši se prozori i kartice nakon toga ponovno otvaraju.";
 "browser.settings.engine.webkit.only" = "Ova verzija radi samo na WebKitu.";
 "browser.webkit_engine.internal_page.title" = "Nije dostupno u WebKitu";
 "browser.webkit_engine.internal_page" = "Ova stranica pripada Chromiumu i nije dostupna dok OpenArc radi na WebKitu.";

@@ -258,8 +258,6 @@ pub mod key {
     /// The profile each site's small windows open in, set by moving a small window's page to another profile.
     pub const SITE_PROFILES: &str = "browser.settings.siteProfiles";
     pub const ADAPTIVE_DARK_MODE: &str = "browser.adaptiveDarkMode.enabled";
-    /// `BrowserInterfaceChoice.defaultsKey`: AppKit or GPUI for the Mac app's windows.
-    pub const INTERFACE: &str = "browser.settings.interface";
     pub const CHROMIUM_ENGINE: &str = "BrowserChromiumEngine";
     pub const WEBKIT_ENGINE: &str = "BrowserWebKitEngine";
     pub const LADYBIRD_ENGINE: &str = "BrowserLadybirdEngine";

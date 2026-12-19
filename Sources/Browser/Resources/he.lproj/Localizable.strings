@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome הוא ברירת המחדל. WebKit ו-Ladybird משתמשות בקובצי Cookie נפרדים, כך שאתרים עשויים לבקש ממך להיכנס שוב. החזרה ל-Chrome לאחר הפעלת OpenArc עם WebKit או Ladybird דורשת הפעלה מחדש.";
-"browser.settings.interface" = "ממשק";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI הוא הממשק הניסיוני של OpenArc, המשותף עם Windows ו-Linux. החלונות והכרטיסיות שלך נשארים פתוחים. המעבר דורש הפעלה מחדש.";
-"browser.settings.interface.missing" = "המבנה הזה לא כולל GPUI, אז OpenArc משתמש ב-AppKit.";
-"browser.settings.interface.relaunch.title" = "להפעיל מחדש כדי לשנות את הממשק?";
-"browser.settings.interface.relaunch.message" = "OpenArc בוחר את הממשק שלו רק בעת ההפעלה, כך שהמתג הזה צריך הפעלה מחדש. החלונות והכרטיסיות שלך נפתחים מחדש לאחר מכן.";
 "browser.settings.engine.webkit.only" = "מבנה זה פועל על WebKit בלבד.";
 "browser.webkit_engine.internal_page.title" = "לא זמין ב-WebKit";
 "browser.webkit_engine.internal_page" = "דף זה שייך ל-Chromium ואינו זמין בזמן ש-OpenArc פועל על WebKit.";

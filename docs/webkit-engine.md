@@ -54,7 +54,7 @@ WebKit supports them ([extensions-webkit.md](extensions-webkit.md)); new ones fr
 OPENARC_STAGE_CHROMIUM=0 ./build.sh build
 ```
 
-`script/stage_engines.sh` then leaves out the Chrome engine and Chromium's credits, and signs what is left; `script/release_edition.sh` removes the same parts from a release copy (`script/bundle_engines.sh` lists them). The next build without the variable puts them back. `script/smoke_test.sh <app> --engine webkit` checks such a bundle, or a full one on WebKit ([smoke-test.md](smoke-test.md)).
+`script/stage_engines.sh` then leaves out the Chrome engine and Chromium's credits, stages the GPUI shell, which runs on its own loop there ([gpui-shell.md](gpui-shell.md)), and signs what is left; `script/release_edition.sh` removes the same parts from a release copy (`script/bundle_engines.sh` lists them). The next build without the variable puts them back. `script/smoke_test.sh <app> --engine webkit` checks such a bundle, or a full one on WebKit ([smoke-test.md](smoke-test.md)).
 
 ## Toward the Mac App Store
 
@@ -62,6 +62,8 @@ The WebKit-only bundle runs; these steps remain before a submission:
 
 - App Sandbox entitlements: `com.apple.security.app-sandbox`, network client, user-selected and Downloads folder
   access, camera, microphone, location, print.
+- The interface is the GPUI shell, which has not run in the App Sandbox yet; the list below was written for the
+  AppKit interface and names its files.
 - No Sparkle: the store updates the app.
 - `BrowserWebKitPage.setAudioMuted` calls WebKit's private `_setPageMuted:`; it needs a public replacement.
 - Picture in Picture needs `WKPreferences._setAllowsPictureInPictureMediaPlayback:`, which WKWebView on the Mac leaves

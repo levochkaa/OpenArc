@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome ആണ് ഡിഫോൾട്ട്. WebKit ഉം Ladybird ഉം വെവ്വേറെ കുക്കികൾ ഉപയോഗിക്കുന്നു, അതിനാൽ സൈറ്റുകൾ നിങ്ങളോട് വീണ്ടും സൈൻ ഇൻ ചെയ്യാൻ ആവശ്യപ്പെട്ടേക്കാം. WebKit അല്ലെങ്കിൽ Ladybird ഉപയോഗിച്ച് OpenArc ആരംഭിച്ചതിന് ശേഷം Chrome-ലേക്ക് തിരികെ മാറുന്നതിന് വീണ്ടും സമാരംഭിക്കേണ്ടതുണ്ട്.";
-"browser.settings.interface" = "ഇൻ്റർഫേസ്";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "Windows, Linux എന്നിവയുമായി പങ്കിട്ട OpenArc-ൻ്റെ പരീക്ഷണാത്മക ഇൻ്റർഫേസാണ് GPUI. നിങ്ങളുടെ വിൻഡോകളും ടാബുകളും തുറന്നിരിക്കും. മാറുന്നതിന് വീണ്ടും സമാരംഭിക്കേണ്ടതുണ്ട്.";
-"browser.settings.interface.missing" = "ഈ ബിൽഡിൽ GPUI ഉൾപ്പെടുന്നില്ല, അതിനാൽ OpenArc AppKit ഉപയോഗിക്കുന്നു.";
-"browser.settings.interface.relaunch.title" = "ഇൻ്റർഫേസ് മാറ്റാൻ വീണ്ടും സമാരംഭിക്കണോ?";
-"browser.settings.interface.relaunch.message" = "OpenArc അതിൻ്റെ ഇൻ്റർഫേസ് സ്റ്റാർട്ടപ്പിൽ മാത്രമേ തിരഞ്ഞെടുക്കൂ, അതിനാൽ ഈ സ്വിച്ചിന് വീണ്ടും സമാരംഭിക്കേണ്ടതുണ്ട്. നിങ്ങളുടെ വിൻഡോകളും ടാബുകളും പിന്നീട് വീണ്ടും തുറക്കുന്നു.";
 "browser.settings.engine.webkit.only" = "ഈ ബിൽഡ് വെബ്‌കിറ്റിൽ മാത്രം പ്രവർത്തിക്കുന്നു.";
 "browser.webkit_engine.internal_page.title" = "WebKit-ൽ ലഭ്യമല്ല";
 "browser.webkit_engine.internal_page" = "ഈ പേജ് Chromium-ൻ്റേതാണ്, OpenArc WebKit-ൽ പ്രവർത്തിക്കുമ്പോൾ ലഭ്യമല്ല.";

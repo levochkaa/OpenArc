@@ -64,11 +64,8 @@ pub(super) fn render(
             window,
         ));
     }
-    // What draws the pages and what draws the windows, beside the edition that carries them. Windows and Linux draw
-    // only with this shell, so they have no Interface row.
+    // What draws the pages, beside the edition that carries them.
     general.push(super::engines::engine_row(colors, window));
-    #[cfg(target_os = "macos")]
-    general.push(super::engines::interface_row(colors, window));
     general.push(language_row(view, colors, cx));
     general.push(appearance_row(colors, window));
     general.push(toggle(

@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome డిఫాల్ట్. WebKit మరియు Ladybird వేర్వేరు కుక్కీలను ఉపయోగిస్తాయి, కాబట్టి సైట్‌లు మిమ్మల్ని మళ్లీ సైన్ ఇన్ చేయమని అడగవచ్చు. WebKit లేదా Ladybirdతో OpenArcని ప్రారంభించిన తర్వాత Chromeకి తిరిగి మారడానికి పునఃప్రారంభం అవసరం.";
-"browser.settings.interface" = "ఇంటర్ఫేస్";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI అనేది OpenArc యొక్క ప్రయోగాత్మక ఇంటర్‌ఫేస్, ఇది Windows మరియు Linuxతో భాగస్వామ్యం చేయబడింది. మీ విండోలు మరియు ట్యాబ్‌లు తెరిచి ఉంటాయి. మారడానికి పునఃప్రారంభం అవసరం.";
-"browser.settings.interface.missing" = "ఈ బిల్డ్‌లో GPUI లేదు, కాబట్టి OpenArc AppKitని ఉపయోగిస్తుంది.";
-"browser.settings.interface.relaunch.title" = "ఇంటర్‌ఫేస్‌ని మార్చడానికి మళ్లీ ప్రారంభించాలా?";
-"browser.settings.interface.relaunch.message" = "OpenArc దాని ఇంటర్‌ఫేస్‌ను స్టార్టప్‌లో మాత్రమే ఎంచుకుంటుంది, కాబట్టి ఈ స్విచ్‌కి రీలాంచ్ అవసరం. మీ విండోలు మరియు ట్యాబ్‌లు తర్వాత మళ్లీ తెరవబడతాయి.";
 "browser.settings.engine.webkit.only" = "ఈ బిల్డ్ WebKitలో మాత్రమే నడుస్తుంది.";
 "browser.webkit_engine.internal_page.title" = "WebKitలో అందుబాటులో లేదు";
 "browser.webkit_engine.internal_page" = "ఈ పేజీ Chromiumకి చెందినది మరియు OpenArc WebKitలో రన్ అవుతున్నప్పుడు అందుబాటులో ఉండదు.";

@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "크롬이 기본값입니다. WebKit과 Ladybird는 별도의 쿠키를 사용하므로 사이트에서 다시 로그인하라는 메시지가 나타날 수 있습니다. WebKit 또는 Ladybird를 사용하여 OpenArc를 시작한 후 Chrome으로 다시 전환하려면 다시 시작해야 합니다.";
-"browser.settings.interface" = "인터페이스";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI는 Windows 및 Linux와 공유되는 OpenArc의 실험적 인터페이스입니다. 창과 탭은 열려 있습니다. 전환하려면 다시 시작해야 합니다.";
-"browser.settings.interface.missing" = "이 빌드에는 GPUI가 포함되어 있지 않으므로 OpenArc는 AppKit을 사용합니다.";
-"browser.settings.interface.relaunch.title" = "인터페이스를 변경하려면 다시 시작하시겠습니까?";
-"browser.settings.interface.relaunch.message" = "OpenArc는 시작 시에만 인터페이스를 선택하므로 이 스위치를 다시 시작해야 합니다. 나중에 창과 탭이 다시 열립니다.";
 "browser.settings.engine.webkit.only" = "이 빌드는 WebKit에서만 실행됩니다.";
 "browser.webkit_engine.internal_page.title" = "WebKit에서는 사용할 수 없습니다.";
 "browser.webkit_engine.internal_page" = "이 페이지는 Chromium에 속하며 OpenArc가 WebKit에서 실행되는 동안에는 사용할 수 없습니다.";

@@ -262,12 +262,10 @@ pub(crate) fn relaunch(cx: &mut gpui::App) {
     relaunch_with(None, cx);
 }
 
-/// The setting that prompted a relaunch. Restoring a session keeps both overrides.
+/// The setting that prompted a relaunch. Restoring a session keeps the launch's engine override.
 #[derive(Clone, Copy)]
 pub(super) enum RelaunchSetting {
     Engine,
-    #[cfg(target_os = "macos")]
-    Interface,
 }
 
 pub(super) fn relaunch_with(setting: Option<RelaunchSetting>, cx: &mut gpui::App) {
@@ -342,10 +340,6 @@ fn relaunch_arguments(
 ) {
     let prefix = match setting {
         Some(RelaunchSetting::Engine) => "--openarc-engine=",
-        Some(RelaunchSetting::Interface) => {
-            command.env_remove("OPENARC_UI");
-            "--openarc-ui="
-        }
         None => {
             command.args(arguments);
             return;
@@ -909,22 +903,13 @@ fn performance_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context
 #[cfg(all(test, target_os = "macos"))]
 #[test]
 fn relaunch_only_drops_overrides_for_the_changed_setting() {
-    use std::ffi::OsStr;
-
     let engines = ["--openarc-engine=ladybird", "--openarc-engine=webkit"];
-    let ui = ["--openarc-ui=appkit", "--openarc-ui=gpui"];
     let other =
         ["--runtime-suffix=copy", "--no-activate", "file:///a b/--openarc-engine=webkit", "--openarc-engine-log"];
-    let all = [engines.as_slice(), &ui, &other].concat();
-    for (setting, expected, clear_ui) in [
-        (Some(RelaunchSetting::Engine), [ui.as_slice(), &other].concat(), false),
-        (Some(RelaunchSetting::Interface), [engines.as_slice(), &other].concat(), true),
-        (None, all.clone(), false),
-    ] {
+    let all = [engines.as_slice(), &other].concat();
+    for (setting, expected) in [(Some(RelaunchSetting::Engine), other.to_vec()), (None, all.clone())] {
         let mut command = std::process::Command::new("/bin/sh");
         relaunch_arguments(&mut command, all.iter().map(std::ffi::OsString::from), setting);
         assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
-        let removed = command.get_envs().any(|entry| entry == (OsStr::new("OPENARC_UI"), None));
-        assert_eq!(removed, clear_ui);
     }
 }

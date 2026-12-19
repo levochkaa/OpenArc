@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome je predvolený. WebKit a Ladybird používajú samostatné súbory cookie, takže stránky vás môžu požiadať o opätovné prihlásenie. Prepnutie späť na Chrome po spustení OpenArc pomocou WebKit alebo Ladybird vyžaduje opätovné spustenie.";
-"browser.settings.interface" = "Rozhranie";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI je experimentálne rozhranie OpenArc zdieľané s Windows a Linux. Vaše okná a karty zostanú otvorené. Prepnutie vyžaduje opätovné spustenie.";
-"browser.settings.interface.missing" = "Táto zostava neobsahuje GPUI, takže OpenArc používa AppKit.";
-"browser.settings.interface.relaunch.title" = "Znova spustiť, aby ste zmenili rozhranie?";
-"browser.settings.interface.relaunch.message" = "OpenArc vyberá svoje rozhranie iba pri spustení, takže tento prepínač potrebuje opätovné spustenie. Vaše okná a karty sa potom znova otvoria.";
 "browser.settings.engine.webkit.only" = "Táto zostava beží iba na WebKit.";
 "browser.webkit_engine.internal_page.title" = "Nie je k dispozícii vo WebKit";
 "browser.webkit_engine.internal_page" = "Táto stránka patrí prehliadaču Chromium a nie je dostupná, kým OpenArc beží na WebKit.";

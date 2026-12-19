@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stages the page engines into OpenArc.app after Xcode built it, then signs the bundle: the Chrome engine (Chrome's
-# framework with OpenArc's layer, Chromium/engine) and Chromium's credits, the Ladybird engine and the GPUI shell's
-# library, each when its export exists. WebKit is the system's. Usage: stage_engines.sh [APP_BUNDLE].
+# framework with OpenArc's layer, Chromium/engine) and Chromium's credits and the Ladybird engine, each when its
+# export exists, and the GPUI shell's library, which the app cannot start without. WebKit is the system's.
+# Usage: stage_engines.sh [APP_BUNDLE].
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -128,22 +129,18 @@ stage_ladybird_engine() {
 
 # The GPUI shell's library (docs/gpui-shell.md), which ./build.sh build builds first with script/gpui_shell.sh: the
 # debug profile's for a Debug app, the release profile's, stripped, for a Release one. OPENARC_GPUI_SHELL_LIBRARY
-# names another; OPENARC_STAGE_GPUI_SHELL=0 leaves it out. A build without it draws with AppKit only, and Settings
-# shows the interface as missing.
+# names another. The shell is the app's only interface, so a build without it fails here: the app would not start.
 stage_gpui_shell() {
   rm -f "$GPUI_SHELL_DEST"
-  if [[ "${OPENARC_STAGE_GPUI_SHELL:-1}" == "0" ]]; then
-    return
-  fi
   local source="${OPENARC_GPUI_SHELL_LIBRARY:-}" profile=()
   [[ "$APP_CONFIGURATION" != "Release" ]] || profile=(--release)
   if [[ -z "$source" ]]; then
     source="$("$ROOT_DIR/script/gpui_shell.sh" library ${profile[@]+"${profile[@]}"})"
   fi
   if [[ ! -f "$source" ]]; then
-    echo "note: no GPUI shell at $source; this build draws with AppKit only (script/gpui_shell.sh build" \
-      "${profile[*]:-} builds it)" | tr -s ' '
-    return
+    echo "error: no GPUI shell at $source, without which the app does not start; ./build.sh build builds it" \
+      "(script/gpui_shell.sh build ${profile[*]:-})" | tr -s ' ' >&2
+    exit 1
   fi
   mkdir -p "$APP_FRAMEWORKS_DIR"
   cp "$source" "$GPUI_SHELL_DEST"
@@ -242,19 +239,14 @@ fi
 remove_legacy_chromium_parts
 
 # OPENARC_STAGE_CHROMIUM=0 (OPENARC_STAGE_CEF=0 before) stages no Chromium at all: the app then runs on WebKit or
-# Ladybird only (docs/webkit-engine.md), as a Mac App Store build must.
+# Ladybird only (docs/webkit-engine.md), the shell on its own loop.
 if [[ "${OPENARC_STAGE_CHROMIUM:-${OPENARC_STAGE_CEF:-1}}" == "0" ]]; then
   openarc_remove_chromium "$APP_BUNDLE"
   rm -f "$CHROMIUM_CREDITS_DEST"
-  # Nor the GPUI shell: such a build is the Mac App Store's, with AppKit only.
-  rm -f "$GPUI_SHELL_DEST"
   echo "note: OPENARC_STAGE_CHROMIUM=0; this build carries no Chromium and runs on WebKit or Ladybird only"
-  stage_ladybird_engine
-  sign_app_bundle
-  exit 0
+else
+  stage_chrome_engine
 fi
-
-stage_chrome_engine
 stage_ladybird_engine
 stage_gpui_shell
 sign_app_bundle

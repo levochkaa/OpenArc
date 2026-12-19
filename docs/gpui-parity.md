@@ -1,8 +1,11 @@
 # GPUI parity
 
-AppKit is the default on macOS, and both interfaces ship in the Mac app. Compare the [GPUI shell](gpui-shell.md)
-with AppKit for layout, input, visual states, and animation timing. See [appkit-animations.md](appkit-animations.md)
-and [appkit-ui.md](appkit-ui.md). Windows and Linux use GPUI with platform-specific shortcuts, input, and menus.
+The [GPUI shell](gpui-shell.md) is OpenArc's interface on macOS, Windows and Linux. The Mac app's earlier AppKit
+interface was its reference for layout, input, visual states, and animation timing
+([appkit-animations.md](appkit-animations.md), [appkit-ui.md](appkit-ui.md)); it no longer starts for a person, and
+its code is being removed. Until it is gone, the loop below still starts it in its comparison copy with
+`--openarc-developer-appkit` ([gpui-shell.md](gpui-shell.md#launch-on-the-mac)). Windows and Linux use GPUI with
+platform-specific shortcuts, input, and menus.
 
 The [Chrome engine](chrome-engine.md) is the default on every desktop platform. Check the same scenarios with
 Ladybird and the platform web view where available, using WebKit on macOS, WebView2 on Windows, and WebKitGTK on
@@ -26,8 +29,8 @@ script/gpui_shell/parity.py stop
 ```
 
 - **Two isolated copies of one built app**, each with its own bundle id, defaults and profile suffix
-  (`OpenArcParityAppKit.app`, `parity-appkit`; `OpenArcParityGPUI.app`, `parity-gpui`, with the shell's library
-  inside). Both run the Chrome engine and start in the background with `--no-activate` through LaunchServices,
+  (`OpenArcParityAppKit.app`, `parity-appkit`, started with `--openarc-developer-appkit`; `OpenArcParityGPUI.app`,
+  `parity-gpui`, with the shell's library inside). Both run the Chrome engine and start in the background with `--no-activate` through LaunchServices,
   as the smoke test's copy does ([smoke-test.md](smoke-test.md)), with the solid chrome background: the blurred
   one shows whatever lies behind the window (`window-blurred` starts both again with it on). Lev's OpenArc is never touched.
 - **One profile fixture.** `prepare` writes it with the AppKit copy's agent interface (`openarc open`, `pin`,

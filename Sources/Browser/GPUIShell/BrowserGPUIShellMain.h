@@ -5,16 +5,13 @@
 extern "C" {
 #endif
 
-/// BrowserRunGPUIShell's answer when the shell's library cannot load: main() goes on with AppKit.
-#define BROWSER_GPUI_SHELL_NOT_LOADED (-1)
-
-/// Whether this launch runs the GPUI shell (docs/gpui-shell.md) instead of the AppKit interface:
-/// `--openarc-ui=gpui|appkit` on the command line, else `OPENARC_UI`, else Settings ▸ General ▸ Interface
-/// (BrowserInterfaceChoice). Never when the bundle has no shell.
+/// Whether this launch runs the GPUI shell (docs/gpui-shell.md): always, but for the developer's comparison copy
+/// (`--openarc-developer-appkit` beside `--runtime-suffix=`, BrowserInterfaceChoice), which keeps AppKit until its
+/// code goes.
 int BrowserShouldRunGPUIShell(void);
 
-/// Loads the shell's library from the bundle's Frameworks folder and hands it the process. Returns
-/// the exit code, or BROWSER_GPUI_SHELL_NOT_LOADED before anything started when the library does not load.
+/// Loads the shell's library from the bundle's Frameworks folder and hands it the process. Returns the exit code:
+/// 1, with the reason in the log, when the library is missing or does not load. Nothing else draws the windows.
 int BrowserRunGPUIShell(int argc, char* argv[]);
 
 #ifdef __cplusplus

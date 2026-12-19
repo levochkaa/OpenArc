@@ -10,7 +10,7 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/OpenArc.app"
 cp -cR "$output/xcode/Build/Products/Release/OpenArc.app" "$app"
 OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=0 "$ROOT_DIR/script/release_edition.sh" "$app" full --no-sign
-OPENARC_RELEASE_WITHOUT_GPUI_SHELL=0 openarc_check_gpui_shell "$app"
+openarc_check_gpui_shell "$app"
 OPENARC_RELEASE_ARCHS=arm64 openarc_check_architectures "$app"
 
 # Prebuilt engines can contain Intel slices. The binaries we just built must be arm64 only.

@@ -6,7 +6,7 @@
 # Paths relative to OpenArc.app.
 OPENARC_CHROME_ENGINE_PATH="Contents/Frameworks/OpenArc Framework.framework"
 OPENARC_LADYBIRD_ENGINE_PATH="Contents/Frameworks/OpenArc Ladybird.framework"
-# The GPUI shell (docs/gpui-shell.md): every edition carries it, and Settings ▸ General ▸ Interface picks it.
+# The GPUI shell (docs/gpui-shell.md), which draws the app's windows: every edition carries it.
 OPENARC_GPUI_SHELL_PATH="Contents/Frameworks/libopenarc_desktop.dylib"
 # Chromium's credits, which only a bundle with the Chrome engine shows.
 OPENARC_CHROMIUM_CREDITS_PATH="Contents/Resources/ChromiumCredits.html"
@@ -121,12 +121,12 @@ openarc_check_edition_parts() {
   fi
 }
 
-# Fails when APP lacks the GPUI shell, which every edition carries: a release without it would start AppKit for
-# everyone who picked GPUI. OPENARC_RELEASE_WITHOUT_GPUI_SHELL=1 releases without it.
+# Fails when APP lacks the GPUI shell, which every edition carries: it is the app's only interface, and a bundle
+# without it does not start.
 openarc_check_gpui_shell() {
-  if [[ ! -f "$1/$OPENARC_GPUI_SHELL_PATH" && "${OPENARC_RELEASE_WITHOUT_GPUI_SHELL:-0}" != "1" ]]; then
-    echo "error: $1 has no GPUI shell ($OPENARC_GPUI_SHELL_PATH); build it with script/gpui_shell.sh build" \
-      "--release and build again, or set OPENARC_RELEASE_WITHOUT_GPUI_SHELL=1 to release without it" >&2
+  if [[ ! -f "$1/$OPENARC_GPUI_SHELL_PATH" ]]; then
+    echo "error: $1 has no GPUI shell ($OPENARC_GPUI_SHELL_PATH), without which the app does not start; build it" \
+      "with script/gpui_shell.sh build --release and build again" >&2
     return 1
   fi
 }

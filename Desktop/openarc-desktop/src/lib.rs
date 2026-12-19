@@ -1,7 +1,7 @@
 //! The GPUI shell's library entries.
 //!
 //! - macOS: `main()` in `Sources/Browser/BrowserMain.mm` loads this library from the bundle's Frameworks folder
-//!   when the app starts with `--openarc-ui=gpui` and hands the process to [`openarc_desktop_main`].
+//!   when the app starts and hands the process to [`openarc_desktop_main`].
 //! - Windows and Linux: OpenArc's Chrome engine loads it (`--openarc-shell`) and calls `openarc_shell_attach`.
 
 use std::ffi::{CStr, c_char, c_int};

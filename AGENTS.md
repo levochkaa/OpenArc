@@ -1,11 +1,11 @@
 ## Code Preferences
 
 - Target `Swift 6` using the Xcode 27.2 Swift 6.4 toolchain for Swift code and project settings unless a dependency or platform constraint in this repo explicitly requires otherwise.
-- Write macOS UI in `AppKit` and iOS/iPadOS UI in `UIKit`, using Swift.
-- Keep business state in models/controllers. Reuse `BrowserChromeColors`, `BrowserChromeLayout`, and the shared AppKit controls in `NativeUI`; see `docs/appkit-ui.md` for the UI architecture and verification workflow.
+- Write the desktop UI (macOS, Windows, Linux) in the GPUI shell, `Desktop/openarc-shell`, in Rust: it is the Mac app's only interface (`docs/gpui-shell.md`). Run `script/gpui_shell.sh test` after changing it. Write iOS/iPadOS UI in `UIKit`, using Swift.
+- The Mac app's AppKit interface no longer starts and is being removed (`docs/appkit-ui.md`): add nothing to it. Use `AppKit` and Swift only for a native view or system service the shell hosts or calls on the Mac (`Desktop/openarc-native`, `Sources/Browser/GPUIShell`), and reuse `BrowserChromeColors`, `BrowserChromeLayout` and the shared controls in `NativeUI` there.
 - For branded surfaces (the first-run welcome, the About window, the website), read `DESIGN.md` for direction, then the `antislop` skills as the filter, and finish with the antislop Delivery Gate.
 - Use `Objective-C` / `Objective-C++` only where interaction with the browser engine (Chromium, WebKit, Ladybird) or low-level platform APIs requires it.
-- Put logic every platform needs and that touches no UI or system service (address parsing, sync rules, the session model) in the Rust core, `Core/openarc-core`, and call it from Swift through its UniFFI bindings; see `docs/rust-core.md`.
+- Put logic every platform needs and that touches no UI or system service (address parsing, sync rules, the session model) in the Rust core, `Core/openarc-core`, and call it from the shell, and from Swift through its UniFFI bindings; see `docs/rust-core.md`.
 - Userscripts, interface themes and plugins live in the config folder; their rules are in the core and `docs/plugins.md` describes all three.
 - When resizing or thumbnailing raster images, use `BrowserImageThumbnailer` instead of ad hoc `NSImage.draw`/`NSImage(data:)` resizing. Prefer its ImageIO/`CGImageSource` data or URL thumbnail path for encoded images.
 - Always write tests with the new `Testing` framework, not `XCTest`, and migrate existing tests when modifying them.

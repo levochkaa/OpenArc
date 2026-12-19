@@ -32,8 +32,7 @@ for this launch. On macOS, an explicit `--openarc-engine=webkit` starts GPUI's o
 uses GPUI's loop and can open Ladybird pages with a saved preference or `--openarc-engine=ladybird`. Both loops open
 installed web apps directly at their start URL.
 
-On macOS, restarting for an engine change drops the previous engine arguments. An interface change drops only
-`--openarc-ui=` and `OPENARC_UI`. Legacy `cef` means Chrome (`EngineKind::from_key`). Windows and Linux migrate the
+On macOS, restarting for an engine change drops the previous engine arguments. Legacy `cef` means Chrome (`EngineKind::from_key`). Windows and Linux migrate the
 old preference and profile folder (`launch::migrate_from_cef`).
 
 | Shell launched on | Switches without a relaunch to | Needs a relaunch |

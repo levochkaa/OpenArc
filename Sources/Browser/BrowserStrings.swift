@@ -73,34 +73,6 @@ enum BrowserStrings {
         "browser.settings.engine.detail",
         comment: "Explains the engine pop-up.",
     ) }
-    static var settingsInterface: String { BrowserAppLanguage.localized(
-        "browser.settings.interface",
-        comment: "Settings pop-up: AppKit or GPUI draws the app's windows.",
-    ) }
-    static var settingsInterfaceAppKit: String { BrowserAppLanguage.localized(
-        "browser.settings.interface.appkit",
-        comment: "Interface pop-up item: the Mac's AppKit interface.",
-    ) }
-    static var settingsInterfaceGPUI: String { BrowserAppLanguage.localized(
-        "browser.settings.interface.gpui",
-        comment: "Interface pop-up item: the GPUI interface, the same on every system.",
-    ) }
-    static var settingsInterfaceDetail: String { BrowserAppLanguage.localized(
-        "browser.settings.interface.detail",
-        comment: "Explains the interface pop-up.",
-    ) }
-    static var settingsInterfaceMissing: String { BrowserAppLanguage.localized(
-        "browser.settings.interface.missing",
-        comment: "Shown under the interface pop-up, dimmed, in a build without the GPUI interface.",
-    ) }
-    static var settingsInterfaceRelaunchTitle: String { BrowserAppLanguage.localized(
-        "browser.settings.interface.relaunch.title",
-        comment: "Alert title after the interface setting changed.",
-    ) }
-    static var settingsInterfaceRelaunchMessage: String { BrowserAppLanguage.localized(
-        "browser.settings.interface.relaunch.message",
-        comment: "Alert text after the interface setting changed.",
-    ) }
     static var settingsWebKitEngineOnly: String { BrowserAppLanguage.localized(
         "browser.settings.engine.webkit.only",
         comment: "Shown under the WebKit engine toggle in a build with no other engine, such as the Mac App Store one.",

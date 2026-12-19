@@ -6,64 +6,31 @@ import Testing
 // MARK: - BrowserInterfaceChoiceTests
 
 struct BrowserInterfaceChoiceTests {
-    @Test func appKitIsTheDefaultAndGPUIIsRemembered() throws {
-        let defaults = try scratchDefaults()
-        #expect(BrowserInterfaceChoice.preferredInterface(defaults: defaults) == .appKit)
-        BrowserInterfaceChoice.setPreferredInterface(.gpui, defaults: defaults)
-        #expect(BrowserInterfaceChoice.preferredInterface(defaults: defaults) == .gpui)
-        #expect(defaults.string(forKey: BrowserInterfaceChoice.defaultsKey) == "gpui")
-        defaults.set("something else", forKey: BrowserInterfaceChoice.defaultsKey)
-        #expect(BrowserInterfaceChoice.preferredInterface(defaults: defaults) == .appKit)
+    @Test func everyLaunchIsTheShells() {
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: ["OpenArc"]) == .gpui)
+        // What picked AppKit before picks nothing now.
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: ["OpenArc", "--openarc-ui=appkit"]) == .gpui)
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: [
+            "OpenArc", "--openarc-ui=appkit", "--runtime-suffix=copy", "--no-activate",
+        ]) == .gpui)
     }
 
-    @Test func theArgumentWinsOverTheEnvironmentWhichWinsOverTheSetting() {
-        func launch(_ arguments: [String], _ environment: [String: String], _ preferred: BrowserInterface)
-            -> BrowserInterface
-        {
-            BrowserInterfaceChoice.launchInterface(
-                arguments: arguments,
-                environment: environment,
-                preferred: preferred,
-                gpuiShellAvailable: true,
-            )
-        }
-        #expect(launch(["OpenArc"], [:], .gpui) == .gpui)
-        #expect(launch(["OpenArc"], [:], .appKit) == .appKit)
-        #expect(launch(["OpenArc"], ["OPENARC_UI": "gpui"], .appKit) == .gpui)
-        #expect(launch(["OpenArc"], ["OPENARC_UI": "appkit"], .gpui) == .appKit)
-        #expect(launch(["OpenArc", "--openarc-ui=appkit"], ["OPENARC_UI": "gpui"], .gpui) == .appKit)
-        #expect(launch(["OpenArc", "--openarc-ui=gpui"], ["OPENARC_UI": "appkit"], .appKit) == .gpui)
-        // The last argument counts; values the app does not know are left out.
-        #expect(launch(["OpenArc", "--openarc-ui=gpui", "--openarc-ui=appkit"], [:], .gpui) == .appKit)
-        #expect(launch(["OpenArc", "--openarc-ui=qt"], ["OPENARC_UI": "tk"], .gpui) == .gpui)
+    @Test func onlyTheDevelopersCopyDrawsWithAppKit() {
+        let argument = BrowserInterfaceChoice.developerAppKitArgument
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: ["OpenArc", "--runtime-suffix=copy", argument])
+            == .appKit)
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: ["OpenArc", "--web-app-bundle=/a/Mail.app", argument])
+            == .appKit)
+        // Without a profile of its own it is a person's launch.
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: ["OpenArc", argument]) == .gpui)
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: ["OpenArc", "--runtime-suffix=", argument]) == .gpui)
+        #expect(BrowserInterfaceChoice.launchInterface(arguments: ["OpenArc", "--runtime-suffix=copy", argument + "=1"])
+            == .gpui)
     }
 
-    @Test func gpuiWithoutTheShellsLibraryIsAppKit() {
-        #expect(BrowserInterfaceChoice.launchInterface(
-            arguments: ["OpenArc", "--openarc-ui=gpui"],
-            environment: [:],
-            preferred: .gpui,
-            gpuiShellAvailable: false,
-        ) == .appKit)
-        let bundle = FileManager.default
-            .temporaryDirectory
-            .appendingPathComponent("BrowserInterfaceChoiceTests-\(UUID().uuidString).app", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: bundle) }
-        #expect(!BrowserInterfaceChoice.gpuiShellAvailable(bundlePath: bundle.path))
-        let library = URL(fileURLWithPath: BrowserInterfaceChoice.libraryPath(bundlePath: bundle.path))
-        #expect(library.path.hasSuffix(".app/Contents/Frameworks/libopenarc_desktop.dylib"))
-        try? FileManager.default.createDirectory(
-            at: library.deletingLastPathComponent(),
-            withIntermediateDirectories: true,
-        )
-        FileManager.default.createFile(atPath: library.path, contents: Data())
-        #expect(BrowserInterfaceChoice.gpuiShellAvailable(bundlePath: bundle.path))
-    }
-
-    @Test func aRelaunchAfterAnInterfaceChangeDropsTheInterfaceArgument() {
-        #expect(BrowserInterfaceChoice.relaunchArguments([
-            "--openarc-ui=gpui", "--runtime-suffix=copy", "--openarc-engine=chrome", "--no-activate",
-        ]) == ["--runtime-suffix=copy", "--openarc-engine=chrome", "--no-activate"])
+    @Test func theShellsLibraryIsInTheBundlesFrameworks() {
+        let library = BrowserInterfaceChoice.libraryPath(bundlePath: "/Applications/OpenArc.app")
+        #expect(library == "/Applications/OpenArc.app/Contents/Frameworks/libopenarc_desktop.dylib")
     }
 
     @Test func theShellLaunchesOnTheChromeEngineAndOnWebKitOnlyByArgumentOrWithoutIt() {
@@ -80,12 +47,5 @@ struct BrowserInterfaceChoiceTests {
         }
         #expect(engine(["OpenArc", "--openarc-engine=ladybird", "--openarc-engine=webkit"]) == .webKit)
         #expect(engine(chrome: false) == .webKit)
-    }
-
-    private func scratchDefaults() throws -> UserDefaults {
-        let name = "BrowserInterfaceChoiceTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defaults.removePersistentDomain(forName: name)
-        return defaults
     }
 }

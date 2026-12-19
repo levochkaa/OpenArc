@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "کروم ڈیفالٹ ہے۔ WebKit اور Ladybird الگ الگ کوکیز استعمال کرتے ہیں، اس لیے سائٹس آپ کو دوبارہ سائن ان کرنے کے لیے کہہ سکتی ہیں۔ WebKit یا Ladybird کے ساتھ OpenArc شروع کرنے کے بعد دوبارہ Chrome پر سوئچ کرنے کے لیے دوبارہ لانچ کرنے کی ضرورت ہے۔";
-"browser.settings.interface" = "انٹرفیس";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI OpenArc کا تجرباتی انٹرفیس ہے، جو ونڈوز اور لینکس کے ساتھ مشترکہ ہے۔ آپ کی کھڑکیاں اور ٹیبز کھلے رہتے ہیں۔ سوئچ کرنے کے لیے دوبارہ لانچ کی ضرورت ہے۔";
-"browser.settings.interface.missing" = "اس تعمیر میں GPUI شامل نہیں ہے، لہذا OpenArc AppKit استعمال کرتا ہے۔";
-"browser.settings.interface.relaunch.title" = "انٹرفیس کو تبدیل کرنے کے لیے دوبارہ لانچ کریں؟";
-"browser.settings.interface.relaunch.message" = "OpenArc اپنے انٹرفیس کو صرف آغاز پر چنتا ہے، لہذا اس سوئچ کو دوبارہ لانچ کرنے کی ضرورت ہے۔ آپ کی ونڈوز اور ٹیبز بعد میں دوبارہ کھلیں گے۔";
 "browser.settings.engine.webkit.only" = "یہ تعمیر صرف WebKit پر چلتی ہے۔";
 "browser.webkit_engine.internal_page.title" = "WebKit میں دستیاب نہیں ہے";
 "browser.webkit_engine.internal_page" = "یہ صفحہ Chromium سے تعلق رکھتا ہے اور OpenArc WebKit پر چلنے کے دوران دستیاب نہیں ہے۔";

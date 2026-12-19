@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome adalah defaultnya. WebKit dan Ladybird menggunakan cookie terpisah, sehingga situs mungkin meminta Anda masuk lagi. Beralih kembali ke Chrome setelah memulai OpenArc dengan WebKit atau Ladybird memerlukan peluncuran ulang.";
-"browser.settings.interface" = "Antarmuka";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI adalah antarmuka eksperimental OpenArc, yang digunakan bersama dengan Windows dan Linux. Jendela dan tab Anda tetap terbuka. Peralihan memerlukan peluncuran ulang.";
-"browser.settings.interface.missing" = "Build ini tidak menyertakan GPUI, jadi OpenArc menggunakan AppKit.";
-"browser.settings.interface.relaunch.title" = "Luncurkan ulang untuk mengubah antarmuka?";
-"browser.settings.interface.relaunch.message" = "OpenArc memilih antarmukanya hanya saat startup, jadi switch ini perlu diluncurkan kembali. Jendela dan tab Anda dibuka kembali setelahnya.";
 "browser.settings.engine.webkit.only" = "Build ini hanya berjalan di WebKit.";
 "browser.webkit_engine.internal_page.title" = "Tidak Tersedia di WebKit";
 "browser.webkit_engine.internal_page" = "Halaman ini milik Chromium dan tidak tersedia saat OpenArc berjalan di WebKit.";

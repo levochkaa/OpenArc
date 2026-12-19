@@ -17,7 +17,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     private enum RelaunchSetting {
         case engine
-        case interface
     }
 
     private static let spacesMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.spaces")
@@ -489,13 +488,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.relaunchApplication(taking: .engine) }
-        }
-        NotificationCenter.default.addObserver(
-            forName: BrowserInterfaceChoice.relaunchRequestedNotification,
-            object: nil,
-            queue: .main,
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.relaunchApplication(taking: .interface) }
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
@@ -3129,11 +3121,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
         var arguments = Array(CommandLine.arguments.dropFirst())
         if setting == .engine {
             arguments = BrowserEngineChoice.relaunchArguments(arguments)
-        } else if setting == .interface {
-            arguments = BrowserInterfaceChoice.relaunchArguments(arguments)
-            var environment = ProcessInfo.processInfo.environment
-            environment[BrowserInterfaceChoice.environmentKey] = nil
-            waiter.environment = environment
         }
         // A launch kept in the background (`--no-activate`) comes back there.
         let open = arguments.contains("--no-activate") ? "/usr/bin/open -g -n" : "/usr/bin/open -n"

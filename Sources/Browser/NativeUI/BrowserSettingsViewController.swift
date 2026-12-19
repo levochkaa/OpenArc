@@ -929,7 +929,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 updateChannelRow,
                 updateEditionRow,
                 engineRow(),
-                interfaceRow(),
                 appLanguageRow(),
                 picker(
                     "appearance",
@@ -2488,43 +2487,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             },
             enabled: { options.count > 1 },
         )
-    }
-
-    /// AppKit or the GPUI shell for the app's windows. A process draws with one of them from its start, so a change
-    /// offers a relaunch unless this process already draws with the choice. Dimmed in a build without the shell.
-    private func interfaceRow() -> NSView {
-        let available = BrowserInterfaceChoice.isGPUIShellAvailable
-        let options: [BrowserInterface] = [.appKit, .gpui]
-        return picker(
-            "interface",
-            BrowserStrings.settingsInterface,
-            detail: available ? BrowserStrings.settingsInterfaceDetail : BrowserStrings.settingsInterfaceMissing,
-            options: options,
-            title: { $0 == .appKit ? BrowserStrings.settingsInterfaceAppKit : BrowserStrings.settingsInterfaceGPUI },
-            get: { available ? BrowserInterfaceChoice.preferredInterface() : .appKit },
-            set: { [weak self] interface in
-                guard interface != BrowserInterfaceChoice.preferredInterface() else { return }
-                BrowserInterfaceChoice.setPreferredInterface(interface)
-                // This process draws with AppKit.
-                if interface != .appKit {
-                    self?.offerRelaunchForInterfaceChange()
-                }
-            },
-            enabled: { available },
-        )
-    }
-
-    private func offerRelaunchForInterfaceChange() {
-        guard let window = view.window else { return }
-        let alert = BrowserAlert()
-        alert.messageText = BrowserStrings.settingsInterfaceRelaunchTitle
-        alert.informativeText = BrowserStrings.settingsInterfaceRelaunchMessage
-        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineRelaunch)
-        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineLater, role: .cancel)
-        alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            NotificationCenter.default.post(name: BrowserInterfaceChoice.relaunchRequestedNotification, object: nil)
-        }
     }
 
     /// The pages move to the chosen engine at once. Chrome's engine loads only at launch, so a switch to it from a

@@ -35,17 +35,17 @@ int BrowserShouldRunGPUIShell(void) {
 
 int BrowserRunGPUIShell(int argc, char* argv[]) {
   @autoreleasepool {
-    // Nothing has started yet: a library that does not load leaves the launch to AppKit.
+    // The shell is the app's only interface: a bundle without its library, or one that does not load, cannot start.
     NSString* library = [BrowserInterfaceChoice libraryPathWithBundlePath:NSBundle.mainBundle.bundlePath];
     void* handle = dlopen(library.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
     if (!handle) {
-      NSLog(@"The GPUI shell does not load, starting AppKit: %s", dlerror());
-      return BROWSER_GPUI_SHELL_NOT_LOADED;
+      NSLog(@"OpenArc cannot start: its interface does not load: %s", dlerror());
+      return 1;
     }
     auto run = reinterpret_cast<OpenArcDesktopMain>(dlsym(handle, "openarc_desktop_main"));
     if (!run) {
-      NSLog(@"%@ has no openarc_desktop_main, starting AppKit", library);
-      return BROWSER_GPUI_SHELL_NOT_LOADED;
+      NSLog(@"OpenArc cannot start: %@ has no openarc_desktop_main", library);
+      return 1;
     }
     NSString* bundle_path = nil;
     NSString* root_cache = nil;

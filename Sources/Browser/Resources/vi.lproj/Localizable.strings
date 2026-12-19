@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome là mặc định. WebKit và Ladybird sử dụng các cookie riêng biệt nên các trang web có thể yêu cầu bạn đăng nhập lại. Việc chuyển về Chrome sau khi khởi động OpenArc bằng WebKit hoặc Ladybird yêu cầu khởi chạy lại.";
-"browser.settings.interface" = "Giao diện";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI là giao diện thử nghiệm của OpenArc, được chia sẻ với Windows và Linux. Cửa sổ và tab của bạn luôn mở. Việc chuyển đổi yêu cầu khởi chạy lại.";
-"browser.settings.interface.missing" = "Bản dựng này không bao gồm GPUI nên OpenArc sử dụng AppKit.";
-"browser.settings.interface.relaunch.title" = "Khởi động lại để thay đổi giao diện?";
-"browser.settings.interface.relaunch.message" = "OpenArc chỉ chọn giao diện khi khởi động, vì vậy công tắc này cần khởi chạy lại. Cửa sổ và tab của bạn sẽ mở lại sau đó.";
 "browser.settings.engine.webkit.only" = "Bản dựng này chỉ chạy trên WebKit.";
 "browser.webkit_engine.internal_page.title" = "Không có sẵn trong WebKit";
 "browser.webkit_engine.internal_page" = "Trang này thuộc về Chrome và không khả dụng khi OpenArc chạy trên WebKit.";

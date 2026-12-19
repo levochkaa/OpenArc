@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Builds the GPUI desktop shell (Desktop/, docs/gpui-shell.md). ./build.sh build runs `build` and the app's build
-# stages the library; `stage` puts it into a built OpenArc.app in place. Settings ▸ General ▸ Interface, or
-# `--openarc-ui=gpui`, starts it; the AppKit interface stays the app's default.
+# Builds the GPUI desktop shell (Desktop/, docs/gpui-shell.md), the app's interface on every system. ./build.sh build
+# runs `build` and the app's build stages the library; `stage` puts it into a built OpenArc.app in place.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -331,7 +330,7 @@ stage() {
   # The library is part of the app's sealed resources now.
   codesign --force --sign "$identity" --timestamp=none \
     --preserve-metadata=identifier,entitlements,requirements,flags,runtime "$app"
-  echo "Staged the GPUI shell in $app; start it with --openarc-ui=gpui or pick it in Settings ▸ General ▸ Interface"
+  echo "Staged the GPUI shell in $app"
 }
 
 COPY_DIR="$HOME/Library/Caches/OpenArcGPUIShell"
@@ -396,7 +395,7 @@ PLIST
   # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
   local arch=()
   [[ -z "$run_arch" ]] || arch=(--arch "$run_arch")
-  open -g -n -a "$COPY_APP" ${arch[@]+"${arch[@]}"} --stdout "$log" --stderr "$log" --args --openarc-ui=gpui \
+  open -g -n -a "$COPY_APP" ${arch[@]+"${arch[@]}"} --stdout "$log" --stderr "$log" --args \
     "--runtime-suffix=$COPY_SUFFIX" --no-activate --use-mock-keychain ${app_arguments[@]+"${app_arguments[@]}"}
   local pid=""
   for _ in $(seq 1 100); do

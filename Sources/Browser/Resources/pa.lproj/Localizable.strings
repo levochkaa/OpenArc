@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome ਪੂਰਵ-ਨਿਰਧਾਰਤ ਹੈ। ਵੈਬਕਿੱਟ ਅਤੇ ਲੇਡੀਬਰਡ ਵੱਖਰੀਆਂ ਕੂਕੀਜ਼ ਦੀ ਵਰਤੋਂ ਕਰਦੇ ਹਨ, ਇਸਲਈ ਸਾਈਟਾਂ ਤੁਹਾਨੂੰ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ ਕਹਿ ਸਕਦੀਆਂ ਹਨ। WebKit ਜਾਂ Ladybird ਨਾਲ OpenArc ਸ਼ੁਰੂ ਕਰਨ ਤੋਂ ਬਾਅਦ Chrome 'ਤੇ ਵਾਪਸ ਜਾਣ ਲਈ ਮੁੜ-ਲਾਂਚ ਦੀ ਲੋੜ ਹੈ।";
-"browser.settings.interface" = "ਇੰਟਰਫੇਸ";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI OpenArc ਦਾ ਪ੍ਰਯੋਗਾਤਮਕ ਇੰਟਰਫੇਸ ਹੈ, ਜੋ ਵਿੰਡੋਜ਼ ਅਤੇ ਲੀਨਕਸ ਨਾਲ ਸਾਂਝਾ ਕੀਤਾ ਗਿਆ ਹੈ। ਤੁਹਾਡੀਆਂ ਵਿੰਡੋਜ਼ ਅਤੇ ਟੈਬਾਂ ਖੁੱਲ੍ਹੀਆਂ ਰਹਿੰਦੀਆਂ ਹਨ। ਸਵਿਚ ਕਰਨ ਲਈ ਮੁੜ-ਲਾਂਚ ਦੀ ਲੋੜ ਹੈ।";
-"browser.settings.interface.missing" = "ਇਸ ਬਿਲਡ ਵਿੱਚ GPUI ਸ਼ਾਮਲ ਨਹੀਂ ਹੈ, ਇਸਲਈ OpenArc ਐਪਕਿਟ ਦੀ ਵਰਤੋਂ ਕਰਦਾ ਹੈ।";
-"browser.settings.interface.relaunch.title" = "ਇੰਟਰਫੇਸ ਨੂੰ ਬਦਲਣ ਲਈ ਮੁੜ-ਲਾਂਚ ਕਰਨਾ ਹੈ?";
-"browser.settings.interface.relaunch.message" = "OpenArc ਸਿਰਫ ਸ਼ੁਰੂਆਤੀ ਸਮੇਂ ਆਪਣੇ ਇੰਟਰਫੇਸ ਨੂੰ ਚੁਣਦਾ ਹੈ, ਇਸਲਈ ਇਸ ਸਵਿੱਚ ਨੂੰ ਦੁਬਾਰਾ ਲਾਂਚ ਕਰਨ ਦੀ ਲੋੜ ਹੈ। ਤੁਹਾਡੀਆਂ ਵਿੰਡੋਜ਼ ਅਤੇ ਟੈਬਾਂ ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਖੁੱਲ੍ਹਦੀਆਂ ਹਨ।";
 "browser.settings.engine.webkit.only" = "ਇਹ ਬਿਲਡ ਸਿਰਫ਼ ਵੈਬਕਿੱਟ 'ਤੇ ਚੱਲਦਾ ਹੈ।";
 "browser.webkit_engine.internal_page.title" = "WebKit ਵਿੱਚ ਉਪਲਬਧ ਨਹੀਂ ਹੈ";
 "browser.webkit_engine.internal_page" = "ਇਹ ਪੰਨਾ Chromium ਨਾਲ ਸਬੰਧਤ ਹੈ ਅਤੇ OpenArc WebKit 'ਤੇ ਚੱਲਣ ਦੌਰਾਨ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।";

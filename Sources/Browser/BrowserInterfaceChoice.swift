@@ -4,73 +4,33 @@ import Foundation
 
 // MARK: - BrowserInterface
 
-/// What draws the Mac app's windows: AppKit, or the GPUI shell (docs/gpui-shell.md), which `main()` loads from
-/// `Contents/Frameworks` before anything else starts.
+/// What draws the Mac app's windows: the GPUI shell (docs/gpui-shell.md), which `main()` loads from
+/// `Contents/Frameworks` before anything else starts. AppKit stays only for the developer's comparison copy
+/// (docs/gpui-parity.md) until its code goes.
 @objc enum BrowserInterface: Int {
     case appKit
     case gpui
-
-    /// The value of the setting, of `--openarc-ui=` and of `OPENARC_UI`.
-    var key: String {
-        switch self {
-        case .appKit: "appkit"
-        case .gpui: "gpui"
-        }
-    }
-
-    init?(key: some StringProtocol) {
-        switch key {
-        case "appkit": self = .appKit
-        case "gpui": self = .gpui
-        default: return nil
-        }
-    }
 }
 
 // MARK: - BrowserInterfaceChoice
 
-/// The interface setting (Settings ▸ General ▸ Interface). A process draws with one interface from its start, so a
-/// change waits for a relaunch. AppKit stays the default; a build without the shell's library runs AppKit whatever
-/// the choice.
+/// The interface a launch draws with. Every launch is the GPUI shell's: no setting, argument or environment
+/// variable a person has picks AppKit, and an `appkit` left in `browser.settings.interface` by an earlier build
+/// counts for nothing.
 @objcMembers final class BrowserInterfaceChoice: NSObject {
-    static let defaultsKey = "browser.settings.interface"
-    static let argumentPrefix = "--openarc-ui="
-    static let environmentKey = "OPENARC_UI"
     static let libraryName = "libopenarc_desktop.dylib"
-    /// Settings asked to relaunch after the interface changed: the next launch must take the setting, not the
-    /// interface this one was asked for.
-    static let relaunchRequestedNotification = Notification.Name("BrowserInterfaceChoiceRelaunchRequested")
+    /// For the developer's comparison copy only: AppKit, and only in a copy with a profile of its own or its web app.
+    static let developerAppKitArgument = "--openarc-developer-appkit"
 
-    static var isGPUIShellAvailable: Bool {
-        gpuiShellAvailable(bundlePath: Bundle.main.bundlePath)
-    }
+    private static let isolatingPrefixes = ["--runtime-suffix=", "--web-app-bundle="]
 
-    static func preferredInterface(defaults: UserDefaults = .standard) -> BrowserInterface {
-        defaults.string(forKey: defaultsKey).flatMap { BrowserInterface(key: $0) } ?? .appKit
-    }
-
-    static func setPreferredInterface(_ interface: BrowserInterface, defaults: UserDefaults = .standard) {
-        defaults.set(interface.key, forKey: defaultsKey)
-    }
-
-    /// The interface a launch draws with: `--openarc-ui=` first, then `OPENARC_UI`, then the setting. GPUI without
-    /// the shell's library is AppKit.
-    static func launchInterface(
-        arguments: [String],
-        environment: [String: String],
-        preferred: BrowserInterface,
-        gpuiShellAvailable: Bool,
-    ) -> BrowserInterface {
-        var interface = preferred
-        if let value = environment[environmentKey], let chosen = BrowserInterface(key: value) {
-            interface = chosen
+    /// GPUI, unless `--openarc-developer-appkit` stands beside a `--runtime-suffix=` or `--web-app-bundle=` with a
+    /// value, as `--parity-background` must (BrowserMain.mm).
+    static func launchInterface(arguments: [String]) -> BrowserInterface {
+        let isolated = arguments.contains { argument in
+            isolatingPrefixes.contains { argument.hasPrefix($0) && argument.count > $0.count }
         }
-        if let argument = arguments.last(where: { $0.hasPrefix(argumentPrefix) }),
-           let chosen = BrowserInterface(key: argument.dropFirst(argumentPrefix.count))
-        {
-            interface = chosen
-        }
-        return interface == .gpui && !gpuiShellAvailable ? .appKit : interface
+        return isolated && arguments.contains(developerAppKitArgument) ? .appKit : .gpui
     }
 
     /// `Contents/Frameworks/libopenarc_desktop.dylib`, the shell `script/gpui_shell.sh` builds and the app build
@@ -81,31 +41,9 @@ import Foundation
             .path
     }
 
-    static func gpuiShellAvailable(bundlePath: String, fileManager: FileManager = .default) -> Bool {
-        let path = libraryPath(bundlePath: bundlePath)
-        return fileManager.fileExists(atPath: path) && BrowserSystemVersion.canLoad(binaryAt: path)
-    }
-
-    /// For main(): the interface this launch draws with. A GPUI choice in a build without the shell is logged.
+    /// For main(): the interface this launch draws with.
     @objc(currentLaunchInterface) static func currentLaunchInterface() -> BrowserInterface {
-        let process = ProcessInfo.processInfo
-        let asked = launchInterface(
-            arguments: process.arguments,
-            environment: process.environment,
-            preferred: preferredInterface(),
-            gpuiShellAvailable: true,
-        )
-        guard asked == .gpui else { return .appKit }
-        guard isGPUIShellAvailable else {
-            NSLog("The GPUI interface was chosen, but this build has no \(libraryName); starting AppKit")
-            return .appKit
-        }
-        return .gpui
-    }
-
-    /// A relaunch's arguments after the interface changed: this launch's own, without the interface it was asked for.
-    static func relaunchArguments(_ arguments: [String]) -> [String] {
-        arguments.filter { !$0.hasPrefix(argumentPrefix) }
+        launchInterface(arguments: ProcessInfo.processInfo.arguments)
     }
 
     /// The engine the GPUI shell launches on: the Chrome engine, and WebKit only for `--openarc-engine=webkit` or a

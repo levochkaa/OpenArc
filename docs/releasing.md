@@ -40,7 +40,7 @@ Every stable and beta release publishes four app editions, each bundling a diffe
 
 The Mac app runs on macOS 13 and later (`deploymentTarget` in `project.yml`, the Chrome engine's own minimum too). Ladybird needs macOS 14.4, which its build sets: on an older Mac the `full` edition runs without it (Settings leaves it out, as for a bundle without it), and the `ladybird` edition is not offered. `script/release_edition.sh` writes Ladybird's minimum into that edition's `LSMinimumSystemVersion`, so its appcast says so too (Sparkle's `generate_appcast` copies the key) and Sparkle skips it there; Settings ▸ General ▸ Edition lists only the editions this Mac runs (`core_edition_minimum_system_version`), and a saved choice it cannot run updates the installed edition instead.
 
-Zipped without the GPUI shell, a dry run in December 2026 gave `chrome` 176 MB, `full` 256 MB, `ladybird` 112 MB and `webkit` 20 MB. Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which Settings ▸ General ▸ Interface switches to; it adds about 13 MB to each zip. The shell runs on the Chrome engine, and on WebKit in an edition without it.
+Zipped without the GPUI shell, a dry run in December 2026 gave `chrome` 176 MB, `full` 256 MB, `ladybird` 112 MB and `webkit` 20 MB. Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which draws the app's windows; it adds about 13 MB to each zip. The shell runs on the Chrome engine, and on WebKit in an edition without it.
 
 `chrome` is the default edition: the website's download button uses its disk image, and its appcast also goes up as the release's main `appcast.xml`. The other editions are published on the GitHub release page. The release index (`/v1/releases`) derives each asset's `edition` from its name: pre-edition releases published one full bundle as `OpenArc-<version>-<build>`, labeled `full`, and releases from before the Chrome engine replaced CEF also carry `OpenArc-CEF-…`, labeled `cef`.
 
@@ -104,7 +104,7 @@ For distribution, keep using the universal Release and the publishing steps belo
 
 The script:
 
-1. Builds Release, or takes `--app`. `./build.sh build --release` builds the GPUI shell's library with `script/gpui_shell.sh build --release` (on the Linux build host when it answers, `OPENARC_GPUI_BUILD_HOST=local` on the Mac) and stages it stripped. The bundle must carry every engine the chosen editions ship: without the Chrome engine the script stops, and without Ladybird unless `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1`. A bundle that still carries CEF stops it too. Without the GPUI shell it stops unless `OPENARC_RELEASE_WITHOUT_GPUI_SHELL=1`.
+1. Builds Release, or takes `--app`. `./build.sh build --release` builds the GPUI shell's library with `script/gpui_shell.sh build --release` (on the Linux build host when it answers, `OPENARC_GPUI_BUILD_HOST=local` on the Mac) and stages it stripped. The bundle must carry every engine the chosen editions ship: without the Chrome engine the script stops, and without Ladybird unless `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1`. A bundle that still carries CEF stops it too, and so does one without the GPUI shell, which would not start.
 
 Then, for each edition, in `.build/releases/work/<tag>/<edition>`:
 

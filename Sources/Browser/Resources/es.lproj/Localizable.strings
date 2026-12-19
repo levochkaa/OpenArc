@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome es el predeterminado. WebKit y Ladybird utilizan cookies independientes, por lo que es posible que los sitios le soliciten que inicie sesión nuevamente. Volver a Chrome después de iniciar OpenArc con WebKit o Ladybird requiere un reinicio.";
-"browser.settings.interface" = "Interfaz";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI es la interfaz experimental de OpenArc, compartida con Windows y Linux. Tus ventanas y pestañas permanecen abiertas. El cambio requiere un relanzamiento.";
-"browser.settings.interface.missing" = "Esta compilación no incluye GPUI, por lo que OpenArc usa AppKit.";
-"browser.settings.interface.relaunch.title" = "¿Relanzar para cambiar la interfaz?";
-"browser.settings.interface.relaunch.message" = "OpenArc elige su interfaz solo al inicio, por lo que este conmutador necesita un reinicio. Tus ventanas y pestañas se vuelven a abrir después.";
 "browser.settings.engine.webkit.only" = "Esta compilación se ejecuta únicamente en WebKit.";
 "browser.webkit_engine.internal_page.title" = "No disponible en WebKit";
 "browser.webkit_engine.internal_page" = "Esta página pertenece a Chromium y no está disponible mientras OpenArc se ejecuta en WebKit.";

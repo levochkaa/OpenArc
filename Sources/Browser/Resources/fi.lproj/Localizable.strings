@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome on oletusasetus. WebKit ja Ladybird käyttävät erillisiä evästeitä, joten sivustot voivat pyytää sinua kirjautumaan uudelleen sisään. Chromeen vaihtaminen sen jälkeen, kun OpenArc on käynnistetty WebKitillä tai Ladybirdillä, vaatii uudelleenkäynnistyksen.";
-"browser.settings.interface" = "Käyttöliittymä";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI on OpenArcin kokeellinen käyttöliittymä, joka on jaettu Windowsin ja Linuxin kanssa. Ikkunat ja välilehdet pysyvät auki. Vaihto vaatii uudelleenkäynnistyksen.";
-"browser.settings.interface.missing" = "Tämä koontiversio ei sisällä GPUI:ta, joten OpenArc käyttää AppKitiä.";
-"browser.settings.interface.relaunch.title" = "Käynnistäkö käyttöliittymän uudelleen?";
-"browser.settings.interface.relaunch.message" = "OpenArc valitsee käyttöliittymänsä vain käynnistyksen yhteydessä, joten tämä kytkin tarvitsee uudelleenkäynnistyksen. Ikkunat ja välilehdet avautuvat uudelleen myöhemmin.";
 "browser.settings.engine.webkit.only" = "Tämä koontiversio toimii vain WebKitissä.";
 "browser.webkit_engine.internal_page.title" = "Ei saatavilla WebKitissä";
 "browser.webkit_engine.internal_page" = "Tämä sivu kuuluu Chromiumiin, eikä se ole käytettävissä, kun OpenArc toimii WebKitissä.";

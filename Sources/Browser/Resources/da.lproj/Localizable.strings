@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome er standard. WebKit og Ladybird bruger separate cookies, så websteder kan bede dig om at logge ind igen. Skift tilbage til Chrome efter start af OpenArc med WebKit eller Ladybird kræver en genstart.";
-"browser.settings.interface" = "Interface";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI er OpenArcs eksperimentelle grænseflade, delt med Windows og Linux. Dine vinduer og faner forbliver åbne. Skift kræver en relancering.";
-"browser.settings.interface.missing" = "Denne build inkluderer ikke GPUI, så OpenArc bruger AppKit.";
-"browser.settings.interface.relaunch.title" = "Genstart for at ændre grænsefladen?";
-"browser.settings.interface.relaunch.message" = "OpenArc vælger kun sin grænseflade ved opstart, så denne switch skal genstartes. Dine vinduer og faner åbner igen bagefter.";
 "browser.settings.engine.webkit.only" = "Denne build kører kun på WebKit.";
 "browser.webkit_engine.internal_page.title" = "Ikke tilgængelig i WebKit";
 "browser.webkit_engine.internal_page" = "Denne side tilhører Chromium og er ikke tilgængelig, mens OpenArc kører på WebKit.";

@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "За умовчанням використовується Chrome. WebKit і Ladybird використовують окремі файли cookie, тому сайти можуть попросити вас увійти знову. Повернення до Chrome після запуску OpenArc за допомогою WebKit або Ladybird вимагає перезапуску.";
-"browser.settings.interface" = "Інтерфейс";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI — це експериментальний інтерфейс OpenArc, спільний для Windows і Linux. Ваші вікна та вкладки залишаються відкритими. Перемикання вимагає перезапуску.";
-"browser.settings.interface.missing" = "Ця збірка не включає GPUI, тому OpenArc використовує AppKit.";
-"browser.settings.interface.relaunch.title" = "Перезапустити, щоб змінити інтерфейс?";
-"browser.settings.interface.relaunch.message" = "OpenArc вибирає свій інтерфейс лише під час запуску, тому цей перемикач потребує перезапуску. Після цього ваші вікна та вкладки знову відкриються.";
 "browser.settings.engine.webkit.only" = "Ця збірка працює лише на WebKit.";
 "browser.webkit_engine.internal_page.title" = "Недоступно в WebKit";
 "browser.webkit_engine.internal_page" = "Ця сторінка належить Chromium і недоступна, поки OpenArc працює на WebKit.";

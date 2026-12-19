@@ -1328,13 +1328,6 @@
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
 "browser.settings.engine.detail" = "Chrome என்பது இயல்புநிலை. WebKit மற்றும் Ladybird தனித்தனி குக்கீகளைப் பயன்படுத்துகின்றன, எனவே தளங்கள் உங்களை மீண்டும் உள்நுழையச் சொல்லலாம். WebKit அல்லது Ladybird உடன் OpenArc ஐத் தொடங்கிய பிறகு மீண்டும் Chrome க்கு மாறுவதற்கு மறுதொடக்கம் தேவை.";
-"browser.settings.interface" = "இடைமுகம்";
-"browser.settings.interface.appkit" = "AppKit";
-"browser.settings.interface.gpui" = "GPUI";
-"browser.settings.interface.detail" = "GPUI என்பது OpenArc இன் சோதனை இடைமுகமாகும், இது Windows மற்றும் Linux உடன் பகிரப்பட்டது. உங்கள் ஜன்னல்கள் மற்றும் தாவல்கள் திறந்தே இருக்கும். மாறுவதற்கு மறுதொடக்கம் தேவை.";
-"browser.settings.interface.missing" = "இந்த உருவாக்கத்தில் GPUI இல்லை, எனவே OpenArc AppKit ஐப் பயன்படுத்துகிறது.";
-"browser.settings.interface.relaunch.title" = "இடைமுகத்தை மாற்ற மீண்டும் தொடங்கவா?";
-"browser.settings.interface.relaunch.message" = "OpenArc அதன் இடைமுகத்தை தொடக்கத்தில் மட்டுமே தேர்ந்தெடுக்கிறது, எனவே இந்த சுவிட்சை மறுதொடக்கம் செய்ய வேண்டும். உங்கள் சாளரங்களும் தாவல்களும் அதன் பிறகு மீண்டும் திறக்கப்படும்.";
 "browser.settings.engine.webkit.only" = "இந்த உருவாக்கம் WebKit இல் மட்டுமே இயங்குகிறது.";
 "browser.webkit_engine.internal_page.title" = "WebKit இல் கிடைக்கவில்லை";
 "browser.webkit_engine.internal_page" = "இந்த பக்கம் Chromium க்கு சொந்தமானது மற்றும் OpenArc WebKit இல் இயங்கும் போது கிடைக்காது.";

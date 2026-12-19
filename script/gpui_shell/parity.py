@@ -288,8 +288,9 @@ class Copy:
         # A socket of the copy's own: the default one is the person's OpenArc's.
         if not any(argument.startswith("--agent-socket=") for argument in arguments):
             arguments.append(f"--agent-socket={self.agent_socket()}")
-        if self.gpui:
-            arguments.insert(0, "--openarc-ui=gpui")
+        if not self.gpui:
+            # Every launch is the GPUI shell's but the comparison copy's (`BrowserInterfaceChoice`).
+            arguments.insert(0, "--openarc-developer-appkit")
         log_path = WORK / f"{self.kind}.log"
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
         # Another browser's data comes from the run's fixture home (`import_home`), never the person's browsers.
@@ -4351,8 +4352,8 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                          f"--load-extension={ROOT / 'script' / 'smoke_test' / 'fixtures' / 'extension'}",
                          # The web app's own socket: the default one is the person's OpenArc's.
                          f"--agent-socket=/tmp/oa-parity-{copy.kind}-web-app.sock"]
-            if copy.gpui:
-                arguments.insert(0, "--openarc-ui=gpui")
+            if not copy.gpui:
+                arguments.insert(0, "--openarc-developer-appkit")
             shutil.rmtree(SUPPORT / f"Session-web-app-app-parity-{copy.kind}", ignore_errors=True)
             log_path = WORK / f"{copy.kind}-web-app.log"
             placed = ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"] if DISPLAY[0] is not None else []
