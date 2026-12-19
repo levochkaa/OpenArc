@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Autocollant";
 "browser.app_icon.monochrome" = "Monochrome";
 "browser.app_icon.hologram_monochrome" = "Hologramme monochrome";
-"browser.settings.app_icon.note.windows" = "Le menu Démarrer et les boutons épinglés à la barre des tâches conservent l’icône d’origine.";
 "browser.settings.recent_pages_previews" = "Aperçu des pages récentes sur Linear, Notion et Figma";
 "browser.capture.portrait" = "Capturer en mode portrait";
 "browser.live_folders.menu" = "Dossiers dynamiques";

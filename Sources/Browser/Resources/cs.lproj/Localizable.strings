@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Nálepka";
 "browser.app_icon.monochrome" = "Monochromatický";
 "browser.app_icon.hologram_monochrome" = "Monochromatický hologram";
-"browser.settings.app_icon.note.windows" = "Nabídka Start a připnutá tlačítka na hlavním panelu si ponechají původní ikonu.";
 "browser.settings.recent_pages_previews" = "Náhled posledních stránek na Linear, Notion a Figma";
 "browser.capture.portrait" = "Fotografujte v režimu Portrét";
 "browser.live_folders.menu" = "Živé složky";

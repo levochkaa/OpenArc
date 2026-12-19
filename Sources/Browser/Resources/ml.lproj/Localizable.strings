@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "സ്റ്റിക്കർ";
 "browser.app_icon.monochrome" = "മോണോക്രോം";
 "browser.app_icon.hologram_monochrome" = "ഹോളോഗ്രാം മോണോക്രോം";
-"browser.settings.app_icon.note.windows" = "സ്റ്റാർട്ട് മെനുവും ടാസ്ക്ബാറിൽ പിൻ ചെയ്ത ബട്ടണുകളും യഥാർത്ഥ ഐക്കൺ തന്നെ നിലനിർത്തും.";
 "browser.settings.recent_pages_previews" = "ലീനിയർ, നോഷൻ, ഫിഗ്മ എന്നിവയിലെ സമീപകാല പേജുകൾ പ്രിവ്യൂ ചെയ്യുക";
 "browser.capture.portrait" = "പോർട്രെയിറ്റ് മോഡിൽ ക്യാപ്‌ചർ ചെയ്യുക";
 "browser.live_folders.menu" = "തത്സമയ ഫോൾഡറുകൾ";

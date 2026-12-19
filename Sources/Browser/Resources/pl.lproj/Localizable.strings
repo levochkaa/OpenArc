@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Naklejka";
 "browser.app_icon.monochrome" = "Monochromatyczny";
 "browser.app_icon.hologram_monochrome" = "Hologram monochromatyczny";
-"browser.settings.app_icon.note.windows" = "Menu Start i przypięte przyciski paska zadań zachowują pierwotną ikonę.";
 "browser.settings.recent_pages_previews" = "Przeglądaj najnowsze strony dotyczące Linear, Notion i Figma";
 "browser.capture.portrait" = "Zrób zdjęcie w trybie portretowym";
 "browser.live_folders.menu" = "Foldery na żywo";

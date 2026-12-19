@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Hình dán";
 "browser.app_icon.monochrome" = "Đơn sắc";
 "browser.app_icon.hologram_monochrome" = "Ảnh ba chiều đơn sắc";
-"browser.settings.app_icon.note.windows" = "Menu Start và các nút đã ghim trên thanh tác vụ vẫn giữ biểu tượng gốc.";
 "browser.settings.recent_pages_previews" = "Xem trước các trang gần đây về Linear, Notion và Figma";
 "browser.capture.portrait" = "Chụp ở chế độ chân dung";
 "browser.live_folders.menu" = "Thư mục trực tiếp";

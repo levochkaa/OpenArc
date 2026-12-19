@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Αυτοκόλλητο";
 "browser.app_icon.monochrome" = "Μονόχρωμη";
 "browser.app_icon.hologram_monochrome" = "Ολόγραμμα Μονόχρωμο";
-"browser.settings.app_icon.note.windows" = "Το μενού Έναρξη και τα καρφιτσωμένα κουμπιά της γραμμής εργασιών διατηρούν το αρχικό εικονίδιο.";
 "browser.settings.recent_pages_previews" = "Προεπισκόπηση πρόσφατων σελίδων για Linear, Notion και Figma";
 "browser.capture.portrait" = "Λήψη σε Λειτουργία Πορτραίτου";
 "browser.live_folders.menu" = "Ζωντανοί φάκελοι";

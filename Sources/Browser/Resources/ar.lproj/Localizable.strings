@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "ملصق";
 "browser.app_icon.monochrome" = "أحادية اللون";
 "browser.app_icon.hologram_monochrome" = "هولوغرام أحادي اللون";
-"browser.settings.app_icon.note.windows" = "تحتفظ قائمة «ابدأ» والأزرار المثبتة على شريط المهام بالأيقونة الأصلية.";
 "browser.settings.recent_pages_previews" = "قم بمعاينة الصفحات الأخيرة على Linear وNotion وFigma";
 "browser.capture.portrait" = "التقط في الوضع الرأسي";
 "browser.live_folders.menu" = "المجلدات الحية";

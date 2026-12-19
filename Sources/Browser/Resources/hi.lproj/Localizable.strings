@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "स्टीकर";
 "browser.app_icon.monochrome" = "मोनोक्रोम";
 "browser.app_icon.hologram_monochrome" = "होलोग्राम मोनोक्रोम";
-"browser.settings.app_icon.note.windows" = "स्टार्ट मेनू और टास्कबार पर पिन किए गए बटन मूल आइकन ही रखते हैं।";
 "browser.settings.recent_pages_previews" = "लीनियर, नोशन और फिग्मा पर हाल के पृष्ठों का पूर्वावलोकन करें";
 "browser.capture.portrait" = "पोर्ट्रेट मोड में कैप्चर करें";
 "browser.live_folders.menu" = "लाइव फोल्डर";

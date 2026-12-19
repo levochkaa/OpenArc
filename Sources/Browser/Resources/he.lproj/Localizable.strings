@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "מדבקה";
 "browser.app_icon.monochrome" = "מונוכרום";
 "browser.app_icon.hologram_monochrome" = "הולוגרמה מונוכרום";
-"browser.settings.app_icon.note.windows" = "תפריט התחל והלחצנים המוצמדים לשורת המשימות שומרים על הסמל המקורי.";
 "browser.settings.recent_pages_previews" = "תצוגה מקדימה של דפים אחרונים על Linear, Notion ו- Figma";
 "browser.capture.portrait" = "צילום במצב פורטרט";
 "browser.live_folders.menu" = "תיקיות חיות";

@@ -285,13 +285,36 @@ Windows and Linux:
 - **Settings ▸ Max's pictures and banner** are the Mac's scenes drawn again (`settings/max_pictures.rs`): their shapes
   and symbols as an SVG rendered into a picture, their words GPUI text over it.
 - **App icons** (Settings ▸ Icon, Accounts, About) are the app's own artwork, exported once from the Mac app's assets
-  into `Desktop/openarc-shell/assets/app-icons`. On Windows the icon chosen in Settings ▸ Icon goes on the windows:
-  `openarc_native::settings::set_window_icons` makes a big and a small icon from the picture, sends `WM_SETICON` to
-  every titled top-level window of the process and sets their class's icons, which a window opened later starts
-  with; at launch the first browser window puts a chosen icon on (`ui::install`). The Start menu shortcut and a
-  taskbar pin keep the program's icon, and the windows' relaunch icon (`GPUI_ICON_MODULE`) stays the program's, so
-  the pane says so under its list (`browser.settings.app_icon.note.windows`). On Linux the desktop shows the
-  launcher's icon and the choice is only stored.
+  into `Desktop/openarc-shell/assets/app-icons`. On Windows the icon chosen in Settings ▸ Icon shows in three
+  places, each of which takes it from somewhere else (`openarc-native/src/app_icon_windows.rs`):
+  - a window's title bar, Alt+Tab and its thumbnail's title show the window's own icon: `set_window_icons` makes a
+    big and a small icon from the picture, sends `WM_SETICON` to every titled top-level window of the process and
+    sets their class's icons, which a window opened later starts with; at launch the first browser window puts a
+    chosen icon on (`ui::install`);
+  - the taskbar's button of the running windows never shows the window's own icon, since the windows carry an
+    AppUserModelID: it shows the icon of the shortcut with that id in the Start menu, and only without such a
+    shortcut the windows' relaunch icon (`System.AppUserModel.RelaunchIconResource`). `set_shell_icon` gives the
+    icon to both: to the open windows, and through `GPUI_ICON_MODULE` to those opened later;
+  - the Start menu's entry and a button pinned to the taskbar show their shortcut's icon: `set_shell_icon` gives it
+    to every shortcut with the app's AppUserModelID in the Start menu's programs and among the taskbar's pins, and
+    tells the shell they changed.
+
+  The taskbar reads a button's icon once, as it makes the button. Windows 11 follows no later change of the
+  shortcut, of the relaunch icon, of the window's icon or of the icon cache (`SHCNE_ASSOCCHANGED`), so after a
+  change the app has the taskbar make its button anew: its windows leave the taskbar and come back
+  (`ITaskbarList::DeleteTab`, `AddTab`), 0.4 s apart, and the new button takes the icon. The shell reads a changed
+  shortcut again in its own time: the first change after the app started showed in a button made 7 s later and not
+  in one made 2.5 s later, the changes after it at once. So the button is made anew at once and, after a changed
+  shortcut, once more 8 s later.
+
+  The icon is an `.ico` the app writes into the profile (`App Icons\<name>.ico`), since a shortcut names its icon
+  by a path. The shortcuts stay the installer's and the person's: only their icon changes, the uninstaller removes
+  its shortcut as before, and an update, which keeps the shortcut, keeps its icon. A new install writes the
+  shortcut with the program's icon and the next launch gives it the chosen one again (`ui::install`). The standard
+  icon gives a shortcut the program's back, but only one that shows an icon from `App Icons`: an icon the person
+  set by hand stays. A copy with a data folder of its own (`OPENARC_DATA_DIR`, as the checks run) leaves the
+  shortcuts alone. The control file's `app-icon <name>` chooses an icon as the pane's row does. On Linux the
+  desktop shows the launcher's icon and the choice is only stored.
 - **Site icons**: `openarc_native::fetch` loads a page's icon address through `request` (WinHTTP, libcurl) and reads a
   `data:` address itself. A page without an icon shows the sidebar's plain rounded square, as on the Mac.
 - A shared Space's or folder's symbol picture (`share.rs`) is the stand-in, drawn in the Space's ink.

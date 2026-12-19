@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Stiker";
 "browser.app_icon.monochrome" = "Monokrom";
 "browser.app_icon.hologram_monochrome" = "Monokrom Hologram";
-"browser.settings.app_icon.note.windows" = "Menu Mulai dan tombol yang disematkan di bilah tugas tetap memakai ikon asli.";
 "browser.settings.recent_pages_previews" = "Pratinjau halaman terbaru di Linear, Notion, dan Figma";
 "browser.capture.portrait" = "Ambil dalam Mode Potret";
 "browser.live_folders.menu" = "Folder Langsung";

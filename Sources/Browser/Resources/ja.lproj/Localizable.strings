@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "ステッカー";
 "browser.app_icon.monochrome" = "モノクロ";
 "browser.app_icon.hologram_monochrome" = "ホログラムモノクロ";
-"browser.settings.app_icon.note.windows" = "スタートメニューとタスクバーにピン留めしたボタンは、元のアイコンのままです。";
 "browser.settings.recent_pages_previews" = "Linear、Notion、Figma の最近のページをプレビューする";
 "browser.capture.portrait" = "ポートレートモードで撮影する";
 "browser.live_folders.menu" = "ライブフォルダー";

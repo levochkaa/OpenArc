@@ -560,6 +560,28 @@ pub fn set_window_icons(png: &[u8]) {
     let _ = png;
 }
 
+/// Windows: shows the icon where the system draws the app besides its windows' own icons: the taskbar's button of its
+/// windows, and with `shortcuts` the app's shortcuts, which the Start menu's entry and a button pinned to the taskbar
+/// take theirs from. `icon` is an `.ico` in `icons`, the folder the app keeps its icons in, or `None` for the icon of
+/// `program` itself, which only a shortcut showing one of those icons goes back to.
+pub fn set_shell_icon(
+    program: &std::path::Path,
+    icon: Option<&std::path::Path>,
+    icons: &std::path::Path,
+    shortcuts: bool,
+) {
+    #[cfg(windows)]
+    crate::app_icon_windows::set_shell_icon(
+        crate::app_id(),
+        program.to_owned(),
+        icon.map(std::path::Path::to_owned),
+        icons.to_owned(),
+        shortcuts,
+    );
+    #[cfg(not(windows))]
+    let _ = (program, icon, icons, shortcuts);
+}
+
 /// macOS: the accounts of the generic keychain items under `service`, read without their secrets, so without a
 /// prompt. Empty elsewhere.
 pub fn keychain_accounts(service: &str) -> Vec<String> {

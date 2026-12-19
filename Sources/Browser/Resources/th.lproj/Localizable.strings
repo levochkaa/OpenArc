@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "สติ๊กเกอร์";
 "browser.app_icon.monochrome" = "ขาวดำ";
 "browser.app_icon.hologram_monochrome" = "โฮโลแกรมโมโนโครม";
-"browser.settings.app_icon.note.windows" = "เมนู Start และปุ่มที่ปักหมุดบนแถบงานยังคงใช้ไอคอนเดิม";
 "browser.settings.recent_pages_previews" = "ดูตัวอย่างหน้าล่าสุดเกี่ยวกับ Linear, Notion และ Figma";
 "browser.capture.portrait" = "จับภาพในโหมดแนวตั้ง";
 "browser.live_folders.menu" = "โฟลเดอร์สด";

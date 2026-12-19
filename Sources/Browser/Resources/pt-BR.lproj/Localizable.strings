@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Adesivo";
 "browser.app_icon.monochrome" = "Monocromático";
 "browser.app_icon.hologram_monochrome" = "Holograma Monocromático";
-"browser.settings.app_icon.note.windows" = "O menu Iniciar e os botões fixados na barra de tarefas mantêm o ícone original.";
 "browser.settings.recent_pages_previews" = "Visualize páginas recentes em Linear, Notion e Figma";
 "browser.capture.portrait" = "Capturar no modo retrato";
 "browser.live_folders.menu" = "Pastas ativas";

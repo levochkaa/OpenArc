@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Klistremerke";
 "browser.app_icon.monochrome" = "Monokrom";
 "browser.app_icon.hologram_monochrome" = "Hologram Monokrom";
-"browser.settings.app_icon.note.windows" = "Start-menyen og festede knapper på oppgavelinjen beholder det opprinnelige ikonet.";
 "browser.settings.recent_pages_previews" = "Forhåndsvis nylige sider om Linear, Notion og Figma";
 "browser.capture.portrait" = "Ta bilder i portrettmodus";
 "browser.live_folders.menu" = "Live-mapper";

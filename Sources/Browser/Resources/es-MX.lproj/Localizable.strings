@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Pegatina";
 "browser.app_icon.monochrome" = "Monocromo";
 "browser.app_icon.hologram_monochrome" = "Holograma monocromo";
-"browser.settings.app_icon.note.windows" = "El menú Inicio y los botones anclados a la barra de tareas conservan el icono original.";
 "browser.settings.recent_pages_previews" = "Vista previa de páginas recientes sobre Linear, Notion y Figma";
 "browser.capture.portrait" = "Capturar en modo retrato";
 "browser.live_folders.menu" = "Carpetas en vivo";

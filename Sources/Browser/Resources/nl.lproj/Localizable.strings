@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Sticker";
 "browser.app_icon.monochrome" = "Monochroom";
 "browser.app_icon.hologram_monochrome" = "Hologram zwart-wit";
-"browser.settings.app_icon.note.windows" = "Het menu Start en vastgemaakte taakbalkknoppen behouden het oorspronkelijke pictogram.";
 "browser.settings.recent_pages_previews" = "Bekijk een voorbeeld van recente pagina's over Linear, Notion en Figma";
 "browser.capture.portrait" = "Leg vast in portretmodus";
 "browser.live_folders.menu" = "Live-mappen";

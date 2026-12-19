@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Nalepka";
 "browser.app_icon.monochrome" = "Enobarvno";
 "browser.app_icon.hologram_monochrome" = "Enobarvni hologram";
-"browser.settings.app_icon.note.windows" = "Meni Start in pripeti gumbi v opravilni vrstici ohranijo prvotno ikono.";
 "browser.settings.recent_pages_previews" = "Predogled zadnjih strani na Linear, Notion in Figma";
 "browser.capture.portrait" = "Posnemite v portretnem načinu";
 "browser.live_folders.menu" = "Žive mape";

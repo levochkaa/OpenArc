@@ -14,9 +14,12 @@ pub mod controls;
 mod engines;
 mod general;
 mod icon;
-pub(crate) use icon::chosen as chosen_app_icon;
 #[cfg(windows)]
-pub(crate) use icon::{apply_to_windows as apply_app_icon, chosen_differs_from_program as app_icon_chosen};
+pub(crate) use icon::{
+    apply_to_system as apply_app_icon_to_system, apply_to_windows as apply_app_icon,
+    chosen_differs_from_program as app_icon_chosen,
+};
+pub(crate) use icon::{choose as choose_app_icon, chosen as chosen_app_icon};
 pub mod import;
 mod import_access;
 #[cfg(not(target_os = "macos"))]

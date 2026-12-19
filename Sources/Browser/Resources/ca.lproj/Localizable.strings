@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Adhesiu";
 "browser.app_icon.monochrome" = "Monocrom";
 "browser.app_icon.hologram_monochrome" = "Holograma monocrom";
-"browser.settings.app_icon.note.windows" = "El menú Inicia i els botons ancorats a la barra de tasques conserven la icona original.";
 "browser.settings.recent_pages_previews" = "Previsualitza les pàgines recents de Linear, Notion i Figma";
 "browser.capture.portrait" = "Captura en mode Retrat";
 "browser.live_folders.menu" = "Carpetes en directe";

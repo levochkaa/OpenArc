@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "貼紙";
 "browser.app_icon.monochrome" = "單色";
 "browser.app_icon.hologram_monochrome" = "全息單色";
-"browser.settings.app_icon.note.windows" = "「開始」功能表和釘選到工作列的按鈕仍使用原來的圖示。";
 "browser.settings.recent_pages_previews" = "預覽 Linear、Notion 和 Figma 的最新頁面";
 "browser.capture.portrait" = "以人像模式拍攝";
 "browser.live_folders.menu" = "即時資料夾";

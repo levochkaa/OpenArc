@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Autocolant";
 "browser.app_icon.monochrome" = "Monocrom";
 "browser.app_icon.hologram_monochrome" = "Hologramă monocromă";
-"browser.settings.app_icon.note.windows" = "Meniul Start și butoanele fixate pe bara de activități păstrează pictograma originală.";
 "browser.settings.recent_pages_previews" = "Previzualizează paginile recente pe Linear, Notion și Figma";
 "browser.capture.portrait" = "Captură în modul Portret";
 "browser.live_folders.menu" = "Foldere live";

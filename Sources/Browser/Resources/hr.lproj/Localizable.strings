@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Naljepnica";
 "browser.app_icon.monochrome" = "Jednobojni";
 "browser.app_icon.hologram_monochrome" = "Hologram jednobojni";
-"browser.settings.app_icon.note.windows" = "Izbornik Start i prikvačeni gumbi na programskoj traci zadržavaju izvornu ikonu.";
 "browser.settings.recent_pages_previews" = "Pregledajte nedavne stranice na Linearu, Notionu i Figmi";
 "browser.capture.portrait" = "Snimite u portretnom načinu";
 "browser.live_folders.menu" = "Žive mape";

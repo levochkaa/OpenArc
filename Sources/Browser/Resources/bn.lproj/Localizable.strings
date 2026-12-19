@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "স্টিকার";
 "browser.app_icon.monochrome" = "একরঙা";
 "browser.app_icon.hologram_monochrome" = "হলোগ্রাম একরঙা";
-"browser.settings.app_icon.note.windows" = "স্টার্ট মেনু এবং টাস্কবারে পিন করা বোতামগুলোতে আসল আইকনই থাকে।";
 "browser.settings.recent_pages_previews" = "রৈখিক, ধারণা এবং ফিগমায় সাম্প্রতিক পৃষ্ঠাগুলির পূর্বরূপ দেখুন";
 "browser.capture.portrait" = "পোর্ট্রেট মোডে ক্যাপচার করুন";
 "browser.live_folders.menu" = "লাইভ ফোল্ডার";

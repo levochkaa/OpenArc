@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Tarra";
 "browser.app_icon.monochrome" = "Yksivärinen";
 "browser.app_icon.hologram_monochrome" = "Yksivärinen hologrammi";
-"browser.settings.app_icon.note.windows" = "Käynnistä-valikko ja tehtäväpalkkiin kiinnitetyt painikkeet säilyttävät alkuperäisen kuvakkeen.";
 "browser.settings.recent_pages_previews" = "Esikatsele viimeisimmät sivut Lineaarista, Käsitteestä ja Figmasta";
 "browser.capture.portrait" = "Kuvaa muotokuvatilassa";
 "browser.live_folders.menu" = "Live-kansiot";

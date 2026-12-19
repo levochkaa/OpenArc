@@ -422,6 +422,8 @@ pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVide
 pub use site_controls::OpenExtensions;
 mod web_app_install;
 pub use web_app_install::InstallCurrentSiteAsApp;
+#[cfg(windows)]
+pub(crate) use web_app_install::browser_program;
 mod webkit_addons;
 pub use webkit_addons::{AddAddonToWebKitPages, RemoveWebKitAddon};
 #[cfg(target_os = "macos")]

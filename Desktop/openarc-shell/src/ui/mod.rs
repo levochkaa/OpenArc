@@ -101,6 +101,9 @@ pub fn install(cx: &mut App) {
             Some((identifier, name)) => cx.set_app_identity(&identifier, &name),
             None => cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id()),
         }
+        // What the system draws of the app besides its windows' own icons (the taskbar's buttons, the Start menu's
+        // entry) shows the icon chosen in Settings ▸ Icon: a shortcut a new install wrote takes it again here.
+        settings::apply_app_icon_to_system(false);
         // The windows start with the program's icon. One chosen in Settings ▸ Icon goes on as a browser window
         // opens, and on its class, which every later window takes its icon from.
         if settings::app_icon_chosen() {

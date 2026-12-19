@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "ஸ்டிக்கர்";
 "browser.app_icon.monochrome" = "ஒரே வண்ணமுடையது";
 "browser.app_icon.hologram_monochrome" = "ஹாலோகிராம் மோனோக்ரோம்";
-"browser.settings.app_icon.note.windows" = "தொடக்க மெனுவும் பணிப்பட்டியில் பொருத்திய பொத்தான்களும் அசல் ஐகானையே வைத்திருக்கும்.";
 "browser.settings.recent_pages_previews" = "லீனியர், நோஷன் மற்றும் ஃபிக்மாவில் சமீபத்திய பக்கங்களை முன்னோட்டமிடுங்கள்";
 "browser.capture.portrait" = "போர்ட்ரெய்ட் பயன்முறையில் படமெடுக்கவும்";
 "browser.live_folders.menu" = "நேரடி கோப்புறைகள்";

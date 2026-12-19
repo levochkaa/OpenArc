@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "ଷ୍ଟିକର୍";
 "browser.app_icon.monochrome" = "ମୋନୋକ୍ରୋମ୍";
 "browser.app_icon.hologram_monochrome" = "ହୋଲଗ୍ରାମ ମୋନୋକ୍ରୋମ୍";
-"browser.settings.app_icon.note.windows" = "ଷ୍ଟାର୍ଟ ମେନୁ ଏବଂ ଟାସ୍କବାରରେ ପିନ୍ କରାଯାଇଥିବା ବଟନ୍‌ଗୁଡ଼ିକ ମୂଳ ଆଇକନ୍ ହିଁ ରଖନ୍ତି।";
 "browser.settings.recent_pages_previews" = "ରେଖା, ଧାରଣା ଏବଂ ଫିଗମା ଉପରେ ସାମ୍ପ୍ରତିକ ପୃଷ୍ଠାଗୁଡ଼ିକୁ ପୂର୍ବାବଲୋକନ କରନ୍ତୁ";
 "browser.capture.portrait" = "ପୋଟ୍ରେଟ୍ ମୋଡ୍ ରେ କ୍ୟାପଚର୍";
 "browser.live_folders.menu" = "ଲାଇଭ୍ ଫୋଲ୍ଡର୍";

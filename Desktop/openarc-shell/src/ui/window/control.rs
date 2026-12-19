@@ -15,6 +15,7 @@
 //!   extension-action <id>      what the engine says the extension's action did, as its JSON
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
 //!   appearance <name>          Settings ▸ Appearance: system, light or dark, as its picker sets it
+//!   app-icon <name>            Settings ▸ Icon: the app's icon by its name (`standard`, `candy`, …), as its row sets it
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
 //!   windows                    the browser windows, `; ` between them: index, front or back, first or additional,
 //!                              frame, title
@@ -436,6 +437,14 @@ impl BrowserWindow {
                 }
                 Err(error) => format!("error: {error}"),
             },
+            // `app-icon <name>`: the app's icon (`standard`, `candy`, …), as a click on its row in Settings ▸ Icon.
+            "app-icon" => {
+                if crate::ui::settings::choose_app_icon(argument, cx) {
+                    "ok".to_owned()
+                } else {
+                    format!("error: no icon {argument:?}")
+                }
+            }
             "appearance" => {
                 crate::platform::set_app_appearance(argument, cx);
                 crate::ui::window::windows::redraw_all(cx);

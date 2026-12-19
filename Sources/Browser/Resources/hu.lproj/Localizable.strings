@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Matrica";
 "browser.app_icon.monochrome" = "Monokróm";
 "browser.app_icon.hologram_monochrome" = "Monokróm hologram";
-"browser.settings.app_icon.note.windows" = "A Start menü és a tálcára rögzített gombok megtartják az eredeti ikont.";
 "browser.settings.recent_pages_previews" = "Tekintse meg a Linear, Notion és Figma legújabb oldalait";
 "browser.capture.portrait" = "Rögzítsen portré módban";
 "browser.live_folders.menu" = "Élő mappák";

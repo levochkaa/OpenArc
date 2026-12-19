@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Наклейка";
 "browser.app_icon.monochrome" = "Монохромный";
 "browser.app_icon.hologram_monochrome" = "Монохромная голограмма";
-"browser.settings.app_icon.note.windows" = "В меню «Пуск» и на закреплённых кнопках панели задач остаётся исходный значок.";
 "browser.settings.recent_pages_previews" = "Показывать недавние страницы Linear, Notion и Figma";
 "browser.capture.portrait" = "Снимок в портретном режиме";
 "browser.live_folders.menu" = "Живые папки";

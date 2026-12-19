@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "스티커";
 "browser.app_icon.monochrome" = "흑백";
 "browser.app_icon.hologram_monochrome" = "홀로그램 흑백";
-"browser.settings.app_icon.note.windows" = "시작 메뉴와 작업 표시줄에 고정한 버튼은 원래 아이콘을 유지합니다.";
 "browser.settings.recent_pages_previews" = "Linear, Notion 및 Figma에서 최근 페이지 미리보기";
 "browser.capture.portrait" = "인물 모드에서 캡처";
 "browser.live_folders.menu" = "라이브 폴더";

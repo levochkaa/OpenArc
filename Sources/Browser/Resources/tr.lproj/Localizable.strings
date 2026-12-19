@@ -1165,7 +1165,6 @@
 "browser.app_icon.sticker" = "Etiket";
 "browser.app_icon.monochrome" = "Tek renkli";
 "browser.app_icon.hologram_monochrome" = "Tek Renkli Hologram";
-"browser.settings.app_icon.note.windows" = "Başlat menüsü ve görev çubuğuna sabitlenen düğmeler özgün simgeyi korur.";
 "browser.settings.recent_pages_previews" = "Linear, Notion ve Figma'daki son sayfaları önizleyin";
 "browser.capture.portrait" = "Portre Modunda Yakalama";
 "browser.live_folders.menu" = "Canlı Klasörler";
