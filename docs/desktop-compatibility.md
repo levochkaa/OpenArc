@@ -195,6 +195,22 @@ The optimized Windows installer of the same commit was installed over a per-user
 pressed in it. Not run: the whole scenario on either desktop, the Mac's pointer steps, a first sign-in to an account
 on a built app.
 
+## The chat's preview
+
+On 2026-12-19, builds of `948ff950b` (the chat's preview goes with the pointer, its inner edge resizes it, its Show
+Chat button takes its press alone), the scenario in English. The ten `person-chat-preview-*` steps rest the pointer on
+the window's edge, press the upper part of the preview's Show Chat button, drag its inner edge and leave for the page:
+
+| Platform | Runtime | Input | Steps | Notes |
+| --- | --- | --- | --- | --- |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome, Debug | System pointer and keyboard | 10 of 10 | Without the two fixes 4 of 10: the press kept the preview a preview, and nothing let it go over the page. The whole `person-*` set gave 55 of 56 and 41 of 43 in two runs, a different step each time (`person-copy-url`; `person-command-bar-typed` and the step after it), while another check's app shared the desktop: to be played again alone |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug | X server pointer and keyboard | 10 of 10; `window`, 38 `person-*`, 9 `floating-*`, 4 `rename-*`: 52 of 52 | |
+| macOS 26.7.1 arm64 | Native AppKit and native GPUI, Chrome, Debug, isolated copies | System pointer | Reveal, hover and two presses of Show Chat, the edge dragged 80 pt out and back, leaving for the page: as expected in both | Played by hand from `parity.py`'s `chat-button` step, not a step of the scenario. Before the fix the GPUI copy's preview left at once on a second display: the pointer was counted from the first screen and the window from its own |
+
+`./build.sh local-release`: no warnings, tests passed; `script/gpui_shell.sh test` 624 passed. The signed arm64 app and
+the optimized Windows installer of this commit were installed over the owner's and started; a tab was opened,
+reloaded and closed in the Mac's.
+
 ## Headless mode
 
 [Headless mode](headless.md) has a scenario of its own, `script/gpui_shell/linux_headless_check.py`: no window is
