@@ -120,8 +120,15 @@ pub fn can_move(
 
 /// The canonical v4 entities of a session: Spaces, Favorites, then each Space's pinned tree depth first
 /// and its temporary tabs. Legacy sessions give a folder its place by its first descendant tab; empty
-/// folders append in saved folder order.
+/// folders append in saved folder order. Folders carry no state: whether one is open is read from the
+/// session itself.
 pub fn canonical_changes(snapshot: &CoreSessionSnapshot, default_space_title: &str) -> Vec<CoreSyncChange> {
+    canonical(snapshot, default_space_title, false)
+}
+
+/// `canonical_changes`; with `folder_state` each folder says whether it is open, for a profile whose server
+/// carries that (`docs/sync-folders.md`).
+fn canonical(snapshot: &CoreSessionSnapshot, default_space_title: &str, folder_state: bool) -> Vec<CoreSyncChange> {
     let base = outbox::canonical_changes(snapshot, default_space_title);
     let local_tabs = first_by_id(&snapshot.tabs);
     let snapshot_folders = snapshot.pinned_tab_folders.as_deref().unwrap_or_default();
@@ -144,6 +151,7 @@ pub fn canonical_changes(snapshot: &CoreSessionSnapshot, default_space_title: &s
                     title: folder.title.clone(),
                     system_image_name: folder.system_image_name.clone(),
                     rank: folder.pinned_sibling_rank.unwrap_or(0.0),
+                    is_expanded: folder_state.then_some(folder.is_expanded),
                 },
             ),
         );
@@ -214,8 +222,20 @@ pub fn operations(
     move_items: Option<&[Ref]>,
     default_space_title: &str,
 ) -> Vec<CoreFolderOperation> {
-    let before = canonical_changes(previous.unwrap_or(&CoreSessionSnapshot::default()), default_space_title);
-    let after = canonical_changes(snapshot, default_space_title);
+    operations_with_state(previous, snapshot, move_items, default_space_title, false)
+}
+
+/// `operations`; with `folder_state` a folder made here goes up with its state and opening or closing one
+/// is a patch.
+pub fn operations_with_state(
+    previous: Option<&CoreSessionSnapshot>,
+    snapshot: &CoreSessionSnapshot,
+    move_items: Option<&[Ref]>,
+    default_space_title: &str,
+    folder_state: bool,
+) -> Vec<CoreFolderOperation> {
+    let before = canonical(previous.unwrap_or(&CoreSessionSnapshot::default()), default_space_title, folder_state);
+    let after = canonical(snapshot, default_space_title, folder_state);
     let old = first_by_key(&before);
     let next = first_by_key(&after);
     let mut old_groups: HashMap<Container, Vec<&CoreSyncChange>> = HashMap::new();
@@ -308,6 +328,7 @@ pub fn operations(
             let fields = CoreSyncFolderPatch {
                 title: (!same(&data.title, &was.title)).then(|| data.title.clone()),
                 system_image_name: CorePatch::from(was.system_image_name.as_deref(), data.system_image_name.as_deref()),
+                is_expanded: data.is_expanded.filter(|state| was.is_expanded != Some(*state)),
             };
             if !fields.is_empty() {
                 operations.push(CoreFolderOperation::PatchFolder { id: change.entity_id.clone(), fields });
@@ -440,6 +461,7 @@ pub fn apply(operations: &[CoreFolderOperation], values: &mut Values, deleted: &
                         title: data.title.clone(),
                         system_image_name: data.system_image_name.clone(),
                         rank: 0.0,
+                        is_expanded: data.is_expanded,
                     },
                 );
                 create(change, before.as_ref(), after.as_ref(), values, deleted);
@@ -493,6 +515,7 @@ pub fn apply(operations: &[CoreFolderOperation], values: &mut Values, deleted: &
                     title: fields.title.clone().unwrap_or_else(|| data.title.clone()),
                     system_image_name: fields.system_image_name.applied(data.system_image_name.as_deref()),
                     rank: data.rank,
+                    is_expanded: fields.is_expanded.or(data.is_expanded),
                 };
                 let change = replacing_folder(old, folder);
                 values.insert(key_of(&change), change);
@@ -535,8 +558,8 @@ pub fn apply(operations: &[CoreFolderOperation], values: &mut Values, deleted: &
     }
 }
 
-/// The session the app shows for the live canonical entities, keeping this device's titles, icons,
-/// colors and folder expansion from `local`.
+/// The session the app shows for the live canonical entities, keeping this device's titles, icons and colors
+/// from `local`. A folder is open or closed as the account has it, or else as `local` has it.
 pub fn snapshot(values: &Values, local: Option<&CoreSessionSnapshot>) -> CoreSessionSnapshot {
     let ordered = ordered_values(values);
     let old_tabs = first_by_id(local.map(|local| local.tabs.as_slice()).unwrap_or_default());
@@ -578,7 +601,9 @@ pub fn snapshot(values: &Values, local: Option<&CoreSessionSnapshot>) -> CoreSes
                 parent_folder_id: data.parent_folder_id.clone(),
                 title: data.title.clone(),
                 system_image_name: data.system_image_name.clone(),
-                is_expanded: old_folders.get(change.entity_id.as_str()).is_none_or(|folder| folder.is_expanded),
+                is_expanded: data.is_expanded.unwrap_or_else(|| {
+                    old_folders.get(change.entity_id.as_str()).is_none_or(|folder| folder.is_expanded)
+                }),
                 pinned_sibling_rank: Some(data.rank),
             })
         })
@@ -603,13 +628,24 @@ pub fn adoption_operations(
     deleted: &HashSet<String>,
     default_space_title: &str,
 ) -> Vec<CoreFolderOperation> {
+    adoption_operations_with_state(local, values, deleted, default_space_title, false)
+}
+
+/// `adoption_operations`; with `folder_state` the folders it creates go up with their state.
+pub fn adoption_operations_with_state(
+    local: &CoreSessionSnapshot,
+    values: &Values,
+    deleted: &HashSet<String>,
+    default_space_title: &str,
+    folder_state: bool,
+) -> Vec<CoreFolderOperation> {
     let mut current: Values = values
         .iter()
         .filter(|(key, value)| value.op == CoreSyncOp::Upsert && !deleted.contains(*key))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
     let mut tombstones = deleted.clone();
-    let local_changes = canonical_changes(local, default_space_title);
+    let local_changes = canonical(local, default_space_title, folder_state);
     let mut groups: HashMap<Container, Vec<&CoreSyncChange>> = HashMap::new();
     let mut containers = Vec::new();
     for change in &local_changes {
@@ -702,6 +738,36 @@ pub fn adoption_operations(
         }
     }
     result
+}
+
+/// What a device gives the account when its server starts to carry folder state: the state of each folder
+/// `local` has that the account (`values`, the live canonical entities) has none for, in the session's order.
+/// Folders the account already has a state for keep the account's.
+pub fn state_adoption_operations(local: &CoreSessionSnapshot, values: &Values) -> Vec<CoreFolderOperation> {
+    local
+        .pinned_tab_folders
+        .iter()
+        .flatten()
+        .filter(|folder| {
+            values
+                .get(&key(CoreSyncEntityType::Folder, &folder.id))
+                .and_then(|change| change.folder_data.as_ref())
+                .is_some_and(|data| data.is_expanded.is_none())
+        })
+        .map(|folder| CoreFolderOperation::PatchFolder {
+            id: folder.id.clone(),
+            fields: CoreSyncFolderPatch { is_expanded: Some(folder.is_expanded), ..Default::default() },
+        })
+        .collect()
+}
+
+/// Whether a row writes folder state, which only a server that carries it takes.
+pub fn carries_state(operations: &[CoreFolderOperation]) -> bool {
+    operations.iter().any(|operation| match operation {
+        CoreFolderOperation::CreateFolder { data, .. } => data.is_expanded.is_some(),
+        CoreFolderOperation::PatchFolder { fields, .. } => fields.is_expanded.is_some(),
+        _ => false,
+    })
 }
 
 fn live<'a>(reference: &Ref, values: &'a Values, deleted: &HashSet<String>) -> Option<&'a CoreSyncChange> {
@@ -1086,6 +1152,7 @@ fn create_operation(change: &CoreSyncChange, before: Option<Ref>, after: Option<
                 parent_folder_id: data.parent_folder_id.clone(),
                 title: data.title.clone(),
                 system_image_name: data.system_image_name.clone(),
+                is_expanded: data.is_expanded,
             },
             before,
             after,

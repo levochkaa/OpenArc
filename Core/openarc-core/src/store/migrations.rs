@@ -12,6 +12,9 @@ pub const SYNC_REQUIRES_SIGN_IN: &str = "browser.sync.requiresSignIn";
 /// "1" from the binding of an account until the first account state is stored: the session is still this
 /// device's own, and nothing of it was sent.
 pub const SYNC_JOIN_PENDING: &str = "browser.sync.joinPending";
+/// Whether folders sync open or closed: absent while the server does not carry it, "offered" once a pull
+/// said it does, "on" once the profile gave the account its own folders' state and writes it.
+pub const SYNC_FOLDER_STATE: &str = "browser.sync.folderState";
 
 type Migration = fn(&Transaction) -> Result<()>;
 

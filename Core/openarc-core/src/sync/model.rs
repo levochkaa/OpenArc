@@ -143,6 +143,8 @@ pub struct CoreSyncFolderPayload {
     pub title: String,
     pub system_image_name: Option<String>,
     pub rank: f64,
+    /// Whether the folder is open; `None` while the account has no state for it (`docs/sync-folders.md`).
+    pub is_expanded: Option<bool>,
 }
 
 /// One entity's state: an upsert with its payload, or a delete.
@@ -401,17 +403,21 @@ pub struct CoreSyncFolderCreate {
     pub parent_folder_id: Option<String>,
     pub title: String,
     pub system_image_name: Option<String>,
+    /// Sent only to a server that carries folder state.
+    pub is_expanded: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, uniffi::Record)]
 pub struct CoreSyncFolderPatch {
     pub title: Option<String>,
     pub system_image_name: CorePatch,
+    /// Sent only to a server that carries folder state.
+    pub is_expanded: Option<bool>,
 }
 
 impl CoreSyncFolderPatch {
     pub fn is_empty(&self) -> bool {
-        self.title.is_none() && self.system_image_name.is_unchanged()
+        self.title.is_none() && self.system_image_name.is_unchanged() && self.is_expanded.is_none()
     }
 }
 
@@ -548,6 +554,7 @@ pub struct CoreSyncEventFolderData {
     pub title: Option<String>,
     pub system_image_name: Option<String>,
     pub rank: Option<f64>,
+    pub is_expanded: Option<bool>,
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
@@ -845,6 +852,7 @@ impl PartialEq for CoreSyncFolderPayload {
             && same(&self.title, &other.title)
             && same_option(self.system_image_name.as_deref(), other.system_image_name.as_deref())
             && self.rank == other.rank
+            && self.is_expanded == other.is_expanded
     }
 }
 

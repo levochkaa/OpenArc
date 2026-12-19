@@ -123,10 +123,11 @@ pub fn folder_payload(value: &Value) -> Decoded<CoreSyncFolderPayload> {
         title: keys.decode("title", string)?,
         system_image_name: keys.decode_if_present("systemImageName", string)?,
         rank: keys.decode("rank", double)?,
+        is_expanded: keys.decode_if_present("isExpanded", boolean)?,
     })
 }
 
-/// Every key, a missing value as null.
+/// Every key, a missing value as null; the state only when the account has one.
 pub fn folder_payload_json(data: &CoreSyncFolderPayload) -> Json {
     Object::new()
         .put("spaceID", Json::string(&data.space_id))
@@ -134,6 +135,7 @@ pub fn folder_payload_json(data: &CoreSyncFolderPayload) -> Json {
         .put("title", Json::string(&data.title))
         .put("systemImageName", Json::optional_string(data.system_image_name.as_deref()))
         .put("rank", Json::Double(data.rank))
+        .put_some("isExpanded", data.is_expanded.map(Json::Bool))
         .build()
 }
 
@@ -427,6 +429,7 @@ pub fn folder_create(value: &Value) -> Decoded<CoreSyncFolderCreate> {
         parent_folder_id: keys.decode_optional("parentFolderID", string)?,
         title: keys.decode("title", string)?,
         system_image_name: keys.decode_if_present("systemImageName", string)?,
+        is_expanded: keys.decode_if_present("isExpanded", boolean)?,
     })
 }
 
@@ -436,6 +439,7 @@ pub fn folder_create_json(data: &CoreSyncFolderCreate) -> Json {
         .put("parentFolderID", Json::optional_string(data.parent_folder_id.as_deref()))
         .put("title", Json::string(&data.title))
         .put("systemImageName", Json::optional_string(data.system_image_name.as_deref()))
+        .put_some("isExpanded", data.is_expanded.map(Json::Bool))
         .build()
 }
 
@@ -444,11 +448,13 @@ pub fn folder_patch(value: &Value) -> Decoded<CoreSyncFolderPatch> {
     Ok(CoreSyncFolderPatch {
         title: present_string(&keys, "title")?,
         system_image_name: patch(&keys, "systemImageName")?,
+        is_expanded: keys.decode_if_present("isExpanded", boolean)?,
     })
 }
 
 pub fn folder_patch_json(fields: &CoreSyncFolderPatch) -> Json {
     put_patch(Object::new().put_some("title", some_string(&fields.title)), "systemImageName", &fields.system_image_name)
+        .put_some("isExpanded", fields.is_expanded.map(Json::Bool))
         .build()
 }
 
@@ -927,6 +933,7 @@ pub fn event_folder_data(value: &Value) -> Decoded<CoreSyncEventFolderData> {
         title: keys.decode_if_present("title", string)?,
         system_image_name: keys.decode_if_present("systemImageName", string)?,
         rank: keys.decode_if_present("rank", double)?,
+        is_expanded: keys.decode_if_present("isExpanded", boolean)?,
     })
 }
 
@@ -1022,6 +1029,7 @@ pub fn event_json(event: &CoreSyncEvent) -> Json {
             .put_some("title", some_string(&data.title))
             .put_some("systemImageName", some_string(&data.system_image_name))
             .put_some("rank", some_double(data.rank))
+            .put_some("isExpanded", data.is_expanded.map(Json::Bool))
             .build(),
         CoreSyncEventData::Boost { data } => Object::new()
             .put("id", Json::string(&data.id))
@@ -1413,6 +1421,8 @@ pub fn split_group_json(group: &CoreTabSplitGroup) -> Json {
 pub struct CoreSyncPullResponse {
     pub protocol_version: Option<i64>,
     pub supported_push_versions: Option<Vec<i64>>,
+    /// What the server carries beyond its versions, such as `folderState`; `None` from a server that lists none.
+    pub capabilities: Option<Vec<String>>,
     pub cursor: i64,
     pub events: Vec<CoreSyncEvent>,
 }
@@ -1457,6 +1467,7 @@ pub fn pull_response(bytes: &[u8]) -> Decoded<CoreSyncPullResponse> {
     Ok(CoreSyncPullResponse {
         protocol_version: keys.decode_if_present("protocolVersion", integer)?,
         supported_push_versions: keys.decode_if_present("supportedPushVersions", |value| array(value, integer))?,
+        capabilities: keys.decode_if_present("capabilities", |value| array(value, string))?,
         cursor: keys.decode("cursor", integer)?,
         events: keys.decode("events", |value| array(value, event))?,
     })

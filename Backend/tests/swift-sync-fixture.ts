@@ -62,6 +62,7 @@ const desktopLocalAutomaticScenario = "desktop-local-auto-archive";
 const desktopPersistentCloseScenario = "desktop-persistent-close";
 const desktopPersistentRemovalScenario = "desktop-persistent-removal";
 const joinScenario = "join-deleted-space";
+const folderStateScenario = "folder-state";
 const folderScenarios = new Set([
   "folder-roundtrip", "folder-race", "folder-lost-ack", adoptionScenario,
   "folder-device-rotation", "folder-pending-delete", "folder-activity-replay"
@@ -79,7 +80,7 @@ const desktopScenarios = [
   "persistence-retry", "pending-parent-delete", "pending-navigation", ...folderScenarios,
   expiryScenario, expiryQueueScenario, expiryLimitScenario, desktopArchiveScenario, desktopAutomaticScenario,
   desktopConfirmedCloseScenario, desktopLocalAutomaticScenario, desktopPersistentCloseScenario,
-  desktopPersistentRemovalScenario, joinScenario
+  desktopPersistentRemovalScenario, joinScenario, folderStateScenario
 ];
 const scenarios = suite === "mobile" ? [...mobileScenarios] : desktopScenarios;
 
@@ -239,7 +240,7 @@ for (const scenario of scenarios) {
     && scenario !== desktopArchiveScenario && scenario !== desktopAutomaticScenario
     && scenario !== desktopConfirmedCloseScenario && scenario !== desktopLocalAutomaticScenario
     && scenario !== desktopPersistentCloseScenario && scenario !== desktopPersistentRemovalScenario
-    && scenario !== joinScenario) {
+    && scenario !== joinScenario && scenario !== folderStateScenario) {
     semanticAuthorizations.add(`Bearer ${accessToken}`);
   }
   if (scenario === adoptionScenario) capabilityOverrides.set(`Bearer ${accessToken}`, [2, 3]);
@@ -271,7 +272,9 @@ async function inspect(userID: string) {
       FROM tabs t WHERE t.user_id = $1 ORDER BY t.rank, t.id
     `, [userID]),
     pool.query(`SELECT id, space_id AS "spaceID", parent_folder_id AS "parentFolderID", title,
-      system_image_name AS "systemImageName", rank, deleted_at IS NOT NULL AS deleted
+      system_image_name AS "systemImageName", rank, deleted_at IS NOT NULL AS deleted,
+      -- Read through JSON, so the fixture also drives a server from before folder state, which has no column.
+      (to_jsonb(folders) ->> 'is_expanded')::boolean AS "isExpanded"
       FROM folders WHERE user_id = $1 ORDER BY rank, id`, [userID])
   ]);
   const deviceIDs = new Set(accounts.find((account) => account.userID === userID)!.devices.map((device) => device.deviceID));
@@ -562,6 +565,17 @@ const control = createServer((incoming, outgoing) => {
         const state = await inspect(account.userID);
         assert.equal(state.tabs.filter((tab) => tab.deleted || tab.tombstoned).length, 1,
           "Only the first device's own deleted tab is gone: the join deletes none of the second device's");
+      } else if (account.scenario === folderStateScenario) {
+        assert.ok(scenarioAttempts.every((attempt) => [2, 4].includes(attempt.protocolVersion) && attempt.status === 201),
+          "Folder state travels in version 4 rows, after the first sign-in's version 2 records");
+        for (const device of account.devices) {
+          assert.ok(scenarioAttempts.some((attempt) => attempt.deviceID === device.deviceID
+            && attempt.protocolVersion === 4 && attempt.outcomeStatuses?.includes("applied")),
+          "Both devices must open or close a folder through the production server");
+        }
+        const state = await inspect(account.userID);
+        assert.ok(state.folders.length >= 2 && state.folders.every((folder) => typeof folder.isExpanded === "boolean"),
+          "Every folder of the account must have a state");
       } else if (account.scenario === adoptionScenario) {
         assert.ok(scenarioAttempts.every((attempt) => [2, 3, 4].includes(attempt.protocolVersion)));
         assert.ok(scenarioAttempts.some((attempt) => attempt.protocolVersion === 3 && attempt.status === 201), "Adoption must begin with v3 writes");

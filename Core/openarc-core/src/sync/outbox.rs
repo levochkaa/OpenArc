@@ -565,6 +565,7 @@ impl Baseline {
                             title: title.clone(),
                             system_image_name: data.system_image_name.clone(),
                             rank,
+                            is_expanded: data.is_expanded,
                         },
                     )
                 }
@@ -1050,6 +1051,7 @@ fn identical(left: &CoreSyncChange, right: &CoreSyncChange) -> bool {
                 && left.title == right.title
                 && identical_option(&left.system_image_name, &right.system_image_name)
                 && left.rank.to_bits() == right.rank.to_bits()
+                && left.is_expanded == right.is_expanded
         }
         _ => false,
     };

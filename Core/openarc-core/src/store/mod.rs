@@ -13,6 +13,8 @@ pub mod snapshots;
 mod sync_rows;
 
 #[cfg(test)]
+mod folder_state_tests;
+#[cfg(test)]
 mod join_tests;
 #[cfg(test)]
 mod tests;
@@ -663,6 +665,7 @@ DELETE FROM browser_sync_mobile_tab_baseline;",
             )?;
             db.execute("UPDATE browser_preferences SET value = '0' WHERE key = ?", [SYNC_CURSOR])?;
             sync_rows::set_join_pending(db, false)?;
+            sync_rows::set_folder_state_offered(db, false)?;
             Ok(())
         })
     }
@@ -1050,6 +1053,7 @@ WHERE id = 1",
             baseline.apply(&space_events).map_err(|_| CoreStoreError::InvalidEvent)?;
             let renames =
                 if joins { sync_rows::join_account(db, &mut baseline, &self.default_space_title)? } else { Vec::new() };
+            sync_rows::adopt_folder_state(db, &baseline, session_rows::read(db)?.as_ref())?;
             sync_rows::apply_boost_events(db, &events)?;
             sync_rows::apply_mobile_tab_events(db, &events)?;
             let snapshot = sync_rows::write_projection(db, &baseline, &self.memo)?;
@@ -1066,6 +1070,15 @@ WHERE id = 1",
             self.join_renames.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(renames);
         }
         Ok(snapshot)
+    }
+
+    /// Whether the pull about to be stored said its server carries folder state (`docs/sync-folders.md`). The
+    /// pull's own transaction then starts writing it, or this stops it.
+    pub fn set_sync_folder_state_offered(&self, owner: CoreSyncOwner, offered: bool) -> Result<()> {
+        self.write(|db| {
+            sync_rows::require_owner(db, &owner)?;
+            sync_rows::set_folder_state_offered(db, offered)
+        })
     }
 
     /// The Spaces that took a new identity when this device joined its account, once: the app moves what it

@@ -18,7 +18,7 @@ use super::codec::{CoreSyncOutcomeStatus, CoreSyncPullResponse, CoreSyncPushResp
 use super::expiry::MAX_SAFE_INTEGER;
 use super::model::*;
 use super::text::same;
-use super::{expiry, uuid};
+use super::{expiry, folders, uuid};
 use crate::store::records::*;
 use crate::store::{CoreSessionStore, CoreStoreError};
 use crate::web::owner::normalized_base_url;
@@ -421,6 +421,8 @@ struct State {
     persistence_blocked: bool,
     generation: u64,
     supported_push_versions: BTreeSet<i64>,
+    /// Whether the last completed pull's server carries folder state; rows that write it go to no other.
+    folder_state: bool,
     pending_push: Option<CoreSyncContext>,
     pending_pull: Option<CoreSyncContext>,
     last_expiry_sweep: Option<f64>,
@@ -522,6 +524,7 @@ impl CoreSyncService {
         state.pending_push = None;
         state.pending_pull = None;
         state.supported_push_versions.clear();
+        state.folder_state = false;
         state.reset_expiry();
     }
 
@@ -656,6 +659,13 @@ impl CoreSyncService {
                 // Never rewrite or bypass an immutable row after a server downgrade.
                 return Err(CoreSyncFailure::UnsupportedSyncProtocol);
             }
+            if let CoreQueuedMutation::Folders { operations, .. } = &mutation
+                && folders::carries_state(operations)
+                && !self.state().folder_state
+            {
+                // A server that does not carry folder state refuses the field; the row waits for one that does.
+                return Err(CoreSyncFailure::UnsupportedSyncProtocol);
+            }
             if let CoreQueuedMutation::Expiry { id, operations } = &mutation {
                 if self.store.automatic_expiry_needs_validation(id.clone(), owner.clone())? {
                     let mut baseline = None;
@@ -780,6 +790,8 @@ impl CoreSyncService {
         let start = cursor;
         let mut latest: HashMap<(String, String), CoreSyncEvent> = HashMap::new();
         let mut advertised: Option<BTreeSet<i64>> = None;
+        // Whether every page of the read that commits said its server carries folder state.
+        let mut folder_state: Option<bool> = None;
         loop {
             let result = effects
                 .perform(CoreSyncEffect::Pull { cursor, protocol_version: version, session: context.session.clone() })
@@ -798,6 +810,7 @@ impl CoreSyncService {
                     bootstrap = true;
                     latest.clear();
                     advertised = None;
+                    folder_state = None;
                     continue;
                 }
                 CoreSyncEffectResult::PullFailed { .. } => return Err(CoreSyncFailure::Transport),
@@ -828,6 +841,7 @@ impl CoreSyncService {
                 cursor = if bootstrap { 0 } else { start };
                 latest.clear();
                 advertised = None;
+                folder_state = None;
                 continue;
             }
             if version == 6 && !page.contains(&6) && carries_spaces {
@@ -840,6 +854,7 @@ impl CoreSyncService {
                 cursor = if bootstrap { 0 } else { start };
                 latest.clear();
                 advertised = None;
+                folder_state = None;
                 continue;
             }
             if !((version == 2 || page.contains(&4))
@@ -853,6 +868,11 @@ impl CoreSyncService {
                 Some(advertised) => advertised.intersection(&page).copied().collect(),
                 None => page,
             });
+            let carries_state = response
+                .capabilities
+                .as_ref()
+                .is_some_and(|capabilities| capabilities.iter().any(|name| name == protocol::FOLDER_STATE_CAPABILITY));
+            folder_state = Some(folder_state.unwrap_or(true) && carries_state);
             if response.cursor < cursor || (!response.events.is_empty() && response.cursor <= cursor) {
                 return Err(CoreSyncFailure::InvalidPullCursor);
             }
@@ -884,6 +904,7 @@ impl CoreSyncService {
                     cursor = 0;
                     latest.clear();
                     advertised = None;
+                    folder_state = None;
                     continue;
                 }
                 break;
@@ -898,6 +919,8 @@ impl CoreSyncService {
         let mut events: Vec<CoreSyncEvent> = latest.into_values().collect();
         events.sort_by_key(|event| event.server_seq);
         let before = self.revisions(owner)?;
+        let folder_state = folder_state.unwrap_or(false);
+        self.store.set_sync_folder_state_offered(owner.clone(), folder_state)?;
         // The first account state a profile stores joins the device's own session to the account. The copy kept
         // before it is a second line behind the join's own rule: a profile that cannot keep one (a full disk)
         // joins without it rather than never syncing again.
@@ -916,7 +939,11 @@ impl CoreSyncService {
         if !self.present(context, previous, projected, before)? {
             return Ok(());
         }
-        self.state().supported_push_versions = versions;
+        {
+            let mut state = self.state();
+            state.supported_push_versions = versions;
+            state.folder_state = folder_state;
+        }
         if self.store.pending_sync_queue(owner.clone(), 1)?.is_empty() {
             self.host.clear_retry();
         } else {

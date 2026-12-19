@@ -4091,6 +4091,12 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
     func setPreference(key: String, value: String?) throws 
     
     /**
+     * Whether the pull about to be stored said its server carries folder state (`docs/sync-folders.md`). The
+     * pull's own transaction then starts writing it, or this stops it.
+     */
+    func setSyncFolderStateOffered(owner: CoreSyncOwner, offered: Bool) throws 
+    
+    /**
      * The server no longer offers boosts: pulls read at version 5 until it does, then bootstrap boosts
      * again. The boost baseline and queued rows stay.
      */
@@ -4755,6 +4761,20 @@ open func setPreference(key: String, value: String?)throws   {try rustCallWithEr
             self.uniffiCloneHandle(),
         FfiConverterString.lower(key),
         FfiConverterOptionString.lower(value),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether the pull about to be stored said its server carries folder state (`docs/sync-folders.md`). The
+     * pull's own transaction then starts writing it, or this stops it.
+     */
+open func setSyncFolderStateOffered(owner: CoreSyncOwner, offered: Bool)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_set_sync_folder_state_offered(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterBool.lower(offered),uniffiCallStatus
     )
 }
 }
@@ -23767,16 +23787,18 @@ public struct CoreSyncEventFolderData: Equatable, Hashable {
     public var title: String?
     public var systemImageName: String?
     public var rank: Double?
+    public var isExpanded: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, spaceId: String?, parentFolderId: String?, title: String?, systemImageName: String?, rank: Double?) {
+    public init(id: String, spaceId: String?, parentFolderId: String?, title: String?, systemImageName: String?, rank: Double?, isExpanded: Bool?) {
         self.id = id
         self.spaceId = spaceId
         self.parentFolderId = parentFolderId
         self.title = title
         self.systemImageName = systemImageName
         self.rank = rank
+        self.isExpanded = isExpanded
     }
 
     
@@ -23800,7 +23822,8 @@ public struct FfiConverterTypeCoreSyncEventFolderData: FfiConverterRustBuffer {
                 parentFolderId: FfiConverterOptionString.read(from: &buf), 
                 title: FfiConverterOptionString.read(from: &buf), 
                 systemImageName: FfiConverterOptionString.read(from: &buf), 
-                rank: FfiConverterOptionDouble.read(from: &buf)
+                rank: FfiConverterOptionDouble.read(from: &buf), 
+                isExpanded: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
@@ -23811,6 +23834,7 @@ public struct FfiConverterTypeCoreSyncEventFolderData: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.systemImageName, into: &buf)
         FfiConverterOptionDouble.write(value.rank, into: &buf)
+        FfiConverterOptionBool.write(value.isExpanded, into: &buf)
     }
 }
 
@@ -24290,14 +24314,22 @@ public struct CoreSyncFolderCreate: Equatable, Hashable {
     public var parentFolderId: String?
     public var title: String
     public var systemImageName: String?
+    /**
+     * Sent only to a server that carries folder state.
+     */
+    public var isExpanded: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(spaceId: String, parentFolderId: String?, title: String, systemImageName: String?) {
+    public init(spaceId: String, parentFolderId: String?, title: String, systemImageName: String?, 
+        /**
+         * Sent only to a server that carries folder state.
+         */isExpanded: Bool?) {
         self.spaceId = spaceId
         self.parentFolderId = parentFolderId
         self.title = title
         self.systemImageName = systemImageName
+        self.isExpanded = isExpanded
     }
 
     
@@ -24319,7 +24351,8 @@ public struct FfiConverterTypeCoreSyncFolderCreate: FfiConverterRustBuffer {
                 spaceId: FfiConverterString.read(from: &buf), 
                 parentFolderId: FfiConverterOptionString.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
-                systemImageName: FfiConverterOptionString.read(from: &buf)
+                systemImageName: FfiConverterOptionString.read(from: &buf), 
+                isExpanded: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
@@ -24328,6 +24361,7 @@ public struct FfiConverterTypeCoreSyncFolderCreate: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.parentFolderId, into: &buf)
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.systemImageName, into: &buf)
+        FfiConverterOptionBool.write(value.isExpanded, into: &buf)
     }
 }
 
@@ -24350,12 +24384,20 @@ public func FfiConverterTypeCoreSyncFolderCreate_lift(_ buf: RustBuffer) throws 
 public struct CoreSyncFolderPatch: Equatable, Hashable {
     public var title: String?
     public var systemImageName: CorePatch
+    /**
+     * Sent only to a server that carries folder state.
+     */
+    public var isExpanded: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(title: String?, systemImageName: CorePatch) {
+    public init(title: String?, systemImageName: CorePatch, 
+        /**
+         * Sent only to a server that carries folder state.
+         */isExpanded: Bool?) {
         self.title = title
         self.systemImageName = systemImageName
+        self.isExpanded = isExpanded
     }
 
     
@@ -24375,13 +24417,15 @@ public struct FfiConverterTypeCoreSyncFolderPatch: FfiConverterRustBuffer {
         return
             try CoreSyncFolderPatch(
                 title: FfiConverterOptionString.read(from: &buf), 
-                systemImageName: FfiConverterTypeCorePatch.read(from: &buf)
+                systemImageName: FfiConverterTypeCorePatch.read(from: &buf), 
+                isExpanded: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: CoreSyncFolderPatch, into buf: inout [UInt8]) {
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterTypeCorePatch.write(value.systemImageName, into: &buf)
+        FfiConverterOptionBool.write(value.isExpanded, into: &buf)
     }
 }
 
@@ -24407,15 +24451,23 @@ public struct CoreSyncFolderPayload: Equatable, Hashable {
     public var title: String
     public var systemImageName: String?
     public var rank: Double
+    /**
+     * Whether the folder is open; `None` while the account has no state for it (`docs/sync-folders.md`).
+     */
+    public var isExpanded: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(spaceId: String, parentFolderId: String?, title: String, systemImageName: String?, rank: Double) {
+    public init(spaceId: String, parentFolderId: String?, title: String, systemImageName: String?, rank: Double, 
+        /**
+         * Whether the folder is open; `None` while the account has no state for it (`docs/sync-folders.md`).
+         */isExpanded: Bool?) {
         self.spaceId = spaceId
         self.parentFolderId = parentFolderId
         self.title = title
         self.systemImageName = systemImageName
         self.rank = rank
+        self.isExpanded = isExpanded
     }
 
     
@@ -24438,7 +24490,8 @@ public struct FfiConverterTypeCoreSyncFolderPayload: FfiConverterRustBuffer {
                 parentFolderId: FfiConverterOptionString.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 systemImageName: FfiConverterOptionString.read(from: &buf), 
-                rank: FfiConverterDouble.read(from: &buf)
+                rank: FfiConverterDouble.read(from: &buf), 
+                isExpanded: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
@@ -24448,6 +24501,7 @@ public struct FfiConverterTypeCoreSyncFolderPayload: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.systemImageName, into: &buf)
         FfiConverterDouble.write(value.rank, into: &buf)
+        FfiConverterOptionBool.write(value.isExpanded, into: &buf)
     }
 }
 
@@ -24933,14 +24987,22 @@ public func FfiConverterTypeCoreSyncOwner_lift(_ buf: RustBuffer) throws -> Core
 public struct CoreSyncPullResponse: Equatable, Hashable {
     public var protocolVersion: Int64?
     public var supportedPushVersions: [Int64]?
+    /**
+     * What the server carries beyond its versions, such as `folderState`; `None` from a server that lists none.
+     */
+    public var capabilities: [String]?
     public var cursor: Int64
     public var events: [CoreSyncEvent]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(protocolVersion: Int64?, supportedPushVersions: [Int64]?, cursor: Int64, events: [CoreSyncEvent]) {
+    public init(protocolVersion: Int64?, supportedPushVersions: [Int64]?, 
+        /**
+         * What the server carries beyond its versions, such as `folderState`; `None` from a server that lists none.
+         */capabilities: [String]?, cursor: Int64, events: [CoreSyncEvent]) {
         self.protocolVersion = protocolVersion
         self.supportedPushVersions = supportedPushVersions
+        self.capabilities = capabilities
         self.cursor = cursor
         self.events = events
     }
@@ -24963,6 +25025,7 @@ public struct FfiConverterTypeCoreSyncPullResponse: FfiConverterRustBuffer {
             try CoreSyncPullResponse(
                 protocolVersion: FfiConverterOptionInt64.read(from: &buf), 
                 supportedPushVersions: FfiConverterOptionSequenceInt64.read(from: &buf), 
+                capabilities: FfiConverterOptionSequenceString.read(from: &buf), 
                 cursor: FfiConverterInt64.read(from: &buf), 
                 events: FfiConverterSequenceTypeCoreSyncEvent.read(from: &buf)
         )
@@ -24971,6 +25034,7 @@ public struct FfiConverterTypeCoreSyncPullResponse: FfiConverterRustBuffer {
     public static func write(_ value: CoreSyncPullResponse, into buf: inout [UInt8]) {
         FfiConverterOptionInt64.write(value.protocolVersion, into: &buf)
         FfiConverterOptionSequenceInt64.write(value.supportedPushVersions, into: &buf)
+        FfiConverterOptionSequenceString.write(value.capabilities, into: &buf)
         FfiConverterInt64.write(value.cursor, into: &buf)
         FfiConverterSequenceTypeCoreSyncEvent.write(value.events, into: &buf)
     }
@@ -58370,6 +58434,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_set_preference() != 26830) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_set_sync_folder_state_offered() != 37839) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_suspend_boost_sync() != 21802) {

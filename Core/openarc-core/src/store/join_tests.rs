@@ -707,6 +707,7 @@ fn a_folder_the_account_brings_arrives_closed_and_the_devices_own_keep_their_sta
                 title: Some("Reading".into()),
                 system_image_name: None,
                 rank: Some(0.),
+                is_expanded: None,
             },
         },
     );
@@ -715,6 +716,60 @@ fn a_folder_the_account_brings_arrives_closed_and_the_devices_own_keep_their_sta
     let open = |id: &str| folders.iter().find(|folder| folder.id == id).map(|folder| folder.is_expanded);
     assert_eq!(open("account-folder"), Some(false), "A folder from the account arrives closed");
     assert_eq!(open("folder-1"), Some(true), "The device's own folder stays as it was");
+}
+
+#[test]
+fn a_joining_devices_own_folders_go_up_with_their_state() {
+    // The server carries whether a folder is open (`docs/sync-folders.md`). The device closed one of its two.
+    let mut session = fresh_profile();
+    session.pinned_tab_folders.as_mut().unwrap()[1].is_expanded = false;
+    let store = bound("folder-state", session);
+    let mut account = Account::with_deleted_default_space();
+    let state = || store.preference(migrations::SYNC_FOLDER_STATE.into()).unwrap();
+    store.set_sync_folder_state_offered(owner(), true).unwrap();
+    join(&store, &account, true);
+    assert_eq!(state().as_deref(), Some("offered"), "Version 2 and 3 rows carry no folders");
+    assert!(legacy_rows(&store).iter().all(|row| row.1.iter().all(|change| change.folder_data.is_none())));
+    drain(&store, &mut account);
+
+    // The account has a folder an older client made, with no state.
+    let mut events = account.events();
+    let cursor = account.cursor() + 1;
+    events.push(event(
+        cursor,
+        CoreSyncEntityType::Folder,
+        "account-folder",
+        CoreSyncEventData::Folder {
+            data: CoreSyncEventFolderData {
+                id: "account-folder".into(),
+                space_id: Some(ACCOUNT_SPACE.into()),
+                parent_folder_id: None,
+                title: Some("Reading".into()),
+                system_image_name: None,
+                rank: Some(0.),
+                is_expanded: None,
+            },
+        },
+    ));
+    let projected = store.complete_sync_bootstrap(events, cursor, owner(), 7, Vec::new(), Vec::new()).unwrap();
+    assert_eq!(state().as_deref(), Some("on"));
+    let operations = folder_rows(&store);
+    let created: Vec<(&str, Option<bool>)> = operations
+        .iter()
+        .filter_map(|operation| match operation {
+            CoreFolderOperation::CreateFolder { id, data, .. } => Some((id.as_str(), data.is_expanded)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(created, [("folder-1", Some(true)), ("folder-2", Some(false))]);
+    assert!(
+        !operations.iter().any(|operation| matches!(operation, CoreFolderOperation::PatchFolder { .. })),
+        "The device says nothing of a folder it was just given"
+    );
+    let folders = projected.pinned_tab_folders.unwrap_or_default();
+    let open = |id: &str| folders.iter().find(|folder| folder.id == id).map(|folder| folder.is_expanded);
+    assert_eq!((open("folder-1"), open("folder-2")), (Some(true), Some(false)));
+    assert_eq!(open("account-folder"), Some(false), "No state in the account: it arrives closed");
 }
 
 #[test]

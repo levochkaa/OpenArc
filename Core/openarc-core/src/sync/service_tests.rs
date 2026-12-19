@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use openarc_sync_protocol::DEFAULT_PULL_LIMIT;
 
-use super::codec::{CoreSyncPullResponse, CoreSyncPushResponse};
+use super::codec::{CoreSyncOutcome, CoreSyncOutcomeStatus, CoreSyncPullResponse, CoreSyncPushResponse};
 use super::model::*;
 use super::service::*;
 use super::uuid;
@@ -15,6 +15,7 @@ use crate::store::snapshots::CoreSessionSnapshots;
 
 const SERVER: &str = "https://sync.example";
 const ACCOUNT_SPACE: &str = "ACCOUNT-SPACE";
+const ACCOUNT_FOLDER: &str = "ACCOUNT-FOLDER";
 /// Enough tabs for three pages of a pull.
 const ACCOUNT_TABS: usize = 2 * DEFAULT_PULL_LIMIT + 200;
 
@@ -34,6 +35,7 @@ struct Host {
     calls: Mutex<Vec<String>>,
     shown: Mutex<Option<CoreSessionSnapshot>>,
     renames: Mutex<Vec<CoreSyncSpaceRename>>,
+    failures: Mutex<Vec<(CoreSyncPhase, CoreSyncFailure)>>,
 }
 
 impl Host {
@@ -90,7 +92,7 @@ impl CoreSyncHost for Host {
     fn operation_did_succeed(&self, _: CoreSyncPhase) {}
 
     fn report_failure(&self, phase: CoreSyncPhase, failure: CoreSyncFailure) {
-        panic!("{phase:?} failed: {failure:?}");
+        self.failures.lock().unwrap().push((phase, failure));
     }
 
     fn schedule_retry(&self, _: CoreSyncContext) {}
@@ -123,6 +125,20 @@ fn space_event(seq: i64, id: &str, title: &str, rank: f64) -> CoreSyncEvent {
     event(seq, "space", id, CoreSyncEventData::Space { data })
 }
 
+/// A folder at the root of the account's Space, open, closed, or with no state in the account.
+fn folder_event(seq: i64, id: &str, is_expanded: Option<bool>) -> CoreSyncEvent {
+    let data = CoreSyncEventFolderData {
+        id: id.into(),
+        space_id: Some(ACCOUNT_SPACE.into()),
+        parent_folder_id: None,
+        title: Some("Reading".into()),
+        system_image_name: None,
+        rank: Some(0.0),
+        is_expanded,
+    };
+    event(seq, "folder", id, CoreSyncEventData::Folder { data })
+}
+
 fn tab_event(seq: i64, id: &str, space: &str, placement: CoreTabPlacement, rank: f64, url: &str) -> CoreSyncEvent {
     let data = CoreSyncEventTabData {
         id: id.into(),
@@ -144,12 +160,19 @@ fn tab_event(seq: i64, id: &str, space: &str, placement: CoreTabPlacement, rank:
 struct Server {
     log: Vec<CoreSyncEvent>,
     versions: Vec<i64>,
+    /// What the pulls' answers list beyond versions; `None` as from a server before capabilities.
+    capabilities: Option<Vec<String>>,
     pulls: Vec<(i64, i64)>,
     pushed: Vec<CoreSyncChange>,
+    /// The folders opened and closed by accepted pushes, in order.
+    states: Vec<(String, bool)>,
+    /// How many pushes it refused, as a server whose schema does not know a field answers 400.
+    refused: usize,
 }
 
 impl Server {
-    /// An account with one Space of many tabs, which deleted the Space every fresh profile starts with.
+    /// An account with one Space of many tabs and a folder an older client made, which deleted the Space every
+    /// fresh profile starts with.
     fn new(versions: &[i64]) -> Self {
         let mut log = vec![space_event(1, ACCOUNT_SPACE, "Account", -1.0)];
         for index in 0..ACCOUNT_TABS {
@@ -164,26 +187,84 @@ impl Server {
                 &url,
             ));
         }
+        log.push(folder_event(log.len() as i64 + 1, ACCOUNT_FOLDER, None));
         let deleted = CoreSyncEventData::Deleted { id: DEFAULT_SPACE_ID.into(), auto_archive: None };
         log.push(event(log.len() as i64 + 1, "space", DEFAULT_SPACE_ID, deleted));
-        Self { log, versions: versions.to_vec(), pulls: Vec::new(), pushed: Vec::new() }
+        Self {
+            log,
+            versions: versions.to_vec(),
+            capabilities: None,
+            pulls: Vec::new(),
+            pushed: Vec::new(),
+            states: Vec::new(),
+            refused: 0,
+        }
+    }
+
+    fn carries_folder_state(&self) -> bool {
+        self.capabilities.as_ref().is_some_and(|capabilities| capabilities.iter().any(|name| name == "folderState"))
     }
 
     fn pull(&mut self, cursor: i64, version: i64) -> CoreSyncPullResponse {
         self.pulls.push((version, cursor));
-        let events: Vec<CoreSyncEvent> =
-            self.log.iter().filter(|event| event.server_seq > cursor).take(DEFAULT_PULL_LIMIT).cloned().collect();
+        // Readers before version 4 get no folder events.
+        let events: Vec<CoreSyncEvent> = self
+            .log
+            .iter()
+            .filter(|event| event.server_seq > cursor && (version >= 4 || event.entity_type != "folder"))
+            .take(DEFAULT_PULL_LIMIT)
+            .cloned()
+            .collect();
         CoreSyncPullResponse {
             protocol_version: Some(version),
             supported_push_versions: Some(self.versions.clone()),
+            capabilities: self.capabilities.clone(),
             cursor: events.last().map_or(cursor, |event| event.server_seq),
             events,
         }
     }
 
+    /// A push, or `None` when the server refuses it. Version 4 rows here only open and close the account's
+    /// folder, which a server that does not carry folder state refuses.
+    fn push(&mut self, mutation: &CoreQueuedMutation) -> Option<CoreSyncPushResponse> {
+        match mutation {
+            CoreQueuedMutation::Legacy { id, changes } => Some(self.push_records(id, changes)),
+            CoreQueuedMutation::Folders { id, operations } => {
+                if !self.carries_folder_state() {
+                    self.refused += 1;
+                    return None;
+                }
+                let mut events = Vec::new();
+                let mut outcomes = Vec::new();
+                for (index, operation) in operations.iter().enumerate() {
+                    let CoreFolderOperation::PatchFolder { id, fields } = operation else {
+                        panic!("a patch of a folder, not {operation:?}")
+                    };
+                    let is_expanded = fields.is_expanded.expect("a patch of the state");
+                    let stored = folder_event(self.log.len() as i64 + 1, id, Some(is_expanded));
+                    self.log.push(stored.clone());
+                    events.push(stored);
+                    self.states.push((id.clone(), is_expanded));
+                    outcomes.push(CoreSyncOutcome {
+                        operation_index: index as i64,
+                        status: CoreSyncOutcomeStatus::Applied,
+                        reason: None,
+                    });
+                }
+                Some(CoreSyncPushResponse {
+                    protocol_version: Some(4),
+                    mutation_id: Some(id.clone()),
+                    cursor: self.log.len() as i64,
+                    events,
+                    outcomes,
+                })
+            }
+            other => panic!("unexpected row {other:?}"),
+        }
+    }
+
     /// A version 2 push of full records; none of them names a deleted identity here.
-    fn push(&mut self, mutation: &CoreQueuedMutation) -> CoreSyncPushResponse {
-        let CoreQueuedMutation::Legacy { id, changes } = mutation else { panic!("a version 2 row, not {mutation:?}") };
+    fn push_records(&mut self, id: &str, changes: &[CoreSyncChange]) -> CoreSyncPushResponse {
         let mut events = Vec::new();
         for change in changes {
             assert_eq!(change.op, CoreSyncOp::Upsert);
@@ -200,7 +281,7 @@ impl Server {
         }
         CoreSyncPushResponse {
             protocol_version: Some(2),
-            mutation_id: Some(id.clone()),
+            mutation_id: Some(id.to_owned()),
             cursor: self.log.len() as i64,
             events,
             outcomes: Vec::new(),
@@ -217,9 +298,10 @@ fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Se
                 CoreSyncEffect::Pull { cursor, protocol_version, .. } => {
                     CoreSyncEffectResult::Pulled { response: server.pull(cursor, protocol_version) }
                 }
-                CoreSyncEffect::Push { mutation, .. } => {
-                    CoreSyncEffectResult::Pushed { response: server.push(&mutation) }
-                }
+                CoreSyncEffect::Push { mutation, .. } => match server.push(&mutation) {
+                    Some(response) => CoreSyncEffectResult::Pushed { response },
+                    None => CoreSyncEffectResult::PushFailed,
+                },
                 CoreSyncEffect::WaitForInputPause => CoreSyncEffectResult::InputPaused,
                 CoreSyncEffect::ExpiryCandidates {
                     owner,
@@ -338,6 +420,8 @@ fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version()
     let shown = host.shown.lock().unwrap().clone().expect("a shown session");
     assert_eq!(shown.tabs.len(), ACCOUNT_TABS + 1);
 
+    assert!(host.failures.lock().unwrap().is_empty());
+
     // The profile as it was before the join is kept.
     assert_eq!(CoreSessionSnapshots::new(path.to_string_lossy().into_owned()).snapshots().len(), 1);
 }
@@ -345,13 +429,87 @@ fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version()
 #[test]
 fn an_upgrade_stops_at_the_newest_version_offered_without_a_gap() {
     for (versions, newest) in [(vec![2, 3, 4], 4), (vec![2, 3, 4, 5], 5), (vec![2, 3, 4, 5, 7], 5), (vec![2, 3], 2)] {
-        let (store, _, service, _) = joining("gap");
+        let (store, host, service, _) = joining("gap");
         let mut server = Server::new(&versions);
         run(&service, &store, &mut server);
+        assert!(host.failures.lock().unwrap().is_empty(), "{versions:?}");
         let read: Vec<i64> = server.pulls.iter().map(|pull| pull.0).collect();
         let expected: Vec<i64> = if newest == 2 { vec![2; 4] } else { [vec![2; 4], vec![newest; 3]].concat() };
         assert_eq!(read, expected, "{versions:?}");
         let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
         assert_eq!(store.sync_pull_protocol_version(owner).unwrap(), newest, "{versions:?}");
     }
+}
+
+/// Saves the session with the account's folder opened or closed, as a window does when its person clicks it.
+fn toggle_account_folder(store: &CoreSessionStore, is_expanded: bool) {
+    let mut snapshot = store.load_snapshot().unwrap().unwrap();
+    let folder = snapshot.pinned_tab_folders.iter_mut().flatten().find(|folder| folder.id == ACCOUNT_FOLDER);
+    folder.expect("the account's folder").is_expanded = is_expanded;
+    store
+        .write_session_batch(vec![CoreSessionWrite {
+            snapshot,
+            origin: CoreSessionWriteOrigin::Local { sync_move: None },
+            archive_action: None,
+            archive_projection_snapshot: None,
+        }])
+        .unwrap();
+}
+
+#[test]
+fn a_row_with_folder_state_goes_only_to_a_server_that_carries_it() {
+    let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
+    let queued = |store: &CoreSessionStore| -> Vec<String> {
+        store.pending_sync_queue(owner.clone(), 10).unwrap().iter().map(|row| row.id().to_owned()).collect()
+    };
+    let is_open = |store: &CoreSessionStore| {
+        let snapshot = store.load_snapshot().unwrap().unwrap();
+        snapshot.pinned_tab_folders.iter().flatten().find(|folder| folder.id == ACCOUNT_FOLDER).map(|f| f.is_expanded)
+    };
+
+    // A server from before folder state: opening a folder stays on the device.
+    let (store, host, service, _) = joining("state-unknown");
+    let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
+    run(&service, &store, &mut server);
+    assert_eq!(is_open(&store), Some(false), "The account's folder arrived closed");
+    toggle_account_folder(&store, true);
+    assert!(queued(&store).is_empty());
+
+    // The server is updated: the next pull says so, and the device gives the account the state it lacks.
+    server.capabilities = Some(vec!["folderState".into()]);
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.states, [(ACCOUNT_FOLDER.to_owned(), true)]);
+    assert!(queued(&store).is_empty());
+    assert_eq!(is_open(&store), Some(true));
+
+    // The server is rolled back just before the next toggle goes up: it refuses the row, which stays.
+    server.capabilities = None;
+    toggle_account_folder(&store, false);
+    let row = queued(&store);
+    assert_eq!(row.len(), 1);
+    service.request_push(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.refused, 1);
+    assert_eq!(queued(&store), row);
+    assert_eq!(host.failures.lock().unwrap().last(), Some(&(CoreSyncPhase::Push, CoreSyncFailure::Transport)));
+
+    // A pull learns the server no longer carries the state: the row waits and is not sent again.
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.refused, 1, "No request the server would refuse");
+    assert_eq!(queued(&store), row);
+    assert_eq!(
+        host.failures.lock().unwrap().last(),
+        Some(&(CoreSyncPhase::Push, CoreSyncFailure::UnsupportedSyncProtocol))
+    );
+    assert_eq!(is_open(&store), Some(false), "The folder stays as its person left it");
+
+    // The server is updated again: the same row goes up.
+    server.capabilities = Some(vec!["folderState".into()]);
+    service.request_pull(service.current_context().unwrap());
+    run(&service, &store, &mut server);
+    assert_eq!(server.states, [(ACCOUNT_FOLDER.to_owned(), true), (ACCOUNT_FOLDER.to_owned(), false)]);
+    assert!(queued(&store).is_empty());
+    assert_eq!(is_open(&store), Some(false));
 }

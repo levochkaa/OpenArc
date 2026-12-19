@@ -429,6 +429,8 @@ struct BrowserSyncEventFolderData: Codable, Equatable {
     let title: String?
     let systemImageName: String?
     let rank: Double?
+    /// Whether the folder is open; nil while the account has no state for it.
+    var isExpanded: Bool?
 }
 
 // MARK: - BrowserSyncDeletedData
@@ -463,14 +465,20 @@ struct BrowserSyncPullResponse: Decodable {
 
     let protocolVersion: Int?
     let supportedPushVersions: [Int]?
+    /// What the server carries beyond its versions, such as `folderState`; nil from a server that lists none.
+    let capabilities: [String]?
     let cursor: Int
     let events: [BrowserSyncEvent]
 
-    init(cursor: Int, events: [BrowserSyncEvent], protocolVersion: Int? = 2, supportedPushVersions: [Int]? = nil) {
+    init(
+        cursor: Int, events: [BrowserSyncEvent], protocolVersion: Int? = 2, supportedPushVersions: [Int]? = nil,
+        capabilities: [String]? = nil,
+    ) {
         self.cursor = cursor
         self.events = events
         self.protocolVersion = protocolVersion
         self.supportedPushVersions = supportedPushVersions
+        self.capabilities = capabilities
     }
 }
 

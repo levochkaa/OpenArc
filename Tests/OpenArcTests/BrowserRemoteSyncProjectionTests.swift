@@ -314,6 +314,34 @@ import Testing
 }
 
 @Test
+@MainActor func folderOpenedOrClosedOnAnotherDeviceIsTheSameHereAndATogglePersists() throws {
+    let harness = RemoteProjectionHarness(snapshot: projectionSnapshot(["a"]))
+    defer { harness.cleanup() }
+    harness.model.handleContextReady()
+    harness.driver.flushPendingCreateEvents()
+    func synced(isExpanded: Bool) -> BrowserTabSessionSnapshot {
+        BrowserTabSessionSnapshot(
+            spaces: projectionSnapshot([]).spaces,
+            pinnedTabFolders: [.init(id: "folder", spaceID: "work", title: "Reading", isExpanded: isExpanded)],
+            tabs: projectionSnapshot(["a"]).tabs,
+        )
+    }
+
+    // The account's session brings a folder another device left closed, then one it opened.
+    harness.model.applyRemoteSyncSnapshot(synced(isExpanded: false))
+    #expect(harness.model.pinnedTabFolders.map(\.isExpanded) == [false])
+    harness.model.applyRemoteSyncSnapshot(synced(isExpanded: true))
+    #expect(harness.model.pinnedTabFolders.map(\.isExpanded) == [true])
+
+    // Closing it here saves a session that says so; the store queues the change from it.
+    harness.model.togglePinnedTabFolderExpanded(id: "folder")
+    let tabID = try #require(harness.model.tabs.first?.id)
+    harness.model.setUserTitleOverride("Saved now", forTabID: tabID)
+    #expect(harness.store.savedSnapshots.last?.pinnedTabFolders?.map(\.isExpanded) == [false])
+    #expect(harness.sync.pushedSnapshots.last?.pinnedTabFolders?.map(\.isExpanded) == [false])
+}
+
+@Test
 @MainActor func spaceRenamedByJoiningAnAccountStaysShownWithItsLinkRules() throws {
     let harness = RemoteProjectionHarness(snapshot: projectionSnapshot(["a", "b"]))
     defer { harness.cleanup() }

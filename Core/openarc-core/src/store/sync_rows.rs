@@ -3,7 +3,7 @@
 //! transaction.
 
 use crate::bytes::Bytes;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -399,6 +399,54 @@ pub fn join_account(
     Ok(renames)
 }
 
+// MARK: - Folder state
+
+fn folder_state(db: &Connection) -> Result<Option<String>> {
+    Ok(db
+        .query_row("SELECT value FROM browser_preferences WHERE key = ?", [migrations::SYNC_FOLDER_STATE], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+/// Whether this profile's rows say if a folder is open.
+pub fn folder_state_enabled(db: &Connection) -> Result<bool> {
+    Ok(folder_state(db)?.as_deref() == Some("on"))
+}
+
+/// What the pull about to be stored said of the server: it carries folder state, or it does not (any more).
+pub fn set_folder_state_offered(db: &Connection, offered: bool) -> Result<()> {
+    if !offered {
+        db.execute("DELETE FROM browser_preferences WHERE key = ?", [migrations::SYNC_FOLDER_STATE])?;
+    } else if folder_state(db)?.is_none() {
+        db.execute(
+            "INSERT OR REPLACE INTO browser_preferences (key, value) VALUES (?, 'offered')",
+            [migrations::SYNC_FOLDER_STATE],
+        )?;
+    }
+    Ok(())
+}
+
+/// Starts writing folder state, once the server offers it and the profile writes version 4 rows. The device
+/// gives the account what it has and the account does not: the state of each folder in `local`, the session
+/// before this pull's projection, that the account has no state for. Folders the pull brings are not in
+/// `local`, so a new device defines nothing with the folders it was just given.
+pub fn adopt_folder_state(db: &Connection, baseline: &Baseline, local: Option<&CoreSessionSnapshot>) -> Result<()> {
+    if folder_state(db)?.as_deref() != Some("offered") || !folder_sync_enabled(db)? {
+        return Ok(());
+    }
+    if let Some(local) = local {
+        let pending: Vec<CoreQueuedMutation> = read_queue(db, None)?.into_iter().map(|row| row.0).collect();
+        let values = outbox::effective_changes(baseline, &pending);
+        append(db, folders::state_adoption_operations(local, &values).into_iter().map(Item::Folder).collect())?;
+    }
+    db.execute(
+        "INSERT OR REPLACE INTO browser_preferences (key, value) VALUES (?, 'on')",
+        [migrations::SYNC_FOLDER_STATE],
+    )?;
+    Ok(())
+}
+
 // MARK: - Projection
 
 /// Stores the session the baseline and the queue project, and the baseline. An ACK of a change already
@@ -418,16 +466,30 @@ pub fn write_projection(
     } else {
         outbox::snapshot(&values, local.as_ref())
     };
-    // Open or closed is each device's own. A folder the account brings to this device arrives closed, so a first
-    // sync does not unfold every folder of every Space; one this device already has keeps its state.
+    // A folder is open or closed as the account has it, once the profile syncs that. Until then, and for a
+    // folder the account has no state for (an old client made it), a folder this device shows keeps its
+    // state, and one new to it arrives closed, so a first sync does not unfold every folder of every Space.
     if let Some(folders) = &mut projected.pinned_tab_folders {
-        let known: HashSet<&str> = local
+        let stateful = folder_state_enabled(db)?;
+        let known: HashMap<&str, bool> = local
             .iter()
             .flat_map(|local| local.pinned_tab_folders.iter().flatten())
-            .map(|folder| folder.id.as_str())
+            .map(|folder| (folder.id.as_str(), folder.is_expanded))
             .collect();
-        for folder in folders.iter_mut().filter(|folder| !known.contains(folder.id.as_str())) {
-            folder.is_expanded = false;
+        for folder in folders.iter_mut() {
+            match known.get(folder.id.as_str()) {
+                Some(shown) if !stateful => folder.is_expanded = *shown,
+                Some(_) => {}
+                None => {
+                    let stated = values
+                        .get(&key(CoreSyncEntityType::Folder, &folder.id))
+                        .and_then(|change| change.folder_data.as_ref())
+                        .is_some_and(|data| data.is_expanded.is_some());
+                    if !stated {
+                        folder.is_expanded = false;
+                    }
+                }
+            }
         }
     }
     let snapshot = match &local {
@@ -512,7 +574,13 @@ pub fn save_local_snapshot(
         }
         4 => {
             let hints = sync_move.map(|items| if unchanged { Vec::new() } else { items.to_vec() });
-            let operations = folders::operations(previous.as_ref(), &normalized, hints.as_deref(), default_space_title);
+            let operations = folders::operations_with_state(
+                previous.as_ref(),
+                &normalized,
+                hints.as_deref(),
+                default_space_title,
+                folder_state_enabled(db)?,
+            );
             for operation in &operations {
                 let reference = match operation {
                     CoreFolderOperation::DeleteSpace { id } => Some((CoreSyncEntityType::Space, id)),
@@ -622,10 +690,18 @@ WHERE id = 1",
     }
     if !folder_sync_enabled(db)? {
         let values = outbox::effective_changes(&baseline, &pending);
-        let adoption = folders::adoption_operations(&local, &values, &baseline.deleted, default_space_title);
+        // The folders this device made go up with their state when the server carries it.
+        let adoption = folders::adoption_operations_with_state(
+            &local,
+            &values,
+            &baseline.deleted,
+            default_space_title,
+            folder_state(db)?.is_some(),
+        );
         append(db, adoption.into_iter().map(Item::Folder).collect())?;
     }
     db.execute("UPDATE browser_sync_state SET new_mutation_version = 4, cursor = ? WHERE id = 1", [cursor])?;
+    adopt_folder_state(db, &baseline, Some(&local))?;
     db.execute("UPDATE browser_sync_state SET expiry_recovery_enabled = ? WHERE id = 1", [protocol_version >= 5])?;
     write_projection(db, &baseline, memo)
 }

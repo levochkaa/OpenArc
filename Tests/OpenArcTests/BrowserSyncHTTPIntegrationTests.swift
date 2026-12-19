@@ -1142,6 +1142,94 @@ import Testing
         try await fixture.complete(account)
     }
 
+    @Test func folderOpenedOrClosedOnOneDeviceIsTheSameOnTheOther() async throws {
+        let fixture = try SyncHTTPFixture.load()
+        let account = try fixture.account("folder-state")
+        let directory = SyncHTTPProfile.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let space = BrowserSpaceSessionSnapshot(id: UUID().uuidString, title: "Folders", systemImageName: "folder")
+        func folder(_ title: String, isExpanded: Bool) -> BrowserPinnedTabFolderSessionSnapshot {
+            .init(id: UUID().uuidString, spaceID: space.id, title: title, isExpanded: isExpanded)
+        }
+        func states(_ profile: SyncHTTPProfile) -> [String: Bool] {
+            Dictionary(
+                (profile.store.loadSnapshot()?.pinnedTabFolders ?? []).map { ($0.title, $0.isExpanded) },
+                uniquingKeysWith: { first, _ in first },
+            )
+        }
+        // The profile's session with one folder opened, closed or renamed, as its window saves it.
+        func session(
+            _ profile: SyncHTTPProfile, folder id: String, isExpanded: Bool? = nil, title: String? = nil,
+        ) throws -> BrowserTabSessionSnapshot {
+            let stored = try #require(profile.store.loadSnapshot())
+            return BrowserTabSessionSnapshot(
+                spaces: stored.spaces,
+                pinnedTabFolders: stored.pinnedTabFolders?.map {
+                    $0.id == id
+                        ? .init(
+                            id: $0.id, spaceID: $0.spaceID, parentFolderID: $0.parentFolderID, title: title ?? $0.title,
+                            systemImageName: $0.systemImageName, isExpanded: isExpanded ?? $0.isExpanded,
+                            pinnedSiblingRank: $0.pinnedSiblingRank,
+                        )
+                        : $0
+                },
+                tabs: stored.tabs,
+            )
+        }
+
+        // The first device signs in with one folder open and one closed: both go up with their state.
+        let first = try SyncHTTPProfile(fixture: fixture, device: account.devices[0], directory: directory)
+        let reading = folder("Reading", isExpanded: true), work = folder("Work", isExpanded: false)
+        let pinned = BrowserTabSessionSnapshotTab(
+            id: UUID().uuidString, urlString: "https://pinned.example", pinnedURLString: "https://pinned.example",
+            placement: .spacePinned, spaceID: space.id, pinnedFolderID: reading.id,
+        )
+        first.store.saveSnapshot(BrowserTabSessionSnapshot(
+            spaces: [space], pinnedTabFolders: [reading, work], tabs: [pinned],
+        ))
+        await first.activate()
+        var server = try await fixture.inspect(account)
+        #expect(server.folders.first { $0.id == reading.id }?.isExpanded == true)
+        #expect(server.folders.first { $0.id == work.id }?.isExpanded == false)
+
+        // A new device takes the account's state: neither every folder open nor every folder closed.
+        let second = try SyncHTTPProfile(fixture: fixture, device: account.devices[1], directory: directory)
+        await second.activate()
+        #expect(states(second) == ["Reading": true, "Work": false])
+
+        // Closed there, closed here.
+        try await second.saveAndSend(session(second, folder: reading.id, isExpanded: false))
+        await first.pull()
+        #expect(states(first) == ["Reading": false, "Work": false])
+        #expect(first.store.loadSnapshot()?.tabs.first?.pinnedFolderID == reading.id)
+
+        // One device opens a folder while the other, which has not heard of it yet, renames it:
+        // the rename says nothing of the state, and both end with the folder open under its new name.
+        try await first.saveAndSend(session(first, folder: work.id, isExpanded: true))
+        try await second.saveAndSend(session(second, folder: work.id, title: "Office"))
+        await first.pull()
+        await second.pull()
+        #expect(states(first) == ["Reading": false, "Office": true])
+        #expect(states(second) == ["Reading": false, "Office": true])
+
+        // Both toggle the same folder at once: the one the server commits last is the one both show.
+        try await first.saveAndSend(session(first, folder: reading.id, isExpanded: true))
+        try await second.saveAndSend(session(second, folder: reading.id, isExpanded: true))
+        try await second.saveAndSend(session(second, folder: reading.id, isExpanded: false))
+        await first.pull()
+        await second.pull()
+        #expect(states(first) == ["Reading": false, "Office": true])
+        #expect(states(second) == ["Reading": false, "Office": true])
+
+        server = try await fixture.inspect(account)
+        #expect(server.folders.first { $0.id == reading.id }?.isExpanded == false)
+        #expect(server.folders.first { $0.id == work.id }?.isExpanded == true)
+        #expect(server.folders.first { $0.id == work.id }?.title == "Office")
+        await first.disconnect()
+        await second.disconnect()
+        try await fixture.complete(account)
+    }
+
     @Test func joiningDeviceKeepsItsDefaultSpaceAfterAnotherDeviceDeletedItsOwn() async throws {
         let fixture = try SyncHTTPFixture.load()
         let account = try fixture.account("join-deleted-space")
@@ -1280,6 +1368,7 @@ struct SyncHTTPFixture: Decodable {
             let systemImageName: String?
             let rank: Double
             let deleted: Bool
+            let isExpanded: Bool?
         }
 
         struct Pull: Decodable {

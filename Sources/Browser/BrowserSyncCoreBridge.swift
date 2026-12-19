@@ -236,14 +236,14 @@ extension BrowserSyncFolderPayload {
     init(_ core: CoreSyncFolderPayload) {
         self.init(
             spaceID: core.spaceId, parentFolderID: core.parentFolderId, title: core.title,
-            systemImageName: core.systemImageName, rank: core.rank,
+            systemImageName: core.systemImageName, rank: core.rank, isExpanded: core.isExpanded,
         )
     }
 
     var core: CoreSyncFolderPayload {
         .init(
             spaceId: spaceID, parentFolderId: parentFolderID, title: title, systemImageName: systemImageName,
-            rank: rank,
+            rank: rank, isExpanded: isExpanded,
         )
     }
 }
@@ -427,19 +427,26 @@ extension BrowserSyncFolderCreate {
     init(_ core: CoreSyncFolderCreate) {
         self.init(
             spaceID: core.spaceId, parentFolderID: core.parentFolderId, title: core.title,
-            systemImageName: core.systemImageName,
+            systemImageName: core.systemImageName, isExpanded: core.isExpanded,
         )
     }
 
     var core: CoreSyncFolderCreate {
-        .init(spaceId: spaceID, parentFolderId: parentFolderID, title: title, systemImageName: systemImageName)
+        .init(
+            spaceId: spaceID, parentFolderId: parentFolderID, title: title, systemImageName: systemImageName,
+            isExpanded: isExpanded,
+        )
     }
 }
 
 extension BrowserSyncFolderPatch {
-    init(_ core: CoreSyncFolderPatch) { self.init(title: core.title, systemImageName: .init(core.systemImageName)) }
+    init(_ core: CoreSyncFolderPatch) {
+        self.init(title: core.title, systemImageName: .init(core.systemImageName), isExpanded: core.isExpanded)
+    }
 
-    var core: CoreSyncFolderPatch { .init(title: title, systemImageName: systemImageName.core) }
+    var core: CoreSyncFolderPatch {
+        .init(title: title, systemImageName: systemImageName.core, isExpanded: isExpanded)
+    }
 }
 
 extension BrowserSyncFolderDestination {
@@ -746,7 +753,7 @@ extension BrowserSyncEventData {
             case .tab(let tab): .tab(.init(tab))
             case .folder(let folder): .folder(.init(
                     id: folder.id, spaceID: folder.spaceId, parentFolderID: folder.parentFolderId, title: folder.title,
-                    systemImageName: folder.systemImageName, rank: folder.rank,
+                    systemImageName: folder.systemImageName, rank: folder.rank, isExpanded: folder.isExpanded,
                 ))
             case .boost(let boost): .boost(.init(
                     id: boost.id, host: boost.host, isEnabled: boost.isEnabled, css: boost.css,
@@ -774,7 +781,7 @@ extension BrowserSyncEventData {
         case .tab(let tab): .tab(data: tab.core)
         case .folder(let folder): .folder(data: .init(
                 id: folder.id, spaceId: folder.spaceID, parentFolderId: folder.parentFolderID, title: folder.title,
-                systemImageName: folder.systemImageName, rank: folder.rank,
+                systemImageName: folder.systemImageName, rank: folder.rank, isExpanded: folder.isExpanded,
             ))
         case .boost(let boost): .boost(data: .init(
                 id: boost.id, host: boost.host, isEnabled: boost.isEnabled, css: boost.css,
@@ -1007,14 +1014,15 @@ extension BrowserSyncPullResponse {
             cursor: Int(core.cursor), events: core.events.map(BrowserSyncEvent.init),
             protocolVersion: core.protocolVersion.map(Int.init),
             supportedPushVersions: core.supportedPushVersions?.map(Int.init),
+            capabilities: core.capabilities,
         )
     }
 
     var core: CoreSyncPullResponse {
         .init(
             protocolVersion: protocolVersion.map(Int64.init),
-            supportedPushVersions: supportedPushVersions?.map(Int64.init), cursor: Int64(cursor),
-            events: events.map(\.core),
+            supportedPushVersions: supportedPushVersions?.map(Int64.init), capabilities: capabilities,
+            cursor: Int64(cursor), events: events.map(\.core),
         )
     }
 }

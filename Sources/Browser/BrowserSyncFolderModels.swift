@@ -19,7 +19,9 @@ struct BrowserSyncEntityReference: Codable, Equatable, Hashable {
 struct BrowserSyncFolderPayload: Codable, Equatable {
     // MARK: Private
 
-    private enum CodingKeys: String, CodingKey { case spaceID, parentFolderID, title, systemImageName, rank }
+    private enum CodingKeys: String, CodingKey {
+        case spaceID, parentFolderID, title, systemImageName, rank, isExpanded
+    }
 
     // MARK: Internal
 
@@ -28,6 +30,8 @@ struct BrowserSyncFolderPayload: Codable, Equatable {
     let title: String
     let systemImageName: String?
     let rank: Double
+    /// Whether the folder is open; nil while the account has no state for it (docs/sync-folders.md).
+    var isExpanded: Bool?
 
     func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +40,7 @@ struct BrowserSyncFolderPayload: Codable, Equatable {
         try values.encode(title, forKey: .title)
         try values.encode(systemImageName, forKey: .systemImageName)
         try values.encode(rank, forKey: .rank)
+        try values.encodeIfPresent(isExpanded, forKey: .isExpanded)
     }
 }
 
@@ -44,7 +49,7 @@ struct BrowserSyncFolderPayload: Codable, Equatable {
 struct BrowserSyncFolderCreate: Codable, Equatable {
     // MARK: Private
 
-    private enum CodingKeys: String, CodingKey { case spaceID, parentFolderID, title, systemImageName }
+    private enum CodingKeys: String, CodingKey { case spaceID, parentFolderID, title, systemImageName, isExpanded }
 
     // MARK: Internal
 
@@ -52,12 +57,18 @@ struct BrowserSyncFolderCreate: Codable, Equatable {
     let parentFolderID: String?
     let title: String
     let systemImageName: String?
+    /// Sent only to a server that carries folder state.
+    let isExpanded: Bool?
 
-    init(spaceID: String, parentFolderID: String? = nil, title: String, systemImageName: String? = nil) {
+    init(
+        spaceID: String, parentFolderID: String? = nil, title: String, systemImageName: String? = nil,
+        isExpanded: Bool? = nil,
+    ) {
         self.spaceID = spaceID
         self.parentFolderID = parentFolderID
         self.title = title
         self.systemImageName = systemImageName
+        self.isExpanded = isExpanded
     }
 
     init(from decoder: any Decoder) throws {
@@ -66,6 +77,7 @@ struct BrowserSyncFolderCreate: Codable, Equatable {
         self.parentFolderID = try values.decode(String?.self, forKey: .parentFolderID)
         self.title = try values.decode(String.self, forKey: .title)
         self.systemImageName = try values.decodeIfPresent(String.self, forKey: .systemImageName)
+        self.isExpanded = try values.decodeIfPresent(Bool.self, forKey: .isExpanded)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -74,6 +86,7 @@ struct BrowserSyncFolderCreate: Codable, Equatable {
         try values.encode(parentFolderID, forKey: .parentFolderID)
         try values.encode(title, forKey: .title)
         try values.encode(systemImageName, forKey: .systemImageName)
+        try values.encodeIfPresent(isExpanded, forKey: .isExpanded)
     }
 }
 
@@ -132,16 +145,21 @@ struct BrowserSyncFolderTabCreate: Codable, Equatable {
 struct BrowserSyncFolderPatch: Codable, Equatable {
     // MARK: Private
 
-    private enum CodingKeys: String, CodingKey { case title, systemImageName }
+    private enum CodingKeys: String, CodingKey { case title, systemImageName, isExpanded }
 
     // MARK: Internal
 
     let title: String?
     let systemImageName: BrowserSyncPatchValue<String>
+    /// Opens or closes the folder; sent only to a server that carries folder state.
+    let isExpanded: Bool?
 
-    init(title: String? = nil, systemImageName: BrowserSyncPatchValue<String> = .unchanged) {
+    init(
+        title: String? = nil, systemImageName: BrowserSyncPatchValue<String> = .unchanged, isExpanded: Bool? = nil,
+    ) {
         self.title = title
         self.systemImageName = systemImageName
+        self.isExpanded = isExpanded
     }
 
     init(from decoder: any Decoder) throws {
@@ -150,6 +168,7 @@ struct BrowserSyncFolderPatch: Codable, Equatable {
         self.systemImageName = try values.contains(.systemImageName)
             ? values.decode(BrowserSyncPatchValue<String>.self, forKey: .systemImageName)
             : .unchanged
+        self.isExpanded = try values.decodeIfPresent(Bool.self, forKey: .isExpanded)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -158,6 +177,7 @@ struct BrowserSyncFolderPatch: Codable, Equatable {
         if systemImageName != .unchanged {
             try values.encode(systemImageName, forKey: .systemImageName)
         }
+        try values.encodeIfPresent(isExpanded, forKey: .isExpanded)
     }
 }
 
