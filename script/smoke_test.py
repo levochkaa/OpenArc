@@ -1273,15 +1273,23 @@ class SmokeTest:
         responsible = ctypes.CDLL("/usr/lib/libSystem.B.dylib").responsibility_get_pid_responsible_for_pid
         responsible.argtypes = [ctypes.c_int]
         responsible.restype = ctypes.c_int
-        processes, unsandboxed = [], []
-        for line in run(["/bin/ps", "-axww", "-o", "pid=,comm="], check=False).stdout.splitlines():
-            pid, _, command = line.strip().partition(" ")
-            name = command.rsplit("/", 1)[-1]
-            if not name.startswith("com.apple.WebKit.") or responsible(int(pid)) != self.instance.pid:
-                continue
-            processes.append(name.removeprefix("com.apple.WebKit."))
-            if sandbox_check(int(pid), None, 0) != 1:
-                unsandboxed.append(f"{pid} {name}")
+        # WebKit starts its page process with the first page, and the shell starts on the command bar, with none.
+        self.start_tab()
+
+        def read() -> tuple[list[str], list[str]]:
+            processes, unsandboxed = [], []
+            for line in run(["/bin/ps", "-axww", "-o", "pid=,comm="], check=False).stdout.splitlines():
+                pid, _, command = line.strip().partition(" ")
+                name = command.rsplit("/", 1)[-1]
+                if not name.startswith("com.apple.WebKit.") or responsible(int(pid)) != self.instance.pid:
+                    continue
+                processes.append(name.removeprefix("com.apple.WebKit."))
+                if sandbox_check(int(pid), None, 0) != 1:
+                    unsandboxed.append(f"{pid} {name}")
+            return processes, unsandboxed
+
+        wait_until(lambda: "WebContent" in read()[0], 15, 0.5)
+        processes, unsandboxed = read()
         details = {"processes": sorted(processes), "unsandboxed": unsandboxed,
                    "method": "sandbox_check() on every com.apple.WebKit.* process macOS counts as the copy's "
                              "(responsibility_get_pid_responsible_for_pid)"}

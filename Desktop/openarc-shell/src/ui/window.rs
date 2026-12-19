@@ -1632,6 +1632,17 @@ impl BrowserWindow {
         .detach();
     }
 
+    /// The tab's page, at its new address or under its new title, goes into its profile's history for this session,
+    /// whatever engine draws it; never from a private window.
+    fn note_visit(&self, tab: &str, page: PageId) {
+        if self.is_incognito() {
+            return;
+        }
+        if let Some(tab) = self.session.tab(tab) {
+            favicons::note_visit(&self.page_profile(page), &tab.display_title(), tab.url());
+        }
+    }
+
     /// The profile whose data the page keeps: its Space's, or the window's for a Favorite.
     fn page_profile(&self, page: PageId) -> String {
         self.owned_page_profile(page).unwrap_or_else(|| self.session.window_profile().to_owned())
@@ -1982,6 +1993,7 @@ impl BrowserWindow {
                 if let Some(tab) = tab_of(&page) {
                     let showed_editor = self.shows_editor(&tab);
                     self.session.set_url(&tab, &url);
+                    self.note_visit(&tab, page);
                     // Even a reload at the same address needs a verdict for the new document.
                     if let Some(live) = self.pages.get_mut(&tab)
                         && live.page == page
@@ -2017,6 +2029,7 @@ impl BrowserWindow {
                     tab_of(&page).filter(|tab| !self.editor_exits.contains_key(&page) && !self.shows_editor(tab))
                 {
                     self.session.set_title(&tab, &title);
+                    self.note_visit(&tab, page);
                     self.schedule_save(cx);
                 }
             }

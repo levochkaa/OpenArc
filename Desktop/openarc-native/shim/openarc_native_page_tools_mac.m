@@ -484,6 +484,16 @@ void oa_page_tools_request_notifications(void) {
                     }];
 }
 
+/// Asks macOS for leave to notify once the person allowed a site its notifications on an engine whose layer posts
+/// them as the app's own (Ladybird): the layer adds the notification and asks nothing. Chrome's pages ask through
+/// Chrome's own helper.
+void oa_page_tools_request_site_notifications(void) {
+  [UNUserNotificationCenter.currentNotificationCenter
+      requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
+                    completionHandler:^(__unused BOOL granted, __unused NSError* error){
+                    }];
+}
+
 /// Tells the person what a watched page shows now; a click opens `url`.
 void oa_page_tools_notify(const char* identifier, const char* title, const char* body, const char* url) {
   @autoreleasepool {

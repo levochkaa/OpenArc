@@ -400,6 +400,17 @@ static NSString* PrintScript(void) {
 @end
 
 /// One page: its view, and what it reports.
+/// The world the find scripts keep their match in, apart from the page's and the other tools'. One object for the
+/// app: a world asked for by its name again did not show what an earlier script had left in `window`.
+static WKContentWorld* FindWorld(void) {
+  static WKContentWorld* world;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    world = [WKContentWorld worldWithName:@"OpenArcFind"];
+  });
+  return world;
+}
+
 @interface OpenArcShellWebKitPage : NSObject <WKUIDelegate, WKNavigationDelegate>
 @property(nonatomic) oa_page_id pageID;
 @property(nonatomic, copy) NSString* downloadProfile;
@@ -413,6 +424,13 @@ static NSString* PrintScript(void) {
 @property(nonatomic, strong) NSMutableArray<WKUserScript*>* frameScripts;
 /// The `view-source:` address whose page this page shows now, loaded from the source the layer fetched.
 @property(nonatomic, copy) NSString* sourceAddress;
+/// Find: the query the bar searches now, its number, the match it selected counted from 1, the finds sent to
+/// WebKit whose result has not come back (oldest first), and a count that moves when find stops.
+@property(nonatomic, copy) NSString* findText;
+@property(nonatomic) NSInteger findSession;
+@property(nonatomic) NSInteger findOrdinal;
+@property(nonatomic) NSInteger findGeneration;
+@property(nonatomic, strong) NSMutableArray<NSDictionary*>* pendingFinds;
 /// The extensions of its profile, when it runs any.
 @property(nonatomic, strong) id extensionHost;
 @end
@@ -1068,20 +1086,71 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
 
 #pragma mark Find
 
-/// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`. WebKit's index is the selected match's, counted
-/// from 0, whichever way the find went.
+/// The find sent first for `string`, taken out with those before it.
+- (NSDictionary*)takePendingFindFor:(NSString*)string {
+  NSUInteger index = [self.pendingFinds indexOfObjectPassingTest:^BOOL(NSDictionary* find, NSUInteger i, BOOL* stop) {
+    return [find[@"text"] isEqualToString:string];
+  }];
+  if (index == NSNotFound) {
+    return nil;
+  }
+  NSDictionary* find = self.pendingFinds[index];
+  [self.pendingFinds removeObjectsInRange:NSMakeRange(0, index + 1)];
+  return find;
+}
+
+/// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`. The index WebKit reports is a counter it
+/// moves by one per find and resets only when nothing matches or its find UI hides, not when the query changes, so
+/// it drifts from the selected match as a query is typed. The page counts the steps itself (`oa_webkit_page_find`).
 - (void)_webView:(WKWebView*)webView
     didFindMatches:(NSUInteger)matches
          forString:(NSString*)string
     withMatchIndex:(NSInteger)matchIndex {
+  NSDictionary* find = [self takePendingFindFor:string];
+  if (!find) {
+    return;
+  }
   const NSInteger count = (NSInteger)MIN(matches, kFindMaxCount);
-  const NSInteger ordinal = matchIndex >= 0 && matchIndex < count ? matchIndex + 1 : 0;
+  const BOOL forward = [find[@"forward"] boolValue];
+  const NSInteger previous = self.findOrdinal;
+  NSInteger ordinal = 0;
+  if (count > 0) {
+    if (![find[@"steps"] boolValue]) {
+      ordinal = forward ? 1 : count;
+    } else if (forward) {
+      ordinal = previous >= 1 && previous < count ? previous + 1 : 1;
+    } else {
+      ordinal = previous > 1 && previous <= count ? previous - 1 : count;
+    }
+  }
+  self.findOrdinal = ordinal;
+  // The match stays, for the next step to select it again, unless a later query took the place. One this
+  // document's selection does not show as text (another frame, a shadow tree, a field) keeps no range.
+  NSString* keep = [NSString
+      stringWithFormat:@"(() => { const kept = window.__openArcFindMatch; if (kept && kept.session > %ld) return;"
+                        " const selection = getSelection(); const range = selection.rangeCount ?"
+                        " selection.getRangeAt(0) : null; const text = range && !range.collapsed &&"
+                        " range.startContainer.nodeType === Node.TEXT_NODE && range.endContainer.nodeType ==="
+                        " Node.TEXT_NODE; window.__openArcFindMatch = { session: %ld, range: text ?"
+                        " range.cloneRange() : null }; })()",
+                       (long)[find[@"session"] integerValue], (long)[find[@"session"] integerValue]];
+  [webView evaluateJavaScript:keep inFrame:nil inContentWorld:FindWorld() completionHandler:nil];
   if (g_callbacks.find_result) {
-    g_callbacks.find_result(g_callbacks.context, self.pageID, count, ordinal);
+    // Past the most WebKit counts, a step can land on a match the bar does not count.
+    g_callbacks.find_result(g_callbacks.context, self.pageID, count, matches > kFindMaxCount ? 0 : ordinal);
   }
 }
 
 - (void)_webView:(WKWebView*)webView didFailToFindString:(NSString*)string {
+  NSDictionary* find = [self takePendingFindFor:string];
+  if (!find) {
+    return;
+  }
+  // WebKit clears the selection when nothing matches, so the next find of this query starts over.
+  if (self.findSession == [find[@"session"] integerValue]) {
+    self.findText = nil;
+  }
+  self.findOrdinal = 0;
   if (g_callbacks.find_result) {
     g_callbacks.find_result(g_callbacks.context, self.pageID, 0, 0);
   }
@@ -2083,11 +2152,47 @@ void oa_webkit_page_find(oa_page_id page, const char* text, bool forward) {
   if ([webView respondsToSelector:@selector(_findString:options:maxCount:)] &&
       [webView respondsToSelector:@selector(_setFindDelegate:)]) {
     [(id)webView _setFindDelegate:found];
-    NSUInteger options = kFindWrapAround | kFindDetermineMatchIndex | kFindCaseInsensitive;
-    if (!forward) {
-      options |= kFindBackwards;
+    // A new query starts from no selection, so WebKit selects the first match (the last going back); a step first
+    // selects the match the previous find selected again.
+    const BOOL starts = ![found.findText isEqualToString:string];
+    if (starts) {
+      found.findSession += 1;
+      found.findText = string;
     }
-    [(id)webView _findString:string options:options maxCount:kFindMaxCount];
+    if (!found.pendingFinds) {
+      found.pendingFinds = [NSMutableArray array];
+    }
+    const NSInteger session = found.findSession;
+    const NSInteger generation = found.findGeneration;
+    NSString* select = [NSString
+        stringWithFormat:@"(() => { const kept = window.__openArcFindMatch, selection = getSelection();"
+                          " if (!%@ && kept && kept.session === %ld) { if (!kept.range) return true;"
+                          " if (kept.range.startContainer.isConnected && !kept.range.collapsed) {"
+                          " selection.removeAllRanges(); selection.addRange(kept.range); return true; } }"
+                          " window.__openArcFindMatch = { session: %ld, range: null };"
+                          " selection.removeAllRanges(); return false; })()",
+                         starts ? @"true" : @"false", (long)session, (long)session];
+    __weak OpenArcShellWebKitPage* weak = found;
+    // Every find waits for its script, so finds reach WebKit in the order they were asked for.
+    [webView evaluateJavaScript:select
+                        inFrame:nil
+                 inContentWorld:FindWorld()
+              completionHandler:^(id value, NSError* error) {
+                OpenArcShellWebKitPage* page = weak;
+                if (!page || page.closed || generation != page.findGeneration) {
+                  return;
+                }
+                // The script answers whether the previous match is selected again; without an answer a step
+                // trusts the selection WebKit left.
+                const BOOL steps = [value isKindOfClass:NSNumber.class] ? [value boolValue] : !starts;
+                [page.pendingFinds addObject:@{@"text" : string, @"steps" : @(steps), @"forward" : @(forward),
+                                               @"session" : @(session)}];
+                NSUInteger options = kFindWrapAround | kFindDetermineMatchIndex | kFindCaseInsensitive;
+                if (!forward) {
+                  options |= kFindBackwards;
+                }
+                [(id)page.webView _findString:string options:options maxCount:kFindMaxCount];
+              }];
     return;
   }
   WKFindConfiguration* configuration = [[WKFindConfiguration alloc] init];
@@ -2104,6 +2209,11 @@ void oa_webkit_page_find(oa_page_id page, const char* text, bool forward) {
 }
 
 void oa_webkit_page_stop_finding(oa_page_id page) {
+  OpenArcShellWebKitPage* found = Page(page);
+  found.findGeneration += 1;
+  found.findText = nil;
+  [found.pendingFinds removeAllObjects];
+  found.findOrdinal = 0;
   [View(page) evaluateJavaScript:@"getSelection().removeAllRanges()" completionHandler:nil];
 }
 

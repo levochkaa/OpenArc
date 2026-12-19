@@ -99,12 +99,22 @@ impl Permissions {
                     return;
                 }
                 let (engine, prompt) = (engine.clone(), *prompt);
+                // Ladybird's layer posts a site's notifications as the app's own and asks macOS nothing, so the
+                // app asks once the person allowed the site; Chrome's pages ask through Chrome's helper.
+                let asks_system = kinds.iter().any(|kind| kind == "notifications")
+                    && crate::engine::engines()
+                        .is_some_and(|engines| engines.kind_of(*page) == crate::engine::EngineKind::Ladybird);
                 self.pending.push(Request {
                     page: *page,
                     prompt,
                     origin: origin.clone(),
                     kinds: kinds.clone(),
-                    answer: Some(Box::new(move |answer| engine.answer_permission(prompt, answer))),
+                    answer: Some(Box::new(move |answer| {
+                        engine.answer_permission(prompt, answer);
+                        if asks_system && answer == Some(true) {
+                            openarc_native::page_tools::request_site_notifications();
+                        }
+                    })),
                 });
             }
             PageEvent::PermissionWithdrawn { page, prompt } => self.withdraw(*page, *prompt),

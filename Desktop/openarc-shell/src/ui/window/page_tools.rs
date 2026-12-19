@@ -24,6 +24,9 @@ use crate::{
 actions!(openarc, [ToggleReader, SummarizePage, ToggleVideoViewer, ToggleSiteDarkMode]);
 
 const TOOLS: &str = include_str!("../../../../../Sources/Browser/Resources/OpenArcPageTools.js");
+/// Adaptive Dark Mode for a page whose engine does not darken it itself (WebKit, the system's web view, Ladybird):
+/// the script the iOS app runs too.
+const ADAPTIVE_DARK_MODE: &str = include_str!("../../../../../Sources/Browser/Resources/OpenArcAdaptiveDarkMode.js");
 /// The JSON viewer for sites in Developer Mode, the Mac app's own.
 const JSON_VIEWER: &str = include_str!("../../../../../Sources/Browser/Resources/OpenArcJSONViewer.js");
 /// Format JSON (the site control center's "…" menu), on unless turned off: the Mac app's `formatsJSON`.
@@ -432,8 +435,9 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         }
     }
 
-    /// The engine darkens the page itself and sites with a dark theme of their own show it; where it has no
-    /// DevTools the page's colors turn around instead.
+    /// The Chrome engine darkens the page itself and sites with a dark theme of their own show it; a page whose
+    /// engine has no such DevTools methods runs `OpenArcAdaptiveDarkMode.js`, which decides from the page's declared
+    /// schemes and its backgrounds.
     fn apply_dark_mode(&mut self, key: &Self::Key, page: PageId, on: bool) {
         if on {
             self.page_tools().dark.insert(key.clone());
@@ -451,7 +455,7 @@ pub(crate) trait PageToolsHost: Sized + 'static {
                 if answer.is_none() {
                     engine.evaluate(
                         page,
-                        &call(&format!("window.__openArcMacTools.setDarkMode({on})"), false),
+                        &format!("{ADAPTIVE_DARK_MODE}\n;\nwindow.__openArcAdaptiveDarkMode.set({on})"),
                         Box::new(|_| {}),
                     );
                     return;

@@ -41,6 +41,37 @@ fn private_icons() -> bool {
 }
 
 static STORE: OnceLock<Arc<CoreHistoryStore>> = OnceLock::new();
+/// The other profiles' histories, by folder name: one store each, so the pages a profile showed in this session
+/// stay searchable beside what the engine has written.
+static PROFILE_STORES: std::sync::Mutex<Option<HashMap<String, Arc<CoreHistoryStore>>>> = std::sync::Mutex::new(None);
+
+/// The history of a profile: the window's own, or another profile's, made on first use. None for a profile that is
+/// unknown or retired, which must not fall back to the window's history.
+fn profile_store(profile: &str) -> Option<Arc<CoreHistoryStore>> {
+    if profile == crate::profiles::WINDOW_PROFILE {
+        return STORE.get().cloned();
+    }
+    if !crate::profiles::profiles().iter().any(|entry| entry.directory_name == profile) {
+        return None;
+    }
+    let mut stores = PROFILE_STORES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let stores = stores.get_or_insert_with(HashMap::new);
+    if let Some(store) = stores.get(profile) {
+        return Some(store.clone());
+    }
+    let store = CoreHistoryStore::new(vec![crate::profiles::directory(profile)?]);
+    stores.insert(profile.to_owned(), store.clone());
+    Some(store)
+}
+
+/// A page a tab showed, with its title, for the profile's history: the engine writes its history database only now
+/// and then, and WebKit and Ladybird pages never reach it, so `openarc history` and the command bar would miss
+/// them. The core keeps only web addresses.
+pub fn note_visit(profile: &str, title: &str, url: &str) {
+    if let Some(store) = profile_store(profile) {
+        store.note_visit(title.to_owned(), url.to_owned());
+    }
+}
 /// How long a page's missing icon is not asked for again.
 const MISS_RETRY: std::time::Duration = std::time::Duration::from_secs(3);
 
@@ -93,15 +124,7 @@ pub(super) struct CommandHistory {
 
 impl CommandHistory {
     pub(super) fn open(profile: String) -> Option<Self> {
-        let store = if profile == crate::profiles::WINDOW_PROFILE {
-            STORE.get()?.clone()
-        } else {
-            // Unknown or retired profiles must not fall back to the window's history.
-            if !crate::profiles::profiles().iter().any(|entry| entry.directory_name == profile) {
-                return None;
-            }
-            CoreHistoryStore::new(vec![crate::profiles::directory(&profile)?])
-        };
+        let store = profile_store(&profile)?;
         Some(Self { profile, store })
     }
 

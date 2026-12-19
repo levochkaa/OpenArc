@@ -27,6 +27,7 @@ mod ffi {
         pub fn oa_page_tools_capture_links();
         pub fn oa_page_tools_capture_launch_links();
         pub fn oa_page_tools_request_notifications();
+        pub fn oa_page_tools_request_site_notifications();
         pub fn oa_page_tools_watch_sheet(
             view: *mut c_void,
             condition: *const c_char,
@@ -421,6 +422,16 @@ pub fn handle_links(handler: impl Fn(String) + Send + Sync + 'static) {
     // SAFETY: a function that lives as long as the process.
     unsafe {
         ffi::oa_page_tools_handle_links(open_link)
+    }
+}
+
+/// macOS: asks the system for leave to notify, after the person allowed a site its notifications on an engine whose
+/// notifications the app posts itself. Nothing elsewhere.
+pub fn request_site_notifications() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments.
+    unsafe {
+        ffi::oa_page_tools_request_site_notifications()
     }
 }
 
