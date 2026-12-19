@@ -179,7 +179,7 @@ impl BrowserWindow {
             self.library.shown.is_running() || self.library.spaces.is_running(),
             self.library.swipe_state().map_or("null".to_owned(), |state| format!("\"{state}\"")),
             self.pager_swipe.is_some(),
-            self.library_swipe,
+            self.pager_swipe.as_ref().is_some_and(|swipe| swipe.pulls_library()),
             number(self.space_pager.value()),
             self.space_pager.is_running(),
             self.gestures_playing > 0,

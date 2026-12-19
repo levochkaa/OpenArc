@@ -1057,25 +1057,14 @@ impl BrowserWindow {
         if let Some(circle) = self.space_pull.render(theme, window) {
             pager = pager.child(circle);
         }
-        // Sideways swipes over the pages are the pager's, before the lists under them take them as scrolls.
-        let browser = cx.entity().downgrade();
+        // Where the pages are, for the window's swipes (`swipes.rs`): a sideways swipe that begins over them is the
+        // pager's, before the lists under them take it as a scroll.
+        let frame = self.pager_frame.clone();
         let stride_points = f32::from(stride);
         pager = pager.child(
             gpui::canvas(
                 |_, _, _| {},
-                move |bounds: gpui::Bounds<Pixels>, _, window, _| {
-                    window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
-                        if phase != gpui::DispatchPhase::Capture {
-                            return;
-                        }
-                        let swiping = browser
-                            .update(cx, |this, cx| this.pager_scroll(event, bounds, stride_points, window, cx))
-                            .unwrap_or(false);
-                        if swiping {
-                            cx.stop_propagation();
-                        }
-                    });
-                },
+                move |bounds: gpui::Bounds<Pixels>, _, _, _| frame.set(Some((bounds, stride_points))),
             )
             .absolute()
             .size_full(),
@@ -1083,73 +1072,65 @@ impl BrowserWindow {
         pager.into_any_element()
     }
 
-    /// A trackpad's scroll over the pages: whether the pager takes it. A gesture gets its axis from its first point
-    /// that moves, leaning sideways (`BrowserSwipeAxisLock`); the pages follow at half the fingers' distance, held
-    /// back past the first and last Space; a quick swipe turns the page, a slow one has to pass the middle. On the
-    /// first Space a swipe to the right pulls the Library in instead, as AppKit's sidebar does; past the last one a
-    /// swipe to the left pulls in a new Space, whose page comes after the last one.
-    fn pager_scroll(
-        &mut self,
-        event: &gpui::ScrollEvent,
-        bounds: gpui::Bounds<Pixels>,
-        stride: f32,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let gpui::ScrollDelta::Pixels(delta) = event.delta else { return false };
-        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
-        match event.touch_phase {
-            gpui::TouchPhase::Started => {
-                // A swipe back from the new Space's page returns to the last Space.
-                if !bounds.contains(&event.position) || self.resizing_sidebar || self.library.section.is_some() {
-                    self.pager_swipe = None;
-                    return false;
-                }
-                self.pager_swipe = Some(PagerSwipe::default());
-                false
-            }
-            gpui::TouchPhase::Moved => {
-                // The page that sets up a new Space comes after the last one.
-                let creating = self.space_draft.is_some();
-                let index = if creating { self.session.spaces.len() } else { self.selected_space_index() };
-                let count = self.session.spaces.len() + usize::from(creating);
-                let Some(swipe) = &mut self.pager_swipe else { return false };
-                if swipe.released {
-                    return true;
-                }
-                if swipe.sideways.is_none() && (dx != 0. || dy != 0.) {
-                    swipe.sideways = Some(dx.abs() >= dy.abs() * 0.8);
-                }
-                if swipe.sideways != Some(true) {
-                    return false;
-                }
-                let now = std::time::Instant::now();
-                let started = *swipe.started.get_or_insert(now);
-                let moved = dx * 0.5;
-                swipe.raw += moved;
-                swipe.last = Some(now);
-                let _ = started;
-                let raw = swipe.raw;
-                let pulls_library = index == 0 && raw > 0.;
-                (swipe.shown, swipe.pull) =
-                    if pulls_library { (0., None) } else { pager_translation(raw, index, count, creating, stride) };
-                if pulls_library || self.library_swipe {
-                    self.library_swipe = true;
-                    let progress = if pulls_library { (raw / super::library::WIDTH).min(1.) } else { 0. };
-                    self.library.shown.jump(progress);
-                }
-                cx.notify();
-                true
-            }
-            gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
-                let Some(swipe) = self.pager_swipe.take() else { return false };
-                if swipe.sideways != Some(true) || swipe.released {
-                    return false;
-                }
-                self.finish_pager_swipe(swipe, stride, event.touch_phase == gpui::TouchPhase::Ended, window, cx);
-                true
-            }
+    /// The fingers came down at `position`: over the pages they may swipe them. A gesture gets its axis from its
+    /// first point that moves, leaning sideways (`BrowserSwipeAxisLock`); the pages follow at half the fingers'
+    /// distance, held back past the first and last Space; a quick swipe turns the page, a slow one has to pass the
+    /// middle. On the first Space a swipe to the right pulls the Library in instead, as AppKit's sidebar does; past
+    /// the last one a swipe to the left pulls in a new Space, whose page comes after the last one.
+    pub(super) fn begin_pager_swipe(&mut self, position: gpui::Point<Pixels>) {
+        // A swipe back from the new Space's page returns to the last Space.
+        self.pager_swipe = self
+            .pager_frame
+            .get()
+            .filter(|(bounds, _)| {
+                bounds.contains(&position) && !self.resizing_sidebar && self.library.section.is_none()
+            })
+            .map(|(_, stride)| PagerSwipe { stride, ..Default::default() });
+    }
+
+    /// The fingers moved: whether the pager takes the move.
+    pub(super) fn pager_swipe_moved(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) -> bool {
+        // The page that sets up a new Space comes after the last one.
+        let creating = self.space_draft.is_some();
+        let index = if creating { self.session.spaces.len() } else { self.selected_space_index() };
+        let count = self.session.spaces.len() + usize::from(creating);
+        let Some(swipe) = &mut self.pager_swipe else { return false };
+        if swipe.sideways.is_none() && (dx != 0. || dy != 0.) {
+            swipe.sideways = Some(dx.abs() >= dy.abs() * 0.8);
         }
+        if swipe.sideways != Some(true) {
+            return false;
+        }
+        swipe.started.get_or_insert_with(std::time::Instant::now);
+        swipe.raw += dx * 0.5;
+        let raw = swipe.raw;
+        let pulls_library = index == 0 && raw > 0.;
+        // The Library follows from where it stands: a pull may catch it still on its way out.
+        let begins_pull = pulls_library && swipe.library.is_none();
+        if begins_pull {
+            swipe.library = Some(self.library.shown.value());
+        }
+        (swipe.shown, swipe.pull) =
+            if pulls_library { (0., None) } else { pager_translation(raw, index, count, creating, swipe.stride) };
+        if let Some(from) = swipe.library {
+            self.library.shown.jump(library_pull_progress(from, raw));
+        }
+        if begins_pull {
+            // The Library comes in with its search field, as it opens with one.
+            self.ensure_library_search(cx);
+        }
+        cx.notify();
+        true
+    }
+
+    /// The fingers lifted (`released`), or the gesture was taken away: whether the pager had taken it.
+    pub(super) fn end_pager_swipe(&mut self, released: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(swipe) = self.pager_swipe.take() else { return false };
+        if swipe.sideways != Some(true) {
+            return false;
+        }
+        self.finish_pager_swipe(swipe, released, window, cx);
+        true
     }
 
     fn selected_space_index(&self) -> usize {
@@ -1157,26 +1138,23 @@ impl BrowserWindow {
         self.session.spaces.iter().position(|space| space.id == *selected).unwrap_or(0)
     }
 
-    fn finish_pager_swipe(
-        &mut self,
-        swipe: PagerSwipe,
-        stride: f32,
-        released: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn finish_pager_swipe(&mut self, swipe: PagerSwipe, released: bool, window: &mut Window, cx: &mut Context<Self>) {
         let raw = swipe.raw;
+        let stride = swipe.stride;
         let quick = swipe.started.is_some_and(|started| started.elapsed().as_secs_f64() < 0.5);
-        if std::mem::take(&mut self.library_swipe) {
-            let opens = released && raw > 0. && (quick || raw >= super::library::WIDTH / 2.);
-            if opens {
-                self.library.section = Some(self.library.last);
-                self.library.shown.set(1., Curve::LIBRARY);
-            } else {
-                self.library.shown.set(0., Curve::LIBRARY);
+        if let Some(from) = swipe.library {
+            // Still pulled in: a quick pull or one past the middle opens the Library, any other lets it go back.
+            if raw > 0. {
+                if released && (quick || library_pull_progress(from, raw) >= 0.5) {
+                    self.open_library(self.library.last, window, cx);
+                } else {
+                    self.library.shown.set(0., Curve::LIBRARY);
+                }
+                cx.notify();
+                return;
             }
-            cx.notify();
-            return;
+            // Pulled in and pushed back out past where it began: the Library is away, and the pages moved on.
+            self.library.shown.set(0., Curve::LIBRARY);
         }
         let index = self.selected_space_index();
         let count = self.session.spaces.len();
@@ -4794,10 +4772,25 @@ pub(super) struct PagerSwipe {
     raw: f32,
     shown: f32,
     started: Option<std::time::Instant>,
-    last: Option<std::time::Instant>,
-    released: bool,
     /// Past the last Space: how far the swipe has pulled a new one in, 0 to 1 (ready).
     pull: Option<f32>,
+    /// On the first Space the swipe pulled the Library in: how far in the Library stood when the pull began.
+    library: Option<f32>,
+    /// The pages' distance from one to the next, as laid out when the swipe began: the sidebar may leave the window
+    /// under the fingers, once the Library is all the way in.
+    stride: f32,
+}
+
+impl PagerSwipe {
+    /// Whether the swipe has the Library follow the fingers.
+    pub(super) fn pulls_library(&self) -> bool {
+        self.library.is_some()
+    }
+}
+
+/// How far in a pull of `raw` has the Library that stood `from` in when the pull began.
+fn library_pull_progress(from: f32, raw: f32) -> f32 {
+    (from + raw / super::library::WIDTH).clamp(0., 1.)
 }
 
 /// Only rows actually present in the sidebar change the top of the pager.
@@ -5294,6 +5287,17 @@ mod pager_tests {
         assert_eq!(hidden_on_space_creation(false, None), address);
         assert_eq!(hidden_on_space_creation(true, Some(px(54.))), favorites);
         assert_eq!(hidden_on_space_creation(false, Some(px(54.))), address + favorites);
+    }
+
+    #[test]
+    fn a_pull_brings_the_library_in_from_where_it_stood() {
+        use super::{super::library::WIDTH, library_pull_progress};
+        assert_eq!(library_pull_progress(0., 0.), 0.);
+        assert_eq!(library_pull_progress(0., WIDTH / 2.), 0.5);
+        assert_eq!(library_pull_progress(0., WIDTH * 3.), 1.);
+        // Caught a quarter in on its way out, the Library goes on from there, and back out with the fingers.
+        assert_eq!(library_pull_progress(0.25, WIDTH / 4.), 0.5);
+        assert_eq!(library_pull_progress(0.25, -WIDTH), 0.);
     }
 
     #[test]

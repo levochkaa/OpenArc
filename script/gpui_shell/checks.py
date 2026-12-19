@@ -556,6 +556,22 @@ def gesture_steps(driver: Driver) -> list[Step]:
         time.sleep(0.7)
         return driver.state()
 
+    def keep_trace(name: str) -> None:
+        """Ends the trace and keeps its frames in the report: `trace-<name>.txt`, and its numbers in
+        `gestures.json`."""
+        frames = trace_frames(driver.command("trace", timeout=20))
+        traces[name] = frames
+        driver.report.mkdir(parents=True, exist_ok=True)
+        rows = [f"{f['at']:.0f} ms  shown {f['shown']:.3f}  spring {int(f['moving'])}  library edge "
+                f"{f['edge']:.1f}  page {f['left']:.1f}  placed {f['placed'][0] if f['placed'] else '-'}"
+                for f in frames]
+        (driver.report / f"trace-{name}.txt").write_text("\n".join(rows) + "\n")
+        summaries = driver.report / "gestures.json"
+        kept = json.loads(summaries.read_text()) if summaries.is_file() else {}
+        kept[name] = trace_summary(frames)
+        summaries.write_text(json.dumps(kept, indent=1))
+        driver.log(f"{name}: {kept[name]}")
+
     def play(place: tuple[int, int], steps: str, traced: str | None = None):
         def run():
             if traced:
@@ -565,18 +581,7 @@ def gesture_steps(driver: Driver) -> list[Step]:
                 raise RuntimeError(answer)
             settle()
             if traced:
-                frames = trace_frames(driver.command("trace", timeout=20))
-                traces[traced] = frames
-                driver.report.mkdir(parents=True, exist_ok=True)
-                rows = [f"{f['at']:.0f} ms  shown {f['shown']:.3f}  spring {int(f['moving'])}  library edge "
-                        f"{f['edge']:.1f}  page {f['left']:.1f}  placed "
-                        f"{f['placed'][0] if f['placed'] else '-'}" for f in frames]
-                (driver.report / f"trace-{traced}.txt").write_text("\n".join(rows) + "\n")
-                summaries = driver.report / "gestures.json"
-                kept = json.loads(summaries.read_text()) if summaries.is_file() else {}
-                kept[traced] = trace_summary(frames)
-                summaries.write_text(json.dumps(kept, indent=1))
-                driver.log(f"{traced}: {kept[traced]}")
+                keep_trace(traced)
         return run
 
     def pressed(line: str, traced: str | None = None):
@@ -586,7 +591,7 @@ def gesture_steps(driver: Driver) -> list[Step]:
             driver.command(line)
             settle()
             if traced:
-                traces[traced] = trace_frames(driver.command("trace", timeout=20))
+                keep_trace(traced)
         return run
 
     def at_rest(state: dict) -> list[str]:
@@ -614,6 +619,11 @@ def gesture_steps(driver: Driver) -> list[Step]:
             return problems + (followed(traced, spring) if traced else [])
         return check
 
+    def held(state: dict) -> list[str]:
+        problems = expect(state, library=None, pager_swipe=True, library_pull=True, library_moving=False,
+                          library_shown=lambda shown: shown is not None and 0.25 < shown < 0.35)
+        return problems + page_placed(state)
+
     def followed(name: str, spring: bool) -> list[str]:
         """Every frame of the motion left the page's window where it put the page, and after the fingers let go
         the Library went on its spring: a frame that jumps to the end has no spring left to draw."""
@@ -634,6 +644,10 @@ def gesture_steps(driver: Driver) -> list[Step]:
     def first_space():
         if driver.state().get("library"):
             driver.command("action openarc::ViewLibrary")
+        # A second Space to swipe to, where the run's profile has none.
+        if driver.command("select-space Work") != "ok":
+            driver.command("new-space Work")
+        time.sleep(1.2)
         for _ in range(4):
             if round(driver.state().get("pager") or 0) == 0:
                 break
@@ -682,6 +696,10 @@ def gesture_steps(driver: Driver) -> list[Step]:
          closed("gesture-slow-close", spring=False)),
         # Pulled part of the way and let go at rest: back to the sidebar.
         ("gesture-part-open", play(sidebar, gesture_drag(8, 30)), closed()),
+        # Held part of the way in, the fingers at rest on the trackpad: the Library waits where they left it, the
+        # page at its edge (the step's picture shows them), until they lift.
+        ("gesture-held", play(sidebar, f"s8,0 {gesture_moves(40, 0, 6)}"), held),
+        ("gesture-let-go", play(sidebar, "e"), closed()),
         # In, then back out past where it began, in one gesture.
         ("gesture-open-and-back", play(sidebar, f"s8,0 {gesture_moves(40, 0, 6)} {gesture_moves(-40, 0, 9)} w600 e"),
          closed()),
@@ -3029,12 +3047,14 @@ def webview_scenario(driver: Driver) -> list[Step]:
     ]
 
 
-def run(driver: Driver, names: set[str]) -> None:
+def run(driver: Driver, names: set[str], steps: Callable[[Driver], list[Step]] | None = None) -> None:
+    """Plays the scenario's steps, or `steps`'s (the Mac plays the gestures alone, `mac_gestures.py`): all of them,
+    or those `names` names."""
     driver.start()
     results = []
     missing = names.copy()
     try:
-        for name, action, wanted in (webview_scenario if driver.engine == "webkit" else scenario)(driver):
+        for name, action, wanted in (steps or (webview_scenario if driver.engine == "webkit" else scenario))(driver):
             if names and name not in names:
                 continue
             missing.discard(name)

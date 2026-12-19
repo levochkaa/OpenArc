@@ -1,12 +1,84 @@
-//! A trackpad's two-finger gestures over the sidebar's lists: which axis a gesture takes, and the elastic edges of a
-//! list that scrolls up and down. Past its top or bottom a list follows the fingers held back by a rubber band and
-//! springs back once they lift; a fling that reaches an edge runs on past it a little and comes back. A list whose
-//! rows fit moves only that way, as a native scroll view with elasticity does.
+//! A trackpad's two-finger gestures over the sidebar and the Library: which part of a gesture an event is, which
+//! axis a gesture takes, and the elastic edges of a list that scrolls up and down. Past its top or bottom a list
+//! follows the fingers held back by a rubber band and springs back once they lift; a fling that reaches an edge runs
+//! on past it a little and comes back. A list whose rows fit moves only that way, as a native scroll view with
+//! elasticity does.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::TouchPhase;
 use openarc_core::overscroll;
+
+/// Moves that follow a gesture's end are its inertia while they keep coming: a pause longer than this ends it, and
+/// what moves after that belongs to no gesture. A frame that takes long to draw stays well within it.
+const INERTIA_PAUSE: Duration = Duration::from_millis(500);
+
+/// The part of a trackpad's gesture a scroll event is. The platforms tell the fingers' part by its phases and send
+/// what the gesture moves on after them as plain moves: macOS its momentum, Windows the inertia of its Direct
+/// Manipulation viewport, neither with an end of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Part {
+    /// The fingers came down, or began to move.
+    Start,
+    /// The fingers move.
+    Fingers,
+    /// The fingers lifted, or the system took the gesture away.
+    End { cancelled: bool },
+    /// The gesture moves on after its end. `taken` when a swipe had taken it: its inertia then moves nothing, starts
+    /// nothing and never reaches the views under the pointer.
+    Inertia { taken: bool },
+    /// A move outside any gesture, from a device that tells no phases.
+    Loose,
+}
+
+/// Follows a window's trackpad gestures from event to event.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Touch {
+    fingers: bool,
+    /// The last event of the gesture that ended, and whether a swipe had taken that gesture.
+    ended: Option<(Instant, bool)>,
+}
+
+impl Touch {
+    /// The part of a gesture an event with this phase is.
+    pub(super) fn part(&mut self, phase: TouchPhase, now: Instant) -> Part {
+        match phase {
+            TouchPhase::Started => {
+                self.fingers = true;
+                self.ended = None;
+                Part::Start
+            }
+            TouchPhase::Moved if self.fingers => Part::Fingers,
+            TouchPhase::Moved => match &mut self.ended {
+                Some((last, taken)) if now.saturating_duration_since(*last) <= INERTIA_PAUSE => {
+                    *last = now;
+                    Part::Inertia { taken: *taken }
+                }
+                _ => {
+                    self.ended = None;
+                    Part::Loose
+                }
+            },
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.fingers = false;
+                self.ended = Some((now, false));
+                Part::End { cancelled: phase == TouchPhase::Cancelled }
+            }
+        }
+    }
+
+    /// Whether the fingers are on the trackpad, as far as its events told.
+    pub(super) fn fingers(&self) -> bool {
+        self.fingers
+    }
+
+    /// A swipe had taken the gesture that just ended.
+    pub(super) fn end_taken(&mut self) {
+        if let Some((_, taken)) = &mut self.ended {
+            *taken = true;
+        }
+    }
+}
 
 /// Gives a gesture its axis from its first point that moves, leaning sideways since a swipe rarely starts level
 /// (`BrowserSwipeAxisLock`); a gesture that began scrolling a list stays a scroll, so a drift never takes it over.
@@ -206,7 +278,42 @@ impl ElasticScroll {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    #[test]
+    fn a_gestures_inertia_follows_its_end_and_belongs_to_it() {
+        let now = Instant::now();
+        let step = Duration::from_millis(16);
+        let mut touch = Touch::default();
+        // Windows: a start, moves, the end as the fingers lift, then the inertia and nothing after it.
+        assert_eq!(touch.part(TouchPhase::Started, now), Part::Start);
+        assert_eq!(touch.part(TouchPhase::Moved, now + step), Part::Fingers);
+        assert_eq!(touch.part(TouchPhase::Ended, now + step * 2), Part::End { cancelled: false });
+        touch.end_taken();
+        assert_eq!(touch.part(TouchPhase::Moved, now + step * 3), Part::Inertia { taken: true });
+        assert_eq!(touch.part(TouchPhase::Moved, now + step * 4), Part::Inertia { taken: true });
+        // A new touch during the inertia starts the next gesture, whose own inertia nothing had taken.
+        assert_eq!(touch.part(TouchPhase::Started, now + step * 5), Part::Start);
+        assert!(touch.fingers());
+        assert_eq!(touch.part(TouchPhase::Cancelled, now + step * 6), Part::End { cancelled: true });
+        assert!(!touch.fingers());
+        assert_eq!(touch.part(TouchPhase::Moved, now + step * 7), Part::Inertia { taken: false });
+    }
+
+    #[test]
+    fn moves_long_after_a_gesture_belong_to_none() {
+        let now = Instant::now();
+        let mut touch = Touch::default();
+        // A device without phases.
+        assert_eq!(touch.part(TouchPhase::Moved, now), Part::Loose);
+        touch.part(TouchPhase::Started, now);
+        touch.part(TouchPhase::Ended, now);
+        touch.end_taken();
+        // The inertia may pause for a slow frame.
+        let slow = now + Duration::from_millis(300);
+        assert_eq!(touch.part(TouchPhase::Moved, slow), Part::Inertia { taken: true });
+        assert_eq!(touch.part(TouchPhase::Moved, slow + Duration::from_millis(400)), Part::Inertia { taken: true });
+        assert_eq!(touch.part(TouchPhase::Moved, slow + Duration::from_secs(2)), Part::Loose);
+        assert_eq!(touch.part(TouchPhase::Moved, slow + Duration::from_secs(2)), Part::Loose);
+    }
 
     #[test]
     fn a_vertical_gesture_is_the_lists_and_a_sideways_one_is_not() {

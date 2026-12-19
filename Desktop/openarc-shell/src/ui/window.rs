@@ -433,6 +433,7 @@ mod split_focus;
 pub use portrait::CaptureInPortraitMode;
 pub(crate) use split_focus::FocusSplitPane;
 mod scroll_gestures;
+mod swipes;
 mod switcher;
 pub(crate) mod tab_share;
 mod tab_sleep;
@@ -684,10 +685,12 @@ pub struct BrowserWindow {
     space_draft: Option<create::SpaceDraft>,
     /// Return in the new Space's name: it is created at the next render.
     pending_space_commit: bool,
-    /// A two-finger swipe over the Spaces' pages (`window/sidebar.rs`).
+    /// A two-finger swipe over the Spaces' pages (`window/sidebar.rs`), and where the pages were laid out in the
+    /// frame drawn last with their distance from one to the next (`None` in a frame without them).
     pager_swipe: Option<sidebar::PagerSwipe>,
-    /// The swipe pulls the Library in rather than turning the page.
-    library_swipe: bool,
+    pager_frame: Rc<std::cell::Cell<Option<(gpui::Bounds<Pixels>, f32)>>>,
+    /// The trackpad gesture under way in the window, for its swipes (`window/swipes.rs`).
+    touch: scroll_gestures::Touch,
     /// Gestures a check plays into the window now, the frames it records, and what the last frame laid out
     /// (`window/gesture_check.rs`).
     gestures_playing: usize,
@@ -1004,7 +1007,8 @@ impl BrowserWindow {
             space_draft: None,
             pending_space_commit: false,
             pager_swipe: None,
-            library_swipe: false,
+            pager_frame: Default::default(),
+            touch: Default::default(),
             gestures_playing: 0,
             motion_trace: None,
             page_layout: None,
@@ -4640,6 +4644,9 @@ impl Focusable for BrowserWindow {
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _icons = favicons::private_scope(self.is_incognito());
+        // Where a swipe may begin is told anew by what this frame draws (`window/swipes.rs`).
+        self.pager_frame.set(None);
+        self.forget_library_swipe_area();
         // GPUI attaches the page hidden until it draws this frame. Chrome needs a visible active tab for
         // permission prompts, even in a window without keyboard focus. Recheck ownership after the frame.
         #[cfg(target_os = "macos")]
@@ -4978,6 +4985,7 @@ impl Render for BrowserWindow {
                 root.bg(fill)
             })
             .child(crate::platform::over_pages::frame_start())
+            .child(self.swipe_events(cx))
             .children(background)
             // The window's margins around the page move it, and a double click there zooms it.
             .when(!window.is_fullscreen(), |root| {
