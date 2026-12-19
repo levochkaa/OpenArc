@@ -143,6 +143,9 @@ struct DirectManipulationEventHandler {
     last_x_offset: Cell<f32>,
     last_y_offset: Cell<f32>,
     scroll_phase: Cell<TouchPhase>,
+    /// The fingers have lifted and the viewport coasts on its inertia. The scroll gesture was reported ended
+    /// then; what the inertia moves comes as further scroll events, as a trackpad's momentum does on macOS.
+    coasting: Cell<bool>,
     pending_events: Rc<RefCell<Vec<PlatformInput>>>,
 }
 
@@ -160,14 +163,34 @@ impl DirectManipulationEventHandler {
             last_x_offset: Cell::new(0.0),
             last_y_offset: Cell::new(0.0),
             scroll_phase: Cell::new(TouchPhase::Started),
+            coasting: Cell::new(false),
             pending_events,
         }
+    }
+
+    /// The fingers lifted from a scroll: its end is reported now, not once the inertia has run out, so
+    /// what follows a swipe (a page snapping into place, an edge springing back) starts as they let go.
+    fn lift_scroll(&self) {
+        if self.gesture_kind.get() != GestureKind::Scroll || self.coasting.replace(true) {
+            return;
+        }
+        self.pending_events
+            .borrow_mut()
+            .push(PlatformInput::Scroll(ScrollEvent {
+                position: self.mouse_position(),
+                delta: ScrollDelta::Pixels(point(px(0.0), px(0.0))),
+                modifiers: current_modifiers(),
+                touch_phase: TouchPhase::Ended,
+                source: ScrollSource::Pointer,
+            }));
     }
 
     fn end_gesture(&self) {
         let position = self.mouse_position();
         let modifiers = current_modifiers();
         match self.gesture_kind.get() {
+            // A scroll that coasted was reported ended when the fingers lifted.
+            GestureKind::Scroll if self.coasting.replace(false) => {}
             GestureKind::Scroll => {
                 self.pending_events
                     .borrow_mut()
@@ -214,6 +237,10 @@ impl IDirectManipulationViewportEventHandler_Impl for DirectManipulationEventHan
     ) -> windows_core::Result<()> {
         if current == previous {
             return Ok(());
+        }
+
+        if current == DIRECTMANIPULATION_INERTIA && previous == DIRECTMANIPULATION_RUNNING {
+            self.lift_scroll();
         }
 
         // A new gesture interrupted inertia, so end the old sequence.
