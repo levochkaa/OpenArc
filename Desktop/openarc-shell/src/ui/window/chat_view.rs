@@ -8,12 +8,7 @@
 //! its document carries the policy that keeps it off the network (`openarc_core::chat::html`). The messages' and answers' text selects by a
 //! drag, a paragraph at a time, and Copy takes it.
 
-use std::{
-    cell::{Cell, RefCell},
-    collections::HashMap,
-    ops::Range,
-    rc::Rc,
-};
+use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc};
 
 use gpui::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, CursorStyle, Entity, EventEmitter, FocusHandle,
@@ -33,7 +28,7 @@ use crate::{
     engine::{PageEngine, PageId},
     platform::PageSurface,
     ui::{
-        chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        chrome_button::{ButtonStyle, PressEffect, chrome_button, chrome_button_hovered},
         code_editor::{CodeEditor, CodeEditorEvent},
         settings::{
             controls::{self, Colors},
@@ -41,6 +36,7 @@ use crate::{
         },
         symbols::{Weight, symbol},
         theme::{self, Theme},
+        tooltip::{self, TooltipContent, TooltipTarget},
     },
 };
 
@@ -250,8 +246,8 @@ pub(crate) enum ChatViewEvent {
 pub(crate) struct ChatView {
     chrome: Theme,
     floating: bool,
-    /// Where the header's Show or Hide Chat button was laid out last, for a check's pointer.
-    toggle_bounds: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
+    /// The header's Show or Hide Chat button's tooltip, the window's kind, with the shortcut's keys.
+    tooltips: tooltip::Tooltips,
     chat: Option<String>,
     editor: Entity<CodeEditor>,
     scroll: ScrollHandle,
@@ -318,7 +314,7 @@ impl ChatView {
         Self {
             chrome: Theme::for_window(window),
             floating: false,
-            toggle_bounds: Rc::default(),
+            tooltips: tooltip::Tooltips::default(),
             chat: None,
             editor,
             scroll: ScrollHandle::new(),
@@ -343,7 +339,7 @@ impl ChatView {
 
     /// The header's Show or Hide Chat button in the window, once the panel has been laid out.
     pub(crate) fn toggle_bounds(&self) -> Option<gpui::Bounds<Pixels>> {
-        self.toggle_bounds.get()
+        self.tooltips.anchors.borrow().get("browser.chat-panel.toggle").copied()
     }
 
     pub(crate) fn page_count(&self) -> usize {
@@ -1002,17 +998,29 @@ impl ChatView {
         let new = button("browser.chat-panel.new", "square.and.pencil", t("browser.menu.new_chat"), window, cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::NewChat)));
         let label = t(if self.floating { "browser.menu.show_chat" } else { "browser.menu.hide_chat" });
-        let toggle = button("browser.chat-panel.toggle", "text.bubble", label.clone(), window, cx)
-            .tooltip(move |_, cx| {
-                let text = crate::ui::settings::shortcuts::command_label("toggleChat")
-                    .map_or_else(|| label.clone(), |keys| format!("{label}  {keys}"));
-                cx.new(|_| Tip(text.into())).into()
+        // Its tooltip is the toolbar's Show Chat button's, which it lies over while the panel floats: the name and the
+        // shortcut's keys.
+        let toggle_id = "browser.chat-panel.toggle";
+        let tip = TooltipContent::new(label.clone()).keys(&["⌘", "B"]);
+        let view = cx.entity().downgrade();
+        let hovered = move |hovered: &bool, window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| {
+                tooltip::hover(this, toggle_id.into(), TooltipTarget::Button, tip.clone(), *hovered, window, cx)
             })
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::Toggle)))
-            .child({
-                let bounds = self.toggle_bounds.clone();
-                gpui::canvas(move |place, _, _| bounds.set(Some(place)), |_, _, _, _| {}).absolute().size_full()
-            });
+            .ok();
+        };
+        let toggle =
+            chrome_button_hovered(toggle_id, "text.bubble", style, PressEffect::None, true, theme, window, cx, hovered)
+                .role(gpui::Role::Button)
+                .accessibility_id(toggle_id)
+                .aria_label(SharedString::from(label))
+                .flex_none()
+                .child(tooltip::anchor(&self.tooltips.anchors, toggle_id.into()))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    // The press hides the panel or moves it: the tooltip goes with its button.
+                    tooltip::dismiss(this, cx);
+                    cx.emit(ChatViewEvent::Toggle)
+                }));
         div()
             .flex_none()
             .h(px(HEADER_HEIGHT))
@@ -1665,6 +1673,12 @@ impl Render for Tip {
             .text_size(px(11.))
             .text_color(theme.primary_text)
             .child(self.0.clone())
+    }
+}
+
+impl tooltip::HasTooltips for ChatView {
+    fn tooltips(&mut self) -> &mut tooltip::Tooltips {
+        &mut self.tooltips
     }
 }
 
