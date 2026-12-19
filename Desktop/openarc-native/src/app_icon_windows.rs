@@ -8,9 +8,9 @@
 //!   (`System.AppUserModel.RelaunchIconResource`); it never shows the window's own icon. The taskbar reads the icon
 //!   once, as it makes the button, and follows no later change of the shortcut, of the relaunch icon or of the
 //!   icon cache (`SHCNE_ASSOCCHANGED`): the button is made anew by taking the windows off the taskbar and putting
-//!   them back (`ITaskbarList`). The shell itself takes a while to read a changed shortcut again: the first
-//!   change after the app started showed in a button made 7 s later and not in one made 2.5 s later, and the
-//!   changes after it at once;
+//!   them back (`ITaskbarList`). The shell itself takes a while to read a changed shortcut again: a button made
+//!   7 s after the change showed the new icon, one made within 2.5 s the old one for every first change after
+//!   the app started and for some of the later ones;
 //! - the Start menu's entry and a button pinned to the taskbar show their shortcut's icon.
 //!
 //! [`set_shell_icon`] covers the last two.

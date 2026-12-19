@@ -303,9 +303,9 @@ Windows and Linux:
   shortcut, of the relaunch icon, of the window's icon or of the icon cache (`SHCNE_ASSOCCHANGED`), so after a
   change the app has the taskbar make its button anew: its windows leave the taskbar and come back
   (`ITaskbarList::DeleteTab`, `AddTab`), 0.4 s apart, and the new button takes the icon. The shell reads a changed
-  shortcut again in its own time: the first change after the app started showed in a button made 7 s later and not
-  in one made 2.5 s later, the changes after it at once. So the button is made anew at once and, after a changed
-  shortcut, once more 8 s later.
+  shortcut again in its own time: a button made 7 s after the change showed the new icon, one made within 2.5 s
+  the old one for every first change after the app started and for some of the later ones. So the button is made
+  anew at once and, after a changed shortcut, once more 8 s later.
 
   The icon is an `.ico` the app writes into the profile (`App Icons\<name>.ico`), since a shortcut names its icon
   by a path. The shortcuts stay the installer's and the person's: only their icon changes, the uninstaller removes
