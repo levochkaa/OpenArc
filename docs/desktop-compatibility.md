@@ -194,3 +194,19 @@ account, the Library's Space cards and its swipe, a sidebar row's tooltip), the 
 The optimized Windows installer of the same commit was installed over a per-user install and started; nothing was
 pressed in it. Not run: the whole scenario on either desktop, the Mac's pointer steps, a first sign-in to an account
 on a built app.
+
+## Headless mode
+
+[Headless mode](headless.md) has a scenario of its own, `script/gpui_shell/linux_headless_check.py`: no window is
+looked at, so its steps are the `openarc` commands' answers and what the run left on the host. Its report is
+`report.json` with the page's picture in `~/Library/Caches/OpenArcParity/linux-headless`.
+
+On 2026-12-19, a build of `626b64e1c`:
+
+| Platform | Runtime | Input | Steps | Notes |
+| --- | --- | --- | --- | --- |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on an Xvfb of the app's own, Debug, from a shell without a display | The `openarc` command line | 23 of 23: `serve` and its display, the agent commands, a download, a saved sign-in filled, a restart, the service under systemd, an account of two profiles on a sync server of the run's own | The same copy then runs as the host's service: example.com and a React app opened, typed into and captured; a cookie kept over a restart |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug (`b2d9c134e`, the same shell code) | X server pointer and keyboard | `window`, 28 `person-*`: 29 of 29 | The window is unchanged by the mode; the four `person-*` steps that need a window manager or Windows are not in this platform's scenario |
+
+Not run: a headless start from a published AppImage, .deb or .rpm and an update of one; another distribution;
+a sign-in to a real account; Windows and macOS, where `serve` only says the mode is Linux's.
