@@ -324,7 +324,8 @@ def scenario(first, second, refused, service):
         sizes = [tuple(map(int, found.groups())) for found in
                  (re.search(r"Geometry: (\d+)x(\d+)", line) for line in windows) if found]
         # The browser's window; the root window and the command bar a window without tabs opens are not counted.
-        large = [size for size in sizes if size[0] >= 600 and size[1] >= 500 and size != tuple(map(int, screen.split()))]
+        whole = tuple(map(int, screen.split()))
+        large = [size for size in sizes if size[0] >= 600 and size[1] >= 500 and size != whole]
         if len(large) != 1:
             return f"{len(large)} large windows on the display: {names.strip()[:300]}"
         preferences = (first.data / "Preferences").read_text()
@@ -501,8 +502,11 @@ def scenario(first, second, refused, service):
         installed = service.run("service", "install", "--allow-agents", timeout=120)
         if installed.returncode != 0:
             return f"service install: {(installed.stderr or installed.stdout).strip()[:300]}"
-        show = lambda name: subprocess.run(["systemctl", "--user", "show", UNIT, f"--property={name}", "--value"],  # noqa: E731
-                                           capture_output=True, text=True).stdout.strip()
+
+        def show(name):
+            return subprocess.run(["systemctl", "--user", "show", UNIT, f"--property={name}", "--value"],
+                                  capture_output=True, text=True).stdout.strip()
+
         if not wait(lambda: service.run("status").returncode == 0, 90, 1):
             return f"the service's browser does not answer: {show('ActiveState')}"
         if show("UnitFileState") != "enabled":
@@ -537,18 +541,20 @@ def scenario(first, second, refused, service):
         record("the account steps", None, "skipped: no sync server for the run")
         return
 
+    def mailed_codes():
+        return re.findall(r"\b\d{6}\b", (SYNC_DIR / "mail.log").read_text(errors="replace"))
+
     def mailed_code():
-        codes = re.findall(r"\b\d{6}\b", (SYNC_DIR / "mail.log").read_text(errors="replace"))
+        codes = mailed_codes()
         return codes[-1] if codes else None
 
     def sign_in(browser):
         """Asks for a code, reads it from the run's mail sink and signs in; what the last command said."""
-        sent = len(re.findall(r"\b\d{6}\b", (SYNC_DIR / "mail.log").read_text(errors="replace")))
+        sent = len(mailed_codes())
         asked = browser.run("account", "signin", EMAIL)
         if asked.returncode != 0:
             raise RuntimeError(f"account signin: {asked.stderr.strip()[:200]}")
-        arrived = lambda: len(re.findall(r"\b\d{6}\b", (SYNC_DIR / "mail.log").read_text(errors="replace"))) > sent  # noqa: E731
-        if not wait(arrived, 20):
+        if not wait(lambda: len(mailed_codes()) > sent, 20):
             raise RuntimeError("no code reached the mail sink")
         return browser.call("account", "verify", mailed_code())
 

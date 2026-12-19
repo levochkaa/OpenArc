@@ -2,9 +2,12 @@
 """Headless mode on the Linux build host (docs/headless.md): `openarc serve` started from a shell without a display,
 driven with the `openarc` command line as an agent drives it, as `linux_check.py` checks the windowed app.
 
-  script/gpui_shell/linux_headless_check.py              every step; the report is ~/Library/Caches/OpenArcParity/linux-headless
-  script/gpui_shell/linux_headless_check.py --no-account without the account steps (no sync server, no Docker)
-  script/gpui_shell/linux_headless_check.py --layout=PATH  a layout on the host other than the build's, such as an installed copy
+  script/gpui_shell/linux_headless_check.py                every step
+  script/gpui_shell/linux_headless_check.py --no-account   without the account steps (no sync server, no Docker)
+  script/gpui_shell/linux_headless_check.py --layout=PATH  a layout on the host other than the build's, such as an
+                                                           installed copy
+
+The report and the page's picture go to ~/Library/Caches/OpenArcParity/linux-headless.
 
 The steps themselves are `linux_headless_host.py`, which runs on the host. The account steps sign in to OpenArc's own
 sync server (Backend) started on the host for the run, with a mail sink that keeps the codes (parity/sync_server.sh,
@@ -75,8 +78,8 @@ def main() -> int:
                               layout or f"{home}/{BUILD_LAYOUT}", f"{home}/{WORK}",
                               f"{home}/{SYNC_DIR}" if account else "", *steps])
         # The steps' progress comes on standard error as they run; the report is the last line of standard output.
-        run = subprocess.run(["ssh", HOST, f"{command} <<'OPENARC_HEADLESS_CHECK'\n{host_script}\nOPENARC_HEADLESS_CHECK"],
-                             stdout=subprocess.PIPE, text=True, timeout=3600)
+        script = f"{command} <<'OPENARC_HEADLESS_CHECK'\n{host_script}\nOPENARC_HEADLESS_CHECK"
+        run = subprocess.run(["ssh", HOST, script], stdout=subprocess.PIPE, text=True, timeout=3600)
         try:
             report = json.loads(run.stdout.strip().splitlines()[-1])
         except (IndexError, ValueError):
