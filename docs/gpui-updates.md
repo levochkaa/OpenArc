@@ -89,3 +89,19 @@ GPUI_REV=<commit> script/gpui_vendor.sh --check   # which patches apply to a com
 ```
 
 To move to a commit the watcher would not pick (GPUI's `main`, a Zed preview's): branch from `main`, `GPUI_REV=<commit> script/gpui_vendor.sh --pristine`, and follow the skill from its first step.
+
+## Open on this update
+
+GPUI `ae352876787d` passed on the Mac and fails two of the 38 `person-*` steps on Windows (2026-12-19, the steps of
+[desktop-compatibility.md](desktop-compatibility.md)); the build before it passes all 38. Until both pass, the update
+stays on its branch.
+
+- `person-site-controls-button-closes`: with the site control center open, a press on its own button leaves it
+  open. A press on the page closes it, and a press on the address closes it and opens the command bar, so the
+  window takes presses; the popover closes on the press and the click shows it again, which
+  `SiteControlsState::take_dismissed_by_click` is there to prevent. `person-hover` fails after it, as a window
+  behind its popover shows no tooltip.
+- `person-toolbar-address-opens`: the first press on the toolbar's address after the window left the front
+  (`release_front`) opens no command bar; the same press on a window in front does.
+
+The full scenario and the Linux steps have not run on this GPUI.
