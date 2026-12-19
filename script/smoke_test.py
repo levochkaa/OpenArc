@@ -2458,6 +2458,9 @@ class SmokeTest:
             self.instance.cli("close", tab)
 
         moving = self.open_tab("plugin-navigation", self.server.url("two.html?nav-a"))
+        # A navigation is a tab's address changing from one the plugins were told of: tab changes reach them
+        # 100 ms apart at most, and the CLI opens and navigates a local page faster than that.
+        time.sleep(0.5)
         self.instance.cli("navigate", "--tab", moving, self.server.url("index.html?nav-b"))
         heard = wait_until(lambda: (lambda value: value if "nav-b" in str(value) else None)(run_plugin("seen").get("lastNavigation")),
                            10, 0.5)
