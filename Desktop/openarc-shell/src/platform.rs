@@ -792,13 +792,13 @@ pub mod over_pages {
         .size_0()
     }
 
-    /// Marks its parent as drawn over the pages: put it into an element over a page, as its last child.
-    pub fn marker() -> impl IntoElement {
-        marker_rounded(Pixels::ZERO)
-    }
-
-    /// [`marker`] for a parent whose corners are rounded by `radius` (a pill, a floating panel): the page shows
-    /// around them, where the window would show its own background.
+    /// Marks its parent as drawn over the pages: put it into an element over a page, as its last child. `radius`
+    /// rounds the hole as the parent's own corners (a pill, a card, a floating panel), so the page shows around them:
+    /// a square hole under a rounded parent shows the page's frame in its corners, as a square fill would.
+    ///
+    /// The parent paints its rounded fill itself (`.rounded(radius).bg(…)`) and nothing square over it: GPUI clips
+    /// children to rectangles only. A panel that shows the window's background instead of a fill takes its layers
+    /// from `BrowserWindow::floating_panel`, which also places this mark.
     pub fn marker_rounded(radius: Pixels) -> impl IntoElement {
         gpui::canvas(
             move |bounds, window, _| {

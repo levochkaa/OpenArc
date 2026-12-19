@@ -565,24 +565,21 @@ impl BrowserWindow {
             }
             _ => native?,
         };
-        // Keep the backdrop until the page has moved out from under the panel.
-        let backdrop = (!hosted && overlay > 0.).then(|| {
-            div()
-                .absolute()
-                .inset_0()
-                .opacity(opacity)
-                .child(self.floating_fill(theme, true, window, cx))
-                .child(self.render_theme_background(theme, window))
-                .children(floating.then(|| {
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded(super::FLOATING_SIDEBAR_RADIUS)
-                        .border_1()
-                        .border_color(chrome.sidebar_overlay_border)
-                }))
-        });
+        // The window's background under the panel until the page has moved out from under it, and the floating
+        // panel's border.
+        let frame_left = if hosted { shown_left } else { left };
+        // The border fades in with the panel.
+        let border = floating
+            .then_some(gpui::Rgba { a: chrome.sidebar_overlay_border.a * opacity, ..chrome.sidebar_overlay_border });
         let height = (window_height - inset * 2.).max(px(0.));
+        let frame = gpui::Bounds::new(gpui::point(frame_left, inset), gpui::size(width, height));
+        let layers =
+            (!hosted && overlay > 0.).then(|| self.floating_panel(theme, true, frame, radius, border, window, cx));
+        let (backdrop, over) = match layers {
+            Some(layers) => (Some(div().absolute().inset_0().opacity(opacity).child(layers.under)), layers.over),
+            // Pages draw over the window elsewhere: while the panel slides over the page, the page gives way.
+            None => (None, crate::platform::over_pages::marker_rounded(radius).into_any_element()),
+        };
         let handle_left = if on_right { left - px(GAP) } else { left + width };
         let resizing = self.chat_panel.resize.is_some();
         let handle = self
@@ -632,11 +629,10 @@ impl BrowserWindow {
                     div()
                         .id("browser.chat-panel.frame")
                         .absolute()
-                        .left(if hosted { shown_left } else { left })
+                        .left(frame_left)
                         .top(inset)
                         .w(width)
                         .h(height)
-                        .rounded(radius)
                         .overflow_hidden()
                         .children(backdrop)
                         .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
@@ -657,8 +653,7 @@ impl BrowserWindow {
                             }
                         }))
                         .child(content)
-                        // Pages draw over the window elsewhere: while it slides over the page, the page gives way.
-                        .child(crate::platform::over_pages::marker_rounded(radius)),
+                        .child(over),
                 )
                 .children(self.chat_pinned().then_some(handle))
                 .children(watcher)

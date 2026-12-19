@@ -361,6 +361,7 @@ pub use exit::Exit;
 pub(crate) mod extensions;
 pub(crate) mod favorite_numbers;
 mod favorites_drag;
+mod floating_panel;
 mod folder_preview;
 mod header;
 mod import;
@@ -4197,6 +4198,35 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    /// The colors [`Self::render_theme_background`] lays over the window at `position`, bottom first, each with its
+    /// own opacity: the Space's theme, and under it the one it fades from. None for a Space without a theme.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    fn theme_tints_at(
+        &self,
+        theme: &Theme,
+        size: gpui::Size<Pixels>,
+        position: gpui::Point<Pixels>,
+    ) -> Vec<gpui::Rgba> {
+        let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
+        let (u, v) = (f32::from(position.x) / width, f32::from(position.y) / height);
+        let fade = self.theme_fade.value();
+        let previous = self.theme_from.clone().filter(|_| fade < 1.);
+        let fading = previous.is_some();
+        let tint = |space_theme: Option<openarc_core::space_theme::CoreSpaceTheme>, opacity: f32| {
+            let space_theme = space_theme?;
+            let dark = space_theme::draws_dark(&space_theme, theme.dark);
+            let tint = space_theme::tint_at(&space_theme, width / height, dark, u.clamp(0., 1.), v.clamp(0., 1.));
+            Some(gpui::Rgba { a: tint.a * opacity, ..tint })
+        };
+        [
+            previous.and_then(|theme| tint(theme, 1. - fade)),
+            tint(self.shown_space_theme(), if fading { fade } else { 1. }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
     fn content_frame(&self, left: Pixels, width: Pixels) -> gpui::Stateful<gpui::Div> {
         div().id("content").absolute().left(left).w(width).top(self.page_top()).bottom(self.content_edge())
     }
@@ -4379,32 +4409,6 @@ impl BrowserWindow {
             && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true)
     }
 
-    /// What fills the sidebar floating over the page: the window's blurred background where the window has one, as
-    /// AppKit's floating sidebar takes the window's material (`BrowserChromeBackgroundNSView`), else its solid color.
-    /// The blur is a material view between the page and GPUI's drawing, its corners rounded as the sidebar's.
-    fn floating_fill(&mut self, theme: &Theme, chat: bool, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
-        let fill = div().absolute().inset_0();
-        #[cfg(target_os = "macos")]
-        if self.blurred_background(window, theme.dark) {
-            // Both edges can be visible while one panel slides away.
-            let slot = if chat { &mut self.chat_material } else { &mut self.floating_material };
-            if slot.is_none() {
-                let material = openarc_native::MaterialView::new();
-                // SAFETY: a new view in no hierarchy, which GPUI keeps while the handle lives.
-                if let Ok(view) = unsafe { NativeView::new(material.view(), window, cx) } {
-                    view.set_corner_radii(gpui::Corners::all(FLOATING_SIDEBAR_RADIUS), cx);
-                    *slot = Some((material, view));
-                }
-            }
-            if let Some((material, view)) = slot {
-                material.set_dark(theme.dark);
-                return fill.child(view.clone());
-            }
-        }
-        let _ = (chat, window, cx);
-        fill.bg(theme.solid_background)
-    }
-
     /// The hidden sidebar's leading edge, and the sidebar floating out over the page from it, as AppKit's hover
     /// sidebar: the pointer resting on the edge 0.07 s brings it out on a spring (0.17 s, 0.8), 5 pt from the window's
     /// edges with rounded corners and a border, and it goes once the pointer is 16 pt past it.
@@ -4454,8 +4458,15 @@ impl BrowserWindow {
         }
         let left = self.from_sidebar_edge(-width + (HOVER_SIDEBAR_INSET + width) * progress, width, window_width);
         let height = window.viewport_size().height - HOVER_SIDEBAR_INSET * 2.;
-        let background = self.render_theme_background(theme, window);
-        let fill = self.floating_fill(theme, false, window, cx);
+        let panel = self.floating_panel(
+            theme,
+            false,
+            gpui::Bounds::new(point(left, HOVER_SIDEBAR_INSET), gpui::size(width, height)),
+            FLOATING_SIDEBAR_RADIUS,
+            Some(theme.sidebar_overlay_border),
+            window,
+            cx,
+        );
         let sidebar = self.render_sidebar(sidebar_theme, window, cx);
         // The pointer going past the sidebar and the strip beyond it sends it away, as AppKit's
         // `pointerLeftHoverSidebar` decides: wherever it moves in the window, over the page too.
@@ -4510,21 +4521,11 @@ impl BrowserWindow {
                     .top(HOVER_SIDEBAR_INSET)
                     .w(width)
                     .h(height)
-                    .rounded(FLOATING_SIDEBAR_RADIUS)
                     .overflow_hidden()
-                    .child(fill)
-                    .child(background)
+                    .child(panel.under)
                     // Over the material view the sidebar takes the pointer, which would otherwise go to the view.
                     .child(div().absolute().inset_0().occlude().child(sidebar))
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(12.))
-                            .border_1()
-                            .border_color(theme.sidebar_overlay_border),
-                    )
-                    .child(crate::platform::over_pages::marker_rounded(FLOATING_SIDEBAR_RADIUS)),
+                    .child(panel.over),
             )
             .child(handle.occlude())
             .into_any_element()
@@ -4843,30 +4844,31 @@ impl Render for BrowserWindow {
         // its inset, corners, the Space's theme behind it and its fading border.
         let pinned = match (pin, sidebar_shown && library_shown == 0.) {
             (Some((_, border, _)), true) => {
-                let background = self.render_theme_background(&theme, window);
-                let fill = self.floating_fill(&theme, false, window, cx);
+                let top = HOVER_SIDEBAR_INSET * hidden;
+                let border = gpui::Rgba { a: theme.sidebar_overlay_border.a * border, ..theme.sidebar_overlay_border };
+                let panel = self.floating_panel(
+                    &theme,
+                    false,
+                    gpui::Bounds::new(
+                        point(sidebar_left, top),
+                        gpui::size(self.sidebar_width, window.viewport_size().height - top * 2.),
+                    ),
+                    FLOATING_SIDEBAR_RADIUS,
+                    Some(border),
+                    window,
+                    cx,
+                );
                 sidebar.take().map(|sidebar| {
                     div()
                         .absolute()
-                        .top(HOVER_SIDEBAR_INSET * hidden)
-                        .bottom(HOVER_SIDEBAR_INSET * hidden)
+                        .top(top)
+                        .bottom(top)
                         .left(sidebar_left)
                         .w(self.sidebar_width)
-                        .rounded(FLOATING_SIDEBAR_RADIUS)
                         .overflow_hidden()
-                        .child(fill)
-                        .child(background)
+                        .child(panel.under)
                         .child(div().absolute().inset_0().occlude().child(sidebar))
-                        .child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .rounded(px(12.))
-                                .border_1()
-                                .border_color(theme.sidebar_overlay_border)
-                                .opacity(border),
-                        )
-                        .child(crate::platform::over_pages::marker_rounded(FLOATING_SIDEBAR_RADIUS))
+                        .child(panel.over)
                 })
             }
             _ => None,
@@ -4930,10 +4932,9 @@ impl Render for BrowserWindow {
             .size_full()
             .relative()
             .overflow_hidden()
-            .when(!blurred && !native_theme, |root| root.bg(theme.solid_background))
-            // The compositor's blur on Linux comes untinted, where the Mac's material and Windows' Mica bring theirs.
-            .when(blurred && cfg!(target_os = "linux"), |root| {
-                root.bg(gpui::Rgba { a: 0.75, ..theme.solid_background })
+            // A theme drawn under the window's content (macOS) lies on the window's own background.
+            .when_some(floating_panel::window_fill(&theme, blurred).filter(|_| !native_theme), |root, fill| {
+                root.bg(fill)
             })
             .child(crate::platform::over_pages::frame_start())
             .children(background)
