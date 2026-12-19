@@ -3108,6 +3108,8 @@ impl BrowserWindow {
             // The pinned sidebar starts sliding in a moment after it is asked to show.
             self.sidebar_hidden.set_after(0., Curve::SIDEBAR, SIDEBAR_SHOW_DELAY);
         } else {
+            // Its rows leave with it: a tooltip one of them shows, or is about to, goes too.
+            crate::ui::tooltip::dismiss(self, cx);
             // It leaves at once. The page first takes its larger width where it stands, in a frame of its own: the
             // engine resizes it on this thread, which would otherwise eat the motion's first frames.
             self.page_widened = true;

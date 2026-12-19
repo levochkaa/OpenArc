@@ -494,6 +494,8 @@ impl BrowserWindow {
         if !LibrarySection::available(self.is_spaceless()).contains(&section) {
             return;
         }
+        // The sidebar's rows go under the Library: a tooltip one of them shows, or is about to, goes with them.
+        crate::ui::tooltip::dismiss(self, cx);
         if self.library.section != Some(section) {
             self.library.search = None;
             self.library.filter = None;
