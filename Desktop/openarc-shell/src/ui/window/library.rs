@@ -244,6 +244,13 @@ impl Default for LibraryState {
     }
 }
 
+impl LibraryState {
+    /// The swipe back to the sidebar, for a check: `fingers` while it follows them, `released` once they let go.
+    pub(super) fn swipe_state(&self) -> Option<&'static str> {
+        self.close_swipe.as_ref().map(|swipe| if swipe.released { "released" } else { "fingers" })
+    }
+}
+
 /// The line an AppKit label of this size takes: the system font's ascent and descent, so text sits at the top of
 /// its frame as an `NSTextField`'s does.
 fn line(size: f32) -> Pixels {

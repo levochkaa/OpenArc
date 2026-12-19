@@ -363,6 +363,7 @@ pub(crate) mod favorite_numbers;
 mod favorites_drag;
 mod floating_panel;
 mod folder_preview;
+mod gesture_check;
 mod header;
 mod import;
 mod library;
@@ -687,6 +688,11 @@ pub struct BrowserWindow {
     pager_swipe: Option<sidebar::PagerSwipe>,
     /// The swipe pulls the Library in rather than turning the page.
     library_swipe: bool,
+    /// Gestures a check plays into the window now, the frames it records, and what the last frame laid out
+    /// (`window/gesture_check.rs`).
+    gestures_playing: usize,
+    motion_trace: Option<gesture_check::MotionTrace>,
+    page_layout: Option<gesture_check::PageLayout>,
     /// The circle with a plus that a swipe past the last Space fills (`window/create.rs`).
     space_pull: create::SpacePull,
     /// The pages' top following the address row and the Favorites as the new Space's page hides or shows them,
@@ -999,6 +1005,9 @@ impl BrowserWindow {
             pending_space_commit: false,
             pager_swipe: None,
             library_swipe: false,
+            gestures_playing: 0,
+            motion_trace: None,
+            page_layout: None,
             space_pull: Default::default(),
             pager_drop: Animated::new(0.),
             pager_was_creating: None,
@@ -4802,6 +4811,19 @@ impl Render for BrowserWindow {
         let content_width = (content_width - self.trailing_panel_reserve()).max(px(0.));
         let (content_left, page_frame_left, content_width) =
             self.beside_chat(content_left, page_frame_left, content_width);
+        {
+            let width = self.library_width(window_width);
+            let left = self.from_sidebar_edge(-width * (1. - library_shown), width, window_width);
+            let library_edge = if self.sidebar_on_right { left } else { left + width };
+            let layout = gesture_check::PageLayout {
+                shown: library_shown,
+                moving: library_moving,
+                library_edge,
+                page_left: content_left,
+                page_width: content_width,
+            };
+            self.note_page_layout(layout, window, cx);
+        }
         let selected_theme = self.shown_space_theme();
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme =

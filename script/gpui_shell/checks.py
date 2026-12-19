@@ -452,6 +452,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         ("library-left", press("action openarc::ViewLibrary"), dict(library=None, sidebar=True)),
+        *gesture_steps(driver),
         *floating_panel_steps(driver, open_location),
         *person_steps(driver, open_location),
         *small_gaps_steps(driver, open_location),
@@ -479,6 +480,246 @@ def scenario(driver: Driver) -> list[Step]:
         *chat_steps(driver),
         *max_steps(driver),
         *sheet_steps(driver, open_location),
+    ]
+
+
+# A trackpad's two-finger gestures, played through the control file's `gesture` (`ui/window/gesture_check.rs`): a
+# script cannot make a precision touchpad's scroll on Windows. A step of a gesture is `s<dx>,<dy>` its start,
+# `m<dx>,<dy>` a move, `e` its end, `c` a cancel, `l<dx>,<dy>` a mouse wheel's lines or `w<ms>` a wait, 16 ms apart.
+# Over the Space's pages in the sidebar, and over the Library's list once it shows.
+GESTURE_SIDEBAR = (110, 400)
+GESTURE_LIBRARY = (300, 400)
+# The Library's width on a list (`library::WIDTH`).
+LIBRARY_WIDTH = 417.
+
+
+def gesture_moves(dx: float, dy: float, count: int) -> str:
+    return " ".join([f"m{dx:g},{dy:g}"] * count)
+
+
+def gesture_inertia(dx: float, dy: float = 0.) -> str:
+    """What follows the fingers' lift: moves that die out, and nothing after them."""
+    return " ".join(f"m{dx * part:g},{dy * part:g}" for part in (.8, .65, .5, .38, .28, .2, .14, .08, .04, .02))
+
+
+def gesture_swipe(dx: float, order: str = "windows", inertia: bool = True) -> str:
+    """A quick sideways swipe of about a hundred points of the pages' travel, let go moving. Windows (Direct
+    Manipulation) starts with a delta and ends as the fingers lift; the Mac starts without one, twice when the
+    fingers rested first, and its momentum ends in a move of nothing."""
+    if order == "mac":
+        tail = f" {gesture_inertia(dx)} m0,0" if inertia else ""
+        return f"s0,0 s0,0 {gesture_moves(dx, 0, 6)} e{tail}"
+    tail = f" {gesture_inertia(dx)}" if inertia else ""
+    return f"s{dx / 2:g},0 {gesture_moves(dx, 0, 6)} e{tail}"
+
+
+def gesture_drag(dx: float, count: int = 60) -> str:
+    """The fingers moving slowly, a second of it, held a moment and lifted at rest: no inertia follows."""
+    return f"s{dx / 4:g},0 {gesture_moves(dx, 0, count)} w500 e"
+
+
+def trace_frames(answer: str) -> list[dict]:
+    """The control file's `trace`: a frame drawn and where the page's own window stood after it."""
+    frames = []
+    for row in answer.split("; "):
+        parts = row.split()
+        if len(parts) != 8:
+            continue
+        at, shown, moving, edge, left, width = (float(part) for part in parts[:6])
+        placed = None if parts[6] == "-" else (float(parts[6]), float(parts[7]))
+        frames.append(dict(at=at, shown=shown, moving=moving == 1, edge=edge, left=left, width=width, placed=placed))
+    return frames
+
+
+def trace_summary(frames: list[dict]) -> dict:
+    """How far the page's window stood from where the frame put the page, over a motion's frames."""
+    placed = [frame for frame in frames if frame["placed"]]
+    gaps = [abs(frame["placed"][0] - frame["left"]) for frame in placed]
+    return dict(frames=len(frames), placed=len(placed), spring=sum(frame["moving"] for frame in frames),
+                apart=sum(gap > 1.5 for gap in gaps), worst=round(max(gaps, default=0.), 1),
+                span=round(frames[-1]["at"] - frames[0]["at"]) if frames else 0)
+
+
+def gesture_steps(driver: Driver) -> list[Step]:
+    """The swipe into the Library and back, between Spaces and past a list's end, as each platform delivers it, and
+    the page staying at the Library's edge through each: the page is a window of its own on Windows and Linux, moved
+    apart from what the shell draws."""
+    traces: dict[str, list[dict]] = {}
+
+    def settle(seconds: float = 8) -> dict:
+        """Waits until nothing plays or moves, then for a swipe without an end to count as let go."""
+        def still() -> bool:
+            state = driver.state()
+            return not (state.get("gesture_playing") or state.get("library_moving") or state.get("pager_moving"))
+        time.sleep(0.3)
+        wait(still, seconds)
+        time.sleep(0.7)
+        return driver.state()
+
+    def play(place: tuple[int, int], steps: str, traced: str | None = None):
+        def run():
+            if traced:
+                driver.command("trace start")
+            answer = driver.command(f"gesture {place[0]} {place[1]} {steps}")
+            if answer != "ok":
+                raise RuntimeError(answer)
+            settle()
+            if traced:
+                frames = trace_frames(driver.command("trace", timeout=20))
+                traces[traced] = frames
+                driver.report.mkdir(parents=True, exist_ok=True)
+                rows = [f"{f['at']:.0f} ms  shown {f['shown']:.3f}  spring {int(f['moving'])}  library edge "
+                        f"{f['edge']:.1f}  page {f['left']:.1f}  placed "
+                        f"{f['placed'][0] if f['placed'] else '-'}" for f in frames]
+                (driver.report / f"trace-{traced}.txt").write_text("\n".join(rows) + "\n")
+                summaries = driver.report / "gestures.json"
+                kept = json.loads(summaries.read_text()) if summaries.is_file() else {}
+                kept[traced] = trace_summary(frames)
+                summaries.write_text(json.dumps(kept, indent=1))
+                driver.log(f"{traced}: {kept[traced]}")
+        return run
+
+    def pressed(line: str, traced: str | None = None):
+        def run():
+            if traced:
+                driver.command("trace start")
+            driver.command(line)
+            settle()
+            if traced:
+                traces[traced] = trace_frames(driver.command("trace", timeout=20))
+        return run
+
+    def at_rest(state: dict) -> list[str]:
+        """Nothing a gesture began is still under way."""
+        return expect(state, gesture_playing=False, library_swipe=None, pager_swipe=False, library_pull=False,
+                      library_moving=False, pager_moving=False, list_stretch=0)
+
+    def page_placed(state: dict) -> list[str]:
+        """The page's own window stands where the window laid the page out."""
+        frame, left = state.get("page_frame"), state.get("page_left")
+        if frame is None or left is None:
+            return []
+        return [] if abs(frame[0] - left) <= 1.5 else [f"the page stands at {frame[0]}, laid out at {left}"]
+
+    def opened(section: str, traced: str | None = None, spring: bool = True):
+        def check(state: dict) -> list[str]:
+            problems = expect(state, library=section, library_shown=1) + at_rest(state) + page_placed(state)
+            return problems + (followed(traced, spring) if traced else [])
+        return check
+
+    def closed(traced: str | None = None, spring: bool = True, space=lambda title: title != "Work"):
+        def check(state: dict) -> list[str]:
+            problems = expect(state, library=None, library_shown=0, sidebar=True, space=space, pager=0)
+            problems += at_rest(state) + page_placed(state)
+            return problems + (followed(traced, spring) if traced else [])
+        return check
+
+    def followed(name: str, spring: bool) -> list[str]:
+        """Every frame of the motion left the page's window where it put the page, and after the fingers let go
+        the Library went on its spring: a frame that jumps to the end has no spring left to draw."""
+        frames = traces.get(name) or []
+        if len(frames) < 4:
+            return [f"{name}: {len(frames)} frames recorded"]
+        problems = []
+        apart = [frame for frame in frames if frame["placed"] and abs(frame["placed"][0] - frame["left"]) > 1.5]
+        for frame in apart[:3]:
+            problems.append(f"{name}: at {frame['at']:.0f} ms (shown {frame['shown']:.2f}) the page stood at "
+                            f"{frame['placed'][0]}, laid out at {frame['left']}")
+        if len(apart) > 3:
+            problems.append(f"{name}: {len(apart)} of {len(frames)} frames apart")
+        if spring and sum(frame["moving"] for frame in frames) < 3:
+            problems.append(f"{name}: the spring drew {sum(frame['moving'] for frame in frames)} frames")
+        return problems
+
+    def first_space():
+        if driver.state().get("library"):
+            driver.command("action openarc::ViewLibrary")
+        for _ in range(4):
+            if round(driver.state().get("pager") or 0) == 0:
+                break
+            driver.command("action openarc::PreviousSpace")
+            time.sleep(1.2)
+        # The swipe opens the section used last: Downloads, a list as wide as the Library is.
+        driver.command("action openarc::ViewDownloads")
+        settle()
+        driver.command("action openarc::ViewLibrary")
+        settle()
+
+    def more_spaces():
+        for title in ("Gesture One", "Gesture Two"):
+            driver.command(f"new-space {title}")
+            time.sleep(0.8)
+        for _ in range(4):
+            if round(driver.state().get("pager") or 0) == 0:
+                break
+            driver.command("action openarc::PreviousSpace")
+            time.sleep(1.2)
+
+    def fewer_spaces():
+        for title in ("Gesture One", "Gesture Two"):
+            driver.command(f"delete-space {title}")
+            time.sleep(0.8)
+        driver.command("action openarc::ViewDownloads")
+        settle()
+        driver.command("action openarc::ViewLibrary")
+        settle()
+
+    def list_at_rest(state: dict) -> list[str]:
+        return at_rest(state) + expect(state, library=None, list_offset=0, space=lambda title: title != "Work")
+
+    sidebar, library = GESTURE_SIDEBAR, GESTURE_LIBRARY
+    return [
+        ("gesture-ready", first_space, closed()),
+        # Windows: the end comes as the fingers lift and the inertia after it, going the way the swipe went. It
+        # starts no swipe of its own and leaves the spring the lift started alone.
+        ("gesture-open", play(sidebar, gesture_swipe(48), "gesture-open"), opened("Downloads", "gesture-open")),
+        ("gesture-close", play(library, gesture_swipe(-48), "gesture-close"), closed("gesture-close")),
+        # Slowly all the way in and lifted at rest: the sidebar leaves the window under the fingers, and the
+        # gesture still ends. Then slowly back from under a pointer the Library moves away from.
+        ("gesture-slow-open", play(sidebar, gesture_drag(16), "gesture-slow-open"),
+         opened("Downloads", "gesture-slow-open", spring=False)),
+        ("gesture-slow-close", play(library, gesture_drag(-16), "gesture-slow-close"),
+         closed("gesture-slow-close", spring=False)),
+        # Pulled part of the way and let go at rest: back to the sidebar.
+        ("gesture-part-open", play(sidebar, gesture_drag(8, 30)), closed()),
+        # In, then back out past where it began, in one gesture.
+        ("gesture-open-and-back", play(sidebar, f"s8,0 {gesture_moves(40, 0, 6)} {gesture_moves(-40, 0, 9)} w600 e"),
+         closed()),
+        # A new touch while the inertia of the swipe in still runs takes the Library back.
+        ("gesture-interrupted",
+         play(sidebar, f"{gesture_swipe(48, inertia=False)} m38,0 m30,0 m24,0 w150 {gesture_swipe(-48)}"), closed()),
+        # The Mac's order.
+        ("gesture-mac-open", play(sidebar, gesture_swipe(48, "mac")), opened("Downloads")),
+        # A mouse wheel over the Library scrolls its list and moves nothing else.
+        ("gesture-wheel", play(library, "l0,-3 l0,-3 l0,3 l0,3 l-1,0 l1,0"), opened("Downloads")),
+        ("gesture-mac-close", play(library, gesture_swipe(-48, "mac")), closed()),
+        # Moves with no start and no end, as a device without phases sends them: the Library follows, and counts
+        # them as let go once they stop.
+        ("gesture-open-by-key", pressed("action openarc::ViewDownloads"), opened("Downloads")),
+        ("gesture-phaseless", play(library, gesture_moves(-40, 0, 8)), closed()),
+        # Between Spaces: the inertia turns no second page and scrolls no list.
+        ("gesture-space-next", play(sidebar, gesture_swipe(-48)),
+         lambda state: at_rest(state) + expect(state, space="Work", pager=1, library=None, list_offset=0)),
+        ("gesture-space-back", play(sidebar, gesture_swipe(48)), closed()),
+        ("gesture-space-stays", play(sidebar, gesture_drag(-5, 20)), closed()),
+        # Past a list's end and let go, with inertia and with a cancel: the rows come back.
+        ("gesture-list-pull", play(sidebar, f"s0,8 {gesture_moves(0, 40, 5)} e {gesture_inertia(0, 30)}"),
+         list_at_rest),
+        ("gesture-list-fling", play(sidebar, f"s0,-8 {gesture_moves(0, -40, 5)} e {gesture_inertia(0, -40)}"),
+         list_at_rest),
+        ("gesture-list-cancel", play(sidebar, f"s0,8 {gesture_moves(0, 40, 4)} c"), list_at_rest),
+        # Spaces wider than the room the page leaves take the window, and the page leaves it whole: by the menu's
+        # spring, then by the swipe.
+        ("gesture-spaces-ready", more_spaces, closed()),
+        ("gesture-spaces-open", pressed("action openarc::ManageSpaces", "gesture-spaces-open"),
+         opened("Spaces", "gesture-spaces-open")),
+        ("gesture-spaces-left", pressed("action openarc::ViewLibrary", "gesture-spaces-left"),
+         closed("gesture-spaces-left")),
+        ("gesture-spaces-swipe-open", play(sidebar, gesture_swipe(48), "gesture-spaces-swipe-open"),
+         opened("Spaces", "gesture-spaces-swipe-open")),
+        ("gesture-spaces-swipe-close", play(library, gesture_swipe(-48), "gesture-spaces-swipe-close"),
+         closed("gesture-spaces-swipe-close")),
+        ("gesture-done", fewer_spaces, closed()),
     ]
 
 

@@ -98,6 +98,16 @@
 //!                              `x y width height radius` of each in the window's points, `; ` between them
 //!   chat-preview [off]         the chat's preview from the window's edge, as the pointer resting there shows it; it
 //!                              stays while the window is not the active one, until `off`
+//!   gesture <x> <y> <step>…    plays a trackpad's scroll at that point of the window (its points), a step each 16 ms,
+//!                              as the platform delivers one: `s<dx>,<dy>` its start, `m<dx>,<dy>` a move (the
+//!                              fingers', or inertia after the end), `e` the end as the fingers lift, `c` a cancel,
+//!                              `l<dx>,<dy>` a mouse wheel's lines, `w<ms>` a wait (`window/gesture_check.rs`);
+//!                              `state` has `gesture_playing` while it plays, and what the gestures drive
+//!   new-space <title>          a new Space, selected; `select-space <title>` selects one and `delete-space <title>`
+//!                              deletes one with its tabs, without their menus and questions
+//!   trace start                records each frame drawn from now on; `trace` gives them and stops: `; ` between
+//!                              frames, each `ms shown moving library-edge page-left page-width placed-x
+//!                              placed-width`, the last two where the page's own window stood after the frame
 
 use super::area_capture::AreaCaptureHost as _;
 use super::boosts::BoostsHost as _;
@@ -533,7 +543,34 @@ impl BrowserWindow {
                     "error: no app".to_owned()
                 }
             }
-            "state" => self.control_state(cx),
+            "state" => self.control_state(window, cx),
+            "gesture" => self.play_gesture(argument, window, cx),
+            // `new-space <title>` makes a Space and selects it, `select-space <title>` selects one, and `delete-space
+            // <title>` deletes one with its tabs, without their menus and questions.
+            "new-space" => match self.agent_new_space(argument, None, None, window, cx) {
+                Some(_) => "ok".to_owned(),
+                None => format!("error: no Space {argument:?}"),
+            },
+            "select-space" | "delete-space" => {
+                let Some(id) =
+                    self.session.spaces.iter().find(|space| space.title == argument).map(|space| space.id.clone())
+                else {
+                    return format!("error: no Space {argument:?}");
+                };
+                if command == "select-space" {
+                    let previous = self.session.selected_space().id.clone();
+                    self.session.select_space(&id);
+                    self.space_selected(previous, window, cx);
+                    cx.notify();
+                    return "ok".to_owned();
+                }
+                let kind = openarc_core::sync::model::CoreTabArchiveGroupKind::Space;
+                match self.delete_container_to_archive(kind, &id, false, window, cx) {
+                    Some(_) => "ok".to_owned(),
+                    None => format!("error: {argument:?} stays"),
+                }
+            }
+            "trace" => self.trace_command(argument, cx),
             // A click on the newest posted notification with this title, as the system reports one.
             "notification-click" => {
                 if !crate::ui::site_notifications::titles().iter().any(|title| title == argument) {
@@ -919,7 +956,7 @@ impl BrowserWindow {
     }
 
     /// What the window shows, as JSON.
-    fn control_state(&self, cx: &Context<Self>) -> String {
+    fn control_state(&self, window: &Window, cx: &Context<Self>) -> String {
         let text = |value: &str| {
             let mut quoted = String::from("\"");
             for character in value.chars() {
@@ -1061,6 +1098,7 @@ impl BrowserWindow {
             )
         );
         let extras = format!("{extras},\"renaming\":{}", optional(self.renaming_row()));
+        let extras = format!("{extras}{}", self.gesture_state(window));
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
             text(&space.title),

@@ -165,6 +165,15 @@ impl PageSurface {
         None
     }
 
+    /// Where the page's own window stands in the window now, as the system has it (x, y, width, height in device
+    /// pixels), for a check; `None` while it is hidden, and on the Mac, where the compositor places the view.
+    pub fn placed_frame(&self) -> Option<(i32, i32, i32, i32)> {
+        #[cfg(windows)]
+        return self.container.frame_in_window();
+        #[cfg(not(windows))]
+        None
+    }
+
     pub fn set_background(&self, color: gpui::Hsla, cx: &mut App) {
         self.view.set_background(color, cx);
     }
@@ -351,6 +360,12 @@ impl PageSurface {
     /// Where the page was laid out last, in the window's points.
     pub fn laid_out(&self) -> Option<gpui::Bounds<gpui::Pixels>> {
         self.laid_out.get()
+    }
+
+    /// Where the page's holder stands in the window now, as the X server has it (x, y, width, height in device
+    /// pixels), for a check; `None` while it is off the screen.
+    pub fn placed_frame(&self) -> Option<(i32, i32, i32, i32)> {
+        self.holder.frame()
     }
 
     pub fn set_background(&self, _color: gpui::Hsla, _cx: &mut App) {}

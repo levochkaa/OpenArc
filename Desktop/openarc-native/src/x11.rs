@@ -13,6 +13,7 @@ unsafe extern "C" {
         holes: *const i32,
         count: i32,
     );
+    fn oa_native_x11_holder_frame(holder: u64, frame: *mut i32) -> i32;
     fn oa_native_x11_holder_release(holder: u64);
     fn oa_native_x11_holder_yield_focus(holder: u64);
     fn oa_native_x11_holder_destroy(holder: u64);
@@ -330,6 +331,15 @@ impl PageHolder {
                 holes.len() as i32,
             )
         }
+    }
+
+    /// Where the holder stands in its parent now, as the X server has it (x, y, width, height in device pixels);
+    /// `None` while it is off the screen.
+    pub fn frame(&self) -> Option<(i32, i32, i32, i32)> {
+        let mut frame = [0i32; 4];
+        // SAFETY: the holder lives while `self` does; `frame` takes four ints.
+        let mapped = unsafe { oa_native_x11_holder_frame(self.0, frame.as_mut_ptr()) } == 1;
+        mapped.then_some((frame[0], frame[1], frame[2], frame[3]))
     }
 
     /// Gives keyboard focus held by the page inside to the GPUI window, before the page closes and takes it

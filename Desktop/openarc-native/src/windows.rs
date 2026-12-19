@@ -285,6 +285,27 @@ impl PageContainer {
         }
     }
 
+    /// Where the holder shows in its window's client area now, as the system has it (x, y, width, height in device
+    /// pixels); `None` while it is hidden. What clips it (GPUI's host window, the window's edge) is not counted.
+    pub fn frame_in_window(&self) -> Option<(i32, i32, i32, i32)> {
+        use windows_sys::Win32::{
+            Foundation::POINT,
+            Graphics::Gdi::ScreenToClient,
+            UI::WindowsAndMessaging::{GetWindowRect, IsWindowVisible},
+        };
+        // SAFETY: the window lives while `self` does; the calls only read.
+        unsafe {
+            let holder = self.0.as_ptr();
+            let mut frame: RECT = std::mem::zeroed();
+            if IsWindowVisible(holder) == 0 || GetWindowRect(holder, &mut frame) == 0 {
+                return None;
+            }
+            let mut origin = POINT { x: frame.left, y: frame.top };
+            ScreenToClient(GetAncestor(holder, GA_ROOT), &mut origin);
+            Some((origin.x, origin.y, frame.right - frame.left, frame.bottom - frame.top))
+        }
+    }
+
     /// Fits what an engine put into the holder to it.
     pub fn fit(&self) {
         // SAFETY: the window lives while `self` does.

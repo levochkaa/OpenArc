@@ -213,6 +213,27 @@ static int IgnoreErrors(Display* display, XErrorEvent* error) {
   return 0;
 }
 
+/// Where the holder stands in its parent now, as the X server has it: x, y, width and height in device pixels.
+/// Returns 0 for a holder that is not mapped.
+int oa_native_x11_holder_frame(uint64_t holder, int* frame) {
+  Display* display = HolderDisplay();
+  if (!display || !holder) {
+    return 0;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  XWindowAttributes attributes;
+  const int found = XGetWindowAttributes(display, (Window)holder, &attributes) && attributes.map_state != IsUnmapped;
+  XSetErrorHandler(previous);
+  if (!found) {
+    return 0;
+  }
+  frame[0] = attributes.x;
+  frame[1] = attributes.y;
+  frame[2] = attributes.width;
+  frame[3] = attributes.height;
+  return 1;
+}
+
 /// The value of a CARDINAL property of `window`, up to `count` of them; how many it has.
 static int CardinalProperty(Display* display, Window window, const char* name, long* values, int count) {
   Atom type = 0;
