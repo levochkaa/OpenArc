@@ -299,6 +299,19 @@ the Windows release compiled beside it; `./build.sh test` alone passed in betwee
 `script/rust_core.sh test` 589 passed. The server of this commit runs in production since this day: migration 015 was
 tried on a copy of the production database first.
 
+For the releases of that night, stable 0.5.14 (36) on the Mac (`2951c02ef`) and beta 0.5.15 (37) on Windows and
+Linux (`ef2a9e573`, the same code and the check steps for the chat panel's tooltip):
+
+| Platform | Runtime | Input | Steps | Notes |
+| --- | --- | --- | --- | --- |
+| macOS 26.7.1 arm64 | Native AppKit, Chrome, universal Release | Agent CLI on an isolated copy | `script/smoke_test.sh`: 29 passed, 2 passed with notes, of 31 | `./build.sh build --release` without warnings; `./build.sh test` passed on the commit before the version change |
+| macOS 26.7.1 arm64 | Native AppKit and native GPUI, Chrome, Debug, isolated copies | System pointer | A press in the middle of the chat's preview and on its New Chat button left it a preview in both; Show Chat kept it, and hid it on the second press | By hand from `parity.py`'s `chat-button` step |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug | X server pointer and keyboard | The 14 `person-chat-*` steps: 14 of 14 | With the press inside the preview and the tooltip that goes with the panel |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome, Debug | System pointer and keyboard | The chat steps alone: 12 of 12 twice and, after `person-page` and `person-toolbar-shown`, 14 of 14. The whole set (`window`, `downloads`, `library-*`, `floating-*`, `rename-*`, `person-*`): 58 of 62, then 55 of 63 | In both whole runs the pointer's presses stopped reaching the shell part of the way through, at different steps (the state went on naming a sidebar row the pointer had left, a menu did not open, and the second run could not confirm its own window's close): the laptop was in use between the runs. The failing steps passed when played again alone; the whole set has not passed in one run on this build |
+
+The Windows installers and the Linux packages of 0.5.15 (37) were built and published without being installed and
+started by a check; the feeds, the package repositories and the download links answered with build 37.
+
 ## The chat's preview
 
 On 2026-12-19, builds of `948ff950b` (the chat's preview goes with the pointer, its inner edge resizes it, its Show
