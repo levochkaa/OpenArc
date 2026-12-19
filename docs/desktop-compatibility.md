@@ -179,3 +179,18 @@ On 2026-12-19, Debug builds of `8842611ba` on GPUI `ae352876787d` with patch `00
 
 Not run: the 5-Second Preview's card, whose hole changed with the zoom note's; a Windows window without Mica (the
 opaque path ran on Linux); a light window over Mica; the whole scenario. No emulated runs.
+
+## The branches together
+
+On 2026-12-19, builds of `5f4acff56` (the floating panels, the touchpad's lift on Windows, the join of a device to an
+account, the Library's Space cards and its swipe, a sidebar row's tooltip), the scenario in English:
+
+| Platform | Runtime | Input | Steps | Notes |
+| --- | --- | --- | --- | --- |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome, Debug | System pointer and keyboard | `window`, 32 `person-*`, 9 `floating-*`, 4 `rename-*`: 46 of 46; `library-spaces` and `library-left` passed | `library-closed` and `library-open` were played alone, out of the scenario's order, and failed for that; a touchpad's gestures cannot be played without one |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug | X server pointer and keyboard | `window`, 28 `person-*`, 9 `floating-*`, 4 `rename-*`: 42 of 42; `library-spaces` and `library-left` passed | The same two Library steps out of order |
+| macOS 26.7.1 arm64 | Native AppKit, Chrome, signed arm64 Release | Agent CLI on an isolated copy | `script/smoke_test.sh`: 31 of 31 | `./build.sh local-release`: no warnings, tests passed; `script/gpui_shell.sh test` 623 and `script/rust_core.sh test` 570 passed |
+
+The optimized Windows installer of the same commit was installed over a per-user install and started; nothing was
+pressed in it. Not run: the whole scenario on either desktop, the Mac's pointer steps, a first sign-in to an account
+on a built app.
