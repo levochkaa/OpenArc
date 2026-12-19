@@ -2715,6 +2715,15 @@ class SmokeTest:
             details["screenshots"] = [self.shot("print-preview-missing", window["window_id"])]
             # A print dialog that opened out of sight holds its page: the later checks take a page of their own.
             self.tabs.pop("permissions", None)
+            # Chrome anchors the preview to its hidden window, which the engine's layer puts over OpenArc's window
+            # once a page there took the keyboard in a key window (`pageFocused`, chrome_page.mm). A copy that
+            # never is the active app has no key window, so the hidden window stays where Chrome made it.
+            host = next((w for w in self.copy_windows().values() if w.get("title") == "OpenArc Engine Host"), None)
+            details["engine_host"] = host and {"bounds": host.get("bounds"), "on_screen": host.get("is_on_screen")}
+            if host and host.get("bounds") != window["bounds"]:
+                raise CheckFailed("no print preview window appeared within 15 s: the engine's hidden window, which "
+                                  "the preview is a child of, is not over the browser window, as no page there took "
+                                  "the keyboard in a key window", details)
             raise CheckFailed("no print preview window appeared within 15 s", details)
         state = self.cua.state(self.instance.pid, preview["window_id"], max_elements=5)
         title = (find_row(state, r"AXWindow") or ("", ""))[1]
