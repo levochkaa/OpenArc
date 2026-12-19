@@ -223,7 +223,6 @@ pub(crate) fn unit_text(program: &str, allow_agents: bool, data: Option<&str>) -
         "# Written by `openarc service install`; `openarc service uninstall` removes it.\n\
          [Unit]\n\
          Description=OpenArc, headless: agents drive it with the openarc command\n\
-         After=network-online.target\n\
          StartLimitIntervalSec=300\n\
          StartLimitBurst=5\n\
          \n\

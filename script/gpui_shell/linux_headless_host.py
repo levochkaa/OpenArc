@@ -415,6 +415,12 @@ def scenario(first, second, refused, service):
         first.call("download", f"{SITE}/report.txt", str(fetched))
         if not fetched.exists() or fetched.read_text() != PAGES["report.txt"]:
             return "openarc download did not write the file"
+        # Without a path the answer names where the file is, under the address's own name.
+        unnamed = first.json("download", f"{SITE}/report.txt")
+        kept = Path(unnamed.get("path", ""))
+        if not kept.name.endswith("-report.txt") or kept.read_text() != PAGES["report.txt"]:
+            return f"openarc download without a path answered {unnamed}"
+        kept.unlink()
         listed = first.call("downloads")
         return None if "report.txt" in listed else f"downloads does not list it: {listed[:200]}"
 
