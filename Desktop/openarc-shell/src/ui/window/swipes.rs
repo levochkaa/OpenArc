@@ -70,7 +70,6 @@ impl BrowserWindow {
 
     /// Whether the Library follows the fingers now: pulled in over the first Space, or swiped back out.
     pub(super) fn library_follows_fingers(&self) -> bool {
-        self.pager_swipe.as_ref().is_some_and(|swipe| swipe.pulls_library())
-            || self.library.swipe_state() == Some("fingers")
+        self.pager_swipe.as_ref().is_some_and(|swipe| swipe.pulls_library()) || self.library.follows_swipe()
     }
 }

@@ -1147,7 +1147,9 @@ impl BrowserWindow {
             if raw > 0. {
                 if released && (quick || library_pull_progress(from, raw) >= 0.5) {
                     self.open_library(self.library.last, window, cx);
-                } else {
+                }
+                // Let go too early, or in a window whose Library lacks the section used last.
+                if self.library.section.is_none() {
                     self.library.shown.set(0., Curve::LIBRARY);
                 }
                 cx.notify();
