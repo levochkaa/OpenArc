@@ -47,7 +47,7 @@ export type SyncOperationV4 =
   | { kind: "patch"; entityType: "space"; entityID: string; fields: Partial<SpaceCreateData> }
   | { kind: "patch"; entityType: "tab"; entityID: string; fields: Partial<Omit<TabCreateData, "spaceID" | "placement">> }
   | { kind: "patch"; entityType: "folder"; entityID: string;
-      fields: { title?: string; systemImageName?: string | null; isExpanded?: boolean } }
+      fields: { title?: string; systemImageName?: string | null; isExpanded?: boolean; isExpandedIfUnset?: boolean } }
   | ({ kind: "move"; items: SyncEntityReferenceV4[]; destination: SyncDestinationV4 } & TypedAnchors)
   | { kind: "delete"; entityType: EntityType; entityID: string };
 

@@ -93,8 +93,27 @@ impl<'s, 'a> FolderExecutor<'s, 'a> {
         }
         if kind == "patch" {
             let Some(existing) = existing else { return Ok(rejected(operation_index, "missing", Vec::new())) };
-            let fields = operation.get("fields").and_then(Value::as_object).cloned().unwrap_or_default();
+            let mut fields = operation.get("fields").and_then(Value::as_object).cloned().unwrap_or_default();
+            // A state offered for a folder that has none becomes its state; one that has a state keeps it.
+            let offered = fields.shift_remove("isExpandedIfUnset");
+            if let Some(open) = &offered
+                && !existing.data.contains_key("isExpanded")
+                && !fields.contains_key("isExpanded")
+            {
+                fields.insert("isExpanded".to_string(), open.clone());
+            }
             let next = Entity { data: spread(&existing.data, &fields), ..existing.clone() };
+            if offered.is_some() && same_data(&existing.data, &next.data) {
+                // The device asked what the folder's state is. The folder's last event answers, unless a
+                // server from before folder state wrote it: then say the state again.
+                let current = self.current_events(&[Reference::of(&existing)]).await?;
+                let said = current.last().and_then(|event| event.data.get("isExpanded"));
+                if said != next.data.get("isExpanded") {
+                    let events = self.publish_entity(&next, None).await?;
+                    return Ok((events, Outcome::new(operation_index, "applied")));
+                }
+                return Ok((current, Outcome::new(operation_index, "applied")));
+            }
             return Ok((self.publish_entity(&next, Some(&existing)).await?, Outcome::new(operation_index, "applied")));
         }
         if let Some(existing) = existing {

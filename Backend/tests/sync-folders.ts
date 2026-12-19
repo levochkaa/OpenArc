@@ -633,6 +633,61 @@ export function registerFolderSyncTests(context: Context) {
       .then((response) => assert.deepEqual(response.outcomes, [{ operationIndex: 0, status: "deleted" }]));
   });
 
+  it("a state offered for a folder without one becomes its state, and a folder with one keeps it", async () => {
+    const { id, devices: [a, b] } = await account();
+    const s = randomUUID(), stated = randomUUID(), unknown = randomUUID();
+    const withState = folder(stated, s);
+    await push(a, [space(s), { ...withState, data: { ...withState.data, isExpanded: true } }, folder(unknown, s)]);
+    const stored = async (folderID: string) => (await pool().query(
+      "SELECT is_expanded FROM folders WHERE user_id=$1 AND id=$2", [id, folderID])).rows[0].is_expanded as boolean | null;
+    const count = async () => (await pool().query(
+      "SELECT count(*)::int AS count FROM sync_events WHERE user_id=$1", [id])).rows[0].count as number;
+    const offer = (device: Device, entityID: string, isExpandedIfUnset: boolean) =>
+      push(device, [{ kind: "patch", entityType: "folder", entityID, fields: { isExpandedIfUnset } }]);
+
+    // The first device to say gives the folder its state; the answer and the log carry it.
+    const first = await offer(a, unknown, false);
+    assert.deepEqual(first.outcomes, [{ operationIndex: 0, status: "applied" }]);
+    assert.equal(first.events.at(-1)?.data.isExpanded, false);
+    assert.equal(await stored(unknown), false);
+
+    // A second device with another layout changes nothing, and its answer tells it what the account has.
+    const before = await count();
+    const second = await offer(b, unknown, true);
+    assert.deepEqual(second.outcomes, [{ operationIndex: 0, status: "applied" }]);
+    assert.equal(second.events.at(-1)?.data.isExpanded, false);
+    assert.equal(second.events.at(-1)?.serverSeq, first.events.at(-1)?.serverSeq, "The same event, not a new one");
+    assert.equal((await offer(b, stated, false)).events.at(-1)?.data.isExpanded, true);
+    assert.deepEqual([await stored(unknown), await stored(stated), await count()], [false, true, before]);
+
+    // A toggle still overrides, also beside an offer in the same patch.
+    await push(b, [{ kind: "patch", entityType: "folder", entityID: unknown, fields: { isExpanded: true, isExpandedIfUnset: false } }]);
+    assert.equal(await stored(unknown), true);
+
+    // A server from before folder state (a rollback) writes the folder's next event without its state. The
+    // next offer then says the state again in a new event, so the device that asked learns it.
+    await pool().query(`INSERT INTO sync_events (user_id, device_id, entity_type, entity_id, op, payload)
+      SELECT user_id, device_id, entity_type, entity_id, op, payload - 'isExpanded' FROM sync_events
+      WHERE user_id=$1 AND entity_type='folder' AND entity_id=$2 ORDER BY server_seq DESC LIMIT 1`, [id, stated]);
+    const told = await offer(a, stated, false);
+    assert.equal(told.events.at(-1)?.data.isExpanded, true);
+    assert.equal(await count(), before + 3, "The toggle, the older server's event and the answer");
+    assert.equal(await count(), (await offer(a, stated, false), await count()), "Asked again, the last event answers");
+
+    // A patch without fields is what an older client makes of a queued patch of the state alone: it is
+    // taken and changes nothing, so that client's queue moves on.
+    const empty = await push(a, [{ kind: "patch", entityType: "folder", entityID: stated, fields: {} }, { kind: "patch", entityType: "folder", entityID: unknown, fields: { title: "After" } }]);
+    assert.deepEqual(empty.outcomes, [{ operationIndex: 0, status: "applied" }, { operationIndex: 1, status: "applied" }]);
+    assert.equal(await count(), before + 4, "Only the rename wrote an event");
+    assert.equal(await stored(stated), true);
+    const missing = await push(a, [{ kind: "patch", entityType: "folder", entityID: randomUUID(), fields: {} }]);
+    assert.deepEqual(missing.outcomes, [{ operationIndex: 0, status: "rejected", reason: "missing" }]);
+    for (const entityType of ["tab", "space"]) {
+      await post("/v1/sync/push", a.token, { deviceID: a.id, protocolVersion: 4, mutationID: randomUUID(),
+        operations: [{ kind: "patch", entityType, entityID: stated, fields: {} }] }, 400);
+    }
+  });
+
   it("folder migration preserves legacy receipt JSON/digests and rows while enabling typed tombstones", async () => {
     const client = await pool().connect();
     const schema = `folder_migration_${randomUUID().replaceAll("-", "")}`;

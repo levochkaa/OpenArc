@@ -314,15 +314,18 @@ fn folder_fields(include_rank: bool) -> Vec<(&'static str, Schema)> {
     fields
 }
 
+/// A folder's patch may be empty, and then changes nothing: a client from before folder state reads a queued
+/// patch of the state alone as one without fields, and must be able to send it and go on.
 fn folder_patch_fields() -> Schema {
-    refined(
-        strict(vec![
-            ("title", optional(non_empty())),
-            ("systemImageName", optional(nullable(non_empty()))),
-            ("isExpanded", optional(Schema::Boolean)),
-        ]),
-        requires_fields,
-    )
+    strict(vec![
+        ("title", optional(non_empty())),
+        ("systemImageName", optional(nullable(non_empty()))),
+        // Opens or closes the folder.
+        ("isExpanded", optional(Schema::Boolean)),
+        // Says whether it is open only while the folder has no state: a device gives the account its own
+        // without overriding what another device already said.
+        ("isExpandedIfUnset", optional(Schema::Boolean)),
+    ])
 }
 
 fn entity_reference() -> Schema {
@@ -934,8 +937,16 @@ mod tests {
         assert!(folder_push(folder_patch(json!({"isExpanded": true}))).is_ok());
         assert!(folder_push(folder_patch(json!({"title": "G", "isExpanded": false}))).is_ok());
         assert!(folder_push(folder_patch(json!({"isExpanded": null}))).is_err());
-        assert!(folder_push(folder_patch(json!({}))).is_err());
+        assert!(folder_push(folder_patch(json!({"isExpandedIfUnset": false}))).is_ok());
+        assert!(folder_push(folder_patch(json!({"isExpandedIfUnset": "no"}))).is_err());
         assert!(folder_push(folder_patch(json!({"isOpen": true}))).is_err());
+        // A folder's patch without fields is what an older client makes of a patch of the state alone.
+        assert!(folder_push(folder_patch(json!({}))).is_ok());
+        let empty = |entity_type: &str| {
+            SYNC_PUSH_REQUEST.parse(&json!({"deviceID": device, "protocolVersion": 4, "mutationID": mutation,
+                "operations": [{"kind": "patch", "entityType": entity_type, "entityID": "e", "fields": {}}]}))
+        };
+        assert!(empty("tab").is_err() && empty("space").is_err());
         // Boosts carry a whole record and nothing else.
         let boost = json!({"kind": "upsert", "entityType": "boost", "entityID": "b", "data": {
             "host": "example.com", "isEnabled": true, "css": "", "javaScript": "", "zappedSelectors": ["#ad"]}});
