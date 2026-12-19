@@ -128,6 +128,18 @@ On 2026-12-19, Debug builds of `30a9d738a`, the scenario in English:
 | Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | X server pointer and keyboard | 28 of 28 | 347 of 347 | No window manager on Xvfb: the two window drags and Settings' close button are left out there |
 | macOS 26.7.1 arm64 | Native AppKit and GPUI, Chrome | Background accessibility presses | 13 side-by-side steps, 0.0 to 1.6 % apart (`ec639c99e`) | `./build.sh test` passed | Pointer steps (`parity.py --pointer`) not run |
 
+On the same day, Debug builds of `a8a200100` on GPUI `ae352876787d` ([gpui-updates.md](gpui-updates.md)), the
+scenario in English:
+
+| Platform | Runtime | Input | Person steps | Whole scenario | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Windows 11 x86_64 | Native GPUI, Chrome | System pointer and keyboard | 32 of 32 | 356 of 360, clean exit | The two Korean input method steps as above. `find-matches` and `ladybird-context-menu` failed in the long run and passed alone |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb | X server pointer and keyboard | 28 of 28 | 347 of 347 | As above |
+| macOS 26.7.1 arm64 | Native GPUI, Chrome | None | Not run | `./build.sh build` without warnings; `./build.sh test` and `script/gpui_shell.sh test` passed | Build-only: patch `0051` changes Windows code alone |
+
+Before patch `0051` this GPUI failed `person-site-controls-button-closes` and `person-hover` on Windows: a window's
+bounds had become its visible frame's, so the popover stood a title bar higher, over its own button.
+
 The pointer found, on Windows, what the scenario's own presses had passed: the first build failed the sidebar's
 button (the press started a window move); a tooltip showing as the window closed kept the app running without a
 window; the command bar's window had the system's frame around the panel, black, and a shadow box 40 pt from it; a

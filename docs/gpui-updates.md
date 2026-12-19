@@ -13,7 +13,7 @@ script/gpui_watch.py tick:                            gpui-update skill:
   "started" on Telegram, hold until `done`              Telegram, wait for the owner's OK
 ```
 
-Chromium and Ladybird updates work the same way ([chromium-updates.md](chromium-updates.md), [ladybird-updates.md](ladybird-updates.md)), with two differences. They end in a Beta release, since an engine release carries security fixes; a GPUI update carries none, so it stops at a verified branch. And their upstream is a release to build, where GPUI's is source to port 48 patches onto.
+Chromium and Ladybird updates work the same way ([chromium-updates.md](chromium-updates.md), [ladybird-updates.md](ladybird-updates.md)), with two differences. They end in a Beta release, since an engine release carries security fixes; a GPUI update carries none, so it stops at a verified branch. And their upstream is a release to build, where GPUI's is source to port 50 patches onto.
 
 ## Where GPUI comes from
 
@@ -90,18 +90,33 @@ GPUI_REV=<commit> script/gpui_vendor.sh --check   # which patches apply to a com
 
 To move to a commit the watcher would not pick (GPUI's `main`, a Zed preview's): branch from `main`, `GPUI_REV=<commit> script/gpui_vendor.sh --pristine`, and follow the skill from its first step.
 
-## Open on this update
+## Checked on this update
 
-GPUI `ae352876787d` passed on the Mac and fails two of the 38 `person-*` steps on Windows (2026-12-19, the steps of
-[desktop-compatibility.md](desktop-compatibility.md)); the build before it passes all 38. Until both pass, the update
-stays on its branch.
+GPUI `ae352876787d` (2026-12-19) built, passed the Mac's checks, and on Windows failed three `person-*` steps
+([desktop-compatibility.md](desktop-compatibility.md)) that the build before it passed: two in every run, with one
+cause, and one in one run.
 
-- `person-site-controls-button-closes`: with the site control center open, a press on its own button leaves it
-  open. A press on the page closes it, and a press on the address closes it and opens the command bar, so the
-  window takes presses; the popover closes on the press and the click shows it again, which
-  `SiteControlsState::take_dismissed_by_click` is there to prevent. `person-hover` fails after it, as a window
-  behind its popover shows no tooltip.
-- `person-toolbar-address-opens`: the first press on the toolbar's address after the window left the front
-  (`release_front`) opens no command bar; the same press on a window in front does.
+- **A window's bounds.** This GPUI reports and takes the visible frame as a window's bounds on Windows, title bar
+  and border included; the one before used the client area, as X11 does. The shell places every pop-up at its
+  window's origin plus a point of its content, so with a system title bar each stood a title bar (45 px at 150 %)
+  higher. The site control center lay over its own button: the second press went to the popover's window, so
+  `person-site-controls-button-closes` failed, and `person-hover` after it behind the popover. The browser window
+  also opened a title bar shorter than its session saved it (2058×1299 for 2062×1346), and a pop-up's content lost
+  its border's width on three sides. Patch `0051-windows-content-bounds` makes `bounds()`, `window_bounds()`, the
+  bounds a window opens with and `set_bounds` the content's again. With it the row menu of the scenario's captures
+  stands at the pixels it had on the build before, and the command bar and the link status where they stood.
+- **`person-toolbar-address-opens`** failed once, in the one run made before patch `0050`. It passed in the eight
+  runs since, also on a build without `0051`, in the order of steps of the run that failed, and by hand with
+  another process's window holding the front. Not reproduced; nothing changed for it.
 
-The full scenario and the Linux steps have not run on this GPUI.
+What found the cause: the window that took the press (a log of each window's rectangle and client origin at the
+mouse messages), not the order of activation and mouse events, which was as before.
+
+| Platform | Person steps | Whole scenario | Notes |
+| --- | --- | --- | --- |
+| Windows 11 x86_64 | 32 of 32 | 356 of 360, clean exit | `ladybird-ime-composing` and `-committed` need the Korean input method, which the laptop lacks. `find-matches` and `ladybird-context-menu` failed in the long run and passed alone; the second also after the steps before it, twice, and in the Ladybird steps run together |
+| Ubuntu 22.04 x86_64 on WSL2, Xvfb | 28 of 28 | 347 of 347 | Captures within 0.9 % of the build before's |
+
+Looked at on the screen (`screen-shot`): the command bar clear around its panel with its own shadow, the site
+control center under its button, Reload's tooltip under it, the address row's menu at the pointer. Not looked at:
+drags of links and files out of the window and the taskbar icon, beyond what the scenario's steps check.
