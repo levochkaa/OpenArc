@@ -686,7 +686,7 @@ impl CommandBar {
     /// no shadow for a window that is clear around a card (Windows).
     pub fn popup_margin(&self) -> gpui::Edges<Pixels> {
         if self.in_popup && self.clear_popup {
-            gpui::Edges { top: px(58.), right: px(40.), bottom: px(24.), left: px(40.) }
+            gpui::Edges { top: px(78.), right: px(60.), bottom: px(42.), left: px(60.) }
         } else {
             gpui::Edges::default()
         }

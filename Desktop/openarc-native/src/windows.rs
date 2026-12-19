@@ -340,14 +340,17 @@ unsafe extern "system" fn place_pending_popups(_: HWND, _: u32, timer: usize, _:
                 continue;
             }
             SetWindowLongPtrW(popup, GWLP_HWNDPARENT, owner as isize);
-            // Windows 11 rounds the pop-up's corners itself.
-            let corners = DWMWCP_ROUND;
-            DwmSetWindowAttribute(
-                popup,
-                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-                &corners as *const _ as *const c_void,
-                std::mem::size_of_val(&corners) as u32,
-            );
+            // Windows 11 rounds the pop-up's corners itself, with a shadow around them: not for a pop-up that is
+            // clear around what it shows.
+            if !FRAMELESS.with(|frameless| frameless.borrow().contains(&placement.popup)) {
+                let corners = DWMWCP_ROUND;
+                DwmSetWindowAttribute(
+                    popup,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    &corners as *const _ as *const c_void,
+                    std::mem::size_of_val(&corners) as u32,
+                );
+            }
             let scale = GetDpiForWindow(owner) as f32 / 96.;
             let mut point = POINT { x: (placement.x * scale).round() as i32, y: (placement.y * scale).round() as i32 };
             ClientToScreen(owner, &mut point);
@@ -531,6 +534,11 @@ pub unsafe fn pass_pointer_through(popup: *mut c_void) {
     }
 }
 
+thread_local! {
+    /// The pop-ups [`hide_window_frame`] took the frame off, which a later placement leaves without one.
+    static FRAMELESS: std::cell::RefCell<std::collections::HashSet<usize>> = std::cell::RefCell::default();
+}
+
 /// Takes the system's frame off a pop-up window that is clear around what it shows (a tooltip's bubble or the
 /// command bar's panel, with its shadow in a margin): no shadow, border or rounding of the window's own rectangle,
 /// and nothing drawn in the frame's width around its content.
@@ -540,13 +548,27 @@ pub unsafe fn pass_pointer_through(popup: *mut c_void) {
 /// `popup` must be an HWND of this thread, or gone.
 pub unsafe fn hide_window_frame(popup: *mut c_void) {
     use windows_sys::Win32::{
-        Graphics::Dwm::{
-            DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
-            DwmSetWindowAttribute,
+        Foundation::POINT,
+        Graphics::{
+            Dwm::{
+                DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+                DwmSetWindowAttribute,
+            },
+            Gdi::ClientToScreen,
         },
-        UI::WindowsAndMessaging::IsWindow,
+        UI::WindowsAndMessaging::{
+            GWL_STYLE, IsWindow, SPI_SETNONCLIENTMETRICS, SWP_FRAMECHANGED, SWP_NOZORDER, SendMessageW,
+            WM_SETTINGCHANGE, WS_CAPTION, WS_POPUP, WS_THICKFRAME,
+        },
     };
     unsafe {
+        FRAMELESS.with(|frameless| {
+            let mut frameless = frameless.borrow_mut();
+            frameless.retain(|window| IsWindow(*window as HWND) != 0);
+            if IsWindow(popup) != 0 {
+                frameless.insert(popup as usize);
+            }
+        });
         if IsWindow(popup) == 0 {
             return;
         }
@@ -560,6 +582,70 @@ pub unsafe fn hide_window_frame(popup: *mut c_void) {
                 std::mem::size_of::<i32>() as u32,
             );
         }
+        clear_accent(popup);
+        // A window made with no style is an overlapped one, which the system gives a caption's frame: room at its
+        // left, right and bottom that is no part of its content, and a shadow around its rectangle whatever the policy
+        // above. As a pop-up without one, its rectangle is its content's, where that was.
+        let style = GetWindowLongPtrW(popup, GWL_STYLE);
+        let frame = (WS_CAPTION | WS_THICKFRAME) as isize;
+        if style & frame == 0 {
+            return;
+        }
+        let mut content = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetClientRect(popup, &mut content);
+        let mut origin = POINT { x: 0, y: 0 };
+        ClientToScreen(popup, &mut origin);
+        SetWindowLongPtrW(popup, GWL_STYLE, (style & !frame) | WS_POPUP as isize);
+        SetWindowPos(
+            popup,
+            std::ptr::null_mut(),
+            origin.x,
+            origin.y,
+            content.right,
+            content.bottom,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        // GPUI sizes a window by the frame it measured when the window opened, and measures again when told the
+        // system's settings for frames changed.
+        SendMessageW(popup, WM_SETTINGCHANGE, SPI_SETNONCLIENTMETRICS as usize, 0);
+    }
+}
+
+/// Takes off the accent GPUI gives a transparent window (the system's "transparent gradient"). The window's surface
+/// carries its own transparency; the accent added a shadow around the window's rectangle, far from what the window
+/// shows inside its clear margin.
+unsafe fn clear_accent(window: HWND) {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+    #[repr(C)]
+    struct AccentPolicy {
+        state: u32,
+        flags: u32,
+        gradient_color: u32,
+        animation: u32,
+    }
+    #[repr(C)]
+    struct CompositionAttribute {
+        attribute: u32,
+        data: *mut c_void,
+        size: usize,
+    }
+    type SetWindowCompositionAttribute = unsafe extern "system" fn(HWND, *mut CompositionAttribute) -> i32;
+    unsafe {
+        let user32 = GetModuleHandleA(c"user32.dll".as_ptr().cast());
+        if user32.is_null() {
+            return;
+        }
+        let Some(function) = GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr().cast()) else { return };
+        // SAFETY: user32's undocumented export, with the signature every caller of it uses.
+        let set: SetWindowCompositionAttribute = std::mem::transmute(function);
+        let mut accent = AccentPolicy { state: 0, flags: 0, gradient_color: 0, animation: 0 };
+        // WCA_ACCENT_POLICY
+        let mut data = CompositionAttribute {
+            attribute: 0x13,
+            data: (&mut accent as *mut AccentPolicy).cast(),
+            size: std::mem::size_of::<AccentPolicy>(),
+        };
+        set(window, &mut data);
     }
 }
 
