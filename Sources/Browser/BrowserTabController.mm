@@ -3867,6 +3867,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       }
     }
     const NSRect inWindow = [hostView convertRect:inHost toView:nil];
+    // A page moved off the window, as beside a Library that takes it, shows no tools: a child window is not
+    // clipped to its parent and would stand beside it.
+    if (!NSIntersectsRect(inWindow, parent.contentView.frame)) {
+      if (devTools.isVisible) {
+        [devTools orderOut:nil];
+      }
+      continue;
+    }
     const NSRect onScreen = [parent convertRectToScreen:inWindow];
     if (!NSEqualRects(devTools.frame, onScreen)) {
       [devTools setFrame:onScreen display:YES];

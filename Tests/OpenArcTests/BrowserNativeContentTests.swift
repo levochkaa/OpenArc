@@ -86,6 +86,42 @@ import Testing
         #expect(frame(right: true, width: 1600).minX == 8)
     }
 
+    @Test func aPageMovedOffTheWindowKeepsItsSizeAndTakesItsBarsAndPanelsAlong() {
+        func layout(offset: CGFloat, right: Bool = false) -> BrowserWindowChromeLayout {
+            BrowserWindowChromeLayout(
+                windowSize: CGSize(width: 1200, height: 800),
+                sidebarWidth: 240,
+                isSidebarVisible: true,
+                isHoverSidebarPresented: false,
+                isOverlayChromeVisible: false,
+                isFullscreen: false,
+                showsSiteToolbar: true,
+                showsBookmarksBar: true,
+                extensionSidePanelWidth: 300,
+                sidebarPosition: right ? .right : .left,
+                chatPanelWidth: 200,
+                pageOffset: offset,
+            )
+        }
+        for right in [false, true] {
+            let rest = layout(offset: 0, right: right)
+            let away = layout(offset: 960, right: right)
+            let shift: CGFloat = right ? -960 : 960
+            #expect(away.contentFrame == rest.contentFrame.offsetBy(dx: shift, dy: 0))
+            #expect(away.toolbarFrame == rest.toolbarFrame.offsetBy(dx: shift, dy: 0))
+            #expect(away.bookmarksFrame == rest.bookmarksFrame.offsetBy(dx: shift, dy: 0))
+            #expect(away.extensionFrame == rest.extensionFrame.offsetBy(dx: shift, dy: 0))
+            #expect(away.chatFrame == rest.chatFrame.offsetBy(dx: shift, dy: 0))
+            #expect(away.sidebarFrame == rest.sidebarFrame, "The sidebar stays in its place")
+            #expect(away.restingContentMinX == rest.contentMinX, "The command bars center on the page's own place")
+            #expect(away.pageNoteFrame(width: 180, height: 46) == rest.pageNoteFrame(width: 180, height: 46))
+        }
+        let away = layout(offset: 960)
+        #expect(away.contentFrame.minX == 1200, "Past the window's far edge")
+        #expect(!away.extensionFrame.intersects(CGRect(x: 0, y: 0, width: 1200, height: 800)))
+        #expect(!away.chatFrame.intersects(CGRect(x: 0, y: 0, width: 1200, height: 800)))
+    }
+
     @Test func aRightSidebarMirrorsTheWindowChrome() {
         func layout(position: BrowserSidebarPosition, visible: Bool, hover: Bool = false) -> BrowserWindowChromeLayout {
             BrowserWindowChromeLayout(

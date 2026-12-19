@@ -210,7 +210,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     private let spaceLanding = BrowserNativeAnimation()
     /// The outlined place a held card would take.
     private let spaceDropMarker = BrowserNativeSurface()
-    /// Under a held card: the strip's own color, so the cards it passes over do not show
+    /// Under a held card: a solid backing, so the cards it passes over do not show
     /// through, and the shadow that lifts it.
     private let spaceLift = BrowserNativeSurface()
     private var lastSpaceDragWindowPoint = CGPoint.zero
@@ -377,10 +377,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let listX = BrowserLibraryLayout.columnWidth
         listBackground.frame = NSRect(x: listX, y: 0, width: max(bounds.width - listX, 0), height: height)
         columnShade.frame = NSRect(x: 0, y: 0, width: listX + 1, height: height)
+        // Space cards lie on the window's own background; the lists sit a little darker.
         let showsSpaces = shownSection == .spaces
-        listBackground.fillColor = showsSpaces
-            ? BrowserChromeColors.solidBackground
-            : BrowserLibraryLayout.listShade
+        listBackground.isHidden = showsSpaces
         let showsFilter = shownSection == .archive || shownSection == .downloads ||
             (shownSection == .mobile && mobileDevices.count > 1)
         let searchX = BrowserLibraryLayout.searchX

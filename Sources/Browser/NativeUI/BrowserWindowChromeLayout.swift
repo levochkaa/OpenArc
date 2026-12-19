@@ -21,6 +21,9 @@ struct BrowserWindowChromeLayout {
     /// The chat panel's width while it shows, on the window edge across from the sidebar.
     var chatPanelWidth: CGFloat?
     var isChatOverlay = false
+    /// How far the page, its bars and the panels beside it stand away from the sidebar's side,
+    /// keeping their sizes: the window's whole width once a Library that needs it has taken it.
+    var pageOffset: CGFloat = 0
 
     var edgeInset: CGFloat { isFullscreen ? 0 : BrowserChromeLayout.browserContentEdgeInset }
 
@@ -35,9 +38,12 @@ struct BrowserWindowChromeLayout {
         return chatPanelWidth.map { $0 + BrowserChromeLayout.sidebarOuterPadding - edgeInset } ?? 0
     }
 
-    var contentMinX: CGFloat {
+    /// Where the page starts while nothing moves it away.
+    var restingContentMinX: CGFloat {
         leadingReservedWidth + leadingInset + (sidebarPosition == .right ? chatReservedWidth : 0)
     }
+
+    var contentMinX: CGFloat { restingContentMinX + pageShift }
 
     var chromeTopInset: CGFloat {
         if (showsSiteToolbar && !pageToolbar) || showsBookmarksBar {
@@ -76,7 +82,8 @@ struct BrowserWindowChromeLayout {
     var barWidth: CGFloat {
         let chat = sidebarPosition == .left ? chatReservedWidth : 0
         return max(
-            windowSize.width - contentMinX - trailingInset - trailingReservedWidth - chat - extensionReservedWidth,
+            windowSize.width - restingContentMinX - trailingInset - trailingReservedWidth - chat
+                - extensionReservedWidth,
             0,
         )
     }
@@ -132,7 +139,7 @@ struct BrowserWindowChromeLayout {
         let width = extensionSidePanelWidth ?? 0
         let chat = sidebarPosition == .left ? chatReservedWidth : 0
         return CGRect(
-            x: max(windowSize.width - trailingReservedWidth - trailingInset - chat - width, 0),
+            x: max(windowSize.width - trailingReservedWidth - trailingInset - chat - width, 0) + pageShift,
             y: edgeInset,
             width: width,
             height: max(windowSize.height - edgeInset * 2, 0),
@@ -153,7 +160,7 @@ struct BrowserWindowChromeLayout {
         let width = chatPanelWidth ?? 0
         let inset = isChatOverlay ? BrowserChromeLayout.sidebarHoverOverlayEdgeInset : 0
         let x = sidebarPosition == .left ? windowSize.width - inset - width : inset
-        return CGRect(x: x, y: inset, width: width, height: max(windowSize.height - inset * 2, 0))
+        return CGRect(x: x + pageShift, y: inset, width: width, height: max(windowSize.height - inset * 2, 0))
     }
 
     /// Where the chat panel waits off the window while it is hidden, so it slides in from its edge.
@@ -171,17 +178,21 @@ struct BrowserWindowChromeLayout {
         return CGRect(x: x, y: frame.minY, width: hit, height: frame.height)
     }
 
+    /// `pageOffset` along the x axis: away from the sidebar.
+    private var pageShift: CGFloat { sidebarPosition == .left ? pageOffset : -pageOffset }
+
     /// A full screen page fills the screen; a full screen window does only without its
     /// sidebar, and beside the sidebar keeps the page inset and rounded as in a window.
     static func pageFillsScreen(isWindowFullscreen: Bool, isPageFullscreen: Bool, isSidebarShown: Bool) -> Bool {
         isPageFullscreen || (isWindowFullscreen && !isSidebarShown)
     }
 
-    /// Notes overlay the ordinary toolbar and leave the developer controls visible.
+    /// Notes overlay the ordinary toolbar and leave the developer controls visible. A page
+    /// moved off the window leaves them where it stood.
     func pageNoteFrame(width: CGFloat, height: CGFloat) -> CGRect {
         let gap: CGFloat = 8
         let top = developerToolbarHeight > 0 ? contentMinY : edgeInset
-        let right = max(0, contentFrame.maxX - gap)
+        let right = max(0, contentFrame.maxX - pageShift - gap)
         let fitted = min(width, max(0, right - gap))
         return CGRect(x: right - fitted, y: top + gap, width: fitted, height: height)
     }

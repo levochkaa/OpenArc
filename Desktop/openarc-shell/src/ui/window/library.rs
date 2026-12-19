@@ -65,7 +65,7 @@ const HEADER_HEIGHT: f32 = 27.;
 const LIST_TOP: f32 = 56.;
 /// A download row's "…" button.
 const MORE_SIZE: f32 = 26.;
-/// The page keeps at least this much room beside the Spaces cards, or they cover it.
+/// The page keeps at least this much room beside the Spaces cards, or they take the whole window and it leaves.
 const MINIMUM_PAGE: f32 = 320.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -435,6 +435,22 @@ fn archive_detail(url: &str) -> String {
     text
 }
 
+/// Where an open Library showing Spaces `spaces_width` wide puts the page: its leading edge, and the edge it takes
+/// its width from. Spaces that would leave the page less than `MINIMUM_PAGE` take the whole window, and the page
+/// stands past the window's far edge at the width it has `beside_sidebar` (`libraryTakesWindow`).
+fn spaces_page_edges(window_width: f32, spaces_width: f32, beside_sidebar: f32) -> (f32, f32) {
+    if window_width - spaces_width < MINIMUM_PAGE {
+        (window_width, beside_sidebar)
+    } else {
+        (spaces_width, spaces_width)
+    }
+}
+
+/// How much of the sidebar shows in its place under the Library `shown` of its way in: gone by the middle.
+pub(super) fn sidebar_opacity_under_library(shown: f32) -> f32 {
+    (1. - shown * 2.).clamp(0., 1.)
+}
+
 /// How far a press draws an Easel's card in (`BrowserLibraryEaselTile.pressedScale`).
 const EASEL_CARD_PRESSED_SCALE: f32 = 0.97;
 
@@ -455,11 +471,23 @@ impl BrowserWindow {
         px(WIDTH) + (self.spaces_width(window_width) - px(WIDTH)) * spaces
     }
 
-    /// The room the page leaves the Library: all of it, unless Spaces leave the page too little and cover it.
-    pub(super) fn library_reserved_width(&self, window_width: Pixels) -> Pixels {
-        let width = self.spaces_width(window_width);
-        let reserved = if window_width - width >= px(MINIMUM_PAGE) { width } else { px(WIDTH) };
-        px(WIDTH) + (reserved - px(WIDTH)) * self.library.spaces.value()
+    /// Where the open Library puts the page's leading edge and the edge the page takes its width from, in a
+    /// window whose page starts at `beside_sidebar` without it. A page that Spaces move off the window keeps its
+    /// width, so it is not laid out anew on its way out or back.
+    pub(super) fn library_page_edges(&self, window_width: Pixels, beside_sidebar: Pixels) -> (Pixels, Pixels) {
+        let (leading, width_edge) = spaces_page_edges(
+            f32::from(window_width),
+            f32::from(self.spaces_width(window_width)),
+            f32::from(beside_sidebar),
+        );
+        let spaces = self.library.spaces.value();
+        (px(WIDTH) + (px(leading) - px(WIDTH)) * spaces, px(WIDTH) + (px(width_edge) - px(WIDTH)) * spaces)
+    }
+
+    /// How far Spaces that take the window have moved the page and the panels beside it off it.
+    pub(super) fn library_page_away(&self, window_width: Pixels, beside_sidebar: Pixels, shown: f32) -> Pixels {
+        let (leading, width_edge) = self.library_page_edges(window_width, beside_sidebar);
+        (leading - width_edge).max(px(0.)) * shown
     }
 
     pub(super) fn open_library(&mut self, section: LibrarySection, _window: &mut Window, cx: &mut Context<Self>) {
@@ -767,15 +795,18 @@ impl BrowserWindow {
             .w(width)
             .h(height)
             .child(self.library_swipe_events(cx))
-            .child(
-                div()
-                    .absolute()
-                    .left(px(COLUMN_WIDTH))
-                    .top(px(0.))
-                    .w((width - px(COLUMN_WIDTH)).max(px(0.)))
-                    .h(height)
-                    .bg(if section == LibrarySection::Spaces { theme.solid_background } else { LIST_SHADE }),
-            )
+            // The lists sit a little darker than the window; Space cards lie on the window's own background.
+            .when(section != LibrarySection::Spaces, |root| {
+                root.child(
+                    div()
+                        .absolute()
+                        .left(px(COLUMN_WIDTH))
+                        .top(px(0.))
+                        .w((width - px(COLUMN_WIDTH)).max(px(0.)))
+                        .h(height)
+                        .bg(LIST_SHADE),
+                )
+            })
             // The column of sections lightens toward its edge and ends in a thin light line, so it stands over the
             // list beside it.
             .child(div().absolute().left(px(0.)).top(px(0.)).w(px(COLUMN_WIDTH)).h(height).bg(gpui::linear_gradient(
@@ -2473,6 +2504,24 @@ mod tests {
     fn only_media_and_downloads_are_available_outside_spaces() {
         assert_eq!(LibrarySection::available(true), &[LibrarySection::Media, LibrarySection::Downloads]);
         assert_eq!(LibrarySection::available(false), &LibrarySection::ALL);
+    }
+
+    #[test]
+    fn spaces_that_leave_the_page_too_little_room_move_it_off_the_window_at_its_width() {
+        // Room for the page beside the cards: it starts where they end and takes the rest.
+        assert_eq!(spaces_page_edges(1400., 744., 240.), (744., 744.));
+        assert_eq!(spaces_page_edges(744. + MINIMUM_PAGE, 744., 240.), (744., 744.));
+        // Less than that: the page stands past the window's far edge, as wide as beside the sidebar.
+        assert_eq!(spaces_page_edges(1400., 1272., 240.), (1400., 240.));
+        assert_eq!(spaces_page_edges(1000., 1000., 8.), (1000., 8.));
+    }
+
+    #[test]
+    fn the_sidebar_is_gone_by_the_middle_of_the_librarys_way_in() {
+        assert_eq!(sidebar_opacity_under_library(0.), 1.);
+        assert_eq!(sidebar_opacity_under_library(0.125), 0.75);
+        assert_eq!(sidebar_opacity_under_library(0.5), 0.);
+        assert_eq!(sidebar_opacity_under_library(1.), 0.);
     }
 
     #[test]

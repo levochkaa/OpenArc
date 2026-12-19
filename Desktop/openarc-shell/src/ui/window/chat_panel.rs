@@ -466,12 +466,14 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// The panel and its inner edge's handle in a window `window_width` by `window_height`, `inset` from its edges.
+    /// The panel and its inner edge's handle in a window `window_width` by `window_height`, `inset` from its edges,
+    /// `away` past its place toward its own edge of the window.
     pub(super) fn render_chat_panel(
         &mut self,
         theme: &Theme,
         chrome: &Theme,
         space: Option<openarc_core::space_theme::CoreSpaceTheme>,
+        away: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -522,7 +524,7 @@ impl BrowserWindow {
         // Its place, and the window's edge it waits beyond while hidden.
         let shown_left = if on_right { window_width - inset - width } else { inset };
         let hidden_left = if on_right { window_width } else { -width };
-        let left = hidden_left + (shown_left - hidden_left) * progress;
+        let left = hidden_left + (shown_left - hidden_left) * progress + if on_right { away } else { -away };
         let opacity = progress.clamp(0., 1.);
         let radius = if floating { super::FLOATING_SIDEBAR_RADIUS } else { crate::ui::theme::CONTENT_RADIUS };
         #[cfg(target_os = "macos")]

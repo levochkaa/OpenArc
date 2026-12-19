@@ -39,6 +39,19 @@ final class BrowserContentNSView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// A page moved without a resize takes along what is placed by its place in the
+    /// window, as the docked tools' window is: the host lays out again.
+    override var frame: NSRect {
+        get { super.frame }
+        set {
+            let moved = newValue.origin != super.frame.origin
+            super.frame = newValue
+            if moved {
+                splitPaneBars.hostView?.needsLayout = true
+            }
+        }
+    }
+
     let viewport: BrowserViewportClipView
     let splitPaneBars = BrowserSplitPaneBarsView()
     var onRetryTabCreation: () -> Void = {}

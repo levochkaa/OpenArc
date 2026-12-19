@@ -34,6 +34,8 @@ final class BrowserRootView: NSView {
     private var librarySwipeProgress: CGFloat?
     private var librarySwipeTranslation: CGFloat = 0
     private var librarySwipeStart: CFTimeInterval = 0
+    /// Where a swipe that opens or closes the Library was let go, until the sidebar has taken it up.
+    private var librarySwipeRelease: CGFloat?
     private let toolbar: BrowserSiteControlsNSView
     private lazy var developerToolbar = BrowserDeveloperToolbarView(model: model)
     private let captureToast = BrowserCaptureToastView()
@@ -152,6 +154,7 @@ final class BrowserRootView: NSView {
             developerToolbarHeight: showsDeveloperToolbar ? BrowserDeveloperToolbarView.height : 0,
             chatPanelWidth: isChatPanelPresented ? model.chatPanelWidth : nil,
             isChatOverlay: hoverChat,
+            pageOffset: pageOffsetForLibrary(swipeProgress: librarySwipeProgress),
         )
     }
 
@@ -238,7 +241,8 @@ final class BrowserRootView: NSView {
     private var browserContentTopInset: CGFloat { windowGeometry.edgeInset }
     private var browserContentTrailingInset: CGFloat { windowGeometry.trailingInset }
     private var browserContentBottomInset: CGFloat { windowGeometry.edgeInset }
-    private var browserContentMinX: CGFloat { windowGeometry.contentMinX }
+    /// Where the command bars center from: the page's own place, also while the Library has taken the window.
+    private var browserContentMinX: CGFloat { windowGeometry.restingContentMinX }
 
     /// Spaces are as wide as their cards, up to the window; the other sections keep one width.
     /// Closed, it is the width of the section it opens on, so a swipe in and the slide out
@@ -248,10 +252,19 @@ final class BrowserRootView: NSView {
         return min(BrowserLibraryLayout.spacesWidth(spaceCount: model.spaces.count), bounds.width)
     }
 
-    /// The page sits beside the Library, unless Spaces leave it too little room and cover it.
+    /// Spaces that would leave the page too little room take the whole window: the page
+    /// leaves it by the side across from the sidebar, at the size it has.
+    private var libraryTakesWindow: Bool {
+        (model.librarySection ?? model.lastLibrarySection) == .spaces
+            && bounds.width - presentedLibraryWidth < Self.minimumPageBesideLibrary
+    }
+
+    /// The room the sidebar holds with no Library: the page's edge before the Library arrives.
+    private var sidebarWidthBeforeLibrary: CGFloat { model.isSidebarVisible ? model.sidebarWidth : 0 }
+
+    /// The page sits beside the Library, or keeps its size and moves off the window (`pageOffsetForLibrary`).
     private var libraryReservedWidth: CGFloat {
-        let width = presentedLibraryWidth
-        return bounds.width - width >= Self.minimumPageBesideLibrary ? width : BrowserLibraryLayout.width
+        libraryTakesWindow ? sidebarWidthBeforeLibrary : presentedLibraryWidth
     }
 
     init(model: BrowserChromeModel, updateController: BrowserUpdateController) {
@@ -280,8 +293,9 @@ final class BrowserRootView: NSView {
             margins,
             toolbar,
             bookmarks,
-            library,
+            // The Library slides in over the sidebar, which fades in its place under it.
             sidebar,
+            library,
             extensionResize,
             chatResize,
             revealEdge, chatEdge, chatDismiss,
@@ -823,6 +837,8 @@ final class BrowserRootView: NSView {
         }
     }
 
+    private static func sidebarSwipeOpacity(progress: CGFloat) -> CGFloat { min(max(1 - progress * 2, 0), 1) }
+
     /// The link pill at the page's bottom leading corner, or its trailing one while the pointer is near the leading.
     private func layoutLinkStatus(pointer: CGPoint?) {
         let page = windowGeometry.contentFrame
@@ -854,8 +870,15 @@ final class BrowserRootView: NSView {
         guard let swipeProgress else {
             return model.librarySection == nil ? model.sidebarWidth : libraryReservedWidth
         }
-        let start = model.isSidebarVisible ? model.sidebarWidth : 0
+        let start = sidebarWidthBeforeLibrary
         return start + (libraryReservedWidth - start) * swipeProgress
+    }
+
+    /// How far a Library that takes the window has moved the page off it: all the way when open.
+    private func pageOffsetForLibrary(swipeProgress: CGFloat?) -> CGFloat {
+        guard !isPageFullscreen, libraryTakesWindow else { return 0 }
+        let progress = swipeProgress ?? (model.librarySection == nil ? 0 : 1)
+        return max(bounds.width - sidebarWidthBeforeLibrary, 0) * progress
     }
 
     private func libraryFrame(width: CGFloat, progress: CGFloat) -> CGRect {
@@ -914,12 +937,15 @@ final class BrowserRootView: NSView {
     }
 
     /// `progress` 1 is the Library in place. The page's edge follows the swipe from the
-    /// start, and the sidebar fades and shrinks away over the first half.
+    /// start, and the sidebar fades and shrinks away in its place over the first half,
+    /// under the Library sliding in over it.
     private func followLibrarySwipe(progress: CGFloat) {
         librarySwipeProgress = progress
+        librarySwipeRelease = nil
         library.isHidden = false
         sidebar.isHidden = false
-        sidebar.alphaValue = max(1 - progress * 2, 0)
+        sidebar.layer?.removeAnimation(forKey: "browser.sidebar.library.swipe")
+        sidebar.alphaValue = Self.sidebarSwipeOpacity(progress: progress)
         setSidebarLayerTransform(sidebarSwipeTransform(progress: progress))
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -943,27 +969,44 @@ final class BrowserRootView: NSView {
         CATransaction.commit()
     }
 
+    /// The sidebar's fade and shrink while the Library slides on from where a swipe was let
+    /// go: the same amounts at the same place as under the fingers.
+    private func sidebarAnimation(
+        alongLibrarySlideFrom start: CGFloat,
+        to end: CGFloat,
+        curve: BrowserNativeAnimation.Curve,
+    ) -> CAAnimationGroup {
+        let steps = max(Int((curve.duration * 120).rounded(.up)), 1)
+        let places = (0...steps).map { step in
+            start + (end - start) * curve.value(at: curve.duration * Double(step) / Double(steps))
+        }
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = places.map { Float(Self.sidebarSwipeOpacity(progress: $0)) }
+        let scale = CAKeyframeAnimation(keyPath: "transform")
+        scale.values = places.map { NSValue(caTransform3D: sidebarSwipeTransform(progress: $0)) }
+        let group = CAAnimationGroup()
+        group.animations = [fade, scale]
+        group.duration = curve.duration
+        return group
+    }
+
     private func finishLibrarySwipe(opens: Bool) {
+        let released = librarySwipeProgress
         librarySwipeProgress = nil
         if opens != (model.librarySection != nil) {
+            librarySwipeRelease = released
             model.toggleLibrary()
             return
         }
         // The swipe changed nothing: everything goes back where it was.
-        let opacity = sidebar.alphaValue
-        let transform = sidebar.layer?.transform ?? CATransform3DIdentity
         sidebar.alphaValue = 1
         setSidebarLayerTransform(CATransform3DIdentity)
         sidebar.isHidden = opens
-        if !opens {
-            let fade = BrowserNativeAnimation.Curve.library.layerAnimation(keyPath: "opacity")
-            fade.fromValue = opacity
-            fade.toValue = 1
-            sidebar.layer?.add(fade, forKey: "browser.sidebar.library.fade")
-            let scale = BrowserNativeAnimation.Curve.library.layerAnimation(keyPath: "transform")
-            scale.fromValue = transform
-            scale.toValue = CATransform3DIdentity
-            sidebar.layer?.add(scale, forKey: "browser.sidebar.library.scale")
+        if !opens, let released, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            sidebar.layer?.add(
+                sidebarAnimation(alongLibrarySlideFrom: released, to: 0, curve: .library),
+                forKey: "browser.sidebar.library.swipe",
+            )
         }
         animateNextLayout = true
         nextLayoutCurve = opens ? .libraryOpen : .library
@@ -1220,12 +1263,43 @@ final class BrowserRootView: NSView {
     /// The sidebar shrinks a little and fades as the Library arrives, and comes back the same way.
     private func transitionSidebar(forLibraryPresented presented: Bool) {
         sidebarLibraryEnd += 1
+        let released = librarySwipeRelease
+        librarySwipeRelease = nil
         guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let layer = sidebar.layer
         else {
+            // A swipe may have left it faded and shrunk.
+            sidebar.alphaValue = 1
+            setSidebarLayerTransform(CATransform3DIdentity)
             sidebar.isHidden = presented
             return
         }
+        if let released {
+            // Let go of a swipe, it goes on as it went under the fingers, beside the Library's slide.
+            sidebar.alphaValue = 1
+            setSidebarLayerTransform(CATransform3DIdentity)
+            sidebar.isHidden = false
+            for key in ["scale", "fade", "return"] {
+                layer.removeAnimation(forKey: "browser.sidebar.library.\(key)")
+            }
+            let curve: BrowserNativeAnimation.Curve = presented ? .libraryOpen : .library
+            let group = sidebarAnimation(alongLibrarySlideFrom: released, to: presented ? 1 : 0, curve: curve)
+            guard presented else {
+                layer.add(group, forKey: "browser.sidebar.library.swipe")
+                return
+            }
+            group.fillMode = .forwards
+            group.isRemovedOnCompletion = false
+            layer.add(group, forKey: "browser.sidebar.library.swipe")
+            let end = sidebarLibraryEnd
+            DispatchQueue.main.asyncAfter(deadline: .now() + curve.duration) { [weak self] in
+                guard let self, sidebarLibraryEnd == end else { return }
+                sidebar.isHidden = true
+                layer.removeAnimation(forKey: "browser.sidebar.library.swipe")
+            }
+            return
+        }
+        layer.removeAnimation(forKey: "browser.sidebar.library.swipe")
         let center = CGPoint(
             x: preferences.sidebarPosition == .right
                 ? sidebar.bounds.width - BrowserLibraryLayout.width / 2
@@ -1474,7 +1548,7 @@ final class BrowserRootView: NSView {
             let view = extensionPanel ?? BrowserExtensionSidePanelNSView(hostView: host)
             if extensionPanel == nil {
                 extensionPanel = view
-                addSubview(view, positioned: .above, relativeTo: sidebar)
+                addSubview(view, positioned: .above, relativeTo: library)
                 view.frame = windowGeometry.extensionFrame.offsetBy(dx: windowGeometry.extensionFrame.width, dy: 0)
                 extensionVisibility.setVisible(false, view: view, curve: .sidebar)
             }
@@ -1527,7 +1601,7 @@ final class BrowserRootView: NSView {
             panel.onSelectChat = { [weak model] id in model?.showChatInPanel(id: id) }
             panel.onDeleteChat = { [weak model] id in model?.deleteChat(id: id) }
             panel.onOpenLink = { [weak model] url in model?.openURLInNewTab(url, atTop: true) }
-            addSubview(panel, positioned: .above, relativeTo: sidebar)
+            addSubview(panel, positioned: .above, relativeTo: library)
             panel.frame = windowGeometry.hiddenChatFrame
             chatVisibility.setVisible(false, view: panel, curve: .sidebar)
             chatPanel = panel

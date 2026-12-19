@@ -4775,21 +4775,24 @@ impl Render for BrowserWindow {
             page_fullscreen || (window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.);
         let inset = self.content_edge();
         let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
-        let library_reserved = self.library_reserved_width(window_width);
+        let (library_reserved, library_width_edge) = self.library_page_edges(window_width, sidebar_content_left);
         let content_left = sidebar_content_left + (library_reserved - sidebar_content_left) * library_shown;
         if !moving && self.sidebar_hidden.target() == self.sidebar_hidden.value() && hidden == 1. {
             self.page_widened = false;
         }
         // While the sidebar moves, the page's frame stays where it is with the sidebar gone, and the page moves on
-        // screen only; while the Library moves, the frame keeps the wider of its two places.
-        let page_frame_left = if library_moving {
-            sidebar_content_left.min(library_reserved)
+        // screen only; while the Library moves, the frame keeps the wider of its two places. The frame's width comes
+        // from an edge of its own: a page Spaces move off the window keeps the width it has beside the sidebar.
+        let page_width_left = if library_moving {
+            sidebar_content_left.min(library_width_edge)
         } else if moving || self.page_widened {
             inset
         } else {
-            content_left
+            sidebar_content_left + (library_width_edge - sidebar_content_left) * library_shown
         };
-        let content_width = window_width - page_frame_left - inset;
+        let page_frame_left =
+            if library_moving || moving || self.page_widened { page_width_left } else { content_left };
+        let content_width = window_width - page_width_left - inset;
         let content_left = self.from_sidebar_edge(content_left, content_width, window_width);
         let page_frame_left = self.from_sidebar_edge(page_frame_left, content_width, window_width);
         // An extension's side panel takes the frame's trailing end, and the chat panel the window's edge across from
@@ -5150,7 +5153,7 @@ impl Render for BrowserWindow {
                         .top(px(0.))
                         .bottom(px(0.))
                         .left(sidebar_left)
-                        .opacity(1. - library_shown)
+                        .opacity(library::sidebar_opacity_under_library(library_shown))
                         .child(sidebar.take().unwrap_or_else(|| div().into_any_element())),
                 )
             })
@@ -5346,7 +5349,9 @@ impl Render for BrowserWindow {
             .children(if page_fullscreen {
                 None
             } else {
-                self.render_chat_panel(&theme, &sidebar_theme, selected_theme, window, cx)
+                // Spaces that take the window move it off with the page.
+                let away = self.library_page_away(window_width, sidebar_content_left, library_shown);
+                self.render_chat_panel(&theme, &sidebar_theme, selected_theme, away, window, cx)
             })
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))
