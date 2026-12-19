@@ -201,12 +201,14 @@ on a built app.
 looked at, so its steps are the `openarc` commands' answers and what the run left on the host. Its report is
 `report.json` with the page's picture in `~/Library/Caches/OpenArcParity/linux-headless`.
 
-On 2026-12-19, a build of `626b64e1c`:
+On 2026-12-19, a build of `43a93618f`:
 
 | Platform | Runtime | Input | Steps | Notes |
 | --- | --- | --- | --- | --- |
 | Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on an Xvfb of the app's own, Debug, from a shell without a display | The `openarc` command line | 23 of 23: `serve` and its display, the agent commands, a download, a saved sign-in filled, a restart, the service under systemd, an account of two profiles on a sync server of the run's own | The same copy then runs as the host's service: example.com and a React app opened, typed into and captured; a cookie kept over a restart |
-| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug (`b2d9c134e`, the same shell code) | X server pointer and keyboard | `window`, 28 `person-*`: 29 of 29 | The window is unchanged by the mode; the four `person-*` steps that need a window manager or Windows are not in this platform's scenario |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, Debug | X server pointer and keyboard | `window`, 38 `person-*`: 39 of 39 | The window is unchanged by the mode; the four `person-*` steps that need a window manager or Windows are not in this platform's scenario |
 
 Not run: a headless start from a published AppImage, .deb or .rpm and an update of one; another distribution;
-a sign-in to a real account; Windows and macOS, where `serve` only says the mode is Linux's.
+a sign-in to a real account; a start at boot after the host restarts; Windows and macOS, where `serve` only says
+the mode is Linux's. On the Mac the same commit built without warnings (`./build.sh build`) and passed
+`./build.sh test`, `script/gpui_shell.sh test` (639) and `script/rust_core.sh test` (571).
