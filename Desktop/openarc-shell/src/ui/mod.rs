@@ -120,6 +120,21 @@ pub fn install(cx: &mut App) {
     bind_keys(cx);
     easel_editor::load_fonts(cx);
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
+    // The same from any app, on the Mac, while Settings ▸ Links' switch is on: the launcher takes the typing over
+    // the app in front.
+    #[cfg(target_os = "macos")]
+    {
+        let (pressed, presses) = async_channel::unbounded::<()>();
+        openarc_native::on_small_window_hot_key(move || {
+            pressed.try_send(()).ok();
+        });
+        cx.spawn(async move |cx| {
+            while presses.recv().await.is_ok() {
+                cx.update(small_window::launch);
+            }
+        })
+        .detach();
+    }
     cx.on_action(|_: &small_window::ShowSmallWindows, cx| cx.defer(small_window::show_all));
     cx.on_action(|_: &small_window::CloseSmallWindows, cx| cx.defer(small_window::close_all));
     cx.on_action(|_: &app_menu::DockNewTab, cx| cx.defer(window::windows::new_tab_from_elsewhere));

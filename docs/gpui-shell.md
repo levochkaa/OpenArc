@@ -615,6 +615,12 @@ On macOS, ⌘L and ⌘T in a small window keep focus there. Escape and the close
 A private small window offers Open as Tab in its original private window, even if an ordinary window has since
 come to the front.
 
+On macOS, Settings ▸ Links' small window from any app holds New Small Window's shortcut system-wide while its switch
+is on (`Sources/Browser/GPUIShell/BrowserGPUIGlobalHotKey.swift`, a Carbon hot key, which needs no Accessibility
+permission): the launcher opens over the app in front. A changed shortcut moves the key, turning the switch off lets
+it go, and an installed web app's launch holds none. The control file's `small-window-hot-key` tells whether the
+system gave the key (`held`, `none`): another app may hold the combination.
+
 With the Chrome engine on macOS, Restore Last Closed Tab reopens a small window in its original profile
 and Space and removes its own Archive entry by ID. In GPUI, Close Small Windows also records eligible
 pages for undo and leaves private and sign-in pages out of the Archive.
@@ -655,9 +661,7 @@ slot.
 - Linux: native Wayland, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - What of the earlier AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
-- On the Mac, Settings ▸ Links' small window from any app stores its switch, but nothing registers the system-wide
-  shortcut yet (the AppKit interface's `BrowserGlobalHotKey`).
-- On the Mac, what else only the AppKit interface had: Help ▸ Troubleshooting ▸ Record Trace…, and the telemetry a
+- On the Mac, what only the AppKit interface had: Help ▸ Troubleshooting ▸ Record Trace…, and the telemetry a
   build with a Sentry DSN sends (`BrowserTelemetry`; no build sets one by default).
 - The agent's `repl` ([agent-access.md](agent-access.md)) runs on the Mac alone (`agent/service/repl.rs`): the core
   has a sandboxed launch of the interpreter only there (`core_agent_repl_launch_command`). Linux needs the same for

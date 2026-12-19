@@ -48,6 +48,7 @@
 //!   page-devtools <method> <params>
 //!                              sends a DevTools method to the shown page's engine, as the agent socket does;
 //!                              `page-devtools-answer` gives its answer when it came (`pending` before), cut short
+//!   small-window-hot-key       whether the system holds New Small Window's shortcut for the app (`held`, `none`)
 //!   zoom-level                 the shown page's zoom level as its engine reports it
 //!   certificates               how many certificates the shown page's engine gives for its chain
 //!   picture-in-picture         whether the shown tab's video plays in Picture in Picture (`yes`, `no`)
@@ -918,6 +919,9 @@ impl BrowserWindow {
             "page-devtools-answer" => DEVTOOLS_ANSWER
                 .with(|answer| answer.borrow().clone())
                 .map_or_else(|| "pending".to_owned(), |value| value.chars().take(400).collect()),
+            "small-window-hot-key" => {
+                if openarc_native::small_window_hot_key_registered() { "held" } else { "none" }.to_owned()
+            }
             "zoom-level" => match self.shown_page_id() {
                 Some(page) => format!("{:.3}", self.engine.zoom_level(page)),
                 None => "error: no page".to_owned(),

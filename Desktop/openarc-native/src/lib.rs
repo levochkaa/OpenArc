@@ -283,6 +283,8 @@ mod ffi {
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_guard_touch_bar_finder();
         pub fn oa_native_on_quit_event(handle: extern "C" fn(*mut c_void), context: *mut c_void);
+        pub fn oa_native_small_window_hot_key(pressed: extern "C" fn(*mut c_void), context: *mut c_void);
+        pub fn oa_native_small_window_hot_key_registered() -> bool;
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
         pub fn oa_native_defaults_strings(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
         pub fn oa_native_thumbnail_png(path: *const std::ffi::c_char, max_pixels: i32, length: *mut usize) -> *mut u8;
@@ -1926,6 +1928,35 @@ pub fn on_quit_event(quit: impl Fn() + 'static) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = quit;
+}
+
+/// macOS: New Small Window's shortcut from any app, held while Settings ▸ Links' switch is on; `pressed` runs on the
+/// main thread for each press. Nothing elsewhere.
+pub fn on_small_window_hot_key(pressed: impl Fn() + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::c_void;
+
+        extern "C" fn handle(context: *mut c_void) {
+            // SAFETY: the box below, which lives for the rest of the process.
+            let pressed = unsafe { &*(context as *const Box<dyn Fn()>) };
+            pressed();
+        }
+        let pressed: Box<Box<dyn Fn()>> = Box::new(Box::new(pressed));
+        // SAFETY: the context stays valid for the process's life; the handler runs on the main thread.
+        unsafe { ffi::oa_native_small_window_hot_key(handle, Box::into_raw(pressed) as *mut c_void) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = pressed;
+}
+
+/// macOS: whether the system holds that shortcut for the app now.
+pub fn small_window_hot_key_registered() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; on the main thread.
+    return unsafe { ffi::oa_native_small_window_hot_key_registered() };
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 /// What a confirmation sheet asks.

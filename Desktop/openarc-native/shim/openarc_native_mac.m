@@ -2164,6 +2164,29 @@ void oa_native_on_quit_event(void (*handle)(void* context), void* context) {
                                                     andEventID:kAEQuitApplication];
 }
 
+@protocol OpenArcGlobalHotKeyBridge
++ (void)configureWithHandler:(void (^)(void))handler;
++ (BOOL)isRegistered;
+@end
+
+/// New Small Window's shortcut from any app (Settings ▸ Links): the app's `OpenArcGlobalHotKey` holds the key while
+/// the switch is on and follows the command's shortcut; `pressed` runs on the main thread for each press.
+void oa_native_small_window_hot_key(void (*pressed)(void* context), void* context) {
+  Class<OpenArcGlobalHotKeyBridge> bridge = (Class<OpenArcGlobalHotKeyBridge>)NSClassFromString(@"OpenArcGlobalHotKey");
+  if (![(Class)bridge respondsToSelector:@selector(configureWithHandler:)]) {
+    return;
+  }
+  [bridge configureWithHandler:^{
+    pressed(context);
+  }];
+}
+
+/// Whether the key is held now.
+bool oa_native_small_window_hot_key_registered(void) {
+  Class<OpenArcGlobalHotKeyBridge> bridge = (Class<OpenArcGlobalHotKeyBridge>)NSClassFromString(@"OpenArcGlobalHotKey");
+  return [(Class)bridge respondsToSelector:@selector(isRegistered)] && [bridge isRegistered];
+}
+
 /// The system's share picker for `url` below the rect `x`, `y`, `width`, `height` of `view` (points from its top
 /// left), as a Share button shows it.
 void oa_native_share(void* view, double x, double y, double width, double height, const char* url) {
