@@ -332,7 +332,7 @@ impl Element for NativeViewElement {
             offset,
             scale,
             corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
-            erases_outside: false,
+            eraser: None,
             background: self.0.0.background.get(),
         });
     }
@@ -341,9 +341,22 @@ impl Element for NativeViewElement {
 impl Window {
     /// Makes what was painted so far inside `bounds` but outside its rounded `corner_radii` transparent, within the
     /// current clip, as a layer's corner radius cuts what it holds: what lies behind the window shows there, a
-    /// translucent window's background included. What is painted after it draws over it as usual. Only the macOS
-    /// renderer erases; elsewhere nothing changes.
+    /// translucent window's background included. What is painted after it draws over it as usual. An opaque window
+    /// has nothing behind it to show: there the erased corners come out black, so paint over them or erase only in a
+    /// window whose background shows through.
     pub fn erase_outside_corners(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
+        self.paint_eraser(bounds, corner_radii, crate::Eraser::OutsideCorners);
+    }
+
+    /// Makes what was painted so far inside `bounds`, rounded by `corner_radii`, transparent within the current
+    /// clip, so a translucent window's background shows there under what is painted next. On macOS the window's
+    /// native views lie under the scene and show there too. As with [`Self::erase_outside_corners`], an opaque window
+    /// shows black there.
+    pub fn erase(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
+        self.paint_eraser(bounds, corner_radii, crate::Eraser::Inside);
+    }
+
+    fn paint_eraser(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, eraser: crate::Eraser) {
         let scale_factor = self.scale_factor();
         let bounds = self.snap_bounds(bounds);
         let content_mask = self.snapped_content_mask();
@@ -361,7 +374,7 @@ impl Window {
             offset: Point::default(),
             scale: 1.,
             corner_radii: corner_radii.scale(scale_factor),
-            erases_outside: true,
+            eraser: Some(eraser),
             background: Hsla::transparent_black(),
         });
     }

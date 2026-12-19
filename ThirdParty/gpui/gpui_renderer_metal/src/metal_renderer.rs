@@ -1507,7 +1507,7 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
                     bottom_right: native_view.corner_radii.bottom_right * scale,
                     bottom_left: native_view.corner_radii.bottom_left * scale,
                 },
-                erases_outside: native_view.erases_outside as u32,
+                erases_outside: (native_view.eraser == Some(gpui::Eraser::OutsideCorners)) as u32,
                 padding: [0; 3],
             }
         }))?,

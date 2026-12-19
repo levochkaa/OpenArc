@@ -145,6 +145,8 @@ struct DirectXResources {
 
 struct DirectXRenderPipelines {
     shadow_pipeline: PipelineState<Shadow>,
+    /// The scene's erasers ([`gpui::Window::erase`]) as shadows, drawn with a blend that takes away.
+    eraser_pipeline: PipelineState<Shadow>,
     quad_pipeline: PipelineState<Quad>,
     opaque_quad_pipeline: OpaqueQuadPipeline,
     path_tile_pipeline: PipelineState<PathTile>,
@@ -543,8 +545,17 @@ impl D3D11Renderer {
                     self.draw_polychrome_sprites(texture_id, range.start, range.len())
                 }
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
-                // Native views are only composited on macOS.
-                PrimitiveBatch::NativeViews(_) => Ok(()),
+                // A native view is a window of its own over the scene here; only the erasers among them draw.
+                PrimitiveBatch::NativeViews(range) => {
+                    if scene.native_views[range.clone()]
+                        .iter()
+                        .any(|native_view| native_view.eraser.is_some())
+                    {
+                        self.draw_erasers(range.start, range.len())
+                    } else {
+                        Ok(())
+                    }
+                }
             }
             .with_context(|| {
                 format!(
@@ -819,6 +830,24 @@ impl D3D11Renderer {
             )?;
         }
 
+        if scene
+            .native_views
+            .iter()
+            .any(|native_view| native_view.eraser.is_some())
+        {
+            // One shadow a native view, a view's empty, so a batch's range is the shadows' too.
+            let erasers = scene
+                .native_views
+                .iter()
+                .map(|native_view| native_view.erasing_shadow())
+                .collect::<Vec<_>>();
+            self.pipelines.eraser_pipeline.update_buffer(
+                &devices.device,
+                &devices.device_context,
+                &erasers,
+            )?;
+        }
+
         if !scene.quads.is_empty() {
             self.pipelines.quad_pipeline.update_buffer(
                 &devices.device,
@@ -901,6 +930,22 @@ impl D3D11Renderer {
         }
         let devices = self.devices.as_ref().context("devices missing")?;
         self.pipelines.shadow_pipeline.draw_range(
+            &devices.device_context,
+            self.globals
+                .batch_params_buffer
+                .as_ref()
+                .context("batch params buffer missing")?,
+            start as u32,
+            len as u32,
+        )
+    }
+
+    fn draw_erasers(&mut self, start: usize, len: usize) -> Result<()> {
+        if len == 0 {
+            return Ok(());
+        }
+        let devices = self.devices.as_ref().context("devices missing")?;
+        self.pipelines.eraser_pipeline.draw_range(
             &devices.device_context,
             self.globals
                 .batch_params_buffer
@@ -1167,6 +1212,15 @@ impl DirectXRenderPipelines {
             4,
             create_blend_state(device)?,
         )?;
+        // The shadow's shaders: an eraser is a sharp black shadow, and the blend takes its opacity away from
+        // what is there.
+        let eraser_pipeline = PipelineState::new(
+            device,
+            "eraser_pipeline",
+            ShaderModule::Shadow,
+            4,
+            create_erasing_blend_state(device)?,
+        )?;
         let quad_pipeline = PipelineState::new(
             device,
             "quad_pipeline",
@@ -1215,6 +1269,7 @@ impl DirectXRenderPipelines {
 
         Ok(Self {
             shadow_pipeline,
+            eraser_pipeline,
             quad_pipeline,
             opaque_quad_pipeline,
             path_tile_pipeline,
@@ -1769,6 +1824,25 @@ fn create_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
     desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
     desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;
+    unsafe {
+        let mut state = None;
+        device.CreateBlendState(&desc, Some(&mut state))?;
+        Ok(state.unwrap())
+    }
+}
+
+/// Takes the source's alpha away from what the target holds, its color and its alpha, and adds nothing.
+#[inline]
+fn create_erasing_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
+    let mut desc = D3D11_BLEND_DESC::default();
+    desc.RenderTarget[0].BlendEnable = true.into();
+    desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ZERO;
+    desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
     desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
     desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
     desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;

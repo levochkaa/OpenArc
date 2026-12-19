@@ -126,6 +126,8 @@ struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     opaque_quads: wgpu::RenderPipeline,
     shadows: wgpu::RenderPipeline,
+    /// The scene's erasers ([`gpui::Window::erase`]) as shadows, drawn with a blend that takes away.
+    erasers: wgpu::RenderPipeline,
     path_tiles: wgpu::RenderPipeline,
     underlines: wgpu::RenderPipeline,
     mono_sprites: wgpu::RenderPipeline,
@@ -163,6 +165,8 @@ struct InstanceAllocation {
 struct InstanceBindings {
     quads: InstanceBinding,
     shadows: InstanceBinding,
+    /// One shadow a native view of the scene, a view's empty; `None` in a scene without erasers.
+    erasers: Option<InstanceBinding>,
     path_tiles: PathTileBinding,
     underlines: InstanceBinding,
     monochrome_sprites: InstanceBinding,
@@ -935,6 +939,33 @@ impl WgpuRendererCore {
             &shader_module,
         );
 
+        // The shadow's shaders: an eraser is a sharp black shadow, and the blend takes its opacity away from
+        // what is there, color and alpha, whether the target holds premultiplied color or not.
+        let erasing = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Zero,
+            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let erasers = create_pipeline(
+            "erasers",
+            "vs_shadow",
+            "fs_shadow",
+            &layouts.globals,
+            &layouts.instances,
+            None,
+            wgpu::PrimitiveTopology::TriangleStrip,
+            &[Some(wgpu::ColorTargetState {
+                format: surface_format,
+                blend: Some(wgpu::BlendState {
+                    color: erasing,
+                    alpha: erasing,
+                }),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            false,
+            &shader_module,
+        );
+
         let path_tiles = create_pipeline(
             "path_tiles",
             "vs_path_tile",
@@ -1038,6 +1069,7 @@ impl WgpuRendererCore {
             quads,
             opaque_quads,
             shadows,
+            erasers,
             path_tiles,
             underlines,
             mono_sprites,
@@ -1655,8 +1687,18 @@ impl WgpuRendererCore {
                     // Surfaces are macOS-only for video playback and are not
                     // implemented by the WGPU renderer.
                     PrimitiveBatch::Surfaces(_surfaces) => {}
-                    // Native views are only composited by the Metal renderer.
-                    PrimitiveBatch::NativeViews(_) => {}
+                    // A native view is a window of its own over the scene here; only the erasers among
+                    // them draw.
+                    PrimitiveBatch::NativeViews(range) => {
+                        if let Some(erasers) = &instance_bindings.erasers {
+                            self.draw_instances(
+                                erasers,
+                                &self.resources().pipelines.erasers,
+                                instance_range(range),
+                                &mut pass,
+                            )
+                        }
+                    }
                 }
             }
             if let Some(queries) = queries {
@@ -1722,6 +1764,7 @@ impl WgpuRendererCore {
                 instance_offset,
                 &scene.shadows,
             )?,
+            erasers: self.write_erasers(scene, instance_offset)?,
             path_tiles: self.write_path_tiles(scene, instance_offset)?,
             underlines: self.write_instance_binding(
                 "underlines_bind_group",
@@ -1744,6 +1787,28 @@ impl WgpuRendererCore {
                 &scene.polychrome_sprites,
             )?,
         })
+    }
+
+    /// The scene's erasers as shadows, one a native view so a batch's range is the shadows' too; a view's is empty.
+    fn write_erasers(
+        &mut self,
+        scene: &Scene,
+        instance_offset: &mut u64,
+    ) -> Result<Option<InstanceBinding>> {
+        if !scene
+            .native_views
+            .iter()
+            .any(|native_view| native_view.eraser.is_some())
+        {
+            return Ok(None);
+        }
+        let erasers = scene
+            .native_views
+            .iter()
+            .map(|native_view| native_view.erasing_shadow())
+            .collect::<Vec<_>>();
+        self.write_instance_binding("erasers_bind_group", instance_offset, &erasers)
+            .map(Some)
     }
 
     fn create_texture_bind_group(

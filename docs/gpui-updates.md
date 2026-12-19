@@ -13,7 +13,7 @@ script/gpui_watch.py tick:                            gpui-update skill:
   "started" on Telegram, hold until `done`              Telegram, wait for the owner's OK
 ```
 
-Chromium and Ladybird updates work the same way ([chromium-updates.md](chromium-updates.md), [ladybird-updates.md](ladybird-updates.md)), with two differences. They end in a Beta release, since an engine release carries security fixes; a GPUI update carries none, so it stops at a verified branch. And their upstream is a release to build, where GPUI's is source to port 50 patches onto.
+Chromium and Ladybird updates work the same way ([chromium-updates.md](chromium-updates.md), [ladybird-updates.md](ladybird-updates.md)), with two differences. They end in a Beta release, since an engine release carries security fixes; a GPUI update carries none, so it stops at a verified branch. And their upstream is a release to build, where GPUI's is source to port 51 patches onto.
 
 ## Where GPUI comes from
 

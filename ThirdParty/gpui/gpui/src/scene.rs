@@ -491,10 +491,12 @@ impl Scene {
     /// occurrence overlaps.
     fn keep_first_painted_native_views(&mut self) {
         let native_views = &self.native_views;
+        // An eraser is no view: each stays, and a replayed one may carry the id of another.
         let is_repeated = native_views.iter().enumerate().any(|(index, native_view)| {
-            native_views[..index]
-                .iter()
-                .any(|earlier| earlier.id == native_view.id)
+            native_view.eraser.is_none()
+                && native_views[..index]
+                    .iter()
+                    .any(|earlier| earlier.eraser.is_none() && earlier.id == native_view.id)
         });
         if !is_repeated {
             return;
@@ -502,13 +504,16 @@ impl Scene {
         let mut first_painted: Vec<(NativeViewId, HitboxId)> = Vec::new();
         for operation in &self.paint_operations {
             if let PaintOperation::Primitive(Primitive::NativeView(native_view)) = operation
+                && native_view.eraser.is_none()
                 && !first_painted.iter().any(|(id, _)| *id == native_view.id)
             {
                 first_painted.push((native_view.id, native_view.hitbox_id));
             }
         }
-        self.native_views
-            .retain(|native_view| first_painted.contains(&(native_view.id, native_view.hitbox_id)));
+        self.native_views.retain(|native_view| {
+            native_view.eraser.is_some()
+                || first_painted.contains(&(native_view.id, native_view.hitbox_id))
+        });
     }
 
     #[cfg_attr(
@@ -1301,15 +1306,44 @@ pub struct PaintNativeView {
     pub scale: f32,
     /// The radii of the view's corners on its bounds, before the scale.
     pub corner_radii: Corners<ScaledPixels>,
-    /// No view, but an eraser ([`crate::Window::erase_outside_corners`]): it erases only what lies inside its
-    /// bounds and outside their rounded corners.
-    pub erases_outside: bool,
+    /// No view, but an eraser: what it erases of what was painted before it.
+    pub eraser: Option<Eraser>,
     /// The color to show where the view has not caught up with these bounds,
     /// or a transparent color for none.
     pub background: Hsla,
 }
 
+/// What a [`PaintNativeView`] without a view erases of what was painted before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eraser {
+    /// What lies inside its bounds' rounded corners ([`crate::Window::erase`]).
+    Inside,
+    /// What lies inside its bounds and outside their rounded corners
+    /// ([`crate::Window::erase_outside_corners`]).
+    OutsideCorners,
+}
+
 impl PaintNativeView {
+    /// The eraser as a sharp shadow whose opacity is how much goes, for a renderer that composites no views (Direct3D,
+    /// wgpu): it draws the shadow with a blend that takes away instead of covering. A view gives an empty shadow,
+    /// since its window lies over the scene there.
+    pub fn erasing_shadow(&self) -> Shadow {
+        Shadow {
+            order: self.order,
+            blur_radius: ScaledPixels(0.),
+            bounds: if self.eraser.is_some() { self.bounds } else { Bounds::default() },
+            // The shader keeps an inset shadow inside these: the bounds, square.
+            corner_radii: Corners::default(),
+            content_mask: self.content_mask,
+            color: Hsla::black(),
+            shape_bounds: self.bounds,
+            shape_corner_radii: self.corner_radii,
+            // An inset shadow is the complement of its shape, as an eraser outside the corners is.
+            inset: (self.eraser == Some(Eraser::OutsideCorners)).into(),
+            pad: 0,
+        }
+    }
+
     /// Where the view's hole shows, clipped: its bounds scaled about their top
     /// left corner, then moved by the offset, as the renderer cuts it. What is
     /// painted after the view and overlaps this is drawn over it; ordered by

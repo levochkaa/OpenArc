@@ -541,7 +541,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
     for placement in scene
         .native_views
         .iter()
-        .filter(|native_view| !native_view.erases_outside)
+        .filter(|native_view| native_view.eraser.is_none())
     {
         if !stacking.contains(&placement.id) {
             stacking.push(placement.id);

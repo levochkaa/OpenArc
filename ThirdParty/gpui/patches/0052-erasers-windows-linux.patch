@@ -1,0 +1,439 @@
+Erasers on Windows and Linux, and one that erases inside: the Direct3D and wgpu renderers draw the scene's erasers
+(0029), which only Metal drew, and Window::erase makes what was painted inside a rounded rect transparent, as
+Window::erase_outside_corners does outside its corners. An app whose pages are windows over the scene (Windows,
+Linux) lets a translucent window's background (Mica, a compositor's blur) show under a floating panel with it, and
+cuts what it draws to rounded corners.
+
+Both renderers draw an eraser with the shadow's shaders and a blend that takes the source's alpha away from what the
+target holds: an eraser is a sharp black shadow, an inset one for the corners' outside
+(PaintNativeView::erasing_shadow), so no shader changes and Direct3D's precompiled shaders stay as they are. A batch
+of native views draws at its place in the scene with the depth of the quads before it, so the opaque quads painted
+after an eraser, which are drawn first, keep what they cover. `PaintNativeView::erases_outside` becomes
+`eraser: Option<Eraser>`; the scene keeps every eraser, whatever its id.
+
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 354ede1..8fa7357 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -280,7 +280,7 @@ pub use profiler::{
+ };
+ pub use refineable::{Cascade, CascadeSlot, IsEmpty, Refineable};
+ pub use scene::{
+-    BorderStyle, ContentFade, ContentMask, DrawOrder, HitboxId, MonochromeSprite, NativeViewId, PaddedBool32,
++    BorderStyle, ContentFade, ContentMask, DrawOrder, Eraser, HitboxId, MonochromeSprite, NativeViewId, PaddedBool32,
+     PaintNativeView, PaintSurface, PaintedPath, PathPaint, PolychromeSprite, Primitive,
+     PrimitiveBatch, Quad, Scene, Shadow, SpriteAnimationId, SubpixelSprite, Underline, quad_depth,
+     quad_depth_scale,
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index 47d2a38..10d621c 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -491,10 +491,12 @@ impl Scene {
+     /// occurrence overlaps.
+     fn keep_first_painted_native_views(&mut self) {
+         let native_views = &self.native_views;
++        // An eraser is no view: each stays, and a replayed one may carry the id of another.
+         let is_repeated = native_views.iter().enumerate().any(|(index, native_view)| {
+-            native_views[..index]
+-                .iter()
+-                .any(|earlier| earlier.id == native_view.id)
++            native_view.eraser.is_none()
++                && native_views[..index]
++                    .iter()
++                    .any(|earlier| earlier.eraser.is_none() && earlier.id == native_view.id)
+         });
+         if !is_repeated {
+             return;
+@@ -502,13 +504,16 @@ impl Scene {
+         let mut first_painted: Vec<(NativeViewId, HitboxId)> = Vec::new();
+         for operation in &self.paint_operations {
+             if let PaintOperation::Primitive(Primitive::NativeView(native_view)) = operation
++                && native_view.eraser.is_none()
+                 && !first_painted.iter().any(|(id, _)| *id == native_view.id)
+             {
+                 first_painted.push((native_view.id, native_view.hitbox_id));
+             }
+         }
+-        self.native_views
+-            .retain(|native_view| first_painted.contains(&(native_view.id, native_view.hitbox_id)));
++        self.native_views.retain(|native_view| {
++            native_view.eraser.is_some()
++                || first_painted.contains(&(native_view.id, native_view.hitbox_id))
++        });
+     }
+ 
+     #[cfg_attr(
+@@ -1301,15 +1306,44 @@ pub struct PaintNativeView {
+     pub scale: f32,
+     /// The radii of the view's corners on its bounds, before the scale.
+     pub corner_radii: Corners<ScaledPixels>,
+-    /// No view, but an eraser ([`crate::Window::erase_outside_corners`]): it erases only what lies inside its
+-    /// bounds and outside their rounded corners.
+-    pub erases_outside: bool,
++    /// No view, but an eraser: what it erases of what was painted before it.
++    pub eraser: Option<Eraser>,
+     /// The color to show where the view has not caught up with these bounds,
+     /// or a transparent color for none.
+     pub background: Hsla,
+ }
+ 
++/// What a [`PaintNativeView`] without a view erases of what was painted before it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Eraser {
++    /// What lies inside its bounds' rounded corners ([`crate::Window::erase`]).
++    Inside,
++    /// What lies inside its bounds and outside their rounded corners
++    /// ([`crate::Window::erase_outside_corners`]).
++    OutsideCorners,
++}
++
+ impl PaintNativeView {
++    /// The eraser as a sharp shadow whose opacity is how much goes, for a renderer that composites no views (Direct3D,
++    /// wgpu): it draws the shadow with a blend that takes away instead of covering. A view gives an empty shadow,
++    /// since its window lies over the scene there.
++    pub fn erasing_shadow(&self) -> Shadow {
++        Shadow {
++            order: self.order,
++            blur_radius: ScaledPixels(0.),
++            bounds: if self.eraser.is_some() { self.bounds } else { Bounds::default() },
++            // The shader keeps an inset shadow inside these: the bounds, square.
++            corner_radii: Corners::default(),
++            content_mask: self.content_mask,
++            color: Hsla::black(),
++            shape_bounds: self.bounds,
++            shape_corner_radii: self.corner_radii,
++            // An inset shadow is the complement of its shape, as an eraser outside the corners is.
++            inset: (self.eraser == Some(Eraser::OutsideCorners)).into(),
++            pad: 0,
++        }
++    }
++
+     /// Where the view's hole shows, clipped: its bounds scaled about their top
+     /// left corner, then moved by the offset, as the renderer cuts it. What is
+     /// painted after the view and overlaps this is drawn over it; ordered by
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index 9d293c9..5ae0113 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -332,7 +332,7 @@ impl Element for NativeViewElement {
+             offset,
+             scale,
+             corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
+-            erases_outside: false,
++            eraser: None,
+             background: self.0.0.background.get(),
+         });
+     }
+@@ -341,9 +341,22 @@ impl Element for NativeViewElement {
+ impl Window {
+     /// Makes what was painted so far inside `bounds` but outside its rounded `corner_radii` transparent, within the
+     /// current clip, as a layer's corner radius cuts what it holds: what lies behind the window shows there, a
+-    /// translucent window's background included. What is painted after it draws over it as usual. Only the macOS
+-    /// renderer erases; elsewhere nothing changes.
++    /// translucent window's background included. What is painted after it draws over it as usual. An opaque window
++    /// has nothing behind it to show: there the erased corners come out black, so paint over them or erase only in a
++    /// window whose background shows through.
+     pub fn erase_outside_corners(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
++        self.paint_eraser(bounds, corner_radii, crate::Eraser::OutsideCorners);
++    }
++
++    /// Makes what was painted so far inside `bounds`, rounded by `corner_radii`, transparent within the current
++    /// clip, so a translucent window's background shows there under what is painted next. On macOS the window's
++    /// native views lie under the scene and show there too. As with [`Self::erase_outside_corners`], an opaque window
++    /// shows black there.
++    pub fn erase(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
++        self.paint_eraser(bounds, corner_radii, crate::Eraser::Inside);
++    }
++
++    fn paint_eraser(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, eraser: crate::Eraser) {
+         let scale_factor = self.scale_factor();
+         let bounds = self.snap_bounds(bounds);
+         let content_mask = self.snapped_content_mask();
+@@ -361,7 +374,7 @@ impl Window {
+             offset: Point::default(),
+             scale: 1.,
+             corner_radii: corner_radii.scale(scale_factor),
+-            erases_outside: true,
++            eraser: Some(eraser),
+             background: Hsla::transparent_black(),
+         });
+     }
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index 78dbdec..d2a17b1 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
+@@ -541,7 +541,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+     for placement in scene
+         .native_views
+         .iter()
+-        .filter(|native_view| !native_view.erases_outside)
++        .filter(|native_view| native_view.eraser.is_none())
+     {
+         if !stacking.contains(&placement.id) {
+             stacking.push(placement.id);
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
+index b06e63a..174c3d3 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
+@@ -145,6 +145,8 @@ struct DirectXResources {
+ 
+ struct DirectXRenderPipelines {
+     shadow_pipeline: PipelineState<Shadow>,
++    /// The scene's erasers ([`gpui::Window::erase`]) as shadows, drawn with a blend that takes away.
++    eraser_pipeline: PipelineState<Shadow>,
+     quad_pipeline: PipelineState<Quad>,
+     opaque_quad_pipeline: OpaqueQuadPipeline,
+     path_tile_pipeline: PipelineState<PathTile>,
+@@ -543,8 +545,17 @@ impl D3D11Renderer {
+                     self.draw_polychrome_sprites(texture_id, range.start, range.len())
+                 }
+                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
+-                // Native views are only composited on macOS.
+-                PrimitiveBatch::NativeViews(_) => Ok(()),
++                // A native view is a window of its own over the scene here; only the erasers among them draw.
++                PrimitiveBatch::NativeViews(range) => {
++                    if scene.native_views[range.clone()]
++                        .iter()
++                        .any(|native_view| native_view.eraser.is_some())
++                    {
++                        self.draw_erasers(range.start, range.len())
++                    } else {
++                        Ok(())
++                    }
++                }
+             }
+             .with_context(|| {
+                 format!(
+@@ -819,6 +830,24 @@ impl D3D11Renderer {
+             )?;
+         }
+ 
++        if scene
++            .native_views
++            .iter()
++            .any(|native_view| native_view.eraser.is_some())
++        {
++            // One shadow a native view, a view's empty, so a batch's range is the shadows' too.
++            let erasers = scene
++                .native_views
++                .iter()
++                .map(|native_view| native_view.erasing_shadow())
++                .collect::<Vec<_>>();
++            self.pipelines.eraser_pipeline.update_buffer(
++                &devices.device,
++                &devices.device_context,
++                &erasers,
++            )?;
++        }
++
+         if !scene.quads.is_empty() {
+             self.pipelines.quad_pipeline.update_buffer(
+                 &devices.device,
+@@ -911,6 +940,22 @@ impl D3D11Renderer {
+         )
+     }
+ 
++    fn draw_erasers(&mut self, start: usize, len: usize) -> Result<()> {
++        if len == 0 {
++            return Ok(());
++        }
++        let devices = self.devices.as_ref().context("devices missing")?;
++        self.pipelines.eraser_pipeline.draw_range(
++            &devices.device_context,
++            self.globals
++                .batch_params_buffer
++                .as_ref()
++                .context("batch params buffer missing")?,
++            start as u32,
++            len as u32,
++        )
++    }
++
+     fn draw_quads(&mut self, start: usize, len: usize) -> Result<()> {
+         if len == 0 {
+             return Ok(());
+@@ -1167,6 +1212,15 @@ impl DirectXRenderPipelines {
+             4,
+             create_blend_state(device)?,
+         )?;
++        // The shadow's shaders: an eraser is a sharp black shadow, and the blend takes its opacity away from
++        // what is there.
++        let eraser_pipeline = PipelineState::new(
++            device,
++            "eraser_pipeline",
++            ShaderModule::Shadow,
++            4,
++            create_erasing_blend_state(device)?,
++        )?;
+         let quad_pipeline = PipelineState::new(
+             device,
+             "quad_pipeline",
+@@ -1215,6 +1269,7 @@ impl DirectXRenderPipelines {
+ 
+         Ok(Self {
+             shadow_pipeline,
++            eraser_pipeline,
+             quad_pipeline,
+             opaque_quad_pipeline,
+             path_tile_pipeline,
+@@ -1779,6 +1834,25 @@ fn create_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
+     }
+ }
+ 
++/// Takes the source's alpha away from what the target holds, its color and its alpha, and adds nothing.
++#[inline]
++fn create_erasing_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
++    let mut desc = D3D11_BLEND_DESC::default();
++    desc.RenderTarget[0].BlendEnable = true.into();
++    desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
++    desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
++    desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ZERO;
++    desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
++    desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
++    desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
++    desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;
++    unsafe {
++        let mut state = None;
++        device.CreateBlendState(&desc, Some(&mut state))?;
++        Ok(state.unwrap())
++    }
++}
++
+ #[inline]
+ fn create_opaque_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
+     let mut desc = D3D11_BLEND_DESC::default();
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index e4e51aa..f97cacd 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -1507,7 +1507,7 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+                     bottom_right: native_view.corner_radii.bottom_right * scale,
+                     bottom_left: native_view.corner_radii.bottom_left * scale,
+                 },
+-                erases_outside: native_view.erases_outside as u32,
++                erases_outside: (native_view.eraser == Some(gpui::Eraser::OutsideCorners)) as u32,
+                 padding: [0; 3],
+             }
+         }))?,
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index df12d32..c2a4f45 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -126,6 +126,8 @@ struct WgpuPipelines {
+     quads: wgpu::RenderPipeline,
+     opaque_quads: wgpu::RenderPipeline,
+     shadows: wgpu::RenderPipeline,
++    /// The scene's erasers ([`gpui::Window::erase`]) as shadows, drawn with a blend that takes away.
++    erasers: wgpu::RenderPipeline,
+     path_tiles: wgpu::RenderPipeline,
+     underlines: wgpu::RenderPipeline,
+     mono_sprites: wgpu::RenderPipeline,
+@@ -163,6 +165,8 @@ struct InstanceAllocation {
+ struct InstanceBindings {
+     quads: InstanceBinding,
+     shadows: InstanceBinding,
++    /// One shadow a native view of the scene, a view's empty; `None` in a scene without erasers.
++    erasers: Option<InstanceBinding>,
+     path_tiles: PathTileBinding,
+     underlines: InstanceBinding,
+     monochrome_sprites: InstanceBinding,
+@@ -935,6 +939,33 @@ impl WgpuRendererCore {
+             &shader_module,
+         );
+ 
++        // The shadow's shaders: an eraser is a sharp black shadow, and the blend takes its opacity away from
++        // what is there, color and alpha, whether the target holds premultiplied color or not.
++        let erasing = wgpu::BlendComponent {
++            src_factor: wgpu::BlendFactor::Zero,
++            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
++            operation: wgpu::BlendOperation::Add,
++        };
++        let erasers = create_pipeline(
++            "erasers",
++            "vs_shadow",
++            "fs_shadow",
++            &layouts.globals,
++            &layouts.instances,
++            None,
++            wgpu::PrimitiveTopology::TriangleStrip,
++            &[Some(wgpu::ColorTargetState {
++                format: surface_format,
++                blend: Some(wgpu::BlendState {
++                    color: erasing,
++                    alpha: erasing,
++                }),
++                write_mask: wgpu::ColorWrites::ALL,
++            })],
++            false,
++            &shader_module,
++        );
++
+         let path_tiles = create_pipeline(
+             "path_tiles",
+             "vs_path_tile",
+@@ -1038,6 +1069,7 @@ impl WgpuRendererCore {
+             quads,
+             opaque_quads,
+             shadows,
++            erasers,
+             path_tiles,
+             underlines,
+             mono_sprites,
+@@ -1655,8 +1687,18 @@ impl WgpuRendererCore {
+                     // Surfaces are macOS-only for video playback and are not
+                     // implemented by the WGPU renderer.
+                     PrimitiveBatch::Surfaces(_surfaces) => {}
+-                    // Native views are only composited by the Metal renderer.
+-                    PrimitiveBatch::NativeViews(_) => {}
++                    // A native view is a window of its own over the scene here; only the erasers among
++                    // them draw.
++                    PrimitiveBatch::NativeViews(range) => {
++                        if let Some(erasers) = &instance_bindings.erasers {
++                            self.draw_instances(
++                                erasers,
++                                &self.resources().pipelines.erasers,
++                                instance_range(range),
++                                &mut pass,
++                            )
++                        }
++                    }
+                 }
+             }
+             if let Some(queries) = queries {
+@@ -1722,6 +1764,7 @@ impl WgpuRendererCore {
+                 instance_offset,
+                 &scene.shadows,
+             )?,
++            erasers: self.write_erasers(scene, instance_offset)?,
+             path_tiles: self.write_path_tiles(scene, instance_offset)?,
+             underlines: self.write_instance_binding(
+                 "underlines_bind_group",
+@@ -1746,6 +1789,28 @@ impl WgpuRendererCore {
+         })
+     }
+ 
++    /// The scene's erasers as shadows, one a native view so a batch's range is the shadows' too; a view's is empty.
++    fn write_erasers(
++        &mut self,
++        scene: &Scene,
++        instance_offset: &mut u64,
++    ) -> Result<Option<InstanceBinding>> {
++        if !scene
++            .native_views
++            .iter()
++            .any(|native_view| native_view.eraser.is_some())
++        {
++            return Ok(None);
++        }
++        let erasers = scene
++            .native_views
++            .iter()
++            .map(|native_view| native_view.erasing_shadow())
++            .collect::<Vec<_>>();
++        self.write_instance_binding("erasers_bind_group", instance_offset, &erasers)
++            .map(Some)
++    }
++
+     fn create_texture_bind_group(
+         &self,
+         label: &str,
