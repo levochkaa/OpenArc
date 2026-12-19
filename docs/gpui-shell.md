@@ -62,9 +62,17 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   lying outside them). GPUI's corner overlay is under the page's window there, so the page holder
   itself is rounded with a window region; on Linux, with the X Shape extension (its corners unsmoothed). What the window
   itself draws over a page (bookmark folder panels, the toolbar palette, the tab switcher, the floating sidebar, the
-  link pill) marks itself (`platform::over_pages::marker`, or `marker_rounded` with its corners' radius, so the page
-  and not the window's background shows around them), and the holder's region or shape leaves those parts out, so
-  they show and take clicks over the page. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so
+  link pill) marks itself (`platform::over_pages::marker_rounded` with its corners' radius, so the page and not the
+  page's frame shows around them), and the holder's region or shape leaves those parts out, so they show and take
+  clicks over the page. GPUI clips an element's children to its rectangle, never to its rounded corners, so such a
+  part paints its own rounded fill and nothing square over it. A panel that shows the window's background instead
+  of a fill (the floating sidebar, the chat's preview) takes its layers from `BrowserWindow::floating_panel`
+  (`ui/window/floating_panel.rs`): over a background that shows through (Mica, a compositor's blur) it erases what
+  the page's frame painted under it (`Window::erase`, `patches/0052-erasers-windows-linux.patch`) and lays the
+  window's own fill and the Space's theme there again, each rounded; what GPUI draws in the page's frame itself (an
+  Easel) is cut to the frame's corners the same way (`Window::erase_outside_corners`). The control file's
+  `over-pages` lists the parts, and `checks.py`'s `floating-*` steps look at the floating panels' corners in a
+  picture of the screen. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so
   are its alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
 - **Linux (X11):** the Chrome engine's message loop runs the thread. Chromium's loop there is its own epoll pump,
   which never iterates GLib or reads GPUI's event loop, so GPUI exposes its calloop descriptor

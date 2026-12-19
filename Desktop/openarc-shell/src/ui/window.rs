@@ -4253,6 +4253,7 @@ impl BrowserWindow {
         &self,
         theme: &Theme,
         corners: [gpui::Rgba; 4],
+        cover_corners: [gpui::Rgba; 4],
         erases_corners: bool,
         left: Pixels,
         width: Pixels,
@@ -4337,7 +4338,7 @@ impl BrowserWindow {
                 .relative()
                 .size_full()
                 .child(easel)
-                .when(!fills, |frame| frame.child(frame_corners_cover(corners, erases_corners, easel_corners)))
+                .when(!fills, |frame| frame.child(frame_corners_cover(cover_corners, erases_corners, easel_corners)))
                 .into_any_element()
         }));
         self.content_frame(left, width).child(
@@ -4363,7 +4364,7 @@ impl BrowserWindow {
                                     .bg(theme.content_background)
                                     .child(div().absolute().left(-shift).top(px(0.)).w(width).h(height).child(page))
                                     .when(!fills, |clip| {
-                                        clip.child(frame_corners_cover(corners, erases_corners, None))
+                                        clip.child(frame_corners_cover(cover_corners, erases_corners, None))
                                     }),
                             ),
                             None => match beside {
@@ -4809,25 +4810,34 @@ impl Render for BrowserWindow {
         #[cfg(not(target_os = "macos"))]
         let native_theme = false;
         let background = (!native_theme).then(|| self.render_theme_background(&theme, window));
-        let erases_corners = cfg!(target_os = "macos") && (blurred || native_theme);
-        // What lies behind the page's corners: the Space's theme there, or the window's background.
-        let corners = if native_theme {
-            [gpui::transparent_black().into(); 4]
-        } else {
+        // Over a background that shows through, what GPUI draws in the page's frame is cut to the frame's corners by
+        // erasing what lies outside them (`frame_corners_cover`); an opaque window paints its color there instead.
+        let erases_corners = blurred || native_theme;
+        // What lies behind the page's corners: the Space's theme there, or the window's background. Where the corners
+        // are erased, only what the window painted there itself: the theme over the window's own fill.
+        let corner_colors = |erased: bool| {
+            if native_theme {
+                return [gpui::transparent_black().into(); 4];
+            }
             let size = window.viewport_size();
             let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
             let aspect = width / height;
             let (left, right) = (f32::from(content_left), f32::from(content_left + content_width));
             let (top, bottom) = (f32::from(self.page_top()), height - f32::from(inset));
+            let fill =
+                floating_panel::window_fill(&theme, blurred).unwrap_or(gpui::Rgba { r: 0., g: 0., b: 0., a: 0. });
             [(left, top), (right, top), (right, bottom), (left, bottom)].map(|(x, y)| match &selected_theme {
-                Some(space_theme) if erases_corners => space_theme::tint_at(
-                    space_theme,
-                    aspect,
-                    space_theme::draws_dark(space_theme, theme.dark),
-                    x / width,
-                    y / height,
+                Some(space_theme) if erased => space_theme::over(
+                    space_theme::tint_at(
+                        space_theme,
+                        aspect,
+                        space_theme::draws_dark(space_theme, theme.dark),
+                        x / width,
+                        y / height,
+                    ),
+                    fill,
                 ),
-                None if erases_corners => gpui::Rgba { r: 0., g: 0., b: 0., a: 0. },
+                None if erased => fill,
                 Some(space_theme) => space_theme::color_at(
                     space_theme,
                     aspect,
@@ -4839,6 +4849,10 @@ impl Render for BrowserWindow {
                 None => theme.solid_background,
             })
         };
+        let cover_corners = corner_colors(erases_corners);
+        // What paints over the corners of a page's own window, which nothing can erase (Windows, Linux), keeps the
+        // window's color.
+        let corners = if cfg!(target_os = "macos") { cover_corners } else { corner_colors(false) };
         let mut sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
         // A floating sidebar being pinned moves into place over the page, as it floated, with the floating look:
         // its inset, corners, the Space's theme behind it and its fading border.
@@ -5283,6 +5297,7 @@ impl Render for BrowserWindow {
                         self.render_content(
                             &theme,
                             corners,
+                            cover_corners,
                             erases_corners,
                             content_left,
                             content_width,
@@ -5501,9 +5516,11 @@ fn frame_corners(beside: Option<gpui::Bounds<Pixels>>, width: Pixels, height: Pi
     }
 }
 
-/// What covers the corners of what GPUI draws in the page's frame: the window's background color there, or over the
-/// blur (`erases`, macOS) the corners something reaches (`reached`, as an Easel tells; all four without it) have what
-/// was drawn outside them taken away and the theme alone laid there; the others are the frame's own rounded fill.
+/// What covers the corners of what GPUI draws in the page's frame: the window's background color there, or over a
+/// background that shows through (`erases`: the Mac's material, Mica, a compositor's blur) the corners something
+/// reaches (`reached`, as an Easel tells; all four without it) have what was drawn outside them taken away
+/// ([`Window::erase_outside_corners`]) and what the window itself paints there laid again (`backgrounds`); the others
+/// are the frame's own rounded fill.
 fn frame_corners_cover(
     backgrounds: [gpui::Rgba; 4],
     erases: bool,
@@ -5517,7 +5534,6 @@ fn frame_corners_cover(
         move |bounds, _, window, _| {
             let reached = reached.as_ref().map_or([true; 4], |reached| reached.get());
             let radius = |corner: usize| if reached[corner] { theme::CONTENT_RADIUS } else { px(0.) };
-            #[cfg(target_os = "macos")]
             window.erase_outside_corners(
                 bounds,
                 gpui::Corners {
@@ -5527,8 +5543,6 @@ fn frame_corners_cover(
                     bottom_left: radius(3),
                 },
             );
-            #[cfg(not(target_os = "macos"))]
-            let _ = radius;
             let mut index = 0;
             paint_corner_paths(
                 bounds,

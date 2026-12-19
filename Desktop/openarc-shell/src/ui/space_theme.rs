@@ -93,6 +93,32 @@ pub fn tint_at(theme: &CoreSpaceTheme, aspect: f32, dark: bool, u: f32, v: f32) 
     Rgba { r: straight(red), g: straight(green), b: straight(blue), a: alpha.clamp(0., 1.) }
 }
 
+/// `top` laid over `base`, either of them translucent: the color and opacity of the two together.
+pub fn over(top: Rgba, base: Rgba) -> Rgba {
+    let alpha = top.a + base.a * (1. - top.a);
+    if alpha <= 0. {
+        return Rgba { r: 0., g: 0., b: 0., a: 0. };
+    }
+    let channel = |top_value: f32, base_value: f32| (top_value * top.a + base_value * base.a * (1. - top.a)) / alpha;
+    Rgba { r: channel(top.r, base.r), g: channel(top.g, base.g), b: channel(top.b, base.b), a: alpha }
+}
+
+#[test]
+fn a_color_over_another_keeps_what_shows_of_each() {
+    let clear = Rgba { r: 0., g: 0., b: 0., a: 0. };
+    let red = Rgba { r: 1., g: 0., b: 0., a: 0.5 };
+    let blue = Rgba { r: 0., g: 0., b: 1., a: 0.5 };
+    assert_eq!(over(red, clear), red);
+    assert_eq!(over(clear, blue), blue);
+    assert_eq!(over(clear, clear), clear);
+    let both = over(red, blue);
+    assert!((both.a - 0.75).abs() < 1e-6);
+    // Premultiplied, red gives 0.5 and blue 0.25 of the 0.75 that shows.
+    assert!((both.r - 0.5 / 0.75).abs() < 1e-6 && (both.b - 0.25 / 0.75).abs() < 1e-6);
+    let opaque = Rgba { r: 0.2, g: 0.4, b: 0.6, a: 1. };
+    assert_eq!(over(opaque, blue), opaque);
+}
+
 /// The window's background at `u`, `v` (0 to 1 across and down): the theme over `base`.
 pub fn color_at(theme: &CoreSpaceTheme, aspect: f32, dark: bool, u: f32, v: f32, base: Rgba) -> Rgba {
     let Some((_, drawn)) = drawn(theme, aspect, dark) else { return base };
