@@ -477,6 +477,8 @@ final class BrowserRootView: NSView {
         chatDismiss.onPressInside = { [weak self] point in
             // The header toggle handles its own click on mouse-up.
             guard let self, hoverChat, chatPanel?.containsToggle(atWindowPoint: point) != true else { return }
+            // Its edge resizes the preview, which stays one.
+            guard !chatResize.convert(chatResize.bounds, to: nil).contains(point) else { return }
             model.dismissCommandBar()
             model.chatPanelPresentation = .pinned
             refresh()
@@ -1584,7 +1586,7 @@ final class BrowserRootView: NSView {
 
     /// Shows the chat panel the model asks for, sliding in from its edge the first time.
     private func refreshChatPanel() {
-        chatResize.isHidden = !isChatPanelPresented || hoverChat
+        chatResize.isHidden = !isChatPanelPresented
         chatResize.hapticsEnabled = preferences.hapticFeedbackEnabled
         // The panel grows toward the page.
         chatResize.direction = preferences.sidebarPosition == .left ? -1 : 1
@@ -1677,7 +1679,8 @@ final class BrowserRootView: NSView {
     }
 
     private func dismissHoverChat() {
-        guard hoverChat else { return }
+        // A drag of the preview's edge may run past the width it stops at.
+        guard hoverChat, !chatResize.isResizing else { return }
         model.chatPanelPresentation = .hidden
         refresh()
     }

@@ -42,6 +42,7 @@ mod ffi {
         pub fn oa_native_text_substitution_defaults() -> i32;
         pub fn oa_native_set_window_floating(view: *mut c_void, floating: bool);
         pub fn oa_native_window_floating(view: *mut c_void) -> bool;
+        pub fn oa_native_pointer_in_window(view: *mut c_void, x: *mut f64, y: *mut f64) -> bool;
         pub fn oa_native_find_pasteboard_string() -> *mut c_char;
         pub fn oa_native_find_pasteboard_change_count() -> std::ffi::c_long;
         pub fn oa_native_set_find_pasteboard_string(text: *const c_char);
@@ -416,6 +417,19 @@ pub unsafe fn set_window_floating(view: *mut std::ffi::c_void, floating: bool) {
     };
     #[cfg(not(target_os = "macos"))]
     let _ = (view, floating);
+}
+
+/// Where the pointer is in the window holding `view`, in points from the window's top left, wherever the pointer and
+/// the window are; none without a window.
+///
+/// # Safety
+///
+/// As [`set_window_floating`].
+#[cfg(target_os = "macos")]
+pub unsafe fn pointer_in_window(view: *mut std::ffi::c_void) -> Option<(f64, f64)> {
+    let (mut x, mut y) = (0., 0.);
+    // SAFETY: the caller vouches for `view`; the shim writes two values.
+    unsafe { ffi::oa_native_pointer_in_window(view, &mut x, &mut y) }.then_some((x, y))
 }
 
 /// Whether the window holding `view` floats.

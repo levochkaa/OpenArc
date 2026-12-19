@@ -23,6 +23,17 @@ const MIN_WIDTH: f32 = 320.;
 const MAX_WIDTH: f32 = 720.;
 /// Between the panel and the page's frame (`sidebarOuterPadding`), and the handle's width on its inner edge.
 const GAP: f32 = 8.;
+/// How often the window looks where the pointer is while the preview shows: over the page the pointer is the
+/// page's own window's on Windows and Linux, and the window hears nothing of it.
+const FOLLOW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(60);
+
+/// Whether a pointer `distance` in from the panel's edge of the window, at `y` in a window `height` tall, has left
+/// a preview `reach` wide (the panel, its inset and the strip beside it where its edge is taken to resize it): past
+/// that strip, or as far outside the window.
+fn preview_left(distance: Pixels, y: Pixels, reach: Pixels, height: Pixels) -> bool {
+    let zone = super::HOVER_SIDEBAR_SAFE_ZONE;
+    distance > reach || distance < -zone || y < -zone || y > height + zone
+}
 
 #[cfg(target_os = "macos")]
 struct Hosted {
@@ -69,6 +80,8 @@ pub(super) struct ChatPanel {
     chat: Option<String>,
     presentation: Presentation,
     reveal: Option<gpui::Task<()>>,
+    /// While the preview shows, the window looks where the pointer is and lets the preview go once it has left.
+    follow: Option<gpui::Task<()>>,
     wait_for_edge_exit: bool,
     reserve: Animated,
     /// A preview needs its own background until the page has moved out from underneath.
@@ -96,6 +109,7 @@ impl Default for ChatPanel {
             chat: None,
             presentation: Presentation::Hidden,
             reveal: None,
+            follow: None,
             wait_for_edge_exit: false,
             reserve: Animated::new(0.),
             pinning_preview: false,
@@ -115,6 +129,7 @@ impl Default for ChatPanel {
 impl ChatPanel {
     fn present(&mut self, preview: bool) {
         self.reveal = None;
+        self.follow = None;
         self.wait_for_edge_exit = false;
         self.held_for_check = false;
         self.pinning_preview = !preview && self.presentation == Presentation::Preview;
@@ -144,6 +159,7 @@ impl ChatPanel {
 
     fn dismiss(&mut self) {
         self.resize = None;
+        self.follow = None;
         self.held_for_check = false;
         self.handle = ResizeHandle::default();
         self.pinning_preview = false;
@@ -166,6 +182,23 @@ impl BrowserWindow {
 
     pub(super) fn chat_pinned(&self) -> bool {
         self.chat_panel.presentation == Presentation::Pinned
+    }
+
+    /// How the panel shows (`hidden`, `preview` from the window's edge, `pinned` beside the page) and how wide it is,
+    /// for a check.
+    pub(super) fn chat_presentation(&self) -> (&'static str, f32) {
+        let name = match self.chat_panel.presentation {
+            Presentation::Hidden | Presentation::LeavingPreview => "hidden",
+            Presentation::Preview => "preview",
+            Presentation::Pinned => "pinned",
+        };
+        (name, self.chat_panel.width)
+    }
+
+    /// Where the panel's own Show or Hide Chat button is, where GPUI draws the panel and it shows.
+    pub(super) fn chat_toggle_bounds(&self, cx: &gpui::App) -> Option<gpui::Bounds<Pixels>> {
+        let view = self.chat_panel.view.as_ref().filter(|_| self.chat_shown())?;
+        view.read(cx).toggle_bounds()
     }
 
     /// The engine made or closed a page: a page the chat showed is the panel's to place or let go.
@@ -234,6 +267,7 @@ impl BrowserWindow {
             .top(px(0.))
             .bottom(px(0.))
             .w(width)
+            .child(crate::ui::tooltip::anchor(&self.tooltips.anchors, "browser.chat-panel.reveal".into()))
             .on_hover(cx.listener(|this, entered: &bool, window, cx| {
                 this.chat_panel.reveal = None;
                 if !*entered {
@@ -416,6 +450,7 @@ impl BrowserWindow {
         self.chat_panel.present(preview);
         crate::ui::app_menu::refresh(cx);
         if preview {
+            self.follow_chat_preview(window, cx);
             cx.notify();
             return;
         }
@@ -459,6 +494,39 @@ impl BrowserWindow {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Lets the preview go once the pointer has left it, wherever the pointer is: a move over the window reaches the
+    /// preview's own watcher, but over a page on Windows and Linux, or outside the window, nothing does.
+    fn follow_chat_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.chat_panel.follow = Some(cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(FOLLOW_INTERVAL).await;
+                let shown = this.update_in(cx, |this, window, cx| {
+                    let panel = &this.chat_panel;
+                    if panel.presentation != Presentation::Preview {
+                        return false;
+                    }
+                    // A check's preview stays without the pointer, and a drag of its edge holds it.
+                    if panel.held_for_check || panel.resize.is_some() {
+                        return true;
+                    }
+                    let Some(pointer) = super::link_status::pointer_in(window) else { return true };
+                    let size = window.viewport_size();
+                    let on_right = !crate::ui::settings::prefs::sidebar_on_right();
+                    let distance = if on_right { size.width - pointer.x } else { pointer.x };
+                    let reach = px(panel.width) + super::HOVER_SIDEBAR_INSET + super::HOVER_SIDEBAR_SAFE_ZONE;
+                    if preview_left(distance, pointer.y, reach, size.height) {
+                        this.dismiss_chat(cx);
+                        return false;
+                    }
+                    true
+                });
+                if !shown.unwrap_or(false) {
+                    break;
+                }
+            }
+        }));
     }
 
     fn end_chat_resize(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -509,7 +577,10 @@ impl BrowserWindow {
                             && distance > width + inset + super::HOVER_SIDEBAR_SAFE_ZONE
                         {
                             view.update(cx, |this, cx| {
-                                if this.chat_panel.presentation == Presentation::Preview {
+                                // A drag of the preview's edge may run ahead of the frame that widens it.
+                                if this.chat_panel.presentation == Presentation::Preview
+                                    && this.chat_panel.resize.is_none()
+                                {
                                     this.dismiss_chat(cx);
                                 }
                             })
@@ -582,7 +653,14 @@ impl BrowserWindow {
             // Pages draw over the window elsewhere: while the panel slides over the page, the page gives way.
             None => (None, crate::platform::over_pages::marker_rounded(radius).into_any_element()),
         };
-        let handle_left = if on_right { left - px(GAP) } else { left + width };
+        // Docked, the handle is the gap between the panel and the page. Floating, it is the panel's own inner edge:
+        // beside it lies the page, whose window takes the pointer on Windows and Linux.
+        let handle_left = match (floating, on_right) {
+            (false, true) => left - px(GAP),
+            (false, false) => left + width,
+            (true, true) => left,
+            (true, false) => left + width - px(GAP),
+        };
         let resizing = self.chat_panel.resize.is_some();
         let handle = self
             .chat_panel
@@ -594,6 +672,9 @@ impl BrowserWindow {
             .top(inset)
             .w(px(GAP))
             .h(height)
+            // Over the floating panel its press is the handle's alone: the panel under it would pin itself.
+            .occlude()
+            .child(crate::ui::tooltip::anchor(&self.tooltips.anchors, "browser.chat-panel.resize".into()))
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
@@ -636,6 +717,9 @@ impl BrowserWindow {
                         .w(width)
                         .h(height)
                         .overflow_hidden()
+                        // What lies under the floating panel (the toolbar's own chat button) neither shows its
+                        // tooltip nor takes the press meant for the panel's.
+                        .occlude()
                         .children(backdrop)
                         .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                             // The toggle emits its own action on mouse-up.
@@ -657,7 +741,8 @@ impl BrowserWindow {
                         .child(content)
                         .child(over),
                 )
-                .children(self.chat_pinned().then_some(handle))
+                // The preview's edge resizes it too, as the floating sidebar's does.
+                .children(self.chat_shown().then_some(handle))
                 .children(watcher)
                 .children(tracking)
                 .into_any_element(),
@@ -741,6 +826,18 @@ mod tests {
         assert_eq!(panel.overlay(), 0.);
         panel.present(false);
         assert_eq!(panel.overlay(), 0.);
+    }
+
+    #[test]
+    fn a_preview_goes_once_the_pointer_is_past_its_strip_or_as_far_outside_the_window() {
+        let (reach, height) = (px(421.), px(800.));
+        assert!(!preview_left(px(0.), px(400.), reach, height));
+        assert!(!preview_left(px(421.), px(400.), reach, height), "The strip beside the edge still holds it");
+        assert!(preview_left(px(422.), px(400.), reach, height));
+        assert!(!preview_left(px(-10.), px(400.), reach, height), "A little past the window's own edge");
+        assert!(preview_left(px(-17.), px(400.), reach, height));
+        assert!(preview_left(px(200.), px(-17.), reach, height));
+        assert!(preview_left(px(200.), px(817.), reach, height));
     }
 
     #[test]

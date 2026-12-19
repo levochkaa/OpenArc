@@ -552,6 +552,46 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         x, y, width, height, scale = place(command)
         return x + width / 2, y + height / 2, scale
 
+    def chat_button(shown: bool):
+        def run():
+            # The toolbar's Show Chat button, and with it the preview from the window's edge.
+            driver.command(f"pref-flag browser.settings.chatButtonShown {int(shown)}")
+            if driver.state().get("chat_shown"):
+                driver.command("action openarc::ToggleChat")
+            driver.person_move_page(0.6, 0.5)
+            time.sleep(1)
+        return run
+
+    def rest_on_chat_edge():
+        # From the page onto the window's edge on the chat's side, where the pointer rests.
+        driver.person_move_page(0.6, 0.5)
+        driver.person_move(*middle("anchor browser.chat-panel.reveal"))
+        time.sleep(1.5)
+
+    def press_chat_toggle():
+        # Its upper part, which lies over the toolbar's own Show Chat button.
+        x, y, width, height, scale = anchor("browser.chat-panel.toggle")
+        driver.person_click(x + width / 2, y + height * 0.25, scale)
+        time.sleep(1)
+
+    def drag_chat_edge(dx: float):
+        def run():
+            seen["chat_width"] = driver.state().get("chat_width")
+            x, y, width, height, scale = anchor("browser.chat-panel.resize")
+            start = (x + width / 2, y + height / 2)
+            driver.person_drag(start, (start[0] + dx, start[1]), scale)
+            time.sleep(0.5)
+        return run
+
+    def chat_wider(by: float):
+        def check(state: dict) -> list[str]:
+            before, now = seen.get("chat_width"), state.get("chat_width")
+            problems = expect(state, chat_presentation="preview")
+            if before is None or now is None or abs(now - before - by) > 3:
+                problems.append(f"the chat is {now} wide after {before}, not {by:+g}")
+            return problems
+        return check
+
     def new_tab(page: str):
         def run():
             seen["tabs"] = len(driver.state().get("tabs") or [])
@@ -644,6 +684,24 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-address-menu", click("browser.sidebar.url", "right"),
          dict(menu=lambda items: bool(items) and len(items) >= 3)),
         ("person-address-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        # The chat's preview: the pointer resting on the window's edge shows it.
+        ("person-chat-preview-ready", chat_button(True), dict(chat_presentation="hidden")),
+        ("person-chat-preview-reveals", rest_on_chat_edge, dict(chat_presentation="preview")),
+        # Its Show Chat button lies over the toolbar's: the pointer there is on the panel's alone, and a press
+        # anywhere on it keeps the chat beside the page, where the same press hides it.
+        ("person-chat-preview-toggle-hover",
+         lambda: (driver.person_move(*center("browser.chat-panel.toggle")), time.sleep(1)),
+         dict(chat_presentation="preview", hovered=None)),
+        ("person-chat-preview-toggle-pins", press_chat_toggle, dict(chat_presentation="pinned")),
+        ("person-chat-toggle-hides", press_chat_toggle, dict(chat_presentation="hidden")),
+        # Its inner edge widens and narrows the preview, which stays.
+        ("person-chat-preview-again", rest_on_chat_edge, dict(chat_presentation="preview")),
+        ("person-chat-preview-edge-widens", drag_chat_edge(-80), chat_wider(80)),
+        ("person-chat-preview-edge-narrows", drag_chat_edge(80), chat_wider(-80)),
+        # It goes once the pointer has left it for the page, whose own window takes the pointer.
+        ("person-chat-preview-leaves", lambda: (driver.person_move_page(0.3, 0.5), time.sleep(1.5)),
+         dict(chat_presentation="hidden")),
+        ("person-chat-preview-done", chat_button(False), dict(chat_presentation="hidden")),
     ]
 
 

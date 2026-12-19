@@ -758,6 +758,10 @@ struct BrowserChatPanelGeometryTests {
             #expect(preview.chatFrame.maxY == 800 - inset)
             #expect(preview.chatFrame.minX == (side == .left ? 1200 - 456 - inset : inset))
             #expect(preview.hiddenChatFrame.size == preview.chatFrame.size)
+            #expect(preview.chatFrame.contains(preview.chatResizeFrame), "The preview's own inner edge resizes it")
+            #expect(side == .left
+                ? preview.chatResizeFrame.minX == preview.chatFrame.minX
+                : preview.chatResizeFrame.maxX == preview.chatFrame.maxX)
             let pinned = Self.layout(side, chat: 456)
             #expect(preview.chatFrame == pinned.chatFrame
                 .offsetBy(dx: side == .left ? -inset : inset, dy: 0)

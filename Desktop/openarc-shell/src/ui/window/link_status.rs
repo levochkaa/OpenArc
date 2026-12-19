@@ -49,17 +49,22 @@ pub(in crate::ui) struct LinkStatus {
 const FOLLOW_INTERVAL: Duration = Duration::from_millis(50);
 
 /// The pointer in the window's points, as the system has it: over the page too, which keeps it from the window.
-fn pointer_in(window: &Window) -> Option<gpui::Point<Pixels>> {
-    let origin = window.bounds().origin;
+pub(super) fn pointer_in(window: &Window) -> Option<gpui::Point<Pixels>> {
+    // The window's own account of it on the Mac: its bounds count from its screen, the pointer from the first one.
     #[cfg(target_os = "macos")]
-    let (x, y) = openarc_native::pip::mouse_location();
+    {
+        let view = crate::platform::native_view(window)?;
+        // SAFETY: the view of a live window, on the main thread.
+        let (x, y) = unsafe { openarc_native::commands::pointer_in_window(view) }?;
+        Some(gpui::point(px(x as f32), px(y as f32)))
+    }
     #[cfg(not(target_os = "macos"))]
-    let (x, y) = {
+    {
+        let origin = window.bounds().origin;
         let scale = f64::from(window.scale_factor()).max(0.1);
         let (x, y) = openarc_native::overlay::pointer()?;
-        (f64::from(x) / scale, f64::from(y) / scale)
-    };
-    Some(gpui::point(px(x as f32) - origin.x, px(y as f32) - origin.y))
+        Some(gpui::point(px((f64::from(x) / scale) as f32) - origin.x, px((f64::from(y) / scale) as f32) - origin.y))
+    }
 }
 
 /// The address as the pill shows it: no scheme, no `www.`, no trailing slash.

@@ -333,6 +333,19 @@ bool oa_native_window_floating(void* view) {
   return OpenArcCommandsWindow(view).level == NSFloatingWindowLevel;
 }
 
+/// Where the pointer is in the window holding `view`, in points from the window's top left, as the system has it now:
+/// on any screen, over anything in the window or outside it. False without a window.
+bool oa_native_pointer_in_window(void* view, double* x, double* y) {
+  NSWindow* window = OpenArcCommandsWindow(view);
+  if (!window) {
+    return false;
+  }
+  const NSPoint point = window.mouseLocationOutsideOfEventStream;
+  *x = point.x;
+  *y = NSHeight(window.contentView.frame) - point.y;
+  return true;
+}
+
 /// The find pasteboard's text, which Use Selection to Find fills; NULL without text. The caller frees the answer.
 char* oa_native_find_pasteboard_string(void) {
   @autoreleasepool {

@@ -31,7 +31,8 @@
 //!                              answers the password prompt, as its buttons do (fill: its first sign-in, or the nth)
 //!   pin-extension <id>         Pin on the extension's menu
 //!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
-//!                              points from its top left, and its pixels per point
+//!                              points from its top left, and its pixels per point; the chat panel's own
+//!                              `browser.chat-panel.toggle`, its edge's `.resize` and the window's edge's `.reveal` too
 //!   anchors                    the ids of the elements with a tooltip the window laid out last
 //!   tab-anchor <title>         the same for a tab's row in the sidebar, by the start of its title
 //!   tab-close-anchor <title>   the same for the row's close button, there while the pointer is on the row
@@ -335,7 +336,14 @@ impl BrowserWindow {
                 ids.sort();
                 ids.join(" ")
             }
-            "anchor" => match self.tooltips.anchors.borrow().get(argument) {
+            "anchor" => match self
+                .tooltips
+                .anchors
+                .borrow()
+                .get(argument)
+                .copied()
+                .or_else(|| self.chat_toggle_bounds(cx).filter(|_| argument == "browser.chat-panel.toggle"))
+            {
                 Some(bounds) => format!(
                     "{} {} {} {} {}",
                     f32::from(bounds.origin.x),
@@ -499,6 +507,8 @@ impl BrowserWindow {
             "pref-flag" => match argument.rsplit_once(' ') {
                 Some((key, value @ ("0" | "1"))) => {
                     crate::ui::settings::prefs::set_flag(key, value == "1");
+                    // The window draws by it at once, as it does when Settings changes it.
+                    cx.notify();
                     "ok".to_owned()
                 }
                 _ => "error: pref-flag <key> <0|1>".to_owned(),
@@ -990,6 +1000,8 @@ impl BrowserWindow {
             crate::ui::pip::describe(cx).iter().map(|row| text(row)).collect::<Vec<_>>().join(","),
         );
         let extras = format!("{extras},\"page_note\":{}", optional(self.page_note_text()));
+        let (chat_presentation, chat_width) = self.chat_presentation();
+        let extras = format!("{extras},\"chat_presentation\":\"{chat_presentation}\",\"chat_width\":{chat_width}");
         let extras = format!(
             "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{},\"chat_pages\":{}",
             self.chat_shown(),

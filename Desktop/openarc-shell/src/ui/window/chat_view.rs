@@ -8,7 +8,12 @@
 //! its document carries the policy that keeps it off the network (`openarc_core::chat::html`). The messages' and answers' text selects by a
 //! drag, a paragraph at a time, and Copy takes it.
 
-use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    ops::Range,
+    rc::Rc,
+};
 
 use gpui::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, CursorStyle, Entity, EventEmitter, FocusHandle,
@@ -245,6 +250,8 @@ pub(crate) enum ChatViewEvent {
 pub(crate) struct ChatView {
     chrome: Theme,
     floating: bool,
+    /// Where the header's Show or Hide Chat button was laid out last, for a check's pointer.
+    toggle_bounds: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
     chat: Option<String>,
     editor: Entity<CodeEditor>,
     scroll: ScrollHandle,
@@ -311,6 +318,7 @@ impl ChatView {
         Self {
             chrome: Theme::for_window(window),
             floating: false,
+            toggle_bounds: Rc::default(),
             chat: None,
             editor,
             scroll: ScrollHandle::new(),
@@ -331,6 +339,11 @@ impl ChatView {
     pub(super) fn set_chrome(&mut self, theme: Theme, floating: bool) {
         self.floating = floating;
         self.chrome = theme;
+    }
+
+    /// The header's Show or Hide Chat button in the window, once the panel has been laid out.
+    pub(crate) fn toggle_bounds(&self) -> Option<gpui::Bounds<Pixels>> {
+        self.toggle_bounds.get()
     }
 
     pub(crate) fn page_count(&self) -> usize {
@@ -995,7 +1008,11 @@ impl ChatView {
                     .map_or_else(|| label.clone(), |keys| format!("{label}  {keys}"));
                 cx.new(|_| Tip(text.into())).into()
             })
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::Toggle)));
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::Toggle)))
+            .child({
+                let bounds = self.toggle_bounds.clone();
+                gpui::canvas(move |place, _, _| bounds.set(Some(place)), |_, _, _, _| {}).absolute().size_full()
+            });
         div()
             .flex_none()
             .h(px(HEADER_HEIGHT))

@@ -170,11 +170,13 @@ struct BrowserWindowChromeLayout {
         return CGRect(x: x, y: frame.minY, width: frame.width, height: frame.height)
     }
 
-    /// The handle on the chat panel's inner edge, toward the page.
+    /// The handle on the chat panel's inner edge, toward the page: the gap between them beside the page, and the
+    /// panel's own edge while it floats over the page.
     var chatResizeFrame: CGRect {
         let frame = chatFrame
         let hit = BrowserChromeLayout.sidebarResizeHitWidth
-        let x = sidebarPosition == .left ? frame.minX - hit : frame.maxX
+        let outside = sidebarPosition == .left ? frame.minX - hit : frame.maxX
+        let x = isChatOverlay ? outside + (sidebarPosition == .left ? hit : -hit) : outside
         return CGRect(x: x, y: frame.minY, width: hit, height: frame.height)
     }
 
