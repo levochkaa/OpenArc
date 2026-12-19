@@ -58,17 +58,28 @@ OPENARC_STAGE_CHROMIUM=0 ./build.sh build
 
 ## Toward the Mac App Store
 
-The WebKit-only bundle runs; these steps remain before a submission:
+The WebKit-only bundle runs, in the App Sandbox too: a copy of it with its own bundle id, signed with
+`com.apple.security.app-sandbox`, network client and server, and user-selected and Downloads folder access, starts
+the GPUI shell in its container (2026-12-20), draws its window and loads a page handed to it with `open -g -a`; the
+system log held one refusal, WebKit's lookup of `com.apple.Safari.SafeBrowsing.Service`. Nothing builds or signs such
+a copy yet; these steps remain before a submission:
 
-- App Sandbox entitlements: `com.apple.security.app-sandbox`, network client, user-selected and Downloads folder
-  access, camera, microphone, location, print.
-- The interface is the GPUI shell, which has not run in the App Sandbox yet; the list below was written for the
-  AppKit interface and names its files.
+- App Sandbox entitlements in the project, beyond those of that copy: camera, microphone, location, print, and the
+  keychain group passkeys use.
+- Agent access: the socket's path in the container (`…/Containers/<bundle id>/Data/Library/Application
+  Support/OpenArc/agent.sock`) is 103 characters for a three-letter account name, the most a socket's path takes,
+  and longer for any other; the shell then serves no socket ("path must be shorter than SUN_LEN"), and the `openarc`
+  command outside the sandbox looks beside the unsandboxed app's data. It needs a short path both can reach (an app
+  group's container), or goes.
+- The shell's Mac layer calls private methods of WebKit and AppKit (`Desktop/openarc-webkit/shim`,
+  `Desktop/openarc-native/shim`): WebKit's find (`_findString:options:maxCount:`, `_setFindDelegate:`), the web
+  inspector (`_inspector`, `developerExtrasEnabled`), `_webProcessIdentifier`, and the window's corner mask and
+  ordering animations (`_cornerMask`, `_setOrderFrontAnimationType:`). Each needs a public replacement or goes.
 - No Sparkle: the store updates the app.
-- `BrowserWebKitPage.setAudioMuted` calls WebKit's private `_setPageMuted:`; it needs a public replacement.
-- Picture in Picture needs `WKPreferences._setAllowsPictureInPictureMediaPlayback:`, which WKWebView on the Mac leaves
-  off; it needs a public replacement too, or Picture in Picture goes.
-- `BrowserLaunchWarmup` loads `AppPredictionClient` from `PrivateFrameworks`.
+- Muting a page calls WebKit's private `_setPageMuted:`; it needs a public replacement.
+- Picture in Picture needs WebKit's `allowsPictureInPictureMediaPlayback` preference, which WKWebView on the Mac
+  leaves off; it needs a public replacement too, or Picture in Picture goes.
 - Features that write outside the container need a sandboxed form or must go: the `openarc` link in `~/.local/bin`,
-  native messaging host manifests for other browsers, web apps (`BrowserWebApps.swift`), and imports that read other
-  browsers' profiles without an open panel.
+  native messaging host manifests for other browsers, web apps, the plugins' and the agent's sandboxed helper
+  processes (`sandbox-exec` inside the App Sandbox), and imports that read other browsers' profiles without an open
+  panel.
