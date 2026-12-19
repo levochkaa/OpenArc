@@ -1998,9 +1998,11 @@ async fn click_node(
     page: PageId,
     count: i64,
 ) -> Answer {
-    // A page behind the shown one draws nothing, so the engine can't aim a pointer press at it: the element gets the
-    // same events from a script instead.
-    let hidden = run(cx, page, "document.visibilityState").await?.as_str() == Some("hidden");
+    // A Chrome page behind the shown one draws nothing, so the engine can't aim a pointer press at it: the element
+    // gets the same events from a script instead. A WebKit or Ladybird page's view takes the press where it is.
+    let chrome =
+        crate::engine::engines().is_none_or(|engines| engines.kind_of(page) == crate::engine::EngineKind::Chrome);
+    let hidden = chrome && run(cx, page, "document.visibilityState").await?.as_str() == Some("hidden");
     if hidden {
         wait_until_enabled(cx, page, node).await?;
         call(cx, page, &core::click_script(), vec![count.into()], node).await?;

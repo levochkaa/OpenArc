@@ -1436,7 +1436,9 @@ static void DispatchMouse(WKWebView* view, NSDictionary* params, CGSize viewport
   NSString* button = params[@"button"] ?: @"left";
   NSEventType kind;
   if ([type isEqualToString:@"mouseMoved"]) {
-    kind = NSEventTypeMouseMoved;
+    // A move with the left button held is a drag.
+    kind = [button isEqualToString:@"left"] && [params[@"buttons"] integerValue] == 1 ? NSEventTypeLeftMouseDragged
+                                                                                      : NSEventTypeMouseMoved;
   } else if ([type isEqualToString:@"mousePressed"]) {
     kind = [button isEqualToString:@"right"]    ? NSEventTypeRightMouseDown
            : [button isEqualToString:@"middle"] ? NSEventTypeOtherMouseDown
@@ -1463,6 +1465,9 @@ static void DispatchMouse(WKWebView* view, NSDictionary* params, CGSize viewport
   switch (kind) {
     case NSEventTypeMouseMoved:
       [view mouseMoved:event];
+      break;
+    case NSEventTypeLeftMouseDragged:
+      [view mouseDragged:event];
       break;
     case NSEventTypeLeftMouseDown:
       [view mouseDown:event];
