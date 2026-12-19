@@ -17,7 +17,7 @@ settings:
   base:
     DEVELOPMENT_LANGUAGE: en
     MARKETING_VERSION: 0.5.14
-    CURRENT_PROJECT_VERSION: 34
+    CURRENT_PROJECT_VERSION: 35
     ARCHS: arm64
     # The Mac app is universal (Apple silicon and Intel), as are its engines and the GPUI shell's library; a Debug
     # build compiles for this Mac only (ONLY_ACTIVE_ARCH). iOS is arm64.
