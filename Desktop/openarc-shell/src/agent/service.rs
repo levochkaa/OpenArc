@@ -876,6 +876,7 @@ async fn open(cx: &AsyncApp, params: &Params) -> Answer {
             if lean {
                 apply_lean_mode(cx, true, &tab, page).await;
             }
+            wait_for_first_load_to_start(cx, &tab, page, &url).await;
             wait_for_load(cx, &tab, page, 15., None).await;
             return Ok(summary(cx, &tab).into());
         }
@@ -1208,6 +1209,28 @@ async fn call(cx: &AsyncApp, page: PageId, function: &str, arguments: Vec<Value>
             .to_owned());
     }
     Ok(result.get("result").and_then(|result| result.get("value")).cloned().unwrap_or(Value::Null))
+}
+
+/// A new tab's page is made blank and then loaded. Until that load starts, the blank document is complete and the
+/// tab is not loading, which `wait_for_load` takes for a loaded page: `open` then answered with the address for a
+/// title, and a `read` right after it found nothing. Waits, for 3 seconds at most, until the tab loads or its
+/// document is no longer the blank one.
+async fn wait_for_first_load_to_start(cx: &AsyncApp, tab: &str, page: PageId, url: &str) {
+    if url.starts_with("about:") {
+        return;
+    }
+    let start = Instant::now();
+    while start.elapsed().as_secs_f64() < 3. {
+        if cx.update(|cx| find(tab, cx)).is_none_or(|found| found.tab.loading) {
+            return;
+        }
+        if let Ok(Value::String(address)) = run(cx, page, "location.href").await
+            && address != "about:blank"
+        {
+            return;
+        }
+        sleep(cx, 15).await;
+    }
 }
 
 async fn wait_for_load(cx: &AsyncApp, tab: &str, page: PageId, timeout: f64, previous_origin: Option<f64>) {
