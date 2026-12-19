@@ -1656,10 +1656,6 @@ final class BrowserChatPanelView: NSView {
         )
     }
 
-    func containsToggle(atWindowPoint point: NSPoint) -> Bool {
-        toggleButton.frame.contains(convert(point, from: nil))
-    }
-
     /// When pinned, leave the window's gradient uninterrupted. Over a page the panel needs its own material.
     func setChrome(
         theme: BrowserSpaceTheme?,

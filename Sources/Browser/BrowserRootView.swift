@@ -474,15 +474,6 @@ final class BrowserRootView: NSView {
         sidebar.onURLFrameChange = { [weak self] frame in self?.updateURLFrame(frame) }
         toolbar.onURLFrameChange = { [weak self] frame in self?.updateURLFrame(frame) }
         chatEdge.onHoverChange = { [weak self] in self?.handleChatEdge($0) }
-        chatDismiss.onPressInside = { [weak self] point in
-            // The header toggle handles its own click on mouse-up.
-            guard let self, hoverChat, chatPanel?.containsToggle(atWindowPoint: point) != true else { return }
-            // Its edge resizes the preview, which stays one.
-            guard !chatResize.convert(chatResize.bounds, to: nil).contains(point) else { return }
-            model.dismissCommandBar()
-            model.chatPanelPresentation = .pinned
-            refresh()
-        }
         revealEdge.onHoverChange = { [weak self] in self?.handleSidebarRevealEdgeHoverChange($0) }
         fullscreenReader.onFullscreenStateChange = { [weak self] in self?.handleWindowFullscreenStateChange($0) }
         margins.menuProvider = { [weak self, weak model] in
@@ -1599,7 +1590,7 @@ final class BrowserRootView: NSView {
         let panel = chatPanel ?? {
             let panel = BrowserChatPanelView(store: store)
             panel.onToggle = { [weak model] in model?.toggleChatPanel() }
-            panel.onNewChat = { [weak model] in model?.showChatPanel(startingNewChatWith: nil) }
+            panel.onNewChat = { [weak model] in model?.startNewChatInPanel() }
             panel.onSelectChat = { [weak model] id in model?.showChatInPanel(id: id) }
             panel.onDeleteChat = { [weak model] id in model?.deleteChat(id: id) }
             panel.onOpenLink = { [weak model] url in model?.openURLInNewTab(url, atTop: true) }

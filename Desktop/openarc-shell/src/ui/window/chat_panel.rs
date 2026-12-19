@@ -374,20 +374,29 @@ impl BrowserWindow {
     fn chat_view_event(&mut self, event: ChatViewEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             ChatViewEvent::Toggle => self.toggle_chat(window, cx),
-            ChatViewEvent::NewChat => self.show_chat(true, None, window, cx),
+            ChatViewEvent::NewChat => self.show_chat_in_place(true, window, cx),
             ChatViewEvent::Select(id) => {
                 self.chat_panel.chat = Some(id);
-                self.show_chat(false, None, window, cx);
+                self.show_chat_in_place(false, window, cx);
             }
             ChatViewEvent::Delete(id) => {
                 crate::ui::chat::delete(&id, cx);
                 if self.chat_panel.chat.as_deref() == Some(id.as_str()) {
                     self.chat_panel.chat = Some(crate::ui::chat::new_chat(cx));
-                    self.show_chat(false, None, window, cx);
+                    self.show_chat_in_place(false, window, cx);
                 }
             }
             ChatViewEvent::OpenLink(url) => self.open_in_new_tab(&url, window, cx),
         }
+    }
+
+    /// What the panel's own buttons ask for (New Chat, an earlier chat): the panel shows it where it is. A preview
+    /// stays a preview, as the floating sidebar stays one while its rows are pressed; only Show Chat keeps it.
+    fn show_chat_in_place(&mut self, new_chat: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let preview = self.chat_panel.presentation == Presentation::Preview;
+        let held = self.chat_panel.held_for_check;
+        self.present_chat(new_chat, None, preview, window, cx);
+        self.chat_panel.held_for_check = held && preview;
     }
 
     /// View ▸ Show Chat (⌘B): shows the panel with the chat it had, or hides it, the page taking the keyboard.
@@ -721,23 +730,6 @@ impl BrowserWindow {
                         // tooltip nor takes the press meant for the panel's.
                         .occlude()
                         .children(backdrop)
-                        .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                            // The toggle emits its own action on mouse-up.
-                            if this.chat_panel.presentation == Presentation::Preview
-                                && event.button == gpui::MouseButton::Left
-                                && !super::chat_view::toggle_hit(
-                                    event.position.x - left,
-                                    event.position.y - inset,
-                                    width,
-                                    vertical_padding,
-                                )
-                            {
-                                this.dismiss_command_bar(window, cx);
-                                this.chat_panel.present(false);
-                                crate::ui::app_menu::refresh(cx);
-                                cx.notify();
-                            }
-                        }))
                         .child(content)
                         .child(over),
                 )
@@ -838,20 +830,6 @@ mod tests {
         assert!(preview_left(px(-17.), px(400.), reach, height));
         assert!(preview_left(px(200.), px(-17.), reach, height));
         assert!(preview_left(px(200.), px(817.), reach, height));
-    }
-
-    #[test]
-    fn the_toggle_handles_its_own_click() {
-        use super::super::chat_view::toggle_hit;
-        for width in [MIN_WIDTH, DEFAULT_WIDTH, MAX_WIDTH].map(px) {
-            for padding in [px(0.), crate::ui::theme::CONTENT_EDGE_INSET] {
-                let x = width - px(20.);
-                assert!(toggle_hit(x, padding + px(29.), width, padding));
-                assert!(!toggle_hit(x, padding + px(1.), width, padding));
-                assert!(!toggle_hit(x, padding + px(32.), width, padding));
-                assert!(!toggle_hit(width - px(50.), padding + px(16.), width, padding));
-            }
-        }
     }
 
     #[test]

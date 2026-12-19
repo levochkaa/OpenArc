@@ -38,7 +38,6 @@ final class BrowserSidebarHoverOverlayDismissNSView: NSView {
     var sidebarFrame = CGRect.zero
     var allowsPointerSyncDismissal = true
     var onPointerMovement: () -> Void = {}
-    var onPressInside: ((NSPoint) -> Void)?
     var onDismiss: () -> Void = {}
     var trackingArea: NSTrackingArea?
 
@@ -211,11 +210,6 @@ final class BrowserSidebarHoverOverlayDismissNSView: NSView {
             locationInTargetWindow = targetWindow.convertFromScreen(screenRect).origin
         }
 
-        if event.type == .leftMouseDown, sourceWindow === targetWindow,
-           sidebarFrameInWindow.contains(locationInTargetWindow)
-        {
-            onPressInside?(locationInTargetWindow)
-        }
         onPointerMovement()
         dismissIfNeeded(for: locationInTargetWindow)
     }

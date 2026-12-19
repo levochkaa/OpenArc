@@ -649,6 +649,12 @@ struct BrowserChatURLTests {
         #expect(toolbar.chatButton.isEnabled)
         #expect(!toolbar.chatButton.isHidden)
         #expect(toolbar.splitButton.frame == splitFrame)
+        // The panel's own buttons leave a preview a preview: an earlier chat, and New Chat.
+        model.showChatInPanel(id: first)
+        #expect(model.chatPanelPresentation == .preview)
+        model.startNewChatInPanel()
+        #expect(model.chatPanelPresentation == .preview)
+        #expect(model.chatPanelChatID == first, "A chat nobody wrote in is reused")
         #expect(model.toggleChatPanel())
         #expect(model.chatPanelPresentation == .pinned)
         toolbar.refresh()

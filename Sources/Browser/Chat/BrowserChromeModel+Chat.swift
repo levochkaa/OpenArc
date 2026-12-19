@@ -33,7 +33,8 @@ extension BrowserChromeModel {
         chatPanelPresentation = .preview
     }
 
-    /// A preview becomes pinned. Only a pinned panel closes on toggle.
+    /// A preview becomes pinned: Show Chat (its button, ⌘B) is what keeps it, a press inside it does not. Only a
+    /// pinned panel closes on toggle.
     @discardableResult func toggleChatPanel() -> Bool {
         guard supportsChats else { return false }
         if chatPanelPresentation == .pinned {
@@ -67,11 +68,26 @@ extension BrowserChromeModel {
         return true
     }
 
-    /// Shows an earlier chat in the panel.
+    /// The panel's own New Chat button. A preview stays a preview with the new chat, as the floating sidebar stays
+    /// one while its rows are pressed: only Show Chat keeps it beside the page.
+    func startNewChatInPanel() {
+        guard chatPanelPresentation == .preview, let chatStore else {
+            showChatPanel(startingNewChatWith: nil)
+            return
+        }
+        let isUnwritten = chatPanelChatID.map { chatStore.chat(id: $0) == nil } ?? false
+        if chatPanelChatID == nil || !isUnwritten {
+            chatPanelChatID = chatStore.create()
+        }
+    }
+
+    /// Shows an earlier chat in the panel, which stays a preview if it is one.
     func showChatInPanel(id: String) {
         guard supportsChats else { return }
         chatPanelChatID = id
-        chatPanelPresentation = .pinned
+        if chatPanelPresentation != .preview {
+            chatPanelPresentation = .pinned
+        }
     }
 
     /// Deletes a chat and its conversation; a panel showing it moves to a new chat.

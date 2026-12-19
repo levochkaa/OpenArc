@@ -221,12 +221,6 @@ struct HtmlPage {
 const HEADER_HEIGHT: f32 = 32.;
 const HEADER_PADDING: f32 = 6.;
 
-pub(super) fn toggle_hit(x: Pixels, y: Pixels, width: Pixels, vertical_padding: Pixels) -> bool {
-    let size = theme::CHROME_BUTTON_SIZE;
-    let right = width - px(HEADER_PADDING);
-    let top = vertical_padding + (px(HEADER_HEIGHT) - size) / 2.;
-    (right - size..right).contains(&x) && (top..top + size).contains(&y)
-}
 /// The message field's line, and the most lines it shows before it scrolls.
 const LINE: f32 = 20.;
 const MAXIMUM_LINES: f32 = 8.;

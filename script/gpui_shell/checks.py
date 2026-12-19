@@ -857,6 +857,13 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         driver.person_click(x + width / 2, y + height * 0.25, scale)
         time.sleep(1)
 
+    def press_chat_body():
+        # The middle of the panel, away from its buttons and its edge.
+        x, y, width, height, scale = anchor("browser.chat-panel.resize")
+        toggle = anchor("browser.chat-panel.toggle")
+        driver.person_click((x + toggle[0]) / 2, y + height / 2, scale)
+        time.sleep(1)
+
     def drag_chat_edge(dx: float):
         def run():
             seen["chat_width"] = driver.state().get("chat_width")
@@ -979,6 +986,8 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-chat-toggle-hides", press_chat_toggle, dict(chat_presentation="hidden")),
         # Its inner edge widens and narrows the preview, which stays.
         ("person-chat-preview-again", rest_on_chat_edge, dict(chat_presentation="preview")),
+        # A press inside it is the panel's own, and leaves it a preview: only Show Chat keeps it beside the page.
+        ("person-chat-preview-press-stays", press_chat_body, dict(chat_presentation="preview")),
         ("person-chat-preview-edge-widens", drag_chat_edge(-80), chat_wider(80)),
         ("person-chat-preview-edge-narrows", drag_chat_edge(80), chat_wider(-80)),
         # It goes once the pointer has left it for the page, whose own window takes the pointer.
