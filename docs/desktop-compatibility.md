@@ -156,3 +156,26 @@ from its button; Show Bookmarks Bar applied at once; the app icon changed on bot
 page through the system's dialog; the first window kept its place over three launches; tabs left for another kept
 their size; in Russian the command bar and the tooltips read whole. Not run: the installer and an update's relaunch,
 the notice that another browser became the default, sign-in on an installed build. No emulated runs.
+
+## Panels over the page
+
+`checks.py`'s `floating-*` steps float the hidden sidebar out (Reveal Current Tab) and the chat's preview (the
+control file's `chat-preview`) over a dark page, a light one and a Space's theme, without the pointer, and look at a
+picture of the screen: outside each panel's rounded border its four corners must show what the window shows beside
+them, and the panel just inside its edge the window's margin, as the docked sidebar lies on it
+(`floating_panel_problems`; the control file's `over-pages` gives each panel's place and corner radius). On Windows
+the picture is the screen's (`screen-shot`) while nobody uses the laptop and no other app's window stays over the
+shell's, else `PrintWindow`'s, which draws the same backdrop under the window's clear parts. In a light window over
+light Mica a square fill is within the comparison's tolerance: there the steps tell the fault only in the Space with
+a theme.
+
+On 2026-12-19, Debug builds of `8842611ba` on GPUI `ae352876787d` with patch `0052`, the scenario in English:
+
+| Platform | Runtime | Floating steps | Person steps | Notes |
+| --- | --- | --- | --- | --- |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome, a dark window over Mica | 9 of 9 | 32 of 32, with `window` 42 of 42, clean exit | The run before it failed `person-forward-button` alone (41 of 42). On `66ac5feee`, the steps without the fix, the dark and the light picture steps failed (the theme's was not run there): the corners and the panels were (0, 0, 0) beside the window's (32, 32, 32). An Easel's page corners, black before, show Mica (`easel-new`). The zoom note's corners show the page (`PrintWindow`). In the Space with a theme the floating sidebar's background is the docked one's, pixel for pixel at five places |
+| Ubuntu 22.04 x86_64 on WSL2 | Native GPUI, Chrome on Xvfb, a light opaque window | 9 of 9 | 28 of 28, with `window` 38 of 38 | No window manager on Xvfb: the two window drags and Settings' close button are left out there. By hand under KWin with its blur on Xvfb, a picture window behind: both panels show the blur with the window's tint, and `floating_panel_problems` finds nothing in the picture, with and without a Space's theme |
+| macOS 26.7.1 arm64 | Native AppKit and GPUI, Chrome | Not run: the Mac's driver has no such step | Not run (`parity.py --pointer`) | 11 side-by-side steps 0.0 to 0.1 % apart (`window`, `sidebar-hide`, `sidebar-show`, `reveal-hidden`, `reveal-tab`, `reveal-pinned`, `window-blurred`, `-hidden`, `-floating`, `-pinned`, `window-solid`); `./build.sh build` without warnings, `./build.sh test` and `script/gpui_shell.sh test` (613) passed |
+
+Not run: the 5-Second Preview's card, whose hole changed with the zoom note's; a Windows window without Mica (the
+opaque path ran on Linux); a light window over Mica; the whole scenario. No emulated runs.
