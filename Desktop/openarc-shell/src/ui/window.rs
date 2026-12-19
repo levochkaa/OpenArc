@@ -1124,7 +1124,12 @@ impl BrowserWindow {
         .detach();
         // The Boost editor keeps its place on the window's trailing edge.
         cx.observe_window_bounds(window, |this, window, cx| this.place_boost_editor(window, cx)).detach();
-        cx.on_focus_lost(window, |this, window, cx| this.restore_lost_focus(window, cx)).detach();
+        // After the frame that lost it: a focus moved while the window draws schedules no frame of its own, and the
+        // page takes the keyboard only in the frame that follows (Linux).
+        cx.on_focus_lost(window, |_, window, cx| {
+            cx.defer_in(window, |this, window, cx| this.restore_lost_focus(window, cx));
+        })
+        .detach();
         let selected = this.session.selected_space().id.clone();
         let index = this.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
         this.space_pager.jump(index as f32);
@@ -1833,6 +1838,9 @@ impl BrowserWindow {
     /// sidebar or a closed folder. The window's shortcuts and menu commands reach nothing from there, so the rename
     /// ends as it does when its field is left, and the page takes the keyboard, or the window where no page shows.
     fn restore_lost_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if window.focused(cx).is_some_and(|focused| focused.is_rendered(window)) {
+            return;
+        }
         self.finish_rename(true, window, cx);
         self.focus_page(window, cx);
         if !window.focused(cx).is_some_and(|focused| focused.is_rendered(window)) {
