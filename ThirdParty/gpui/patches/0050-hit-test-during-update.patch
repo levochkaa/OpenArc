@@ -5,7 +5,7 @@ loop. The test then failed on the borrowed app and answered with no area, so a p
 moved no window.
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 5541d79ed..5b4f766a3 100644
+index 5541d79..5b4f766 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -2528,31 +2528,33 @@ impl Window {

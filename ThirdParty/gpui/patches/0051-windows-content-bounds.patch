@@ -1,0 +1,223 @@
+Windows: a window's bounds are its content's, as they were and as they are on X11.
+
+`bounds()`, `window_bounds()`, the bounds a window opens with and `set_bounds` say where the client area is; the
+frame the system draws around it (a title bar, a border) lies outside. An app places a pop-up from its window's
+origin by a point of what it drew, and sizes a window by what it shows. With the visible frame's bounds instead,
+every pop-up of a window with a system title bar stood a title bar higher (a popover lay over the button that
+opens it, so a press there never reached the button), a window opened a title bar shorter than it was saved, and
+a pop-up's content lost its border's width on three sides. The crate's own window tests still describe frames.
+
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index bf5fd9b..3d21fad 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -156,6 +156,8 @@ impl std::ops::Deref for WindowsWindow {
+ 
+ struct WindowsWindowState {
+     frame: Cell<Bounds<DevicePixels>>,
++    /// Where the client area's top left is on the screen.
++    content_origin: Cell<Point<DevicePixels>>,
+     client_size: Cell<Size<DevicePixels>>,
+     min_size: Option<Size<Pixels>>,
+     restore: Cell<Option<Restore>>,
+@@ -255,6 +257,7 @@ impl WindowsWindowState {
+ 
+         Ok(Self {
+             frame: Cell::default(),
++            content_origin: Cell::default(),
+             client_size: Cell::default(),
+             restore: Cell::new(restore),
+             border_offset,
+@@ -300,8 +303,30 @@ impl WindowsWindowState {
+         !self.is_fullscreen() && unsafe { IsZoomed(self.hwnd) }.as_bool()
+     }
+ 
++    /// Where the window's content is on the screen: its client area. The frame the system draws
++    /// around it (a title bar, a border) lies outside, so an app places a pop-up from its window's
++    /// origin by a point of what it drew, and a window opened with these bounds shows as much.
+     fn bounds(&self) -> Bounds<Pixels> {
+-        self.frame.get().to_pixels(self.scale_factor.get())
++        Bounds::new(self.content_origin.get(), self.client_size.get())
++            .to_pixels(self.scale_factor.get())
++    }
++
++    /// The visible frame around `content`, the client area's bounds on the screen.
++    fn frame_for_content(&self, content: Bounds<DevicePixels>) -> Bounds<DevicePixels> {
++        self.border_offset
++            .frame_for_content(content, visible_frame_thickness(self.hwnd).unwrap_or(1))
++    }
++
++    /// The content's bounds in the frame the window goes back to from maximized or full screen.
++    fn restore_content(&self, frame: RestoreFrame) -> Bounds<Pixels> {
++        let scale = frame.scale_factor();
++        // The borders are measured at the window's own scale.
++        let ratio = scale / self.scale_factor.get();
++        let insets = self
++            .border_offset
++            .content_insets(visible_frame_thickness(self.hwnd).unwrap_or(1))
++            .map(|side| DevicePixels(-((side.0 as f32 * ratio).round() as i32)));
++        frame.bounds.extend(insets).to_pixels(scale)
+     }
+ 
+     fn window_rect_for_frame(&self, frame: Bounds<DevicePixels>) -> RECT {
+@@ -358,6 +383,12 @@ impl WindowsWindowState {
+         unsafe { GetClientRect(self.hwnd, &mut client) }.log_err()?;
+         let size = size(DevicePixels(client.right), DevicePixels(client.bottom));
+         self.client_size.set(size);
++        let mut origin = POINT::default();
++        // SAFETY: The HWND is live and origin is a writable POINT.
++        if unsafe { ClientToScreen(self.hwnd, &mut origin) }.as_bool() {
++            self.content_origin
++                .set(point(DevicePixels(origin.x), DevicePixels(origin.y)));
++        }
+         Some(size)
+     }
+ 
+@@ -385,9 +416,9 @@ impl WindowsWindowState {
+     /// A frame-only change sends neither WM_MOVE nor WM_SIZE. Compare against
+     /// what those messages already reported during the native placement.
+     fn sync_after_placement(&self) {
+-        let reported = self.frame.get();
++        let reported = (self.frame.get(), self.content_origin.get());
+         self.sync_geometry();
+-        if self.frame.get() != reported {
++        if (self.frame.get(), self.content_origin.get()) != reported {
+             self.notify_moved();
+         }
+     }
+@@ -471,8 +502,10 @@ impl WindowsWindowState {
+ 
+     fn window_bounds(&self) -> WindowBounds {
+         match self.restore.get() {
+-            Some(Restore::Fullscreen { frame, .. }) => WindowBounds::Fullscreen(frame.logical()),
+-            Some(Restore::Maximized(frame)) => WindowBounds::Maximized(frame.logical()),
++            Some(Restore::Fullscreen { frame, .. }) => {
++                WindowBounds::Fullscreen(self.restore_content(frame))
++            }
++            Some(Restore::Maximized(frame)) => WindowBounds::Maximized(self.restore_content(frame)),
+             None => WindowBounds::Windowed(self.bounds()),
+         }
+     }
+@@ -560,17 +593,49 @@ impl WindowsWindowInner {
+         }))
+     }
+ 
+-    /// Places the still-hidden window so its visible frame covers `frame`.
++    /// Places the still-hidden window so its content covers `content`.
+     ///
+     /// DWM can only measure the border once the HWND exists. With a hidden
+     /// title bar, `reserve_top` keeps the visible top border above the client
+     /// area, as a system title bar would.
+-    fn place_requested_frame(&self, frame: Bounds<DevicePixels>, reserve_top: bool) -> Result<()> {
++    fn place_requested_frame(
++        &self,
++        content: Bounds<DevicePixels>,
++        reserve_top: bool,
++    ) -> Result<()> {
+         let thickness = visible_frame_thickness(self.hwnd).unwrap_or(1);
+         let previous_top = self.state.border_offset.top_offset.get();
+         if reserve_top {
+             self.state.border_offset.set_top(thickness);
+         }
++        let frame = self
++            .state
++            .border_offset
++            .frame_for_content(content, thickness);
++        // What a window opened maximized or full screen goes back to, by the border now measured.
++        match self.state.restore.get() {
++            Some(Restore::Maximized(restore)) => {
++                let restore = RestoreFrame {
++                    bounds: frame,
++                    ..restore
++                };
++                self.state.restore.set(Some(Restore::Maximized(restore)));
++            }
++            Some(Restore::Fullscreen {
++                style,
++                frame: restore,
++            }) => {
++                let restore = RestoreFrame {
++                    bounds: frame,
++                    ..restore
++                };
++                self.state.restore.set(Some(Restore::Fullscreen {
++                    style,
++                    frame: restore,
++                }));
++            }
++            None => {}
++        }
+         if self.state.is_fullscreen() {
+             return Ok(());
+         }
+@@ -803,11 +868,12 @@ impl WindowResources {
+             .or_else(WindowsDisplay::primary_monitor)
+             .context("failed to find any monitor")?;
+         let appearance = system_appearance().unwrap_or_default();
+-        let (display, requested_frame) = restore_bounds(target, params.window_bounds);
++        let (display, requested_content) = restore_bounds(target, params.window_bounds);
+         let border_offset =
+             WindowBorderOffset::new(dwstyle, dwexstyle, display.dpi(), hide_title_bar)?;
+-        // The visible border can only be measured once the HWND exists, so start
+-        // from the usual 1px and correct the placement after creation.
++        // The bounds asked for are the content's. The visible border can only be measured once
++        // the HWND exists, so start from the usual 1px and correct the placement after creation.
++        let requested_frame = border_offset.frame_for_content(requested_content, 1);
+         let window_rect = border_offset.window_rect_for_frame(requested_frame, 1);
+         let fullscreen = matches!(params.window_bounds, WindowBounds::Fullscreen(_));
+         let frame = RestoreFrame {
+@@ -879,7 +945,7 @@ impl WindowResources {
+             hide_dwm_border(hwnd, windows_build_number);
+         }
+         this.place_requested_frame(
+-            requested_frame,
++            requested_content,
+             !is_popup && hide_title_bar && windows_build_number >= 22000,
+         )
+         .log_err();
+@@ -1044,7 +1110,9 @@ impl PlatformWindow for WindowsWindow {
+                     }
+                     None => this.state.scale_factor.get(),
+                 };
+-                let frame = bounds.to_device_pixels(scale_factor);
++                let frame = this
++                    .state
++                    .frame_for_content(bounds.to_device_pixels(scale_factor));
+                 this.state
+                     .place_frame(frame, SET_WINDOW_POS_FLAGS::default());
+                 this.reconcile_display(this.hwnd);
+@@ -1942,6 +2010,7 @@ impl RestoreFrame {
+             .unwrap_or(self.capture_scale)
+     }
+ 
++    #[cfg(test)]
+     fn logical(self) -> Bounds<Pixels> {
+         self.bounds.to_pixels(self.scale_factor())
+     }
+@@ -2085,6 +2154,26 @@ impl WindowBorderOffset {
+         screen_rect(frame.extend(self.invisible_borders(thickness)))
+     }
+ 
++    /// How far the content lies inside the visible frame on each side: under the top the system
++    /// draws (a title bar, or the border kept over a hidden one), and inside the visible border.
++    fn content_insets(&self, thickness: i32) -> Edges<DevicePixels> {
++        let (_, top, _, _) = self.sides();
++        Edges {
++            top: DevicePixels(top),
++            right: DevicePixels(thickness),
++            bottom: DevicePixels(thickness),
++            left: DevicePixels(thickness),
++        }
++    }
++
++    fn frame_for_content(
++        &self,
++        content: Bounds<DevicePixels>,
++        thickness: i32,
++    ) -> Bounds<DevicePixels> {
++        content.extend(self.content_insets(thickness))
++    }
++
+     fn frame_for_window_rect(&self, rect: RECT, thickness: i32) -> Bounds<DevicePixels> {
+         rect_bounds(rect).extend(
+             self.invisible_borders(thickness)
