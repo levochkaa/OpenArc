@@ -4875,13 +4875,15 @@ enum BrowserWindowMode: Equatable {
         let previousSpaceSelections = Dictionary(
             spaces.map { (spaceRenames[$0.id] ?? $0.id, $0.selectedTabID) }, uniquingKeysWith: { first, _ in first },
         )
-        if todayGroups.contains(where: { spaceRenames[$0.spaceID] != nil }) {
-            todayGroups = todayGroups.map { group in
+        // Its Today groups follow it once its tabs have: every change of `tabs` keeps in a group only the tabs
+        // then in the group's Space, so a group moved before or between them would lose its tabs.
+        let renamedTodayGroups: [BrowserTodayGroup]? = todayGroups.contains { spaceRenames[$0.spaceID] != nil }
+            ? todayGroups.map { group in
                 var group = group
                 group.spaceID = spaceRenames[group.spaceID] ?? group.spaceID
                 return group
             }
-        }
+            : nil
         // The Rust core (`remote_projection`) decides which tabs close, which
         // pending creations still stand, and which remote tabs to create.
         let bindings = Array(pendingRemoteTabCreations)
@@ -4980,6 +4982,11 @@ enum BrowserWindowMode: Equatable {
         }
         for index in spaces.indices {
             spaces[index].selectedTabID = previousSpaceSelections[spaces[index].id] ?? nil
+        }
+        if let renamedTodayGroups {
+            todayGroups = renamedTodayGroups
+            saveTodayGroups()
+            pruneTodayGroups(previous: tabs)
         }
 
         for index in plan.create {

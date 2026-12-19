@@ -898,8 +898,10 @@ impl CoreSyncService {
         let mut events: Vec<CoreSyncEvent> = latest.into_values().collect();
         events.sort_by_key(|event| event.server_seq);
         let before = self.revisions(owner)?;
-        // The first account state a profile stores joins the device's own session to the account.
-        self.store.keep_sync_join_restore_point(owner.clone(), self.host.now())?;
+        // The first account state a profile stores joins the device's own session to the account. The copy kept
+        // before it is a second line behind the join's own rule: a profile that cannot keep one (a full disk)
+        // joins without it rather than never syncing again.
+        let _ = self.store.keep_sync_join_restore_point(owner.clone(), self.host.now());
         let projected = if bootstrap {
             let boosts = if version >= 6 { self.host.local_boosts() } else { Vec::new() };
             let tabs = if version >= 7 { self.host.local_mobile_tabs() } else { Vec::new() };

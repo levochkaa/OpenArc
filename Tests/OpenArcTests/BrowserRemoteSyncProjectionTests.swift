@@ -328,6 +328,10 @@ import Testing
         BrowserLinkRoute(pattern: "c.example", destination: .littleWindow),
     ]
 
+    harness.model.todayGroups = [BrowserTodayGroup(
+        id: "group", spaceID: "work", title: "Reading", tabSyncIDs: ["a", "b"], isFolder: true, isCollapsed: nil,
+    )]
+
     // The account deleted the identity this device's Space had: it joins under a new one,
     // after the account's own Space.
     harness.model.syncSpacesDidRename(["work": "joined"])
@@ -346,6 +350,9 @@ import Testing
     #expect(harness.model.selectedSpaceID == "joined")
     #expect(harness.model.selectedTabID == shownTab.id)
     #expect(harness.model.tabs.map(\.spaceID) == ["joined", "joined"])
+    // Its Today folder keeps both tabs under the new identity.
+    #expect(harness.model.todayGroups.map(\.spaceID) == ["joined"])
+    #expect(harness.model.todayGroups.first?.tabSyncIDs == ["a", "b"])
     #expect(harness.driver.closedTabRequests.isEmpty)
     #expect(harness.model.userPreferencesStore.linkRoutes.map(\.destination) == [
         .space(profileID: profileID, spaceID: "joined"),
