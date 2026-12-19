@@ -59,10 +59,11 @@ A profile joins when it stores account state for the first time. Until then its 
 
 The first Space of every fresh profile has the identity `default-space`. Once any device deletes its own, the account holds that tombstone for good: an upsert of the Space gets the tombstone back, and the server deletes every tab sent into it. Without a rule the first pull hid the joining device's Space with its pinned tabs, folders and Today tabs, and the push made the server tombstone those tabs. The join (`sync::outbox::joined_session`, called by `store::sync_rows::join_account`) prevents that:
 
-- A local Space whose identity the account deleted, with ordinary tabs or folders in it, takes a fresh identity. Its tabs, folders and Favorites name the new one, and it goes up as a new Space. The session and the queue are rewritten in the same transaction as the pull: the queue starts over from the renamed session, and local deletions noted since the binding are dropped with it, since they named the device's own entities and must not hide the account's.
+- A local Space whose identity the account deleted, with ordinary tabs or folders in it, takes a fresh identity. Its tabs, folders and Favorites name the new one, and it goes up as a new Space. The session and the queue are rewritten in the same transaction as the pull: the queue starts over from the renamed session.
 - With nothing in it but Favorites the Space is dropped, as a remote deletion drops it. Its Favorites name the first Space left on the device, or else the account's first Space.
 - A Space the account still has takes the local content, as before: the queued rows are untouched.
 - Only Spaces are renamed. Tabs and folders get random identities on every device, imports included, so only a Space can meet another device's tombstone. A tab or folder tombstone stays final.
+- Deletions made between the binding and the join never go up. They name the device's own entities, which the account never held, and one of those shares its identity with the account's first Space: sent, the deletion would delete that Space with every tab in it on every device. A queue with a deletion starts over from the session as it is, and the deletions noted in the baseline go with it.
 
 Version 2 pulls carry no folder events, so the join reads Space and tab tombstones only. The renamed Space's folders stay local until the bootstrap adopts them (`sync::folders::adoption_operations`).
 

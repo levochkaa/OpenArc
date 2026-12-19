@@ -549,6 +549,65 @@ fn deletions_noted_before_the_join_do_not_hide_the_account() {
 }
 
 #[test]
+fn a_default_space_deleted_before_the_first_pull_leaves_the_accounts_alone() {
+    // Between signing in and the first pull the person makes another Space and deletes the first one. That
+    // deletion names the identity the account's own first Space has: sent, it would delete that Space with
+    // every tab in it on every device.
+    use CoreTabPlacement::Temporary;
+    let store = bound("own-deletion", fresh_profile());
+    let session = CoreSessionSnapshot {
+        spaces: Some(vec![space("OWN-SPACE", "Mine")]),
+        pinned_tab_folders: None,
+        tabs: vec![tab("mine", Temporary, "OWN-SPACE", None)],
+        split_groups: None,
+    };
+    store.write_session_batch(vec![local(session)]).unwrap();
+    assert!(
+        legacy_rows(&store)
+            .iter()
+            .flat_map(|row| &row.1)
+            .any(|change| { change.op == CoreSyncOp::Delete && change.entity_type == CoreSyncEntityType::Space })
+    );
+    let mut account = Account::default();
+    account.accept(&[
+        CoreSyncChange::space(
+            DEFAULT_SPACE_ID,
+            CoreSyncSpacePayload {
+                title: "Shared".into(),
+                system_image_name: "star".into(),
+                rank: -1.0,
+                is_pinned_section_collapsed: false,
+                selected_tab_id: None,
+            },
+        ),
+        account_tab("account-tab", DEFAULT_SPACE_ID),
+    ]);
+    let projected = store.apply_remote_sync_events(account.events(), account.cursor(), owner(), false).unwrap();
+    assert!(store.take_sync_space_renames().is_empty());
+    assert_eq!(space_ids(&projected), [DEFAULT_SPACE_ID, "OWN-SPACE"]);
+    assert_eq!(ids(&projected), ["account-tab", "mine"]);
+    let rows = legacy_rows(&store);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].1.iter().map(|change| change.entity_id.as_str()).collect::<Vec<_>>(), ["OWN-SPACE", "mine"]);
+    assert!(rows[0].1.iter().all(|change| change.op == CoreSyncOp::Upsert));
+    let acknowledged = drain(&store, &mut account);
+    assert_eq!(ids(&acknowledged), ["account-tab", "mine"]);
+    assert!(account.tombstones.is_empty(), "The account lost nothing");
+}
+
+#[test]
+fn a_session_emptied_before_the_first_pull_sends_nothing() {
+    let store = bound("emptied", fresh_profile());
+    store.write_session_batch(vec![local(CoreSessionSnapshot::default())]).unwrap();
+    assert!(store.load_snapshot().unwrap().is_none());
+    let account = Account::with_deleted_default_space();
+    let projected = store.apply_remote_sync_events(account.events(), account.cursor(), owner(), false).unwrap();
+    assert_eq!(space_ids(&projected), [ACCOUNT_SPACE]);
+    assert_eq!(ids(&projected), ["account-tab"]);
+    assert!(store.pending_sync_queue(owner(), 100).unwrap().is_empty());
+}
+
+#[test]
 fn a_profile_that_stored_account_state_already_does_not_join_again() {
     // An older version of the app took a marked profile through its first pull and left the mark.
     let store = bound("downgraded", fresh_profile());

@@ -360,30 +360,43 @@ pub fn begin_join(db: &Connection, baseline: &Baseline) -> Result<bool> {
     Ok(cursor == 0 && baseline.entities.is_empty())
 }
 
-/// Joins this device's own session to the account whose state `baseline` holds now (`outbox::joined_session`
-/// has the rule), before the first projection. Nothing was sent yet: a push needs a stored pull first. So
-/// the queue starts over from the renamed session, and with it the deletions noted since the binding, which
-/// named this device's own entities and must not hide the account's.
+/// Joins this device's own session to the account whose state `baseline` holds now, before the first
+/// projection. Nothing was sent yet: a push needs a stored pull first. So the queue can start over from the
+/// session, and does in two cases:
+/// - A Space took a new identity (`outbox::joined_session` has the rule).
+/// - The queue holds deletions. They were made before the device saw the account, so they name its own
+///   entities. One of those shares its identity with every fresh profile, the first Space: sent, its deletion
+///   would delete the account's Space of that identity with every tab in it.
+///
+/// The new queue holds the session's records and no deletion, and the deletions noted in the baseline since
+/// the binding go with the old one, so they hide nothing of the account's.
 pub fn join_account(
     db: &Connection,
     baseline: &mut Baseline,
     default_space_title: &str,
 ) -> Result<Vec<CoreSyncSpaceRename>> {
-    let pending = read_queue(db, None)?;
-    if pending.iter().any(|(mutation, _)| !matches!(mutation, CoreQueuedMutation::Legacy { .. })) {
+    let mut deletes = false;
+    for (mutation, _) in read_queue(db, None)? {
+        let CoreQueuedMutation::Legacy { changes, .. } = mutation else { return Ok(Vec::new()) };
+        deletes |= changes.iter().any(|change| change.op == CoreSyncOp::Delete);
+    }
+    let local = session_rows::read(db)?;
+    let joined =
+        local.as_ref().and_then(|local| outbox::joined_session(local, baseline, default_space_title, uuid::random));
+    if joined.is_none() && !deletes {
         return Ok(Vec::new());
     }
-    let Some(local) = session_rows::read(db)? else { return Ok(Vec::new()) };
-    let Some(joined) = outbox::joined_session(&local, baseline, default_space_title, uuid::random) else {
-        return Ok(Vec::new());
-    };
-    session_rows::write(db, &joined.snapshot)?;
+    let mut renames = Vec::new();
+    if let Some(joined) = joined {
+        session_rows::write(db, &joined.snapshot)?;
+        renames = joined.renames.into_iter().map(|(from, to)| CoreSyncSpaceRename { from, to }).collect();
+    }
     let stored = session_rows::read(db)?.unwrap_or_default();
     db.execute("DELETE FROM browser_sync_outbox", [])?;
     append(db, outbox::changes(None, &stored, default_space_title).into_iter().map(Item::Change).collect())?;
     let entities = &baseline.entities;
     baseline.deleted.retain(|key| entities.get(key).is_some_and(|entity| entity.change.op == CoreSyncOp::Delete));
-    Ok(joined.renames.into_iter().map(|(from, to)| CoreSyncSpaceRename { from, to }).collect())
+    Ok(renames)
 }
 
 // MARK: - Projection
