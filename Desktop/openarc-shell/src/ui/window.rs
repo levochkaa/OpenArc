@@ -694,6 +694,7 @@ pub struct BrowserWindow {
     /// Gestures a check plays into the window now, the frames it records, and what the last frame laid out
     /// (`window/gesture_check.rs`).
     gestures_playing: usize,
+    gesture_record: Option<gesture_check::GestureRecord>,
     motion_trace: Option<gesture_check::MotionTrace>,
     page_layout: Option<gesture_check::PageLayout>,
     /// The circle with a plus that a swipe past the last Space fills (`window/create.rs`).
@@ -1010,6 +1011,7 @@ impl BrowserWindow {
             pager_frame: Default::default(),
             touch: Default::default(),
             gestures_playing: 0,
+            gesture_record: None,
             motion_trace: None,
             page_layout: None,
             space_pull: Default::default(),

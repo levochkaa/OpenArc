@@ -106,6 +106,9 @@
 //!   new-space <title>          a new Space, selected; `select-space <title>` selects one (`#<n>` the nth, from 0)
 //!                              and `delete-space <title>` deletes one with its tabs, without their menus and questions
 //!   library <section>|close    opens the Library on a section by its key (`downloads`, `spaces`), or closes it
+//!   gesture-record start       keeps the scroll events that reach the window from now on, a real touchpad's too;
+//!                              `gesture-record` gives them and stops: the first one's point, then each as a step
+//!                              of `gesture`, so the answer after `gesture ` plays the same swipe again
 //!   trace start                records each frame drawn from now on; `trace` gives them and stops: `; ` between
 //!                              frames, each `ms shown moving library-edge page-left page-width placed-x
 //!                              placed-width`, the last two where the page's own window stood after the frame
@@ -591,6 +594,7 @@ impl BrowserWindow {
                 }
             }
             "trace" => self.trace_command(argument, cx),
+            "gesture-record" => self.gesture_record_command(argument),
             // A click on the newest posted notification with this title, as the system reports one.
             "notification-click" => {
                 if !crate::ui::site_notifications::titles().iter().any(|title| title == argument) {

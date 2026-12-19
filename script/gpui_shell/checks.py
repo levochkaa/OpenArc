@@ -535,8 +535,14 @@ def trace_summary(frames: list[dict]) -> dict:
     """How far the page's window stood from where the frame put the page, over a motion's frames."""
     placed = [frame for frame in frames if frame["placed"]]
     gaps = [abs(frame["placed"][0] - frame["left"]) for frame in placed]
+    # How long a frame of the motion took: the middle one of the times between frames, the still ones left out.
+    between = sorted(later["at"] - frame["at"] for frame, later in zip(frames, frames[1:])
+                     if later["at"] - frame["at"] < 100)
     return dict(frames=len(frames), placed=len(placed), spring=sum(frame["moving"] for frame in frames),
                 apart=sum(gap > 1.5 for gap in gaps), worst=round(max(gaps, default=0.), 1),
+                frame_ms=round(between[len(between) // 2], 1) if between else None,
+                # Each width the page took is a layout by its engine.
+                widths=len({round(frame["width"]) for frame in frames}),
                 span=round(frames[-1]["at"] - frames[0]["at"]) if frames else 0)
 
 
@@ -562,9 +568,11 @@ def gesture_steps(driver: Driver) -> list[Step]:
         frames = trace_frames(driver.command("trace", timeout=20))
         traces[name] = frames
         driver.report.mkdir(parents=True, exist_ok=True)
+        def placed(frame: dict) -> str:
+            return "{} wide {}".format(*frame["placed"]) if frame["placed"] else "-"
+
         rows = [f"{f['at']:.0f} ms  shown {f['shown']:.3f}  spring {int(f['moving'])}  library edge "
-                f"{f['edge']:.1f}  page {f['left']:.1f}  placed {f['placed'][0] if f['placed'] else '-'}"
-                for f in frames]
+                f"{f['edge']:.1f}  page {f['left']:.1f} wide {f['width']:.1f}  placed {placed(f)}" for f in frames]
         (driver.report / f"trace-{name}.txt").write_text("\n".join(rows) + "\n")
         summaries = driver.report / "gestures.json"
         kept = json.loads(summaries.read_text()) if summaries.is_file() else {}
@@ -593,6 +601,23 @@ def gesture_steps(driver: Driver) -> list[Step]:
             if traced:
                 keep_trace(traced)
         return run
+
+    def record(place: tuple[int, int], steps: str):
+        def run():
+            driver.command("gesture-record start")
+            play(place, steps)()
+            traces["record"] = driver.command("gesture-record")
+        return run
+
+    def recorded(state: dict) -> list[str]:
+        """The record names the place and each event in its order; the waits between them depend on the run."""
+        place, _, steps = str(traces.get("record", "")).partition(" ")
+        y, _, steps = steps.partition(" ")
+        events = [step for step in steps.split() if not step.startswith("w")]
+        wanted = ["s8.0,0.0", "m-5.0,0.0", "m-5.0,0.0", "m-5.0,0.0", "e0.0,0.0", "m-2.0,0.0", "l0.00,1.00"]
+        problems = [] if (place, y) == tuple(map(str, GESTURE_SIDEBAR)) and events == wanted else [
+            f"recorded {traces.get('record')!r}"]
+        return problems + at_rest(state)
 
     def at_rest(state: dict) -> list[str]:
         """Nothing a gesture began is still under way."""
@@ -710,10 +735,13 @@ def gesture_steps(driver: Driver) -> list[Step]:
         ("gesture-open-by-command", pressed("library downloads"), opened("Downloads")),
         ("gesture-phaseless", play(library, gesture_moves(-40, 0, 8)), closed()),
         # Between Spaces: the inertia turns no second page and scrolls no list.
-        ("gesture-space-next", play(sidebar, gesture_swipe(-48)),
+        # Traced for its frames' times: no page moves here, so they tell what moving the page costs a frame above.
+        ("gesture-space-next", play(sidebar, gesture_swipe(-48), "gesture-space-next"),
          lambda state: at_rest(state) + expect(state, space="Work", pager=1, library=None, list_offset=0)),
         ("gesture-space-back", play(sidebar, gesture_swipe(48)), closed()),
         ("gesture-space-stays", play(sidebar, gesture_drag(-5, 20)), closed()),
+        # What reaches the window is kept as steps to play again, as a swipe on a real touchpad would be.
+        ("gesture-recorded", record(sidebar, f"s8,0 {gesture_moves(-5, 0, 3)} e m-2,0 l0,1"), recorded),
         # Past a list's end and let go, with inertia and with a cancel: the rows come back.
         ("gesture-list-pull", play(sidebar, f"s0,8 {gesture_moves(0, 40, 5)} e {gesture_inertia(0, 30)}"),
          list_at_rest),

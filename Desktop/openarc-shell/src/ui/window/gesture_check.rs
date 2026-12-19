@@ -1,7 +1,8 @@
 //! A trackpad's gestures for checks, where no system lets a script make them (Windows has no call that synthesizes a
 //! precision touchpad's scroll): the control file's `gesture` plays scroll events into the window as the platform
 //! delivers them, `trace` records where each drawn frame put the Library and where the page's own window then stood,
-//! and `state` tells what the gestures drive.
+//! `state` tells what the gestures drive, and `gesture-record` keeps what a real device sends, in `gesture`'s own
+//! steps, so a swipe made on a touchpad can be read and played again.
 //!
 //! The sequences worth playing differ by platform. Windows (Direct Manipulation): a start that already carries a
 //! delta, moves, the end as the fingers lift, then the inertia as further moves and nothing after them; a swipe let
@@ -62,6 +63,30 @@ pub(super) struct PageLayout {
     pub page_width: Pixels,
 }
 
+/// A device's scroll events as they came, while a check records them.
+#[derive(Default)]
+pub(super) struct GestureRecord {
+    position: Option<gpui::Point<Pixels>>,
+    last: Option<std::time::Instant>,
+    steps: Vec<String>,
+}
+
+/// A scroll event as a step of `gesture`.
+fn step_text(event: &gpui::ScrollEvent) -> String {
+    match event.delta {
+        gpui::ScrollDelta::Pixels(delta) => {
+            let phase = match event.touch_phase {
+                TouchPhase::Started => 's',
+                TouchPhase::Moved => 'm',
+                TouchPhase::Ended => 'e',
+                TouchPhase::Cancelled => 'c',
+            };
+            format!("{phase}{:.1},{:.1}", f32::from(delta.x), f32::from(delta.y))
+        }
+        gpui::ScrollDelta::Lines(lines) => format!("l{:.2},{:.2}", lines.x, lines.y),
+    }
+}
+
 /// The frames drawn while a check records them.
 pub(super) struct MotionTrace {
     started: std::time::Instant,
@@ -106,6 +131,33 @@ impl BrowserWindow {
         })
         .detach();
         "ok".to_owned()
+    }
+
+    /// `gesture-record start` keeps the scroll events that reach the window from now on; `gesture-record` gives
+    /// them and stops: the point of the first, then each as a step of `gesture`, a wait between two that came more
+    /// than a frame and a half apart.
+    pub(super) fn gesture_record_command(&mut self, argument: &str) -> String {
+        if argument == "start" {
+            self.gesture_record = Some(GestureRecord::default());
+            return "ok".to_owned();
+        }
+        let Some(record) = self.gesture_record.take() else { return "error: no record runs".to_owned() };
+        let Some(position) = record.position else { return "none".to_owned() };
+        format!("{:.0} {:.0} {}", f32::from(position.x), f32::from(position.y), record.steps.join(" "))
+    }
+
+    /// Keeps a scroll event that reached the window, while a check records them.
+    pub(super) fn record_scroll(&mut self, event: &gpui::ScrollEvent) {
+        let Some(record) = &mut self.gesture_record else { return };
+        let now = std::time::Instant::now();
+        let gap = record.last.map_or(0, |last| now.saturating_duration_since(last).as_millis());
+        // Played back, each step waits a frame by itself.
+        if gap > 24 {
+            record.steps.push(format!("w{}", gap - 16));
+        }
+        record.last = Some(now);
+        record.position.get_or_insert(event.position);
+        record.steps.push(step_text(event));
     }
 
     /// `trace start` records the frames drawn from now on; `trace` gives them and stops: `; ` between frames, each
@@ -196,6 +248,21 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recorded_event_plays_as_itself() {
+        let scroll = |delta, touch_phase| gpui::ScrollEvent { delta, touch_phase, ..Default::default() };
+        let pixels = |x: f32, y: f32| gpui::ScrollDelta::Pixels(point(px(x), px(y)));
+        for (event, step) in [
+            (scroll(pixels(24., 0.), TouchPhase::Started), Step::Scroll(TouchPhase::Started, 24., 0.)),
+            (scroll(pixels(-38.4, 2.5), TouchPhase::Moved), Step::Scroll(TouchPhase::Moved, -38.4, 2.5)),
+            (scroll(pixels(0., 0.), TouchPhase::Ended), Step::Scroll(TouchPhase::Ended, 0., 0.)),
+            (scroll(pixels(0., 0.), TouchPhase::Cancelled), Step::Scroll(TouchPhase::Cancelled, 0., 0.)),
+            (scroll(gpui::ScrollDelta::Lines(point(0., -3.)), TouchPhase::Moved), Step::Lines(0., -3.)),
+        ] {
+            assert_eq!(parse_step(&step_text(&event)), Some(step));
+        }
+    }
 
     #[test]
     fn steps_read_as_the_platforms_events() {

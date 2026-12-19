@@ -37,6 +37,7 @@ impl BrowserWindow {
 
     /// A scroll anywhere in the window: whether a swipe takes it. A mouse wheel's lines are never a swipe.
     fn swipe_scroll(&mut self, event: &gpui::ScrollEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.record_scroll(event);
         let gpui::ScrollDelta::Pixels(delta) = event.delta else { return false };
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
         match self.touch.part(event.touch_phase, std::time::Instant::now()) {
