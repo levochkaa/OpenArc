@@ -503,8 +503,12 @@ protocol BrowserSyncOwnershipReading {
 @MainActor protocol BrowserSyncSnapshotApplying: AnyObject {
     func applyRemoteSyncSnapshot(_ snapshot: BrowserTabSessionSnapshot)
     func syncArchiveDidChange()
+    /// Spaces took new identities as this device joined its account, old to new. The session
+    /// that has them comes next, through `applyRemoteSyncSnapshot`.
+    func syncSpacesDidRename(_ renames: [String: String])
 }
 
 extension BrowserSyncSnapshotApplying {
     func syncArchiveDidChange() {}
+    func syncSpacesDidRename(_: [String: String]) {}
 }

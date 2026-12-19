@@ -139,6 +139,23 @@ fn overrides() -> Vec<CoreCommandShortcut> {
     openarc_core::shortcuts::overrides_read(data.into(), commands)
 }
 
+/// Spaces took new identities as the device joined its account: the shortcuts the person gave them follow.
+pub(crate) fn spaces_renamed(renames: &[openarc_core::store::records::CoreSyncSpaceRename], cx: &mut App) {
+    let mut overrides = overrides();
+    let mut changed = false;
+    for item in &mut overrides {
+        if let Some(space) = openarc_core::shortcuts::space_of_shortcut_command(item.command.clone())
+            && let Some(rename) = renames.iter().find(|rename| rename.from == space)
+        {
+            item.command = openarc_core::shortcuts::space_shortcut_command(rename.to.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        save_overrides(overrides, cx);
+    }
+}
+
 /// Saves the overrides and binds the shell's keys to them at once.
 fn save_overrides(overrides: Vec<CoreCommandShortcut>, cx: &mut App) {
     SPACE_SHORTCUTS.set(None);

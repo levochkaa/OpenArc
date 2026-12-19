@@ -172,6 +172,9 @@ pub trait CoreSyncHost: Send + Sync {
     /// Seconds since 1970.
     fn now(&self) -> f64;
     fn apply_snapshot(&self, snapshot: CoreSessionSnapshot);
+    /// Spaces of this device took new identities as it joined its account. Called before the joined session
+    /// is shown: the app moves what it keeps by Space (the shown Space, link rules, shortcuts) to the new ones.
+    fn spaces_did_rename(&self, renames: Vec<CoreSyncSpaceRename>);
     fn archive_did_change(&self);
     fn boosts_did_change(&self);
     fn mobile_tabs_did_change(&self);
@@ -895,6 +898,8 @@ impl CoreSyncService {
         let mut events: Vec<CoreSyncEvent> = latest.into_values().collect();
         events.sort_by_key(|event| event.server_seq);
         let before = self.revisions(owner)?;
+        // The first account state a profile stores joins the device's own session to the account.
+        self.store.keep_sync_join_restore_point(owner.clone(), self.host.now())?;
         let projected = if bootstrap {
             let boosts = if version >= 6 { self.host.local_boosts() } else { Vec::new() };
             let tabs = if version >= 7 { self.host.local_mobile_tabs() } else { Vec::new() };
@@ -902,6 +907,10 @@ impl CoreSyncService {
         } else {
             self.store.apply_remote_sync_events(events, cursor, owner.clone(), versions.contains(&3))?
         };
+        let renames = self.store.take_sync_space_renames();
+        if !renames.is_empty() {
+            self.host.spaces_did_rename(renames);
+        }
         if !self.present(context, previous, projected, before)? {
             return Ok(());
         }

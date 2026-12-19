@@ -9,6 +9,9 @@ use super::{CoreStoreError, Result};
 
 pub const SPLIT_GROUPS_TABLE: &str = "browser_tab_split_groups";
 pub const SYNC_REQUIRES_SIGN_IN: &str = "browser.sync.requiresSignIn";
+/// "1" from the binding of an account until the first account state is stored: the session is still this
+/// device's own, and nothing of it was sent.
+pub const SYNC_JOIN_PENDING: &str = "browser.sync.joinPending";
 
 type Migration = fn(&Transaction) -> Result<()>;
 

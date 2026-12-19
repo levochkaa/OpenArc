@@ -1,6 +1,7 @@
-//! The service's steps against a scripted server: which pulls a profile's upgrade makes.
+//! The service's steps against a scripted server: which pulls a device joining an account makes.
 
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use openarc_sync_protocol::DEFAULT_PULL_LIMIT;
 
@@ -10,6 +11,7 @@ use super::service::*;
 use super::uuid;
 use crate::store::CoreSessionStore;
 use crate::store::records::*;
+use crate::store::snapshots::CoreSessionSnapshots;
 
 const SERVER: &str = "https://sync.example";
 const ACCOUNT_SPACE: &str = "ACCOUNT-SPACE";
@@ -26,7 +28,19 @@ fn session() -> CoreAuthSession {
     }
 }
 
-struct Host;
+#[derive(Default)]
+struct Host {
+    /// What the service asked of the app, in order.
+    calls: Mutex<Vec<String>>,
+    shown: Mutex<Option<CoreSessionSnapshot>>,
+    renames: Mutex<Vec<CoreSyncSpaceRename>>,
+}
+
+impl Host {
+    fn note(&self, call: &str) {
+        self.calls.lock().unwrap().push(call.to_owned());
+    }
+}
 
 impl CoreSyncHost for Host {
     fn base_url(&self) -> String {
@@ -41,7 +55,15 @@ impl CoreSyncHost for Host {
         1_800_000_000.0
     }
 
-    fn apply_snapshot(&self, _: CoreSessionSnapshot) {}
+    fn apply_snapshot(&self, snapshot: CoreSessionSnapshot) {
+        self.note("snapshot");
+        *self.shown.lock().unwrap() = Some(snapshot);
+    }
+
+    fn spaces_did_rename(&self, renames: Vec<CoreSyncSpaceRename>) {
+        self.note("renames");
+        self.renames.lock().unwrap().extend(renames);
+    }
 
     fn archive_did_change(&self) {}
 
@@ -123,10 +145,11 @@ struct Server {
     log: Vec<CoreSyncEvent>,
     versions: Vec<i64>,
     pulls: Vec<(i64, i64)>,
+    pushed: Vec<CoreSyncChange>,
 }
 
 impl Server {
-    /// An account with one Space of many tabs.
+    /// An account with one Space of many tabs, which deleted the Space every fresh profile starts with.
     fn new(versions: &[i64]) -> Self {
         let mut log = vec![space_event(1, ACCOUNT_SPACE, "Account", -1.0)];
         for index in 0..ACCOUNT_TABS {
@@ -141,7 +164,9 @@ impl Server {
                 &url,
             ));
         }
-        Self { log, versions: versions.to_vec(), pulls: Vec::new() }
+        let deleted = CoreSyncEventData::Deleted { id: DEFAULT_SPACE_ID.into(), auto_archive: None };
+        log.push(event(log.len() as i64 + 1, "space", DEFAULT_SPACE_ID, deleted));
+        Self { log, versions: versions.to_vec(), pulls: Vec::new(), pushed: Vec::new() }
     }
 
     fn pull(&mut self, cursor: i64, version: i64) -> CoreSyncPullResponse {
@@ -156,7 +181,7 @@ impl Server {
         }
     }
 
-    /// A version 2 push of full records.
+    /// A version 2 push of full records; none of them names a deleted identity here.
     fn push(&mut self, mutation: &CoreQueuedMutation) -> CoreSyncPushResponse {
         let CoreQueuedMutation::Legacy { id, changes } = mutation else { panic!("a version 2 row, not {mutation:?}") };
         let mut events = Vec::new();
@@ -171,6 +196,7 @@ impl Server {
             };
             self.log.push(stored.clone());
             events.push(stored);
+            self.pushed.push(change.clone());
         }
         CoreSyncPushResponse {
             protocol_version: Some(2),
@@ -222,7 +248,7 @@ fn run(service: &Arc<CoreSyncService>, store: &CoreSessionStore, server: &mut Se
 }
 
 /// A fresh profile with a Today tab, signed in to the account and about to pull for the first time.
-fn joining(name: &str) -> (Arc<CoreSessionStore>, Arc<CoreSyncService>) {
+fn joining(name: &str) -> (Arc<CoreSessionStore>, Arc<Host>, Arc<CoreSyncService>, PathBuf) {
     let directory = std::env::temp_dir().join(format!("openarc-service-{}-{name}", uuid::random()));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("OpenArc.sqlite");
@@ -261,16 +287,17 @@ fn joining(name: &str) -> (Arc<CoreSessionStore>, Arc<CoreSyncService>) {
             archive_projection_snapshot: None,
         }])
         .unwrap();
-    let service = CoreSyncService::new(store.clone(), Arc::new(Host), true, 60.0, 300.0);
+    let host = Arc::new(Host::default());
+    let service = CoreSyncService::new(store.clone(), host.clone(), true, 60.0, 300.0);
     service.account_session_did_change(Some(session()));
     service.enable_sync(session()).unwrap();
     service.request_pull(service.current_context().expect("a signed-in, enabled profile"));
-    (store, service)
+    (store, host, service, path)
 }
 
 #[test]
 fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version() {
-    let (store, service) = joining("newest");
+    let (store, host, service, path) = joining("newest");
     let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
     let end = server.log.len() as i64;
     run(&service, &store, &mut server);
@@ -293,12 +320,32 @@ fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version()
     let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
     assert_eq!(store.sync_pull_protocol_version(owner.clone()).unwrap(), 7);
     assert!(store.pending_sync_queue(owner, 10).unwrap().is_empty());
+
+    // The device's Space went up under a new identity, and the app heard of it before it saw the session.
+    let renames = host.renames.lock().unwrap().clone();
+    assert_eq!(renames.len(), 1);
+    assert_eq!(renames[0].from, DEFAULT_SPACE_ID);
+    assert_eq!(host.calls.lock().unwrap()[..2], ["renames", "snapshot"]);
+    assert_eq!(host.calls.lock().unwrap().iter().filter(|call| *call == "renames").count(), 1);
+    assert!(server.pushed.iter().all(|change| change.entity_id != DEFAULT_SPACE_ID));
+    assert!(
+        server.pushed.iter().filter_map(|change| change.tab_data.as_ref()).all(|tab| tab.space_id == renames[0].to)
+    );
+    let stored = store.load_snapshot().unwrap().unwrap();
+    assert_eq!(stored.tabs.len(), ACCOUNT_TABS + 1);
+    let own = stored.tabs.iter().find(|tab| tab.id.as_deref() == Some("own-tab")).expect("the device's tab");
+    assert_eq!(own.space_id.as_deref(), Some(renames[0].to.as_str()));
+    let shown = host.shown.lock().unwrap().clone().expect("a shown session");
+    assert_eq!(shown.tabs.len(), ACCOUNT_TABS + 1);
+
+    // The profile as it was before the join is kept.
+    assert_eq!(CoreSessionSnapshots::new(path.to_string_lossy().into_owned()).snapshots().len(), 1);
 }
 
 #[test]
 fn an_upgrade_stops_at_the_newest_version_offered_without_a_gap() {
     for (versions, newest) in [(vec![2, 3, 4], 4), (vec![2, 3, 4, 5], 5), (vec![2, 3, 4, 5, 7], 5), (vec![2, 3], 2)] {
-        let (store, service) = joining("gap");
+        let (store, _, service, _) = joining("gap");
         let mut server = Server::new(&versions);
         run(&service, &store, &mut server);
         let read: Vec<i64> = server.pulls.iter().map(|pull| pull.0).collect();

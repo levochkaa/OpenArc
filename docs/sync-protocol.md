@@ -53,6 +53,23 @@ Local-only tombstones hide deleted objects after replay while retaining acknowle
 
 No account-wide write floor blocks older devices. An old v2 full upsert can still overwrite independent newer changes, and a frozen v2 parent-deletion batch may already contain explicit child deletes. Existing payloads retain those semantics; touched fields or parent-deletion intent cannot be safely recovered by guessing. V3 guarantees apply to new v3 intents after upgrade and queue drain.
 
+## Joining an account
+
+A profile joins when it stores account state for the first time. Until then its session is the device's own: binding the account queues every Space and tab as version 2 full records, and no row can go up, because a push needs the versions a stored pull advertised. `browser.sync.joinPending` in `browser_preferences` marks the wait. The binding sets it, and the first stored pull or bootstrap clears it in its transaction. A profile bound before the mark existed, or one that stored account state under an older version of the app (its cursor moved or its baseline has entities), joined then and is left as it is.
+
+The first Space of every fresh profile has the identity `default-space`. Once any device deletes its own, the account holds that tombstone for good: an upsert of the Space gets the tombstone back, and the server deletes every tab sent into it. Without a rule the first pull hid the joining device's Space with its pinned tabs, folders and Today tabs, and the push made the server tombstone those tabs. The join (`sync::outbox::joined_session`, called by `store::sync_rows::join_account`) prevents that:
+
+- A local Space whose identity the account deleted, with ordinary tabs or folders in it, takes a fresh identity. Its tabs, folders and Favorites name the new one, and it goes up as a new Space. The session and the queue are rewritten in the same transaction as the pull: the queue starts over from the renamed session, and local deletions noted since the binding are dropped with it, since they named the device's own entities and must not hide the account's.
+- With nothing in it but Favorites the Space is dropped, as a remote deletion drops it. Its Favorites name the first Space left on the device, or else the account's first Space.
+- A Space the account still has takes the local content, as before: the queued rows are untouched.
+- Only Spaces are renamed. Tabs and folders get random identities on every device, imports included, so only a Space can meet another device's tombstone. A tab or folder tombstone stays final.
+
+Version 2 pulls carry no folder events, so the join reads Space and tab tombstones only. The renamed Space's folders stay local until the bootstrap adopts them (`sync::folders::adoption_operations`).
+
+The service tells the app which Spaces changed identity (`CoreSyncHost::spaces_did_rename`) before it shows the joined session. Each window stays in its Space, and link rules and shortcuts set for a renamed Space follow it. A crash between the commit and that call leaves those settings on the old identity: the window then shows the first Space, a link rule for the old Space opens links as usual, and a custom shortcut is lost.
+
+Before the join, the service keeps a restore point of the profile (`CoreSessionStore::keep_sync_join_restore_point`, the same dated copy launch takes, shown under Restore Data), once per store and only when the profile has a session of its own. If the copy cannot be made, the pull fails and is retried: no join runs without it. A restore point holds the whole profile database, so it also covers losses the rule above does not know of; the Archive holds single closed tabs and groups and cannot give back a session.
+
 ## Capture boundary
 
 The model persists snapshots with an optional `BrowserSyncMoveIntent`. Sidebar drop, direct single/group moves, folder moves and folder creation carry the actual acted-on stable tab IDs in final sidebar order. SQLite resolves their destination and outside-group neighbor anchors from the normalized snapshot, then commits snapshot and immutable outbox rows together. It does not infer complementary moves for that action. Changed metadata, creates and deletes remain separate operations.

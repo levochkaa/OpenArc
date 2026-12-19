@@ -207,6 +207,24 @@ pub(crate) fn import_rules(
     (added, skipped)
 }
 
+/// Spaces took new identities as the device joined its account: the rules that send links to them follow.
+pub(crate) fn spaces_renamed(renames: &[openarc_core::store::records::CoreSyncSpaceRename]) {
+    let mut routes = stored_routes();
+    let mut changed = false;
+    for route in &mut routes {
+        if let CoreLinkRouteDestination::Space { profile_id, space_id } = &mut route.destination
+            && profile_id == PROFILE
+            && let Some(rename) = renames.iter().find(|rename| rename.from == *space_id)
+        {
+            space_id.clone_from(&rename.to);
+            changed = true;
+        }
+    }
+    if changed {
+        save_routes(routes);
+    }
+}
+
 fn save_routes(routes: Vec<CoreLinkRoute>) {
     let data = openarc_core::preferences::link_routes_write(routes);
     prefs::set_data(key::LINK_ROUTES, Some(&data));

@@ -4003,6 +4003,13 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
     
     func isSyncPaused(owner: CoreSyncOwner) throws  -> Bool
     
+    /**
+     * Before the first account state is stored over a session of this device's own: keeps a restore point
+     * (`CoreSessionSnapshots`) of the profile as it is, so whatever the join does to the session can be
+     * undone from Restore Data. Returns whether it kept one. `now` is in seconds since 1970.
+     */
+    func keepSyncJoinRestorePoint(owner: CoreSyncOwner, now: Double) throws  -> Bool
+    
     func loadArchiveEntry(id: String) throws  -> CoreTabArchiveEntry?
     
     func loadArchivePage(query: String, cursor: CoreTabArchiveCursor?, limit: Int64) throws  -> CoreTabArchivePage
@@ -4116,6 +4123,12 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
      * How many queue replays this store skipped; tests read it.
      */
     func syncReplayReuses()  -> UInt64
+    
+    /**
+     * The Spaces that took a new identity when this device joined its account, once: the app moves what it
+     * keeps by Space before it shows the joined session.
+     */
+    func takeSyncSpaceRenames()  -> [CoreSyncSpaceRename]
     
     /**
      * Commits the whole ordered batch or nothing.
@@ -4443,6 +4456,22 @@ open func isSyncPaused(owner: CoreSyncOwner)throws  -> Bool  {
     uniffi_openarc_core_fn_method_coresessionstore_is_sync_paused(
             self.uniffiCloneHandle(),
         FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Before the first account state is stored over a session of this device's own: keeps a restore point
+     * (`CoreSessionSnapshots`) of the profile as it is, so whatever the join does to the session can be
+     * undone from Restore Data. Returns whether it kept one. `now` is in seconds since 1970.
+     */
+open func keepSyncJoinRestorePoint(owner: CoreSyncOwner, now: Double)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_keep_sync_join_restore_point(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterDouble.lower(now),uniffiCallStatus
     )
 })
 }
@@ -4841,6 +4870,19 @@ open func syncReplayReuses() -> UInt64  {
     return try!  FfiConverterUInt64.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coresessionstore_sync_replay_reuses(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Spaces that took a new identity when this device joined its account, once: the app moves what it
+     * keeps by Space before it shows the joined session.
+     */
+open func takeSyncSpaceRenames() -> [CoreSyncSpaceRename]  {
+    return try!  FfiConverterSequenceTypeCoreSyncSpaceRename.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_take_sync_space_renames(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -5760,6 +5802,12 @@ public protocol CoreSyncHost: AnyObject, Sendable {
     
     func applySnapshot(snapshot: CoreSessionSnapshot) 
     
+    /**
+     * Spaces of this device took new identities as it joined its account. Called before the joined session
+     * is shown: the app moves what it keeps by Space (the shown Space, link rules, shortcuts) to the new ones.
+     */
+    func spacesDidRename(renames: [CoreSyncSpaceRename]) 
+    
     func archiveDidChange() 
     
     func boostsDidChange() 
@@ -5892,6 +5940,19 @@ open func applySnapshot(snapshot: CoreSessionSnapshot)  {try! rustCall() {
     uniffi_openarc_core_fn_method_coresynchost_apply_snapshot(
             self.uniffiCloneHandle(),
         FfiConverterTypeCoreSessionSnapshot_lower(snapshot),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Spaces of this device took new identities as it joined its account. Called before the joined session
+     * is shown: the app moves what it keeps by Space (the shown Space, link rules, shortcuts) to the new ones.
+     */
+open func spacesDidRename(renames: [CoreSyncSpaceRename])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_spaces_did_rename(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSyncSpaceRename.lower(renames),uniffiCallStatus
     )
 }
 }
@@ -6116,6 +6177,32 @@ fileprivate struct UniffiCallbackInterfaceCoreSyncHost {
                 }
                 return uniffiObj.applySnapshot(
                      snapshot: try FfiConverterTypeCoreSessionSnapshot_lift(snapshot)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        spacesDidRename: { (
+            uniffiHandle: UInt64,
+            renames: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let renames = renames
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.spacesDidRename(
+                     renames: try FfiConverterSequenceTypeCoreSyncSpaceRename.lift(renames)
                 )
             }
 
@@ -25329,6 +25416,64 @@ public func FfiConverterTypeCoreSyncSpacePayload_lift(_ buf: RustBuffer) throws 
 #endif
 @Sendable public func FfiConverterTypeCoreSyncSpacePayload_lower(_ value: CoreSyncSpacePayload) -> RustBuffer {
     return FfiConverterTypeCoreSyncSpacePayload.lower(value)
+}
+
+
+/**
+ * A Space whose identity changed when this device joined its account: the app moves what it keeps by Space
+ * (the shown Space, link rules, shortcuts) from `from` to `to`.
+ */
+public struct CoreSyncSpaceRename: Equatable, Hashable {
+    public var from: String
+    public var to: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(from: String, to: String) {
+        self.from = from
+        self.to = to
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncSpaceRename: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncSpaceRename: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncSpaceRename {
+        return
+            try CoreSyncSpaceRename(
+                from: FfiConverterString.read(from: &buf), 
+                to: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncSpaceRename, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.from, into: &buf)
+        FfiConverterString.write(value.to, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncSpaceRename_lift(_ buf: RustBuffer) throws -> CoreSyncSpaceRename {
+    return try FfiConverterTypeCoreSyncSpaceRename.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncSpaceRename_lower(_ value: CoreSyncSpaceRename) -> RustBuffer {
+    return FfiConverterTypeCoreSyncSpaceRename.lower(value)
 }
 
 
@@ -45849,6 +45994,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncQueuedRowIdentity: FfiConvert
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncSpaceRename: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncSpaceRename]
+
+    public static func write(_ value: [CoreSyncSpaceRename], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncSpaceRename.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncSpaceRename] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncSpaceRename]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncSpaceRename.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreTabArchiveEntry: FfiConverterRustBuffer {
     typealias SwiftType = [CoreTabArchiveEntry]
 
@@ -58018,6 +58188,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresessionstore_is_sync_paused() != 55874) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_keep_sync_join_restore_point() != 19503) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresessionstore_load_archive_entry() != 22506) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -58126,6 +58299,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresessionstore_sync_replay_reuses() != 56382) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_take_sync_space_renames() != 19630) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresessionstore_write_session_batch() != 59311) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -58159,37 +58335,40 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresynchost_apply_snapshot() != 22814) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_archive_did_change() != 3272) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_spaces_did_rename() != 58066) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_boosts_did_change() != 62839) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_archive_did_change() != 37578) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_mobile_tabs_did_change() != 30634) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_boosts_did_change() != 23450) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_local_boosts() != 23442) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_mobile_tabs_did_change() != 7339) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_local_mobile_tabs() != 52243) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_local_boosts() != 53955) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_expiry_scheduling_state() != 51501) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_local_mobile_tabs() != 43372) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_refresh_expiry_activity() != 64570) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_expiry_scheduling_state() != 22393) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_operation_did_succeed() != 55614) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_refresh_expiry_activity() != 32113) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_report_failure() != 30826) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_operation_did_succeed() != 3062) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_schedule_retry() != 5390) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_report_failure() != 2200) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coresynchost_clear_retry() != 21825) {
+    if (uniffi_openarc_core_checksum_method_coresynchost_schedule_retry() != 5648) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_clear_retry() != 64049) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresyncjob_phase() != 10496) {

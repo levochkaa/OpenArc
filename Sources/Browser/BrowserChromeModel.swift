@@ -832,6 +832,8 @@ enum BrowserWindowMode: Equatable {
     /// Where each open page keeps its data, nil for the window's own profile.
     private var engineProfilePathsByID = [String: String?]()
     private var isApplyingPeerSnapshot = false
+    /// Spaces the join renamed, old to new, until the session that has them is applied here.
+    private var pendingSpaceRenames = [String: String]()
     private var closedAppTabIDs = Set<String>()
     private var closedPinnedTabIDs = Set<String>()
     /// Unloaded pinned tabs restored at launch; they reopen at the page they
@@ -4826,12 +4828,35 @@ enum BrowserWindowMode: Equatable {
         }
     }
 
+    /// The join gave Spaces of this device new identities. Each window of the profile stays in its
+    /// Space when the session that has them arrives, and the link rules and shortcuts set for a
+    /// renamed Space follow it.
+    func syncSpacesDidRename(_ renames: [String: String]) {
+        guard !renames.isEmpty else { return }
+        for model in windowGroup?.models ?? [self] {
+            model.pendingSpaceRenames.merge(renames) { _, new in new }
+        }
+        let profileID = profileDirectories?.windowProfile ?? BrowserProfile.defaultDirectoryName
+        let routes = userPreferencesStore.linkRoutes.map { route in
+            guard case .space(profileID, let spaceID) = route.destination, let renamed = renames[spaceID]
+            else { return route }
+            var route = route
+            route.destination = .space(profileID: profileID, spaceID: renamed)
+            return route
+        }
+        if routes != userPreferencesStore.linkRoutes {
+            userPreferencesStore.linkRoutes = routes
+        }
+        shortcutStore.renameSpaces(renames)
+    }
+
     func applyRemoteSyncSnapshot(_ snapshot: BrowserTabSessionSnapshot) {
         guard !isShuttingDown else { return }
         guard !hasUncommittedSessionWrites, !hasDiscardedSessionForClosure else {
             // The coordinator must gate its durable commit too. Never retain a
             // stale projection to replay over successfully retried local actions.
             deferredRemoteSyncSnapshot = nil
+            pendingSpaceRenames = [:]
             return
         }
         guard isContextReady, !isRestoringSession else {
@@ -4844,7 +4869,19 @@ enum BrowserWindowMode: Equatable {
         remoteProjectionGeneration += 1
         remoteProjectionSnapshot = snapshot
         hasCreatedInitialTab = true
-        let previousSpaceSelections = Dictionary(uniqueKeysWithValues: spaces.map { ($0.id, $0.selectedTabID) })
+        // A Space the join renamed keeps its place in this window under its new identity.
+        let spaceRenames = pendingSpaceRenames
+        pendingSpaceRenames = [:]
+        let previousSpaceSelections = Dictionary(
+            spaces.map { (spaceRenames[$0.id] ?? $0.id, $0.selectedTabID) }, uniquingKeysWith: { first, _ in first },
+        )
+        if todayGroups.contains(where: { spaceRenames[$0.spaceID] != nil }) {
+            todayGroups = todayGroups.map { group in
+                var group = group
+                group.spaceID = spaceRenames[group.spaceID] ?? group.spaceID
+                return group
+            }
+        }
         // The Rust core (`remote_projection`) decides which tabs close, which
         // pending creations still stand, and which remote tabs to create.
         let bindings = Array(pendingRemoteTabCreations)
@@ -4920,7 +4957,7 @@ enum BrowserWindowMode: Equatable {
         if isApplyingPeerSnapshot {
             splitGroups = restoredSplitGroups(from: snapshot)
         }
-        selectedSpaceID = selectedSpaceID.flatMap { selectedSpaceID in
+        selectedSpaceID = selectedSpaceID.map { spaceRenames[$0] ?? $0 }.flatMap { selectedSpaceID in
             spaces.contains(where: { $0.id == selectedSpaceID }) ? selectedSpaceID : nil
         } ?? spaces.first?.id
 

@@ -1141,6 +1141,97 @@ import Testing
         await second.disconnect()
         try await fixture.complete(account)
     }
+
+    @Test func joiningDeviceKeepsItsDefaultSpaceAfterAnotherDeviceDeletedItsOwn() async throws {
+        let fixture = try SyncHTTPFixture.load()
+        let account = try fixture.account("join-deleted-space")
+        let directory = SyncHTTPProfile.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaultSpaceID = BrowserChromeModel.defaultSpaceID
+        func defaultSpace() -> BrowserSpaceSessionSnapshot {
+            BrowserSpaceSessionSnapshot(id: defaultSpaceID, title: "Space 1", systemImageName: "square.grid.2x2")
+        }
+
+        // The first device syncs the Space every fresh profile starts with, then deletes it.
+        let first = try SyncHTTPProfile(fixture: fixture, device: account.devices[0], directory: directory)
+        let accountSpace = BrowserSpaceSessionSnapshot(id: UUID().uuidString, title: "Account", systemImageName: "star")
+        let oldTab = BrowserTabSessionSnapshotTab(
+            id: UUID().uuidString, urlString: "https://old.example", spaceID: defaultSpaceID,
+        )
+        let accountTab = BrowserTabSessionSnapshotTab(
+            id: UUID().uuidString, urlString: "https://account.example", spaceID: accountSpace.id,
+        )
+        first.store.saveSnapshot(BrowserTabSessionSnapshot(
+            spaces: [defaultSpace(), accountSpace], tabs: [oldTab, accountTab],
+        ))
+        await first.activate()
+        await first.saveAndSend(BrowserTabSessionSnapshot(spaces: [accountSpace], tabs: [accountTab]))
+        let deleted = try await fixture.inspect(account)
+        try #require(deleted.tabs.first { $0.id == oldTab.id }?.tombstoned == true)
+
+        // The second device signs in with a default Space of its own in use.
+        let second = try SyncHTTPProfile(fixture: fixture, device: account.devices[1], directory: directory)
+        let recorder = SyncHTTPProjectionRecorder()
+        second.service.setSnapshotApplier(recorder)
+        let folder = BrowserPinnedTabFolderSessionSnapshot(
+            id: UUID().uuidString,
+            spaceID: defaultSpaceID,
+            title: "Folder",
+        )
+        let favorite = BrowserTabSessionSnapshotTab(
+            id: UUID().uuidString, urlString: "https://favorite.example", placement: .app, spaceID: defaultSpaceID,
+        )
+        let pinned = BrowserTabSessionSnapshotTab(
+            id: UUID().uuidString, urlString: "https://pinned.example", pinnedURLString: "https://pinned.example",
+            placement: .spacePinned, spaceID: defaultSpaceID, pinnedFolderID: folder.id,
+        )
+        let today = BrowserTabSessionSnapshotTab(
+            id: UUID().uuidString, urlString: "https://today.example", spaceID: defaultSpaceID,
+        )
+        let ownIDs = [favorite, pinned, today].compactMap(\.id)
+        second.store.saveSnapshot(BrowserTabSessionSnapshot(
+            spaces: [defaultSpace()], pinnedTabFolders: [folder], tabs: [favorite, pinned, today],
+        ))
+        await second.activate()
+
+        let renamed = try #require(recorder.renames[defaultSpaceID])
+        #expect(recorder.renames.count == 1 && renamed != defaultSpaceID)
+        for profile in [second, first] {
+            if profile === first { await first.pull() }
+            let stored = try #require(profile.store.loadSnapshot())
+            #expect(Set(stored.spaces?.map(\.id) ?? []) == [accountSpace.id, renamed])
+            #expect(stored.spaces?.first { $0.id == renamed }?.title == "Space 1")
+            #expect(Set(stored.tabs.compactMap(\.id)) == Set(ownIDs + [accountTab.id].compactMap(\.self)))
+            #expect(stored.tabs.filter { ownIDs.contains($0.id ?? "") }.allSatisfy { $0.spaceID == renamed })
+            #expect(stored.pinnedTabFolders?.map(\.id) == [folder.id])
+            #expect(stored.pinnedTabFolders?.first?.spaceID == renamed)
+            #expect(stored.tabs.first { $0.id == pinned.id }?.pinnedFolderID == folder.id)
+        }
+
+        let state = try await fixture.inspect(account)
+        for id in ownIDs {
+            let row = try #require(state.tabs.first { $0.id == id })
+            #expect(!row.deleted && !row.tombstoned && row.spaceID == renamed)
+        }
+        #expect(state.tabs.first { $0.id == pinned.id }?.pinnedFolderID == folder.id)
+        #expect(state.folders.map(\.id) == [folder.id])
+        #expect(state.folders.first?.spaceID == renamed && state.folders.first?.deleted == false)
+
+        // The profile as it was before the join is kept beside its database.
+        let restorePoints = try FileManager.default.contentsOfDirectory(
+            at: directory.appendingPathComponent("Restore Points"), includingPropertiesForKeys: nil,
+        )
+        #expect(restorePoints.contains { $0.pathExtension == "sqlite" })
+
+        // Signing in again joins nothing a second time.
+        await second.suspend()
+        await second.activate()
+        #expect(recorder.renames.count == 1)
+        #expect(try await fixture.inspect(account).tabs.count == state.tabs.count)
+        await first.disconnect()
+        await second.disconnect()
+        try await fixture.complete(account)
+    }
 }
 
 // MARK: - SyncHTTPFixture
@@ -2160,6 +2251,8 @@ private func syncHTTPActivityDate(_ timestamp: TimeInterval) -> String {
 
 @MainActor private final class SyncHTTPProjectionRecorder: BrowserSyncSnapshotApplying {
     var snapshots = [BrowserTabSessionSnapshot]()
+    var renames = [String: String]()
 
     func applyRemoteSyncSnapshot(_ snapshot: BrowserTabSessionSnapshot) { snapshots.append(snapshot) }
+    func syncSpacesDidRename(_ renames: [String: String]) { self.renames.merge(renames) { _, new in new } }
 }

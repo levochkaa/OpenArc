@@ -2149,6 +2149,14 @@ pub(crate) fn save_pending(cx: &mut App) {
 /// Shows the session as the account has it now in every window of the profile (`applyRemoteSyncSnapshot`). A tab
 /// whose page is open here keeps the address and title the page reports; what each window shows stays, unless it is
 /// gone. A tab another device made gets its page in the background, in the first window.
+/// Spaces took new identities as the device joined its account. The session that has them comes next
+/// ([`apply_synced_session`]); each window stays in its Space through it.
+pub(crate) fn spaces_renamed(renames: &[openarc_core::store::records::CoreSyncSpaceRename], cx: &mut App) {
+    for handle in syncing_windows(cx) {
+        handle.update(cx, |view, _, _| view.session.spaces_renamed(renames)).ok();
+    }
+}
+
 pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::CoreSessionSnapshot, cx: &mut App) {
     let handles = syncing_windows(cx);
     let mut live: std::collections::HashMap<TabId, (String, Option<String>)> = std::collections::HashMap::new();

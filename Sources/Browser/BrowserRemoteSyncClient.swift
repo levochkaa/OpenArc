@@ -782,6 +782,11 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
             MainActor.assumeIsolated { service?.snapshotApplier?.applyRemoteSyncSnapshot(.init(snapshot)) }
         }
 
+        func spacesDidRename(renames: [CoreSyncSpaceRename]) {
+            let renames = Dictionary(renames.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
+            MainActor.assumeIsolated { service?.snapshotApplier?.syncSpacesDidRename(renames) }
+        }
+
         func archiveDidChange() {
             MainActor.assumeIsolated { service?.snapshotApplier?.syncArchiveDidChange() }
         }

@@ -13,10 +13,13 @@ pub mod snapshots;
 mod sync_rows;
 
 #[cfg(test)]
+mod join_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::bytes::Bytes;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -169,6 +172,11 @@ pub struct CoreSessionStore {
     /// The last queue replay; used only inside writes, which run one at a time.
     memo: Arc<CoreSyncReplayMemo>,
     default_space_title: String,
+    path: String,
+    /// The Spaces the join renamed, until the service hands them to the app.
+    join_renames: Mutex<Vec<CoreSyncSpaceRename>>,
+    /// Whether this store kept its restore point for the join already: a retried pull keeps no second one.
+    join_restore_point_kept: AtomicBool,
 }
 
 impl CoreSessionStore {
@@ -203,6 +211,9 @@ impl CoreSessionStore {
             connection: Mutex::new(connection),
             memo: CoreSyncReplayMemo::new(),
             default_space_title: default_space_title.to_owned(),
+            path: path.to_owned(),
+            join_renames: Mutex::default(),
+            join_restore_point_kept: AtomicBool::new(false),
         });
         if last.is_none() {
             store.write(|db| {
@@ -579,6 +590,7 @@ ON CONFLICT(id) DO UPDATE SET title = excluded.title, markdown = excluded.markdo
             )?;
             // A v1 cursor has no proven server or account: never give it to a new owner.
             db.execute("UPDATE browser_preferences SET value = '0' WHERE key = ?", [SYNC_CURSOR])?;
+            sync_rows::set_join_pending(db, true)?;
             sync_rows::initialize_outbox(db, &self.default_space_title)
         })
     }
@@ -650,6 +662,7 @@ DELETE FROM browser_sync_boost_baseline;
 DELETE FROM browser_sync_mobile_tab_baseline;",
             )?;
             db.execute("UPDATE browser_preferences SET value = '0' WHERE key = ?", [SYNC_CURSOR])?;
+            sync_rows::set_join_pending(db, false)?;
             Ok(())
         })
     }
@@ -1027,13 +1040,16 @@ WHERE id = 1",
         if cursor < 0 {
             return Err(CoreStoreError::InvalidCursor);
         }
-        self.write(|db| {
+        let (snapshot, renames) = self.write(|db| {
             sync_rows::require_owner(db, &owner)?;
             sync_rows::import_expiry_recovery(db, &events, &owner)?;
             let mut baseline = sync_rows::read_baseline(db)?;
+            let joins = sync_rows::begin_join(db, &baseline)?;
             let space_events: Vec<CoreSyncEvent> =
                 events.iter().filter(|event| event.belongs_to_spaces()).cloned().collect();
             baseline.apply(&space_events).map_err(|_| CoreStoreError::InvalidEvent)?;
+            let renames =
+                if joins { sync_rows::join_account(db, &mut baseline, &self.default_space_title)? } else { Vec::new() };
             sync_rows::apply_boost_events(db, &events)?;
             sync_rows::apply_mobile_tab_events(db, &events)?;
             let snapshot = sync_rows::write_projection(db, &baseline, &self.memo)?;
@@ -1044,8 +1060,43 @@ WHERE id = 1",
                     [],
                 )?;
             }
-            Ok(snapshot)
-        })
+            Ok((snapshot, renames))
+        })?;
+        if !renames.is_empty() {
+            self.join_renames.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(renames);
+        }
+        Ok(snapshot)
+    }
+
+    /// The Spaces that took a new identity when this device joined its account, once: the app moves what it
+    /// keeps by Space before it shows the joined session.
+    pub fn take_sync_space_renames(&self) -> Vec<CoreSyncSpaceRename> {
+        std::mem::take(&mut *self.join_renames.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
+    }
+
+    /// Before the first account state is stored over a session of this device's own: keeps a restore point
+    /// (`CoreSessionSnapshots`) of the profile as it is, so whatever the join does to the session can be
+    /// undone from Restore Data. Returns whether it kept one. `now` is in seconds since 1970.
+    pub fn keep_sync_join_restore_point(&self, owner: CoreSyncOwner, now: f64) -> Result<bool> {
+        let due = self.read(|db| {
+            sync_rows::require_owner(db, &owner)?;
+            Ok(sync_rows::join_pending(db)? && session_rows::read(db)?.is_some())
+        })?;
+        if !due || self.join_restore_point_kept.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        let now = if now.is_finite() {
+            now
+        } else {
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |now| now.as_secs_f64())
+        };
+        // No write runs while the copy is made.
+        let _connection = self.connection();
+        snapshots::CoreSessionSnapshots::new(self.path.clone())
+            .take_snapshot(now)
+            .map_err(|error| CoreStoreError::Database { code: 1, reason: format!("restore point: {error}") })?;
+        self.join_restore_point_kept.store(true, Ordering::Relaxed);
+        Ok(true)
     }
 
     pub fn save_sync_snapshot(

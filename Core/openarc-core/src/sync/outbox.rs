@@ -262,6 +262,135 @@ pub fn removing_deleted_entities(snapshot: &CoreSessionSnapshot, deleted: &HashS
     }
 }
 
+/// A never-synced session as it joins an account, and the Spaces that changed identity for it.
+#[derive(Clone, Debug)]
+pub struct JoinedSession {
+    pub snapshot: CoreSessionSnapshot,
+    /// Old and new identity of each renamed Space.
+    pub renames: Vec<(String, String)>,
+}
+
+/// What joining the account whose state is `baseline` changes in a session that never synced; `None` when
+/// nothing does.
+///
+/// The first Space of every fresh profile has the same identity. When another device deleted its own, the
+/// account holds that identity's tombstone for good, and applying it here would hide this device's Space
+/// with its tabs and folders, which the account never held. Such a Space takes `new_id()` instead and goes
+/// up as a new Space. With nothing in it but Favorites it is dropped, and those Favorites name a Space that
+/// exists: the first one left here, or else the account's first.
+pub fn joined_session(
+    local: &CoreSessionSnapshot,
+    baseline: &Baseline,
+    default_space_title: &str,
+    mut new_id: impl FnMut() -> String,
+) -> Option<JoinedSession> {
+    let tombstoned = |id: &str| {
+        baseline
+            .entities
+            .get(&key(CoreSyncEntityType::Space, id))
+            .is_some_and(|entity| entity.change.op == CoreSyncOp::Delete)
+    };
+    let space_of = |tab: &CoreTabSnapshot| tab.space_id.clone().unwrap_or_else(|| DEFAULT_SPACE_ID.to_owned());
+    let ordinary = |tab: &&CoreTabSnapshot| tab.placement != CoreTabPlacement::App;
+    let mut spaces = local.spaces.clone().unwrap_or_default();
+    // Ordinary tabs without a Space belong to the default one even when the session has no row for it.
+    if tombstoned(DEFAULT_SPACE_ID)
+        && !spaces.iter().any(|space| space.id == DEFAULT_SPACE_ID)
+        && local.tabs.iter().filter(ordinary).any(|tab| same(&space_of(tab), DEFAULT_SPACE_ID))
+    {
+        spaces.push(CoreSpaceSnapshot {
+            id: DEFAULT_SPACE_ID.to_owned(),
+            title: default_space_title.to_owned(),
+            system_image_name: DEFAULT_SPACE_ICON.to_owned(),
+            is_pinned_section_collapsed: false,
+            selected_tab_index: None,
+            color_name: None,
+            profile_directory: None,
+        });
+    }
+    let folders = local.pinned_tab_folders.as_deref().unwrap_or_default();
+    let mut renames: Vec<(String, String)> = Vec::new();
+    let mut dropped: Vec<String> = Vec::new();
+    let mut orphans = false;
+    for space in spaces.iter().filter(|space| tombstoned(&space.id)) {
+        let holds = local.tabs.iter().filter(ordinary).any(|tab| same(&space_of(tab), &space.id))
+            || folders.iter().any(|folder| same(&folder.space_id, &space.id));
+        if holds {
+            renames.push((space.id.clone(), new_id()));
+        } else {
+            orphans |= local.tabs.iter().any(|tab| {
+                tab.placement == CoreTabPlacement::App && tab.space_id.as_deref().is_some_and(|id| same(id, &space.id))
+            });
+            dropped.push(space.id.clone());
+        }
+    }
+    if renames.is_empty() && !orphans {
+        return None;
+    }
+    let renamed = |id: &str| renames.iter().find(|(old, _)| same(old, id)).map(|(_, new)| new.clone());
+    let is_dropped = |id: &str| dropped.iter().any(|old| same(old, id));
+    spaces.retain(|space| !is_dropped(&space.id));
+    for space in &mut spaces {
+        if let Some(id) = renamed(&space.id) {
+            space.id = id;
+        }
+    }
+    let fallback = spaces.first().map(|space| space.id.clone()).or_else(|| {
+        let mut live: Vec<(f64, &str)> = baseline
+            .entities
+            .iter()
+            .filter(|(key, _)| !baseline.deleted.contains(*key))
+            .filter_map(|(_, entity)| {
+                entity.change.space_data.as_ref().map(|data| (data.rank, &*entity.change.entity_id))
+            })
+            .collect();
+        live.sort_by(|left, right| rank_then_id(left.0, left.1, right.0, right.1));
+        live.first().map(|(_, id)| (*id).to_owned())
+    });
+    let tabs = local
+        .tabs
+        .iter()
+        .map(|tab| {
+            let mut tab = tab.clone();
+            if tab.placement != CoreTabPlacement::App {
+                if let Some(id) = renamed(&space_of(&tab)) {
+                    tab.space_id = Some(id);
+                }
+            } else if let Some(space) = tab.space_id.clone() {
+                if let Some(id) = renamed(&space) {
+                    tab.space_id = Some(id);
+                } else if is_dropped(&space)
+                    && let Some(id) = &fallback
+                {
+                    tab.space_id = Some(id.clone());
+                }
+            }
+            tab
+        })
+        .collect();
+    let pinned_tab_folders = local.pinned_tab_folders.as_ref().map(|folders| {
+        folders
+            .iter()
+            .map(|folder| {
+                let mut folder = folder.clone();
+                if let Some(id) = renamed(&folder.space_id) {
+                    folder.space_id = id;
+                }
+                folder
+            })
+            .collect()
+    });
+    Some(JoinedSession {
+        snapshot: CoreSessionSnapshot {
+            spaces: (!spaces.is_empty()).then_some(spaces),
+            pinned_tab_folders,
+            tabs,
+            split_groups: local.split_groups.clone(),
+        },
+        renames,
+    })
+}
+
 /// Whether two sessions are equal down to string bytes and number bits, local fields included.
 pub fn identical_snapshots(left: &CoreSessionSnapshot, right: &CoreSessionSnapshot) -> bool {
     fn number(left: Option<f64>, right: Option<f64>) -> bool {

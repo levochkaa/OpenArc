@@ -322,6 +322,70 @@ pub fn initialize_outbox(db: &Connection, default_space_title: &str) -> Result<(
     Ok(())
 }
 
+// MARK: - Joining an account
+
+pub fn join_pending(db: &Connection) -> Result<bool> {
+    let value: Option<String> = db
+        .query_row("SELECT value FROM browser_preferences WHERE key = ?", [migrations::SYNC_JOIN_PENDING], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(value.as_deref() == Some("1"))
+}
+
+pub fn set_join_pending(db: &Connection, pending: bool) -> Result<()> {
+    if pending {
+        db.execute(
+            "INSERT OR REPLACE INTO browser_preferences (key, value) VALUES (?, '1')",
+            [migrations::SYNC_JOIN_PENDING],
+        )?;
+    } else {
+        db.execute("DELETE FROM browser_preferences WHERE key = ?", [migrations::SYNC_JOIN_PENDING])?;
+    }
+    Ok(())
+}
+
+/// Whether the account state about to be stored is this profile's first, and ends the wait for it. `baseline`
+/// is the stored one, before the new events. A profile that stored account state before (an older version of
+/// the app took it through its first pull) joined then.
+pub fn begin_join(db: &Connection, baseline: &Baseline) -> Result<bool> {
+    if !join_pending(db)? {
+        return Ok(false);
+    }
+    set_join_pending(db, false)?;
+    let cursor: i64 = db
+        .query_row("SELECT cursor FROM browser_sync_state WHERE id = 1", [], |row| row.get(0))
+        .optional()?
+        .unwrap_or(0);
+    Ok(cursor == 0 && baseline.entities.is_empty())
+}
+
+/// Joins this device's own session to the account whose state `baseline` holds now (`outbox::joined_session`
+/// has the rule), before the first projection. Nothing was sent yet: a push needs a stored pull first. So
+/// the queue starts over from the renamed session, and with it the deletions noted since the binding, which
+/// named this device's own entities and must not hide the account's.
+pub fn join_account(
+    db: &Connection,
+    baseline: &mut Baseline,
+    default_space_title: &str,
+) -> Result<Vec<CoreSyncSpaceRename>> {
+    let pending = read_queue(db, None)?;
+    if pending.iter().any(|(mutation, _)| !matches!(mutation, CoreQueuedMutation::Legacy { .. })) {
+        return Ok(Vec::new());
+    }
+    let Some(local) = session_rows::read(db)? else { return Ok(Vec::new()) };
+    let Some(joined) = outbox::joined_session(&local, baseline, default_space_title, uuid::random) else {
+        return Ok(Vec::new());
+    };
+    session_rows::write(db, &joined.snapshot)?;
+    let stored = session_rows::read(db)?.unwrap_or_default();
+    db.execute("DELETE FROM browser_sync_outbox", [])?;
+    append(db, outbox::changes(None, &stored, default_space_title).into_iter().map(Item::Change).collect())?;
+    let entities = &baseline.entities;
+    baseline.deleted.retain(|key| entities.get(key).is_some_and(|entity| entity.change.op == CoreSyncOp::Delete));
+    Ok(joined.renames.into_iter().map(|(from, to)| CoreSyncSpaceRename { from, to }).collect())
+}
+
 // MARK: - Projection
 
 /// Stores the session the baseline and the queue project, and the baseline. An ACK of a change already
@@ -500,6 +564,9 @@ pub fn complete_bootstrap(
     }
     let local = session_rows::read(db)?.unwrap_or_default();
     let previous = read_baseline(db)?;
+    // A session with anything in it joins at its first version 2 pull, which leaves legacy rows to drain
+    // before this point; only an empty one gets here first, and it has nothing to rename.
+    begin_join(db, &previous)?;
     import_expiry_recovery(db, events, owner)?;
     let mut baseline = Baseline { entities: HashMap::new(), deleted: previous.deleted };
     let space_events: Vec<CoreSyncEvent> = events.iter().filter(|event| event.belongs_to_spaces()).cloned().collect();

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use openarc_core::{
     boosts::CoreBoost,
     bytes::Bytes,
-    store::records::CoreSyncExpirySchedulingState,
+    store::records::{CoreSyncExpirySchedulingState, CoreSyncSpaceRename},
     sync::{
         codec::{CoreSyncPullResponse, CoreSyncPushResponse},
         model::{CoreQueuedMutation, CoreSessionSnapshot, CoreSyncBoostEntry, CoreSyncMobileTabEntry},
@@ -154,6 +154,8 @@ pub fn commands() -> Option<async_channel::Receiver<SyncCommand>> {
 pub enum HostEvent {
     /// The session as the account has it now, to show in every window.
     Snapshot(CoreSessionSnapshot),
+    /// Spaces took new identities as the device joined its account; the session that has them follows.
+    SpacesRenamed(Vec<CoreSyncSpaceRename>),
     ArchiveChanged,
     BoostsChanged,
     MobileTabsChanged,
@@ -221,6 +223,10 @@ impl CoreSyncHost for SyncHost {
 
     fn apply_snapshot(&self, snapshot: CoreSessionSnapshot) {
         self.record(HostEvent::Snapshot(snapshot));
+    }
+
+    fn spaces_did_rename(&self, renames: Vec<CoreSyncSpaceRename>) {
+        self.record(HostEvent::SpacesRenamed(renames));
     }
 
     fn archive_did_change(&self) {

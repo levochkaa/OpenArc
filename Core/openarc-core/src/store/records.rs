@@ -11,6 +11,14 @@ pub struct CoreSyncOwner {
     pub user_id: String,
 }
 
+/// A Space whose identity changed when this device joined its account: the app moves what it keeps by Space
+/// (the shown Space, link rules, shortcuts) from `from` to `to`.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreSyncSpaceRename {
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(Clone, Debug, uniffi::Enum)]
 pub enum CoreSessionWriteOrigin {
     /// An edit on this device; a move names the roots acted on, in their final order.

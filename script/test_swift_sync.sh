@@ -144,9 +144,10 @@ assert.deepEqual(report.completed, [
   "desktop-archive-restore", "desktop-auto-archive", "desktop-confirmed-close", "desktop-local-auto-archive", "desktop-persistent-close", "desktop-persistent-removal",
   "edit-during-ack", "expiry-queue", "expiry-recovery", "expiry-response-limit", "explicit-group-replay", "explicit-local-first", "explicit-remote-first",
   "folder-activity-replay", "folder-adoption-paged", "folder-device-rotation", "folder-lost-ack", "folder-pending-delete", "folder-race", "folder-roundtrip",
-  "global-favorite", "lost-ack", "offline-delete", "pending-navigation", "pending-parent-delete", "persistence-retry",
+  "global-favorite", "join-deleted-space", "lost-ack", "offline-delete", "pending-navigation", "pending-parent-delete",
+  "persistence-retry",
   "semantic-move-first", "semantic-patch-first"
 ]);
 assert.ok(report.attempts > 0);
-console.log("Swift production HTTP sync: all 33 scenarios completed");
+console.log("Swift production HTTP sync: all 34 scenarios completed");
 JS

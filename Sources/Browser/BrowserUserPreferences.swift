@@ -1880,6 +1880,16 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
         persistOverrides()
     }
 
+    /// Spaces took new identities, old to new: the shortcuts set for them follow.
+    func renameSpaces(_ renames: [String: String]) {
+        let renamed = renames.filter { spaceOverrides[$0.key] != nil }
+        guard !renamed.isEmpty else { return }
+        for (old, new) in renamed {
+            spaceOverrides[new] = spaceOverrides.removeValue(forKey: old)
+        }
+        persistOverrides()
+    }
+
     func conflictDescription(for shortcut: BrowserKeyboardShortcut, excluding commandID: BrowserCommandID?) -> String? {
         conflictDescription(for: shortcut, excludingTarget: commandID.map(BrowserShortcutTarget.command))
     }

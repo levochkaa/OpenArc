@@ -578,6 +578,11 @@ fn prepare(host: &SyncHost, cx: &mut App) {
 fn perform(event: HostEvent, cx: &mut App) {
     match event {
         HostEvent::Snapshot(snapshot) => super::window::windows::apply_synced_session(snapshot, cx),
+        HostEvent::SpacesRenamed(renames) => {
+            super::window::windows::spaces_renamed(&renames, cx);
+            crate::ui::settings::links::spaces_renamed(&renames);
+            crate::ui::settings::shortcuts::spaces_renamed(&renames, cx);
+        }
         HostEvent::ArchiveChanged => super::window::windows::archive_did_change(cx),
         HostEvent::MobileTabsChanged => reload_mobile_tabs(cx),
         HostEvent::BoostsChanged => apply_synced_boosts(cx),

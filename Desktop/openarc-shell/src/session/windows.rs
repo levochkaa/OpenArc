@@ -21,6 +21,42 @@ impl Session {
         self.tab_list().space_shown_tab(self.selected_space.clone(), None, Vec::new())
     }
 
+    /// Spaces took new identities as the device joined its account (`CoreSyncHost::spaces_did_rename`): this
+    /// window's Spaces, tabs and folders take them too, and it stays in the Space and on the tab it showed.
+    pub fn spaces_renamed(&mut self, renames: &[openarc_core::store::records::CoreSyncSpaceRename]) {
+        let renamed = |id: &str| renames.iter().find(|rename| rename.from == id).map(|rename| rename.to.clone());
+        for space in &mut self.spaces {
+            if let Some(id) = renamed(&space.id) {
+                space.id = id;
+            }
+        }
+        for folder in &mut self.folders {
+            if let Some(id) = renamed(&folder.space_id) {
+                folder.space_id = id;
+            }
+        }
+        for tab in &mut self.tabs {
+            if let Some(id) = renamed(tab.space_id()) {
+                tab.record.space_id = Some(id);
+            }
+        }
+        if let Some(id) = renamed(&self.selected_space) {
+            self.selected_space = id;
+        }
+        // The groups' tabs did not move: they are read again against the Spaces as they are named now.
+        let mut groups = std::mem::take(&mut self.today_groups);
+        for group in &mut groups {
+            if let Some(id) = renamed(&group.space_id) {
+                group.space_id = id;
+            }
+        }
+        self.set_today_groups(groups);
+        self.shown = std::mem::take(&mut self.shown)
+            .into_iter()
+            .map(|(space, tab)| (renamed(&space).unwrap_or(space), tab))
+            .collect();
+    }
+
     /// Takes the Spaces, folders and tabs another window of the profile now has. What this window shows stays,
     /// unless it is gone; tabs keep what their pages here last reported.
     pub fn follow_peer(&mut self, snapshot: CoreSessionSnapshot, today_groups: Vec<CoreTodayGroup>) {
@@ -106,6 +142,25 @@ mod tests {
         assert_eq!(other.tabs().len(), 3);
         let b = other.tab("b").unwrap();
         assert!(b.loading && b.can_go_back);
+    }
+
+    #[test]
+    fn a_renamed_space_keeps_what_this_window_shows() {
+        use openarc_core::{store::records::CoreSyncSpaceRename, sync::model::DEFAULT_SPACE_ID};
+        let mut session = session(vec![tab("a", "https://a.test/"), tab("b", "https://b.test/")]);
+        session.select_tab("b");
+        session.spaces_renamed(&[CoreSyncSpaceRename { from: DEFAULT_SPACE_ID.to_owned(), to: "joined".to_owned() }]);
+        assert_eq!(session.selected_space().id, "joined");
+        assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
+        assert!(session.tabs().iter().all(|tab| tab.space_id() == "joined"));
+        // The account's session arrives with the renamed Space beside its own.
+        let mut joined = session.snapshot();
+        let mut account = joined.spaces.as_ref().unwrap()[0].clone();
+        account.id = "account".to_owned();
+        joined.spaces.as_mut().unwrap().insert(0, account);
+        session.follow_peer(joined, Vec::new());
+        assert_eq!(session.selected_space().id, "joined");
+        assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
     }
 
     #[test]

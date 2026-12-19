@@ -313,6 +313,54 @@ import Testing
     #expect(harness.sync.pushedSnapshots.last?.spaces?.first?.id == newSpaceID)
 }
 
+@Test
+@MainActor func spaceRenamedByJoiningAnAccountStaysShownWithItsLinkRules() throws {
+    let harness = RemoteProjectionHarness(snapshot: projectionSnapshot(["a", "b"]))
+    defer { harness.cleanup() }
+    harness.model.handleContextReady()
+    harness.driver.flushPendingCreateEvents()
+    let shownTab = try #require(harness.model.tabs.first { $0.syncID == "b" })
+    harness.model.selectTab(id: shownTab.id)
+    let profileID = BrowserProfile.defaultDirectoryName
+    harness.model.userPreferencesStore.linkRoutes = [
+        BrowserLinkRoute(pattern: "a.example", destination: .space(profileID: profileID, spaceID: "work")),
+        BrowserLinkRoute(pattern: "b.example", destination: .space(profileID: "Profile 9", spaceID: "work")),
+        BrowserLinkRoute(pattern: "c.example", destination: .littleWindow),
+    ]
+
+    // The account deleted the identity this device's Space had: it joins under a new one,
+    // after the account's own Space.
+    harness.model.syncSpacesDidRename(["work": "joined"])
+    harness.model.applyRemoteSyncSnapshot(BrowserTabSessionSnapshot(
+        spaces: [
+            BrowserSpaceSessionSnapshot(id: "account", title: "Account", systemImageName: "star"),
+            BrowserSpaceSessionSnapshot(id: "joined", title: "Work", systemImageName: "briefcase"),
+        ],
+        tabs: projectionSnapshot(["a", "b"]).tabs.map {
+            BrowserTabSessionSnapshotTab(id: $0.id, urlString: $0.urlString, spaceID: "joined")
+        },
+    ))
+    harness.driver.flushPendingCreateEvents()
+
+    #expect(harness.model.spaces.map(\.id) == ["account", "joined"])
+    #expect(harness.model.selectedSpaceID == "joined")
+    #expect(harness.model.selectedTabID == shownTab.id)
+    #expect(harness.model.tabs.map(\.spaceID) == ["joined", "joined"])
+    #expect(harness.driver.closedTabRequests.isEmpty)
+    #expect(harness.model.userPreferencesStore.linkRoutes.map(\.destination) == [
+        .space(profileID: profileID, spaceID: "joined"),
+        .space(profileID: "Profile 9", spaceID: "work"),
+        .littleWindow,
+    ])
+
+    // A later session of the account renames nothing more.
+    harness.model.applyRemoteSyncSnapshot(BrowserTabSessionSnapshot(
+        spaces: [BrowserSpaceSessionSnapshot(id: "account", title: "Account", systemImageName: "star")],
+        tabs: [],
+    ))
+    #expect(harness.model.selectedSpaceID == "account")
+}
+
 // MARK: - RemoteProjectionHarness
 
 @Test(arguments: [false, true])
