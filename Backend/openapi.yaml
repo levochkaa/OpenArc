@@ -1769,6 +1769,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SyncEvent'
+        capabilities:
+          type: array
+          description: >-
+            Present on pull responses. Additive fields this server takes, which a client sends to no server that
+            does not list them. folderState is isExpanded in folder creates, patches and events.
+          items:
+            type: string
+            enum:
+              - folderState
         supportedPushVersions:
           type: array
           description: Present on pull responses. Exactly [2, 3, 4, 5, 6, 7] for this server. Version 5 accepts conditional expiry only; version 6 accepts boosts only; version 7 accepts mobile tabs only.
@@ -1808,6 +1817,8 @@ components:
           nullable: true
         rank:
           type: number
+        isExpanded:
+          type: boolean
       required:
         - spaceID
         - parentFolderID
@@ -1815,7 +1826,8 @@ components:
         - rank
       description: >-
         A folder is a pinned sibling in its Space or parent folder. parentFolderID is required: null means the
-        Space pinned root. Expansion state is device-local.
+        Space pinned root. isExpanded says whether the folder is open; it is absent until a client that sends it
+        creates or patches the folder.
     FolderCreateData:
       type: object
       additionalProperties: false
@@ -1834,11 +1846,15 @@ components:
           type: string
           minLength: 1
           nullable: true
+        isExpanded:
+          type: boolean
       required:
         - spaceID
         - parentFolderID
         - title
-      description: Create without rank; the server assigns mixed folder/tab sibling order.
+      description: >-
+        Create without rank; the server assigns mixed folder/tab sibling order. isExpanded is optional: without
+        it the folder has no state.
     FolderPatchFields:
       type: object
       additionalProperties: false
@@ -1850,10 +1866,12 @@ components:
           type: string
           nullable: true
           minLength: 1
+        isExpanded:
+          type: boolean
       minProperties: 1
       description: >-
-        Metadata only. Absent fields remain unchanged; null clears the icon. Parent, Space and rank change only
-        through move.
+        Metadata only. Absent fields remain unchanged; null clears the icon. isExpanded opens or closes the
+        folder, and the last committed patch wins. Parent, Space and rank change only through move.
     TabPayloadV4:
       type: object
       required:
@@ -2370,6 +2388,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SyncEventV4'
+        capabilities:
+          type: array
+          description: >-
+            Present on pull responses. Additive fields this server takes, which a client sends to no server that
+            does not list them. folderState is isExpanded in folder creates, patches and events.
+          items:
+            type: string
+            enum:
+              - folderState
         supportedPushVersions:
           type: array
           description: Present on pull responses. Exactly [2, 3, 4, 5, 6, 7] for this server. Version 5 accepts conditional expiry only; version 6 accepts boosts only; version 7 accepts mobile tabs only.
@@ -2507,6 +2534,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SyncEventV4'
+        capabilities:
+          type: array
+          description: >-
+            Present on pull responses. Additive fields this server takes, which a client sends to no server that
+            does not list them. folderState is isExpanded in folder creates, patches and events.
+          items:
+            type: string
+            enum:
+              - folderState
         supportedPushVersions:
           type: array
           description: Present on pull responses; v5 push is conditional expiry only.
@@ -2709,6 +2745,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SyncEventV4'
+        capabilities:
+          type: array
+          description: >-
+            Present on pull responses. Additive fields this server takes, which a client sends to no server that
+            does not list them. folderState is isExpanded in folder creates, patches and events.
+          items:
+            type: string
+            enum:
+              - folderState
         supportedPushVersions:
           type: array
           description: Present on pull responses.
@@ -2859,6 +2904,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SyncEventV4'
+        capabilities:
+          type: array
+          description: >-
+            Present on pull responses. Additive fields this server takes, which a client sends to no server that
+            does not list them. folderState is isExpanded in folder creates, patches and events.
+          items:
+            type: string
+            enum:
+              - folderState
         supportedPushVersions:
           type: array
           description: Present on pull responses.

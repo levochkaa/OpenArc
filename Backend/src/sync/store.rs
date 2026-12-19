@@ -167,30 +167,41 @@ impl<'a> SyncStore<'a> {
                 Ok(vec![self.insert_sync_event("space", entity_id, "upsert", &payload).await?])
             }
             "folder" => {
-                self.execute(
-                    "INSERT INTO folders (id, user_id, space_id, parent_folder_id, title, system_image_name, rank,
-                       deleted_at, updated_at, revision, updated_by_device_id)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, now(), 1, $8)
-                     ON CONFLICT (user_id, id) DO UPDATE SET space_id = EXCLUDED.space_id,
-                       parent_folder_id = EXCLUDED.parent_folder_id, title = EXCLUDED.title,
-                       system_image_name = EXCLUDED.system_image_name, rank = EXCLUDED.rank,
-                       deleted_at = NULL, updated_at = now(), revision = folders.revision + 1,
-                       updated_by_device_id = EXCLUDED.updated_by_device_id",
-                    &[
-                        &entity_id,
-                        &self.user_id,
-                        &str_field(&data, "spaceID"),
-                        &opt_str(&data, "parentFolderID"),
-                        &str_field(&data, "title"),
-                        &opt_str(&data, "systemImageName"),
-                        &f64_field(&data, "rank"),
-                        &self.device_id,
-                    ],
-                )
-                .await?;
+                // A write that does not say whether the folder is open keeps what the folder has.
+                let saved = self
+                    .query_one(
+                        "INSERT INTO folders (id, user_id, space_id, parent_folder_id, title, system_image_name, rank,
+                           deleted_at, updated_at, revision, updated_by_device_id, is_expanded)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, now(), 1, $8, $9)
+                         ON CONFLICT (user_id, id) DO UPDATE SET space_id = EXCLUDED.space_id,
+                           parent_folder_id = EXCLUDED.parent_folder_id, title = EXCLUDED.title,
+                           system_image_name = EXCLUDED.system_image_name, rank = EXCLUDED.rank,
+                           deleted_at = NULL, updated_at = now(), revision = folders.revision + 1,
+                           updated_by_device_id = EXCLUDED.updated_by_device_id,
+                           is_expanded = COALESCE(EXCLUDED.is_expanded, folders.is_expanded)
+                         RETURNING is_expanded",
+                        &[
+                            &entity_id,
+                            &self.user_id,
+                            &str_field(&data, "spaceID"),
+                            &opt_str(&data, "parentFolderID"),
+                            &str_field(&data, "title"),
+                            &opt_str(&data, "systemImageName"),
+                            &f64_field(&data, "rank"),
+                            &self.device_id,
+                            &data.get("isExpanded").and_then(Value::as_bool),
+                        ],
+                    )
+                    .await?;
                 let mut payload = with_id(entity_id, &data);
                 let image = data.get("systemImageName").cloned().unwrap_or(Value::Null);
                 payload.insert("systemImageName".to_string(), image);
+                // The state as stored, and no key while the folder has none: events of folders that older
+                // clients alone wrote keep their shape.
+                match saved.get::<_, Option<bool>>("is_expanded") {
+                    Some(open) => payload.insert("isExpanded".to_string(), json!(open)),
+                    None => payload.shift_remove("isExpanded"),
+                };
                 Ok(vec![self.insert_sync_event("folder", entity_id, "upsert", &Value::Object(payload)).await?])
             }
             _ => self.apply_tab_upsert(entity_id, data, protocol, legacy_folder_spaces.as_deref()).await,
@@ -543,7 +554,7 @@ impl<'a> SyncStore<'a> {
 pub fn columns(entity_type: &str) -> &'static str {
     match entity_type {
         "space" => "id, title, system_image_name, rank, is_pinned_section_collapsed, selected_tab_id",
-        "folder" => "id, space_id, parent_folder_id, title, system_image_name, rank",
+        "folder" => "id, space_id, parent_folder_id, title, system_image_name, rank, is_expanded",
         _ => {
             "id, space_id, placement, rank, pinned_folder_id, url_string, pinned_url_string, title, \
              user_title_override, favicon_url_string, last_activity_at"
@@ -579,6 +590,9 @@ pub fn entity_from_row(entity_type: &'static str, row: &Row, v4: bool) -> Entity
             data.insert("title".into(), text("title"));
             data.insert("systemImageName".into(), optional("system_image_name"));
             data.insert("rank".into(), js_json::number(row.get("rank")));
+            if let Some(open) = row.get::<_, Option<bool>>("is_expanded") {
+                data.insert("isExpanded".into(), json!(open));
+            }
         }
         _ => {
             data.insert("spaceID".into(), text("space_id"));

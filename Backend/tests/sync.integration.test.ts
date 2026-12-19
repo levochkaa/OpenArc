@@ -191,7 +191,7 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
     await post("/v1/sync/push", a.token, {
       deviceID: a.id, changes: [space(randomUUID()), { entityType: "tab", entityID: randomUUID(), op: "upsert" }]
     }, 400);
-    assert.deepEqual(await pull(a), { protocolVersion: 2, supportedPushVersions: [2, 3, 4, 5, 6, 7], cursor: 0, events: [] });
+    assert.deepEqual(await pull(a), { protocolVersion: 2, supportedPushVersions: [2, 3, 4, 5, 6, 7], capabilities: ["folderState"], cursor: 0, events: [] });
   });
 
   it("keeps a batch deleted when an offline client replays stale titles, ranks and placement", async () => {
@@ -405,7 +405,7 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
       await pool.query("DROP TRIGGER IF EXISTS sync_test_hold_event ON sync_events; DROP FUNCTION IF EXISTS sync_test_hold_event()");
     }
     assert.equal(secondFinishedWhileHeld, false, "Later account events must wait until earlier events commit");
-    assert.deepEqual(heldResponse, { protocolVersion: 2, supportedPushVersions: [2, 3, 4, 5, 6, 7], cursor: 0, events: [] }, "Pull must not advance over an uncommitted event");
+    assert.deepEqual(heldResponse, { protocolVersion: 2, supportedPushVersions: [2, 3, 4, 5, 6, 7], capabilities: ["folderState"], cursor: 0, events: [] }, "Pull must not advance over an uncommitted event");
     assert.deepEqual((await allEvents(b, 0, 1)).map((event) => event.entityID), [firstID, secondID]);
   });
 

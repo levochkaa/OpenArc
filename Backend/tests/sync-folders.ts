@@ -9,7 +9,7 @@ type Device = { id: string; token: string };
 type Ref = { entityType: "space" | "tab" | "folder"; entityID: string };
 type Event = Ref & { serverSeq: number; op: "upsert" | "delete"; data: Record<string, unknown> };
 type Response = {
-  cursor: number; events: Event[]; protocolVersion: number; mutationID?: string;
+  cursor: number; events: Event[]; protocolVersion: number; mutationID?: string; capabilities?: string[];
   outcomes?: { operationIndex: number; status: string; reason?: string }[];
 };
 type Context = {
@@ -567,6 +567,70 @@ export function registerFolderSyncTests(context: Context) {
     }
     assert.equal((await pool().query("SELECT count(*) FROM sync_mutation_receipts WHERE user_id=$1", [id])).rows[0].count, "0");
     assert.deepEqual(await events(a, 4), []);
+  });
+
+  it("a folder is open or closed as the last device left it, and writes that do not say keep it", async () => {
+    const { id, devices: [a, b] } = await account();
+    const s = randomUUID(), open = randomUUID(), unknown = randomUUID(), inner = randomUUID();
+    assert.deepEqual((await pull(a, 0, 2, 4)).capabilities, ["folderState"]);
+    assert.deepEqual((await pull(a)).capabilities, ["folderState"], "Every pull lists what the server carries");
+    await pull(a, 0, 2, 4);
+    const stored = async (folderID: string) => (await pool().query(
+      "SELECT is_expanded FROM folders WHERE user_id=$1 AND id=$2", [id, folderID])).rows[0].is_expanded as boolean | null;
+    const latest = async (device: Device, folderID: string) => project(await events(device, 4)).get(`folder:${folderID}`)!.data;
+
+    // A client that knows the state creates a folder with it; one from before leaves it out.
+    const withState = folder(open, s);
+    await push(a, [space(s), { ...withState, data: { ...withState.data, isExpanded: true } }, folder(unknown, s), tab(inner, s, open)]);
+    assert.equal(await stored(open), true);
+    assert.equal(await stored(unknown), null);
+    assert.equal((await latest(b, open)).isExpanded, true);
+    assert.ok(!("isExpanded" in await latest(b, unknown)), "A folder without a state keeps its events' shape");
+
+    // The other device closes it; the later toggle is the one every device reads.
+    const closed = await push(b, [{ kind: "patch", entityType: "folder", entityID: open, fields: { isExpanded: false } }]);
+    assert.deepEqual(closed.outcomes, [{ operationIndex: 0, status: "applied" }]);
+    assert.equal(closed.events.at(-1)?.data.isExpanded, false);
+    assert.equal((await latest(a, open)).isExpanded, false);
+    await push(a, [{ kind: "patch", entityType: "folder", entityID: open, fields: { isExpanded: true } }]);
+    await push(b, [{ kind: "patch", entityType: "folder", entityID: open, fields: { isExpanded: false } }]);
+    assert.equal(await stored(open), false);
+
+    // An older client renames, moves and reorders the folder without naming its state.
+    const renamed = await push(a, [{ kind: "patch", entityType: "folder", entityID: open, fields: { title: "Renamed", systemImageName: "star" } }]);
+    assert.equal(renamed.events.at(-1)?.data.isExpanded, false);
+    await push(a, [move([ref("folder", open)], s, unknown)]);
+    await push(a, [{ ...folder("sibling", s, unknown), before: ref("folder", open) }]);
+    assert.equal(await stored(open), false);
+    const moved = await latest(b, open);
+    assert.deepEqual([moved.title, moved.parentFolderID, moved.isExpanded], ["Renamed", unknown, false]);
+    assert.equal(project(await events(b, 4)).get(`tab:${inner}`)?.data.pinnedFolderID, open);
+
+    // A toggle and a rename in one mutation both apply, and the state alone is a valid patch.
+    await push(b, [{ kind: "patch", entityType: "folder", entityID: unknown, fields: { title: "Known", isExpanded: true } }]);
+    assert.deepEqual([(await latest(a, unknown)).title, (await latest(a, unknown)).isExpanded], ["Known", true]);
+
+    // Saying what the folder already is writes nothing.
+    const before = (await pool().query("SELECT count(*)::int AS count FROM sync_events WHERE user_id=$1", [id])).rows[0].count;
+    const same = await push(a, [{ kind: "patch", entityType: "folder", entityID: unknown, fields: { isExpanded: true } }]);
+    assert.deepEqual(same.outcomes, [{ operationIndex: 0, status: "applied" }]);
+    assert.equal(same.events.at(-1)?.data.isExpanded, true);
+    assert.equal((await pool().query("SELECT count(*)::int AS count FROM sync_events WHERE user_id=$1", [id])).rows[0].count, before);
+
+    // Readers before folders never see them, with or without a state.
+    assert.ok((await events(a)).every((event) => event.entityType !== "folder"));
+
+    for (const fields of [{ isExpanded: null }, { isExpanded: "open" }, { isExpanded: 1 }]) {
+      await post("/v1/sync/push", a.token, { deviceID: a.id, protocolVersion: 4, mutationID: randomUUID(),
+        operations: [{ kind: "patch", entityType: "folder", entityID: open, fields }] }, 400);
+    }
+    await post("/v1/sync/push", a.token, { deviceID: a.id, protocolVersion: 4, mutationID: randomUUID(),
+      operations: [{ ...folder(randomUUID(), s), data: { ...folder("x", s).data, isExpanded: "open" } }] }, 400);
+    // A deleted folder takes its state with it.
+    await push(a, [remove("folder", open)]);
+    await post<Response>("/v1/sync/push", b.token, { deviceID: b.id, protocolVersion: 4, mutationID: randomUUID(),
+      operations: [{ kind: "patch", entityType: "folder", entityID: open, fields: { isExpanded: true } }] }, 201)
+      .then((response) => assert.deepEqual(response.outcomes, [{ operationIndex: 0, status: "deleted" }]));
   });
 
   it("folder migration preserves legacy receipt JSON/digests and rows while enabling typed tombstones", async () => {

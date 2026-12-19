@@ -36,7 +36,9 @@ export type SyncEntityReferenceV4 = { entityType: EntityType; entityID: string }
 type TypedAnchors = { before?: SyncEntityReferenceV4 | null; after?: SyncEntityReferenceV4 | null };
 export type SyncDestinationV4 = { kind: "spaces" }
   | { kind: "tabs"; spaceID: string; placement: Placement; pinnedFolderID: string | null };
-type FolderCreateData = { spaceID: string; parentFolderID: string | null; title: string; systemImageName?: string | null };
+type FolderCreateData = {
+  spaceID: string; parentFolderID: string | null; title: string; systemImageName?: string | null; isExpanded?: boolean;
+};
 
 export type SyncOperationV4 =
   | ({ kind: "create"; entityType: "space"; entityID: string; data: SpaceCreateData } & TypedAnchors)
@@ -44,7 +46,8 @@ export type SyncOperationV4 =
   | ({ kind: "create"; entityType: "folder"; entityID: string; data: FolderCreateData } & TypedAnchors)
   | { kind: "patch"; entityType: "space"; entityID: string; fields: Partial<SpaceCreateData> }
   | { kind: "patch"; entityType: "tab"; entityID: string; fields: Partial<Omit<TabCreateData, "spaceID" | "placement">> }
-  | { kind: "patch"; entityType: "folder"; entityID: string; fields: { title?: string; systemImageName?: string | null } }
+  | { kind: "patch"; entityType: "folder"; entityID: string;
+      fields: { title?: string; systemImageName?: string | null; isExpanded?: boolean } }
   | ({ kind: "move"; items: SyncEntityReferenceV4[]; destination: SyncDestinationV4 } & TypedAnchors)
   | { kind: "delete"; entityType: EntityType; entityID: string };
 

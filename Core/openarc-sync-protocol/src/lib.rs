@@ -7,6 +7,12 @@ pub mod easel;
 /// Push protocol versions the server accepts and every client may send.
 pub const SUPPORTED_PUSH_VERSIONS: [u8; 6] = [2, 3, 4, 5, 6, 7];
 
+/// A pull's answer names this among its `capabilities` when the server takes and carries whether a folder is
+/// open (`isExpanded` in folder creates, patches and events). A client sends the field to no other server.
+pub const FOLDER_STATE_CAPABILITY: &str = "folderState";
+/// What the server carries beyond its push versions, listed in every pull's answer.
+pub const CAPABILITIES: [&str; 1] = [FOLDER_STATE_CAPABILITY];
+
 /// Where a tab lives: a Space's unpinned list, its pinned list, or a web app.
 pub const PLACEMENTS: [&str; 3] = ["temporary", "spacePinned", "app"];
 

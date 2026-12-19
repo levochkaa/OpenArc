@@ -6,7 +6,7 @@ The reference is the user's explicit requirement for reliable bidirectional work
 
 ## Identities and containers
 
-A folder has a stable ID, `spaceID`, nullable `parentFolderID`, title, optional icon and server rank. A pinned tab adds nullable `pinnedFolderID`. Expanded/collapsed folder state remains local. Temporary tabs and global Favorites cannot belong to folders.
+A folder has a stable ID, `spaceID`, nullable `parentFolderID`, title, optional icon and server rank, and whether it is open ([Open and closed](#open-and-closed)). A pinned tab adds nullable `pinnedFolderID`. Temporary tabs and global Favorites cannot belong to folders.
 
 Identity is the pair `(entityType, entityID)`. A folder and a tab can share the same string ID without colliding. Sibling lists are:
 
@@ -50,6 +50,30 @@ Folder and Space deletes traverse current membership. Descendants still inside r
 
 Operations in one mutation are evaluated in order. A rejected semantic operation produces an outcome; it does not reject other valid operations in that mutation. An unexpected storage error rolls back the entire transaction, including events and receipt.
 
+## Open and closed
+
+Whether a folder is open syncs with the folder: opened or closed on one device, it is the same on the others.
+
+**Where it travels.** `isExpanded`, an optional boolean of the folder record: in a version 4 `create`'s `data`, in a `patch`'s `fields`, and in the `data` of folder events. A folder without it has no state in the account yet. It is a field and not a record of its own, because a new entity type needs a new pull version to hide it from older readers, a marker per device and a read of the whole log from zero on every device; a field old code ignores needs none of that, and every state the account will ever hold is written after the server learns the field, so each device gets it as an ordinary event after its cursor.
+
+**Two devices at once.** It is a patch field like the title: the server applies patches in commit order, so the later toggle wins on every device. A toggle commutes with a rename, an icon change and a move, which leave it alone.
+
+**An old client.** It decodes events by key and ignores the field, so its folders stay as its person left them. Its patches name only the title and the icon, and its moves and deletes name no field, so the server keeps the state the others set. A folder it creates has no state.
+
+**An old server.** Its request schemas are strict (`Backend/src/requests.rs`): a `create` or `patch` with `isExpanded` is refused with 400, and a queued row is never rewritten, so one such row would stop a profile's sync for good. A client therefore sends the field only to a server that said it takes it: a pull's answer lists `capabilities: ["folderState"]` ([capabilities](sync-protocol.md#capabilities)). Without that the state stays each device's own, as before.
+
+**How a profile moves.** No protocol version and no migration of the profile database: the capability is recorded in `browser_preferences` (`browser.sync.folderState`). The service notes what the pull offered before it stores the pull (`offered`). The store, in the pull's transaction and once the profile writes version 4 rows, turns it `on`: from then on a folder made here goes up with its state and a toggle queues `patch { isExpanded }`. Until the record is `on`, a pull leaves every folder the device shows as the device has it. A row that carries the field waits, like a row of a withdrawn version, while the last pull did not offer the capability (a server rolled back). When a pull stops offering it the record goes, each device keeps its own state again, and the next offer starts over.
+
+**The first sync.** At the moment the record turns `on` the device gives the account what it has and the account does not: for each folder the device already showed and the account has no state for, it queues `patch { isExpanded }` with its own state. Folders the same pull brings to the device are not among them. So:
+
+- A folder the account has a state for takes it on every device.
+- A folder whose state the account does not have (an old client made it) arrives closed on a device that never showed it, and keeps its state on a device that did.
+- A device's own folders that the account never held go up at the bootstrap with their state.
+
+The first updated device to sync against an updated server so gives the account the state of every folder it shows, and the devices after it take that. Two devices doing it at once resolve as two toggles do.
+
+**What does not sync.** A closed folder still shows the tab selected in its window and the pinned tabs open in it; which those are is each window's own (the Space's `selectedTabID` is never sent), so a closed folder can show a tab on one device and none on another.
+
 ## Receipts and negotiation
 
 V4 uses the existing account-scoped immutable receipt table. The digest includes protocol version and canonical parsed operations, excluding the replaceable device ID. Retrying the same UUID/content returns the original response, even after a restart, device rotation, newer move or deletion. Reusing a UUID for different content or another protocol returns HTTP 409. ACK cursors never advance a client's pull cursor.
@@ -74,7 +98,7 @@ These compatibility restrictions prevent silent flattening; they do not give old
 
 `BrowserSyncFolderProjection` owns v4 canonical records, metadata diffs, typed neighbor operations and the pending-operation overlay. `BrowserSyncEvent` decodes its data using the envelope entity type; a page title cannot turn a tab or folder into a Space.
 
-`pinnedSiblingRank` on persisted tabs and folders expresses one order per pinned container. The sidebar tree includes empty folders, infers legacy missing ranks from the first descendant tab and appends empty legacy folders. Drop and direct move actions use the same planner. Folder expansion remains local; title, icon, nesting, membership and sibling order synchronize. An empty folder survives moving or closing its last tab; **Delete Folder and Contents** explicitly removes its current subtree.
+`pinnedSiblingRank` on persisted tabs and folders expresses one order per pinned container. The sidebar tree includes empty folders, infers legacy missing ranks from the first descendant tab and appends empty legacy folders. Drop and direct move actions use the same planner. Title, icon, nesting, membership, sibling order and, with a server that carries it, folder expansion synchronize. An empty folder survives moving or closing its last tab; **Delete Folder and Contents** explicitly removes its current subtree.
 
 A folder drag journals only its stable folder identity. Descendant Space changes in the snapshot do not become stale tab moves. Folder deletion similarly journals the root rather than separate descendant deletes. Local rank changes are structural intent; metadata saves preserve authoritative ranks while engine callbacks are still pending.
 

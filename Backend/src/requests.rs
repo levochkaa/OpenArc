@@ -305,6 +305,8 @@ fn folder_fields(include_rank: bool) -> Vec<(&'static str, Schema)> {
         ("parentFolderID", nullable(entity_id())),
         ("title", non_empty()),
         ("systemImageName", optional(nullable(non_empty()))),
+        // Whether the folder is open. Clients from before it leave it out, and the folder then has no state.
+        ("isExpanded", optional(Schema::Boolean)),
     ];
     if include_rank {
         fields.push(("rank", number()));
@@ -314,7 +316,11 @@ fn folder_fields(include_rank: bool) -> Vec<(&'static str, Schema)> {
 
 fn folder_patch_fields() -> Schema {
     refined(
-        strict(vec![("title", optional(non_empty())), ("systemImageName", optional(nullable(non_empty())))]),
+        strict(vec![
+            ("title", optional(non_empty())),
+            ("systemImageName", optional(nullable(non_empty()))),
+            ("isExpanded", optional(Schema::Boolean)),
+        ]),
         requires_fields,
     )
 }
@@ -902,6 +908,34 @@ mod tests {
         assert!(SYNC_PUSH_REQUEST
             .parse(&json!({"deviceID": device, "protocolVersion": 4, "mutationID": mutation, "operations": [folder_move]}))
             .is_err());
+        // Whether a folder is open is an optional boolean of its create and its patch, and a patch of its own.
+        let folder_push = |operation: Value| {
+            SYNC_PUSH_REQUEST.parse(
+                &json!({"deviceID": device, "protocolVersion": 4, "mutationID": mutation, "operations": [operation]}),
+            )
+        };
+        let folder_create =
+            |data: Value| json!({"kind": "create", "entityType": "folder", "entityID": "f", "data": data});
+        let folder_patch =
+            |fields: Value| json!({"kind": "patch", "entityType": "folder", "entityID": "f", "fields": fields});
+        let created =
+            folder_push(folder_create(json!({"spaceID": "s", "parentFolderID": null, "title": "F"}))).unwrap();
+        assert!(created["operations"][0]["data"].get("isExpanded").is_none(), "An absent state stays absent");
+        assert!(
+            folder_push(folder_create(
+                json!({"spaceID": "s", "parentFolderID": null, "title": "F", "isExpanded": false})
+            ))
+            .is_ok()
+        );
+        assert!(
+            folder_push(folder_create(json!({"spaceID": "s", "parentFolderID": null, "title": "F", "isExpanded": 1})))
+                .is_err()
+        );
+        assert!(folder_push(folder_patch(json!({"isExpanded": true}))).is_ok());
+        assert!(folder_push(folder_patch(json!({"title": "G", "isExpanded": false}))).is_ok());
+        assert!(folder_push(folder_patch(json!({"isExpanded": null}))).is_err());
+        assert!(folder_push(folder_patch(json!({}))).is_err());
+        assert!(folder_push(folder_patch(json!({"isOpen": true}))).is_err());
         // Boosts carry a whole record and nothing else.
         let boost = json!({"kind": "upsert", "entityType": "boost", "entityID": "b", "data": {
             "host": "example.com", "isEnabled": true, "css": "", "javaScript": "", "zappedSelectors": ["#ad"]}});

@@ -326,6 +326,9 @@ impl SyncService {
         Ok(json!({
             "protocolVersion": if is_v7 { 7 } else if is_v6 { 6 } else if is_v5 { 5 } else if is_v4 { 4 } else { 2 },
             "supportedPushVersions": openarc_sync_protocol::SUPPORTED_PUSH_VERSIONS,
+            // Beyond versions: additive fields the server takes, which a client sends to no server that
+            // does not list them. Older clients ignore the key.
+            "capabilities": openarc_sync_protocol::CAPABILITIES,
             "cursor": next_cursor,
             "events": events.iter().map(SyncEvent::to_value).collect::<Vec<_>>(),
         }))
