@@ -494,7 +494,19 @@ impl Baseline {
                 return Err(CoreSyncError::InvalidEvent);
             }
             let key = key(entity_type, &event.entity_id);
+            if let (Some(known), CoreSyncEventData::Folder { data }) = (self.entities.get_mut(&key), &event.data)
+                && event.server_seq == known.server_seq
+                && let Some(folder) = &mut known.change.folder_data
+                && folder.is_expanded.is_none()
+            {
+                // The same event, read before by a version of the app that kept no folder state: the answer
+                // to an offer of this device's state brings it again, and now its state is kept.
+                folder.is_expanded = data.is_expanded;
+            }
             let known = self.entities.get(&key);
+            // Whether the folder is open, as the baseline has it. The server never takes a state back, so an
+            // event without one (a server from before folder state wrote it) keeps the state known here.
+            let known_state = known.and_then(|entity| entity.change.folder_data.as_ref()?.is_expanded);
             if event.server_seq <= known.map_or(-1, |entity| entity.server_seq) {
                 continue;
             }
@@ -565,7 +577,7 @@ impl Baseline {
                             title: title.clone(),
                             system_image_name: data.system_image_name.clone(),
                             rank,
-                            is_expanded: data.is_expanded,
+                            is_expanded: data.is_expanded.or(known_state),
                         },
                     )
                 }

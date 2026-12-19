@@ -54,23 +54,38 @@ Operations in one mutation are evaluated in order. A rejected semantic operation
 
 Whether a folder is open syncs with the folder: opened or closed on one device, it is the same on the others.
 
-**Where it travels.** `isExpanded`, an optional boolean of the folder record: in a version 4 `create`'s `data`, in a `patch`'s `fields`, and in the `data` of folder events. A folder without it has no state in the account yet. It is a field and not a record of its own, because a new entity type needs a new pull version to hide it from older readers, a marker per device and a read of the whole log from zero on every device; a field old code ignores needs none of that, and every state the account will ever hold is written after the server learns the field, so each device gets it as an ordinary event after its cursor.
+**Where it travels.** `isExpanded`, an optional boolean of the folder record: in a version 4 `create`'s `data`, in a `patch`'s `fields`, and in the `data` of folder events. A folder without it has no state in the account yet. It is a field and not a record of its own, because a new entity type needs a new pull version to hide it from older readers, a marker per device and a read of the whole log from zero on every device; a field old code ignores needs none of that.
 
-**Two devices at once.** It is a patch field like the title: the server applies patches in commit order, so the later toggle wins on every device. A toggle commutes with a rename, an icon change and a move, which leave it alone.
+A patch has a second field, `isExpandedIfUnset`: the server takes it only for a folder that has no state, and a folder that has one keeps it. Either way the answer carries the folder's last event, and so its state; if a server from before folder state wrote that event, the state is said again in a new one. A device uses it to give the account its own state ([the first sync](#the-first-sync)).
 
-**An old client.** It decodes events by key and ignores the field, so its folders stay as its person left them. Its patches name only the title and the icon, and its moves and deletes name no field, so the server keeps the state the others set. A folder it creates has no state.
+**Two devices at once.** `isExpanded` is a patch field like the title: the server applies patches in commit order, so the later toggle wins on every device. A toggle commutes with a rename, an icon change and a move, which leave it alone. The server never takes a state back, so a device keeps the state it knows through an event that names none.
 
-**An old server.** Its request schemas are strict (`Backend/src/requests.rs`): a `create` or `patch` with `isExpanded` is refused with 400, and a queued row is never rewritten, so one such row would stop a profile's sync for good. A client therefore sends the field only to a server that said it takes it: a pull's answer lists `capabilities: ["folderState"]` ([capabilities](sync-protocol.md#capabilities)). Without that the state stays each device's own, as before.
+**An old client.** It decodes events by key and ignores the field, so its folders stay as its person left them. Its patches name only the title and the icon, and its moves and deletes name no field, so the server keeps the state the others set. A folder it creates has no state. It also forgets the states it reads: after an update that device knows none of them, which is why it offers its own and does not set it.
 
-**How a profile moves.** No protocol version and no migration of the profile database: the capability is recorded in `browser_preferences` (`browser.sync.folderState`). The service notes what the pull offered before it stores the pull (`offered`). The store, in the pull's transaction and once the profile writes version 4 rows, turns it `on`: from then on a folder made here goes up with its state and a toggle queues `patch { isExpanded }`. Until the record is `on`, a pull leaves every folder the device shows as the device has it. A row that carries the field waits, like a row of a withdrawn version, while the last pull did not offer the capability (a server rolled back). When a pull stops offering it the record goes, each device keeps its own state again, and the next offer starts over.
+**An old server.** Its request schemas are strict (`Backend/src/requests.rs`): a `create` or `patch` with either field is refused with 400. A client therefore sends them only to a server that said it takes them: a pull's answer lists `capabilities: ["folderState"]` ([capabilities](sync-protocol.md#capabilities)). Without that the state stays each device's own, as before.
 
-**The first sync.** At the moment the record turns `on` the device gives the account what it has and the account does not: for each folder the device already showed and the account has no state for, it queues `patch { isExpanded }` with its own state. Folders the same pull brings to the device are not among them. So:
+**How a profile moves.** No protocol version and no migration of the profile database: where the profile stands is a key in `browser_preferences`, `browser.sync.folderState`. The service notes what the pull offered before it stores the pull.
 
-- A folder the account has a state for takes it on every device.
-- A folder whose state the account does not have (an old client made it) arrives closed on a device that never showed it, and keeps its state on a device that did.
+- Absent: the server never carried the state. Opening a folder queues nothing, and a pull leaves every folder the device shows as the device has it.
+- `offered`: a pull listed the capability. The pull's own transaction, once the profile writes version 4 rows, turns it `on`.
+- `on`: a folder made here goes up with its state, a toggle queues `patch { isExpanded }`, and the folders show the account's state.
+- `away`: the server stopped listing the capability (a rollback). Each device keeps its own state again. A folder opened or closed here meanwhile is remembered (`browser.sync.folderStateOwed`).
+- `back`: the server lists it again; the next pull's transaction turns it `on` as at the first sync, and sets the remembered folders to what the person left.
+
+**A server rolled back.** A queued row is otherwise never rewritten, but one that names the state would be refused by that server on every attempt and hold up every row behind it. So with no capability such a row goes without the state: a folder is created without it, a patch loses it, and a patch of nothing else is dropped. The rest of the row keeps its place in the queue and takes a new `mutationID`, since its content changed. The state it named is remembered with the folders toggled meanwhile, and goes up when the capability is back.
+
+A client rolled back to a version from before folder state reads a queued patch of the state alone as a patch without fields. A server with folder state takes such a folder patch and changes nothing, so that client's queue moves on. This covers only that server. One from before folder state refuses the empty patch (`Patch requires fields`), so if both the app and the server are rolled back while such a row waits, it stays at the head of that device's queue until one of them is updated again.
+
+### The first sync
+
+When the record turns `on`, the device offers the account what the account may lack: for each folder it already showed and knows no state of, it queues `patch { isExpandedIfUnset }` with its own state. Folders the same pull brings to the device are not among them. So:
+
+- A folder the account has a state for takes it on every device, also on a device whose older version read past that state: the answer to its offer tells it.
+- A folder no device said anything of takes the state of the first device whose offer the server commits, and the others take that.
+- A folder whose state the account does not have (an old client made it) arrives closed on a device that never showed it.
 - A device's own folders that the account never held go up at the bootstrap with their state.
 
-The first updated device to sync against an updated server so gives the account the state of every folder it shows, and the devices after it take that. Two devices doing it at once resolve as two toggles do.
+No device overrides another's state at this point. Which layout the account ends with still depends on who is first: the first updated device to sync against an updated server gives the state of the folders it shows, and the others lose their own layout for those folders, once. A rule without that order would have to leave the devices different until someone opens or closes each folder, which is what syncing the state is meant to end.
 
 **What does not sync.** A closed folder still shows the tab selected in its window and the pinned tabs open in it; which those are is each window's own (the Space's `selectedTabID` is never sent), so a closed folder can show a tab on one device and none on another.
 

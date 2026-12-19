@@ -449,12 +449,14 @@ pub fn folder_patch(value: &Value) -> Decoded<CoreSyncFolderPatch> {
         title: present_string(&keys, "title")?,
         system_image_name: patch(&keys, "systemImageName")?,
         is_expanded: keys.decode_if_present("isExpanded", boolean)?,
+        is_expanded_if_unset: keys.decode_if_present("isExpandedIfUnset", boolean)?,
     })
 }
 
 pub fn folder_patch_json(fields: &CoreSyncFolderPatch) -> Json {
     put_patch(Object::new().put_some("title", some_string(&fields.title)), "systemImageName", &fields.system_image_name)
         .put_some("isExpanded", fields.is_expanded.map(Json::Bool))
+        .put_some("isExpandedIfUnset", fields.is_expanded_if_unset.map(Json::Bool))
         .build()
 }
 

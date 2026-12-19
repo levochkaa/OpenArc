@@ -45,11 +45,15 @@ fn space_event(seq: i64) -> CoreSyncEvent {
 
 /// A folder at the root of the Space as the account has it: open, closed, or with no state yet.
 fn folder_event(seq: i64, id: &str, rank: f64, is_expanded: Option<bool>) -> CoreSyncEvent {
+    titled_folder_event(seq, id, &format!("Folder {id}"), rank, is_expanded)
+}
+
+fn titled_folder_event(seq: i64, id: &str, title: &str, rank: f64, is_expanded: Option<bool>) -> CoreSyncEvent {
     let data = CoreSyncEventFolderData {
         id: id.into(),
         space_id: Some(SPACE.into()),
         parent_folder_id: None,
-        title: Some(format!("Folder {id}")),
+        title: Some(title.into()),
         system_image_name: None,
         rank: Some(rank),
         is_expanded,
@@ -114,18 +118,60 @@ fn queued(store: &CoreSessionStore) -> Vec<CoreFolderOperation> {
         .collect()
 }
 
-/// The folders the queued rows open or close, and nothing else in those rows.
-fn queued_states(store: &CoreSessionStore) -> Vec<(String, bool)> {
+/// What a queued patch says of a folder's state: it opens or closes the folder, or offers a state the
+/// account takes only for a folder that has none.
+#[derive(Debug, PartialEq)]
+enum Says {
+    Sets(bool),
+    Offers(bool),
+}
+use Says::{Offers, Sets};
+
+/// What the queued rows say of folders' states, and nothing else is in those rows.
+fn queued_states(store: &CoreSessionStore) -> Vec<(String, Says)> {
     queued(store)
         .into_iter()
         .map(|operation| match operation {
             CoreFolderOperation::PatchFolder { id, fields } => {
                 assert!(fields.title.is_none() && fields.system_image_name.is_unchanged());
-                (id, fields.is_expanded.expect("a patch of the state"))
+                match (fields.is_expanded, fields.is_expanded_if_unset) {
+                    (Some(open), None) => (id, Sets(open)),
+                    (None, Some(open)) => (id, Offers(open)),
+                    other => panic!("a patch of the state, not {other:?}"),
+                }
             }
             other => panic!("a patch of a folder's state, not {other:?}"),
         })
         .collect()
+}
+
+fn queued_ids(store: &CoreSessionStore) -> Vec<String> {
+    store.pending_sync_queue(owner(), 100).unwrap().iter().map(|row| row.id().to_owned()).collect()
+}
+
+fn owed(store: &CoreSessionStore) -> Option<String> {
+    store.preference(migrations::SYNC_FOLDER_STATE_OWED.into()).unwrap()
+}
+
+/// Saves the session with a folder made here, as a window does.
+fn make_folder(store: &CoreSessionStore, id: &str, is_expanded: bool) {
+    let mut snapshot = stored(store);
+    snapshot.pinned_tab_folders.get_or_insert_default().push(CoreFolderSnapshot {
+        id: id.into(),
+        space_id: SPACE.into(),
+        parent_folder_id: None,
+        title: "Made here".into(),
+        system_image_name: None,
+        is_expanded,
+        pinned_sibling_rank: Some(3.0),
+    });
+    let write = CoreSessionWrite {
+        snapshot,
+        origin: CoreSessionWriteOrigin::Local { sync_move: None },
+        archive_action: None,
+        archive_projection_snapshot: None,
+    };
+    store.write_session_batch(vec![write]).unwrap();
 }
 
 fn state(store: &CoreSessionStore) -> Option<String> {
@@ -159,10 +205,10 @@ fn opening_a_folder_queues_its_state_and_a_pull_before_the_answer_keeps_it() {
     let store = bootstrapped("toggle", true);
     toggle(&store, "closed", true);
     toggle(&store, "open", false);
-    assert_eq!(queued_states(&store), [("closed".to_owned(), true), ("open".to_owned(), false)]);
+    assert_eq!(queued_states(&store), [("closed".to_owned(), Sets(true)), ("open".to_owned(), Sets(false))]);
 
     // Another device renames a third folder meanwhile: the folders toggled here stay as they were left.
-    let renamed = folder_event(5, "unknown", 2.0, None);
+    let renamed = titled_folder_event(5, "unknown", "Renamed", 2.0, None);
     let pulled = store.apply_remote_sync_events(vec![renamed], 5, owner(), true).unwrap();
     assert_eq!((open(&pulled, "closed"), open(&pulled, "open")), (Some(true), Some(false)));
 
@@ -225,23 +271,8 @@ fn a_server_that_does_not_carry_the_state_gets_none_and_each_device_keeps_its_ow
     assert_eq!((open(&pulled, "open"), open(&pulled, "unknown")), (Some(false), Some(true)));
 
     // A folder made here goes up without a state, as an older client sends it.
-    let mut snapshot = stored(&store);
-    snapshot.pinned_tab_folders.get_or_insert_default().push(CoreFolderSnapshot {
-        id: "made-here".into(),
-        space_id: SPACE.into(),
-        parent_folder_id: None,
-        title: "Made here".into(),
-        system_image_name: None,
-        is_expanded: true,
-        pinned_sibling_rank: Some(3.0),
-    });
-    let write = CoreSessionWrite {
-        snapshot,
-        origin: CoreSessionWriteOrigin::Local { sync_move: None },
-        archive_action: None,
-        archive_projection_snapshot: None,
-    };
-    store.write_session_batch(vec![write]).unwrap();
+    make_folder(&store, "made-here", true);
+    assert_eq!(owed(&store), None, "A profile that never wrote the state owes the account none");
     let operations = queued(&store);
     assert!(!crate::sync::folders::carries_state(&operations));
     assert!(matches!(&operations[..], [CoreFolderOperation::CreateFolder { id, data, .. }]
@@ -249,7 +280,7 @@ fn a_server_that_does_not_carry_the_state_gets_none_and_each_device_keeps_its_ow
 }
 
 #[test]
-fn the_first_sync_with_an_updated_server_gives_the_account_the_state_it_does_not_have() {
+fn the_first_sync_with_an_updated_server_offers_the_account_the_state_it_does_not_have() {
     // The device synced with a server from before folder state, and its person opened two of three folders.
     let store = bootstrapped("adoption", false);
     toggle(&store, "open", true);
@@ -263,11 +294,11 @@ fn the_first_sync_with_an_updated_server_gives_the_account_the_state_it_does_not
     let pulled = store.apply_remote_sync_events(events, 6, owner(), true).unwrap();
     assert_eq!(state(&store).as_deref(), Some("on"));
 
-    // The account's states win where it has them; where it has none, the device's go up.
+    // The account's states win where it has them; where this device knows of none, it offers its own.
     assert_eq!(open(&pulled, "closed"), Some(true), "The account says open");
     assert_eq!(open(&pulled, "arrived"), Some(false));
     assert_eq!((open(&pulled, "open"), open(&pulled, "unknown")), (Some(true), Some(true)), "The device's own");
-    assert_eq!(queued_states(&store), [("open".to_owned(), true), ("unknown".to_owned(), true)]);
+    assert_eq!(queued_states(&store), [("open".to_owned(), Offers(true)), ("unknown".to_owned(), Offers(true))]);
 
     // It happens once: the next pull queues nothing more.
     store.set_sync_folder_state_offered(owner(), true).unwrap();
@@ -279,29 +310,154 @@ fn the_first_sync_with_an_updated_server_gives_the_account_the_state_it_does_not
 }
 
 #[test]
-fn a_server_rolled_back_stops_the_writing_and_its_return_starts_over() {
-    let store = bootstrapped("rollback", true);
-    store.set_sync_folder_state_offered(owner(), false).unwrap();
+fn a_device_updated_after_the_others_takes_the_state_its_older_version_read_past() {
+    // An older version of the app read the account's folders and kept none of their states: `open` is open
+    // and `closed` closed in the account, set by events 2 and 3, and this device knows neither. Its person
+    // has the opposite layout.
+    let store = bootstrapped("late", false);
+    toggle(&store, "closed", true);
+    toggle(&store, "unknown", true);
+    let before = stored(&store);
+    assert_eq!(
+        (open(&before, "open"), open(&before, "closed"), open(&before, "unknown")),
+        (Some(false), Some(true), Some(true))
+    );
+
+    // The updated app meets the updated server. It cannot tell which folders have a state, so it offers
+    // its own for all of them, and overrides nothing.
+    store.set_sync_folder_state_offered(owner(), true).unwrap();
     store.apply_remote_sync_events(Vec::new(), 4, owner(), true).unwrap();
-    assert_eq!(state(&store), None);
+    assert_eq!(
+        queued_states(&store),
+        [("open".to_owned(), Offers(false)), ("closed".to_owned(), Offers(true)), ("unknown".to_owned(), Offers(true))]
+    );
+    assert_eq!(open(&stored(&store), "closed"), Some(true), "Its own layout until the account answers");
+
+    // The server keeps what it has and answers with each folder's last event: the very events this device
+    // read before, now with their state. Only `unknown` had none and took the offer.
+    let answer = acknowledge(&store, 2, &[("open", 0.0, Some(true)), ("closed", 1.0, Some(false))]);
+    assert_eq!((open(&answer, "open"), open(&answer, "closed")), (Some(true), Some(false)), "The account's");
+    assert_eq!(open(&answer, "unknown"), Some(true), "Still its own, offered");
+    assert!(queued(&store).is_empty());
+    let taken = store.apply_remote_sync_events(vec![folder_event(5, "unknown", 2.0, Some(true))], 5, owner(), true);
+    assert_eq!(open(&taken.unwrap(), "unknown"), Some(true));
+}
+
+#[test]
+fn a_folder_opened_while_the_server_was_rolled_back_is_given_to_the_account_when_it_returns() {
+    let store = bootstrapped("rollback", true);
+    // The last pull before the rollback already says so, and carries a toggle another device made in time.
+    store.set_sync_folder_state_offered(owner(), false).unwrap();
+    store.apply_remote_sync_events(vec![folder_event(5, "closed", 1.0, Some(true))], 5, owner(), true).unwrap();
+    assert_eq!(state(&store).as_deref(), Some("away"));
     toggle(&store, "unknown", true);
     toggle(&store, "open", false);
     assert!(queued(&store).is_empty(), "No row carries a state the server would refuse");
-    // Meanwhile the folders stay as this device has them, whatever the account last said.
-    let meanwhile = store.apply_remote_sync_events(Vec::new(), 4, owner(), true).unwrap();
-    assert_eq!((open(&meanwhile, "open"), open(&meanwhile, "unknown")), (Some(false), Some(true)));
+    assert_eq!(owed(&store).as_deref(), Some(r#"["open","unknown"]"#));
 
-    // The server carries it again: the account's states are back, and the one it lacks goes up.
+    // Meanwhile each folder stays as this device has it, and the older server's events say no state.
+    let renamed =
+        vec![titled_folder_event(6, "closed", "Renamed", 1.0, None), titled_folder_event(7, "open", "Too", 0.0, None)];
+    let meanwhile = store.apply_remote_sync_events(renamed, 7, owner(), true).unwrap();
+    assert_eq!(
+        (open(&meanwhile, "open"), open(&meanwhile, "closed"), open(&meanwhile, "unknown")),
+        (Some(false), Some(false), Some(true))
+    );
+
+    // The server carries it again. What the person did here meanwhile goes up as their choice; the folder
+    // they did not touch takes the account's state, which the older server's event did not erase.
     store.set_sync_folder_state_offered(owner(), true).unwrap();
+    assert_eq!(state(&store).as_deref(), Some("back"));
+    let pulled = store.apply_remote_sync_events(Vec::new(), 7, owner(), true).unwrap();
+    assert_eq!(state(&store).as_deref(), Some("on"));
+    assert_eq!(owed(&store), None);
+    assert_eq!(queued_states(&store), [("open".to_owned(), Sets(false)), ("unknown".to_owned(), Sets(true))]);
+    assert_eq!(
+        (open(&pulled, "open"), open(&pulled, "closed"), open(&pulled, "unknown")),
+        (Some(false), Some(true), Some(true))
+    );
+}
+
+#[test]
+fn a_folder_toggled_back_while_the_server_was_away_says_nothing_on_its_return() {
+    let store = bootstrapped("back-and-forth", true);
+    store.set_sync_folder_state_offered(owner(), false).unwrap();
+    store.apply_remote_sync_events(Vec::new(), 4, owner(), true).unwrap();
+    toggle(&store, "open", false);
+    toggle(&store, "open", true);
+    store.set_sync_folder_state_offered(owner(), true).unwrap();
+    store.apply_remote_sync_events(Vec::new(), 4, owner(), true).unwrap();
+    // Nothing is set. The folder the account still has no state for is offered this device's, as at a first
+    // sync of a device that shows it.
+    assert_eq!(queued_states(&store), [("unknown".to_owned(), Offers(false))]);
+    assert_eq!((state(&store).as_deref(), owed(&store)), (Some("on"), None));
+}
+
+#[test]
+fn a_queued_state_goes_without_it_to_a_server_that_stopped_carrying_it() {
+    let store = bootstrapped("withhold", true);
+    // Three rows wait: a toggle, a folder made here with something else, and a rename.
+    toggle(&store, "closed", true);
+    make_folder(&store, "made-here", true);
+    let mut renamed = stored(&store);
+    renamed.pinned_tab_folders.as_mut().unwrap()[0].title = "Renamed".into();
+    let write = CoreSessionWrite {
+        snapshot: renamed,
+        origin: CoreSessionWriteOrigin::Local { sync_move: None },
+        archive_action: None,
+        archive_projection_snapshot: None,
+    };
+    store.write_session_batch(vec![write]).unwrap();
+    let rows = queued_ids(&store);
+    assert_eq!(rows.len(), 3);
+    assert!(
+        matches!(&queued(&store)[1], CoreFolderOperation::CreateFolder { data, .. } if data.is_expanded == Some(true))
+    );
+
+    // The server is rolled back. The toggle's row goes away, the folder is created without its state under
+    // a new identity (its content changed), and the rename is as it was.
+    store.set_sync_folder_state_offered(owner(), false).unwrap();
+    for row in &rows {
+        store.withhold_sync_folder_state(owner(), row.clone()).unwrap();
+    }
+    let after = queued_ids(&store);
+    assert_eq!(after.len(), 2);
+    assert!(!rows.contains(&after[0]), "A changed row is a new mutation");
+    assert_eq!(after[1], rows[2], "A row without state is not touched");
+    let operations = queued(&store);
+    assert!(!crate::sync::folders::carries_state(&operations));
+    assert!(matches!(&operations[0], CoreFolderOperation::CreateFolder { id, data, .. }
+        if id == "made-here" && data.is_expanded.is_none()));
+    assert!(matches!(&operations[1], CoreFolderOperation::PatchFolder { fields, .. }
+        if fields.title.as_deref() == Some("Renamed")));
+    assert_eq!(state(&store).as_deref(), Some("away"));
+    assert_eq!(owed(&store).as_deref(), Some(r#"["closed","made-here"]"#));
+
+    // The folders stay as the person left them, through a pull too.
     let pulled = store.apply_remote_sync_events(Vec::new(), 4, owner(), true).unwrap();
-    assert_eq!(open(&pulled, "open"), Some(true));
-    assert_eq!(queued_states(&store), [("unknown".to_owned(), true)]);
+    assert_eq!((open(&pulled, "closed"), open(&pulled, "made-here")), (Some(true), Some(true)));
+
+    // When the server carries the state again, both go up after the rows still queued.
+    store.set_sync_folder_state_offered(owner(), true).unwrap();
+    store.apply_remote_sync_events(Vec::new(), 4, owner(), true).unwrap();
+    let operations = queued(&store);
+    let set: Vec<(&str, bool)> = operations[2..]
+        .iter()
+        .filter_map(|operation| match operation {
+            CoreFolderOperation::PatchFolder { id, fields } => Some((id.as_str(), fields.is_expanded?)),
+            other => panic!("a patch, not {other:?}"),
+        })
+        .collect();
+    assert_eq!(set, [("closed", true), ("made-here", true)]);
 }
 
 #[test]
 fn forgetting_the_account_forgets_what_its_server_carried() {
     let store = bootstrapped("forget", true);
+    store.set_sync_folder_state_offered(owner(), false).unwrap();
+    toggle(&store, "open", false);
+    assert!(owed(&store).is_some());
     store.forget_sync_account().unwrap();
-    assert_eq!(state(&store), None);
-    assert_eq!(open(&stored(&store), "open"), Some(true), "The folders stay as they were");
+    assert_eq!((state(&store), owed(&store)), (None, None));
+    assert_eq!(open(&stored(&store), "open"), Some(false), "The folders stay as they were");
 }

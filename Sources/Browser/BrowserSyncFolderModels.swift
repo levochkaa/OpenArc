@@ -145,7 +145,7 @@ struct BrowserSyncFolderTabCreate: Codable, Equatable {
 struct BrowserSyncFolderPatch: Codable, Equatable {
     // MARK: Private
 
-    private enum CodingKeys: String, CodingKey { case title, systemImageName, isExpanded }
+    private enum CodingKeys: String, CodingKey { case title, systemImageName, isExpanded, isExpandedIfUnset }
 
     // MARK: Internal
 
@@ -153,13 +153,17 @@ struct BrowserSyncFolderPatch: Codable, Equatable {
     let systemImageName: BrowserSyncPatchValue<String>
     /// Opens or closes the folder; sent only to a server that carries folder state.
     let isExpanded: Bool?
+    /// The state for a folder the account has none for; a folder that has one keeps it.
+    let isExpandedIfUnset: Bool?
 
     init(
         title: String? = nil, systemImageName: BrowserSyncPatchValue<String> = .unchanged, isExpanded: Bool? = nil,
+        isExpandedIfUnset: Bool? = nil,
     ) {
         self.title = title
         self.systemImageName = systemImageName
         self.isExpanded = isExpanded
+        self.isExpandedIfUnset = isExpandedIfUnset
     }
 
     init(from decoder: any Decoder) throws {
@@ -169,6 +173,7 @@ struct BrowserSyncFolderPatch: Codable, Equatable {
             ? values.decode(BrowserSyncPatchValue<String>.self, forKey: .systemImageName)
             : .unchanged
         self.isExpanded = try values.decodeIfPresent(Bool.self, forKey: .isExpanded)
+        self.isExpandedIfUnset = try values.decodeIfPresent(Bool.self, forKey: .isExpandedIfUnset)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -178,6 +183,7 @@ struct BrowserSyncFolderPatch: Codable, Equatable {
             try values.encode(systemImageName, forKey: .systemImageName)
         }
         try values.encodeIfPresent(isExpanded, forKey: .isExpanded)
+        try values.encodeIfPresent(isExpandedIfUnset, forKey: .isExpandedIfUnset)
     }
 }
 

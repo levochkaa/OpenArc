@@ -441,11 +441,17 @@ extension BrowserSyncFolderCreate {
 
 extension BrowserSyncFolderPatch {
     init(_ core: CoreSyncFolderPatch) {
-        self.init(title: core.title, systemImageName: .init(core.systemImageName), isExpanded: core.isExpanded)
+        self.init(
+            title: core.title, systemImageName: .init(core.systemImageName), isExpanded: core.isExpanded,
+            isExpandedIfUnset: core.isExpandedIfUnset,
+        )
     }
 
     var core: CoreSyncFolderPatch {
-        .init(title: title, systemImageName: systemImageName.core, isExpanded: isExpanded)
+        .init(
+            title: title, systemImageName: systemImageName.core, isExpanded: isExpanded,
+            isExpandedIfUnset: isExpandedIfUnset,
+        )
     }
 }
 

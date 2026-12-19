@@ -35,12 +35,22 @@ struct Host {
     calls: Mutex<Vec<String>>,
     shown: Mutex<Option<CoreSessionSnapshot>>,
     renames: Mutex<Vec<CoreSyncSpaceRename>>,
-    failures: Mutex<Vec<(CoreSyncPhase, CoreSyncFailure)>>,
+    /// The failures a test said it expects (`expect_failures`); any other failure fails the test.
+    failures: Mutex<Option<Vec<(CoreSyncPhase, CoreSyncFailure)>>>,
 }
 
 impl Host {
     fn note(&self, call: &str) {
         self.calls.lock().unwrap().push(call.to_owned());
+    }
+
+    /// From here on failures are recorded for the test to check.
+    fn expect_failures(&self) {
+        self.failures.lock().unwrap().get_or_insert_default();
+    }
+
+    fn failures(&self) -> Vec<(CoreSyncPhase, CoreSyncFailure)> {
+        self.failures.lock().unwrap().clone().unwrap_or_default()
     }
 }
 
@@ -92,7 +102,10 @@ impl CoreSyncHost for Host {
     fn operation_did_succeed(&self, _: CoreSyncPhase) {}
 
     fn report_failure(&self, phase: CoreSyncPhase, failure: CoreSyncFailure) {
-        self.failures.lock().unwrap().push((phase, failure));
+        match &mut *self.failures.lock().unwrap() {
+            Some(failures) => failures.push((phase, failure)),
+            None => panic!("{phase:?} failed: {failure:?}"),
+        }
     }
 
     fn schedule_retry(&self, _: CoreSyncContext) {}
@@ -126,12 +139,12 @@ fn space_event(seq: i64, id: &str, title: &str, rank: f64) -> CoreSyncEvent {
 }
 
 /// A folder at the root of the account's Space, open, closed, or with no state in the account.
-fn folder_event(seq: i64, id: &str, is_expanded: Option<bool>) -> CoreSyncEvent {
+fn folder_event(seq: i64, id: &str, title: &str, is_expanded: Option<bool>) -> CoreSyncEvent {
     let data = CoreSyncEventFolderData {
         id: id.into(),
         space_id: Some(ACCOUNT_SPACE.into()),
         parent_folder_id: None,
-        title: Some("Reading".into()),
+        title: Some(title.into()),
         system_image_name: None,
         rank: Some(0.0),
         is_expanded,
@@ -164,8 +177,10 @@ struct Server {
     capabilities: Option<Vec<String>>,
     pulls: Vec<(i64, i64)>,
     pushed: Vec<CoreSyncChange>,
-    /// The folders opened and closed by accepted pushes, in order.
-    states: Vec<(String, bool)>,
+    /// The account's folder: its title, and whether it is open once a device said.
+    folder: (String, Option<bool>),
+    /// What accepted pushes said of the folder's state, in order: `set` or `offer`, and the state.
+    states: Vec<(&'static str, bool)>,
     /// How many pushes it refused, as a server whose schema does not know a field answers 400.
     refused: usize,
 }
@@ -187,7 +202,7 @@ impl Server {
                 &url,
             ));
         }
-        log.push(folder_event(log.len() as i64 + 1, ACCOUNT_FOLDER, None));
+        log.push(folder_event(log.len() as i64 + 1, ACCOUNT_FOLDER, "Reading", None));
         let deleted = CoreSyncEventData::Deleted { id: DEFAULT_SPACE_ID.into(), auto_archive: None };
         log.push(event(log.len() as i64 + 1, "space", DEFAULT_SPACE_ID, deleted));
         Self {
@@ -196,6 +211,7 @@ impl Server {
             capabilities: None,
             pulls: Vec::new(),
             pushed: Vec::new(),
+            folder: ("Reading".into(), None),
             states: Vec::new(),
             refused: 0,
         }
@@ -224,13 +240,13 @@ impl Server {
         }
     }
 
-    /// A push, or `None` when the server refuses it. Version 4 rows here only open and close the account's
-    /// folder, which a server that does not carry folder state refuses.
+    /// A push, or `None` when the server refuses it. Version 4 rows here only patch the account's folder; a
+    /// server that does not carry folder state refuses a row that names the state, as its schema does.
     fn push(&mut self, mutation: &CoreQueuedMutation) -> Option<CoreSyncPushResponse> {
         match mutation {
             CoreQueuedMutation::Legacy { id, changes } => Some(self.push_records(id, changes)),
             CoreQueuedMutation::Folders { id, operations } => {
-                if !self.carries_folder_state() {
+                if !self.carries_folder_state() && super::folders::carries_state(operations) {
                     self.refused += 1;
                     return None;
                 }
@@ -240,11 +256,21 @@ impl Server {
                     let CoreFolderOperation::PatchFolder { id, fields } = operation else {
                         panic!("a patch of a folder, not {operation:?}")
                     };
-                    let is_expanded = fields.is_expanded.expect("a patch of the state");
-                    let stored = folder_event(self.log.len() as i64 + 1, id, Some(is_expanded));
+                    assert_eq!(id, ACCOUNT_FOLDER);
+                    if let Some(title) = &fields.title {
+                        self.folder.0 = title.clone();
+                    }
+                    if let Some(open) = fields.is_expanded {
+                        self.folder.1 = Some(open);
+                        self.states.push(("set", open));
+                    } else if let Some(open) = fields.is_expanded_if_unset {
+                        // Taken only by a folder without a state.
+                        self.folder.1 = self.folder.1.or(Some(open));
+                        self.states.push(("offer", open));
+                    }
+                    let stored = folder_event(self.log.len() as i64 + 1, id, &self.folder.0, self.folder.1);
                     self.log.push(stored.clone());
                     events.push(stored);
-                    self.states.push((id.clone(), is_expanded));
                     outcomes.push(CoreSyncOutcome {
                         operation_index: index as i64,
                         status: CoreSyncOutcomeStatus::Applied,
@@ -420,8 +446,6 @@ fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version()
     let shown = host.shown.lock().unwrap().clone().expect("a shown session");
     assert_eq!(shown.tabs.len(), ACCOUNT_TABS + 1);
 
-    assert!(host.failures.lock().unwrap().is_empty());
-
     // The profile as it was before the join is kept.
     assert_eq!(CoreSessionSnapshots::new(path.to_string_lossy().into_owned()).snapshots().len(), 1);
 }
@@ -429,10 +453,9 @@ fn a_first_join_reads_the_log_once_at_version_2_and_once_at_the_newest_version()
 #[test]
 fn an_upgrade_stops_at_the_newest_version_offered_without_a_gap() {
     for (versions, newest) in [(vec![2, 3, 4], 4), (vec![2, 3, 4, 5], 5), (vec![2, 3, 4, 5, 7], 5), (vec![2, 3], 2)] {
-        let (store, host, service, _) = joining("gap");
+        let (store, _, service, _) = joining("gap");
         let mut server = Server::new(&versions);
         run(&service, &store, &mut server);
-        assert!(host.failures.lock().unwrap().is_empty(), "{versions:?}");
         let read: Vec<i64> = server.pulls.iter().map(|pull| pull.0).collect();
         let expected: Vec<i64> = if newest == 2 { vec![2; 4] } else { [vec![2; 4], vec![newest; 3]].concat() };
         assert_eq!(read, expected, "{versions:?}");
@@ -441,11 +464,12 @@ fn an_upgrade_stops_at_the_newest_version_offered_without_a_gap() {
     }
 }
 
-/// Saves the session with the account's folder opened or closed, as a window does when its person clicks it.
-fn toggle_account_folder(store: &CoreSessionStore, is_expanded: bool) {
+/// Saves the session with the account's folder changed, as a window does when its person opens, closes or
+/// renames it.
+fn edit_account_folder(store: &CoreSessionStore, edit: impl FnOnce(&mut CoreFolderSnapshot)) {
     let mut snapshot = store.load_snapshot().unwrap().unwrap();
     let folder = snapshot.pinned_tab_folders.iter_mut().flatten().find(|folder| folder.id == ACCOUNT_FOLDER);
-    folder.expect("the account's folder").is_expanded = is_expanded;
+    edit(folder.expect("the account's folder"));
     store
         .write_session_batch(vec![CoreSessionWrite {
             snapshot,
@@ -457,59 +481,57 @@ fn toggle_account_folder(store: &CoreSessionStore, is_expanded: bool) {
 }
 
 #[test]
-fn a_row_with_folder_state_goes_only_to_a_server_that_carries_it() {
+fn a_server_without_folder_state_gets_rows_without_it_and_the_rows_behind_them() {
     let owner = CoreSyncOwner { base_url: SERVER.into(), user_id: "user".into() };
-    let queued = |store: &CoreSessionStore| -> Vec<String> {
-        store.pending_sync_queue(owner.clone(), 10).unwrap().iter().map(|row| row.id().to_owned()).collect()
-    };
-    let is_open = |store: &CoreSessionStore| {
+    let queued = |store: &CoreSessionStore| store.pending_sync_queue(owner.clone(), 10).unwrap().len();
+    let folder = |store: &CoreSessionStore| {
         let snapshot = store.load_snapshot().unwrap().unwrap();
-        snapshot.pinned_tab_folders.iter().flatten().find(|folder| folder.id == ACCOUNT_FOLDER).map(|f| f.is_expanded)
+        let folder = snapshot.pinned_tab_folders.into_iter().flatten().find(|folder| folder.id == ACCOUNT_FOLDER);
+        folder.map(|folder| (folder.title, folder.is_expanded))
     };
 
-    // A server from before folder state: opening a folder stays on the device.
+    // A server from before folder state: opening a folder stays on the device. No step here fails.
     let (store, host, service, _) = joining("state-unknown");
     let mut server = Server::new(&[2, 3, 4, 5, 6, 7]);
     run(&service, &store, &mut server);
-    assert_eq!(is_open(&store), Some(false), "The account's folder arrived closed");
-    toggle_account_folder(&store, true);
-    assert!(queued(&store).is_empty());
+    assert_eq!(folder(&store), Some(("Reading".into(), false)), "The account's folder arrived closed");
+    edit_account_folder(&store, |folder| folder.is_expanded = true);
+    assert_eq!(queued(&store), 0);
 
-    // The server is updated: the next pull says so, and the device gives the account the state it lacks.
+    // The server is updated: the next pull says so, and the device offers the account the state it lacks.
     server.capabilities = Some(vec!["folderState".into()]);
     service.request_pull(service.current_context().unwrap());
     run(&service, &store, &mut server);
-    assert_eq!(server.states, [(ACCOUNT_FOLDER.to_owned(), true)]);
-    assert!(queued(&store).is_empty());
-    assert_eq!(is_open(&store), Some(true));
+    assert_eq!(server.states, [("offer", true)]);
+    assert_eq!((queued(&store), server.folder.1), (0, Some(true)));
 
-    // The server is rolled back just before the next toggle goes up: it refuses the row, which stays.
+    // The server is rolled back while two rows wait: the folder closed, then renamed. The device has not
+    // pulled since and sends the first as it is; the server refuses it. This is the one failure.
     server.capabilities = None;
-    toggle_account_folder(&store, false);
-    let row = queued(&store);
-    assert_eq!(row.len(), 1);
+    edit_account_folder(&store, |folder| folder.is_expanded = false);
+    edit_account_folder(&store, |folder| folder.title = "Articles".into());
+    assert_eq!(queued(&store), 2);
+    host.expect_failures();
     service.request_push(service.current_context().unwrap());
     run(&service, &store, &mut server);
-    assert_eq!(server.refused, 1);
-    assert_eq!(queued(&store), row);
-    assert_eq!(host.failures.lock().unwrap().last(), Some(&(CoreSyncPhase::Push, CoreSyncFailure::Transport)));
+    assert_eq!((server.refused, queued(&store)), (1, 2));
+    assert_eq!(host.failures(), [(CoreSyncPhase::Push, CoreSyncFailure::Transport)]);
 
-    // A pull learns the server no longer carries the state: the row waits and is not sent again.
+    // A pull learns the server no longer carries the state. The row that only closed the folder goes away
+    // instead of standing at the head, and the rename behind it reaches the account.
     service.request_pull(service.current_context().unwrap());
     run(&service, &store, &mut server);
-    assert_eq!(server.refused, 1, "No request the server would refuse");
-    assert_eq!(queued(&store), row);
-    assert_eq!(
-        host.failures.lock().unwrap().last(),
-        Some(&(CoreSyncPhase::Push, CoreSyncFailure::UnsupportedSyncProtocol))
-    );
-    assert_eq!(is_open(&store), Some(false), "The folder stays as its person left it");
+    assert_eq!((server.refused, queued(&store)), (1, 0), "Nothing the server would refuse, nothing left");
+    assert_eq!(server.folder, ("Articles".into(), Some(true)));
+    assert_eq!(folder(&store), Some(("Articles".into(), false)), "The folder stays as its person left it");
+    assert_eq!(host.failures().len(), 1, "No failure since");
 
-    // The server is updated again: the same row goes up.
+    // The server is updated again: what the person did meanwhile goes up as their choice.
     server.capabilities = Some(vec!["folderState".into()]);
     service.request_pull(service.current_context().unwrap());
     run(&service, &store, &mut server);
-    assert_eq!(server.states, [(ACCOUNT_FOLDER.to_owned(), true), (ACCOUNT_FOLDER.to_owned(), false)]);
-    assert!(queued(&store).is_empty());
-    assert_eq!(is_open(&store), Some(false));
+    assert_eq!(server.states, [("offer", true), ("set", false)]);
+    assert_eq!((queued(&store), server.folder.1), (0, Some(false)));
+    assert_eq!(folder(&store), Some(("Articles".into(), false)));
+    assert_eq!(host.failures().len(), 1);
 }

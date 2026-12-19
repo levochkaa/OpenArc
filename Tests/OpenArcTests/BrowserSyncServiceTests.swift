@@ -699,6 +699,50 @@ import Testing
     #expect(try h.store.syncCursor(for: h.owner) == 1)
 }
 
+/// The service hands the transport a queued row and takes a pull's answer through the app's own records
+/// (`BrowserSyncQueuedMutation`, `BrowserSyncPullResponse`): what they do not carry never reaches the server
+/// or the core.
+@Test func folderStateSurvivesTheAppsRecordsOnItsWayToTheServerAndBack() throws {
+    let row = CoreQueuedMutation.folders(id: "00000000-0000-4000-8000-000000000001", operations: [
+        .createFolder(
+            id: "made", data: .init(
+                spaceId: "space", parentFolderId: nil, title: "Made", systemImageName: nil, isExpanded: false,
+            ), before: nil, after: nil,
+        ),
+        .patchFolder(
+            id: "toggled",
+            fields: .init(title: nil, systemImageName: .unchanged, isExpanded: true, isExpandedIfUnset: nil),
+        ),
+        .patchFolder(
+            id: "offered",
+            fields: .init(title: nil, systemImageName: .unchanged, isExpanded: nil, isExpandedIfUnset: false),
+        ),
+    ])
+    let sent = BrowserSyncQueuedMutation(row).core
+    #expect(sent == row)
+    let body = try coreSyncPushBody(mutation: sent, deviceId: "00000000-0000-4000-8000-000000000002")
+    #expect(!body.gzipped)
+    let json = try #require(JSONSerialization.jsonObject(with: body.body) as? [String: Any])
+    let operations = try #require(json["operations"] as? [[String: Any]])
+    #expect((operations[0]["data"] as? [String: Any])?["isExpanded"] as? Bool == false)
+    #expect(operations[1]["fields"] as? [String: Bool] == ["isExpanded": true])
+    #expect(operations[2]["fields"] as? [String: Bool] == ["isExpandedIfUnset": false])
+
+    let answer = """
+    {"protocolVersion":4,"supportedPushVersions":[2,3,4,5,6,7],"capabilities":["folderState"],"cursor":9,"events":[
+    {"serverSeq":9,"deviceID":null,"entityType":"folder","entityID":"made","op":"upsert","createdAt":"2026-12-19T00:00:00.000Z",
+    "data":{"id":"made","spaceID":"space","parentFolderID":null,"title":"Made","systemImageName":null,"rank":0,"isExpanded":true}}]}
+    """
+    let pulled = try BrowserSyncPullResponse(coreSyncDecodePullResponse(body: Data(answer.utf8)))
+    #expect(pulled.capabilities == ["folderState"])
+    #expect(pulled.core.capabilities == ["folderState"])
+    guard case .folder(let folder) = pulled.core.events.first?.data else {
+        Issue.record("The answer's event is a folder's")
+        return
+    }
+    #expect(folder.isExpanded == true)
+}
+
 private func syncServiceFolder(sequence: Int, title: String) -> BrowserSyncEvent {
     BrowserSyncEvent(
         serverSeq: sequence, deviceID: "remote", entityType: "folder", entityID: "folder", op: "upsert",

@@ -411,13 +411,19 @@ pub struct CoreSyncFolderCreate {
 pub struct CoreSyncFolderPatch {
     pub title: Option<String>,
     pub system_image_name: CorePatch,
-    /// Sent only to a server that carries folder state.
+    /// Opens or closes the folder. Sent only to a server that carries folder state.
     pub is_expanded: Option<bool>,
+    /// The state for a folder the account has none for; a folder that has one keeps it. This is how a device
+    /// gives the account its own state without overriding what another device said.
+    pub is_expanded_if_unset: Option<bool>,
 }
 
 impl CoreSyncFolderPatch {
     pub fn is_empty(&self) -> bool {
-        self.title.is_none() && self.system_image_name.is_unchanged() && self.is_expanded.is_none()
+        self.title.is_none()
+            && self.system_image_name.is_unchanged()
+            && self.is_expanded.is_none()
+            && self.is_expanded_if_unset.is_none()
     }
 }
 

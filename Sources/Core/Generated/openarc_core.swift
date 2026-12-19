@@ -4137,6 +4137,12 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
     func takeSyncSpaceRenames()  -> [CoreSyncSpaceRename]
     
     /**
+     * Rewrites the queued row `mutation_id` for a server that does not carry folder state: it goes on without
+     * the state, or goes away if it held nothing else, and the state is owed to the account.
+     */
+    func withholdSyncFolderState(owner: CoreSyncOwner, mutationId: String) throws 
+    
+    /**
      * Commits the whole ordered batch or nothing.
      */
     func writeSessionBatch(writes: [CoreSessionWrite]) throws 
@@ -4906,6 +4912,20 @@ open func takeSyncSpaceRenames() -> [CoreSyncSpaceRename]  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Rewrites the queued row `mutation_id` for a server that does not carry folder state: it goes on without
+     * the state, or goes away if it held nothing else, and the state is owed to the account.
+     */
+open func withholdSyncFolderState(owner: CoreSyncOwner, mutationId: String)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_withhold_sync_folder_state(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterString.lower(mutationId),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -24385,19 +24405,29 @@ public struct CoreSyncFolderPatch: Equatable, Hashable {
     public var title: String?
     public var systemImageName: CorePatch
     /**
-     * Sent only to a server that carries folder state.
+     * Opens or closes the folder. Sent only to a server that carries folder state.
      */
     public var isExpanded: Bool?
+    /**
+     * The state for a folder the account has none for; a folder that has one keeps it. This is how a device
+     * gives the account its own state without overriding what another device said.
+     */
+    public var isExpandedIfUnset: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(title: String?, systemImageName: CorePatch, 
         /**
-         * Sent only to a server that carries folder state.
-         */isExpanded: Bool?) {
+         * Opens or closes the folder. Sent only to a server that carries folder state.
+         */isExpanded: Bool?, 
+        /**
+         * The state for a folder the account has none for; a folder that has one keeps it. This is how a device
+         * gives the account its own state without overriding what another device said.
+         */isExpandedIfUnset: Bool?) {
         self.title = title
         self.systemImageName = systemImageName
         self.isExpanded = isExpanded
+        self.isExpandedIfUnset = isExpandedIfUnset
     }
 
     
@@ -24418,7 +24448,8 @@ public struct FfiConverterTypeCoreSyncFolderPatch: FfiConverterRustBuffer {
             try CoreSyncFolderPatch(
                 title: FfiConverterOptionString.read(from: &buf), 
                 systemImageName: FfiConverterTypeCorePatch.read(from: &buf), 
-                isExpanded: FfiConverterOptionBool.read(from: &buf)
+                isExpanded: FfiConverterOptionBool.read(from: &buf), 
+                isExpandedIfUnset: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
@@ -24426,6 +24457,7 @@ public struct FfiConverterTypeCoreSyncFolderPatch: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterTypeCorePatch.write(value.systemImageName, into: &buf)
         FfiConverterOptionBool.write(value.isExpanded, into: &buf)
+        FfiConverterOptionBool.write(value.isExpandedIfUnset, into: &buf)
     }
 }
 
@@ -58470,6 +58502,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_take_sync_space_renames() != 19630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_withhold_sync_folder_state() != 17013) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_write_session_batch() != 59311) {

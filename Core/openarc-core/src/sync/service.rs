@@ -659,12 +659,14 @@ impl CoreSyncService {
                 // Never rewrite or bypass an immutable row after a server downgrade.
                 return Err(CoreSyncFailure::UnsupportedSyncProtocol);
             }
-            if let CoreQueuedMutation::Folders { operations, .. } = &mutation
+            if let CoreQueuedMutation::Folders { id, operations } = &mutation
                 && folders::carries_state(operations)
                 && !self.state().folder_state
             {
-                // A server that does not carry folder state refuses the field; the row waits for one that does.
-                return Err(CoreSyncFailure::UnsupportedSyncProtocol);
+                // A server that does not carry folder state refuses the field, and a row left at the head
+                // would hold up every row behind it. It goes without the state; the state goes up later.
+                self.store.withhold_sync_folder_state(owner.clone(), id.clone())?;
+                continue;
             }
             if let CoreQueuedMutation::Expiry { id, operations } = &mutation {
                 if self.store.automatic_expiry_needs_validation(id.clone(), owner.clone())? {

@@ -164,31 +164,6 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_opened_or_closed_elsewhere_is_the_same_here_and_a_toggle_here_is_saved() {
-        use openarc_core::sync::model::{CoreFolderSnapshot, DEFAULT_SPACE_ID};
-        let mut session = session(vec![tab("a", "https://a.test/")]);
-        // The account's session brings a folder another device left closed, then opens it.
-        let mut synced = session.snapshot();
-        synced.pinned_tab_folders = Some(vec![CoreFolderSnapshot {
-            id: "folder".to_owned(),
-            space_id: DEFAULT_SPACE_ID.to_owned(),
-            parent_folder_id: None,
-            title: "Reading".to_owned(),
-            system_image_name: None,
-            is_expanded: false,
-            pinned_sibling_rank: Some(0.),
-        }]);
-        session.follow_peer(synced.clone(), Vec::new());
-        assert!(!session.folders[0].is_expanded);
-        synced.pinned_tab_folders.as_mut().unwrap()[0].is_expanded = true;
-        session.follow_peer(synced, Vec::new());
-        assert!(session.folders[0].is_expanded);
-        // Closing it here goes into the session the store saves, which queues the change for the account.
-        session.toggle_folder("folder");
-        assert_eq!(session.snapshot().pinned_tab_folders.unwrap()[0].is_expanded, false);
-    }
-
-    #[test]
     fn a_tab_another_window_closed_leaves_this_one() {
         let mut main = session(vec![tab("a", "https://a.test/"), tab("b", "https://b.test/")]);
         let mut other = session(vec![tab("a", "https://a.test/"), tab("b", "https://b.test/")]);

@@ -47,7 +47,7 @@ ACK cursor is informational; it is not a pull cursor. Clients advance a pull cur
 
 A push version is for a new kind of row. A new optional field of an existing record needs less: the server lists what it takes in `capabilities`, an array of names in every pull's answer beside `supportedPushVersions`, and a client sends such a field only to a server that listed it, because the request schemas refuse fields they do not know. A client ignores names it does not know, and a server from before capabilities lists none. Events may carry the field to every reader: clients decode events by key and skip the rest.
 
-The service keeps what the last completed pull listed, as it keeps the push versions, and a queued row that needs a capability waits while the server does not list it. `folderState` is the first: [whether a folder is open](sync-folders.md#open-and-closed).
+The service keeps what the last completed pull listed, as it keeps the push versions. A queued row with a field the server stopped listing must not stand at the head of the queue, where it would hold up every row behind it: the capability's own rules say how the row goes without the field. `folderState` is the first: [whether a folder is open](sync-folders.md#open-and-closed).
 
 ## Client transition
 

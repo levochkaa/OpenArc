@@ -665,7 +665,7 @@ DELETE FROM browser_sync_mobile_tab_baseline;",
             )?;
             db.execute("UPDATE browser_preferences SET value = '0' WHERE key = ?", [SYNC_CURSOR])?;
             sync_rows::set_join_pending(db, false)?;
-            sync_rows::set_folder_state_offered(db, false)?;
+            sync_rows::forget_folder_state(db)?;
             Ok(())
         })
     }
@@ -1078,6 +1078,15 @@ WHERE id = 1",
         self.write(|db| {
             sync_rows::require_owner(db, &owner)?;
             sync_rows::set_folder_state_offered(db, offered)
+        })
+    }
+
+    /// Rewrites the queued row `mutation_id` for a server that does not carry folder state: it goes on without
+    /// the state, or goes away if it held nothing else, and the state is owed to the account.
+    pub fn withhold_sync_folder_state(&self, owner: CoreSyncOwner, mutation_id: String) -> Result<()> {
+        self.write(|db| {
+            sync_rows::require_owner(db, &owner)?;
+            sync_rows::withhold_folder_state(db, &mutation_id)
         })
     }
 

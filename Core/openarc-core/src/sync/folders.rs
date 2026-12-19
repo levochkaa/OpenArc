@@ -329,6 +329,7 @@ pub fn operations_with_state(
                 title: (!same(&data.title, &was.title)).then(|| data.title.clone()),
                 system_image_name: CorePatch::from(was.system_image_name.as_deref(), data.system_image_name.as_deref()),
                 is_expanded: data.is_expanded.filter(|state| was.is_expanded != Some(*state)),
+                is_expanded_if_unset: None,
             };
             if !fields.is_empty() {
                 operations.push(CoreFolderOperation::PatchFolder { id: change.entity_id.clone(), fields });
@@ -515,7 +516,7 @@ pub fn apply(operations: &[CoreFolderOperation], values: &mut Values, deleted: &
                     title: fields.title.clone().unwrap_or_else(|| data.title.clone()),
                     system_image_name: fields.system_image_name.applied(data.system_image_name.as_deref()),
                     rank: data.rank,
-                    is_expanded: fields.is_expanded.or(data.is_expanded),
+                    is_expanded: fields.is_expanded.or(data.is_expanded).or(fields.is_expanded_if_unset),
                 };
                 let change = replacing_folder(old, folder);
                 values.insert(key_of(&change), change);
@@ -740,23 +741,37 @@ pub fn adoption_operations_with_state(
     result
 }
 
-/// What a device gives the account when its server starts to carry folder state: the state of each folder
-/// `local` has that the account (`values`, the live canonical entities) has none for, in the session's order.
-/// Folders the account already has a state for keep the account's.
-pub fn state_adoption_operations(local: &CoreSessionSnapshot, values: &Values) -> Vec<CoreFolderOperation> {
+/// What a device gives the account when its server starts to carry folder state, for the folders of `local`
+/// in the session's order (`values` are the live canonical entities as this device knows them):
+///
+/// - A folder in `owed`, whose state the person set here while the server could not take it, is opened or
+///   closed as it is here.
+/// - A folder this device knows no state of is offered its state here. The server takes it only if the folder
+///   still has none, and answers with the state the folder has, so a device never overrides what another
+///   said, whatever it knows of the account.
+/// - A folder the account has a state for keeps the account's.
+pub fn state_adoption_operations(
+    local: &CoreSessionSnapshot,
+    values: &Values,
+    owed: &HashSet<String>,
+) -> Vec<CoreFolderOperation> {
     local
         .pinned_tab_folders
         .iter()
         .flatten()
-        .filter(|folder| {
-            values
-                .get(&key(CoreSyncEntityType::Folder, &folder.id))
-                .and_then(|change| change.folder_data.as_ref())
-                .is_some_and(|data| data.is_expanded.is_none())
-        })
-        .map(|folder| CoreFolderOperation::PatchFolder {
-            id: folder.id.clone(),
-            fields: CoreSyncFolderPatch { is_expanded: Some(folder.is_expanded), ..Default::default() },
+        .filter_map(|folder| {
+            let known = values.get(&key(CoreSyncEntityType::Folder, &folder.id))?.folder_data.as_ref()?.is_expanded;
+            let fields = if owed.contains(&folder.id) {
+                if known == Some(folder.is_expanded) {
+                    return None;
+                }
+                CoreSyncFolderPatch { is_expanded: Some(folder.is_expanded), ..Default::default() }
+            } else if known.is_none() {
+                CoreSyncFolderPatch { is_expanded_if_unset: Some(folder.is_expanded), ..Default::default() }
+            } else {
+                return None;
+            };
+            Some(CoreFolderOperation::PatchFolder { id: folder.id.clone(), fields })
         })
         .collect()
 }
@@ -765,9 +780,39 @@ pub fn state_adoption_operations(local: &CoreSessionSnapshot, values: &Values) -
 pub fn carries_state(operations: &[CoreFolderOperation]) -> bool {
     operations.iter().any(|operation| match operation {
         CoreFolderOperation::CreateFolder { data, .. } => data.is_expanded.is_some(),
-        CoreFolderOperation::PatchFolder { fields, .. } => fields.is_expanded.is_some(),
+        CoreFolderOperation::PatchFolder { fields, .. } => {
+            fields.is_expanded.is_some() || fields.is_expanded_if_unset.is_some()
+        }
         _ => false,
     })
+}
+
+/// A row's operations for a server that does not carry folder state, and the folders whose state the row
+/// set and so is still owed to the account. A folder is created without its state, a patch loses the state,
+/// and a patch of nothing else is left out.
+pub fn without_state(operations: Vec<CoreFolderOperation>) -> (Vec<CoreFolderOperation>, Vec<String>) {
+    let mut owed = Vec::new();
+    let kept = operations
+        .into_iter()
+        .filter_map(|operation| match operation {
+            CoreFolderOperation::CreateFolder { id, mut data, before, after } => {
+                if data.is_expanded.take().is_some() {
+                    owed.push(id.clone());
+                }
+                Some(CoreFolderOperation::CreateFolder { id, data, before, after })
+            }
+            CoreFolderOperation::PatchFolder { id, mut fields } => {
+                // What was only offered is offered again when the server carries the state.
+                fields.is_expanded_if_unset = None;
+                if fields.is_expanded.take().is_some() {
+                    owed.push(id.clone());
+                }
+                (!fields.is_empty()).then_some(CoreFolderOperation::PatchFolder { id, fields })
+            }
+            other => Some(other),
+        })
+        .collect();
+    (kept, owed)
 }
 
 fn live<'a>(reference: &Ref, values: &'a Values, deleted: &HashSet<String>) -> Option<&'a CoreSyncChange> {

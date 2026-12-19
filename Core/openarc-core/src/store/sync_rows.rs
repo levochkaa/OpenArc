@@ -3,7 +3,7 @@
 //! transaction.
 
 use crate::bytes::Bytes;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -401,48 +401,120 @@ pub fn join_account(
 
 // MARK: - Folder state
 
+/// Where the profile stands with folder state (`migrations::SYNC_FOLDER_STATE`): absent while the server
+/// never offered it, `offered` once a pull said the server carries it, `on` once the profile writes it,
+/// `away` when the server of a profile that wrote it stopped carrying it, `back` when it offers it again.
 fn folder_state(db: &Connection) -> Result<Option<String>> {
-    Ok(db
-        .query_row("SELECT value FROM browser_preferences WHERE key = ?", [migrations::SYNC_FOLDER_STATE], |row| {
-            row.get(0)
-        })
-        .optional()?)
+    preference(db, migrations::SYNC_FOLDER_STATE)
 }
 
-/// Whether this profile's rows say if a folder is open.
+fn preference(db: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(db.query_row("SELECT value FROM browser_preferences WHERE key = ?", [key], |row| row.get(0)).optional()?)
+}
+
+fn set_preference(db: &Connection, key: &str, value: Option<&str>) -> Result<()> {
+    match value {
+        Some(value) => {
+            db.execute("INSERT OR REPLACE INTO browser_preferences (key, value) VALUES (?, ?)", [key, value])?
+        }
+        None => db.execute("DELETE FROM browser_preferences WHERE key = ?", [key])?,
+    };
+    Ok(())
+}
+
+/// Whether this profile's rows say if a folder is open, and its folders are as the account has them.
 pub fn folder_state_enabled(db: &Connection) -> Result<bool> {
     Ok(folder_state(db)?.as_deref() == Some("on"))
 }
 
 /// What the pull about to be stored said of the server: it carries folder state, or it does not (any more).
 pub fn set_folder_state_offered(db: &Connection, offered: bool) -> Result<()> {
-    if !offered {
-        db.execute("DELETE FROM browser_preferences WHERE key = ?", [migrations::SYNC_FOLDER_STATE])?;
-    } else if folder_state(db)?.is_none() {
-        db.execute(
-            "INSERT OR REPLACE INTO browser_preferences (key, value) VALUES (?, 'offered')",
-            [migrations::SYNC_FOLDER_STATE],
-        )?;
-    }
-    Ok(())
+    let next = match (folder_state(db)?.as_deref(), offered) {
+        (None, true) => Some("offered"),
+        (Some("away"), true) => Some("back"),
+        (Some("offered"), false) => None,
+        (Some("on" | "back"), false) => Some("away"),
+        _ => return Ok(()),
+    };
+    set_preference(db, migrations::SYNC_FOLDER_STATE, next)
 }
 
-/// Starts writing folder state, once the server offers it and the profile writes version 4 rows. The device
-/// gives the account what it has and the account does not: the state of each folder in `local`, the session
-/// before this pull's projection, that the account has no state for. Folders the pull brings are not in
-/// `local`, so a new device defines nothing with the folders it was just given.
+/// Forgets folder state with the account.
+pub fn forget_folder_state(db: &Connection) -> Result<()> {
+    set_preference(db, migrations::SYNC_FOLDER_STATE, None)?;
+    set_preference(db, migrations::SYNC_FOLDER_STATE_OWED, None)
+}
+
+/// The folders whose state the person set here while the server could not take it.
+fn owed_folder_states(db: &Connection) -> Result<HashSet<String>> {
+    let stored = preference(db, migrations::SYNC_FOLDER_STATE_OWED)?;
+    Ok(stored.and_then(|ids| serde_json::from_str(&ids).ok()).unwrap_or_default())
+}
+
+fn owe_folder_states(db: &Connection, ids: impl IntoIterator<Item = String>) -> Result<()> {
+    let mut owed = owed_folder_states(db)?;
+    let known = owed.len();
+    owed.extend(ids);
+    if owed.len() == known {
+        return Ok(());
+    }
+    let mut ids: Vec<String> = owed.into_iter().collect();
+    ids.sort();
+    let stored = serde_json::to_string(&ids).unwrap_or_default();
+    set_preference(db, migrations::SYNC_FOLDER_STATE_OWED, Some(&stored))
+}
+
+/// Starts (or resumes) writing folder state, once the server offers it and the profile writes version 4
+/// rows. The device gives the account what `folders::state_adoption_operations` says of `local`, the session
+/// before this pull's projection. Folders the pull brings are not in `local`, so a new device says nothing
+/// of the folders it was just given.
 pub fn adopt_folder_state(db: &Connection, baseline: &Baseline, local: Option<&CoreSessionSnapshot>) -> Result<()> {
-    if folder_state(db)?.as_deref() != Some("offered") || !folder_sync_enabled(db)? {
+    if !matches!(folder_state(db)?.as_deref(), Some("offered" | "back")) || !folder_sync_enabled(db)? {
         return Ok(());
     }
     if let Some(local) = local {
         let pending: Vec<CoreQueuedMutation> = read_queue(db, None)?.into_iter().map(|row| row.0).collect();
         let values = outbox::effective_changes(baseline, &pending);
-        append(db, folders::state_adoption_operations(local, &values).into_iter().map(Item::Folder).collect())?;
+        let owed = owed_folder_states(db)?;
+        let operations = folders::state_adoption_operations(local, &values, &owed);
+        append(db, operations.into_iter().map(Item::Folder).collect())?;
     }
+    set_preference(db, migrations::SYNC_FOLDER_STATE_OWED, None)?;
+    set_preference(db, migrations::SYNC_FOLDER_STATE, Some("on"))
+}
+
+/// Rewrites a queued row for a server that does not carry folder state, which refuses the field: the row
+/// goes on without it, under a new identity since its content changed, and a row that only set states goes
+/// away. The folders stay as the person left them here, and their state is owed to the account: it goes up
+/// when a server carries it again. Rows behind this one are not held up.
+pub fn withhold_folder_state(db: &Connection, id: &str) -> Result<()> {
+    let row: Option<(Vec<u8>, i64)> = db
+        .query_row("SELECT payload, protocol_version FROM browser_sync_outbox WHERE mutation_id = ?", [id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .optional()?;
+    let Some((payload, version)) = row else { return Ok(()) };
+    let mutation =
+        codec::queued_mutation(version, &payload).map_err(|error| CoreStoreError::queue_row(error, version))?;
+    let CoreQueuedMutation::Folders { operations, .. } = mutation else { return Ok(()) };
+    if !folders::carries_state(&operations) {
+        return Ok(());
+    }
+    let (operations, owed) = folders::without_state(operations);
+    owe_folder_states(db, owed)?;
+    // A row with state means the profile wrote it; until a pull offers it again, each device keeps its own.
+    set_preference(db, migrations::SYNC_FOLDER_STATE, Some("away"))?;
+    if operations.is_empty() {
+        db.execute("DELETE FROM browser_sync_outbox WHERE mutation_id = ?", [id])?;
+        return Ok(());
+    }
+    let rewritten = CoreQueuedMutation::Folders { id: uuid::random(), operations };
+    let payload = codec::queued_mutation_json(&rewritten)
+        .write(codec::queued_mutation_format(&rewritten))
+        .map_err(|_| CoreStoreError::MutationTooLarge)?;
     db.execute(
-        "INSERT OR REPLACE INTO browser_preferences (key, value) VALUES (?, 'on')",
-        [migrations::SYNC_FOLDER_STATE],
+        "UPDATE browser_sync_outbox SET mutation_id = ?, payload = ? WHERE mutation_id = ?",
+        params![rewritten.id(), payload, id],
     )?;
     Ok(())
 }
@@ -573,6 +645,21 @@ pub fn save_local_snapshot(
             append(db, operations.into_iter().map(Item::Semantic).collect())?;
         }
         4 => {
+            if matches!(folder_state(db)?.as_deref(), Some("away" | "back")) {
+                // No row can say it now: a folder opened or closed here is owed to the account.
+                let was: HashMap<&str, bool> = previous
+                    .iter()
+                    .flat_map(|previous| previous.pinned_tab_folders.iter().flatten())
+                    .map(|folder| (folder.id.as_str(), folder.is_expanded))
+                    .collect();
+                let toggled = normalized
+                    .pinned_tab_folders
+                    .iter()
+                    .flatten()
+                    .filter(|folder| was.get(folder.id.as_str()).is_some_and(|open| *open != folder.is_expanded))
+                    .map(|folder| folder.id.clone());
+                owe_folder_states(db, toggled)?;
+            }
             let hints = sync_move.map(|items| if unchanged { Vec::new() } else { items.to_vec() });
             let operations = folders::operations_with_state(
                 previous.as_ref(),
@@ -696,7 +783,7 @@ WHERE id = 1",
             &values,
             &baseline.deleted,
             default_space_title,
-            folder_state(db)?.is_some(),
+            matches!(folder_state(db)?.as_deref(), Some("offered" | "on" | "back")),
         );
         append(db, adoption.into_iter().map(Item::Folder).collect())?;
     }
