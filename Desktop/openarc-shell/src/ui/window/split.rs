@@ -622,8 +622,7 @@ impl BrowserWindow {
             self.session.shown_tab().map(|tab| tab.id().to_owned())
         };
         let show_ring = frames.len() > 1
-            && (!cfg!(target_os = "macos")
-                || crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SPLIT_FOCUS_RING, true));
+            && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SPLIT_FOCUS_RING, true);
         let bar_heights: Vec<_> = group.tab_ids.iter().map(|tab| self.pane_bar_height(tab)).collect();
         // Each pane's docked Developer Tools lie in its pane, under its bar, as the Mac app lays them.
         {

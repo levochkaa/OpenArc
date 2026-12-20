@@ -151,33 +151,26 @@ pub(super) fn render(
             // The browser windows blur what lies behind them, or take their solid color, at once.
             |_, cx| crate::ui::window::windows::redraw_all(cx),
         ),
+        toggle(
+            "split-focus-ring",
+            "browser.settings.general.split_focus_ring",
+            None,
+            key::SPLIT_FOCUS_RING,
+            true,
+            colors,
+            |_, cx| crate::ui::window::windows::redraw_all(cx),
+        ),
     ]);
-    // The Mac also offers a focus ring preference and Battery Saver.
-    if cfg!(target_os = "macos") {
-        general.extend([
-            toggle(
-                "split-focus-ring",
-                "browser.settings.general.split_focus_ring",
-                None,
-                key::SPLIT_FOCUS_RING,
-                true,
-                colors,
-                |_, cx| crate::ui::window::windows::redraw_all(cx),
-            ),
-            toggle(
-                "battery-saver",
-                "browser.settings.general.battery_saver",
-                Some("browser.settings.general.battery_saver.detail"),
-                key::BATTERY_SAVER,
-                true,
-                colors,
-                |_enabled, _| {
-                    #[cfg(target_os = "macos")]
-                    openarc_chrome::enable_battery_saver(_enabled);
-                },
-            ),
-        ]);
-    }
+    #[cfg(target_os = "macos")]
+    general.push(toggle(
+        "battery-saver",
+        "browser.settings.general.battery_saver",
+        Some("browser.settings.general.battery_saver.detail"),
+        key::BATTERY_SAVER,
+        true,
+        colors,
+        |enabled, _| openarc_chrome::enable_battery_saver(enabled),
+    ));
     let blocking = crate::content_blocking::stored_settings();
     vec![
         controls::section(t("browser.settings.general"), general, colors).into_any_element(),
@@ -201,11 +194,8 @@ pub(super) fn render(
                     &blocking,
                     colors,
                 ),
-            ]
-            .into_iter()
-            // The Mac app downloads the lists; Windows and Linux block with the ones OpenArc came with.
-            .chain(cfg!(target_os = "macos").then(|| filter_lists_row(&blocking, colors)))
-            .collect(),
+                filter_lists_row(&blocking, colors),
+            ],
             colors,
         )
         .into_any_element(),

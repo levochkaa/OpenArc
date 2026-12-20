@@ -128,9 +128,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "addBottomSplit" => Box::new(AddBottomSplit),
         "addLeftSplit" => Box::new(AddLeftSplit),
         "addRightSplit" => Box::new(AddRightSplit),
-        #[cfg(target_os = "macos")]
         "newChat" => Box::new(super::chat::NewChat),
-        #[cfg(target_os = "macos")]
         "toggleChat" => Box::new(super::chat::ToggleChat),
         command => {
             let index =
@@ -235,9 +233,8 @@ mod tests {
         assert_eq!(keystroke(&shortcut("é", COMMAND)), None);
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
-    fn every_enabled_mac_command_has_a_handler() {
+    fn every_enabled_command_has_a_handler() {
         for &(id, ..) in super::settings::shortcut_catalog::COMMANDS {
             // The reserved Find and Replace entry has always been disabled.
             assert_eq!(action(id).is_some(), id != "findAndReplace", "{id}");
