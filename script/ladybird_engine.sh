@@ -323,7 +323,7 @@ pull() {
 }
 
 status() {
-  if [[ -d "$SOURCE/.git" ]]; then
+  if [[ -e "$SOURCE/.git" ]]; then
     echo "build root: $SOURCE at $(git -C "$SOURCE" rev-parse --short=10 HEAD) (wanted ${COMMIT:0:10})"
   else
     echo "build root: none at $SOURCE"
