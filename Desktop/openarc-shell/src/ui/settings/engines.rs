@@ -63,7 +63,11 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
         move |index, window, cx| {
             let Some((value, _)) = options.get(index) else { return };
             let engines = bundled_engines();
-            if preferred_engine(&EnginePrefs::read(), engines).key() == *value {
+            // Later and Cancel keep the choice for next launch. Selecting it again must
+            // still offer the restart while this process is using another engine.
+            if preferred_engine(&EnginePrefs::read(), engines).key() == *value
+                && crate::engine::engines().is_some_and(|running| running.active().key() == *value)
+            {
                 return;
             }
             if let Some(kind) = crate::engine::EngineKind::from_key(value)

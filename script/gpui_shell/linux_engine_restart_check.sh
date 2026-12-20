@@ -7,7 +7,7 @@ browser=$(realpath "${1:?path to openarc}")
 mkdir "${2:?new report directory}"
 cd "$2"
 test -x "$browser"
-sha256sum "$browser" "$(dirname "$browser")/chrome-engine/chrome" > before.sha256
+sha256sum "$browser" "$(dirname "$browser")"/chrome-engine/{chrome,libopenarc_chrome_shell.so} > before.sha256
 export BROWSER_BIN="$browser"
 export CHECK_KEYRING
 CHECK_KEYRING=$(command -v oo7-daemon || echo "$HOME/.cargo/bin/oo7-daemon")
@@ -54,7 +54,9 @@ PY
 change_engine() {
     settings=$(window '^(Accounts|General)$')
     xdotool windowraise "$settings" windowfocus "$settings" mousemove 339 143 click 1 sleep .5
-    xdotool mousemove 808 286 click 1 sleep .5 mousemove 777 251 click 1
+    xdotool mousemove 808 286 click 1 sleep .5
+    shot "picker-$1"
+    xdotool mousemove 777 "$1" click 1
     wait_window '^Relaunch to change the engine' >/dev/null
     shot relaunch
     xdotool mousemove 670 509 click 1
@@ -73,15 +75,13 @@ state before unsaved
 xdotool windowfocus "$browser" key ctrl+comma
 wait_window '^(Accounts|General)$' >/dev/null
 sleep .6
-change_engine
+change_engine 251
 xdotool mousemove 944 542 click 1
 sleep 1
 shot cancelled
 state cancelled unsaved
-# Cancel kept the preference for next launch. Reset it to offer the engine choice again.
-echo 'engine webkit' >> control
-sleep .6
-change_engine
+# The requested engine is still checked, but has not started. Choose that same row again.
+change_engine 286
 echo 'save-failure off' >> control
 sleep .6
 # Never replay provisioning commands in the new process.
