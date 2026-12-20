@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from linux_check import Linux
+from linux_check import Linux, ibus_engine
 
 
 class LinuxCaptureTests(unittest.TestCase):
@@ -51,3 +51,9 @@ class LinuxCaptureTests(unittest.TestCase):
         with patch("linux_check.x", return_value=""):
             with self.assertRaisesRegex(RuntimeError, "window"):
                 self.driver.click_page(0.5, 0.5)
+
+    def test_ibus_switches_the_test_displays_keyboard_layout(self):
+        with patch("linux_check.DISPLAY", ":199"), patch("linux_check.IBUS", "/tmp/test-ibus"):
+            for engine in ("libpinyin", "xkb:us::eng"):
+                self.assertEqual(ibus_engine(engine),
+                                 f"DISPLAY=:199 IBUS_ADDRESS=unix:path=/tmp/test-ibus timeout 10 ibus engine {engine}")

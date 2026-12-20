@@ -44,6 +44,12 @@ def ssh(command: str, check: bool = True, timeout: int = 120) -> str:
     return result.stdout
 
 
+def ibus_engine(name: str) -> str:
+    # The ibus CLI runs setxkbmap as well as contacting the daemon. Its display
+    # must be the test server even when ssh has no DISPLAY or inherits another.
+    return f"DISPLAY={DISPLAY} IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine {shlex.quote(name)}"
+
+
 def x(command: str) -> str:
     try:
         return ssh(f"export DISPLAY={DISPLAY}; {command}")
@@ -131,7 +137,7 @@ class Linux(Driver):
             # input method steps switch it to pinyin. GTK in Chrome talks to it over its own bus, GPUI through XIM.
             f"rm -f {IBUS}; DISPLAY={DISPLAY} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} "
             f"ibus-daemon --xim --panel=disable --daemonize --address=unix:path={IBUS}; sleep 2; "
-            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng")
+            f"{ibus_engine('xkb:us::eng')}")
         self.launch_browser(f"--openarc-engine={self.engine}")
 
     def restart_with_preferences(self) -> None:
@@ -339,7 +345,7 @@ class Linux(Driver):
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
             f"(setsid -f dbus-monitor --address unix:path={IBUS} \"member='SetCursorLocation'\" "
             f"\"member='SetCursorLocationRelative'\" > {IBUS_CURSOR_LOG} 2>&1); "
-            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine libpinyin")
+            f"{ibus_engine('libpinyin')}")
         time.sleep(0.5)
         x(f"xdotool type --delay 80 {shlex.quote(keys)}")
         time.sleep(1.5)
@@ -358,7 +364,7 @@ class Linux(Driver):
         time.sleep(1)
         self.processes("cursor")
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
-            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng")
+            f"{ibus_engine('xkb:us::eng')}")
 
     def dialog_windows(self, title: str) -> list[str]:
         # xdotool search misses UTF-8 titles such as Archive's em dash. getwindowname reads the full title.
