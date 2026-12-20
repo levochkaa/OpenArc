@@ -183,6 +183,40 @@ pub(crate) fn bindings(overridden: &[String], cx: &gpui::App) -> Vec<StandardKey
         .collect()
 }
 
+/// Win32 reports a shifted digit or punctuation key as the character it produces (Alt+! for
+/// Alt+Shift+1 on a US keyboard). Static GPUI bindings bypass the layout mapper. Resolve them
+/// here, after copying the physical keys for native pages. Apply the same rule to NoAction so
+/// reassigning a shortcut also removes its old shell binding.
+pub(super) fn bind_shell_keys(cx: &mut gpui::App, mut bindings: Vec<KeyBinding>) {
+    if cfg!(target_os = "windows") {
+        for binding in &mut bindings {
+            let [stroke] = binding.keystrokes() else { continue };
+            if !shifted_symbol_shortcut(stroke.inner()) {
+                continue;
+            }
+            let keys = stroke.inner().unparse(cx.platform_info().os);
+            if let Ok(mapped) = KeyBinding::load(
+                &keys,
+                binding.action().boxed_clone(),
+                binding.predicate(),
+                false,
+                binding.action_input(),
+                cx,
+            ) {
+                *binding = mapped;
+            }
+        }
+    }
+    cx.bind_keys(bindings);
+}
+
+fn shifted_symbol_shortcut(key: &Keystroke) -> bool {
+    let modifiers = key.modifiers;
+    modifiers.shift
+        && (modifiers.control || modifiers.alt)
+        && matches!(key.key.as_bytes(), [key] if key.is_ascii_digit() || key.is_ascii_punctuation())
+}
+
 /// Native pages get Escape first. A reassigned command must also lose its fallback here.
 fn page_escape(exit: bool, stop: bool) -> Option<Box<dyn Action>> {
     use super::window::{Exit, ExitOrStop, StopLoading};
@@ -273,6 +307,18 @@ fn same_keystroke(left: &Keystroke, right: &Keystroke) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_shortcuts_need_the_windows_layout_but_text_and_letters_do_not() {
+        for key in
+            ["alt-shift-1", "alt-shift-2", "alt-shift-3", "alt-shift-4", "alt-shift-[", "alt-shift-]", "ctrl-shift-2"]
+        {
+            assert!(shifted_symbol_shortcut(&Keystroke::parse(key).unwrap()), "{key}");
+        }
+        for key in ["shift-1", "shift-[", "alt-!", "ctrl-2", "ctrl-shift-t", "alt-shift-left"] {
+            assert!(!shifted_symbol_shortcut(&Keystroke::parse(key).unwrap()), "{key}");
+        }
+    }
 
     #[test]
     fn unhandled_page_escape_respects_both_shortcut_overrides() {

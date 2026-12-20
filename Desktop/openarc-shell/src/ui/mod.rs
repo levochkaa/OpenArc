@@ -243,7 +243,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     let mut page = Vec::new();
     let window_keys = leave(window::key_bindings(primary));
     page.extend(window_keys.iter().cloned().map(|binding| (binding, Keep::Reserved)));
-    cx.bind_keys(window_keys);
+    standard_keys::bind_shell_keys(cx, window_keys);
     cx.bind_keys(window::folder_preview_key_bindings());
     cx.bind_keys(text_input::key_bindings(primary));
     cx.bind_keys(code_editor::key_bindings(primary));
@@ -268,7 +268,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
             page.push((binding.clone(), Keep::Unhandled));
         }
     }
-    cx.bind_keys(menu);
+    standard_keys::bind_shell_keys(cx, menu);
     page.extend(standard.iter().map(|key| (key.binding.clone(), key.keep)));
     cx.bind_keys(
         standard.iter().filter(|key| key.keep != Keep::PageOnly).map(|key| key.binding.clone()).collect::<Vec<_>>(),
@@ -280,7 +280,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     let overrides = shortcut_overrides::bindings(cx);
     // Explicit assignments also work in engines without callbacks for unhandled keys.
     page.extend(overrides.iter().cloned().map(|binding| (binding, Keep::Reserved)));
-    cx.bind_keys(overrides);
+    standard_keys::bind_shell_keys(cx, overrides);
     if cfg!(any(target_os = "windows", target_os = "linux")) {
         cx.default_global::<page_shortcuts::PageShortcuts>().replace(page);
     }
