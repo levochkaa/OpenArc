@@ -48,7 +48,7 @@ pub use windows::synced_for_windows;
 
 pub use live::{GITHUB_LOGIN_URL, GITHUB_PULLS_EXPRESSION, GITHUB_PULLS_URL, LiveOutcome, LivePage, live_outcome};
 
-pub use today::{TODAY_FOLDER_PREFIX, TodayRow};
+pub use today::{AGENTS_HEADING, TODAY_FOLDER_PREFIX, TodayRow};
 
 /// The title the core gives a Space without one, as the Mac app passes it.
 pub const DEFAULT_SPACE_TITLE: &str = "Space 1";

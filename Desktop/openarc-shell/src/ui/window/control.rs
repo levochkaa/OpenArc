@@ -1146,6 +1146,8 @@ impl BrowserWindow {
                     .map(|presence| presence.label)
             )
         );
+        let heading = format!("{}/heading:{}:0", self.session.selected_space().id, crate::session::AGENTS_HEADING);
+        let extras = format!("{extras},\"agents_heading\":{}", self.row_places.contains_key(&heading));
         let extras = format!("{extras},\"renaming\":{}", optional(self.renaming_row()));
         let extras = format!("{extras}{}", self.gesture_state(window));
         format!(

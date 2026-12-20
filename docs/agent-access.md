@@ -59,17 +59,22 @@ The app's own chat drives the browser through these commands on a socket of its 
 
 On a Linux machine without a display the same commands drive a headless OpenArc, which `openarc serve` starts and `openarc service install` keeps running; there the question is replaced by the `--allow-agents` flag, and `openarc account` and `openarc logins add` stand in for Settings. See [headless.md](headless.md).
 
-## Background work on macOS
+## Background tabs
 
-The AppKit sidebar groups temporary tabs owned by sessions under Agents.
+The sidebar lists temporary tabs owned by chat, CLI and MCP sessions last in
+Today, under **Agents**. They keep their relative order. The heading has no
+menu, collapse button or drop target. Dragging a tab still changes its stored
+position. On handoff the tab appears there, under its Tidy Tabs heading or
+folder if it has one. Clear, automatic archival and tab sleep skip owned tabs.
+
 When a site opens a tab from an agent page, the new tab stays in that session,
 muted and in the background. On macOS Chrome the tab controller uses the
 DevTools target's opener ID even when the site specifies `noopener`. The engine
 still handles the navigation, so form submissions keep their POST bodies and
 the site's referrer and opener policies apply. This also covers deferred
 `window.open` calls while the session owns the source. A popup with no
-identifiable source may fall outside the session. The GPUI shell routes
-ordinary HTTP(S) links with `target="_blank"` by reopening the URL instead.
+identifiable source may fall outside the session. On WebKit and Ladybird the shell
+opens ordinary HTTP(S) links with `target="_blank"` by reopening the URL.
 
 Use `openarc tabs` and `openarc use <id>` to follow it. `handoff [id]` releases an
 owned tab, restores normal sound, page dialogs and focus handling, and leaves

@@ -20,6 +20,9 @@ pub const TIDY_TABS: &str = "browser.max.tidy_tabs";
 /// A Today folder's row id in the sidebar, apart from a pinned folder's.
 pub const TODAY_FOLDER_PREFIX: &str = "today:";
 
+/// The Agents heading exists only in the sidebar. It has no stored group.
+pub const AGENTS_HEADING: &str = "agent";
+
 /// A row of a Space's Today, as the Mac app lists them: a group's heading or folder before its first tab, and the
 /// tabs, those in a folder indented.
 #[derive(Clone, Debug, PartialEq)]
@@ -84,11 +87,24 @@ impl Session {
     /// A Space's Today rows: each run of a group's tabs under its heading or folder. A closed folder shows only
     /// its row, and the tab the Space shows.
     pub fn today_rows(&self, space_id: &str) -> Vec<TodayRow> {
+        self.today_rows_with_agents(space_id, &std::collections::HashSet::new(), "")
+    }
+
+    /// The same with the tabs agents' sessions own (`agents`) last, in their own order, under one heading named
+    /// `agents_title` whatever group they are in, as the Mac app's sidebar lists them.
+    pub fn today_rows_with_agents(
+        &self,
+        space_id: &str,
+        agents: &std::collections::HashSet<TabId>,
+        agents_title: &str,
+    ) -> Vec<TodayRow> {
         let shown = self.shown.get(space_id);
         let mut rows = Vec::new();
         let mut previous: Option<&str> = None;
         let mut runs: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-        for id in self.rows(space_id).temporary {
+        let (own, others): (Vec<TabId>, Vec<TabId>) =
+            self.rows(space_id).temporary.into_iter().partition(|id| agents.contains(id));
+        for id in others {
             let group = self
                 .today_groups
                 .iter()
@@ -114,6 +130,10 @@ impl Session {
                 continue;
             }
             rows.push(TodayRow::Tab { id, indent: usize::from(in_folder) });
+        }
+        if !own.is_empty() {
+            rows.push(TodayRow::Heading { id: AGENTS_HEADING.to_owned(), title: agents_title.to_owned(), run: 0 });
+            rows.extend(own.into_iter().map(|id| TodayRow::Tab { id, indent: 0 }));
         }
         rows
     }
@@ -389,6 +409,38 @@ mod tests {
         assert_eq!(session.tidy_candidates("work").len(), today.len());
         // A proposal naming no tab of the Space changes nothing.
         assert!(!session.apply_tidy_groups("work", vec![("None".to_owned(), vec!["missing".to_owned()])]));
+    }
+
+    #[test]
+    fn the_tabs_agents_own_come_last_under_one_heading_whatever_their_group() {
+        let (mut session, today) = three_today_tabs();
+        // The first two share a Tidy Tabs heading; an agent's session owns the first.
+        assert!(
+            session.apply_tidy_groups("work", vec![("Reading".to_owned(), vec![today[0].clone(), today[1].clone()])])
+        );
+        let order = session.rows("work").temporary;
+        let agents: std::collections::HashSet<TabId> = [today[0].clone()].into();
+        let rows = session.today_rows_with_agents("work", &agents, "Agents");
+        let reading = session.today_group_of(&today[1]).expect("grouped").id.clone();
+        assert_eq!(
+            rows,
+            vec![
+                TodayRow::Tab { id: today[2].clone(), indent: 0 },
+                TodayRow::Heading { id: reading, title: "Reading".to_owned(), run: 0 },
+                TodayRow::Tab { id: today[1].clone(), indent: 0 },
+                TodayRow::Heading { id: AGENTS_HEADING.to_owned(), title: "Agents".to_owned(), run: 0 },
+                TodayRow::Tab { id: today[0].clone(), indent: 0 },
+            ]
+        );
+        // The list itself keeps its order: a handoff or the session's end puts the row back where it was.
+        assert_eq!(session.rows("work").temporary, order);
+        assert_eq!(session.today_rows_with_agents("work", &Default::default(), "Agents"), session.today_rows("work"));
+        // Every tab an agent's: one heading over all of them, in their order.
+        let all: std::collections::HashSet<TabId> = today.iter().cloned().collect();
+        let rows = session.today_rows_with_agents("work", &all, "Agents");
+        assert_eq!(rows.len(), today.len() + 1);
+        assert!(matches!(&rows[0], TodayRow::Heading { id, .. } if id == AGENTS_HEADING));
+        assert_eq!(rows[1..], order.into_iter().map(|id| TodayRow::Tab { id, indent: 0 }).collect::<Vec<_>>());
     }
 
     #[test]

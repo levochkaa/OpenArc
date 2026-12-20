@@ -99,10 +99,16 @@ pub(crate) fn owner_of_tab(tab: &str, cx: &App) -> Option<String> {
     cx.try_global::<Agents>()?.service.owner_of_tab(tab)
 }
 
+/// The tabs agents' sessions own (the chat's and the command line's alike), which the sidebar lists under Agents.
+pub(crate) fn owned_tabs(cx: &App) -> std::collections::HashSet<String> {
+    cx.try_global::<Agents>().map(|agents| agents.service.owned_tabs()).unwrap_or_default()
+}
+
 /// Gives `session` the tab one of its own tabs opened.
 pub(crate) fn adopt_child(tab: &str, session: &str, cx: &mut App) {
     if cx.has_global::<Agents>() {
         cx.global_mut::<Agents>().service.adopt_child(tab, session);
+        cx.refresh_windows();
     }
 }
 

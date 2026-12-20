@@ -3070,7 +3070,9 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   The agent's pill shows over the page (its place left out of the page holder). `linux_check.py` and
   `windows_check.py` play `agent-off` (nothing answers while the switch is off), `agent-asked`, `agent-allowed`
   (Return allows; `openarc tabs` then lists the window's tabs), `agent-opened` (`openarc open`, `select`, then an
-  action that shows the pill, pictured as `agent-pill`) and `agent-off-again`; the control file's `pref-flag` turns
+  action that shows the pill, pictured as `agent-pill`) and `agent-off-again`.
+  On all three platforms `agent-heading` checks that the sidebar laid out the Agents heading,
+  and `agent-handoff` that it disappeared when the session gave up its last tab. The control file's `pref-flag` turns
   the switch (2026-12-12: all pass on both). Windows' PowerShell waits for `openarc.exe`, a desktop program, and
   takes what it prints only through a pipe (`… | Out-String`), as the check runs it. The page commands (`snapshot`,
   `click`, `fill`, `type`, `scroll`, `screenshot` and the rest) send DevTools methods to the page; on the Chrome

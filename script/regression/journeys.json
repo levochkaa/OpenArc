@@ -11886,6 +11886,7 @@
       ],
       "expect": [
         "No approval prompt appears for the chat's request (state `dialog` stays empty): the row `Opened …blue.html` shows and the page opens in a tab",
+        "The chat's temporary tab appears under Agents at the end of Today. Handoff returns it to its usual position and removes the heading when it was the last owned tab.",
         "The outside agent's first request shows the approval prompt (state `dialog` names OpenArc) and nothing opens until `Allow`",
         "A chat request to run a command still shows its own card with `Allow` and `Don't Allow`, and waits for the answer"
       ],
@@ -11893,9 +11894,9 @@
       "sources": ["chat-019"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": [],
-        "windows": ["checks.py:chat-answer", "checks.py:chat-question", "checks.py:agent-asked", "checks.py:agent-allowed"],
-        "linux": ["checks.py:chat-answer", "checks.py:chat-question", "checks.py:agent-asked", "checks.py:agent-allowed"]
+        "macos-gpui": ["parity.py:agent-heading", "parity.py:agent-handoff"],
+        "windows": ["checks.py:chat-answer", "checks.py:chat-question", "checks.py:agent-asked", "checks.py:agent-allowed", "checks.py:agent-heading", "checks.py:agent-handoff"],
+        "linux": ["checks.py:chat-answer", "checks.py:chat-question", "checks.py:agent-asked", "checks.py:agent-allowed", "checks.py:agent-heading", "checks.py:agent-handoff"]
       },
       "exercised_by": {
         "macos-gpui": ["parity.py:agent-consent"]

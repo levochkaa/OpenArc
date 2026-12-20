@@ -119,6 +119,10 @@ impl Service {
     pub(super) fn adopt_child(&mut self, tab: &str, session: &str) {
         self.sessions.adopt_child(tab, session);
     }
+
+    pub(super) fn owned_tabs(&self) -> HashSet<String> {
+        self.sessions.owned_tabs()
+    }
 }
 
 /// Seconds since the service's clock started, for the sessions' idle time.
@@ -152,6 +156,14 @@ pub(super) fn start(cx: &mut App) {
         while let Ok(incoming) = requests.recv().await {
             let cx2 = cx.clone();
             cx.spawn(async move |_| serve(incoming, cx2).await).detach();
+        }
+    })
+    .detach();
+    // A quiet session must expire even if the agent never sends another command.
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(Duration::from_secs(30)).await;
+            touch(cx, &Params::new());
         }
     })
     .detach();
@@ -679,10 +691,23 @@ fn touch(cx: &AsyncApp, params: &Params) {
     let session = sessions::session_name(params);
     let quiet = cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.touch(session.as_deref(), now()));
     for tab in quiet {
+        let focused = cx.update_global::<Agents, _>(|agents, _| agents.service.focus_emulated.remove(&tab));
         cx.update(|cx| {
-            if let Some(found) = find(&tab, cx).filter(|found| !found.tab.selected) {
-                found.window.update(cx, |view, window, cx| view.agent_close(&tab, window, cx)).ok();
-            }
+            let Some(found) = find(&tab, cx) else { return };
+            found
+                .window
+                .update(cx, |view, window, cx| {
+                    if found.tab.pinned || view.agent_tab_visible(&tab) {
+                        view.agent_mute(&tab, false, cx);
+                        if let Some(page) = found.tab.page {
+                            cx.spawn(async move |_, cx| restore_page(cx, page, focused).await).detach();
+                        }
+                    } else {
+                        view.agent_close(&tab, window, cx);
+                    }
+                    cx.notify();
+                })
+                .ok();
         });
     }
     // An interpreter goes with its session.
@@ -946,7 +971,14 @@ async fn open(cx: &AsyncApp, params: &Params) -> Answer {
     if let Some(session) = &session {
         cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt(&tab, session, true));
         // An agent's page plays no sound over the person's.
-        cx.update(|cx| window.update(cx, |view, _, cx| view.agent_mute(&tab, true, cx)).ok());
+        cx.update(|cx| {
+            window
+                .update(cx, |view, _, cx| {
+                    view.agent_mute(&tab, true, cx);
+                    cx.notify();
+                })
+                .ok()
+        });
     }
     let lean = flag(params, "lean");
     let start = Instant::now();
@@ -984,14 +1016,26 @@ async fn handoff(cx: &AsyncApp, params: &Params) -> Answer {
         agents.service.sessions.release(&id, &session, |tab| find(tab, cx).is_some());
         agents.service.focus_emulated.remove(&id)
     });
-    cx.update(|cx| target.window.update(cx, |view, _, cx| view.agent_mute(&id, false, cx)).ok());
+    cx.update(|cx| {
+        target
+            .window
+            .update(cx, |view, _, cx| {
+                view.agent_mute(&id, false, cx);
+                cx.notify();
+            })
+            .ok()
+    });
     if let Some(page) = target.tab.page {
-        if focused {
-            devtools(cx, page, "Emulation.setFocusEmulationEnabled", json!({"enabled": false})).await.ok();
-        }
-        run(cx, page, &report::dialog_take_script(dialog_key(), true)).await.ok();
+        restore_page(cx, page, focused).await;
     }
     Ok(summary(cx, &id).into())
+}
+
+async fn restore_page(cx: &AsyncApp, page: PageId, focused: bool) {
+    if focused {
+        devtools(cx, page, "Emulation.setFocusEmulationEnabled", json!({"enabled": false})).await.ok();
+    }
+    run(cx, page, &report::dialog_take_script(dialog_key(), true)).await.ok();
 }
 
 fn select(cx: &AsyncApp, params: &Params) -> Answer {
@@ -1990,14 +2034,7 @@ async fn click(cx: &AsyncApp, params: &Params, count: i64) -> Answer {
     click_node(cx, &node, params, &target, page, count).await
 }
 
-async fn click_node(
-    cx: &AsyncApp,
-    node: &Value,
-    params: &Params,
-    target: &Target,
-    page: PageId,
-    count: i64,
-) -> Answer {
+async fn click_node(cx: &AsyncApp, node: &Value, params: &Params, target: &Target, page: PageId, count: i64) -> Answer {
     // A Chrome page behind the shown one draws nothing, so the engine can't aim a pointer press at it: the element
     // gets the same events from a script instead. A WebKit or Ladybird page's view takes the press where it is.
     let chrome =
@@ -2482,7 +2519,10 @@ async fn screenshot(cx: &AsyncApp, params: &Params) -> Answer {
         shot = devtools(cx, page, "Page.captureScreenshot", capture).await;
     }
     let viewport_script = if annotated {
-        format!("(() => {{ ({}); return [innerWidth, innerHeight, devicePixelRatio]; }})()", core::remove_labels_script())
+        format!(
+            "(() => {{ ({}); return [innerWidth, innerHeight, devicePixelRatio]; }})()",
+            core::remove_labels_script()
+        )
     } else {
         "[innerWidth, innerHeight, devicePixelRatio]".to_owned()
     };
@@ -2634,7 +2674,7 @@ async fn reporting(
             })
         });
         if let Ok(child) = child {
-            cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt_child(&child, owner));
+            cx.update(|cx| super::adopt_child(&child, owner, cx));
         } else {
             result = Err("Could not open the link in a background tab.".into());
         }

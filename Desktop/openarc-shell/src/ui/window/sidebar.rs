@@ -19,7 +19,7 @@ use super::{
 };
 use crate::ui::settings::ts;
 use crate::{
-    session::{SidebarRow, TODAY_FOLDER_PREFIX, TodayRow},
+    session::{AGENTS_HEADING, SidebarRow, TODAY_FOLDER_PREFIX, TodayRow},
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button, chrome_button_hovered},
         fade::{FadeEdge, fade_toward},
@@ -1424,8 +1424,11 @@ impl BrowserWindow {
             theme::row_height(),
             self.render_new_tab_row(&space.id, width, theme, window, cx),
         ));
-        // Today, with its groups' headings and folders (`session/today.rs`).
-        for row in self.session.today_rows(&space.id) {
+        // Today, with its groups' headings and folders (`session/today.rs`), and the tabs agents' sessions own last
+        // under Agents.
+        let agents = crate::agent::owned_tabs(cx);
+        let agents_title = t("browser.settings.agents_section");
+        for row in self.session.today_rows_with_agents(&space.id, &agents, &agents_title) {
             entries.push(match row {
                 TodayRow::Tab { id, indent } => match self.split_row_members(&id) {
                     Some(members) if !placed_splits.insert(members.clone()) => continue,
@@ -1451,6 +1454,10 @@ impl BrowserWindow {
                     self.render_today_heading(&id, &title, width, theme, cx),
                 ),
             });
+        }
+        // A split shared with a regular tab already has its row above the heading.
+        if entries.last().is_some_and(|(id, ..)| id == "heading:agent:0") {
+            entries.pop();
         }
         // A Space's first layout places its rows at once; later changes move them, on a folder's own curve right
         // after it collapses or expands.
@@ -4292,7 +4299,9 @@ impl BrowserWindow {
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
         let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
         // One Undo brings them all back.
-        let closing = temporary.iter().filter(|id| includes_active || Some(*id) != shown.as_ref());
+        let agents = crate::agent::owned_tabs(cx);
+        let closing =
+            temporary.iter().filter(|id| !agents.contains(*id) && (includes_active || Some(*id) != shown.as_ref()));
         self.archive_batch(crate::session::CLEAR, closing, window, cx);
         self.clear_kept = if includes_active { None } else { shown };
         cx.notify();
@@ -5019,7 +5028,7 @@ const TODAY_HEADING_HEIGHT: Pixels = px(34.);
 
 impl BrowserWindow {
     /// A Tidy Tabs group's heading in Today: its name in the secondary text color, 13 pt semibold, with Ungroup
-    /// and Archive Tabs in Group in its menu.
+    /// and Archive Tabs in Group in its menu. The heading over agents' tabs (`AGENTS_HEADING`) looks the same.
     fn render_today_heading(
         &mut self,
         group_id: &str,
@@ -5032,6 +5041,8 @@ impl BrowserWindow {
         // AppKit's label draws its text 2 pt in from its frame, on a 17 pt line.
         let text_inset = px(2.);
         let group = group_id.to_owned();
+        // The heading over agents' tabs is no group of the session's: it has no menu.
+        let has_menu = group_id != AGENTS_HEADING;
         div()
             .id(SharedString::from(format!("browser.sidebar.today-group.{group_id}")))
             .role(Role::Heading)
@@ -5054,13 +5065,15 @@ impl BrowserWindow {
                     .truncate()
                     .child(title.to_owned()),
             )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.show_today_group_menu(&group, false, event.position, window, cx);
-                }),
-            )
+            .when(has_menu, |heading| {
+                heading.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.show_today_group_menu(&group, false, event.position, window, cx);
+                    }),
+                )
+            })
             .into_any_element()
     }
 

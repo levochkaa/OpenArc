@@ -87,7 +87,9 @@ impl BrowserWindow {
         if !now.is_finite() {
             return;
         }
-        let expired = self.session.expired_today_tabs(&self.shown_pane_ids(), lifetime, now, PASS_LIMIT);
+        let mut protected = self.shown_pane_ids();
+        protected.extend(crate::agent::owned_tabs(cx));
+        let expired = self.session.expired_today_tabs(&protected, lifetime, now, PASS_LIMIT);
         let count = expired.iter().filter(|tab| self.close_tab_id_with(tab, false, window, cx)).count();
         if count != 0 {
             self.show_page_tool_note(crate::ui::settings::tf("browser.toast.auto_archived", &[&count.to_string()]), cx);
@@ -111,6 +113,7 @@ pub(crate) fn expiry_scheduling_state(cx: &App) -> Option<CoreSyncExpiryScheduli
             store = view.storage.as_ref().and_then(|storage| storage.core_store());
         }
     }
+    protected.extend(crate::agent::owned_tabs(cx));
     scheduling_state(store?.as_ref(), protected)
 }
 

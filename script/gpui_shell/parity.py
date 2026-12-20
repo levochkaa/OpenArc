@@ -6999,6 +6999,10 @@ AGENT_STEPS: list[dict] = [
     {"name": "agent-consent", "agent": "consent", "settle": 1.0},
     {"name": "agent-presence", "agent": "presence", "settle": 0.8},
     {"name": "agent-presence-gone", "agent": "wait", "settle": 5.0},
+    {"name": "agent-heading", "agent": "run", "args": ["open", "PAGE:violet.html?agent=1"],
+     "session": "chat-sidebar", "agents_heading": True},
+    {"name": "agent-handoff", "agent": "run", "args": ["handoff"],
+     "session": "chat-sidebar", "agents_heading": False},
 ]
 SCENARIO.extend(AGENT_STEPS)
 # What agents reach beyond pages, run by name after `agent-consent`: the same answers in both copies (`answers`
@@ -7235,9 +7239,11 @@ AGENT_SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_T
                            "CURSOR_TRACE_ID")
 
 
-def agent_command(copy: Copy, *arguments: str) -> subprocess.Popen:
+def agent_command(copy: Copy, *arguments: str, session: str | None = None) -> subprocess.Popen:
     """The copy's own `openarc` on the copy's own socket, never the person's."""
     environment = {key: value for key, value in os.environ.items() if key not in AGENT_SESSION_VARIABLES}
+    if session:
+        environment["OPENARC_SESSION"] = session
     environment["OPENARC_AGENT_SOCKET"] = copy.agent_socket()
     cli = copy.app / "Contents" / "Resources" / "bin" / "openarc"
     return subprocess.Popen([str(cli), *arguments], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -7692,7 +7698,7 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             arguments = [Pages.url(argument[5:]) if argument.startswith("PAGE:")
                          else str(HERE / "pages" / argument[10:]) if argument.startswith("PAGE_FILE:") else argument
                          for argument in step["args"]]
-            command = agent_command(copy, *arguments)
+            command = agent_command(copy, *arguments, session=step.get("session"))
             try:
                 output, errors = command.communicate(timeout=30)
             except subprocess.TimeoutExpired:
@@ -7715,6 +7721,11 @@ def agent_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             if command.returncode:
                 result[f"{copy.kind}_problem"] = errors.strip()[:200]
     time.sleep(step.get("settle", 1.0))
+    if "agents_heading" in step:
+        for copy in copies:
+            state = json.loads(copy.control("state"))
+            if state.get("agents_heading") != step["agents_heading"]:
+                result[f"{copy.kind}_problem"] = f"expected Agents heading visible: {step['agents_heading']}"
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
     result.update(compare(name, shots["gpui"], out))
     return result

@@ -1385,6 +1385,8 @@ def chat_steps(driver: Driver) -> list[Step]:
         # The step's verb follows the interface's language, which is the system's (Russian on the Windows laptop).
         if not any(item.startswith("tool Done: ") and "blue.html" in item for item in items):
             problems.append(f"no page opened in {items!r}")
+        if not state.get("agents_heading"):
+            problems.append("no Agents heading for the tab the chat opened")
         if not any(item.startswith("assistant: Done. The browser said") for item in items):
             problems.append(f"no answer in {items!r}")
         return problems
@@ -1920,6 +1922,7 @@ def agent_steps(driver: Driver) -> list[Step]:
         ("agent-allowed", lambda: driver.command("dialog-press Allow"), allowed),
         # An action in its tab shows the agent's pill (reading and opening show none).
         ("agent-opened", open_and_act, opened),
+        ("agent-heading", lambda: None, dict(agents_heading=True)),
         # The page commands, through the engine's DevTools call (on Windows and Linux its table's page_devtools): an
         # outline with refs, a field filled by its ref, the wheel, a screenshot.
         ("agent-input-page", act(lambda: f"navigate http://{site}/engine-input.html"),
@@ -1930,6 +1933,8 @@ def agent_steps(driver: Driver) -> list[Step]:
         ("agent-scrolled", act(lambda: "scroll 300"),
          titled(lambda title: title.startswith("Input 0,") and not title.startswith("Input 0,0 "), "scrolled")),
         ("agent-screenshot", act(lambda: "screenshot"), screenshot_written),
+        ("agent-handoff", act(lambda: "handoff"), dict(agents_heading=False,
+                                                       url=lambda url: "engine-input.html" in (url or ""))),
         ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), time.sleep(1)), unreachable),
     ]
 

@@ -150,7 +150,7 @@ impl BrowserWindow {
                 let excess = samples.len().saturating_sub(12);
                 samples.drain(..excess);
             }
-            let busy = tab.loading || self.tab_media.keeps_awake(&id);
+            let busy = tab.loading || self.tab_media.keeps_awake(&id) || crate::agent::owner_of_tab(&id, cx).is_some();
             tabs.push(CoreSleepTab {
                 idle_seconds: tab.record.last_activity_timestamp.map_or(0., |at| (epoch - at).max(0.)),
                 shown: shown.contains(&id),
@@ -218,6 +218,7 @@ impl BrowserWindow {
                 let prefs = settings();
                 if !prefs.unload
                     || openarc_core::tab_sleep::is_exception(&url, &prefs.exceptions)
+                    || crate::agent::owner_of_tab(&tab, cx).is_some()
                     || this.tab_media.keeps_awake(&tab)
                     || this.session.tab(&tab).is_none_or(|current| {
                         current.loading

@@ -124,6 +124,12 @@ impl BrowserWindow {
         self.select_tab(tab, window, cx);
     }
 
+    pub(crate) fn agent_tab_visible(&self, tab: &str) -> bool {
+        self.session
+            .shown_tab()
+            .is_some_and(|shown| self.session.shown_split_panes(shown.id()).iter().any(|id| id == tab))
+    }
+
     pub(crate) fn agent_close(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.close_tab_id(tab, window, cx);
     }
