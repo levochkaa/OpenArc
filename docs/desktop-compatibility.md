@@ -436,3 +436,25 @@ for later comparisons.
 The signed arm64 Full build 0.5.15 (37) at `88e20c009` passed four local checks in an isolated copy.
 They covered architecture, Chromium renderers, page navigation and background launch. A second tab loaded,
 reloaded and disappeared from the tab list after closing. The GPUI workspace passed all 731 tests.
+
+### Issue reports and protected playback
+
+On 2026-12-20 the signed Full build 0.5.15 (37) at `a701e7409` ran in isolated copies on macOS 26.7.1
+arm64. Each run checked architecture, engine processes, navigation with JavaScript, history, adaptive
+dark mode and background launch.
+
+| Native engine | Passed | Warnings | Failures | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 6 | 0 | 0 | 0 |
+| WebKit | 6 | 0 | 0 | 0 |
+| Ladybird | 6 | 0 | 0 | 0 |
+
+WebKit and Ladybird loaded no Chromium processes. No emulated or build-only desktop runs were included.
+
+In a separate isolated Mac session, the native video layer played a local H.264 clip. Invalid test
+initialization data triggered a retry in WebKit and the next visit remembered the choice. The two
+fixed engine choices were checked separately. These checks used no commercial streaming licenses.
+
+A report opened from search went through the local API to a test SMTP server. After a temporary
+rejection the retry preserved the attachment. Disabling diagnostics sent only the description.
+A private window had no diagnostic log. No report went to a live mailbox.
