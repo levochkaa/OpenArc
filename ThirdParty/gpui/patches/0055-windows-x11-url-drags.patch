@@ -22,7 +22,7 @@ index 5b4f766a3..5aa3eb276 100644
 @@ -3625,6 +3625,11 @@ impl Window {
          self.platform_window.start_window_move()
      }
- 
+
 +    /// Drags a single page address out of the window while the pointer is held.
 +    pub fn start_link_drag(&self, url: &str) -> bool {
 +        !url.is_empty() && !url.contains(['\0', '\r', '\n']) && self.platform_window.start_link_drag(url)
@@ -48,7 +48,7 @@ index c0e27bab3..578500666 100644
      target: Option<(xproto::Window, u32)>,
 @@ -187,6 +189,14 @@ enum XdndRelease {
  }
- 
+
  impl XdndSource {
 +    fn selection(&self, uri_list: bool) -> &[u8] {
 +        if self.link && !uri_list {
@@ -64,7 +64,7 @@ index c0e27bab3..578500666 100644
 @@ -954,10 +964,9 @@ impl X11Client {
          }
      }
- 
+
 -    /// Starts dragging `paths` out of `window`, whose press holds the pointer.
 -    pub(crate) fn start_xdnd_source(&self, window: xproto::Window, paths: &[std::path::PathBuf]) -> bool {
 +    /// Starts dragging URIs out of `window`, whose press holds the pointer.
@@ -129,7 +129,7 @@ index c0e27bab3..578500666 100644
          } else {
 @@ -2887,7 +2906,7 @@ fn xdnd_target_under(
  }
- 
+
  /// A path as a `file://` URI, its bytes outside the unreserved set and `/` escaped.
 -fn file_uri(path: &std::path::Path) -> String {
 +pub(super) fn file_uri(path: &std::path::Path) -> String {
@@ -139,7 +139,7 @@ index c0e27bab3..578500666 100644
 @@ -2904,10 +2923,10 @@ fn file_uri(path: &std::path::Path) -> String {
  mod xdnd_source_tests {
      use super::*;
- 
+
 -    #[test]
 -    fn release_waits_for_the_last_status_and_drops_only_once() {
 -        let mut source = XdndSource {
@@ -181,7 +181,7 @@ index 80bc80668..3ef12c125 100644
 @@ -2052,13 +2052,21 @@ impl PlatformWindow for X11Window {
          true
      }
- 
+
 +    fn start_link_drag(&self, url: &str) -> bool {
 +        let Some(client) = self.0.state.borrow().client.get_client() else {
 +            return false;
@@ -199,7 +199,7 @@ index 80bc80668..3ef12c125 100644
 +        let uris = paths.iter().map(|path| format!("{}\r\n", super::client::file_uri(path))).collect();
 +        client.start_xdnd_source(self.0.x_window, uris, false)
      }
- 
+
      fn start_window_move(&self) {
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
 index 3d21fadbf..9c0bd16b1 100644
@@ -215,12 +215,12 @@ index 3d21fadbf..9c0bd16b1 100644
 -    pending_external_drag: RefCell<Option<Owned<HGLOBAL>>>,
 +    pending_external_drag: RefCell<Option<DragFormats>>,
  }
- 
+
  pub(crate) struct WindowsWindowInner {
 @@ -1036,6 +1036,29 @@ impl Drop for WindowsWindow {
      }
  }
- 
+
 +type DragFormats = Vec<(u16, Owned<HGLOBAL>)>;
 +
 +impl WindowsWindow {
@@ -278,12 +278,12 @@ index 3d21fadbf..9c0bd16b1 100644
          }
 -        posted
      }
- 
+
      fn play_system_bell(&self) {
 @@ -1763,31 +1781,52 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
      }
  }
- 
+
 -/// Runs the OS drag loop for `global`, the `CF_HDROP` data built by [`drop_files_global`].
 -fn start_file_drag(hwnd: HWND, global: Owned<HGLOBAL>) -> Result<DROPEFFECT> {
 -    // SAFETY: `hwnd` is the source window's handle. `format` and `medium` describe `global`,
@@ -359,7 +359,7 @@ index 3d21fadbf..9c0bd16b1 100644
 @@ -3617,6 +3656,16 @@ mod tests {
          assert_eq!(border(16, 8, 20, -3).sides(), (16, 0, 0, 8));
      }
- 
+
 +    #[test]
 +    fn dragged_link_has_separate_url_and_unicode_text_blocks() {
 +        use windows::Win32::System::Ole::CF_UNICODETEXT;
@@ -385,10 +385,10 @@ index d8959d35b..de3e9029a 100644
 +    is_window_presentable, start_native_drag,
  };
  use gpui::*;
- 
+
 @@ -1580,8 +1580,8 @@ impl WindowsWindowInner {
      }
- 
+
      fn handle_start_external_drag(self: &Rc<Self>, handle: HWND) -> Option<isize> {
 -        let global = self.state.pending_external_drag.take()?;
 -        start_file_drag(handle, global).log_err();
