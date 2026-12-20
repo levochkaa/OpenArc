@@ -485,18 +485,12 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
                 key_char = Some(chars_for_modified_key(native_event.keyCode(), mods));
             }
 
-            if shift
-                && chars_ignoring_modifiers
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase())
-            {
-                chars_ignoring_modifiers
-            } else if shift {
-                shift = false;
-                chars_with_shift
-            } else {
-                chars_ignoring_modifiers
-            }
+            key_with_shift(
+                chars_ignoring_modifiers,
+                chars_with_shift,
+                &mut shift,
+                command || control,
+            )
         }
     };
 
@@ -510,6 +504,20 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
         },
         key,
         key_char,
+    }
+}
+
+// Command and Control shortcuts name a key on the active layout, including
+// Shift (e.g. Control-Shift-=). Plain and Option typing keep the actual symbol.
+fn key_with_shift(plain: String, shifted: String, shift: &mut bool, shortcut: bool) -> String {
+    let keep_shift = plain.chars().all(|c| c.is_ascii_lowercase())
+        || (shortcut
+            && matches!(plain.as_bytes(), [c] if c.is_ascii_digit() || c.is_ascii_punctuation()));
+    if *shift && !keep_shift {
+        *shift = false;
+        shifted
+    } else {
+        plain
     }
 }
 
@@ -611,6 +619,38 @@ fn chars_for_modified_key(code: CGKeyCode, modifiers: u32) -> String {
 mod tests {
     use super::*;
     use gpui::{KeyBinding, NoAction};
+
+    #[test]
+    fn shifted_shortcuts_keep_the_base_key_of_the_active_layout() {
+        for (plain, shifted, shortcut) in [
+            ("=", "+", "ctrl-shift-="),
+            ("-", "_", "ctrl-shift--"),
+            ("[", "{", "cmd-shift-["),
+            ("]", "}", "cmd-shift-]"),
+            ("2", "@", "cmd-shift-2"),
+            ("2", "\"", "ctrl-shift-2"),
+            ("s", "S", "cmd-shift-s"),
+        ] {
+            let binding = KeyBinding::new(shortcut, NoAction, None);
+            let mut modifiers = *binding.keystrokes()[0].modifiers();
+            let key = key_with_shift(plain.into(), shifted.into(), &mut modifiers.shift, true);
+            let event = Keystroke {
+                key,
+                modifiers,
+                key_char: None,
+            };
+            assert!(event.should_match(&binding.keystrokes()[0]), "{shortcut}");
+        }
+    }
+
+    #[test]
+    fn typing_shifted_symbols_still_produces_text() {
+        for (plain, shifted) in [("=", "+"), ("2", "@"), ("[", "{"), (";", ":"), ("я", "Я")] {
+            let mut shift = true;
+            assert_eq!(key_with_shift(plain.into(), shifted.into(), &mut shift, false), shifted);
+            assert!(!shift);
+        }
+    }
 
     #[test]
     fn menu_key_equivalents_for_enter_and_tab() {

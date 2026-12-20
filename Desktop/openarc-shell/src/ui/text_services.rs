@@ -226,6 +226,8 @@ pub fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
     ];
     if cfg!(target_os = "macos") {
         bindings.extend([
+            // Shift stays a modifier on layouts where the colon shares the semicolon key.
+            KeyBinding::new("cmd-shift-;", ShowSpellingAndGrammar, None),
             KeyBinding::new("cmd-:", ShowSpellingAndGrammar, None),
             KeyBinding::new("cmd-;", CheckDocumentNow, None),
         ]);
@@ -287,6 +289,17 @@ pub fn transformation_range(text: &str, selection: std::ops::Range<usize>) -> st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn spelling_panel_accepts_a_dedicated_colon_key_or_shift_semicolon() {
+        let keys = gpui::Keymap::new(key_bindings("cmd"));
+        for binding in ["cmd-:", "cmd-shift-;"] {
+            let input = gpui::Keystroke::parse(binding).unwrap();
+            let (matches, _) = keys.bindings_for_input(&[input], &[]);
+            assert!(matches[0].action().as_any().is::<ShowSpellingAndGrammar>());
+        }
+    }
 
     #[test]
     fn capitalize_writes_each_word_as_a_title() {
