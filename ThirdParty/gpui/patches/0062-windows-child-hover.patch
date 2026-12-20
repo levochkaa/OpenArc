@@ -1,0 +1,86 @@
+Invalidate the parent's hit test when a child HWND covers the cursor during a sidebar transition. Keep real coordinates for exits beyond the window.
+
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index de3e9029a..7b57bbcae 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -350,9 +350,8 @@ impl WindowsWindowInner {
+         // WM_MOUSELEAVE is sent when the mouse moves between the client and non-client area.
+         // GPUI handles input in both, so it shouldn't count as leaving the window.
+         let mut cursor = POINT::default();
+-        if unsafe { GetCursorPos(&mut cursor) }.is_ok()
+-            && unsafe { WindowFromPoint(cursor) } == handle
+-        {
++        let located = unsafe { GetCursorPos(&mut cursor) }.is_ok();
++        if located && unsafe { WindowFromPoint(cursor) } == handle {
+             return Some(0);
+         }
+         self.state.hovered.set(false);
+@@ -368,20 +367,18 @@ impl WindowsWindowInner {
+                 .hovered_status_change
+                 .set(Some(callback));
+         }
+-        // The pointer can leave without a last move near the edge: a child window inside this one (a native
+-        // view) takes it from the middle. The window hears where it went, not where it last moved, so what
+-        // it hovered lets go; a move back to where the last one was is then a real move again.
+-        let mut cursor_point = POINT::default();
+-        if unsafe { GetCursorPos(&mut cursor_point) }.is_ok()
+-            && unsafe { ScreenToClient(handle, &mut cursor_point) }.as_bool()
++        // A child HWND can move under a stationary cursor. That point still lies in the
++        // parent's client rect, where the next hit test would re-hover the covered button.
++        let mut client = RECT::default();
++        let exit = if located
++            && unsafe { ScreenToClient(handle, &mut cursor) }.as_bool()
++            && unsafe { GetClientRect(handle, &mut client) }.is_ok()
+         {
+-            let scale_factor = self.state.scale_factor.get();
+-            self.state.mouse_position.set(logical_point(
+-                cursor_point.x as f32,
+-                cursor_point.y as f32,
+-                scale_factor,
+-            ));
+-        }
++            exit_position(cursor, client, self.state.scale_factor.get())
++        } else {
++            point(px(-1.), px(-1.))
++        };
++        self.state.mouse_position.set(exit);
+         if let Some(mut func) = self.state.callbacks.input.take() {
+             func(PlatformInput::MouseExited(MouseExitEvent {
+                 position: self.state.mouse_position.get(),
+@@ -1953,6 +1950,18 @@ fn message_is_at_pointer(screen_point: POINT) -> bool {
+     (x - screen_point.x).abs() <= 1 && (y - screen_point.y).abs() <= 1
+ }
+
++fn exit_position(cursor: POINT, client: RECT, scale: f32) -> Point<Pixels> {
++    if cursor.x >= client.left
++        && cursor.x < client.right
++        && cursor.y >= client.top
++        && cursor.y < client.bottom
++    {
++        point(px(-1.), px(-1.))
++    } else {
++        logical_point(cursor.x as f32, cursor.y as f32, scale)
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::hidden_titlebar_getobject_result;
+@@ -1961,6 +1970,16 @@ mod tests {
+         UI::WindowsAndMessaging::{OBJID_CLIENT, OBJID_TITLEBAR},
+     };
+
++    #[test]
++    fn child_covering_the_sidebar_does_not_leave_a_hover_target() {
++        use super::{POINT, RECT, exit_position, point, px};
++        let client = RECT { left: 0, top: 0, right: 800, bottom: 552 };
++        let button = POINT { x: 24, y: 24 };
++        assert_eq!(exit_position(button, client, 1.), point(px(-1.), px(-1.)));
++        let outside = POINT { x: 800, y: 30 };
++        assert_eq!(exit_position(outside, client, 2.), point(px(400.), px(15.)));
++    }
++
+     #[test]
+     fn test_hidden_titlebar_suppresses_native_titlebar_getobject() {
+         let sign_extended = LPARAM(OBJID_TITLEBAR.0 as isize);
