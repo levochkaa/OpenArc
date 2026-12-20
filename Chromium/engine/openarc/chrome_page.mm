@@ -422,6 +422,28 @@ class PageHost : public TabStripModelObserver {
     }
   }
 
+  // A page of OpenArc's in this profile for a tab nothing of OpenArc's opened: the one OpenArc shows in use, or
+  // else the latest one. Not `opened` itself, and not an extension's own page.
+  OpenArcChromePage* OpenPageBeside(content::WebContents* opened) {
+    auto usable = [&](content::WebContents* contents) -> OpenArcChromePage* {
+      if (!contents || contents == opened || contents == placeholder_) {
+        return nil;
+      }
+      OpenArcChromePage* page = PageFor(contents);
+      return page.delegate && !page.isExtensionPage ? page : nil;
+    };
+    if (OpenArcChromePage* shown = usable(shown_.get())) {
+      return shown;
+    }
+    TabStripModel* tabs = browser_->GetTabStripModel();
+    for (int index = tabs->count() - 1; index >= 0; --index) {
+      if (OpenArcChromePage* page = usable(tabs->GetWebContentsAt(index))) {
+        return page;
+      }
+    }
+    return nil;
+  }
+
   void Adopt(base::WeakPtr<content::WebContents> page, base::WeakPtr<content::WebContents> opener, bool background) {
     if (!page || !browser_) {
       return;
@@ -440,6 +462,11 @@ class PageHost : public TabStripModelObserver {
       // No page of OpenArc's opened it (an extension's chrome.tabs.create): the profile's last page takes it.
       auto last = LastPages().find(page->GetBrowserContext());
       from = last == LastPages().end() ? nil : last->second;
+    }
+    if (!from.delegate) {
+      // That page has closed and none took the keyboard since (OpenArc behind another app, an agent's tab closed):
+      // a page of the profile that is still open takes it, as on Windows and Linux (embed_page.cc).
+      from = OpenPageBeside(page.get());
     }
     id<BrowserChromePageDelegate> delegate = from.delegate;
     if (!delegate) {
@@ -1910,6 +1937,10 @@ void CancelDownload(NSString* downloadID) {
       return;
     }
     host->SetShown(contents);
+    // The hidden window rides along from the moment the page shows, not only once the page takes the keyboard
+    // (followFocus): what Chrome anchors to it (the print preview, a permission bubble) shows over OpenArc's
+    // window also when the keyboard is elsewhere, in the sidebar or with OpenArc behind another app.
+    host->FollowWindow(page->_container.window);
     TabStripModel* tabs = host->browser()->GetTabStripModel();
     int index = tabs->GetIndexOfWebContents(contents);
     if (index != TabStripModel::kNoTab && tabs->active_index() != index) {
