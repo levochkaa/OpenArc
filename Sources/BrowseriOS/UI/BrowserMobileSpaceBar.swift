@@ -13,7 +13,7 @@ import UIKit
             tintColor = color
             icon.image = UIImage(
                 systemName: space.systemImageName,
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium),
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium),
             )
             icon.contentMode = .center
             addSubview(icon)
@@ -27,14 +27,26 @@ import UIKit
 
         @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
 
-        func place(in rect: CGRect, expanded: Bool) {
+        func place(in rect: CGRect, expanded: Bool, pressed: Bool, emphasis: CGFloat) {
             frame = rect
             icon.bounds.size = CGSize(width: 28, height: 28)
-            icon.center = CGPoint(x: bounds.midX, y: bounds.midY - (expanded ? 8 : 0))
-            icon.transform = expanded ? CGAffineTransform(scaleX: 1.1, y: 1.1) : .identity
-            caption.frame = CGRect(x: 3, y: bounds.midY + 6, width: bounds.width - 6, height: 14)
+            icon.center = CGPoint(x: bounds.midX, y: bounds.midY - (expanded ? 7 + 1.7 * emphasis : 0))
+            let scale: CGFloat = expanded ? 1.04 + 0.22 * emphasis : (pressed ? 1.16 : 1)
+            icon.transform = CGAffineTransform(scaleX: scale, y: scale)
+            caption.bounds.size = CGSize(width: 58, height: 14)
+            let titleOffset: CGFloat = expanded ? 14 + 3.75 * emphasis : 22
+            caption.center = CGPoint(x: bounds.midX, y: bounds.midY + titleOffset)
+            let titleScale = 1 + 0.16 * emphasis
+            caption.transform = CGAffineTransform(scaleX: titleScale, y: titleScale)
             caption.textColor = tintColor
-            caption.alpha = expanded ? 1 : 0
+            let opacity: CGFloat = expanded ? 1 : 0
+            guard caption.alpha != opacity else { return }
+            // Give the neighboring icons time to clear the lens before revealing their labels.
+            let animated = UIView.inheritedAnimationDuration > 0 && !UIAccessibility.isReduceMotionEnabled
+            UIView.animate(
+                withDuration: animated ? 0.1 : 0, delay: animated && expanded ? 0.1 : 0,
+                options: [.beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve, .curveEaseOut],
+            ) { self.caption.alpha = opacity }
         }
     }
 
@@ -62,6 +74,7 @@ import UIKit
 
     private var colored = [SpaceButton]()
 
+    private let lensHost = UIView()
     private let group: UIVisualEffectView = {
         let effect = UIGlassContainerEffect()
         // The separate More button sits 12 points beyond the strip.
@@ -89,16 +102,17 @@ import UIKit
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        addSubview(group)
+        addSubview(lensHost)
+        lensHost.addSubview(group)
         group.contentView.addSubview(glass)
-        glass.clipsToBounds = true
+        glass.clipsToBounds = false
         glass.cornerConfiguration = .capsule()
         let strip = glass.contentView
         strip.addSubview(selected)
         selected.isUserInteractionEnabled = false
         selected.accessibilityElementsHidden = true
         strip.addSubview(normal)
-        self.lens = BrowserMobileSpaceLens(host: self, normal: normal, selected: selected)
+        self.lens = BrowserMobileSpaceLens(host: lensHost, normal: normal, selected: selected)
         if lens == nil {
             selected.isHidden = true
             fallback.backgroundColor = UIColor.white.withAlphaComponent(0.16)
@@ -124,7 +138,9 @@ import UIKit
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        group.frame = bounds
+        // The lifted lens extends beyond both ends and sides of the bar.
+        lensHost.frame = bounds.insetBy(dx: -100, dy: -100)
+        group.frame = lensHost.bounds.insetBy(dx: 100, dy: 100)
         let vertical = bounds.height > bounds.width
         let available = vertical ? bounds.height : bounds.width
         let model = Layout(spaces: spaces.count, available: available, vertical: vertical)
@@ -133,9 +149,14 @@ import UIKit
             rebuild(model)
         }
         let extra: CGFloat = model.overflow ? 60 : 0
-        let length = expanded ? min(available - extra, CGFloat(model.count) * 55 + 37) : model.length
-        let width: CGFloat = expanded ? 75 : 48
-        let start = vertical ? available - extra - length : (available - length - extra) / 2
+        let pressed = vertical && tracking != nil
+        let bottomGrowth: CGFloat = pressed ? (model.overflow ? 6 : (expanded ? 10.5 : 8.4)) : 0
+        let length = expanded
+            ? min(available - extra + bottomGrowth, CGFloat(model.count) * 55 + 37)
+            : model.length + (pressed ? 16.8 : 0)
+        let scale = length / max(1, model.length)
+        let width: CGFloat = expanded ? min(79, max(75, 80 - CGFloat(model.count))) : 48 * scale
+        let start = vertical ? available - extra + bottomGrowth - length : (available - length - extra) / 2
         glass.frame = vertical
             ? CGRect(x: bounds.midX - width / 2, y: start, width: width, height: length)
             : CGRect(x: start, y: bounds.midY - 26, width: length, height: 52)
@@ -148,33 +169,47 @@ import UIKit
         )
         normal.frame = glass.bounds
         selected.frame = glass.bounds
-        let step = min(expanded ? 55 : model.pitch, (length - 12) / CGFloat(max(model.count, 1)))
+        // Reserve room on either side of the lens. On a full rail the
+        // neighboring title would otherwise be magnified along with ours.
+        let gaps = CGFloat(max(1, model.count - 1))
+        let step = expanded ? max(44, (length - 112) / gaps) : model.pitch * scale
+        let clearance = expanded ? max(0, min(72 - step, (length - gaps * step) / 2 - 28)) : 0
         let inset = (length - CGFloat(model.count) * step) / 2
         let active = spaces.prefix(model.count).firstIndex { $0.id == selectedID }
         for (i, button) in buttons.enumerated() {
             button.accessibilityTraits = i == active ? [.selected, .button] : [.button]
             if lens == nil { button.tintColor = i == active ? .systemBlue : .label }
-            let offset = inset + CGFloat(i) * step
+            let distance = CGFloat(i) - (position ?? 0)
+            let space = clearance * min(1, max(-1, distance))
+            let emphasis = expanded ? max(0, 1 - abs(distance)) : 0
+            let offset = inset + CGFloat(i) * step + space
             let rect = vertical
                 ? CGRect(x: 0, y: offset, width: width, height: step)
                 : CGRect(x: offset, y: 0, width: step, height: 52)
-            button.place(in: rect, expanded: expanded)
-            colored[i].place(in: rect, expanded: expanded)
+            button.place(in: rect, expanded: expanded, pressed: pressed, emphasis: emphasis)
+            colored[i].place(in: rect, expanded: expanded, pressed: pressed, emphasis: emphasis)
         }
         let marker = lens?.view ?? fallback
         let focus = position ?? active.map { CGFloat($0) }
         marker.alpha = focus == nil ? 0 : 1
         lens?.setLifted(lifted && focus != nil)
+        defer { lens?.syncMask(in: normal.bounds) }
         guard let focus else { return }
         let center = inset + (focus + 0.5) * step
-        // In the expanded rail the previous caption sits just above this
-        // slot. Grow the lens across the rail without refracting that text.
-        let size = vertical
-            ? CGSize(width: width - 4, height: step + (expanded ? -6 : 8))
-            : CGSize(width: step, height: 44)
-        let growth: CGFloat = lifted ? 12 : 0
-        marker.bounds.size = CGSize(width: size.width + growth, height: size.height + growth)
-        marker.center = vertical ? CGPoint(x: width / 2, y: center) : CGPoint(x: center, y: 26)
+        if vertical {
+            if expanded {
+                marker.bounds.size = CGSize(width: width + 13, height: 93)
+            } else if pressed {
+                marker.bounds.size = CGSize(width: width + 12, height: 92)
+            } else {
+                marker.bounds.size = CGSize(width: 44, height: 58)
+            }
+            marker.center = CGPoint(x: width / 2, y: center)
+        } else {
+            let growth: CGFloat = lifted ? 12 : 0
+            marker.bounds.size = CGSize(width: step + growth, height: 44 + growth)
+            marker.center = CGPoint(x: center, y: 26)
+        }
     }
 
     override func point(inside point: CGPoint, with _: UIEvent?) -> Bool {
@@ -222,7 +257,8 @@ import UIKit
         case .changed:
             guard let tracking else { return }
             let delta = axis - tracking.start
-            let next = min(CGFloat(layout.count - 1), max(0, CGFloat(tracking.index) + delta / layout.pitch))
+            let travel = abs(delta) > 4 ? delta / layout.pitch : 0
+            let next = min(CGFloat(layout.count - 1), max(0, CGFloat(tracking.index) + travel))
             if next.rounded() != position?.rounded() { feedback.selectionChanged() }
             position = next
             expanded = expanded || (layout.vertical && abs(delta) > 4)

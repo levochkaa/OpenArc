@@ -209,6 +209,8 @@ import UIKit
     let view: UIView
 
     private let tint = UIView()
+    private let cutout = UIView()
+    private let mask = UIView()
     private var lifted = false
 
     init?(host: UIView, normal: UIView, selected: UIView) {
@@ -226,6 +228,13 @@ import UIKit
         lens.isUserInteractionEnabled = false
         lens.layer.zPosition = 10
         normal.superview?.insertSubview(lens, belowSubview: normal)
+        // Only the blue copy should be visible through the glass. Cut the
+        // same moving capsule out of the ordinary labels, including at rest.
+        mask.backgroundColor = .black
+        cutout.backgroundColor = .black
+        cutout.layer.compositingFilter = "destOut"
+        mask.addSubview(cutout)
+        normal.mask = mask
         tint.backgroundColor = UIColor.white.withAlphaComponent(0.14)
         tint.frame = selected.bounds
         tint.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -239,6 +248,14 @@ import UIKit
         typealias BoolSetter = @convention(c) (AnyObject, Selector, Bool) -> Void
         let warp = Name.warp.selector
         unsafeBitCast(lens.method(for: warp), to: BoolSetter.self)(lens, warp, true)
+    }
+
+    func syncMask(in bounds: CGRect) {
+        mask.frame = bounds
+        cutout.bounds = view.bounds
+        cutout.center = view.center
+        cutout.layer.cornerRadius = min(view.bounds.width, view.bounds.height) / 2
+        cutout.alpha = view.alpha
     }
 
     func setLifted(_ value: Bool) {

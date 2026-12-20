@@ -390,3 +390,22 @@ extension BrowserMobileUITests {
     bar.trackTouch(.ended, at: fourth)
     #expect(choice == "3")
 }
+
+@MainActor @Test func heldSpaceRailKeepsNeighborsClearOfLens() throws {
+    let bar = BrowserMobileSpaceBar(frame: CGRect(x: 0, y: 0, width: 80, height: 432))
+    let spaces = (0..<10)
+        .map { BrowserSpaceSessionSnapshot(id: String($0), title: "Page \($0)", systemImageName: "globe") }
+    bar.update(spaces, selectedID: "3")
+    bar.layoutIfNeeded()
+    let middle = try #require(bar.buttons.first { $0.accessibilityTraits.contains(.selected) })
+    let start = middle.convert(CGPoint(x: middle.bounds.midX, y: middle.bounds.midY), to: bar)
+    bar.trackTouch(.began, at: start)
+    bar.trackTouch(.changed, at: CGPoint(x: start.x, y: start.y + 5))
+    defer { bar.trackTouch(.cancelled, at: start) }
+    #expect(middle.bounds.width == 75)
+    #expect(middle.center.y - bar.buttons[2].center.y > 60)
+    #expect(bar.buttons[4].center.y - middle.center.y > 60)
+    #expect(bar.buttons[0].frame.minY >= 0)
+    let strip = try #require(middle.superview)
+    #expect(bar.buttons[6].frame.maxY <= strip.bounds.height)
+}
