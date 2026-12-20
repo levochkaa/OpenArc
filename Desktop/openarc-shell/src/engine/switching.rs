@@ -947,6 +947,11 @@ impl PageEngine for PageEngines {
         self.launch.set_document_scripts(Box::new(move |url| provider(url)));
     }
 
+    fn set_document_dark_mode(&self, page: PageId, on: bool) -> bool {
+        let (engine, page) = self.route(page);
+        engine.set_document_dark_mode(page, on)
+    }
+
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         let (engine, page) = self.route(page);
         engine.evaluate(page, script, done);

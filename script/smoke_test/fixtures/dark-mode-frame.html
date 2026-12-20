@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Smoke Dark Mode in Frames</title>
+<style>
+body { background: white; color: black; }
+#panel, #frame { display: block; width: 320px; height: 100px; border: none; }
+</style>
+<div id="panel">Main document</div>
+<iframe id="frame" srcdoc="<body style='background:white;color:black'><p>Embedded document</p>"></iframe>
+<!-- The CLI may wait for load. Read both backgrounds while the last resource is pending. -->
+<script>
+function sampleBeforeLoad() {
+    const frame = document.querySelector("#frame").contentWindow;
+    const pixel = document.createElement("canvas").getContext("2d");
+    function background(view) {
+        pixel.fillStyle = view.getComputedStyle(view.document.body).backgroundColor;
+        pixel.fillRect(0, 0, 1, 1);
+        return Array.from(pixel.getImageData(0, 0, 1, 1).data);
+    }
+    window.sample = {state: document.readyState, main: background(window), frame: background(frame)};
+}
+document.addEventListener("DOMContentLoaded", () => setTimeout(sampleBeforeLoad, 600));
+</script>
+<img hidden src="/slow?ms=2200" alt="">

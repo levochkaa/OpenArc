@@ -444,6 +444,9 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         } else {
             self.page_tools().dark.remove(key);
         }
+        if self.tools_engine().set_document_dark_mode(page, on) {
+            return;
+        }
         let media =
             if on { r#"{"features":[{"name":"prefers-color-scheme","value":"dark"}]}"# } else { r#"{"features":[]}"# };
         let engine = self.tools_engine();

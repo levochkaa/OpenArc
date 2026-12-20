@@ -551,6 +551,11 @@ impl PageEngine for WebKitEngine {
         });
     }
 
+    #[cfg(target_os = "macos")]
+    fn set_document_dark_mode(&self, page: PageId, on: bool) -> bool {
+        openarc_webkit::set_dark_mode(page, on)
+    }
+
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         openarc_webkit::evaluate(page, script, done);
     }

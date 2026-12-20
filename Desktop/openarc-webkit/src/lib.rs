@@ -178,6 +178,7 @@ unsafe extern "C" {
     fn oa_webkit_page_stop_finding(page: PageId);
     fn oa_webkit_page_zoom(page: PageId) -> f64;
     fn oa_webkit_page_set_zoom(page: PageId, zoom: f64);
+    fn oa_webkit_page_dark_mode(page: PageId, on: bool) -> bool;
     fn oa_webkit_page_evaluate(page: PageId, script: *const c_char, done: Done, context: *mut c_void);
     fn oa_webkit_page_capture_preview(page: PageId, pixel_width: f64, done: DoneBytes, context: *mut c_void);
     fn oa_webkit_page_capture_region(
@@ -679,6 +680,12 @@ pub fn zoom(page: PageId) -> f64 {
 pub fn set_zoom(page: PageId, zoom: f64) {
     // SAFETY: as for `load`.
     unsafe { oa_webkit_page_set_zoom(page, zoom) }
+}
+
+/// Change the current document and its frames in the same world used at document start.
+pub fn set_dark_mode(page: PageId, on: bool) -> bool {
+    // SAFETY: as for zoom, the main thread looks up the live view by page number.
+    unsafe { oa_webkit_page_dark_mode(page, on) }
 }
 
 fn leak_text_callback(done: impl FnOnce(Option<String>) + 'static) -> (Done, *mut c_void) {

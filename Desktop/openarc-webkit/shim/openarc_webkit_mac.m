@@ -411,12 +411,35 @@ static WKContentWorld* FindWorld(void) {
   return world;
 }
 
+// Keep appearance settings and the script's state out of the page's script world.
+static WKContentWorld* AppearanceWorld(void) {
+  static WKContentWorld* world;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    world = [WKContentWorld worldWithName:@"OpenArcAdaptiveDarkMode"];
+  });
+  return world;
+}
+
+static NSString* AppearanceScript(void) {
+  static NSString* source;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSURL* url = [NSBundle.mainBundle URLForResource:@"OpenArcAdaptiveDarkMode" withExtension:@"js"];
+    if (url) {
+      source = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil];
+    }
+  });
+  return source;
+}
+
 @interface OpenArcShellWebKitPage : NSObject <WKUIDelegate, WKNavigationDelegate>
 @property(nonatomic) oa_page_id pageID;
 @property(nonatomic, copy) NSString* downloadProfile;
 @property(nonatomic) BOOL privateDownloads;
 @property(nonatomic, strong) OpenArcShellWebKitWebView* webView;
 @property(nonatomic, copy) NSString* mediaToken;
+@property(nonatomic, strong) NSMutableArray<WKFrameInfo*>* appearanceFrames;
 @property(nonatomic) BOOL closed;
 /// Prompts this page asked the shell for and that wait for an answer.
 @property(nonatomic, strong) NSMutableSet<NSNumber*>* prompts;
@@ -467,7 +490,20 @@ static NSMutableDictionary<NSNumber*, NSNumber*>* g_prompt_pages;
 
 - (void)userContentController:(WKUserContentController*)controller didReceiveScriptMessage:(WKScriptMessage*)message {
   OpenArcShellWebKitPage* page = self.page;
-  if (!page || page.closed || !message.frameInfo.isMainFrame) {
+  if (!page || page.closed) {
+    return;
+  }
+  if ([message.name isEqualToString:@"openArcAdaptiveDarkMode"]) {
+    if ([message.body isEqual:@"ready"]) {
+      if (message.frameInfo.isMainFrame) {
+        [page.appearanceFrames removeAllObjects];
+      } else if (page.appearanceFrames.count < 64) {
+        [page.appearanceFrames addObject:message.frameInfo];
+      }
+    }
+    return;
+  }
+  if (!message.frameInfo.isMainFrame) {
     return;
   }
   if ([message.name isEqualToString:kPrintMessage]) {
@@ -554,6 +590,7 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   _pageID = pageID;
   _prompts = [NSMutableSet set];
   _frameScripts = [NSMutableArray array];
+  _appearanceFrames = [NSMutableArray array];
   _mediaToken = [@"__openArcMedia" stringByAppendingString:[NSUUID.UUID.UUIDString
                                                               stringByReplacingOccurrencesOfString:@"-"
                                                                                         withString:@""]];
@@ -562,6 +599,8 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   configuration.applicationNameForUserAgent = SafariApplicationName();
   OpenArcShellWebKitMessageProxy* proxy = [[OpenArcShellWebKitMessageProxy alloc] init];
   proxy.page = self;
+  [configuration.userContentController addScriptMessageHandler:proxy contentWorld:AppearanceWorld()
+                                                        name:@"openArcAdaptiveDarkMode"];
   [configuration.userContentController addScriptMessageHandler:proxy name:kMediaMessage];
   [configuration.userContentController addScriptMessageHandler:proxy name:kPrintMessage];
   _webView = [[OpenArcShellWebKitWebView alloc] initWithFrame:NSZeroRect configuration:configuration];
@@ -592,6 +631,20 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   WKUserContentController* controller = self.webView.configuration.userContentController;
   [controller removeAllUserScripts];
   [self.frameScripts removeAllObjects];
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  if ([defaults boolForKey:@"browser.adaptiveDarkMode.enabled"] && AppearanceScript()) {
+    NSAppearance* appearance = self.webView.effectiveAppearance;
+    BOOL dark = [[appearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]]
+        isEqualToString:NSAppearanceNameDarkAqua];
+    NSArray* excluded = [defaults stringArrayForKey:@"browser.adaptiveDarkMode.excludedHosts"] ?: @[];
+    NSString* config = JSONText(@{@"enabled": @YES, @"dark": @(dark), @"excludedHosts": excluded});
+    NSString* script = [NSString stringWithFormat:@"%@\n;\nwindow.__openArcAdaptiveDarkMode.boot(%@);",
+                                                  AppearanceScript(), config];
+    [controller addUserScript:[[WKUserScript alloc] initWithSource:script
+                                                     injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                                  forMainFrameOnly:NO
+                                                    inContentWorld:AppearanceWorld()]];
+  }
   for (NSString* source in @[ MediaObserverScript(self.mediaToken), PrintScript() ]) {
     [controller addUserScript:[[WKUserScript alloc] initWithSource:source
                                                      injectionTime:WKUserScriptInjectionTimeAtDocumentStart
@@ -2233,6 +2286,21 @@ void oa_webkit_page_set_zoom(oa_page_id page, double zoom) {
 }
 
 /// Runs `script` in the page; `done` gets its value as text, NULL for none or an error.
+bool oa_webkit_page_dark_mode(oa_page_id page, bool on) {
+  WKWebView* view = View(page);
+  if (!view || !AppearanceScript()) {
+    return false;
+  }
+  NSString* call = on ? @"window.__openArcAdaptiveDarkMode?.set(true)" : @"window.__openArcAdaptiveDarkMode?.set(false)";
+  // The main document may have loaded before the feature was first enabled.
+  NSString* script = [NSString stringWithFormat:@"%@\n;\n%@", AppearanceScript(), call];
+  [view evaluateJavaScript:script inFrame:nil inContentWorld:AppearanceWorld() completionHandler:nil];
+  for (WKFrameInfo* frame in Page(page).appearanceFrames) {
+    [view evaluateJavaScript:call inFrame:frame inContentWorld:AppearanceWorld() completionHandler:nil];
+  }
+  return true;
+}
+
 void oa_webkit_page_evaluate(oa_page_id page, const char* script, void (*done)(void* context, const char* value),
                              void* context) {
   WKWebView* webView = View(page);

@@ -584,6 +584,10 @@ pub trait PageEngine {
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         let _ = provider;
     }
+    /// Whether the engine handled the change in its own document-start script world.
+    fn set_document_dark_mode(&self, _page: PageId, _on: bool) -> bool {
+        false
+    }
     /// Runs `script` in the page; `done` gets its value as text, `None` where the engine cannot run scripts.
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         let _ = (page, script);

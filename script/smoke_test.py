@@ -2137,6 +2137,24 @@ class SmokeTest:
         self.instance.cli("command", "toggleSiteDarkMode")
         dark = wait_until(lambda: settled_pixels("dark-mode-on", True), 15, 1)
         steps["on"] = dark or self.page_pixels(tab, "dark-mode-on", selectors)
+        if self.options.engine == "webkit":
+            # A post-load override misses the first paint and subframes.
+            framed = self.open_tab("dark-mode-frame", self.server.url("dark-mode-frame.html"))
+            try:
+                self.select(framed)
+                sample = wait_until(lambda: self.instance.eval("window.sample || null", framed), 10)
+                steps["loading"] = sample
+                if not sample or sample["state"] == "complete":
+                    raise CheckFailed("no background samples before load", details)
+                for name in ("main", "frame"):
+                    red, green, blue, alpha = sample[name]
+                    if alpha != 255 or relative_luminance(red, green, blue) >= 0.05:
+                        raise CheckFailed(f"light {name} background before load: {sample}", details)
+                steps["loaded"] = self.page_pixels(framed, "dark-mode-frame", ["#panel", "#frame"])
+                if max(steps["loaded"]["luminance"].values()) >= 0.05:
+                    raise CheckFailed("light background after load", details)
+            finally:
+                self.instance.cli("close", framed)
         light_only = self.open_tab("dark-mode-light-only", self.server.url("dark-mode-light-only.html"))
         self.select(light_only)
         wait_until(lambda: self.instance.eval("document.readyState", light_only) == "complete", 15, 0.5)
@@ -2148,7 +2166,7 @@ class SmokeTest:
         restored = wait_until(lambda: settled_pixels("dark-mode-off", False), 15, 1)
         steps["off"] = restored or self.page_pixels(tab, "dark-mode-off", selectors)
         self.instance.cli("close", tab)
-        details["screenshots"] = [steps[k]["screenshot"] for k in ("before", "on", "light_only", "off")]
+        details["screenshots"] = [step["screenshot"] for step in steps.values() if "screenshot" in step]
         before, on = steps["before"]["luminance"], steps["on"]["luminance"]
         if before["#panel"] < 0.8:
             raise CheckFailed(f"the panel was not light before: {before}", details)
