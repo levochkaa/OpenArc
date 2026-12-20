@@ -225,9 +225,16 @@ int main(int argc, const char* argv[]) {
                                                   }
                                                   [note.object readInBackgroundAndNotify];
                                                 }];
+    __block CGPoint lastOrigin = bounds.origin;
     [NSTimer scheduledTimerWithTimeInterval:0.2
                                     repeats:YES
                                       block:^(NSTimer* timer) {
+                                        CGRect current = CGDisplayBounds(own);
+                                        if (!CGRectIsEmpty(current) && !CGPointEqualToPoint(current.origin, lastOrigin)) {
+                                          lastOrigin = current.origin;
+                                          printf("origin %.0f %.0f\n", lastOrigin.x, lastOrigin.y);
+                                          fflush(stdout);
+                                        }
                                         watch();
                                       }];
     [NSRunLoop.mainRunLoop run];

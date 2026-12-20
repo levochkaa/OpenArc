@@ -398,8 +398,8 @@ class Copy:
     def place(self) -> None:
         """Puts the window at WINDOW_FRAME. AppKit restores its saved frame a moment after launch, so this checks
         and tries again until the frame holds."""
-        x, y, width, height = WINDOW_FRAME
         for _ in range(10):
+            x, y, width, height = WINDOW_FRAME
             if self.bounds() == WINDOW_FRAME:
                 return
             cua("set_window_frame", {"pid": self.pid, "window_id": self.window, "x": x, "y": y, "width": width,
@@ -848,7 +848,16 @@ class RunDisplay:
     def _read(self) -> None:
         for line in self.process.stdout:
             log(f"screen: {line.strip()}")
-            self.events.append(line.strip())
+            if line.startswith("origin "):
+                self._move(*map(int, line.split()[1:]))
+            else:
+                self.events.append(line.strip())
+
+    def _move(self, x: int, y: int) -> None:
+        """Another display connected or disconnected. Keep placements on this display."""
+        global WINDOW_FRAME
+        self.frame = (x, y, *self.frame[2:])
+        WINDOW_FRAME = (x + 80, y + 60, *WINDOW_FRAME[2:])
 
     def take_events(self) -> list[str]:
         events, self.events = self.events, []
@@ -1504,12 +1513,12 @@ SCENARIO: list[dict] = [
     # Split View in AppKit); another over a folder's row lights the folder and goes in at its top.
     {"name": "drag-to-pinned", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -236], "hold": True,
      "record_release": 0.6, "motion_crop": SIDEBAR_CROP, "slow": True, "settle": 1.0, "pointer": True},
-    {"name": "drag-to-pinned-dropped", "settle": 1.0},
+    {"name": "drag-to-pinned-dropped", "requires_drag": "drag-to-pinned", "settle": 1.0},
     {"name": "drag-into-folder", "drag": "browser.sidebar.tab.", "label": "Orange", "into_folder": True, "hold": True,
      "slow": True, "settle": 1.0, "pointer": True},
-    {"name": "drag-into-folder-dropped", "settle": 1.0},
-    {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
-    {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
+    {"name": "drag-into-folder-dropped", "requires_drag": "drag-into-folder", "settle": 1.0},
+    {"name": "folder-collapse", "requires_drag": "drag-into-folder", "press": "browser.sidebar.folder.", "record": 0.6},
+    {"name": "folder-expand", "requires_drag": "drag-into-folder", "press": "browser.sidebar.folder.", "record": 0.6},
     # A press on the Space's title row hides its pinned rows, and another shows them.
     {"name": "pinned-collapse", "press": "browser.sidebar.space-header.", "record": 0.6},
     {"name": "pinned-expand", "press": "browser.sidebar.space-header.", "record": 0.6},
@@ -1698,7 +1707,7 @@ SCENARIO: list[dict] = [
      "settle": 2.0, "press_label": "Pink and Orange", "after_press": 1.5},
     # Capture in Portrait Mode: the page on a backdrop; Wallpaper and Site Color put the desktop picture or the site's
     # color behind it, Watermark the OpenArc mark in its corner (turned off again, as it is remembered).
-    {"name": "portrait", "menubar_press": "File > Capture in Portrait Mode",
+    {"name": "portrait", "seeded_profile": True, "menubar_press": "File > Capture in Portrait Mode",
      "gpui_action": "openarc::CaptureInPortraitMode", "capture": "window",
      "expect_control": "browser.capture.portrait.wallpaper", "settle": 1.5},
     {"name": "portrait-wallpaper", "press": "browser.capture.portrait.wallpaper", "settle": 1.0},
@@ -1843,8 +1852,8 @@ SCENARIO: list[dict] = [
     {"name": "easel-fixture-zoomed", "pinch": [600, 420, 10, 0.06], "settle": 1.5, "easel_fixture": True,
      "pointer": True},
     # A page of the fixture's own site for Boosts in Violet's tab: a heading, two paragraphs and a box. The steps
-    # before leave the new Space shown, and the GPUI sidebar lists no other Space's rows, so its Space comes first.
-    {"name": "boost-space", "agent": "run", "args": ["space", "select", "Space 1"], "settle": 1.5},
+    # above may already have closed Violet or left a different Space active. Start from the saved tabs.
+    {"name": "boost-space", "seeded_profile": True, "agent": "run", "args": ["space", "select", "Space 1"], "settle": 1.5},
     {"name": "boost-tab", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "boost-page-open", "keys": ["cmd", "l"], "settle": 0.8},
     {"name": "boost-page", "type": "openarc-parity.localhost:47731/boost.html\n", "settle": 2.5},
@@ -2032,6 +2041,15 @@ def record_screen_events(result: dict, display_events: list[str], notes: list[st
             problems.append(note)
     if problems:
         result["screen_problem"] = "; ".join(problems)[:500]
+
+
+def check_drag_setup(step: dict, previous: list[dict], result: dict) -> None:
+    """Keep the capture and any real failure, but never count a missing drag as a completed drop."""
+    if drag := step.get("requires_drag"):
+        action = next((item for item in reversed(previous) if item["name"] == drag), None)
+        if action is None or action.get("skipped") or any(k.endswith("_problem") and k != "screen_problem"
+                                                        and v for k, v in action.items()):
+            result["setup_skipped"] = f"{drag} did not complete"
 
 
 def needs_front(step: dict) -> bool:
@@ -2295,6 +2313,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
                     result = play_step(step, copies, out)
                     check_address_field(step, copies, result)
                     check_download_row(step, copies, result)
+                    check_drag_setup(step, results, result)
                     results.append(result)
             except FrontRefused as refused:
                 # Stopped before it acted: nothing came to the front.
@@ -3627,7 +3646,7 @@ def record_popup_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
 # The steps with a second window: File ▸ New Window opens it beside the first, a row picked there brings that tab's
 # page over, and its close button closes it. `windows` names what a step does; the newest window is captured.
 WINDOW_STEPS: list[dict] = [
-    {"name": "new-window", "windows": "new", "settle": 1.5},
+    {"name": "new-window", "seeded_profile": True, "windows": "new", "settle": 1.5},
     {"name": "new-window-bar-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
     {"name": "new-window-tab", "windows": "click", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 2.0},
     {"name": "new-window-closed", "windows": "close", "settle": 1.5},

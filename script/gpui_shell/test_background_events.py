@@ -12,6 +12,31 @@ SHEET = "parity-background: blocked AppKit sheet attention request"
 
 
 class BackgroundEvents(unittest.TestCase):
+    def test_display_rearrangement_moves_the_placement_target_and_preserves_events(self):
+        display = object.__new__(parity.RunDisplay)
+        display.frame = (2560, 1440, 1600, 1000)
+        display.events = []
+        with patch.object(parity, "WINDOW_FRAME", (2640, 1500, 1280, 820)), patch.object(parity, "log"):
+            display.process = unittest.mock.Mock(stdout=["origin -1600 0", "moved 2 3"])
+            display._read()
+            self.assertEqual(display.frame, (-1600, 0, 1600, 1000))
+            self.assertEqual(parity.WINDOW_FRAME, (-1520, 60, 1280, 820))
+            self.assertEqual(display.take_events(), ["moved 2 3"])
+
+    def test_no_completed_drop_without_drag(self):
+        steps = {s["name"]: s for s in parity.SCENARIO}
+        for name in ("drag-to-pinned-dropped", "drag-into-folder-dropped", "folder-collapse", "folder-expand"):
+            step = steps[name]
+            drag = step["requires_drag"]
+            for previous in ([], [{"name": drag, "skipped": "no pointer"}], [{"name": drag, "gpui_problem": "no tab"}]):
+                result = {"differs": 0.8}
+                parity.check_drag_setup(step, previous, result)
+                self.assertIn("setup_skipped", result)
+                self.assertEqual(result["differs"], 0.8)
+            result = {}
+            parity.check_drag_setup(step, [{"name": drag, "differs": 0.01}], result)
+            self.assertNotIn("setup_skipped", result)
+
     def test_replaced_log_of_the_same_size_does_not_hide_a_request(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(parity, "_LOG_READ", {}):
             with patch.object(parity, "WORK", Path(tmp)):
