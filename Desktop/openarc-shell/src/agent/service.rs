@@ -2659,26 +2659,7 @@ async fn reporting(
         report::dialog_shim_script(dialog_key())
     );
     run(cx, page, &combined_setup).await.ok();
-    let mut result = action.await;
-    if result.is_ok()
-        && let Some(owner) = owner.as_deref()
-        && let Ok(state) = run(cx, page, &report::quiet_poll_script(quiet_key(), false)).await
-        && let Some(link) = state.get("link").and_then(Value::as_str)
-        && (link.starts_with("https://") || link.starts_with("http://"))
-    {
-        let child = cx.update(|cx| {
-            target.window.update(cx, |view, window, cx| {
-                let child = view.agent_open(link, true, window, cx);
-                view.agent_mute(&child, true, cx);
-                child
-            })
-        });
-        if let Ok(child) = child {
-            cx.update(|cx| super::adopt_child(&child, owner, cx));
-        } else {
-            result = Err("Could not open the link in a background tab.".into());
-        }
-    }
+    let result = action.await;
     let agent_tab = cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.is_agent_tab(&target.tab.id));
     if !agent_tab {
         if cx.update_global::<Agents, _>(|agents, _| agents.service.focus_emulated.remove(&target.tab.id)) {
@@ -2691,6 +2672,7 @@ async fn reporting(
     let mut result = match result {
         Ok(Value::Object(result)) => result,
         Ok(other) => {
+            run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok();
             show(cx);
             return Ok(other);
         }
@@ -2700,8 +2682,28 @@ async fn reporting(
             return Err(error);
         }
     };
-    settle(cx, &target.tab.id, page, &start_url, fast_local).await;
+    let link = settle(cx, &target.tab.id, page, &start_url, fast_local).await;
     show(cx);
+    // A queued click can reach the page after the action returns. Only the final poll can
+    // reliably include its link, and that poll also removes the watcher.
+    if !chrome
+        && let Some(owner) = owner.as_deref()
+        && let Some(link) = link
+        && cx.update(|cx| cx.global::<Agents>().service.sessions.owns(owner, &target.tab.id))
+    {
+        let child = cx.update(|cx| {
+            target.window.update(cx, |view, window, cx| {
+                let child = view.agent_open(&link, true, window, cx);
+                view.agent_mute(&child, true, cx);
+                child
+            })
+        });
+        if let Ok(child) = child {
+            cx.update(|cx| super::adopt_child(&child, owner, cx));
+        } else {
+            return Err("Could not open the link in a background tab.".into());
+        }
+    }
     // The person's own tab gets its dialogs back; an agent's tab keeps answering them. This is the last thing the
     // action asks the page: a print() it held opens the print dialog now, and Chromium's print preview holds the
     // page until it closes, so the controls are read before.
@@ -2767,7 +2769,7 @@ async fn controls(cx: &AsyncApp, target: &Target, page: PageId) -> Option<String
 
 /// Waits for a navigation the action started, then for the requests it sent to finish and the DOM to stay unchanged
 /// for a brief quiet window, polled from here, as a hidden tab runs the page's own timers late.
-async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str, fast_local: bool) {
+async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str, fast_local: bool) -> Option<String> {
     let (initial_ms, quiet_ms, idle_ms, poll_ms) = if fast_local {
         (10, LOCAL_QUIET_SPAN_MS, LOCAL_IDLE_SPAN_MS, 10)
     } else {
@@ -2778,42 +2780,48 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str, fast_local: b
     if found.as_ref().is_some_and(|found| found.tab.loading || found.tab.url != url) {
         // A new document has no watcher: its load is the wait.
         wait_for_load(cx, tab, page, 15., None).await;
-        return;
+        return None;
     }
     let start = Instant::now();
     let script = report::quiet_settle_script(quiet_key(), quiet_ms, idle_ms);
-    let mut stopped = false;
+
     loop {
         let elapsed = start.elapsed().as_secs_f64();
-        let Ok(state) = run(cx, page, &script).await else { return };
-        if state.get("done").and_then(Value::as_bool) == Some(true) {
-            stopped = true;
-            break;
+        let state = run(cx, page, &script).await.ok()?;
+        if state.get("done")?.as_bool()? {
+            return captured_link(&state);
         }
-        let Some(quiet) = state.get("quiet").and_then(Value::as_f64) else { return };
         let pending = state.get("pending").and_then(Value::as_i64).unwrap_or(0);
-        let mutated = state.get("mutated").and_then(Value::as_i64).unwrap_or(1);
-        if pending == 0 && (quiet >= f64::from(quiet_ms) || (mutated == 0 && quiet >= f64::from(idle_ms))) {
-            break;
-        }
         if elapsed >= if pending > 0 { PENDING_LIMIT } else { QUIET_LIMIT } {
             break;
         }
         // A request the action sent may load another page.
         if cx.update(|cx| find(tab, cx)).is_some_and(|found| found.tab.url != url) {
             wait_for_load(cx, tab, page, 15., None).await;
-            return;
+            return None;
         }
         sleep(cx, poll_ms).await;
     }
-    if !stopped {
-        run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok();
-    }
+    let state = run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok()?;
+    captured_link(&state)
+}
+
+fn captured_link(state: &Value) -> Option<String> {
+    let link = state.get("link")?.as_str()?;
+    (link.starts_with("https://") || link.starts_with("http://")).then(|| link.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_can_first_appear_in_the_final_click_poll() {
+        assert_eq!(captured_link(&json!({"done": false, "link": null})), None);
+        let final_poll = json!({"done": true, "link": "https://example.test/"});
+        assert_eq!(captured_link(&final_poll).as_deref(), Some("https://example.test/"));
+        assert_eq!(captured_link(&json!({"link": "file:///tmp/example"})), None);
+    }
 
     #[test]
     fn a_request_for_another_profile_cannot_reach_default_by_tab_id() {

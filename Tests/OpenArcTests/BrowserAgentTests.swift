@@ -1,6 +1,7 @@
 // BrowserAgentTests.swift
 
 import Foundation
+import JavaScriptCore
 import Testing
 
 // MARK: - OneLoginStore
@@ -15,4 +16,51 @@ private final class OneLoginStore: BrowserPasswordStoring {
 @Test func screenShareSourcesUseChromiumsNames() {
     #expect(BrowserScreenShareSource.screen(id: 1, title: "Screen").mediaID == "screen:1:0")
     #expect(BrowserScreenShareSource.window(id: 9, title: "Doc", app: "Pages").mediaID == "window:9:0")
+}
+
+@Test(arguments: [1, 2]) func aQueuedClickWaitsForTheLastRelease(count: Int) throws {
+    let context = try #require(JSContext())
+    let watch = coreAgentQuietWatchScript(key: "watch", captureLinks: true)
+    let poll = coreAgentQuietSettleScript(key: "watch", quietMs: 30, idleMs: 15)
+    context.evaluateScript("""
+    var window = this, parent = window, now = 0, performance = {now: () => now};
+    var document = {elementFromPoint: () => target};
+    var target = {getAttribute: () => null, getRootNode: () => document};
+    var listeners = {};
+    function addEventListener(name, handler) { listeners[name] = handler; }
+    function removeEventListener(name) { delete listeners[name]; }
+    class MutationObserver { observe() {} disconnect() {} }
+    \(watch);
+    (\(coreAgentClickCheckFunction())).call(target, 10, 20, 'watch', \(count));
+    """)
+    for _ in 0..<count {
+        context.evaluateScript("now += 44")
+        #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
+        context.evaluateScript("listeners.mouseup({button: 0})")
+    }
+    #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
+    context.evaluateScript("now += 15")
+    context.evaluateScript("""
+    class HTMLAnchorElement {
+        hasAttribute() { return false }
+        relList = {contains: () => false}
+        target = "_blank"
+        protocol = "https:"
+        href = "https://example.test/"
+    }
+    listeners.click({button: 0, cancelable: true, composedPath: () => [new HTMLAnchorElement()], preventDefault() {}})
+    """)
+    let result = try #require(context.evaluateScript("\(poll)"))
+    #expect(result.forProperty("done")?.toBool() == true)
+    #expect(result.forProperty("link")?.toString() == "https://example.test/")
+    #expect(context.evaluateScript("!listeners.mouseup && !window.watch")?.toBool() == true)
+    #expect(context.exception == nil)
+}
+
+@Test func pageScriptsParseAsExpressions() throws {
+    let context = try #require(JSContext())
+    for script in [BrowserPageToolsScript.jsonViewer, BrowserPageToolsScript.setAdaptiveDarkMode(true)] {
+        context.evaluateScript("() => (\n\(script)\n)")
+        #expect(context.exception == nil)
+    }
 }

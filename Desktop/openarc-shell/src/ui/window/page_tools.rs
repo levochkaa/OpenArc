@@ -466,7 +466,7 @@ pub(crate) trait PageToolsHost: Sized + 'static {
                 if answer.is_none() {
                     engine.evaluate(
                         page,
-                        &format!("{ADAPTIVE_DARK_MODE}\n;\nwindow.__openArcAdaptiveDarkMode.set({on})"),
+                        &format!("{ADAPTIVE_DARK_MODE}\n,\nwindow.__openArcAdaptiveDarkMode.set({on})"),
                         Box::new(|_| {}),
                     );
                     return;
