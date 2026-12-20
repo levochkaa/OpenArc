@@ -16,22 +16,17 @@ use crate::session::{SidebarRow, TabId};
 pub(super) const PICKED_FILL_SCALE: f32 = 0.82;
 
 impl BrowserWindow {
-    /// The selected Space's tab rows as the list shows them: its pinned rows unless the section is closed (a tab in
-    /// a closed folder has none), then its other tabs.
+    /// Use the same visible rows for range selection and the sidebar.
     pub(super) fn pick_visible_rows(&self) -> Vec<TabId> {
-        let space = self.session.selected_space();
-        let rows = self.session.rows(&space.id);
-        let mut ids: Vec<TabId> = if space.is_pinned_section_collapsed {
-            Vec::new()
-        } else {
-            rows.pinned
-                .into_iter()
-                .filter_map(|row| match row {
-                    SidebarRow::Tab { id, .. } => Some(id),
-                    SidebarRow::Folder { .. } => None,
-                })
-                .collect()
-        };
+        let (rows, _) = self.session.visible_rows(self.session.selected_space());
+        let mut ids: Vec<TabId> = rows
+            .pinned
+            .into_iter()
+            .filter_map(|row| match row {
+                SidebarRow::Tab { id, .. } => Some(id),
+                SidebarRow::Folder { .. } => None,
+            })
+            .collect();
         ids.extend(rows.temporary);
         ids
     }

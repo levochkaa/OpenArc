@@ -209,8 +209,13 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
     let caption_progress = look.caption.as_ref().map_or(0., |(_, progress)| *progress);
     let surface_right = width - scaled(width);
     let surface_top = height / 2. - height / 2. * scale;
-    let title_left = scaled(look.title_x);
-    let title_right = width - scaled(look.trailing);
+    // Linux hints glyphs to whole pixels. Re-shaping each frame jumps between baselines and advances.
+    // Leave the label on its original grid and animate the surface and icon around it.
+    let (title_left, title_right, text_scale) = if cfg!(target_os = "linux") {
+        (look.title_x, width - look.trailing, 1.)
+    } else {
+        (scaled(look.title_x), width - scaled(look.trailing), scale)
+    };
     // The title's width at rest, where it is cut: to `trailing`, less the 2 pt a label keeps inside its frame's end
     // as at its start.
     let title_width = look.trailing - look.title_x - px(2.);
@@ -282,14 +287,16 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .absolute()
                     .left(title_left)
                     .right(title_right)
-                    .top((height - px(17.) * scale) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress))
-                    .h(px(13.) * scale)
+                    .top(
+                        (height - px(17.) * text_scale) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress),
+                    )
+                    .h(px(13.) * text_scale)
                     .opacity(progress)
                     .whitespace_nowrap()
                     .text_size(px(10.5))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(look.caption_color)
-                    .child(super::row_title::row_title(caption, title_width, scale, px(13.) * scale)),
+                    .child(super::row_title::row_title(caption, title_width, text_scale, px(13.) * text_scale)),
             )
         })
         .child(
@@ -297,8 +304,8 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .absolute()
                 .left(title_left)
                 .right(title_right)
-                .top((height - px(17.) * scale) / 2. - px(7.5) * caption_progress)
-                .h(px(17.) * scale)
+                .top((height - px(17.) * text_scale) / 2. - px(7.5) * caption_progress)
+                .h(px(17.) * text_scale)
                 .whitespace_nowrap()
                 .when_some(theme::row_font_family(), |title, family| title.font_family(family))
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
@@ -306,15 +313,15 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .map(|title| match look.title_field {
                     Some(field) => title
                         .overflow_hidden()
-                        .text_size(look.title_size * scale)
-                        .line_height(px(17.) * scale)
+                        .text_size(look.title_size * text_scale)
+                        .line_height(px(17.) * text_scale)
                         .child(field),
                     // Cut where it is cut at rest and drawn smaller with the row, as the row's layer scales it.
                     None => title.text_size(look.title_size).child(super::row_title::row_title(
                         look.title,
                         title_width,
-                        scale,
-                        px(17.) * scale,
+                        text_scale,
+                        px(17.) * text_scale,
                     )),
                 }),
         )
@@ -1215,10 +1222,9 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
-        let rows = self.session.rows(&space.id);
+        let (rows, has_pinned) = self.session.visible_rows(&space);
         let space_id: SharedString = format!("browser.sidebar.space-header.{}", space.id).into();
         let hovered_space = self.row_hovered(&space_id, window);
-        let has_pinned = !rows.pinned.is_empty();
         let collapsed = space.is_pinned_section_collapsed && has_pinned;
         // The chevron turns down as the pinned rows open (spring 0.3 s / 0.6), as AppKit's header does.
         let renaming_space = self
@@ -1390,8 +1396,7 @@ impl BrowserWindow {
             };
             entries.push(("incognito".into(), INCOGNITO_HEADING_HEIGHT, incognito_heading(title, theme)));
         }
-        // A collapsed pinned section shows none of its rows; the divider stays.
-        for row in rows.pinned.iter().filter(|_| !collapsed) {
+        for row in &rows.pinned {
             entries.push(match row {
                 SidebarRow::Tab { id, depth } => match self.split_row_members(id) {
                     Some(members) if !placed_splits.insert(members.clone()) => continue,
@@ -1413,7 +1418,7 @@ impl BrowserWindow {
                 ),
             });
         }
-        if !rows.pinned.is_empty() {
+        if has_pinned {
             // The divider between the pinned rows and the others, with Clear at its end while the pointer is over the
             // sidebar of the Space shown.
             let divider = self.render_divider(&space.id, &rows.temporary, width, theme, window, cx);

@@ -1300,6 +1300,22 @@ impl Session {
         SpaceRows { pinned, temporary: tab_items(tree.items(container)) }
     }
 
+    /// A closed section keeps only the displayed pin, flush with the Space, even inside nested folders.
+    /// Keep the full tree available for the Library, drag targets and the disclosure button.
+    pub fn visible_rows(&self, space: &CoreSpaceSnapshot) -> (SpaceRows, bool) {
+        let mut rows = self.rows(&space.id);
+        let has_pinned = !rows.pinned.is_empty();
+        if space.is_pinned_section_collapsed {
+            rows.pinned.clear();
+            if let Some(id) = self.shown.get(&space.id)
+                && self.tab(id).is_some_and(|tab| tab.is_pinned() && tab.space_id() == space.id)
+            {
+                rows.pinned.push(SidebarRow::Tab { id: id.clone(), depth: 0 });
+            }
+        }
+        (rows, has_pinned)
+    }
+
     /// Rename Space: the title trimmed; an empty one gives the Space "Space N" by its place, as the Mac app does.
     pub(crate) fn set_space_title_now(&mut self, space_id: &str, title: &str) -> bool {
         let Some(index) = self.spaces.iter().position(|space| space.id == space_id) else { return false };
@@ -1880,15 +1896,12 @@ impl Session {
     /// The sidebar's tabs in its order: Favorites, the selected Space's pinned rows as they show, then its other
     /// tabs.
     fn sidebar_order(&self) -> Vec<TabId> {
-        let rows = self.selected_rows();
-        let collapsed = self.selected_space().is_pinned_section_collapsed;
+        let (rows, _) = self.visible_rows(self.selected_space());
         let mut order = self.favorites();
-        if !collapsed {
-            order.extend(rows.pinned.into_iter().filter_map(|row| match row {
-                SidebarRow::Tab { id, .. } => Some(id),
-                SidebarRow::Folder { .. } => None,
-            }));
-        }
+        order.extend(rows.pinned.into_iter().filter_map(|row| match row {
+            SidebarRow::Tab { id, .. } => Some(id),
+            SidebarRow::Folder { .. } => None,
+        }));
         order.extend(rows.temporary);
         order
     }
@@ -3513,6 +3526,29 @@ mod tests {
         assert_ne!(session.shown_tab().map(Tab::id), Some("b"));
         session.select_space("home");
         assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
+    }
+
+    #[test]
+    fn a_closed_space_shows_only_the_current_pin_and_keeps_its_folder_state() {
+        let mut session = sample();
+        let folder = session.create_folder(&["b".into(), "c".into()]).unwrap();
+        session.select_tab("b");
+        session.toggle_folder(&folder);
+        session.toggle_pinned_section("work");
+        for id in ["b", "c", "a"] {
+            session.select_tab(id);
+            let (rows, has_pinned) = session.visible_rows(session.selected_space());
+            assert!(has_pinned);
+            assert_eq!(rows.pinned, vec![SidebarRow::Tab { id: id.into(), depth: 0 }]);
+            assert!(session.sidebar_item_tabs().contains(&id.to_owned()));
+        }
+        session.open_tab("https://example.org/");
+        let (rows, has_pinned) = session.visible_rows(session.selected_space());
+        assert!(rows.pinned.is_empty() && has_pinned);
+        session.toggle_pinned_section("work");
+        assert!(
+            session.selected_rows().pinned.iter().any(|row| matches!(row, SidebarRow::Folder { expanded: false, .. }))
+        );
     }
 
     #[test]
