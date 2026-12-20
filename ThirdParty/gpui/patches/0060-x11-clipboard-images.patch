@@ -1,0 +1,118 @@
+Offer GPUI images to external X11 clipboard clients.
+
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 2387f927b..92ffc5794 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -2200,11 +2200,7 @@ impl X11Client {
+         let mut state = self.0.borrow_mut();
+         state
+             .clipboard
+-            .set_text(
+-                std::borrow::Cow::Owned(item.text().unwrap_or_default()),
+-                clipboard::ClipboardKind::Clipboard,
+-                clipboard::WaitConfig::None,
+-            )
++            .set_item(&item, clipboard::ClipboardKind::Clipboard, clipboard::WaitConfig::None)
+             .context("X11: Failed to write to clipboard (clipboard)")
+             .log_with_level(log::Level::Debug);
+         state.clipboard_item.replace(item);
+diff --git a/gpui_platform_linux/src/linux/x11/clipboard.rs b/gpui_platform_linux/src/linux/x11/clipboard.rs
+index ff05e604b..67232b9e3 100644
+--- a/gpui_platform_linux/src/linux/x11/clipboard.rs
++++ b/gpui_platform_linux/src/linux/x11/clipboard.rs
+@@ -1116,26 +1116,23 @@ impl Clipboard {
+         self.inner.write(data, selection, wait)
+     }
+
+-    #[allow(unused)]
+-    pub(crate) fn set_image(
++    pub(crate) fn set_item(
+         &self,
+-        image: Image,
++        item: &ClipboardItem,
+         selection: ClipboardKind,
+         wait: WaitConfig,
+     ) -> Result<()> {
+-        let format = self
+-            .inner
+-            .server
+-            .conn
+-            .intern_atom(false, image.format.mime_type().as_bytes())
+-            .map_err(into_unknown)?
+-            .reply()
+-            .map_err(into_unknown)?
+-            .atom;
+-        let data = vec![ClipboardData {
+-            bytes: image.bytes,
+-            format,
+-        }];
++        let data = clipboard_data(item, self.inner.atoms.UTF8_STRING, |mime| {
++            Ok(self
++                .inner
++                .server
++                .conn
++                .intern_atom(false, mime.as_bytes())
++                .map_err(into_unknown)?
++                .reply()
++                .map_err(into_unknown)?
++                .atom)
++        })?;
+         self.inner.write(data, selection, wait)
+     }
+
+@@ -1382,10 +1379,54 @@ impl Error {
+     }
+ }
+
++// X11 clients request a representation by atom. Publish the image itself
++// so other processes can paste it even when there is no text fallback.
++fn clipboard_data(
++    item: &ClipboardItem,
++    utf8: Atom,
++    mut intern: impl FnMut(&str) -> Result<Atom>,
++) -> Result<Vec<ClipboardData>> {
++    let mut data = Vec::new();
++    for entry in item.entries() {
++        if let gpui::ClipboardEntry::Image(image) = entry {
++            let format = intern(image.format.mime_type())?;
++            if !data.iter().any(|entry: &ClipboardData| entry.format == format) {
++                data.push(ClipboardData { format, bytes: image.bytes.clone() });
++            }
++        }
++    }
++    let text = item.text();
++    if text.is_some() || data.is_empty() {
++        data.push(ClipboardData {
++            format: utf8,
++            bytes: text.unwrap_or_default().into_bytes(),
++        });
++    }
++    Ok(data)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+
++    #[test]
++    fn image_clipboard_advertises_png_instead_of_empty_text() {
++        let image = Image::from_bytes(ImageFormat::PNG, vec![137, 80, 78, 71]);
++        let data = clipboard_data(&ClipboardItem::new_image(&image), 1, |mime| {
++            assert_eq!(mime, "image/png");
++            Ok(2)
++        })
++        .unwrap();
++        assert_eq!(data.len(), 1);
++        assert_eq!(data[0].format, 2);
++        assert_eq!(data[0].bytes, image.bytes);
++
++        let text = ClipboardItem::new_string("abc".to_owned());
++        let data = clipboard_data(&text, 1, |_| panic!("unexpected MIME type")).unwrap();
++        assert_eq!(data[0].format, 1);
++        assert_eq!(data[0].bytes, b"abc");
++    }
++
+     #[test]
+     fn advertised_images_find_known_and_preferred_atoms_past_the_lookup_limit() {
+         let preferred = ImageFormat::from_mime_type("image/jxl").unwrap();
