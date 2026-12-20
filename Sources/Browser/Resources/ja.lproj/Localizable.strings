@@ -1284,6 +1284,8 @@
 "browser.settings.protected_video.webkit.detail" = "Chromium で再生できない保護されたビデオのページは WebKit で再度開かれ、Apple の FairPlay で再生され、サイトはそこで開き続けます。 Prime Video、その他のストリーミング サイトがすぐに開きます。サイトの Cookie が付属しているため、サインインしたままになります。 WebKit ページには拡張子がありません。オフ、そのようなページでは代わりに WebKit が提供されます。";
 "browser.settings.protected_video.webkit.detail.windows" = "Chromium で再生できない保護されたビデオのあるページは、システムの Web ビューで開き直され、そのサイトは以後もそこで開きます。サイトの Cookie も引き継がれるため、サインインしたままになります。これらのページでは拡張機能は使えません。オフの場合、そのようなページではシステムの Web ビューで開くかどうかを選べます。";
 "browser.settings.protected_video.webkit.detail.linux" = "Chromium で再生できない保護されたビデオのあるページは、システムの Web ビューで開き直され、そのサイトは以後もそこで開きます。サイトの Cookie も引き継がれるため、サインインしたままになります。これらのページでは拡張機能は使えません。オフの場合、そのようなページではシステムの Web ビューで開くかどうかを選べます。";
+"browser.settings.protected_video.auto.detail" = "Spotify、Netflix、Disney+ は Chromium で FairPlay を使います。再生できない場合は WebKit で開き直します。Prime Video などのサービスは最初から WebKit で開きます。";
+"browser.settings.protected_video.webkit_only.detail" = "ストリーミングサイトは WebKit で Apple FairPlay を使います。Chromium の拡張機能は使えません。";
 "browser.settings.protected_video.fairplay.detail" = "Spotify、Netflix、Disney+ は拡張機能を使用して Chromium に残ります。ページは Apple の FairPlay を取得し、ネイティブ プレーヤーが曲を再生し、ビデオを描画します。実験的。";
 "browser.settings.protected_video.reset" = "ウェブサイトの選択を忘れる";
 "browser.settings.protected_video.reset.detail" = "表示 › WebKit または Chromium でページを開くを使用して他のエンジンで開いた Web サイト、またはビデオのために WebKit に移動した Web サイトは、推奨どおりに再び開きます。";

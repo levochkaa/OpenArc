@@ -1284,6 +1284,8 @@
 "browser.settings.protected_video.webkit.detail" = "עמוד שהסרטון המוגן שלו Chromium לא יכול להפעיל נפתח מחדש ב-WebKit, שמשמיע אותו עם FairPlay של אפל, והאתר שלו כל הזמן נפתח שם. Prime Video ואתרי סטרימינג אחרים נפתחים שם מיד. עוגיות האתר מגיעות, אז אתה נשאר מחובר; לדפי WebKit אין הרחבות. כבוי, דף כזה מציע WebKit במקום זאת.";
 "browser.settings.protected_video.webkit.detail.windows" = "דף ש-Chromium לא יכול לנגן את הווידאו המוגן שלו נפתח מחדש בתצוגת האינטרנט של המערכת, והאתר שלו ממשיך להיפתח שם. קובצי ה-Cookie של האתר עוברים איתו, כך שאתה נשאר מחובר; בדפים האלה אין הרחבות. כשהאפשרות כבויה, דף כזה מציע במקום זאת את תצוגת האינטרנט של המערכת.";
 "browser.settings.protected_video.webkit.detail.linux" = "דף ש-Chromium לא יכול לנגן את הווידאו המוגן שלו נפתח מחדש בתצוגת האינטרנט של המערכת, והאתר שלו ממשיך להיפתח שם. קובצי ה-Cookie של האתר עוברים איתו, כך שאתה נשאר מחובר; בדפים האלה אין הרחבות. כשהאפשרות כבויה, דף כזה מציע במקום זאת את תצוגת האינטרנט של המערכת.";
+"browser.settings.protected_video.auto.detail" = "Spotify, Netflix ו-Disney+ משתמשים ב-FairPlay ב-Chromium. אם ההפעלה נכשלת, האתר נפתח מחדש ב-WebKit. שירותים אחרים כמו Prime Video נפתחים ישירות ב-WebKit.";
+"browser.settings.protected_video.webkit_only.detail" = "אתרי סטרימינג נפתחים ב-WebKit עם Apple FairPlay, ללא הרחבות Chromium.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix ו-Disney+ נשארים ב-Chromium, עם ההרחבות שלך: הדף מקבל את FairPlay של אפל, ונגן מקומי מנגן את השירים שלו ומצייר את הסרטון שלו. נִסיוֹנִי.";
 "browser.settings.protected_video.reset" = "עזוב את אפשרויות האתר";
 "browser.settings.protected_video.reset.detail" = "אתרים שפתחת במנוע השני עם View › Open Page ב-WebKit או Chromium, או שעברו ל-WebKit עבור הסרטון שלהם, ייפתחו שוב כמומלץ.";

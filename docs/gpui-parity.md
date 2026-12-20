@@ -2468,10 +2468,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     (`openarc-account://<bundle id>.sync/auth-session`), built there but not signed in live yet.
 
   Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read
-  by it at launch only (its preferences store does not see the shell's writes). Kept but not acted on by the shell
-  yet: Protected Video's Engine choice, shown on the Mac only (the FairPlay bridges are the AppKit interface's, so
-  the shell opens their sites in WebKit whichever is chosen; streaming sites and site
-  rules do move pages to WebKit, [engine-switching.md](engine-switching.md#the-gpui-shell)), the split focus ring, Battery Saver, small-window and Peek
+  by it at launch only (its preferences store does not see the shell's writes). The Mac’s [Protected Video picker](protected-video.md) controls the native players and WebKit fallback.
+  Kept but not acted on by the shell yet: the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
   new-document app. Export Data (Advanced) saves the front window's session where the person chooses as the Mac

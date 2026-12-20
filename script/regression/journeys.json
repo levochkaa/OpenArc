@@ -8564,7 +8564,7 @@
     {
       "id": "settings-protected-video-engine-default",
       "area": "settings",
-      "title": "Protected video plays through FairPlay in Chromium by default, chosen in a two-way picker with WebKit as the fallback",
+      "title": "Protected video uses one three-option picker on macOS with automatic WebKit fallback by default",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p2",
       "preconditions": ["A fresh profile", "On macOS a build with the Chrome engine"],
@@ -8578,9 +8578,10 @@
         {"do": "click", "target": "Pop-up of the card's Engine row", "detail": "macOS; read its items; Escape"}
       ],
       "expect": [
-        "On a fresh profile the Engine row of Protected Video is a pop-up, not a switch, with the items Chromium (FairPlay) and WebKit, and Chromium (FairPlay) is selected",
+        "On macOS the only engine control is a pop-up with Chromium → WebKit selected by default, Chromium (FairPlay) and WebKit",
         "With the default a bridged streaming site (for example open.spotify.com) opens in a Chromium page, and a site whose protected video Chromium cannot play moves to WebKit",
-        "Picking WebKit turns FairPlay in Chromium off: the same site opens in WebKit",
+        "Picking Chromium (FairPlay) keeps playback failures in Chromium",
+        "Picking WebKit turns FairPlay in Chromium off and opens known streaming sites in WebKit",
         "On Windows and Linux, which have no FairPlay, the Protected Video card has no Engine row"
       ],
       "needs": ["unit"],

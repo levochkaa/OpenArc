@@ -8,7 +8,7 @@ use std::ffi::c_void;
 mod ladybird;
 #[cfg(any(target_os = "linux", windows))]
 pub mod ladybird_host;
-mod site_engines;
+pub(crate) mod site_engines;
 pub mod switching;
 pub mod webkit;
 

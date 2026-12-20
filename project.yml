@@ -336,6 +336,8 @@ targets:
           - BrowserWindowGeometry.swift
           - Intelligence/*.swift
           - Chat/*.swift
+          - FairPlay/*.swift
+          - GPUIShell/BrowserGPUIFairPlay.swift
           - GPUIShell/BrowserGPUIGlobalHotKey.swift
           - OpenAPI/**
           - Resources/filter-list-*.txt

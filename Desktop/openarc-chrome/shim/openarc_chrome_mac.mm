@@ -3,6 +3,9 @@
 
 #import <Cocoa/Cocoa.h>
 
+#include "Shared/BrowserMediaMessages.h"
+#include "Shared/BrowserProtectedMedia.h"
+
 #include <dlfcn.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -160,14 +163,125 @@ static void CancelDisplayRequests(oa_page_id page) {
   }
 }
 
+@protocol OpenArcFairPlayHost <NSObject>
+- (instancetype)initWithSend:(void (^)(NSString*))send failure:(void (^)(void))failure;
+@property(nonatomic) BOOL muted;
+@property(nonatomic, weak) NSView* pageView;
+- (void)receiveAudio:(NSString*)json;
+- (void)receiveVideo:(NSString*)json data:(NSData*)data;
+- (void)stop;
+@end
+
+static bool g_fairplay;
+static NSArray<NSString*>* g_test_origins;
+static void (*g_media_failed)(oa_page_id, const char*, const char*, const char*, bool);
+
+static NSString* MediaOrigin(NSString* url) {
+  NSURLComponents* components = [NSURLComponents componentsWithString:url];
+  if (!components.host.length || !components.scheme.length) {
+    return nil;
+  }
+  components.user = nil;
+  components.password = nil;
+  components.path = @"";
+  components.query = nil;
+  components.fragment = nil;
+  return components.string;
+}
+
 /// Reports one page's changes to the shell.
 @interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
 @property(nonatomic) oa_page_id pageID;
+@property(nonatomic) BOOL muted;
+@property(nonatomic) BOOL hidden;
+@property(nonatomic, strong) id<OpenArcFairPlayHost> player;
+@property(nonatomic, copy) NSString* playerFrame;
+@property(nonatomic, copy) NSString* playerOrigin;
+- (void)stopPlayer;
 /// The level security_changed reported last; -2 before the first.
 @property(nonatomic) NSInteger reportedSecurityLevel;
 @end
 
 @implementation OpenArcShellChromePageDelegate
+
+- (void)stopPlayer {
+  self.playerFrame = nil;
+  self.playerOrigin = nil;
+  [self.player stop];
+  self.player = nil;
+}
+
+- (void)dealloc {
+  [_player stop];
+}
+
+- (void)chromePage:(id)page
+    didReceiveBridgeMessage:(NSString*)json
+                    channel:(NSString*)channel
+                       data:(NSData*)data
+                    frameID:(NSString*)frameID
+             frameURLString:(NSString*)url
+                  mainFrame:(BOOL)mainFrame {
+  if (!mainFrame || !frameID.length || (self.pageID & kLadybirdPageTag)) {
+    return;
+  }
+  if ([channel isEqualToString:@"protectedMedia"] && g_media_failed) {
+    NSDictionary* message = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                                                           options:0 error:nil];
+    if ([message isKindOfClass:NSDictionary.class] && [message[@"keySystem"] isKindOfClass:NSString.class] &&
+        [message[@"reason"] isKindOfClass:NSString.class]) {
+      g_media_failed(self.pageID, Text(url), Text(message[@"keySystem"]), Text(message[@"reason"]), false);
+    }
+    return;
+  }
+  const BOOL audio = [channel isEqualToString:@"fairPlay"];
+  if (!audio && ![channel isEqualToString:@"protectedVideo"]) {
+    return;
+  }
+  // The committed main frame identifies the site. Never take an origin from the script.
+  NSString* origin = MediaOrigin(url);
+  if (audio ? ![origin isEqualToString:@"https://open.spotify.com"]
+            : ![origin isEqualToString:@"https://www.netflix.com"] &&
+                  ![origin isEqualToString:@"https://www.disneyplus.com"] && ![g_test_origins containsObject:origin]) {
+    return;
+  }
+  __weak id<BrowserChromePage> weakPage = page;
+  void (^send)(NSString*) = ^(NSString* event) {
+    [weakPage deliverBridgeMessage:event channel:channel frameID:frameID urlPrefix:origin];
+  };
+  if (audio && [json isEqualToString:@"{\"op\":\"hello\"}"]) {
+    send(g_fairplay ? @"{\"event\":\"config\",\"on\":true}" : @"{\"event\":\"config\",\"on\":false}");
+    return;
+  }
+  if (!g_fairplay) {
+    return;
+  }
+  if ([json isEqualToString:@"{\"op\":\"reset\"}"] || [json isEqualToString:@"{\"op\":\"stop\"}"]) {
+    if ([self.playerFrame isEqualToString:frameID]) {
+      [self stopPlayer];
+    }
+    return;
+  }
+  if (![self.playerFrame isEqualToString:frameID] || ![self.playerOrigin isEqualToString:origin]) {
+    [self stopPlayer];
+    self.playerFrame = frameID;
+    self.playerOrigin = origin;
+    __weak OpenArcShellChromePageDelegate* owner = self;
+    id<OpenArcFairPlayHost> host = [NSClassFromString(@"OpenArcFairPlay") alloc];
+    self.player = [host initWithSend:send failure:^{
+      if (g_media_failed && [owner.playerFrame isEqualToString:frameID]) {
+        g_media_failed(owner.pageID, Text(weakPage.urlString), "com.apple.fps", "playback", true);
+      }
+    }];
+    self.player.muted = self.muted;
+    self.player.pageView = self.hidden ? nil : weakPage.view;
+  }
+  if (audio) {
+    [self.player receiveAudio:json];
+  } else {
+    [self.player receiveVideo:json data:data];
+  }
+}
 
 /// A link the page opens elsewhere than itself: an Option-Command-click goes to a small window when the person set it
 /// so (`browser.settings.littleWindowOptionCommandClick`), as the Mac app's tabs send it.
@@ -321,6 +435,9 @@ static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
 }
 
 - (void)webKitPageDidChangeURL:(id)page {
+  if (self.player && ![self.playerOrigin isEqualToString:MediaOrigin([page urlString])]) {
+    [self stopPlayer];
+  }
   // The shell clears the old verdict when the address changes.
   self.reportedSecurityLevel = -2;
   if (g_callbacks.address_changed) {
@@ -449,6 +566,7 @@ static void AddDocumentScript(void* list, const char* script) {
 }
 
 - (void)chromePage:(id)page renderProcessTerminatedWithErrorCode:(NSInteger)errorCode {
+  [self stopPlayer];
   if (g_callbacks.render_process_gone) {
     g_callbacks.render_process_gone(g_callbacks.context, self.pageID, (int)errorCode);
   }
@@ -979,6 +1097,28 @@ void oa_ladybird_set_content_blocker(const char* const* kinds,
   [engine setContentBlockerLists:lists disabledSites:allowed];
 }
 
+void oa_chrome_set_media_failure(void (*handler)(oa_page_id, const char*, const char*, const char*, bool)) {
+  g_media_failed = handler;
+}
+
+// Only called after loading Chrome, or for a settings change while Chrome is running.
+void oa_chrome_set_fairplay(bool enabled) {
+  Class<BrowserChromeEngine> engine = Engine();
+  if (![(Class)engine respondsToSelector:@selector(setProtectedVideoBridge:testOrigins:safariUserAgent:)]) {
+    return;
+  }
+  g_fairplay = enabled && NSClassFromString(@"OpenArcFairPlay");
+  if (!g_fairplay) {
+    for (OpenArcShellChromePageDelegate* delegate in g_delegates.allValues) {
+      [delegate stopPlayer];
+    }
+  }
+  g_test_origins = [NSUserDefaults.standardUserDefaults
+      stringArrayForKey:@(shared::kProtectedVideoTestOriginsPreference)] ?: @[];
+  [engine setProtectedVideoBridge:g_fairplay testOrigins:g_test_origins
+                safariUserAgent:@(shared::SafariUserAgent().c_str())];
+}
+
 int oa_chrome_main(int argc,
                    const char** argv,
                    const oa_chrome_callbacks* callbacks,
@@ -987,6 +1127,13 @@ int oa_chrome_main(int argc,
   g_callbacks = *callbacks;
   InstallRequestFilter();
   InstallSchemePages();
+  Class<BrowserChromeEngine> chrome = Engine();
+  if ([(Class)chrome respondsToSelector:@selector(setUserAgentProvider:)]) {
+    [chrome setUserAgentProvider:^NSString*(NSString* url, NSString* frame) {
+      return g_fairplay && (shared::NeedsSafariUserAgent(Text(url)) || shared::NeedsSafariUserAgent(Text(frame)))
+                 ? @(shared::SafariUserAgent().c_str()) : nil;
+    }];
+  }
   return g_main(argc, argv, ^{
     ObserveProfileDownloads(@"OpenArcChromeProfileDownload", @"chrome-");
     Class<BrowserChromeEngine> engine = Engine();
@@ -1099,6 +1246,7 @@ static oa_page_id CreatePage(void* parent,
     return 0;
   }
   g_pages[@(page_id)] = page;
+  delegate.hidden = hidden;
   Embed(page, parent);
   [page setPageVisible:!hidden];
   if (address.length > 0) {
@@ -1131,6 +1279,8 @@ bool oa_chrome_page_attach(oa_page_id page, void* parent) {
     return false;
   }
   Embed(chrome_page, parent);
+  OpenArcShellChromePageDelegate* delegate = g_delegates[@(page)];
+  delegate.player.pageView = delegate.hidden ? nil : chrome_page.view;
   return true;
 }
 
@@ -1256,6 +1406,9 @@ void oa_chrome_page_capture_region(oa_page_id page,
 }
 
 void oa_chrome_page_set_muted(oa_page_id page, bool muted) {
+  OpenArcShellChromePageDelegate* delegate = g_delegates[@(page)];
+  delegate.muted = muted;
+  delegate.player.muted = muted;
   [Page(page) setAudioMuted:muted];
 }
 
@@ -1343,7 +1496,10 @@ void oa_chrome_page_exit_fullscreen(oa_page_id page) {
 }
 
 void oa_chrome_page_set_hidden(oa_page_id page, bool hidden) {
+  OpenArcShellChromePageDelegate* delegate = g_delegates[@(page)];
+  delegate.hidden = hidden;
   [Page(page) setPageVisible:!hidden];
+  delegate.player.pageView = hidden ? nil : Page(page).view;
 }
 
 void oa_chrome_page_set_focus(oa_page_id page, bool focus) {

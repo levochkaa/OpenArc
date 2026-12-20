@@ -1,15 +1,18 @@
 # Protected video on macOS
 
-The Mac shell uses WebKit for FairPlay playback. OpenArc's Chromium build includes Widevine, but OpenArc lacks the VMP signature some license servers require. A service that requires Widevine and rejects this browser may also lack a FairPlay player. Moving that site to WebKit cannot guarantee playback.
+Settings ▸ Advanced ▸ Protected Video has one Engine picker in the macOS GPUI shell.
 
-## WebKit pages
+- **Chromium → WebKit** (default) keeps Spotify, Netflix and Disney+ in Chromium with extensions. Other known streaming sites such as Prime Video open directly in WebKit. A native player failure or a supported encrypted-media failure on another site moves the page to WebKit and remembers its origin.
+- **Chromium (FairPlay)** uses the same native players without automatic moves, including for previously recorded failures.
+- **WebKit** opens known streaming sites and recorded origins in WebKit. Extensions from Chromium do not run there.
 
-The shell's `engine/site_engines.rs` supplies settings to `CorePageEnginePolicy` in `Core/openarc-core/src/page_engine.rs`.
+A manual site choice takes priority. Forget Website Choices clears explicit choices and remembered failures. Private failures stay in memory until the last private window closes. The picker reads the two existing preferences. Disabling automatic moves selects Chromium even on an older profile with both switches off. Choosing a mode reapplies the rules to open tabs. A page that stays in the same engine gets updated renderer scripts on its next load.
 
-- A saved rule for the site takes precedence where site rules apply. View ▸ Open Page in WebKit and Open Page in Chromium save that choice. Settings ▸ Advanced ▸ Protected Video ▸ Forget Website Choices clears the rules and remembered sites.
-- With Move protected video to WebKit enabled, streaming sites, including Spotify, Netflix and Disney+, and sites already recorded for protected video open in WebKit. Turning this off leaves them on the ordinary engine unless a site rule applies.
-- The Mac's Protected Video ▸ Engine picker still stores a preference. The shell passes `plays_protected_media_in_chromium: false` regardless of that preference. The earlier AppKit window used native FairPlay bridges for audio and video in Chromium. GPUI has no host for those bridges or for the prompt that followed a playback failure. The renderer scripts alone cannot provide playback.
-- `ui/window/engine_switch.rs` reapplies site rules to live tabs. An app-initiated load can switch either way. Navigation from inside a page can switch to WebKit. See [switching engines](engine-switching.md).
+## Playback
+
+Only a process running Chromium configures its renderer. The Chrome page delegate forwards top-level messages from the supported origins to the app's per-frame `BrowserGPUIFairPlay` host. Spotify uses an AVPlayer. The video bridge feeds media fragments to AVFoundation and positions video above the page. The service exchanges license requests with its license server. Browser replies are addressed to the originating frame and site. Players follow tab visibility and mute changes and stop on document teardown, renderer exit or page close.
+
+The shell uses `CorePageEnginePolicy` to filter failures. A capability probe on a bridged site does not trigger a move. A failure reported by its native player does. A service may have no FairPlay player or reject a license request in either engine. See [switching engines](engine-switching.md).
 
 ## Sign-in
 

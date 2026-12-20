@@ -409,7 +409,12 @@ impl PageEngines {
         {
             return active;
         }
-        if super::site_engines::opens_in_webkit(url, self.supports_site_rules(private)) {
+        if super::site_engines::opens_in_webkit(
+            url,
+            self.supports_site_rules(private),
+            private,
+            active == EngineKind::Chrome,
+        ) {
             EngineKind::WebKit
         } else {
             active

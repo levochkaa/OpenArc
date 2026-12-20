@@ -97,6 +97,8 @@ old preference and profile folder (`launch::migrate_from_cef`).
   `browser.settings.siteEngines` ("webkit" or "chromium"), else WebKit for streaming sites and sites whose protected
   video failed while `browser.settings.opensStreamingSitesInWebKit` is on; "chromium" is the engine pages open on
   otherwise, Ladybird too while it is active, and while WebKit is active every page is WebKit's.
+  On macOS the [protected video setting](protected-video.md) keeps sites served by the native FairPlay players
+  in Chromium until a player fails or the person selects WebKit.
   `PageEngines::create_tab_page` opens a tab's page on its site's engine. A page that goes to a WebKit site moves its
   tab there; an address the app loads (`PageEngine::load`) moves it either way, a link the page follows only to
   WebKit. A tab moving from a Chromium engine to WebKit takes its site's cookies along first, waiting 3 s at most,

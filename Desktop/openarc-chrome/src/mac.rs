@@ -104,6 +104,8 @@ unsafe extern "C" {
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
     fn oa_chrome_set_devtools_shown(shown: extern "C" fn(*mut c_void, PageId, *mut c_void), context: *mut c_void);
     fn oa_chrome_set_devtools_dock_side(side: c_int);
+    fn oa_chrome_set_fairplay(enabled: bool);
+    fn oa_chrome_set_media_failure(handler: extern "C" fn(PageId, *const c_char, *const c_char, *const c_char, bool));
     fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
     fn oa_chrome_set_peeks_link(
         handler: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char) -> bool,
@@ -603,6 +605,30 @@ pub fn set_devtools_shown(shown: impl Fn(PageId, usize) + 'static) {
 pub fn set_devtools_dock_side(side: i32) {
     // SAFETY: plain value; main thread.
     unsafe { oa_chrome_set_devtools_dock_side(side) }
+}
+
+/// Enable the app's AVFoundation players for new documents.
+pub fn set_fairplay(enabled: bool) {
+    // SAFETY: called on the main thread. Does not load the engine.
+    unsafe { oa_chrome_set_fairplay(enabled) }
+}
+
+/// Reports an EME error or a failure of the native player, on the main thread.
+pub fn set_media_failure(handler: impl Fn(PageId, String, String, String, bool) + 'static) {
+    type Handler = Box<dyn Fn(PageId, String, String, String, bool)>;
+    thread_local! { static HANDLER: std::cell::OnceCell<Handler> = const { std::cell::OnceCell::new() }; }
+    extern "C" fn report(page: PageId, url: *const c_char, system: *const c_char, reason: *const c_char, native: bool) {
+        HANDLER.with(|slot| {
+            if let Some(handler) = slot.get() {
+                handler(page, text(url), text(system), text(reason), native);
+            }
+        });
+    }
+    HANDLER.with(|slot| {
+        slot.set(Box::new(handler)).ok();
+    });
+    // SAFETY: the function lives for the process. All strings are copied before it returns.
+    unsafe { oa_chrome_set_media_failure(report) }
 }
 
 /// Takes the links a Shift-click opens, which go to Peek over the page's window unless the person turned Peek off: the

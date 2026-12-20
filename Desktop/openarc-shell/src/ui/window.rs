@@ -421,6 +421,8 @@ pub(crate) use translation::reset_choices as reset_translation_choices;
 pub use area_capture::CaptureArea;
 pub use calendar::JoinMeeting;
 pub use engine_switch::OpenPageInOtherEngine;
+#[cfg(target_os = "macos")]
+pub(crate) use engine_switch::carry_cookies;
 pub(crate) use engine_switch::reapply_site_engines;
 pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
 pub use site_controls::OpenExtensions;

@@ -597,18 +597,20 @@ impl SmallWindow {
         };
         surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
         let size = window.viewport_size();
+        let size = (f32::from(size.width) as i32, f32::from(size.height - BAR_HEIGHT) as i32);
+        let private = matches!(self.source, SmallWindowSource::Incognito(_));
+        let path = crate::profiles::path(Some(&self.profile));
         // SAFETY: the surface's handle is live while the surface is.
         let page = unsafe {
-            if matches!(self.source, SmallWindowSource::Incognito(_)) {
+            if cfg!(target_os = "macos")
+                && !self.source.is_sign_in()
+                && let Some(engines) = crate::engine::engines()
+            {
+                engines.create_tab_page(surface.parent(), size, url, false, path.as_deref(), private)
+            } else if private {
                 self.engine.create_private_page(surface.parent(), url, false)
             } else {
-                self.engine.create_page_in_profile(
-                    surface.parent(),
-                    (f32::from(size.width) as i32, f32::from(size.height - BAR_HEIGHT) as i32),
-                    url,
-                    false,
-                    crate::profiles::path(Some(&self.profile)).as_deref(),
-                )
+                self.engine.create_page_in_profile(surface.parent(), size, url, false, path.as_deref())
             }
         };
         if let Some(page) = page {
@@ -734,15 +736,31 @@ impl SmallWindow {
         if !self.source.allows_profile_selection() || profile == self.profile {
             return;
         }
+        let old_profile = std::mem::replace(&mut self.profile, profile);
+        if !self.replace_page(window, cx) {
+            self.profile = old_profile;
+            return;
+        }
+        if !self.url.is_empty() && self.url != "about:blank" {
+            let stored = openarc_core::site_profiles::remember(
+                prefs::text(prefs::key::SITE_PROFILES),
+                self.url.clone(),
+                self.profile.clone(),
+            );
+            prefs::set_text(prefs::key::SITE_PROFILES, Some(&stored));
+        }
+    }
+
+    /// Keep the old surface until a replacement in the new profile or engine is ready.
+    fn replace_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.close_search(cx);
         let previous = self.page.take();
-        let old_profile = std::mem::replace(&mut self.profile, profile);
+
         let url = if self.url.is_empty() { "about:blank".to_owned() } else { self.url.clone() };
         self.create_page(&url, window, cx);
         if self.page.is_none() {
-            self.profile = old_profile;
             self.page = previous;
-            return;
+            return false;
         }
         self.close_extension_popup(cx);
         self.permissions.clear(cx);
@@ -753,16 +771,50 @@ impl SmallWindow {
             surface.release();
             self.engine.close(page);
         }
-        if url != "about:blank" {
-            let stored = openarc_core::site_profiles::remember(
-                prefs::text(prefs::key::SITE_PROFILES),
-                url.clone(),
-                self.profile.clone(),
-            );
-            prefs::set_text(prefs::key::SITE_PROFILES, Some(&stored));
-        }
         self.focus_page(window, cx);
         cx.notify();
+        true
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn media_owner(&self, page: PageId, url: &str) -> Option<bool> {
+        (self.owns_page(page) && self.url == url && !self.source.is_sign_in())
+            .then_some(matches!(self.source, SmallWindowSource::Incognito(_)))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn follow_site_engine(&mut self, site: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::engine::EngineKind;
+        let Some(engines) = crate::engine::engines() else { return };
+        let Some((page, _)) = self.page.as_ref() else { return };
+        let page = *page;
+        let Some(private) = self.media_owner(page, &self.url) else { return };
+        if engines.active() != EngineKind::Chrome
+            || site.is_some_and(|site| openarc_core::page_engine::site(self.url.clone()).as_deref() != Some(site))
+        {
+            return;
+        }
+        let target = engines.kind_for_url(&self.url, private);
+        if target == engines.kind_of(page) {
+            return;
+        }
+        if target != EngineKind::WebKit {
+            self.replace_page(window, cx);
+            return;
+        }
+        let url = self.url.clone();
+        let path = crate::profiles::path(Some(&self.profile));
+        let carried = crate::ui::window::carry_cookies(&engines, page, &url, path.as_deref(), private, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            carried.recv().await.ok();
+            this.update_in(cx, |this, window, cx| {
+                if this.media_owner(page, &url) == Some(private) && engines.kind_for_url(&url, private) == target {
+                    this.replace_page(window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn render_profile_button(

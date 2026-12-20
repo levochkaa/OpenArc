@@ -1284,6 +1284,8 @@
 "browser.settings.protected_video.webkit.detail" = "Chromium 無法播放受保護影片的頁面在 WebKit 中重新打開，該頁面透過 Apple 的 FairPlay 進行播放，並且其網站一直在該頁面打開。 Prime Video 和其他串流媒體網站將立即開放。網站的 cookie 會隨之而來，因此您可以保持登入狀態； WebKit 頁面沒有副檔名。關閉，這樣的頁面提供了 WebKit。";
 "browser.settings.protected_video.webkit.detail.windows" = "如果頁面中的受保護影片無法由 Chromium 播放，該頁面會在系統網頁檢視中重新開啟，其網站此後也會一直在那裡開啟。網站的 Cookie 會一併帶過去，因此您會保持登入狀態；這些頁面沒有擴充功能。關閉時，此類頁面會改為提供在系統網頁檢視中開啟的選項。";
 "browser.settings.protected_video.webkit.detail.linux" = "如果頁面中的受保護影片無法由 Chromium 播放，該頁面會在系統網頁檢視中重新開啟，其網站此後也會一直在那裡開啟。網站的 Cookie 會一併帶過去，因此您會保持登入狀態；這些頁面沒有擴充功能。關閉時，此類頁面會改為提供在系統網頁檢視中開啟的選項。";
+"browser.settings.protected_video.auto.detail" = "Spotify、Netflix 和 Disney+ 在 Chromium 中使用 FairPlay。若播放失敗，網站會改用 WebKit 開啟。Prime Video 等其他服務直接使用 WebKit。";
+"browser.settings.protected_video.webkit_only.detail" = "串流網站會在 WebKit 中使用 Apple FairPlay，無法使用 Chromium 擴充功能。";
 "browser.settings.protected_video.fairplay.detail" = "Spotify、Netflix 和 Disney+ 仍保留在 Chromium 中，並帶有您的擴充功能：頁面可獲得 Apple 的 FairPlay，而本機播放器可以播放其歌曲並繪製其影片。實驗性的。";
 "browser.settings.protected_video.reset" = "忘記網站選擇";
 "browser.settings.protected_video.reset.detail" = "您使用「檢視」在其他引擎中開啟的網站 › 在 WebKit 或 Chromium 中開啟頁面，或移至 WebKit 來觀看影片的網站，將會依照建議再次開啟。";

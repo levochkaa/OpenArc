@@ -275,6 +275,7 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
     let engine_sender = sender.clone();
     // The built-in blocker, which the engine takes before it starts.
     crate::content_blocking::reload_settings();
+    openarc_chrome::set_fairplay(crate::engine::site_engines::ProtectedVideo::current().fairplay());
     openarc_chrome::set_request_filter(crate::content_blocking::should_block);
     // The app's openarc:// pages: an Easel's or a note's empty page, which the window draws over.
     openarc_chrome::set_scheme_pages(|host| {

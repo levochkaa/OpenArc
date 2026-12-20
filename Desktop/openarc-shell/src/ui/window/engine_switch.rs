@@ -25,6 +25,36 @@ fn moves_on_navigation(current: EngineKind, wanted: EngineKind, app_load: bool) 
     current != wanted && (app_load || wanted == EngineKind::WebKit)
 }
 
+/// Keep the original page visible until WebKit receives the cookies or the transfer times out.
+pub(crate) fn carry_cookies(
+    engines: &std::rc::Rc<crate::engine::PageEngines>,
+    from: PageId,
+    url: &str,
+    profile_path: Option<&str>,
+    private: bool,
+    cx: &App,
+) -> async_channel::Receiver<()> {
+    let (sender, carried) = async_channel::bounded::<()>(2);
+    let timeout = sender.clone();
+    engines.copy_cookies_to_webkit(
+        from,
+        url,
+        profile_path,
+        private,
+        Box::new(move || {
+            sender.try_send(()).ok();
+        }),
+    );
+    let timer = cx.background_executor().timer(COOKIE_WAIT);
+    cx.background_executor()
+        .spawn(async move {
+            timer.await;
+            timeout.try_send(()).ok();
+        })
+        .detach();
+    carried
+}
+
 impl BrowserWindow {
     /// Keep a working page when a changed site rule would send the tab to an engine without its store.
     fn can_move_to_engine(&self, tab: &str, target: EngineKind) -> bool {
@@ -143,24 +173,7 @@ impl BrowserWindow {
         }
         let profile = self.session.tab_profile(found);
         let profile_path = crate::profiles::path(profile.as_deref());
-        let (sender, carried) = async_channel::bounded::<()>(2);
-        let timeout = sender.clone();
-        engines.copy_cookies_to_webkit(
-            from,
-            &url,
-            profile_path.as_deref(),
-            self.windows.incognito,
-            Box::new(move || {
-                sender.try_send(()).ok();
-            }),
-        );
-        let timer = cx.background_executor().timer(COOKIE_WAIT);
-        cx.background_executor()
-            .spawn(async move {
-                timer.await;
-                timeout.try_send(()).ok();
-            })
-            .detach();
+        let carried = carry_cookies(&engines, from, &url, profile_path.as_deref(), self.windows.incognito, cx);
         cx.spawn_in(window, async move |this, cx| {
             carried.recv().await.ok();
             let current = CARRYING.with(|carrying| {

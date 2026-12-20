@@ -39,38 +39,50 @@ pub(super) fn render(
     ];
     agents.extend(agent_approvals(colors));
     let mut protected_video = Vec::new();
-    // The Mac's choice of what plays protected media: Chromium through Apple's FairPlay, or WebKit. Windows and
-    // Linux have no FairPlay, so no such row.
-    if cfg!(target_os = "macos") {
-        let fairplay = prefs::flag(key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM, true);
+    #[cfg(target_os = "macos")]
+    {
+        use crate::engine::site_engines::ProtectedVideo;
+        let mode = ProtectedVideo::current();
+        let (index, detail) = match mode {
+            ProtectedVideo::Automatic => (0, Some("browser.settings.protected_video.auto.detail")),
+            ProtectedVideo::Chromium => (1, Some("browser.settings.protected_video.fairplay.detail")),
+            ProtectedVideo::WebKit => (2, Some("browser.settings.protected_video.webkit_only.detail")),
+        };
         protected_video.push(super::picker(
             "fairplay-in-chromium",
             "browser.settings.protected_video.engine",
-            Some("browser.settings.protected_video.fairplay.detail"),
+            detail,
             vec![
+                ("auto".to_owned(), "Chromium → WebKit".to_owned()),
                 ("chromium".to_owned(), t("browser.settings.protected_video.engine.chromium")),
                 ("webkit".to_owned(), t("browser.settings.engine.webkit_option")),
             ],
-            Some(if fairplay { 0 } else { 1 }),
+            Some(index),
             true,
             colors,
             window,
             |value, cx| {
-                prefs::set_flag(key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM, value == "chromium");
+                let mode = match value {
+                    "chromium" => ProtectedVideo::Chromium,
+                    "webkit" => ProtectedVideo::WebKit,
+                    _ => ProtectedVideo::Automatic,
+                };
+                mode.select();
                 crate::ui::window::reapply_site_engines(cx);
             },
         ));
     }
-    protected_video.extend([
-        toggle(
-            "streaming-in-webkit",
-            "browser.settings.protected_video.webkit",
-            Some("browser.settings.protected_video.webkit.detail"),
-            key::MOVES_PROTECTED_VIDEO_TO_WEBKIT,
-            true,
-            colors,
-            |_, cx| crate::ui::window::reapply_site_engines(cx),
-        ),
+    #[cfg(not(target_os = "macos"))]
+    protected_video.push(toggle(
+        "streaming-in-webkit",
+        "browser.settings.protected_video.webkit",
+        Some("browser.settings.protected_video.webkit.detail"),
+        key::MOVES_PROTECTED_VIDEO_TO_WEBKIT,
+        true,
+        colors,
+        |_, cx| crate::ui::window::reapply_site_engines(cx),
+    ));
+    protected_video.push(
         controls::setting_row(
             Some("site-engines-reset"),
             t("browser.settings.protected_video.reset.detail"),
@@ -83,6 +95,8 @@ pub(super) fn render(
                 |_, cx| {
                     openarc_native::settings::remove_default(key::SITE_ENGINES);
                     openarc_native::settings::remove_default(key::PROTECTED_VIDEO_SITES);
+                    #[cfg(target_os = "macos")]
+                    crate::engine::site_engines::forget_private_failures();
                     crate::ui::window::reapply_site_engines(cx);
                     refresh(cx);
                 },
@@ -90,7 +104,7 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-    ]);
+    );
     // Haptics, dragging the window by a page's top and the theme websites may read are the Mac's alone: nothing
     // reads those switches on Windows and Linux.
     let mac = cfg!(target_os = "macos");

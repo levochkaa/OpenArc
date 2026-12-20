@@ -1284,6 +1284,8 @@
 "browser.settings.protected_video.webkit.detail" = "보호된 비디오 Chromium에서 재생할 수 없는 페이지가 WebKit에서 다시 열리고 Apple의 FairPlay로 재생되며 해당 사이트는 계속해서 열립니다. Prime Video 및 기타 스트리밍 사이트가 바로 열립니다. 사이트의 쿠키가 함께 제공되므로 로그인 상태가 유지됩니다. WebKit 페이지에는 확장자가 없습니다. 끄기, 해당 페이지는 대신 WebKit을 제공합니다.";
 "browser.settings.protected_video.webkit.detail.windows" = "Chromium에서 재생할 수 없는 보호된 비디오가 있는 페이지는 시스템 웹뷰에서 다시 열리며, 해당 사이트는 이후에도 계속 그곳에서 열립니다. 사이트의 쿠키도 함께 옮겨지므로 로그인 상태가 유지됩니다. 이러한 페이지에서는 확장 프로그램을 사용할 수 없습니다. 끄면 해당 페이지에서 시스템 웹뷰로 열지 선택할 수 있습니다.";
 "browser.settings.protected_video.webkit.detail.linux" = "Chromium에서 재생할 수 없는 보호된 비디오가 있는 페이지는 시스템 웹뷰에서 다시 열리며, 해당 사이트는 이후에도 계속 그곳에서 열립니다. 사이트의 쿠키도 함께 옮겨지므로 로그인 상태가 유지됩니다. 이러한 페이지에서는 확장 프로그램을 사용할 수 없습니다. 끄면 해당 페이지에서 시스템 웹뷰로 열지 선택할 수 있습니다.";
+"browser.settings.protected_video.auto.detail" = "Spotify, Netflix, Disney+는 Chromium에서 FairPlay를 사용합니다. 재생에 실패하면 WebKit에서 사이트를 다시 엽니다. Prime Video 등은 처음부터 WebKit에서 엽니다.";
+"browser.settings.protected_video.webkit_only.detail" = "스트리밍 사이트는 WebKit에서 Apple FairPlay를 사용합니다. Chromium 확장 프로그램은 사용할 수 없습니다.";
 "browser.settings.protected_video.fairplay.detail" = "Spotify, Netflix 및 Disney+는 확장 기능을 통해 Chromium에 유지됩니다. 페이지는 Apple의 FairPlay를 가져오고 기본 플레이어는 노래를 재생하고 비디오를 그립니다. 실험적입니다.";
 "browser.settings.protected_video.reset" = "웹사이트 선택은 잊어버리세요";
 "browser.settings.protected_video.reset.detail" = "WebKit 또는 Chromium에서 보기 > 페이지 열기를 사용하여 다른 엔진에서 열었거나 비디오를 위해 WebKit으로 이동한 웹 사이트는 권장대로 다시 열립니다.";

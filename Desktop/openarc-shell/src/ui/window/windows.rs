@@ -280,6 +280,16 @@ pub(crate) fn open_first(
             }
         })
         .detach();
+        let (failures, failed) = async_channel::unbounded();
+        openarc_chrome::set_media_failure(move |page, url, system, reason, native| {
+            failures.try_send((page, url, system, reason, native)).ok();
+        });
+        cx.spawn(async move |cx| {
+            while let Ok((page, url, system, reason, native)) = failed.recv().await {
+                cx.update(|cx| protected_media_failed(page, &url, system, reason, native, cx));
+            }
+        })
+        .detach();
         // A Shift-clicked link, which opens in Peek over its page's window.
         let (links, clicked) = async_channel::unbounded::<(PageId, String)>();
         let links_for_engines = links.clone();
@@ -546,6 +556,10 @@ fn start(
         // A window gone without its close handler leaves the list too.
         if cx.has_global::<Windows>() {
             cx.global_mut::<Windows>().entries.retain(|entry| entry.handle.window_id() != closed);
+            #[cfg(target_os = "macos")]
+            if !cx.global::<Windows>().entries.iter().any(|entry| entry.incognito) {
+                crate::engine::site_engines::forget_private_failures();
+            }
         }
         if should_quit_after_close(cx.windows()) {
             cx.quit();
@@ -1551,6 +1565,10 @@ pub(crate) fn move_pages_to_active_engine(only_site: Option<&str>, cx: &mut App)
     for handle in handles {
         handle.update(cx, |view, window, cx| view.move_pages_to_active_engine(only_site, window, cx)).ok();
     }
+    #[cfg(target_os = "macos")]
+    for handle in crate::ui::small_window::handles(cx) {
+        handle.update(cx, |view, window, cx| view.follow_site_engine(only_site, window, cx)).ok();
+    }
 }
 
 /// The engine pages are made with, and whether windows come to the front as they open.
@@ -1937,6 +1955,36 @@ fn open_peek(page: PageId, url: String, cx: &mut App) {
         .map(|entry| entry.handle);
     if let Some(owner) = owner {
         owner.update(cx, |view, window, cx| view.open_peek(page, url, window, cx)).ok();
+    }
+}
+
+/// Recheck the tab after crossing the event queue. A late error must not move a new document.
+#[cfg(target_os = "macos")]
+fn protected_media_failed(page: PageId, url: &str, system: String, reason: String, native: bool, cx: &mut App) {
+    let Some(engines) = crate::engine::engines() else { return };
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let Some(private) = windows
+        .entries
+        .iter()
+        .find_map(|entry| {
+            let view = entry.view.upgrade()?;
+            let view = view.read(cx);
+            let tab = view.tabs_by_page.get(&page)?;
+            (view.session.tab(tab)?.url() == url).then_some(entry.incognito)
+        })
+        .or_else(|| {
+            crate::ui::small_window::handles(cx)
+                .into_iter()
+                .find_map(|handle| handle.read(cx).ok()?.media_owner(page, url))
+        })
+    else {
+        return;
+    };
+    if !engines.supports_site_rules(private) || engines.active() != crate::engine::EngineKind::Chrome {
+        return;
+    }
+    if let Some(site) = crate::engine::site_engines::remember_failure(url, system, reason, native, private) {
+        move_pages_to_active_engine(Some(&site), cx);
     }
 }
 
