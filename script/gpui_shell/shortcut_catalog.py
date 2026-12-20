@@ -84,7 +84,7 @@ def help_titles(body: str, keys: dict, defaults: dict, commands: list) -> dict:
 def command_bar_lines(commands: list, helps: dict) -> list:
     """`COMMAND_BAR`: each command's help title, the words the command bar also finds it by and its symbol
     (`commandBarSearchAliases`, `commandBarSystemImageName`)."""
-    model = (SWIFT / "BrowserChromeModel.swift").read_text()
+    model = (SWIFT / "BrowserCommandBarWords.swift").read_text()
     aliases = switch_cases(model, "var commandBarSearchAliases: [String] {")
     symbols = switch_cases(model, "var commandBarSystemImageName: String {")
     note_symbol = re.search(r'static let symbolName = "([^"]+)"', (SWIFT / "BrowserNotes.swift").read_text())
