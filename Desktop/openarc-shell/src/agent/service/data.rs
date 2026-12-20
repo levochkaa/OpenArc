@@ -295,8 +295,19 @@ pub(super) async fn remove_login(cx: &gpui::AsyncApp, params: &Params) -> Answer
     }
 }
 
+/// A desktop without an agent approval flow cannot offer saved sign-ins. Report this
+/// separately from a supported store that has no matching entries.
+fn require_sign_in_support() -> Result<(), String> {
+    if cfg!(target_os = "macos") || crate::credentials::file_store().is_some() {
+        Ok(())
+    } else {
+        Err("Agent access to saved sign-ins is unavailable in this desktop build. Sign in in the browser.".into())
+    }
+}
+
 /// Names only: the saved sign-ins for a site, never their passwords.
 pub(super) fn logins(params: &Params) -> Answer {
+    require_sign_in_support()?;
     let host = text(params, "host").map(str::to_lowercase);
     Ok(saved_logins()
         .into_iter()
@@ -333,6 +344,7 @@ async fn approve(cx: &gpui::AsyncApp, username: &str, host: &str) -> bool {
 /// Signs in on the page with its site's saved sign-in once the person allows it; the browser fills the password into
 /// the main frame, and scripts stay off on the page until it navigates.
 pub(super) async fn sign_in(cx: &gpui::AsyncApp, params: &Params) -> Answer {
+    require_sign_in_support()?;
     let (target, page) = loaded_target(cx, params).await?;
     if !cx.update(|cx| target.window.read(cx).is_ok_and(|view| view.agent_can_sign_in(page))) {
         return Err("Passwords are not available on this page.".into());
