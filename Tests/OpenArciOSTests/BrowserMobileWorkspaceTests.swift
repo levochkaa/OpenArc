@@ -421,8 +421,12 @@ func mobileCorruptOrUnknownVersionRemainsIntactUntilSuccessfulRestoreRetry(unkno
 @MainActor @Test func mobileSwitcherListsTabsOldestFirstByLastSelection() async throws {
     let f = MobileWorkspaceFixture()
     defer { f.cleanup() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: BrowserMobileTabLayout.recentKey)
     let workspace = BrowserMobileWorkspace(
-        engine: MobileWorkspaceEngine(), store: BrowserMobileFileSessionStore(fileURL: f.url),
+        engine: MobileWorkspaceEngine(), store: BrowserMobileFileSessionStore(fileURL: f.url), preferences: defaults,
     )
     await workspace.restore()
     workspace.submit("https://one.example/")
@@ -432,15 +436,23 @@ func mobileCorruptOrUnknownVersionRemainsIntactUntilSuccessfulRestoreRetry(unkno
     workspace.submitInNewTab("https://three.example/")
     let third = try #require(workspace.selectedTabID)
     #expect(Set([first, second, third]).count == 3, "A loaded tab opens new pages in new tabs")
-    #expect(workspace.switcherTabs(movingRecent: true).map(\.id) == [first, second, third])
+    #expect(workspace.switcherTabs.map(\.id) == [first, second, third])
 
     workspace.selectTab(id: first)
     #expect(
-        workspace.switcherTabs(movingRecent: true).map(\.id) == [second, third, first],
+        workspace.switcherTabs.map(\.id) == [second, third, first],
         "The selected tab moves to the newest end",
     )
-    #expect(workspace.switcherTabs(movingRecent: false).map(\.id) == [first, second, third])
     #expect(workspace.recentTabIDs.prefix(3) == [first, third, second])
+    defaults.set(false, forKey: BrowserMobileTabLayout.recentKey)
+    #expect(workspace.switcherTabs.map(\.id) == [second, third, first])
+    workspace.selectTab(id: second)
+    defaults.set(true, forKey: BrowserMobileTabLayout.recentKey)
+    #expect(workspace.switcherTabs.map(\.id) == [second, third, first])
+    workspace.selectTabInPlace(id: third)
+    #expect(workspace.switcherTabs.map(\.id) == [second, third, first])
+    workspace.selectTab(id: second)
+    #expect(workspace.switcherTabs.map(\.id) == [third, first, second])
 }
 
 // MARK: - MobileWorkspaceFixture

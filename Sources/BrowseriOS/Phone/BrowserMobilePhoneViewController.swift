@@ -71,17 +71,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         ]
     }
 
-    /// Where the status corner is its own block (iPhone Duo), search and the
-    /// switcher hide the status bar: their cards pass under the block.
     override var prefersStatusBarHidden: Bool {
-        (fullWidth && mode == .browsing) || (statusCorner != nil && Self.hidesStatusCorner(mode))
-    }
-
-    /// Where the status bar is a column at the side (iPhone Duo), it lies
-    /// down along the top while the page menu stands taller than the column,
-    /// so the menu's top row is not under it.
-    @available(iOS 27.1, *) override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
-        pageMenuReachesStatus ? .disabled : .automatic
+        if fullWidth, mode == .browsing || mode == .pageMenu { return true }
+        if mode == .pageMenu, BrowserMobileTabLayout.isDuo { return pagePanel.isDisplayExpanded }
+        return statusCorner != nil && Self.hidesStatusCorner(mode)
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -110,9 +103,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     self.homeLogo.alpha = visible ? 1 : 0
                 }
             }
-            if mode != .pageMenu {
-                updateVerticalBar(pageMenuHeight: nil)
-            }
             // The loading line belongs to the page; the switcher, search and
             // the page menu hide it.
             bar.loadingLine.isHidden = mode != .browsing
@@ -122,7 +112,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     self.downloadToasts.alpha = visible ? 1 : 0
                 }
             }
-            if fullWidth || (statusCorner != nil && Self.hidesStatusCorner(mode) != Self.hidesStatusCorner(oldValue)) {
+            if mode != oldValue, BrowserMobileTabLayout.isDuo || statusCorner != nil {
                 setNeedsStatusBarAppearanceUpdate()
             }
         }
@@ -175,9 +165,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// The switcher's chosen card is growing into the page.
     private var isLeavingSwitcher = false
     private var statusCorner: CGRect?
-    /// The bottom of the status column, while the status bar is one.
-    private var statusColumnBottom: CGFloat?
-    private var pageMenuReachesStatus = false
     private var appliedObscuredInsets: UIEdgeInsets?
     private var appliedViewportInsets: (minimum: UIEdgeInsets, maximum: UIEdgeInsets)?
     private let emptyState = UIStackView()
@@ -534,6 +521,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         becomeFirstResponder()
+        setNeedsStatusBarAppearanceUpdate()
+        updateObscuredInsets()
         render()
     }
 
@@ -647,9 +636,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             settlingTab?.until = max(settling.until, CACurrentMediaTime() + Self.backdropSettleDelay)
         }
         sampleBackdrop()
-        updateTabStack()
+        let ordered = workspace.switcherTabs
+        updateTabStack(ordered)
         bar.insecureBadge.isHidden = tab?.state.url?.scheme?.lowercased() != "http"
-        requestIcons()
+        favicons.requestIcons(for: ordered, in: workspace)
         updateEmptyState()
         updateStatusBand()
         bar.isHidden = workspace.isFindInPageVisible && mode == .browsing
@@ -755,9 +745,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // bar; the last block stays until the next one is reported.
         guard let corner, corner != statusCorner else { return }
         statusCorner = corner
-        if corner.height > corner.width {
-            statusColumnBottom = corner.maxY
-        }
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -817,7 +804,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
             let height = pageMenuHeight
             surface.frame = CGRect(x: 0, y: size.height - height, width: size.width, height: height)
             pagePanel.frame.size = CGSize(width: size.width, height: height)
-            updateVerticalBar(pageMenuHeight: height)
         case .browsing, .switcher: break
         }
     }
@@ -983,8 +969,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         if state?.statusColor == nil { updateStatusBand() }
     }
 
-    private func updateTabStack() {
-        let ordered = workspace.switcherTabs.filter { $0.id != workspace.selectedTabID }
+    private func updateTabStack(_ tabs: [BrowserMobileTab]? = nil) {
+        let entries = tabs ?? workspace.switcherTabs
+        let ordered = entries.filter { $0.id != workspace.selectedTabID }
         let front = ordered.last
         let back = ordered.dropLast().last
         let width = max(view.bounds.width, 1)
@@ -994,11 +981,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             front: front.flatMap { thumbnails.image(for: $0.id) },
             back: back.flatMap { thumbnails.image(for: $0.id) },
         )
-        bar.tabStack.accessibilityValue = String(workspace.switcherTabs.count)
-    }
-
-    private func requestIcons() {
-        favicons.requestIcons(for: workspace.switcherTabs, in: workspace)
+        bar.tabStack.accessibilityValue = String(entries.count)
     }
 
     @objc private func iconsChanged() {
@@ -1650,19 +1633,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         updatePagePanel()
         let height = pageMenuHeight
         openPagePanel(height: height)
-        updateVerticalBar(pageMenuHeight: height)
-    }
-
-    /// Lays the status column down along the top while the page menu reaches it.
-    private func updateVerticalBar(pageMenuHeight: CGFloat?) {
-        let reaches = mode == .pageMenu && pageMenuHeight.flatMap { height in
-            statusColumnBottom.map { view.bounds.height - height < $0 }
-        } == true
-        guard reaches != pageMenuReachesStatus else { return }
-        pageMenuReachesStatus = reaches
-        if #available(iOS 27.1, *) {
-            setNeedsUpdateOfVerticalBarConfiguration()
-        }
+        setNeedsStatusBarAppearanceUpdate()
     }
 
     private func updatePagePanel() {
@@ -1771,7 +1742,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return
         }
         let height = pageMenuHeight
-        updateVerticalBar(pageMenuHeight: height)
+        setNeedsStatusBarAppearanceUpdate()
         UIView.animate(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
@@ -2427,7 +2398,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
     // MARK: Switcher
 
     @objc private func tabLayoutChanged() {
+        refreshStatusCorner()
         setNeedsStatusBarAppearanceUpdate()
+        updateObscuredInsets()
+        switcher?.pageInsets = switcherInsets
         view.setNeedsLayout()
         updateTabStack()
         guard let switcher, !isAnimatingSwitcher else { return }

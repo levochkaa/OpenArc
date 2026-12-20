@@ -437,8 +437,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         }
         // Newer cards over older ones. Cards already in that order stay where
         // they are, so one leaving keeps its place among them.
-        let order = cardsLayer.subviews.compactMap { view in entries.firstIndex { cards[$0.id] === view } }
-        if order != order.sorted() || order.count != entries.count {
+        let views = cardsLayer.subviews
+        if views.count != entries.count || !zip(views, entries).allSatisfy({ $0 === cards[$1.id] }) {
             for entry in entries {
                 if let card = cards[entry.id] { cardsLayer.bringSubviewToFront(card) }
             }
@@ -486,9 +486,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     /// Places the cards of the tabs `includes` picks, all of them by default.
     func layoutCards(where includes: (String) -> Bool = { _ in true }) {
+        let tiles = isGrid ? grid : nil
+        cardsLayer.bounds.origin.y = isGrid ? scroller.contentOffset.y : 0
         for (index, entry) in entries.enumerated() where includes(entry.id) {
             guard let card = cards[entry.id], card !== liftedCard, !card.isDetached else { continue }
-            let frame = cardFrame(index: index, position: position)
+            let frame = tiles?.frame(at: index) ?? rowFrame(index: index, position: position)
             card.bounds.size = frame.size
             card.center = CGPoint(x: frame.midX, y: frame.midY)
             card.gridShare = isGrid ? 1 : 0
@@ -505,7 +507,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isResizing, !holdsCards else { return }
         if isGrid {
-            layoutCards()
+            // Grid frames stay in content coordinates throughout a scroll.
+            cardsLayer.bounds.origin.y = scrollView.contentOffset.y
             return
         }
         let step = max(bounds.width * Self.scrollStep, 1)

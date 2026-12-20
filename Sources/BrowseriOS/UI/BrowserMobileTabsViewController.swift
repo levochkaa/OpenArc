@@ -174,6 +174,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private var startedSessionID: ObjectIdentifier?
     private weak var phoneSpacePan: UIPanGestureRecognizer?
 
+    /// The Space tab the open mobile tab shows, marked in the rows.
+    private var highlightedTabID: String?
+
     var sidebarDragHasHoverProjection: Bool { isApplyingHoverProjection }
 
     var sidebarDragHasNativeHold: Bool {
@@ -203,9 +206,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         guard workspace.profileDocument != nil else { return workspace.tabs }
         return listedTabs.filter { $0.placement == .app || $0.spaceID == workspace.selectedSpaceID }
     }
-
-    /// The Space tab the open mobile tab shows, marked in the rows.
-    private var highlightedTabID: String? { highlightedTabID(inSpace: workspace.selectedSpaceID) }
 
     /// Previews include the side insets. A full-width step takes every row
     /// past the screen edge, including the area under a vertical tab bar.
@@ -818,10 +818,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     /// The tab of `spaceID` the open mobile tab shows.
-    private func highlightedTabID(inSpace spaceID: String?) -> String? {
+    private func highlightedTabID(inSpace spaceID: String?, tabs: [BrowserMobileTab]? = nil) -> String? {
         guard workspace.profileDocument != nil else { return workspace.selectedTabID }
         guard let selected = workspace.selectedTab, !selected.isPrivate else { return nil }
-        return workspace.spaceTabs
+        return (tabs ?? workspace.spaceTabs)
             .first {
                 ($0.placement == .app || $0.spaceID == spaceID) && $0.urlString == selected.urlString
             }?.id
@@ -1216,8 +1216,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         cell.accessibilityTraits = [.button]
         cell.accessibilityIdentifier = nil
         cell.accessibilityValue = nil
-        cell.contentConfiguration = nil
-        cell.backgroundConfiguration = .listCell()
         var content = cell.defaultContentConfiguration()
         switch row {
         case .tab(let id, _):
@@ -1739,7 +1737,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         renderedDocument = workspace.profileDocument
         renderedSpaceID = workspace.selectedSpaceID
         let listed = listedTabs
-        renderedAvailableTabIDs = Set(spaceListedTabs.map(\.id))
+        highlightedTabID = highlightedTabID(inSpace: workspace.selectedSpaceID, tabs: listed)
+        renderedAvailableTabIDs = Set(listed.lazy
+            .filter {
+                self.workspace.profileDocument == nil || $0.placement == .app || $0.spaceID == self.workspace
+                    .selectedSpaceID
+            }
+            .map(\.id))
         renderedTabs = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if structuralChange, let animation = rowChangeAnimation,
            let (deleted, inserted) = rowChanges(from: oldRows, to: newRows)

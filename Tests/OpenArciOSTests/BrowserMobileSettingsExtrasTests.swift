@@ -453,9 +453,10 @@ private func scratchDefaults() throws -> UserDefaults {
     scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
     switcher.scrollViewDidScroll(scroll)
     let card = try #require(switcher.card(for: "12"))
-    let initial = card.frame
-    #expect(switcher.bounds.contains(card.center))
-    switcher.beginLayoutPinch(at: card.center)
+    let initial = switcher.convert(card.bounds, from: card)
+    let touch = CGPoint(x: initial.midX, y: initial.midY)
+    #expect(switcher.bounds.contains(touch))
+    switcher.beginLayoutPinch(at: touch)
     switcher.updateLayoutPinch(1.5)
     switcher.endLayoutPinch(commit: true)
     #expect(switcher.position == 12)
@@ -468,7 +469,7 @@ private func scratchDefaults() throws -> UserDefaults {
     switcher.endLayoutPinch(commit: true)
     #expect(switcher.isGrid)
     #expect(switcher.position == 12)
-    #expect(abs(card.frame.midY - initial.midY) < 1)
+    #expect(abs(switcher.convert(card.bounds, from: card).midY - initial.midY) < 1)
 }
 
 @Test func quickPinchBypassesNeighborsWhileHoldingAndSlidingRevealThem() {
@@ -607,4 +608,19 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(Service.cached(Service.cacheKey(url: url, text: "new", cloud: false, isPrivate: false)) == nil)
     #expect(Service.cached(Service.cacheKey(url: url, text: "page", cloud: true, isPrivate: false)) == nil)
     #expect(Service.cacheKey(url: url, text: "page", cloud: false, isPrivate: true) == nil)
+}
+
+@MainActor @Test func gridScrollKeepsCardContentCoordinatesAndMovesHitTargets() throws {
+    let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+    view.setGrid(true, animated: false)
+    view.setEntries((0..<24).map { .init(id: String($0), title: "Tab", urlString: "") }, focus: 0)
+    view.layoutIfNeeded()
+    let scroll = try #require(view.subviews.compactMap { $0 as? UIScrollView }.first)
+    let card = try #require(view.card(for: "4"))
+    let before = card.frame
+    scroll.contentOffset.y = 320
+    #expect(card.frame == before)
+    let position = try #require(view.cardFrame(for: "4"))
+    #expect(position == before.offsetBy(dx: 0, dy: -320))
+    #expect(view.convert(card.bounds, from: card) == position)
 }

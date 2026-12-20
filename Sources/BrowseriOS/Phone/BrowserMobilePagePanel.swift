@@ -224,7 +224,8 @@ final class BrowserMobilePagePanel: UIView {
         }
         displayGroup.frame = CGRect(x: inset, y: displayTop, width: width, height: displayHeight)
         displayHeader.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
-        displayChevron.frame = CGRect(x: width - 16 - 18, y: 0, width: 18, height: Self.rowHeight)
+        displayChevron.bounds.size = CGSize(width: 18, height: 18)
+        displayChevron.center = CGPoint(x: width - 25, y: Self.rowHeight / 2)
         displayChevron.transform = isDisplayExpanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
         // Closed, the rows gather under the header, so opening and closing
         // spread them out of it and squeeze them back in.

@@ -38,11 +38,28 @@ struct BrowserMobileTab: Identifiable, Equatable {
     private(set) var tabs = [BrowserMobileTab]()
     private(set) var selectedTabID: String? {
         didSet {
-            guard let selectedTabID, !keepsRecentOrder, recentTabIDs.first != selectedTabID else { return }
-            recentTabIDs.removeAll { $0 == selectedTabID }
-            recentTabIDs.insert(selectedTabID, at: 0)
-            let privateIDs = Set(tabs.filter(\.isPrivate).map(\.id))
-            scenePreferences?.set(recentTabIDs.filter { !privateIDs.contains($0) }, forKey: selectionKey + ".recent")
+            guard let selectedTabID, !keepsRecentOrder else { return }
+            if recentTabIDs.first != selectedTabID {
+                if !recentTabIDs.contains(selectedTabID),
+                   tabs.first(where: { $0.id == selectedTabID })?.placement != .temporary
+                {
+                    switcherInput = nil
+                }
+                recentTabIDs.removeAll { $0 == selectedTabID }
+                recentTabIDs.insert(selectedTabID, at: 0)
+                let privateIDs = Set(tabs.filter(\.isPrivate).map(\.id))
+                scenePreferences?.set(
+                    recentTabIDs.filter { !privateIDs.contains($0) },
+                    forKey: selectionKey + ".recent",
+                )
+            }
+            if isReady, oldValue != selectedTabID, movesRecent {
+                reconcileSwitcher()
+                if switcherIDs.last != selectedTabID, let index = switcherIDs.firstIndex(of: selectedTabID) {
+                    switcherIDs.append(switcherIDs.remove(at: index))
+                    saveSwitcher()
+                }
+            }
         }
     }
 
@@ -92,6 +109,10 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// Links from other apps that arrived before the tabs were restored.
     private var pendingOpenedLinks = [URL]()
 
+    // Visual order survives preference changes independently of the history used on close.
+    private var switcherIDs = [String]()
+    private var switcherInput: [CoreSwitcherTab]?
+
     var syncSession: BrowserMobileSyncSession? { profileDocument?.syncSession }
     var downloads: BrowserMobileDownloads? { profileDocument?.downloads }
 
@@ -120,10 +141,10 @@ struct BrowserMobileTab: Identifiable, Equatable {
         }
     }
 
-    /// The tabs a phone's switcher lists, the oldest first: the ones this
-    /// window showed by last selection, after them the rest by activity.
     var switcherTabs: [BrowserMobileTab] {
-        switcherTabs(movingRecent: BrowserMobileTabLayout.movesRecent(scenePreferences ?? .standard))
+        reconcileSwitcher()
+        let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        return switcherIDs.compactMap { byID[$0] }
     }
 
     var supportsArchive: Bool { profileDocument?.supportsArchive == true }
@@ -167,6 +188,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
         set { selectedTab.map { engine.setReading(id: $0.runtimeID, newValue) } }
     }
 
+    private var movesRecent: Bool { BrowserMobileTabLayout.movesRecent(scenePreferences ?? .standard) }
+
     private var canEdit: Bool {
         isReady && !isClosed && !isRestoring && (profileDocument?.canEdit ?? true)
     }
@@ -175,10 +198,12 @@ struct BrowserMobileTab: Identifiable, Equatable {
 
     init(
         engine: any BrowserMobileEngine, store: any BrowserMobileSessionStoring,
+        preferences: UserDefaults? = nil,
         navigationResolver: BrowserNavigationResolver = BrowserNavigationResolver(),
     ) {
         self.engine = engine
         self.store = store
+        self.scenePreferences = preferences
         self.navigationResolver = navigationResolver
         (engine as? BrowserWebKitEngine)?
             .onPrivateNavigation = { [weak self] in self?.submitInNewPrivateTab($0.absoluteString) }
@@ -202,25 +227,6 @@ struct BrowserMobileTab: Identifiable, Equatable {
             .onPrivateNavigation = { [weak self] in self?.submitInNewPrivateTab($0.absoluteString) }
         engine.onEvent = { [weak self] event in self?.receive(event) }
         engine.onPopupCreated = { [weak self] runtimeID, url in self?.adoptPopup(runtimeID: runtimeID, url: url) }
-    }
-
-    func switcherTabs(movingRecent: Bool) -> [BrowserMobileTab] {
-        let activity = Dictionary(
-            (profileDocument?.mobileTabs ?? []).map { entry in
-                (entry.id, entry.record.lastActivityAt?.timeIntervalSince1970 ?? 0)
-            },
-        ) { first, _ in first }
-        // The Rust core (`mobile_workspace`) orders them.
-        let order = coreMobileSwitcherOrder(
-            tabs: tabs.map { tab in
-                CoreSwitcherTab(
-                    id: tab.id, temporary: tab.placement == .temporary,
-                    unloaded: unloadedPersistentIDs.contains(tab.id), activity: activity[tab.id] ?? 0,
-                )
-            },
-            recent: recentTabIDs,
-        )
-        return (movingRecent ? order : order.sorted()).map { tabs[Int($0)] }
     }
 
     /// A Favorite or pinned Space tab with this address, which Pin added or a computer holds.
@@ -822,6 +828,46 @@ struct BrowserMobileTab: Identifiable, Equatable {
         return await flushPersistence()
     }
 
+    private func reconcileSwitcher() {
+        guard isReady else { return }
+        let input = tabs.map { tab in
+            CoreSwitcherTab(
+                id: tab.id,
+                temporary: tab.placement == .temporary,
+                unloaded: unloadedPersistentIDs.contains(tab.id),
+                activity: 0,
+            )
+        }
+        guard switcherInput != input else { return }
+        let initial = switcherIDs.isEmpty
+        switcherInput = input
+        let restoreRecent = initial && movesRecent
+        var candidates = input
+        if restoreRecent, let profileDocument {
+            let activity = Dictionary(
+                profileDocument.mobileTabs.map { ($0.id, $0.record.lastActivityAt?.timeIntervalSince1970 ?? 0) },
+                uniquingKeysWith: { first, _ in first },
+            )
+            for index in candidates.indices {
+                candidates[index].activity = activity[candidates[index].id] ?? 0
+            }
+        }
+        let order = coreMobileSwitcherOrder(tabs: candidates, recent: recentTabIDs)
+        let listed = (restoreRecent ? order : order.sorted()).map { tabs[Int($0)].id }
+        var remaining = Set(listed)
+        let next = switcherIDs.filter { remaining.remove($0) != nil } + listed.filter { remaining.contains($0) }
+        if next != switcherIDs {
+            switcherIDs = next
+            saveSwitcher()
+        }
+    }
+
+    private func saveSwitcher() {
+        guard let scenePreferences else { return }
+        let privateIDs = Set(tabs.filter(\.isPrivate).map(\.id))
+        scenePreferences.set(switcherIDs.filter { !privateIDs.contains($0) }, forKey: selectionKey + ".switcher")
+    }
+
     private func openPendingLinks() {
         let links = pendingOpenedLinks
         pendingOpenedLinks = []
@@ -842,6 +888,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             engine.setDownloads(document.downloads)
             downloadsObserver = document.downloads?.observe { [weak self] in self?.notify() }
             selectedSpaceID = scenePreferences?.string(forKey: selectionKey + ".space")
+            switcherIDs = scenePreferences?.stringArray(forKey: selectionKey + ".switcher") ?? []
             recentTabIDs = scenePreferences?.stringArray(forKey: selectionKey + ".recent") ?? []
             selectedTabID = scenePreferences?.string(forKey: selectionKey + ".tab")
             if selectedSpaceID == nil {
@@ -859,6 +906,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             isReady = true
             documentObserver = document.observe { [weak self] snapshot in self?.applyProfile(snapshot) }
             ensureMobileTab()
+            reconcileSwitcher()
             recordSelectionActivity()
             syncSession?.setSceneActive(isSyncActive, sceneID: sceneID)
             openPendingLinks()
