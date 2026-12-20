@@ -228,6 +228,30 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     bindings
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct PanelMenu {
+    pub available: bool,
+    pub navigation: super::panel_actions::Navigation,
+    pub web: bool,
+    pub matches: bool,
+}
+
+thread_local! {
+    static PANEL:std::cell::Cell<Option<(gpui::WindowId,PanelMenu)>>=const{std::cell::Cell::new(None)};
+}
+
+pub(super) fn panel(id: gpui::WindowId, state: PanelMenu, cx: &gpui::App) {
+    if PANEL.replace(Some((id, state))) != Some((id, state)) {
+        refresh(cx);
+    }
+}
+pub(super) fn clear_panel(id: gpui::WindowId, cx: &gpui::App) {
+    if PANEL.get().is_some_and(|(owner, _)| owner == id) {
+        PANEL.set(None);
+        refresh(cx);
+    }
+}
+
 thread_local! {
     /// The state the menus were set for last, so they can be set again as the keys change.
     static LAST: std::cell::RefCell<MenuState> = std::cell::RefCell::new(MenuState::default());
@@ -256,6 +280,8 @@ pub(crate) fn page_engine_title(on_webkit: bool) -> String {
 pub fn menus(state: &MenuState) -> Vec<Menu> {
     use super::{text_services, window::menu_commands as commands};
     let extra = &state.extra;
+    let panel = PANEL.get().map(|(_, state)| state);
+    let has_page = panel.map_or(extra.has_tab, |p| p.available);
     let [undo, redo] = text_services::undo_items();
     let spaces = state.spaces.iter().zip(&state.space_ids).enumerate().map(|(index, (title, id))| {
         let title = if title.is_empty() {
@@ -322,8 +348,8 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     .disabled(!extra.has_tab),
                 MenuItem::action(t("browser.capture.portrait"), super::window::CaptureInPortraitMode)
                     .disabled(!state.can_capture_area || !cfg!(target_os = "macos")),
-                MenuItem::action(t("browser.menu.save_page_as"), commands::SavePageAs).disabled(!extra.has_tab),
-                MenuItem::action(t("browser.menu.print"), commands::PrintPage).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.menu.save_page_as"), commands::SavePageAs).disabled(!has_page),
+                MenuItem::action(t("browser.menu.print"), commands::PrintPage).disabled(!has_page),
                 MenuItem::separator(),
                 MenuItem::action(t("browser.bookmarks.add_page_title"), super::window::ToggleBookmark),
             ])
@@ -359,9 +385,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                         // AppKit's has no action for a browser window either.
                         unavailable("browser.menu.find_and_replace"),
                         MenuItem::action(t("browser.menu.find_next"), commands::FindNext)
-                            .disabled(!extra.can_step_find),
+                            .disabled(!panel.map_or(extra.can_step_find, |p| p.matches)),
                         MenuItem::action(t("browser.menu.find_previous"), commands::FindPrevious)
-                            .disabled(!extra.can_step_find),
+                            .disabled(!panel.map_or(extra.can_step_find, |p| p.matches)),
                         MenuItem::action(t("browser.menu.use_selection_to_find"), commands::UseSelectionToFind)
                             .disabled(!extra.has_tab),
                         MenuItem::action(t("browser.menu.jump_to_selection"), commands::JumpToSelection)
@@ -421,9 +447,10 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     ToggleOpenPinnedTabs,
                 ),
                 MenuItem::separator(),
-                MenuItem::action(t("browser.navigation.stop_loading"), StopLoading),
-                MenuItem::action(t("browser.menu.refresh_page"), Reload),
-                MenuItem::action(t("browser.menu.force_refresh"), commands::ForceReload).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.navigation.stop_loading"), StopLoading)
+                    .disabled(panel.is_some_and(|p| !p.navigation.loading)),
+                MenuItem::action(t("browser.menu.refresh_page"), Reload).disabled(panel.is_some_and(|p| !p.available)),
+                MenuItem::action(t("browser.menu.force_refresh"), commands::ForceReload).disabled(!has_page),
                 MenuItem::action(t("browser.menu.clear_cookies_and_refresh"), commands::ClearCookiesAndRefresh)
                     .disabled(!extra.has_tab),
                 MenuItem::action(t("browser.menu.clear_cache_and_refresh"), commands::ClearCacheAndRefresh)
@@ -513,7 +540,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     Menu::new(t("browser.menu.developer")).items(
                         [
                             MenuItem::action(t("browser.menu.view_source"), commands::ViewSource)
-                                .disabled(!extra.web_page),
+                                .disabled(!panel.map_or(extra.web_page, |p| p.web)),
                             MenuItem::action(t("browser.menu.developer_tools"), commands::ShowDeveloperTools)
                                 .disabled(!extra.has_tab),
                             MenuItem::action(t("browser.menu.inspect_elements"), commands::InspectElements)
@@ -600,8 +627,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(!extra.can_reset_space),
         ]),
         Menu::new(t("browser.menu.archive")).items([
-            MenuItem::action(t("browser.menu.go_back"), GoBack),
-            MenuItem::action(t("browser.menu.go_forward"), GoForward),
+            MenuItem::action(t("browser.menu.go_back"), GoBack).disabled(panel.is_some_and(|p| !p.navigation.back)),
+            MenuItem::action(t("browser.menu.go_forward"), GoForward)
+                .disabled(panel.is_some_and(|p| !p.navigation.forward)),
             MenuItem::action(t("browser.menu.back_to_search_results"), BackToSearchResults)
                 .disabled(!state.can_go_back),
             MenuItem::separator(),

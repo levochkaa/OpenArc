@@ -124,7 +124,7 @@ impl FindBar {
         self.input.update(cx, |input, cx| input.set_text(text, true, cx));
     }
 
-    fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
+    pub(super) fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let text = self.text(cx);
         if !text.is_empty() {
             cx.emit(FindEvent::Find { text, forward, next: true });

@@ -33,6 +33,7 @@ mod page_link;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod page_sheets;
 mod page_shortcuts;
+mod panel_actions;
 pub mod password_prompt;
 pub mod peek;
 pub mod permission_prompt;

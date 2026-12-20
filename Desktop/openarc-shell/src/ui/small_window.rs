@@ -2,6 +2,7 @@
 //! its bar, as the AppKit interface's standalone `BrowserPeekPanel`. It sits in the screen's top right corner;
 //! Open in (⌘O) takes its page into the front browser window as a tab, and closing it closes the page.
 
+use super::panel_actions::{self, Panel as _};
 use std::rc::Rc;
 
 use gpui::{
@@ -504,6 +505,7 @@ pub struct SmallWindow {
     extension_popup: Option<gpui::AnyWindowHandle>,
     picker: Option<SpacePicker>,
     page: Option<(PageId, PageSurface)>,
+    navigation: panel_actions::Navigation,
     url: String,
     title: String,
     search: Option<PanelSearch>,
@@ -524,6 +526,22 @@ pub struct SmallWindow {
     _sweep: Task<()>,
 }
 
+impl panel_actions::Panel for SmallWindow {
+    fn panel_page(&self) -> Option<panel_actions::Page<'_>> {
+        if self.source.is_sign_in() {
+            return None;
+        }
+        Some(panel_actions::Page {
+            engine: &self.engine,
+            id: self.page.as_ref()?.0,
+            url: &self.url,
+            title: &self.title,
+            find: self.find_bar.as_ref().map(|(bar, _)| bar),
+            navigation: self.navigation,
+        })
+    }
+}
+
 impl SmallWindow {
     fn new(
         engine: Rc<dyn PageEngine>,
@@ -533,6 +551,7 @@ impl SmallWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        panel_actions::watch(window, cx);
         let events =
             crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::owns_page, Self::page_event);
         // Every minute: a window in front counts as used; one unused for longer than Settings ▸ Links ▸ Close
@@ -569,6 +588,7 @@ impl SmallWindow {
             title: String::new(),
             search: None,
             link_copied: None,
+            navigation: Default::default(),
             find_bar: None,
             zoom_note: None,
             link_status: Default::default(),
@@ -591,6 +611,7 @@ impl SmallWindow {
             view.reserve_action::<FindInPage>();
             view.reserve_action::<CopyUrl>();
             view.reserve_action::<CopyUrlAsMarkdown>();
+            panel_actions::reserve(view);
             zoom::reserve(view);
         }) {
             Ok(surface) => surface,
@@ -904,6 +925,9 @@ impl SmallWindow {
             PageEvent::RenderProcessGone { page, .. } if self.owns_page(page) => {
                 self.close(window, cx);
                 return;
+            }
+            PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward } if self.owns_page(page) => {
+                self.navigation = panel_actions::Navigation { loading, back: can_go_back, forward: can_go_forward };
             }
             PageEvent::FindResult { page, matches, active, .. } => {
                 if self.owns_page(page)
@@ -1666,6 +1690,7 @@ impl Render for SmallWindow {
             .on_action(cx.listener(|this, _: &CopyUrl, _, cx| this.copy_link(false, cx)))
             .on_action(cx.listener(|this, _: &CopyUrlAsMarkdown, _, cx| this.copy_link(true, cx)))
             .on_action(cx.listener(Self::find_in_page))
+            .map(|root| self.page_actions(root, window, cx))
             .when(self.page.is_some(), |root| {
                 root.on_action(cx.listener(|this, _: &zoom::ZoomIn, _, cx| this.zoom(zoom::Step::In, cx)))
                     .on_action(cx.listener(|this, _: &zoom::ZoomOut, _, cx| this.zoom(zoom::Step::Out, cx)))

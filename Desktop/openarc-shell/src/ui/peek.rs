@@ -6,6 +6,7 @@
 //! Tab make its page a tab of the window, and Open as Tab's menu (or ⇧⌘O) a tab of another Space. ⌘F finds in its
 //! page and the zoom commands zoom it, as in a tab.
 
+use super::panel_actions::{self, Panel as _};
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
@@ -127,6 +128,7 @@ pub struct PeekPanel {
     permissions: crate::ui::permission_prompt::Permissions,
     engine: Rc<dyn PageEngine>,
     page: Option<(PageId, PageSurface)>,
+    navigation: panel_actions::Navigation,
     url: String,
     title: String,
     placement: Placement,
@@ -164,6 +166,22 @@ pub struct PeekPanel {
 
 impl EventEmitter<PeekEvent> for PeekPanel {}
 
+impl panel_actions::Panel for PeekPanel {
+    fn panel_page(&self) -> Option<panel_actions::Page<'_>> {
+        if self.hidden || self.closing {
+            return None;
+        }
+        Some(panel_actions::Page {
+            engine: &self.engine,
+            id: self.page.as_ref()?.0,
+            url: &self.url,
+            title: &self.title,
+            find: self.find_bar.as_ref().map(|(bar, _)| bar),
+            navigation: self.navigation,
+        })
+    }
+}
+
 impl PeekPanel {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -176,6 +194,7 @@ impl PeekPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        panel_actions::watch(window, cx);
         cx.on_release(|this, _| this.close_page()).detach();
         let events = crate::ui::window::windows::listen(
             events,
@@ -211,6 +230,7 @@ impl PeekPanel {
             panel_ready: std::time::Instant::now(),
             refresh_interval: None,
             spaces,
+            navigation: Default::default(),
             find_bar: None,
             zoom_note: None,
             link_status: Default::default(),
@@ -304,6 +324,7 @@ impl PeekPanel {
             view.reserve_action::<FindInPage>();
             view.reserve_action::<CopyUrl>();
             view.reserve_action::<CopyUrlAsMarkdown>();
+            panel_actions::reserve(view);
             zoom::reserve(view);
         }) {
             Ok(surface) => surface,
@@ -453,6 +474,9 @@ impl PeekPanel {
                 } else {
                     self.start_closing(cx);
                 }
+            }
+            PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward } if self.owns_page(page) => {
+                self.navigation = panel_actions::Navigation { loading, back: can_go_back, forward: can_go_forward };
             }
             PageEvent::FindResult { page, matches, active, .. } => {
                 if self.owns_page(page)
@@ -962,6 +986,7 @@ impl Render for PeekPanel {
             .on_action(cx.listener(|this, _: &CopyUrl, _, cx| this.copy_link(false, cx)))
             .on_action(cx.listener(|this, _: &CopyUrlAsMarkdown, _, cx| this.copy_link(true, cx)))
             .on_action(cx.listener(Self::find_in_page))
+            .map(|root| self.page_actions(root, window, cx))
             .when(self.page.is_some(), |root| {
                 root.on_action(cx.listener(|this, _: &zoom::ZoomIn, _, cx| this.zoom(zoom::Step::In, cx)))
                     .on_action(cx.listener(|this, _: &zoom::ZoomOut, _, cx| this.zoom(zoom::Step::Out, cx)))

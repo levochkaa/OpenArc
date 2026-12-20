@@ -220,6 +220,72 @@ fn getting_started_url() -> Option<String> {
     page.exists().then(|| format!("file://{}", page.display()))
 }
 
+/// File ▸ Save Page As: the save panel, then the engine saves the page in the chosen format. Windows' and
+/// Linux's save dialogs have no format menu: the name's extension chooses, `.mhtml` one file, `.htm` the HTML
+/// alone, anything else the complete page.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn save_page<T: 'static>(
+    engine: std::rc::Rc<dyn crate::engine::PageEngine>,
+    page: crate::engine::PageId,
+    title: &str,
+    url: &str,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
+    let name = format!("{}.html", save_page_base_name(title, url));
+    let title = t("browser.save_page.title");
+    let panel = crate::ui::dialogs::FilePanel { types: &["html", "htm", "mhtml"], title: &title, message: "" };
+    let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &crate::ui::downloads::folder().0);
+    cx.spawn_in(window, async move |_, _| {
+        let Some(path) = chosen.await else { return };
+        let format = save_page_format(&path);
+        if !engine.save_page(page, &path.to_string_lossy(), format) {
+            openarc_native::settings::alert(
+                &t("browser.save_page.error.title"),
+                &t("browser.save_page.error.browser_save_failed"),
+                &[&t("browser.js_dialog.ok")],
+            );
+        }
+    })
+    .detach();
+}
+
+/// File ▸ Save Page As: the save panel, then the engine saves the page in the chosen format.
+#[cfg(target_os = "macos")]
+pub(crate) fn save_page<T: 'static>(
+    engine: std::rc::Rc<dyn crate::engine::PageEngine>,
+    page: crate::engine::PageId,
+    title: &str,
+    url: &str,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
+    let base_name = save_page_base_name(title, url);
+    let Some(view) = crate::platform::native_view(window) else { return };
+    let text = openarc_native::commands::SavePanelText {
+        title: &t("browser.save_page.title"),
+        prompt: &t("browser.save_page.prompt"),
+        format: &t("browser.save_page.format"),
+        complete: &t("browser.save_page.format.complete"),
+        single_file: &t("browser.save_page.format.single_file"),
+        html_only: &t("browser.save_page.format.html_only"),
+    };
+    let _ = cx;
+    // SAFETY: the window's own view, on the main thread.
+    unsafe {
+        openarc_native::commands::save_page_panel(view, &base_name, &text, move |chosen| {
+            let Some((path, format)) = chosen else { return };
+            if !engine.save_page(page, &path, format) {
+                openarc_native::settings::alert(
+                    &t("browser.save_page.error.title"),
+                    &t("browser.save_page.error.browser_save_failed"),
+                    &[&t("browser.js_dialog.ok")],
+                );
+            }
+        })
+    };
+}
+
 impl BrowserWindow {
     /// The menus' state of these commands for this window.
     pub(super) fn menu_extras(&self, window: &Window, cx: &Context<Self>) -> MenuExtras {
@@ -460,62 +526,10 @@ impl BrowserWindow {
         );
     }
 
-    /// File ▸ Save Page As: the save panel, then the engine saves the page in the chosen format. Windows' and
-    /// Linux's save dialogs have no format menu: the name's extension chooses, `.mhtml` one file, `.htm` the HTML
-    /// alone, anything else the complete page.
-    #[cfg(not(target_os = "macos"))]
     fn save_page_as(&mut self, _: &SavePageAs, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.shown_page_id() else { return };
         let Some(tab) = self.session.shown_tab() else { return };
-        let name = format!("{}.html", save_page_base_name(&tab.display_title(), tab.url()));
-        let engine = self.engine.clone();
-        let title = t("browser.save_page.title");
-        let panel = crate::ui::dialogs::FilePanel { types: &["html", "htm", "mhtml"], title: &title, message: "" };
-        let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &crate::ui::downloads::folder().0);
-        cx.spawn_in(window, async move |_, _| {
-            let Some(path) = chosen.await else { return };
-            let format = save_page_format(&path);
-            if !engine.save_page(page, &path.to_string_lossy(), format) {
-                openarc_native::settings::alert(
-                    &t("browser.save_page.error.title"),
-                    &t("browser.save_page.error.browser_save_failed"),
-                    &[&t("browser.js_dialog.ok")],
-                );
-            }
-        })
-        .detach();
-    }
-
-    /// File ▸ Save Page As: the save panel, then the engine saves the page in the chosen format.
-    #[cfg(target_os = "macos")]
-    fn save_page_as(&mut self, _: &SavePageAs, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(page) = self.shown_page_id() else { return };
-        let Some(tab) = self.session.shown_tab() else { return };
-        let base_name = save_page_base_name(&tab.display_title(), tab.url());
-        let Some(view) = crate::platform::native_view(window) else { return };
-        let engine = self.engine.clone();
-        let text = openarc_native::commands::SavePanelText {
-            title: &t("browser.save_page.title"),
-            prompt: &t("browser.save_page.prompt"),
-            format: &t("browser.save_page.format"),
-            complete: &t("browser.save_page.format.complete"),
-            single_file: &t("browser.save_page.format.single_file"),
-            html_only: &t("browser.save_page.format.html_only"),
-        };
-        let _ = cx;
-        // SAFETY: the window's own view, on the main thread.
-        unsafe {
-            openarc_native::commands::save_page_panel(view, &base_name, &text, move |chosen| {
-                let Some((path, format)) = chosen else { return };
-                if !engine.save_page(page, &path, format) {
-                    openarc_native::settings::alert(
-                        &t("browser.save_page.error.title"),
-                        &t("browser.save_page.error.browser_save_failed"),
-                        &[&t("browser.js_dialog.ok")],
-                    );
-                }
-            })
-        };
+        save_page(self.engine.clone(), page, &tab.display_title(), tab.url(), window, cx);
     }
 
     fn print_page(&mut self, _: &PrintPage, _: &mut Window, _: &mut Context<Self>) {
