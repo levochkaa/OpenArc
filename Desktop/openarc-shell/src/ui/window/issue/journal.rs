@@ -38,15 +38,16 @@ struct LogFile {
 impl LogFile {
     fn create(root: &Path, header: String) -> io::Result<Self> {
         let folder = root.join("Diagnostics");
-        let mut dir = fs::DirBuilder::new();
         let mut options = OpenOptions::new();
         #[cfg(unix)]
-        {
+        let create = {
             use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-            dir.mode(0o700);
             options.mode(0o600);
-        }
-        if let Err(e) = dir.create(&folder)
+            fs::DirBuilder::new().mode(0o700).create(&folder)
+        };
+        #[cfg(not(unix))]
+        let create = fs::create_dir(&folder);
+        if let Err(e) = create
             && e.kind() != io::ErrorKind::AlreadyExists
         {
             return Err(e);

@@ -209,8 +209,7 @@ pub fn install(cx: &mut App) {
 
 /// What Copy OpenArc Info puts on the clipboard: the app's version and build, and the system's.
 pub(super) fn application_info() -> String {
-    let version = openarc_native::settings::info_string("CFBundleShortVersionString").unwrap_or_else(|| "?".into());
-    let build = openarc_native::settings::info_string("CFBundleVersion").unwrap_or_else(|| "?".into());
+    let (version, build) = crate::ui::whats_new::current_version();
     let system = openarc_native::commands::system_name();
     format!("OpenArc {version} ({build})\n{system} {}", openarc_native::commands::system_version())
 }
@@ -238,15 +237,17 @@ pub(crate) fn save_page<T: 'static>(
     let title = t("browser.save_page.title");
     let panel = crate::ui::dialogs::FilePanel { types: &["html", "htm", "mhtml"], title: &title, message: "" };
     let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &crate::ui::downloads::folder().0);
-    cx.spawn_in(window, async move |_, _| {
+    cx.spawn_in(window, async move |_, cx| {
         let Some(path) = chosen.await else { return };
         let format = save_page_format(&path);
         if !engine.save_page(page, &path.to_string_lossy(), format) {
-            openarc_native::settings::alert(
+            crate::ui::dialogs::alert(
+                cx,
                 &t("browser.save_page.error.title"),
                 &t("browser.save_page.error.browser_save_failed"),
                 &[&t("browser.js_dialog.ok")],
-            );
+            )
+            .await;
         }
     })
     .detach();
