@@ -1,0 +1,103 @@
+#!/bin/bash
+# A fresh WebKitGTK profile with Chromium alongside it. The settings dialog must not
+# relaunch over an unsaved tab or open the original command-line address twice.
+set -euo pipefail
+umask 077
+browser=$(realpath "${1:?path to openarc}")
+mkdir "${2:?new report directory}"
+cd "$2"
+test -x "$browser"
+sha256sum "$browser" "$(dirname "$browser")/chrome-engine/chrome" > before.sha256
+export BROWSER_BIN="$browser"
+export CHECK_KEYRING
+CHECK_KEYRING=$(command -v oo7-daemon || echo "$HOME/.cargo/bin/oo7-daemon")
+test -x "$CHECK_KEYRING"
+export HOME=$PWD/home OPENARC_DATA_DIR=$PWD/home/data OPENARC_SHELL_CONTROL=$PWD/control
+export XDG_RUNTIME_DIR=$HOME/run XDG_CONFIG_HOME=$HOME/config XDG_DATA_HOME=$HOME/share
+export XDG_CACHE_HOME=$HOME/cache OPENARC_CHAT_ROOT=$HOME/chat TMPDIR=$HOME/tmp
+export XDG_SESSION_TYPE=x11 PULSE_SERVER=unix:/nonexistent
+unset WAYLAND_DISPLAY
+mkdir -p "$HOME"/{run,tmp,config,share,data,chat,cache}
+printf 'browser.settings.onboardingCompleted\tflag\t1\nbrowser.settings.appLanguage\ttext\ten\n' > "$OPENARC_DATA_DIR/Preferences"
+echo '<!doctype html><title>Stored tab</title><h1>Stored tab</h1>' > stored.html
+echo '<!doctype html><title>Unsaved tab</title><h1>Unsaved tab</h1>' > unsaved.html
+touch control
+xvfb-run -a -n 384 -s "-screen 0 1600x1000x24 -nolisten tcp" dbus-run-session -- bash -seu <<'CHECK'
+printf 'parity\n' | "$CHECK_KEYRING" --login > keyring.log 2>&1 &
+keyring=$!
+trap 'kill "$keyring" 2>/dev/null || true' EXIT
+sleep 1
+"$BROWSER_BIN" --no-activate --openarc-engine=webkit --runtime-suffix=restart-safety \
+    --openarc-shell-log=debug --openarc-shell-log-file="$PWD/shell.log" "file://$PWD/stored.html" > app.log 2>&1 &
+pid=$!
+window() { xdotool search --onlyvisible --maxdepth 1 --name "$1"; }
+shot() { sleep .8; import -window root "$1.png"; }
+wait_window() {
+    for _ in {1..150}; do
+        window "$1" && return
+        sleep .2
+    done
+    shot timeout
+    exit 1
+}
+state() {
+    echo state >> control
+    sleep .6
+    tail -1 control.out | cut -d' ' -f2- > "$1.json"
+    python3 - "$1.json" "$2" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+assert s["session_unsaved"] == (sys.argv[2] == "unsaved")
+assert s["shown"] == "Unsaved tab" and sorted(s["tabs"]) == ["Stored tab", "Unsaved tab"], s["tabs"]
+PY
+}
+change_engine() {
+    settings=$(window '^(Accounts|General)$')
+    xdotool windowraise "$settings" windowfocus "$settings" mousemove 339 143 click 1 sleep .5
+    xdotool mousemove 808 286 click 1 sleep .5 mousemove 777 251 click 1
+    wait_window '^Relaunch to change the engine' >/dev/null
+    shot relaunch
+    xdotool mousemove 670 509 click 1
+    wait_window '^Close Without Saving' >/dev/null
+    shot recovery
+    kill -0 "$pid"
+}
+browser=$(wait_window '^OpenArc$')
+sleep 2
+printf 'engine webkit\nsave-failure on\n' >> control
+sleep .6
+xdotool windowfocus "$browser" key ctrl+t sleep .6
+xdotool type --delay 15 "file://$PWD/unsaved.html"
+xdotool key Return sleep 1
+state before unsaved
+xdotool windowfocus "$browser" key ctrl+comma
+wait_window '^(Accounts|General)$' >/dev/null
+sleep .6
+change_engine
+xdotool mousemove 944 542 click 1
+sleep 1
+shot cancelled
+state cancelled unsaved
+# Cancel kept the preference for next launch. Reset it to offer the engine choice again.
+echo 'engine webkit' >> control
+sleep .6
+change_engine
+echo 'save-failure off' >> control
+sleep .6
+# Never replay provisioning commands in the new process.
+: > control
+prompt=$(window '^Close Without Saving')
+xdotool windowfocus "$prompt" mousemove 858 542 click 1
+for _ in {1..100}; do kill -0 "$pid" 2>/dev/null || break; sleep .2; done
+if kill -0 "$pid" 2>/dev/null; then shot failed-retry; exit 1; fi
+browser=$(wait_window '^OpenArc$')
+sleep 3
+shot restored
+state restored saved
+echo engines >> control
+sleep .5
+grep -q 'active=chrome;.*Unsaved tab=chrome' control.out
+xdotool windowfocus "$browser" key ctrl+q sleep 1 mousemove 951 523 click 1 sleep 2
+! window '^OpenArc$'
+CHECK
+sha256sum -c before.sha256 > after.txt
