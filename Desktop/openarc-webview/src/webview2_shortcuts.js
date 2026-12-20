@@ -10,15 +10,15 @@
   };
   addEventListener('blur', clear);
   addEventListener('pagehide', clear);
+  const sameShortcut = (a, b) => a.code === b.code && a.flags === b.flags;
   const match = () => {
-    if (!press || press.passed === undefined || !pending) return;
-    pending.resolve(press.code === pending.code && press.flags === pending.flags
-      && press.passed && document.hasFocus());
+    // A different key already on the page may precede this accelerator's keydown.
+    if (!press || press.passed === undefined || !pending || !sameShortcut(press, pending)) return;
+    pending.resolve(press.passed && document.hasFocus());
     press = pending = null;
   };
   addEventListener('keydown', e => {
     if (!e.isTrusted || ['Control', 'Alt', 'Meta', 'Shift'].includes(e.key)) return;
-    press = null;
     if (e.isComposing || e.keyCode === 229 || e.getModifierState('AltGraph')
         || (e.altKey && e.ctrlKey && e.composedPath().some(n =>
           n.isContentEditable || n.matches?.('input, textarea, select')))
@@ -28,6 +28,8 @@
     }
     const flags = +e.shiftKey | (e.ctrlKey << 1) | (e.altKey << 2) | (e.metaKey << 3);
     const key = { code: e.keyCode, flags };
+    // Only the next keydown may answer an outstanding request.
+    if (pending && !sameShortcut(key, pending)) clear();
     press = key;
     setTimeout(() => {
       if (press !== key) return;

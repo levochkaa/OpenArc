@@ -45,6 +45,50 @@ test('WebView2 keydown can run before or after the native request, once only', a
   }
 });
 
+test('an unrelated keydown before the native request cannot consume the next shortcut', async () => {
+  for (const previous of [{ key: 'a', keyCode: 65 }, { shiftKey: true }]) {
+    for (const settled of [true, false]) {
+      const { key, read, tick } = page();
+      key(previous);
+      if (settled) tick();
+      const answer = read(188, 2);
+      tick(); // The previous keydown can finish while the native request waits.
+      key();
+      tick();
+      assert.equal(await answer, true);
+      const duplicate = read(188, 2);
+      tick(200);
+      assert.equal(await duplicate, false);
+    }
+  }
+});
+
+test('a late request cannot replay the first of two keydowns or swallow the second', async () => {
+  for (const secondRequested of [false, true]) {
+    const { key, read, tick } = page();
+    key({ key: 'a', keyCode: 65 });
+    tick();
+    key();
+    tick();
+    const late = read(65, 2);
+    const current = secondRequested && read(188, 2);
+    tick(200);
+    assert.equal(await late, false);
+    if (secondRequested) assert.equal(await current, true);
+  }
+});
+
+test('a different keydown after a request cancels it before the shortcut repeats', async () => {
+  const { key, read, tick } = page();
+  const pending = read(188, 2);
+  key({ key: 'a', keyCode: 65 });
+  tick();
+  key();
+  tick();
+  tick(200);
+  assert.equal(await pending, false);
+});
+
 test('a page can consume an accelerator after the capture handler runs', async () => {
   const { key, read, tick } = page();
   const answer = read(188, 2);
