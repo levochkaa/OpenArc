@@ -1888,18 +1888,53 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// Use the same page rectangle as Capture Area, below the asking pane's own bar.
-    fn permission_origin(&self, window: &Window) -> gpui::Point<Pixels> {
-        let (left, width) = self.page_frame_at_rest(window.viewport_size().width);
-        let Some(tab) = self.session.shown_tab() else { return point(left, self.page_top()) };
-        let page = self.capture_page_frame(tab.id(), window);
-        permission_prompt::page_origin(page.origin, left, width)
+    /// A prompt follows the page that requested it, even if focus moves to a different split pane.
+    fn permission_target(&self, window: &Window) -> Option<(PageId, gpui::Point<Pixels>)> {
+        if self.space_draft.is_some()
+            || self.shown_peek_panel().is_some()
+            || self.command_bar.is_some()
+            || self.password_prompt.is_some()
+            || self.portrait.is_some()
+            || self.area_capture.overlay_open()
+        {
+            return None;
+        }
+        let area = self.split_area?;
+        let viewport = gpui::Bounds::new(point(px(0.), px(0.)), window.viewport_size());
+        if !viewport.intersects(&area) {
+            return None;
+        }
+        // An expanded or fullscreen pane hides the other pages without tearing down the split.
+        let split = self.visible_split();
+        let visible = |page: &PageId| {
+            self.tabs_by_page.get(page).is_some_and(|tab| {
+                !self.shows_editor(tab)
+                    && self.pages.get(tab).is_some_and(|live| live.page == *page)
+                    && match &split {
+                        Some(group) => group.tab_ids.contains(tab),
+                        None => self.shown_page == Some(*page),
+                    }
+            })
+        };
+        let panes: Vec<_> = self.pane_pages.iter().copied().filter(visible).collect();
+        let page = self.permissions.prompt_page(self.shown_page.filter(visible), &panes)?;
+        let frame = self.capture_page_frame(self.tabs_by_page.get(&page)?, window);
+        Some((page, permission_prompt::page_origin(frame.origin, area.origin.x, area.size.width)))
     }
 
-    /// Shows the shown page's first permission request, and takes away a prompt whose page or request is gone.
     fn sync_permission_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let origin = self.permission_origin(window);
-        self.permissions.sync(self.shown_page, origin, window, cx, |owner| &mut owner.permissions);
+        if !self.permissions.has_pending() && self.permissions.open.is_none() {
+            return;
+        }
+        let target = self.permission_target(window);
+        self.permissions.sync_with(
+            target.map(|(page, _)| page),
+            target.map(|(_, origin)| origin).unwrap_or_default(),
+            window,
+            cx,
+            |owner| &mut owner.permissions,
+            Self::sync_permission_prompt,
+        );
     }
 
     /// Makes the tab's page if it has none yet, shown or hidden.
@@ -5675,13 +5710,10 @@ impl Render for BrowserWindow {
             .children(pinned)
             .children(indicator)
             .children({
-                // A divider, focus change or Developer Mode toggle can move an already open prompt.
-                if self.permissions.open.as_ref().is_some_and(|open| open.popup.is_some()) {
-                    self.sync_permission_prompt(window, cx);
-                }
+                // A divider, focus change or overlay can move, hide or reveal a pending prompt.
+                self.sync_permission_prompt(window, cx);
                 self.permissions.open.as_ref().filter(|open| open.popup.is_none()).map(|open| {
-                    let origin = self.permission_origin(window);
-                    let position = origin + point(permission_prompt::INSET, permission_prompt::INSET);
+                    let position = open.origin + point(permission_prompt::INSET, permission_prompt::INSET);
                     deferred(anchored().position(position).snap_to_window().child(open.view.clone())).with_priority(1)
                 })
             })

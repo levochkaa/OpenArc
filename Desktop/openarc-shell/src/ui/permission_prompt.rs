@@ -69,7 +69,8 @@ pub(crate) struct Permissions {
 pub(crate) struct OpenPrompt {
     pub(crate) view: Entity<PermissionPrompt>,
     pub(crate) popup: Option<WindowHandle<PermissionPrompt>>,
-    origin: Point<Pixels>,
+    page: PageId,
+    pub(super) origin: Point<Pixels>,
     _subscription: Subscription,
 }
 
@@ -144,6 +145,15 @@ impl Permissions {
         }
     }
 
+    pub(super) fn has_pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    /// Keep request order across all visible panes, regardless of which pane has focus.
+    pub(super) fn prompt_page(&self, selected: Option<PageId>, panes: &[PageId]) -> Option<PageId> {
+        self.pending.iter().map(|request| request.page).find(|page| Some(*page) == selected || panes.contains(page))
+    }
+
     fn wanted(&self, shown: Option<PageId>) -> Option<&Request> {
         self.pending.iter().find(|request| Some(request.page) == shown)
     }
@@ -167,14 +177,34 @@ impl Permissions {
         cx: &mut Context<T>,
         get: fn(&mut T) -> &mut Self,
     ) {
-        let showing = self.open.as_ref().map(|open| open.view.read(cx).prompt);
+        self.sync_with(shown, origin, window, cx, get, move |owner, window, cx| {
+            get(owner).sync(shown, origin, window, cx, get);
+        });
+    }
+
+    /// A browser window can have more than one visible page. Resolve its next request and
+    /// position again after an answer instead of assuming it belongs to the same pane.
+    pub(super) fn sync_with<T: 'static>(
+        &mut self,
+        shown: Option<PageId>,
+        origin: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<T>,
+        get: fn(&mut T) -> &mut Self,
+        refresh: impl Fn(&mut T, &mut Window, &mut Context<T>) + Copy + 'static,
+    ) {
+        let showing = self.open.as_ref().map(|open| (open.page, open.view.read(cx).prompt));
         let moved = self.open.as_ref().is_some_and(|open| open.popup.is_some() && open.origin != origin);
-        if !moved && showing == self.wanted(shown).map(|request| request.prompt) {
+        if !moved && showing == self.wanted(shown).map(|request| (request.page, request.prompt)) {
+            if let Some(open) = &mut self.open {
+                open.origin = origin;
+            }
             return;
         }
         self.hide(cx);
         cx.notify();
         while let Some(request) = self.wanted(shown) {
+            let page = request.page;
             let prompt = request.prompt;
             let view = cx.new(|_| {
                 PermissionPrompt::new(prompt, &request.origin, request.kinds.clone(), Theme::for_window(window))
@@ -220,13 +250,15 @@ impl Permissions {
             };
             let subscription =
                 cx.subscribe_in(&view, window, move |owner, view, answer: &PermissionAnswer, window, cx| {
+                    // Focus or an overlay may have changed since the previous frame.
+                    refresh(owner, window, cx);
                     let state = get(owner);
                     if state.open.as_ref().is_some_and(|open| open.view == *view) {
                         state.answer(shown, prompt, answer.0);
-                        state.sync(shown, origin, window, cx, get);
+                        refresh(owner, window, cx);
                     }
                 });
-            self.open = Some(OpenPrompt { view, popup, origin, _subscription: subscription });
+            self.open = Some(OpenPrompt { page, view, popup, origin, _subscription: subscription });
             break;
         }
     }
@@ -449,6 +481,26 @@ mod tests {
                 assert_eq!(page_origin(page, left, px(900.)), page);
             }
         }
+    }
+
+    #[test]
+    fn a_visible_split_pane_keeps_its_permission_prompt_when_focus_moves() {
+        let mut state = Permissions::default();
+        for (page, prompt) in [(11, 1), (17, 2), (19, 3)] {
+            state.pending.push(Request {
+                page,
+                prompt,
+                origin: "https://example.test".into(),
+                kinds: vec!["camera".into()],
+                answer: None,
+            });
+        }
+        assert_eq!(state.prompt_page(Some(17), &[19]), Some(17));
+        assert_eq!(state.prompt_page(Some(19), &[17]), Some(17));
+        assert_eq!(state.prompt_page(Some(19), &[]), Some(19));
+        assert_eq!(state.prompt_page(None, &[]), None);
+        state.withdraw(17, 2);
+        assert_eq!(state.prompt_page(Some(17), &[19]), Some(19));
     }
 
     #[test]
