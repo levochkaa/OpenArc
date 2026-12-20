@@ -11,8 +11,8 @@ code stays in `Sources/Browser`, and why. New interface work goes into the shell
 - **The entry.** `main()` (`BrowserMain.mm`) loads the shell's library and starts it (`GPUIShell/BrowserGPUIShellMain.mm`);
   `SwiftBridge.mm` gives it the runtime configuration and the session's storage path.
 - **What the shell finds by name.** The shell is built without Swift, so its macOS layer
-  (`Desktop/openarc-native/shim`) looks these classes up at run time: the chat panel (`OpenArcChat`,
-  `GPUIShell/BrowserGPUIChat.swift`, with `NativeUI/BrowserChatView.swift` and `Chat/`), updates (`OpenArcUpdates`,
+  (`Desktop/openarc-native/shim`) looks these classes up at run time: dictation for the chat composer (`OpenArcChat`,
+  `GPUIShell/BrowserGPUIChat.swift` and `Chat/BrowserDictation.swift`), updates (`OpenArcUpdates`,
   Sparkle through `BrowserUpdateController`), Touch ID or the Mac's password before Settings shows a saved password
   (`OpenArcAuthentication`), AppleScript, Shortcuts and Handoff (`OpenArcAutomation`, `BrowserScripting.swift`,
   `BrowserAppIntents.swift`), Apple Intelligence (`OpenArcIntelligence`, `Intelligence/`), the window's theme behind

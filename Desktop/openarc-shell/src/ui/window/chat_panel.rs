@@ -171,6 +171,12 @@ impl BrowserWindow {
         }
     }
 
+    pub(super) fn resize_chat_preview(&self, page: crate::engine::PageId, title: &str, cx: &mut Context<Self>) {
+        if let Some(view) = &self.chat_panel.view {
+            view.update(cx, |view, cx| view.resize_preview(page, title, cx));
+        }
+    }
+
     /// The chat the panel shows.
     pub(super) fn chat_panel_chat(&self) -> Option<&str> {
         self.chat_panel.chat.as_deref()

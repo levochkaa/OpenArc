@@ -2147,6 +2147,10 @@ impl BrowserWindow {
                 }
             }
             PageEvent::TitleChanged(page, title) => {
+                if !self.tabs_by_page.contains_key(&page) && title.starts_with(chat_view::HEIGHT_PREFIX) {
+                    self.resize_chat_preview(page, &title, cx);
+                    return;
+                }
                 // A note's or an Easel's tab keeps its own title over its empty page's.
                 if let Some(tab) =
                     tab_of(&page).filter(|tab| !self.editor_exits.contains_key(&page) && !self.shows_editor(tab))

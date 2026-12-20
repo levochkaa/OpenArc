@@ -1472,7 +1472,9 @@ fn route(event: PageEvent, cx: &mut App) {
     {
         return super::download_history::detached(download.clone(), cx);
     }
-    let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
+    // A chat preview has no tab owner. Its window recognizes the page id even if another window came forward.
+    let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_))
+        || matches!(&event, PageEvent::TitleChanged(_, title) if title.starts_with(super::chat_view::HEIGHT_PREFIX));
     let page = event_page(&event);
     // A picker may only list tabs from the requesting page's own window. A closing or auxiliary page
     // must never borrow the front window's tabs, including those of another profile.

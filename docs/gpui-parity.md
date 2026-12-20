@@ -2490,19 +2490,15 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   `BrowserMaxFeaturePicture`'s code; light mode is unchecked against AppKit. A field's text too long for it ends with
   an ellipsis while it is not being edited, as AppKit's borderless fields do (no step scrolls to one yet). A switch
   answers a press from assistive technology even scrolled out of view.
-- Chat (docs/chat.md; `NativeUI/BrowserChatView.swift`, `Chat/*`, `BrowserRootView.refreshChatPanel`). GPUI, on
-  the Mac: the chats, their agent (installed on request), its ChatGPT sign-in, dictation, the model, reasoning and
-  Fast pickers, the inline pages and the panel's own view are the AppKit interface's, through a bridge in the app
-  the shell runs in (`BrowserGPUIChat.swift`, `OpenArcChat`, `openarc_native::chat`, `ui/chat.rs`): one
-  `BrowserChatStore` for the app and a `BrowserChatPanelView` for each window, hosted as a native view
-  (`window/chat_panel.rs`). The shell places it on the window's edge across from the sidebar, the window's height
+- Chat ([docs/chat.md](chat.md)). GPUI draws the panel and its inline pages on all three desktops
+  (`window/chat_panel.rs`, `window/chat_view.rs`). The Mac bridge handles speech recognition and dictation
+  settings. The measurements below predate the switch from a hosted native panel. The shell places it on the window's edge across from the sidebar, the window's height
   inside its insets, 400 pt wide (320–720 by its inner edge, a double click resets), slides it in from that edge
   fading in on the sidebar's curve (0.08 s), the page and its bars resizing throughout both slides. Hovering at that edge with
   Show Chat Button on previews the panel without resizing the page. View ▸ Show/Hide Chat (⌘B), File ▸ New Chat (⌘⇧O) and the panel's pencil (a new chat unless the
   panel's has no message yet), the message field taking the keyboard; its links open as tabs. The chats' browser
   socket is the shell's own agent service, answered as "Chat" without the consent question, whatever the agent
-  setting; the sign-in page opens in a tab. Settings ▸ Chat: the agent's row and the account's, worded and
-  run by the Mac app (Install with its size, Remove, Sign in with ChatGPT, Cancel, Show Files, Sign Out), Show Chat
+  setting; the sign-in page opens in a tab. Settings ▸ Chat: the agent's row and the account's (Install with its size, Remove, Sign in with ChatGPT, Cancel, Show Files, Sign Out), Show Chat
   Button and the dictation engine; the Chat button after the site controls in the sidebar's address row while it is
   on. Steps (from the menu items: ⌘B is Format ▸ Bold's too in AppKit's menus): `chat-show` 0.2 % and its curve
   63.6 ms in AppKit, 53.8 ms in GPUI from the first moving frame to the last; `chat-panel` 0.2 % (the same panel,

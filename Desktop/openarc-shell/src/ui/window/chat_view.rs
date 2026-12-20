@@ -217,6 +217,35 @@ const COLUMN_WIDTH: f32 = 720.;
 /// A shown page's height in the conversation.
 const HTML_HEIGHT: f32 = 360.;
 
+// Only an embedded preview uses its document title as a size signal. All engines carry title changes,
+// including those caused by interaction after the initial load. The header keeps the tool's title.
+pub(super) const HEIGHT_PREFIX: &str = "openarc-preview-height:";
+
+fn inline_document(document: &str) -> String {
+    let mut prepared = openarc_core::chat::html::prepared(document);
+    let observer = r#"<script>
+    addEventListener('DOMContentLoaded', () => {
+        let last;
+        new ResizeObserver(() => {
+            const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+            if (height > 0 && height !== last) {
+                last = height;
+                document.title = 'openarc-preview-height:' + height;
+            }
+        }).observe(document.documentElement);
+    }, { once: true });
+    </script>"#;
+    if let Some(at) = prepared.find("</style>") {
+        prepared.insert_str(at + "</style>".len(), observer);
+    }
+    prepared
+}
+
+fn preview_height(title: &str) -> Option<f32> {
+    let height = title.strip_prefix(HEIGHT_PREFIX)?.parse::<u32>().ok()?;
+    (height > 0).then(|| height.clamp(24, 1600) as f32)
+}
+
 /// What the pages `show_html` shows need of the window: its engine, and how a page's view leaves the window's keys.
 pub(crate) struct HtmlPages {
     pub engine: Rc<dyn PageEngine>,
@@ -226,6 +255,7 @@ pub(crate) struct HtmlPages {
 /// A page `show_html` showed, by its call.
 struct HtmlPage {
     page: PageId,
+    height: f32,
     surface: PageSurface,
 }
 const HEADER_HEIGHT: f32 = 32.;
@@ -358,6 +388,16 @@ impl ChatView {
         }
     }
 
+    pub(super) fn resize_preview(&mut self, page: PageId, title: &str, cx: &mut Context<Self>) {
+        if let Some(height) = preview_height(title)
+            && let Some(shown) = self.html_pages.values_mut().find(|shown| shown.page == page)
+            && shown.height != height
+        {
+            shown.height = height;
+            cx.notify();
+        }
+    }
+
     fn close_html_page(&mut self, id: &str) {
         let Some(shown) = self.html_pages.remove(id) else { return };
         if let Some(html) = &self.html {
@@ -383,8 +423,8 @@ impl ChatView {
                 continue;
             }
             let file = folder.join(format!("{}.html", id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")));
-            let written = std::fs::create_dir_all(&folder)
-                .and_then(|()| std::fs::write(&file, openarc_core::chat::html::prepared(document)));
+            let written =
+                std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&file, inline_document(document)));
             if written.is_err() {
                 continue;
             }
@@ -415,7 +455,7 @@ impl ChatView {
             surface.set_page(page, engine.clone());
             // It shows as long as the conversation does, as a tab's page does while shown.
             engine.set_hidden(page, false);
-            self.html_pages.insert(id.clone(), HtmlPage { page, surface });
+            self.html_pages.insert(id.clone(), HtmlPage { page, surface, height: HTML_HEIGHT });
         }
     }
 
@@ -766,6 +806,25 @@ impl ChatView {
                 }
             })
             .detach();
+    }
+
+    fn save_html(&self, document: String, title: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let name = openarc_core::chat::html::file_name(title);
+        let panel = crate::ui::dialogs::FilePanel { types: &["public.html"], title: "", message: "" };
+        let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &crate::ui::downloads::folder().0);
+        cx.spawn_in(window, async move |_, cx| {
+            let Some(path) = chosen.await else { return };
+            if openarc_core::chat::files::write_atomically(&path, document.as_bytes()).is_err() {
+                crate::ui::dialogs::alert(
+                    cx,
+                    &t("browser.save_page.error.title"),
+                    &t("browser.save_page.error.browser_save_failed"),
+                    &[&t("browser.js_dialog.ok")],
+                )
+                .await;
+            }
+        })
+        .detach();
     }
 
     /// A page the assistant showed, as a file in the chat's folder, in a tab: there it has the whole browser.
@@ -1311,9 +1370,13 @@ impl ChatView {
         let html = tool.html.clone().unwrap_or_default();
         let this = cx.entity().downgrade();
         let file_title = tool.html_title.clone();
-        let id: &'static str = Box::leak(format!("browser.chat.html.{}", tool.id).into_boxed_str());
+        let id = format!("browser.chat.html.{}", tool.id);
+        let save_id = format!("browser.chat.html.save.{}", tool.id);
+        let save = cx.entity().downgrade();
+        let document = html.clone();
+        let save_title = file_title.clone();
         let page = self.html_pages.get(&tool.id).map(|shown| {
-            div().w_full().h(px(HTML_HEIGHT)).rounded(px(10.)).overflow_hidden().child(shown.surface.element())
+            div().w_full().h(px(shown.height)).rounded(px(10.)).overflow_hidden().child(shown.surface.element())
         });
         div()
             .w_full()
@@ -1327,9 +1390,12 @@ impl ChatView {
                     .flex_row()
                     .items_center()
                     .gap(px(10.))
-                    .child(label(title, 13., FontWeight::SEMIBOLD, theme.primary_text).flex_1().min_w_0())
+                    .child(label(title, 13., FontWeight::SEMIBOLD, theme.primary_text).flex_1().min_w_0().truncate())
                     .child(controls::button(id, t("browser.chat.html_open_in_tab"), true, colors, move |_, cx| {
                         this.update(cx, |this, cx| this.open_html(&html, &file_title, cx)).ok();
+                    }))
+                    .child(controls::button(save_id, t("browser.chat.html_save"), true, colors, move |window, cx| {
+                        save.update(cx, |this, cx| this.save_html(document.clone(), &save_title, window, cx)).ok();
                     })),
             )
             .children(page)
@@ -1869,6 +1935,19 @@ mod tests {
         keys.modifiers.shift = false;
         assert!(!dictation_shortcut(&keys, true));
         assert_eq!(effort_title("xhigh"), t("browser.chat.effort.xhigh"));
+    }
+
+    #[test]
+    fn preview_heights_are_bounded_and_only_the_preview_gets_the_observer() {
+        let page = inline_document("<b>example</b>");
+        assert!(page.find("Content-Security-Policy").unwrap() < page.find("new ResizeObserver").unwrap());
+        assert!(page.contains(HEIGHT_PREFIX));
+        assert_eq!(preview_height("Example"), None);
+        assert_eq!(preview_height("openarc-preview-height:NaN"), None);
+        assert_eq!(preview_height("openarc-preview-height:0"), None);
+        assert_eq!(preview_height("openarc-preview-height:1"), Some(24.));
+        assert_eq!(preview_height("openarc-preview-height:289"), Some(289.));
+        assert_eq!(preview_height("openarc-preview-height:9999"), Some(1600.));
     }
 
     #[test]
