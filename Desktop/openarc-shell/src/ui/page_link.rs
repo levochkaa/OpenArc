@@ -1,6 +1,6 @@
 //! The address shown and copied in Peek and small windows, and the links copied from tabs.
 
-use gpui::App;
+use gpui::{App, SharedString, div, prelude::*};
 
 pub(super) fn panel_address(url: &str) -> String {
     use openarc_core::web::display::{host_display_string, url_display_string, url_host};
@@ -9,6 +9,12 @@ pub(super) fn panel_address(url: &str) -> String {
         return String::new();
     }
     url_host(url).map(host_display_string).unwrap_or_else(|| url_display_string(url.to_owned()).unwrap_or_default())
+}
+
+/// A bare text node in a centered flex row can exceed the address slot and lose both ends.
+/// Give it a shrinkable box, keeping the host suffix visible as in the main toolbar.
+pub(super) fn panel_label(address: SharedString) -> gpui::Div {
+    div().min_w_0().max_w_full().overflow_hidden().whitespace_nowrap().text_ellipsis_middle().child(address)
 }
 
 pub(super) fn clean_address(url: &str) -> Option<String> {
@@ -92,7 +98,16 @@ pub(super) fn copy_plain(link: String, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{panel_address, text};
+    use super::{panel_address, panel_label, text};
+    use gpui::Styled as _;
+
+    #[test]
+    fn narrow_panel_addresses_preserve_both_ends_of_the_host() {
+        let mut label = panel_label(panel_address("https://openarc-parity.localhost/blue.html").into());
+        let style = label.text_style();
+        assert_eq!(style.white_space, Some(gpui::WhiteSpace::Nowrap));
+        assert!(matches!(&style.text_overflow, Some(gpui::TextOverflow::TruncateMiddle(mark)) if mark.as_ref() == "…"));
+    }
 
     #[test]
     fn panel_titles_use_the_host_or_the_address_of_a_hostless_page() {

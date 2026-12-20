@@ -1049,11 +1049,10 @@ impl Render for PeekPanel {
                             .items_center()
                             .justify_center()
                             .overflow_hidden()
-                            .whitespace_nowrap()
                             .text_size(px(12. * scale))
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(theme.secondary_text)
-                            .child(SharedString::from(host)),
+                            .child(page_link::panel_label(SharedString::from(host))),
                     )
                     .child(split)
                     .child(open)
