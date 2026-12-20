@@ -8,6 +8,7 @@ folder and sign-ins (`--runtime-suffix`), which it takes out of the credential s
   script/gpui_shell/windows_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/windows
   script/gpui_shell/windows_check.py STEP...    run those steps only, in the scenario's order
 
+  script/gpui_shell/windows_check.py --split-keys  switch split panes from the sidebar and the page
   script/gpui_shell/windows_check.py --portrait  check the Portrait card over the page (requires Pillow)
 
 Needs `script/gpui_shell.sh windows-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
@@ -692,6 +693,41 @@ def portrait_steps(driver: Windows):
     ]
 
 
+def split_key_steps(driver: Windows):
+    """Win32 and the page report shifted digits and brackets differently. Exercise both input paths."""
+    def prepare():
+        if driver.command("press-tab Green") != "ok" or not wait(lambda: driver.state().get("shown") == "Green", 5):
+            raise RuntimeError("could not select Green")
+        if driver.command("open-in-split Blue") != "ok":
+            raise RuntimeError("could not split Green with Blue")
+        time.sleep(0.7)
+        driver.click_page(0.68, 0.56)
+
+    def focus(key, page_x=None):
+        def press():
+            if page_x is None:
+                driver.take_keyboard()
+            else:
+                driver.click_page(page_x, 0.56)
+            owner = windows("focused").split(" active=", 1)[0]
+            expected = "Zed::Window" if page_x is None else "Chrome_WidgetWin_1"
+            if not owner.strip().endswith(" " + expected):
+                raise RuntimeError(f"expected focus on {expected}, got {owner}")
+            if windows("key", str(key), "alt+shift").strip() != "pressed":
+                raise RuntimeError("could not send split shortcut")
+        return press
+
+    return [
+        ("split-prepared", prepare, dict(shown="Blue")),
+        ("split-alt-shift-1", focus(ord("1")), dict(shown="Green")),
+        ("split-alt-shift-2", focus(ord("2")), dict(shown="Blue")),
+        ("split-alt-shift-prev", focus(0xDB), dict(shown="Green")),  # VK_OEM_4
+        ("split-alt-shift-next", focus(0xDD), dict(shown="Blue")),   # VK_OEM_6
+        ("split-alt-shift-1-page", focus(ord("1"), 0.68), dict(shown="Green")),
+        ("split-alt-shift-2-page", focus(ord("2"), 0.34), dict(shown="Blue")),
+    ]
+
+
 if __name__ == "__main__":
     Windows.side_panel = "side-panel" in sys.argv[1:]
     driver = Windows()
@@ -699,5 +735,10 @@ if __name__ == "__main__":
     arguments = sys.argv[1:]
     driver.engine = next((argument.split("=", 1)[1] for argument in arguments if argument.startswith("--engine=")),
                          "chrome")
+    selected = []
+    if "--portrait" in arguments:
+        selected.extend(portrait_steps(driver))
+    if "--split-keys" in arguments:
+        selected.extend(split_key_steps(driver))
     run(driver, {argument for argument in arguments if not argument.startswith("--")},
-        steps=portrait_steps if "--portrait" in arguments else None)
+        steps=(lambda _: selected) if selected else None)
