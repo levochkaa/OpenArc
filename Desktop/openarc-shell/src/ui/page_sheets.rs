@@ -1226,6 +1226,7 @@ impl ScreenShareSheet {
                 (host, icon)
             }
         };
+        let detail = detail.filter(|text| !text.is_empty() && text.to_lowercase() != title.to_lowercase());
         let (fill, text, secondary) = if chosen {
             (style.accent, style.accent_text, faded(style.accent_text, 0.75))
         } else {
@@ -1260,7 +1261,7 @@ impl ScreenShareSheet {
                             .text_ellipsis()
                             .child(title),
                     )
-                    .children(detail.filter(|detail| !detail.is_empty()).map(|detail| {
+                    .children(detail.map(|detail| {
                         div().text_size(px(style.text_size - 2.)).text_color(secondary).truncate().child(detail)
                     })),
             )
