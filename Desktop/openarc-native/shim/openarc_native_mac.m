@@ -1653,6 +1653,7 @@ void oa_native_confirm_sheet(void* view,
                              const char* suppression,
                              const char* icon,
                              bool destructive,
+                             bool cancel_by_default,
                              void (*done)(void* context, bool confirmed, bool suppressed),
                              void* context) {
   OAAlert* alert = [[OAAlert alloc] init];
@@ -1661,10 +1662,15 @@ void oa_native_confirm_sheet(void* view,
   if (icon) {
     alert.symbolName = [NSString stringWithUTF8String:icon];
   }
-  [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]].hasDestructiveAction = destructive;
+  NSButton* action = [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
+  action.hasDestructiveAction = destructive;
   // An empty second button leaves the alert with the first alone, as a message to acknowledge.
   if (cancel[0]) {
-    [alert addCancelButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+    NSButton* back = [alert addCancelButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+    if (cancel_by_default) {
+      action.keyEquivalent = @"";
+      back.keyEquivalent = @"\r";
+    }
   }
   if (suppression) {
     alert.showsSuppressionButton = YES;

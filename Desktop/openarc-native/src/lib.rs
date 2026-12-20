@@ -335,6 +335,7 @@ mod ffi {
             suppression: *const std::ffi::c_char,
             icon: *const std::ffi::c_char,
             destructive: bool,
+            cancel_by_default: bool,
             done: extern "C" fn(*mut c_void, bool, bool),
             context: *mut c_void,
         );
@@ -2003,7 +2004,7 @@ pub struct Confirmation<'a> {
     pub message: &'a str,
     pub confirm: &'a str,
     pub cancel: &'a str,
-    /// The box that stops the question for good, when there is one.
+    /// Optional unchecked box. Its meaning belongs to the caller.
     pub suppression: Option<&'a str>,
 }
 
@@ -2014,6 +2015,8 @@ pub struct ConfirmationStyle<'a> {
     pub icon: Option<&'a str>,
     /// The confirming button is red: the answer deletes something.
     pub destructive: bool,
+    /// Return cancels, leaving an irreversible choice to an explicit click.
+    pub cancel_by_default: bool,
 }
 
 /// macOS: a warning sheet on `view`'s window (a modal alert while another sheet is up); `done` gets whether the
@@ -2069,6 +2072,7 @@ pub unsafe fn confirm_sheet_with_style(
                 suppression.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
                 icon.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
                 style.destructive,
+                style.cancel_by_default,
                 finish,
                 Box::into_raw(done).cast(),
             );

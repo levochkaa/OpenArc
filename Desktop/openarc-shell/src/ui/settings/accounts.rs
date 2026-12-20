@@ -1154,28 +1154,54 @@ pub(crate) fn shares_changed(cx: &mut App) {
 
 /// Delete Account…, which asks first; the server deletes the account, then this profile forgets it.
 fn confirm_deletion(window: &mut Window, cx: &mut App) {
-    confirm_account_action(
-        window,
-        cx,
-        &t("browser.sync.account.delete_title"),
-        &t("browser.sync.account.delete_message"),
-        account_action_buttons(t("browser.sync.account.delete_cancel"), t("browser.sync.account.delete_confirm")),
-        delete_account,
-    );
+    use super::ts;
+    if !crate::ui::dialogs::can_prompt(window) || model(cx).deleting {
+        return;
+    }
+    let generation = model(cx).generation;
+    window
+        .spawn(cx, async move |cx| {
+            let question = openarc_native::Confirmation {
+                title: ts("browser.sync.account.delete_title"),
+                message: ts("browser.sync.account.delete_message"),
+                confirm: ts("browser.sync.account.delete_confirm"),
+                cancel: ts("browser.sync.account.delete_cancel"),
+                suppression: Some(ts("browser.settings.profiles.clear_browsing_data")),
+            };
+            let style =
+                openarc_native::ConfirmationStyle { icon: Some("trash"), destructive: true, cancel_by_default: true };
+            let (confirmed, clear) = crate::ui::dialogs::confirm_styled(cx, &question, style).await;
+            cx.update(|_, cx| {
+                if confirmed && generation == model(cx).generation && !model(cx).deleting {
+                    delete_account(clear, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+}
+
+/// This is a request to open the browser's own confirmation, never consent to erase anything.
+fn after_deletion(clear: bool) -> Option<&'static str> {
+    clear.then_some("openarc://settings/clearBrowserData")
 }
 
 /// Deletes the account on the server, then this profile forgets it.
-fn delete_account(cx: &mut App) {
+fn delete_account(clear: bool, cx: &mut App) {
     let state = model(cx);
     let Some(session) = state.session.clone() else { return };
+    let generation = state.generation;
     state.deleting = true;
     refresh(cx);
     request(
         cx,
         move |server| server.delete_account(&session),
-        |answer, cx| {
+        move |answer, cx| {
             let state = model(cx);
             state.deleting = false;
+            if state.generation != generation {
+                return;
+            }
             match answer {
                 Ok(()) => {
                     let forgotten = match state.binding.clone() {
@@ -1193,7 +1219,11 @@ fn delete_account(cx: &mut App) {
                         &t("browser.sync.account.deleted_title"),
                         &t("browser.sync.account.deleted_message"),
                         &[&t("browser.js_dialog.ok")],
-                        |_, _| {},
+                        move |_, cx| {
+                            if let Some(url) = after_deletion(clear) {
+                                super::open_url(url, cx);
+                            }
+                        },
                     );
                 }
                 Err(error) => state.last_error = Some(message(&error)),
@@ -1469,6 +1499,16 @@ mod tests {
         }
         assert!(!confirmed_for_account(Some(1), 3, 4));
         assert!(confirmed_for_account(Some(1), 3, 3));
+    }
+
+    #[test]
+    fn local_data_cleanup_only_opens_the_browser_confirmation_when_requested() {
+        assert_eq!(after_deletion(false), None);
+        let url = after_deletion(true).unwrap();
+        assert_eq!(
+            openarc_core::web::internal_urls::chrome_engine_load_url(url.into()),
+            "chrome://settings/clearBrowserData"
+        );
     }
 
     #[test]

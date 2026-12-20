@@ -328,10 +328,15 @@ pub async fn confirm_removal(
     question: &openarc_native::Confirmation<'_>,
     icon: &str,
 ) -> (bool, bool) {
-    confirm_styled(cx, question, openarc_native::ConfirmationStyle { icon: Some(icon), destructive: true }).await
+    confirm_styled(
+        cx,
+        question,
+        openarc_native::ConfirmationStyle { icon: Some(icon), destructive: true, ..Default::default() },
+    )
+    .await
 }
 
-async fn confirm_styled(
+pub(super) async fn confirm_styled(
     cx: &mut AsyncWindowContext,
     question: &openarc_native::Confirmation<'_>,
     style: openarc_native::ConfirmationStyle<'_>,
@@ -356,18 +361,21 @@ async fn confirm_styled(
         if !question.cancel.is_empty() {
             buttons.push(question.cancel.to_owned());
         }
+        // This dialog gives Return to its first button. Keep Escape on Cancel in either order.
+        let confirm = usize::from(style.cancel_by_default && buttons.len() == 2);
+        buttons.swap(0, confirm);
         let request = imp::Request {
             title: question.title.to_owned(),
             message: question.message.to_owned(),
-            cancel: Some(buttons.len() - 1),
+            cancel: Some(buttons.len() - 1 - confirm),
             buttons,
             suppression: question.suppression.map(str::to_owned),
             icon: style.icon.map(str::to_owned),
-            destructive: style.destructive.then_some(0),
+            destructive: style.destructive.then_some(confirm),
             ..imp::Request::default()
         };
         let answer = imp::ask(cx, request).await;
-        (answer.button == Some(0), answer.suppressed)
+        (answer.button == Some(confirm), answer.suppressed)
     }
 }
 
