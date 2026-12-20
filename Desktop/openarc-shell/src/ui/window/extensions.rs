@@ -134,7 +134,20 @@ impl BrowserWindow {
         self.schedule_save(cx);
     }
 
-    pub(super) fn dismiss_extension_on_press(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn extension_mouse_down(&mut self, event: &gpui::MouseDownEvent, cx: &mut Context<Self>) {
+        self.dismiss_extension_on_press(cx);
+        // The same button is rendered in either the toolbar or the sidebar. A click anywhere
+        // else closes the panel but must leave that button ready for the very next press.
+        if let Some((id, _)) = &self.extension_popup_dismissed {
+            let anchor = format!("browser.extensions.pinned.{id}");
+            let bounds = self.tooltips.anchors.borrow().get(anchor.as_str()).copied();
+            if !pressed_popup_button(bounds, event.button, event.position) {
+                self.extension_popup_dismissed = None;
+            }
+        }
+    }
+
+    fn dismiss_extension_on_press(&mut self, cx: &mut Context<Self>) {
         if let Some((id, _)) = &self.extension_popup {
             let mut press = super::site_controls::PressDismissal::default();
             press.note();
@@ -434,5 +447,29 @@ impl gpui::Render for ExtensionPopup {
         gpui::div()
             .size_full()
             .child(gpui::div().id("browser.extensions.action-popup").size_full().child(self.surface.element()))
+    }
+}
+
+fn pressed_popup_button(
+    bounds: Option<gpui::Bounds<gpui::Pixels>>,
+    button: gpui::MouseButton,
+    position: gpui::Point<gpui::Pixels>,
+) -> bool {
+    button == gpui::MouseButton::Left && bounds.is_some_and(|rect| rect.contains(&position))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::MouseButton::{Left, Right};
+
+    #[test]
+    fn only_the_pressed_popup_button_should_ignore_the_click_after_dismissal() {
+        let button = Some(gpui::Bounds::new(point(px(100.), px(8.)), size(px(24.), px(24.))));
+        let inside = point(px(111.), px(20.));
+        assert!(pressed_popup_button(button, Left, inside));
+        assert!(!pressed_popup_button(button, Left, point(px(51.), px(20.))));
+        assert!(!pressed_popup_button(button, Right, inside));
+        assert!(!pressed_popup_button(None, Left, inside));
     }
 }

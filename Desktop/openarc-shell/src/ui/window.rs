@@ -5435,7 +5435,7 @@ impl Render for BrowserWindow {
             .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                 log::debug!("mouse down at {:?}", event.position);
                 // Mouse-down can arrive before the popup's queued loss of focus.
-                this.dismiss_extension_on_press(cx);
+                this.extension_mouse_down(event, cx);
                 // A press hides the tooltip and stops one about to show, as in AppKit: a button that opens a popover
                 // otherwise left its tooltip, still waiting on the hover, over the popover and after it.
                 crate::ui::tooltip::dismiss(this, cx);
