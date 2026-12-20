@@ -92,14 +92,17 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
 - **The layer** (`Chromium/engine/openarc`, linked into Chrome's framework as `//openarc:core`):
   - one hidden Chrome `Browser` per profile holds that profile's pages as background tabs behind a blank one;
     its window is invisible, never key, and rides along with the OpenArc window in use as a child of the same
-    frame, so what Chrome anchors to it (JavaScript dialogs, permission bubbles, extension popups) shows over
+    frame, from the moment a page shows there or takes the keyboard, so what Chrome anchors to it (JavaScript dialogs, permission bubbles, extension popups) shows over
     OpenArc's window. The window and its views take no pointer events, so Chrome's tab strip under the pointer
     shows no hover or tab hover card: a transparent window that ignores mouse events still gets its tracking
     areas' moves;
   - each page's view lives in OpenArc's windows; `views::OpenArcHostedPageKey` keeps Chrome's window from
     taking it back (`patches/hosted-pages.patch`);
   - a page Chrome opens (a link in a new tab, `window.open`, an extension's tab) becomes an OpenArc tab through
-    the opener's delegate, with its contents and `window.opener` intact; a popup or new window a page opens
+    the opener's delegate, with its contents and `window.opener` intact. One without an opener (`noopener`, a
+    form sent to a new tab, an extension's tab) goes through the profile's last focused page, or else the page
+    the window shows or the profile's latest one, and is closed only when the profile has no page left; a popup
+    or new window a page opens
     (`window.open` with features, a shift-click, Open Link in New Window) is such a tab too, never a Chrome window;
   - closing a tab runs the page's beforeunload (Chrome's dialog shows over the page), pagehide and unload, as
     Chrome's own tab close does; a page that keeps itself keeps its tab. `window.focus()` from another page or a
