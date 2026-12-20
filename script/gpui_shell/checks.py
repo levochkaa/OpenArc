@@ -2654,35 +2654,63 @@ def pip_controls_steps(driver: Driver, open_location) -> list[Step]:
     ]
 
 
+def engine_session(driver, state):
+    """Compare stable IDs and addresses, including hidden tabs. A title is neither unique nor stable."""
+    sections = ("favorites", "pinned", "tabs")
+    if not isinstance(state, dict) or not state.get("space") or not state.get("url") or not all(
+            isinstance(state.get(key), list) for key in sections):
+        raise RuntimeError("missing session snapshot during engine switch")
+    try:
+        data = json.loads(driver.command("engine-session"))
+        tabs = data["tabs"]
+        pages = {tab["id"]: tab["engine"] for tab in tabs}
+        selected = data["selected"]
+        if not selected or selected not in pages or len(pages) != len(tabs) or not all(pages):
+            raise ValueError("missing or duplicate tab")
+        if next(tab["url"] for tab in tabs if tab["id"] == selected) != state["url"]:
+            raise ValueError("shown address changed during snapshot")
+        records = tuple((tab["id"], tab["space"], tab["url"], tab["placement"],
+                         tab["folder"], tab["rank"]) for tab in tabs)
+        snapshot = (data["space"], state["space"], selected, records, *(len(state[key]) for key in sections))
+        return snapshot, data["active"], pages[selected], pages
+    except (KeyError, TypeError, ValueError) as error:
+        raise RuntimeError("invalid engine session") from error
+
+
+def verify_engine(driver, state, wanted, previous=None):
+    try:
+        current, active, selected, pages = engine_session(driver, state)
+    except RuntimeError as error:
+        return [str(error)]
+    problems = []
+    if active != wanted:
+        problems.append(f"active engine is {active!r}, expected {wanted}")
+    if selected != wanted:
+        problems.append(f"selected tab has no live page on {wanted}")
+    if any(engine is not None and engine != wanted for engine in pages.values()):
+        problems.append(f"some live pages are not on {wanted}")
+    if previous is not None and current != previous:
+        problems.append("selected tab, Space or tab records changed across engine switch")
+    return problems
+
+
 def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
     """Ladybird beside the Chrome engine (docs/engine-switching.md): the tabs move to it at their address and back, and
     its pages do what the Mac app's Ladybird pages do: the app's openarc:// pages, find, kept sign-ins, dialogs, the
     permission prompt, downloads into the run's folder, the built-in blocker, a web sign-in's callback, fullscreen."""
     site = driver.site
-    answers: dict[str, str] = {}
+    before = None
 
     def switch(key: str):
         def run():
-            answers[key] = driver.command(f"engine {key}", timeout=60)
+            nonlocal before
+            before = engine_session(driver, driver.state())[0]
+            if driver.command(f"engine {key}", timeout=60) != f"live {key}":
+                raise RuntimeError(f"could not switch to {key} live")
         return run
 
-    def engines() -> dict[str, str]:
-        """The active engine and each tab's: `active=ladybird; Title=ladybird; …`."""
-        listed = {}
-        for part in driver.command("engines").split("; "):
-            name, _, engine = part.rpartition("=")
-            listed[name] = engine
-        return listed
-
     def all_on(key: str):
-        def check(state: dict) -> list[str]:
-            problems = [] if (answers.get(key) or "").startswith("live") else [f"engine {key} answered {answers.get(key)!r}"]
-            listed = engines()
-            if listed.get("active") != key:
-                problems.append(f"pages open on {listed.get('active')!r}")
-            problems += [f"{title!r} is on {engine}" for title, engine in listed.items() if title != "active" and engine != key]
-            return problems
-        return check
+        return lambda state: verify_engine(driver, state, key, before)
 
     def shown_on_ladybird(title: str):
         def check(state: dict) -> list[str]:
@@ -2690,10 +2718,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             shown = state.get("shown") or ""
             if callable(title) and not title(shown):
                 problems.append(f"shown is {shown!r}")
-            engine = engines().get(shown)
-            if engine != "ladybird":
-                problems.append(f"{shown!r} is on {engine!r}")
-            return problems
+            return problems + verify_engine(driver, state, "ladybird")
         return check
 
     def history(state: dict) -> list[str]:
@@ -3018,30 +3043,10 @@ def webview_scenario(driver: Driver) -> list[Step]:
             driver.type_text(text)
         return run
 
-    # Titles can change on reload (for example, the page that answered a dialog). Preserve
-    # the selected address and Space, and the number of entries in each sidebar section.
     switching_from = None
 
-    def session(state):
-        sections = ("favorites", "pinned", "tabs")
-        if not isinstance(state, dict) or not state.get("space") or not state.get("url") or not all(
-                isinstance(state.get(key), list) for key in sections):
-            raise RuntimeError("missing session snapshot during engine switch")
-        return (state["space"], state["url"], *(len(state[key]) for key in sections))
-
     def engines(wanted: str):
-        """Every tab with a page is on `wanted`, which is the engine new pages open on."""
-        def check(state: dict) -> list[str]:
-            answer = driver.command("engines")
-            parts = [part.strip() for part in answer.split(";") if part.strip()]
-            problems = [] if parts and parts[0] == f"active={wanted}" else [f"engines: {answer}"]
-            problems += [f"{part} is not on {wanted}" for part in parts[1:] if not part.endswith(f"={wanted}")]
-            if len(parts) < 2:
-                problems.append("no live page on the selected engine")
-            if switching_from is not None and session(state) != switching_from:
-                problems.append(f"session changed across engine switch: {switching_from} -> {session(state)}")
-            return problems
-        return check
+        return lambda state: verify_engine(driver, state, wanted, switching_from)
 
     def both(*titles_wanted: str):
         def check(state: dict) -> list[str]:
@@ -3105,7 +3110,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
 
     def to_chromium():
         nonlocal switching_from
-        switching_from = session(driver.state())
+        switching_from = engine_session(driver, driver.state())[0]
         answer = driver.command("engine chrome")
         if answer == "relaunch chrome":
             driver.restart_with_preferences()
@@ -3191,7 +3196,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
         # A secure site's certificate chain (needs the network).
         ("certificate-page", open_location("https://example.com/"),
          dict(url=lambda url: (url or "").startswith("https://example.com"))),
-        ("certificates", lambda: None, lambda state: [] if driver.command("certificates") not in ("0", "")
+        ("certificates", lambda: None, lambda state: [] if re.fullmatch(r"[1-9][0-9]*", driver.command("certificates"))
          else ["no certificate"]),
         # The page's dialogs and context menu are the shell's.
         ("dialog-page", open_location(f"{site}/engine-dialog.html"), dict(shown="Dialogs")),

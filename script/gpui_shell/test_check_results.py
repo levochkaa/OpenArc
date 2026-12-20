@@ -10,31 +10,64 @@ import checks
 
 
 class CheckResultsTests(unittest.TestCase):
+    def session_fixture(self):
+        driver = Mock(engine="webkit", site="localhost", local_site="localhost")
+        driver.name = "linux"
+        driver.state.return_value = dict(space="A", url="https://example.test", favorites=[], pinned=["Blue"], tabs=["Green"])
+        session = dict(active="chrome", space="a", selected="g", tabs=[
+            dict(id="b", space="a", url="https://blue.test", placement="SpacePinned", folder=None, rank=0, engine=None),
+            dict(id="g", space="a", url=driver.state()["url"], placement="Temporary", folder=None, rank=None, engine="chrome"),
+        ])
+        driver.command.side_effect = lambda cmd, **kw: json.dumps(session) if cmd == "engine-session" else driver.reply
+        return driver, session
+
     def test_direct_webview_launch_restarts_and_checks_the_selected_engine(self):
-        driver = Mock(engine="webkit", site="localhost", local_site="localhost", name="linux")
+        driver, session = self.session_fixture()
         action, verify = next(step[1:] for step in checks.webview_scenario(driver) if step[0] == "switch-to-chromium")
-        before = dict(space="A", url="https://example.test", favorites=[], pinned=["Blue"], tabs=["Green"])
+        before = driver.state()
         driver.state.return_value = {}
         with self.assertRaisesRegex(RuntimeError, "missing session snapshot"):
             action()
         driver.state.return_value = before
-        driver.command.return_value = "relaunch chrome"
+        driver.reply = "relaunch chrome"
         action()
         driver.restart_with_preferences.assert_called_once_with()
-        driver.command.return_value = "active=webkit;Green=webkit"
+        session["active"] = "webkit"
         self.assertTrue(verify(before))
-        driver.command.return_value = "active=chrome"
-        self.assertTrue(verify(before))
-        driver.command.return_value = "active=chrome;Green=chrome"
+        session["active"] = "chrome"
         for change in [dict(pinned=[]), dict(url="about:blank"), dict(space="B"), dict(tabs=[])]:
             self.assertTrue(verify({**before, **change}))
         self.assertEqual(verify(before), [])
-        driver.command.return_value = "live chrome"
+        driver.reply = "live chrome"
         action()
         driver.restart_with_preferences.assert_called_once_with()
-        driver.command.return_value = "error: unavailable"
+        driver.reply = "error: unavailable"
         with self.assertRaises(RuntimeError):
             action()
+
+    def test_switch_rejects_substitution_and_a_live_background_tab_instead_of_the_selection(self):
+        driver, session = self.session_fixture()
+        before = checks.engine_session(driver, driver.state())[0]
+        blue, green = session["tabs"]
+        for field, value in [("id", "replacement"), ("url", "https://other.test"), ("placement", "Temporary"),
+                             ("space", "b"), ("folder", "news"), ("engine", "webkit")]:
+            with patch.dict(blue, {field: value}):
+                self.assertTrue(checks.verify_engine(driver, driver.state(), "chrome", before))
+        green["engine"] = None
+        self.assertTrue(checks.verify_engine(driver, driver.state(), "chrome", before))
+        blue["engine"] = "chrome"
+        self.assertTrue(checks.verify_engine(driver, driver.state(), "chrome", before))
+        session["active"] = "ladybird"
+        blue["engine"] = None
+        self.assertTrue(checks.verify_engine(driver, driver.state(), "ladybird", before))
+
+    def test_certificate_reply_must_be_a_positive_count(self):
+        driver, _ = self.session_fixture()
+        verify = next(step[2] for step in checks.webview_scenario(driver) if step[0] == "certificates")
+        for driver.reply in ("0", "", "error: no page", "-1", "2.5"):
+            self.assertTrue(verify({}))
+        driver.reply = "2"
+        self.assertEqual(verify({}), [])
 
     def run_steps(self, names, action):
         driver = Mock(engine="chrome")

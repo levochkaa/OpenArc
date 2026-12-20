@@ -911,6 +911,31 @@ impl BrowserWindow {
                 });
                 format!("{} {}", if live { "live" } else { "relaunch" }, target.key())
             }
+            // The check needs stable identities across relaunch. Page titles may change or be duplicated.
+            "engine-session" => {
+                let Some(engines) = crate::engine::engines() else { return "error: no engines".to_owned() };
+                let tabs: Vec<_> = self
+                    .session
+                    .tabs()
+                    .iter()
+                    .map(|tab| {
+                        let page = self.pages.get(tab.id()).map(|live| engines.kind_of(live.page).key());
+                        serde_json::json!({
+                            "id": tab.id(), "space": tab.space_id(), "url": tab.url(),
+                            "placement": format!("{:?}", tab.record.placement),
+                            "folder": tab.record.pinned_folder_id, "rank": tab.record.pinned_sibling_rank,
+                            "engine": page,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "active": engines.active().key(),
+                    "space": self.session.selected_space().id,
+                    "selected": self.session.shown_tab().map(|tab| tab.id()),
+                    "tabs": tabs,
+                })
+                .to_string()
+            }
             "engines" => {
                 let Some(engines) = crate::engine::engines() else { return "error: no engines".to_owned() };
                 let mut parts = vec![format!("active={}", engines.active().key())];
