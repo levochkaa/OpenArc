@@ -58,8 +58,12 @@ const PICKER_ROW_HEIGHT: Pixels = px(46.);
 const PICKER_INSET: Pixels = px(4.);
 const PICKER_RADIUS: Pixels = px(12.);
 
-fn picker_height(matches: usize) -> Pixels {
-    PICKER_FIELD_HEIGHT + PICKER_ROW_HEIGHT * matches as f32 + PICKER_INSET
+/// Leave both window insets clear. Scroll only whole rows below the fixed search field.
+fn picker_height(matches: usize, window_height: Pixels) -> Pixels {
+    let chrome = PICKER_FIELD_HEIGHT + PICKER_INSET;
+    let room = (window_height - PICKER_INSET * 2. - chrome).max(px(0.));
+    let visible = (room / PICKER_ROW_HEIGHT).floor() as usize;
+    chrome + PICKER_ROW_HEIGHT * matches.min(visible) as f32
 }
 
 /// Open in's chevron: the part of the button past its divider.
@@ -512,6 +516,7 @@ struct SpacePicker {
     spaces: Vec<PickerSpace>,
     shown: Vec<PickerSpace>,
     highlighted: usize,
+    scroll: gpui::ScrollHandle,
     search: Entity<TextInput>,
     _events: Subscription,
 }
@@ -1225,6 +1230,7 @@ impl SmallWindow {
                         .cloned()
                         .collect();
                     picker.highlighted = 0;
+                    picker.scroll.scroll_to_item(0);
                 }
                 cx.notify();
             }
@@ -1236,7 +1242,9 @@ impl SmallWindow {
             }
         });
         let focus = search.focus_handle(cx);
-        self.picker = Some(SpacePicker { shown: spaces.clone(), spaces, highlighted, search, _events: events });
+        let scroll = gpui::ScrollHandle::new();
+        scroll.scroll_to_item(highlighted);
+        self.picker = Some(SpacePicker { shown: spaces.clone(), spaces, highlighted, scroll, search, _events: events });
         if let Some((_, surface)) = &self.page {
             surface.yield_focus();
         }
@@ -1255,6 +1263,7 @@ impl SmallWindow {
         if let Some(picker) = &mut self.picker {
             let last = picker.shown.len().saturating_sub(1) as isize;
             picker.highlighted = (picker.highlighted as isize + by).clamp(0, last) as usize;
+            picker.scroll.scroll_to_item(picker.highlighted);
             cx.notify();
         }
     }
@@ -1263,8 +1272,9 @@ impl SmallWindow {
         self.hand_over(Some(space), window, cx);
     }
 
-    fn render_picker(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+    fn render_picker(&self, window: &Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let picker = self.picker.as_ref()?;
+        let height = picker_height(picker.shown.len(), window.viewport_size().height);
         let magnifier = symbol("magnifyingglass", 14., Weight::Medium);
         let rows = picker.shown.iter().enumerate().map(|(index, space)| {
             let id = space.id.clone();
@@ -1273,6 +1283,7 @@ impl SmallWindow {
                 .role(Role::Button)
                 .aria_label(SharedString::from(space.title.clone()))
                 .h(PICKER_ROW_HEIGHT)
+                .flex_none()
                 .w_full()
                 .flex()
                 .items_center()
@@ -1337,7 +1348,7 @@ impl SmallWindow {
                 .top(PICKER_INSET)
                 .right(PICKER_INSET)
                 .w(PICKER_WIDTH)
-                .h(picker_height(picker.shown.len()))
+                .h(height)
                 .rounded(PICKER_RADIUS)
                 .overflow_hidden()
                 .bg(gpui::Rgba { r: 0.06, g: 0.06, b: 0.06, a: 1. })
@@ -1383,7 +1394,15 @@ impl SmallWindow {
                         )
                         .child(collapse),
                 )
-                .children(rows)
+                .child(
+                    div()
+                        .id("browser.peek.space-picker.list")
+                        .w_full()
+                        .h(height - PICKER_FIELD_HEIGHT - PICKER_INSET)
+                        .overflow_y_scroll()
+                        .track_scroll(&picker.scroll)
+                        .children(rows),
+                )
                 .child(crate::platform::over_pages::marker_rounded(PICKER_RADIUS))
                 .into_any_element(),
         )
@@ -1694,7 +1713,7 @@ impl Render for SmallWindow {
         let layout = BarLayout::new(window.viewport_size().width, profile_button.is_some());
         let pill = self.render_pill(&theme, &layout, window, cx);
         let open_in = self.render_open_in(&theme, &layout, cx);
-        let picker = self.render_picker(cx);
+        let picker = self.render_picker(window, cx);
         #[cfg(target_os = "linux")]
         if let Some((_, surface)) = &self.page {
             surface.pass_input(
@@ -1808,9 +1827,18 @@ mod tests {
 
     #[test]
     fn filtering_spaces_only_covers_the_rows_still_shown() {
-        assert_eq!(picker_height(2), px(144.));
-        assert_eq!(picker_height(1), px(98.));
-        assert_eq!(picker_height(0), px(52.));
+        assert_eq!(picker_height(2, px(360.)), px(144.));
+        assert_eq!(picker_height(1, px(360.)), px(98.));
+        assert_eq!(picker_height(0, px(360.)), px(52.));
+    }
+
+    #[test]
+    fn the_smallest_window_scrolls_after_six_whole_space_rows() {
+        assert_eq!(picker_height(6, px(360.)), px(328.));
+        assert_eq!(picker_height(7, px(360.)), px(328.));
+        assert_eq!(picker_height(15, px(360.)), px(328.));
+        assert_eq!(picker_height(15, px(750.)), px(742.));
+        assert_eq!(picker_height(15, px(749.)), px(696.));
     }
 
     #[test]
