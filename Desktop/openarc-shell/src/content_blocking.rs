@@ -155,9 +155,71 @@ fn list_text_for(
         })
 }
 
+pub(crate) fn cache_directory() -> Option<PathBuf> {
+    let mut path = PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/OpenArc");
+    let name = crate::session::runtime_suffix(crate::launch::args())
+        .map_or_else(|| "Filter Lists".to_owned(), |suffix| format!("Filter Lists-{suffix}"));
+    path.push(name);
+    Some(path)
+}
+
+thread_local! {static UPDATING:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+pub fn updating() -> bool {
+    UPDATING.get()
+}
+
+#[cfg(target_os = "macos")]
+pub fn schedule_updates(cx: &mut gpui::App) {
+    if crate::session::runtime_suffix(crate::launch::args()).is_some() {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        let mut seconds = 60;
+        loop {
+            cx.background_executor().timer(std::time::Duration::from_secs(seconds)).await;
+            cx.update(|cx| update_lists(false, cx));
+            seconds = 3600;
+        }
+    })
+    .detach();
+}
+
+pub fn update_lists(force: bool, cx: &mut gpui::App) {
+    #[cfg(not(target_os = "macos"))]
+    let _ = (force, cx);
+    #[cfg(target_os = "macos")]
+    {
+        let kinds = enabled_kinds();
+        if kinds.is_empty() || UPDATING.replace(true) {
+            return;
+        }
+        crate::ui::settings::refresh(cx);
+        let names = kinds.iter().map(|kind| kind.raw_value()).collect::<Vec<_>>().join(",");
+        let (send, recv) = async_channel::bounded(1);
+        openarc_native::settings::update_lists(&names, force, move |changed| {
+            send.try_send(changed).ok();
+        });
+        cx.spawn(async move |cx| {
+            let changed = recv.recv().await == Ok(true);
+            cx.update(|cx| {
+                UPDATING.set(false);
+                if changed {
+                    LOADED
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .retain(|kind| !kinds.contains(kind));
+                    crate::engine::invalidate_ladybird_lists();
+                    reload_settings();
+                }
+                crate::ui::settings::refresh(cx);
+            });
+        })
+        .detach();
+    }
+}
+
 pub fn list_text(kind: CoreFilterListKind) -> Option<String> {
-    let cache = std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join("Library/Application Support/OpenArc/Filter Lists"));
+    let cache = cache_directory();
     let directories = resource_directories();
     let languages =
         if kind == CoreFilterListKind::Ads { openarc_native::page_tools::preferred_languages() } else { Vec::new() };

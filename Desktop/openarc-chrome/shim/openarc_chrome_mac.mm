@@ -174,6 +174,7 @@ static void CancelDisplayRequests(oa_page_id page) {
 
 static bool g_fairplay;
 static NSArray<NSString*>* g_test_origins;
+static void (*g_form)(oa_page_id, const char*, const char*, const char*);
 static void (*g_media_failed)(oa_page_id, const char*, const char*, const char*, bool);
 
 static NSString* MediaOrigin(NSString* url) {
@@ -222,7 +223,16 @@ static NSString* MediaOrigin(NSString* url) {
                     frameID:(NSString*)frameID
              frameURLString:(NSString*)url
                   mainFrame:(BOOL)mainFrame {
-  if (!mainFrame || !frameID.length || (self.pageID & kLadybirdPageTag)) {
+  if (!frameID.length || (self.pageID & kLadybirdPageTag)) {
+    return;
+  }
+  if ([channel isEqualToString:@"forms"]) {
+    if (g_form && json.length <= 32768 && url.length) {
+      g_form(self.pageID, Text(frameID), Text(url), Text(json));
+    }
+    return;
+  }
+  if (!mainFrame) {
     return;
   }
   if ([channel isEqualToString:@"protectedMedia"] && g_media_failed) {
@@ -1095,6 +1105,57 @@ void oa_ladybird_set_content_blocker(const char* const* kinds,
     }
   }
   [engine setContentBlockerLists:lists disabledSites:allowed];
+}
+
+// Once started, always end the trace, even if the window disappears in the meantime.
+void oa_chrome_record_trace(int seconds, const char* note, const char* test_directory,
+                            void (*done)(void*, bool), void* context) {
+  Class<BrowserChromeEngine> engine = Engine();
+  NSFileManager* files = NSFileManager.defaultManager;
+  NSURL* directory = test_directory ? [NSURL fileURLWithPath:@(test_directory) isDirectory:YES]
+                                   : [files URLsForDirectory:NSDownloadsDirectory inDomains:NSUserDomainMask].firstObject;
+  NSString* categories = @"toplevel,benchmark,blink,cc,gpu,renderer.scheduler,v8,viz,disabled-by-default-devtools.timeline";
+  if (!directory || ![(Class)engine respondsToSelector:@selector(beginTracingWithCategories:)] ||
+      ![(Class)engine respondsToSelector:@selector(endTracingToPath:completion:)] ||
+      ![engine beginTracingWithCategories:categories]) {
+    done(context, false);
+    return;
+  }
+  NSString* issue = @(note ?: "");
+  BOOL reveal = test_directory == nullptr;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)seconds * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    NSDateFormatter* format = [NSDateFormatter new];
+    format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    format.dateFormat = @"yyyy-MM-dd HH.mm.ss";
+    NSString* name = [@"OpenArc Trace " stringByAppendingString:[format stringFromDate:NSDate.date]];
+    NSURL* base = [directory URLByAppendingPathComponent:name];
+    NSURL* trace = [base URLByAppendingPathExtension:@"json"];
+    if (![engine endTracingToPath:trace.path completion:^{
+      BOOL saved = [files fileExistsAtPath:trace.path];
+      if (saved && issue.length) {
+        saved = [issue writeToURL:[base URLByAppendingPathExtension:@"txt"] atomically:YES
+                         encoding:NSUTF8StringEncoding error:nil];
+      }
+      if (saved && reveal) {
+        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ trace ]];
+      }
+      done(context, saved);
+    }]) {
+      done(context, false);
+    }
+  });
+}
+
+void oa_chrome_set_form_handler(void (*handler)(oa_page_id, const char*, const char*, const char*)) {
+  g_form = handler;
+}
+
+void oa_chrome_fill_form(oa_page_id page, const char* frame, const char* url, const char* json) {
+  id<BrowserChromePage> target = g_pages[@(page)];
+  if ([target respondsToSelector:@selector(deliverBridgeMessage:channel:frameID:urlPrefix:)] &&
+      frame && *frame && url && *url && json) {
+    [target deliverBridgeMessage:@(json) channel:@"forms" frameID:@(frame) urlPrefix:@(url)];
+  }
 }
 
 void oa_chrome_set_media_failure(void (*handler)(oa_page_id, const char*, const char*, const char*, bool)) {

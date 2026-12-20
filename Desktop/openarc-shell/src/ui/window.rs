@@ -254,6 +254,8 @@ fn record_security(stored: &mut Option<(String, i32)>, current: &str, url: Strin
 }
 
 struct LivePage {
+    #[cfg(target_os = "macos")]
+    _colors: space_theme::sharing::Registration,
     page: PageId,
     surface: PageSurface,
     /// Scoped to the engine page and the exact address whose connection the engine checked.
@@ -264,7 +266,13 @@ struct LivePage {
 }
 
 impl LivePage {
-    fn new(page: PageId, surface: PageSurface, window: &mut Window, cx: &mut Context<BrowserWindow>) -> Self {
+    fn new(
+        page: PageId,
+        surface: PageSurface,
+        window: &mut Window,
+        cx: &mut Context<BrowserWindow>,
+        #[cfg(target_os = "macos")] colors: &space_theme::sharing::WindowColors,
+    ) -> Self {
         let focus = cfg!(target_os = "linux").then(|| {
             cx.on_focus(&surface.focus_handle(cx), window, move |this, window, _| {
                 // After the frame that shows the page's window, which takes no focus before; and only while the
@@ -281,7 +289,14 @@ impl LivePage {
                 });
             })
         });
-        Self { page, surface, security: None, _focus: focus }
+        Self {
+            page,
+            surface,
+            security: None,
+            _focus: focus,
+            #[cfg(target_os = "macos")]
+            _colors: colors.attach(page),
+        }
     }
 }
 
@@ -558,6 +573,8 @@ impl ResizeHandle {
 }
 
 pub struct BrowserWindow {
+    #[cfg(target_os = "macos")]
+    form_prompt: Option<crate::ui::forms::Prompt>,
     session: Session,
     storage: Option<Rc<dyn SessionStorage>>,
     engine: Rc<dyn PageEngine>,
@@ -654,6 +671,8 @@ pub struct BrowserWindow {
     background_mode: Option<(bool, bool, bool)>,
     #[cfg(target_os = "macos")]
     window_theme: Option<(WindowTheme, bool)>,
+    #[cfg(target_os = "macos")]
+    page_colors: space_theme::sharing::WindowColors,
     /// The window's blurred background under the floating sidebar (macOS): a material view over the page.
     #[cfg(target_os = "macos")]
     floating_material: Option<(openarc_native::MaterialView, NativeView)>,
@@ -994,6 +1013,8 @@ impl BrowserWindow {
             #[cfg(target_os = "macos")]
             window_theme: None,
             #[cfg(target_os = "macos")]
+            page_colors: Default::default(),
+            #[cfg(target_os = "macos")]
             floating_material: None,
             #[cfg(target_os = "macos")]
             chat_material: None,
@@ -1002,6 +1023,8 @@ impl BrowserWindow {
             hover_sidebar_task: None,
             menu_state: None,
             _activation: None,
+            #[cfg(target_os = "macos")]
+            form_prompt: None,
             permissions: permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             password_prompt: None,
             download_history: Self::download_history(opening.incognito, cx),
@@ -1235,7 +1258,11 @@ impl BrowserWindow {
         self.save_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
             this.update(cx, |this, cx| {
+                let was_failed = this.save_watch.failed();
                 this.save_now();
+                if was_failed != this.save_watch.failed() {
+                    cx.notify();
+                }
                 // A save that failed (a full disk, a locked database) is tried again until it takes.
                 if this.save_watch.failed() {
                     this.schedule_save_retry(cx);
@@ -1252,16 +1279,89 @@ impl BrowserWindow {
                 this.save_now();
                 if this.save_watch.failed() {
                     this.schedule_save_retry(cx);
+                } else {
+                    cx.notify();
                 }
             })
             .ok();
         }));
     }
 
+    /// Keep a failed save visible while automatic retries continue. Export reads the
+    /// live session, including edits made since the last successful write.
+    #[cfg(target_os = "macos")]
+    fn save_warning(&self, window: &Window) -> Option<gpui::Stateful<gpui::Div>> {
+        use crate::ui::settings::{controls, t};
+        if !self.save_watch.failed() {
+            return None;
+        }
+        let owner = window.window_handle().downcast::<Self>()?;
+        let colors = controls::Colors::new(window);
+        let retry = controls::button(
+            "browser.session.retry",
+            t("browser.session.recovery.retry"),
+            true,
+            &colors,
+            move |_, cx| {
+                owner
+                    .update(cx, |view, _, cx| {
+                        view.save_now();
+                        if view.save_watch.failed() {
+                            view.schedule_save_retry(cx);
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+            },
+        );
+        let export = controls::button(
+            "browser.session.save-copy",
+            t("browser.session.recovery.save_copy"),
+            true,
+            &colors,
+            move |window, cx| crate::ui::settings::advanced::export_data(owner, window, cx),
+        );
+        let width = (window.viewport_size().width - px(32.)).min(px(460.));
+        let left = (window.viewport_size().width - width) * 0.5;
+        Some(
+            div()
+                .id("browser.session.warning")
+                .absolute()
+                .bottom(px(20.))
+                .left(left)
+                .w(width)
+                .occlude()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .p(px(16.))
+                .rounded(px(12.))
+                .bg(colors.window)
+                .border_1()
+                .border_color(colors.separator)
+                .shadow_lg()
+                .child(controls::text(
+                    t("browser.session.recovery.title"),
+                    14.,
+                    gpui::FontWeight::SEMIBOLD,
+                    colors.label,
+                ))
+                .child(controls::text(
+                    t("browser.session.recovery.retry_message"),
+                    13.,
+                    gpui::FontWeight::NORMAL,
+                    colors.label,
+                ))
+                .child(div().flex().flex_wrap().gap(px(8.)).justify_end().child(retry).child(export)),
+        )
+    }
+
     // MARK: Pages
 
     /// Shows the selected tab's page, creating it the first time, and hides the one shown before.
     fn show_current_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.page_colors.update(self.session.selected_space().color_name.as_ref());
         if let Some(vacant) = &self.vacant_split
             && (self.session.shown_tab().is_none_or(|tab| tab.id() != vacant.anchor) || self.shown_split().is_some())
         {
@@ -1809,6 +1909,8 @@ impl BrowserWindow {
 
     /// Makes the tab's page at `url`, shown or hidden.
     fn create_tab_page(&mut self, tab_id: &str, url: &str, hidden: bool, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.page_colors.update(self.session.selected_space().color_name.as_ref());
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         match PageSurface::new(window, cx, reserve_shortcuts) {
             Ok(surface) => {
@@ -1851,7 +1953,17 @@ impl BrowserWindow {
                     self.note_private_download_page(page, cx);
                     self.tabs_by_page.insert(page, tab_id.to_owned());
                     page_menu::note_tab_page(page);
-                    self.pages.insert(tab_id.to_owned(), LivePage::new(page, surface, window, cx));
+                    self.pages.insert(
+                        tab_id.to_owned(),
+                        LivePage::new(
+                            page,
+                            surface,
+                            window,
+                            cx,
+                            #[cfg(target_os = "macos")]
+                            &self.page_colors,
+                        ),
+                    );
                 }
             }
             Err(error) => log::error!("no page surface: {error:#}"),
@@ -2106,10 +2218,7 @@ impl BrowserWindow {
             }
             PageEvent::Opened { opener, page, url, foreground } => {
                 // What an agent's own tab opens is the agent's too: behind the page the person looks at, silent.
-                let agent = self
-                    .tabs_by_page
-                    .get(&opener)
-                    .and_then(|opener| crate::agent::owner_of_tab(opener, cx));
+                let agent = self.tabs_by_page.get(&opener).and_then(|opener| crate::agent::owner_of_tab(opener, cx));
                 let foreground = foreground && agent.is_none();
                 let tab = self.session.open_page_tab(share::opened_page_address(&url), foreground);
                 if let Some(opener) = self.tabs_by_page.get(&opener).cloned() {
@@ -2126,7 +2235,17 @@ impl BrowserWindow {
                         self.engine.set_hidden(page, !foreground);
                         self.tabs_by_page.insert(page, tab.clone());
                         page_menu::note_tab_page(page);
-                        self.pages.insert(tab, LivePage::new(page, surface, window, cx));
+                        self.pages.insert(
+                            tab,
+                            LivePage::new(
+                                page,
+                                surface,
+                                window,
+                                cx,
+                                #[cfg(target_os = "macos")]
+                                &self.page_colors,
+                            ),
+                        );
                     }
                     _ => self.engine.close(page),
                 }
@@ -4190,6 +4309,8 @@ impl BrowserWindow {
     /// native panel reveals the same pixels as the margins, without repainting it as the panel moves.
     #[cfg(target_os = "macos")]
     fn update_window_theme(&mut self, window: &mut Window, base: u32) -> bool {
+        #[cfg(target_os = "macos")]
+        self.page_colors.update(self.session.selected_space().color_name.as_ref());
         let Some(view) = crate::platform::native_view(window) else { return false };
         let fade = self.theme_fade.value();
         if self.theme_fade.is_running() {
@@ -4697,8 +4818,34 @@ impl Focusable for BrowserWindow {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl crate::ui::forms::Host for BrowserWindow {
+    fn form_site(&self, page: PageId) -> Option<(&str, String)> {
+        if self.windows.incognito
+            || self.shown_page != Some(page)
+            || self.shown_peek_panel().is_some()
+            || self.password_prompt.is_some()
+        {
+            return None;
+        }
+        let id = self.tabs_by_page.get(&page)?;
+        Some((self.session.tab(id)?.url(), self.owned_page_profile(page)?))
+    }
+    fn form_prompt(&mut self) -> &mut Option<crate::ui::forms::Prompt> {
+        &mut self.form_prompt
+    }
+}
+
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        let form_overlay = crate::ui::forms::overlay(self);
+        #[cfg(target_os = "macos")]
+        let save_warning = self.save_warning(window);
+        #[cfg(not(target_os = "macos"))]
+        let save_warning = None::<gpui::Div>;
+        #[cfg(not(target_os = "macos"))]
+        let form_overlay = None::<gpui::Entity<crate::ui::password_prompt::PasswordPrompt>>;
         let _icons = favicons::private_scope(self.is_incognito());
         // Where a swipe may begin is told anew by what this frame draws (`window/swipes.rs`).
         self.pager_frame.set(None);
@@ -5481,12 +5628,18 @@ impl Render for BrowserWindow {
                 )
                 .with_priority(1)
             }))
+            .children(form_overlay.map(|prompt| {
+                let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
+                let y = self.page_top() + password_prompt::INSET;
+                deferred(anchored().position(point(x, y)).child(prompt)).with_priority(1)
+            }))
             .children(self.password_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                 // Over the page's top trailing corner, 12 pt in, as AppKit's prompt sits.
                 let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
                 let y = self.page_top() + password_prompt::INSET;
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
+            .children(save_warning)
             .children(self.render_agent_presence(content_left, content_width, window, cx))
             .children(self.render_page_note(content_left, content_width, window, cx))
             .children(self.render_portrait(window, cx))

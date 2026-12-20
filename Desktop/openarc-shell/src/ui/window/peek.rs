@@ -181,7 +181,7 @@ impl BrowserWindow {
             .filter(|card| !card.state.hidden && card.state.belongs_to(&self.session, tab, self.shown_page()))
     }
 
-    pub(super) fn shown_peek_panel(&self) -> Option<WindowHandle<PeekPanel>> {
+    pub(crate) fn shown_peek_panel(&self) -> Option<WindowHandle<PeekPanel>> {
         self.shown_peek().filter(|card| !card.state.closing).map(|card| card.panel)
     }
 
@@ -267,7 +267,12 @@ impl BrowserWindow {
         if state.directory.is_some() && path.is_none() {
             return;
         }
-        let profile = PageProfile { incognito: self.windows.incognito, path };
+        let profile = PageProfile {
+            incognito: self.windows.incognito,
+            path,
+            #[cfg(target_os = "macos")]
+            directory: state.directory.clone().unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()),
+        };
         let url = state.url.clone();
         let options = gpui::WindowOptions {
             // On the browser window's display: GPUI places a window on the main one otherwise.

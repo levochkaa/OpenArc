@@ -63,6 +63,12 @@ mod ffi {
             bytes: *const u8,
             length: usize,
         ) -> bool;
+        pub fn oa_settings_update_lists(
+            lists: *const c_char,
+            force: bool,
+            done: extern "C" fn(*mut std::ffi::c_void, bool),
+            context: *mut std::ffi::c_void,
+        );
         pub fn oa_settings_authenticate(
             reason: *const std::ffi::c_char,
             done: extern "C" fn(*mut std::ffi::c_void, bool),
@@ -659,8 +665,8 @@ pub fn set_keychain_data(service: &str, account: &str, label: &str, data: Option
 }
 
 #[cfg(target_os = "macos")]
-extern "C" fn authenticated(context: *mut std::ffi::c_void, ok: bool) {
-    // SAFETY: the box `authenticate` leaked, given back once.
+extern "C" fn finish_flag(context: *mut std::ffi::c_void, ok: bool) {
+    // SAFETY: the caller’s boxed callback, given back once.
     let done = unsafe { Box::from_raw(context as *mut Box<dyn FnOnce(bool)>) };
     done(ok);
 }
@@ -674,8 +680,8 @@ pub fn authenticate(reason: &str, window: *mut std::ffi::c_void, done: impl FnOn
     {
         let _ = window;
         let context = Box::into_raw(Box::new(Box::new(done) as Box<dyn FnOnce(bool)>));
-        // SAFETY: a valid C string; the context comes back once through `authenticated`.
-        unsafe { ffi::oa_settings_authenticate(c(reason).as_ptr(), authenticated, context.cast()) };
+        // SAFETY: a valid C string; the context comes back once through `finish_flag`.
+        unsafe { ffi::oa_settings_authenticate(c(reason).as_ptr(), finish_flag, context.cast()) };
     }
     #[cfg(windows)]
     {
@@ -1242,4 +1248,12 @@ mod tests {
         values.insert("a.data".to_owned(), Value::Data(b"{\"x\":1}".to_vec()));
         assert_eq!(parse(&format(&values)), values);
     }
+}
+
+/// Check the enabled lists using the app's download cache and validators.
+#[cfg(target_os = "macos")]
+pub fn update_lists(lists: &str, force: bool, done: impl FnOnce(bool) + 'static) {
+    let context = Box::into_raw(Box::new(Box::new(done) as Box<dyn FnOnce(bool)>));
+    // SAFETY: the bridge copies the names and returns the context exactly once on the main thread.
+    unsafe { ffi::oa_settings_update_lists(c(lists).as_ptr(), force, finish_flag, context.cast()) }
 }

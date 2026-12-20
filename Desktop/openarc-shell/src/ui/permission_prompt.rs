@@ -99,21 +99,34 @@ impl Permissions {
                     return;
                 }
                 let (engine, prompt) = (engine.clone(), *prompt);
-                // Ladybird's layer posts a site's notifications as the app's own and asks macOS nothing, so the
-                // app asks once the person allowed the site; Chrome's pages ask through Chrome's helper.
-                let asks_system = kinds.iter().any(|kind| kind == "notifications")
-                    && crate::engine::engines()
-                        .is_some_and(|engines| engines.kind_of(*page) == crate::engine::EngineKind::Ladybird);
+                #[cfg(target_os = "macos")]
+                let system = kinds
+                    .iter()
+                    .any(|kind| matches!(kind.as_str(), "camera" | "microphone" | "location" | "notifications"))
+                    .then(|| (kinds.clone(), display_origin(origin)));
                 self.pending.push(Request {
                     page: *page,
                     prompt,
                     origin: origin.clone(),
                     kinds: kinds.clone(),
                     answer: Some(Box::new(move |answer| {
-                        engine.answer_permission(prompt, answer);
-                        if asks_system && answer == Some(true) {
-                            openarc_native::page_tools::request_site_notifications();
+                        #[cfg(target_os = "macos")]
+                        if answer == Some(true)
+                            && let Some((kinds, site)) = system
+                        {
+                            use crate::ui::settings::{t, tf};
+                            let messages = [
+                                tf("browser.site_permission.notifications_off.title", &["OpenArc"]),
+                                tf("browser.site_permission.notifications_off.message", &[&site, "OpenArc"]),
+                                t("browser.site_permission.notifications_off.open_settings"),
+                                t("browser.site_permission.notifications_off.not_now"),
+                            ];
+                            openarc_native::page_tools::authorize_site(&kinds, messages, move |allowed| {
+                                engine.answer_permission(prompt, allowed.then_some(true))
+                            });
+                            return;
                         }
+                        engine.answer_permission(prompt, answer);
                     })),
                 });
             }

@@ -152,7 +152,7 @@ pub(super) fn render(
             |_, cx| crate::ui::window::windows::redraw_all(cx),
         ),
     ]);
-    // The Mac's alone: the AppKit interface reads the focused pane's ring, and only the Mac's engine saves battery.
+    // The Mac also offers a focus ring preference and Battery Saver.
     if cfg!(target_os = "macos") {
         general.extend([
             toggle(
@@ -162,7 +162,7 @@ pub(super) fn render(
                 key::SPLIT_FOCUS_RING,
                 true,
                 colors,
-                |_, _| {},
+                |_, cx| crate::ui::window::windows::redraw_all(cx),
             ),
             toggle(
                 "battery-saver",
@@ -434,7 +434,7 @@ fn save_blocking(settings: CoreContentBlockingSettings, cx: &mut App) {
 
 /// When the lists the blocker uses were last downloaded (the Mac app's `Filter Lists` folder), if ever.
 fn lists_downloaded_at(settings: &CoreContentBlockingSettings) -> Option<f64> {
-    let folder = PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/OpenArc/Filter Lists");
+    let folder = crate::content_blocking::cache_directory()?;
     [
         ("ads", settings.blocks_ads),
         ("trackers", settings.blocks_trackers),
@@ -485,13 +485,17 @@ fn filter_lists_row(settings: &CoreContentBlockingSettings, colors: &Colors) -> 
         .gap(px(2.))
         .child(controls::text(t("browser.settings.privacy.filter_lists"), 13., FontWeight::NORMAL, colors.label))
         .child(controls::text(status, 12., FontWeight::NORMAL, colors.secondary));
-    // The shell reads the lists the Mac app downloads; the download itself stays the Mac app's.
+    let updating = crate::content_blocking::updating();
     let button = controls::button(
         "browser.settings.filter-lists.update",
-        t("browser.settings.privacy.filter_lists.update_now"),
-        enabled,
+        t(if updating {
+            "browser.settings.privacy.filter_lists.updating"
+        } else {
+            "browser.settings.privacy.filter_lists.update_now"
+        }),
+        enabled && !updating,
         colors,
-        |_, _| crate::content_blocking::reload_settings(),
+        |_, cx| crate::content_blocking::update_lists(true, cx),
     );
     controls::row(controls::with_badge(Some("filter-lists"), label, colors), button).into_any_element()
 }

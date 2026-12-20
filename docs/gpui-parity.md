@@ -2469,10 +2469,12 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
 
   Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read
   by it at launch only (its preferences store does not see the shell's writes). The Mac’s [Protected Video picker](protected-video.md) controls the native players and WebKit fallback.
-  Kept but not acted on by the shell yet: the split focus ring, Battery Saver, small-window and Peek
-  options besides the small window for links from other apps, sound effects besides the capture sound, theme
-  sharing,
-  new-document app. Export Data (Advanced) saves the front window's session where the person chooses as the Mac
+  The split focus ring follows the appearance setting. Theme sharing publishes the current Space's color
+  to the main page when enabled, excluding private windows. The shell also reads the Battery Saver,
+  small-window, Peek and new-document preferences. On Mac, the browser shows a failed session save with
+  Retry and Save a Copy while automatic retries continue. Chromium offers to save or fill addresses and cards
+  in the main window, Peek and small windows. Card filling requires system confirmation.
+  Export Data (Advanced) saves the front window's session where the person chooses as the Mac
   app's recovery export does (`OpenArc-session.json`, its `BrowserTabSessionSnapshot` shape, pretty-printed with
   sorted keys: the core's `session_recovery_json`, unit-tested against that shape). Checked live with the pointer (`export-data`, scrolled to the button and
   clicked): the shell's save panel opens on `OpenArc-session.json` in Documents and Save writes the front window's
@@ -2484,8 +2486,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   the notes' import and export were sheets already; Bookmarks File (HTML) and the download folder stay modal panels,
   as in AppKit. `export-data-sheet` (background: cua-driver scrolls the pane, the button pressed over accessibility,
   the sheet cancelled) 0.1 % (2026-12-11). Left: web sign-in works on the
-  Mac's Chrome engine and Ladybird only (see **Accounts** below); a profile's Open is unavailable (profiles belong
-  to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
+  Mac's Chrome engine and Ladybird only (see **Accounts** below); Update Now downloads enabled filter lists on the Mac and reloads them in running engines;
   Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and
   `BrowserMaxFeaturePicture`'s code; light mode is unchecked against AppKit. A field's text too long for it ends with
   an ellipsis while it is not being edited, as AppKit's borderless fields do (no step scrolls to one yet). A switch
@@ -2724,8 +2725,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   Edit menu by itself, moves right after Find each time the menus are set or AppKit adds it again
   (`openarc_native::place_writing_tools`), with no separator left doubled, so both Edit menus list the same items in
   the same order (`app-menus` 0.0 %). Check for Updates… is Sparkle's, through the Mac app the shell runs in
-  (`ui/updates.rs`), and unavailable elsewhere. Left unavailable: Record Trace… (the Chrome engine's contract has no
-  trace), Find and Replace (unavailable in the Mac app's browser windows too), and Add Add-on to WebKit Pages and
+  (`ui/updates.rs`), and unavailable elsewhere. Record Trace… writes Chromium performance events locally on macOS.
+  Left unavailable: Find and Replace (unavailable in the Mac app's browser windows too), and Add Add-on to WebKit Pages and
   its submenu (the shell's WebKit pages run no WebKit extensions). Open Page in WebKit (or in Chromium) keeps the
   other engine for the shown site and moves the tab. A copy in the
   background shows its items unavailable in GPUI, as GPUI enables an item only for its active window, so the

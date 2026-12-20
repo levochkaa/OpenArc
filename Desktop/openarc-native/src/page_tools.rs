@@ -27,7 +27,12 @@ mod ffi {
         pub fn oa_page_tools_capture_links();
         pub fn oa_page_tools_capture_launch_links();
         pub fn oa_page_tools_request_notifications();
-        pub fn oa_page_tools_request_site_notifications();
+        pub fn oa_page_tools_authorize_site(
+            names: *const c_char,
+            warning: *const c_char,
+            context: *mut c_void,
+            finish: extern "C" fn(*mut c_void, bool),
+        );
         pub fn oa_page_tools_watch_sheet(
             view: *mut c_void,
             condition: *const c_char,
@@ -425,14 +430,22 @@ pub fn handle_links(handler: impl Fn(String) + Send + Sync + 'static) {
     }
 }
 
-/// macOS: asks the system for leave to notify, after the person allowed a site its notifications on an engine whose
-/// notifications the app posts itself. Nothing elsewhere.
-pub fn request_site_notifications() {
-    #[cfg(target_os = "macos")]
-    // SAFETY: no arguments.
-    unsafe {
-        ffi::oa_page_tools_request_site_notifications()
+/// Called on the main thread only, after Allow in the site's permission prompt.
+#[cfg(target_os = "macos")]
+pub fn authorize_site(kinds: &[String], messages: [String; 4], done: impl FnOnce(bool) + 'static) {
+    use std::ffi::{CString, c_void};
+    type Done = Box<dyn FnOnce(bool)>;
+    extern "C" fn finish(context: *mut c_void, allowed: bool) {
+        // SAFETY: the native host completes exactly once on the main thread.
+        let done = unsafe { Box::from_raw(context.cast::<Done>()) };
+        done(allowed);
     }
+    let (Ok(names), Ok(warning)) = (CString::new(kinds.join(",")), CString::new(messages.join("\n"))) else {
+        return done(false);
+    };
+    let context = Box::into_raw(Box::new(Box::new(done) as Done));
+    // SAFETY: both strings are copied synchronously. finish owns the boxed callback.
+    unsafe { ffi::oa_page_tools_authorize_site(names.as_ptr(), warning.as_ptr(), context.cast(), finish) }
 }
 
 /// Asks the person for leave to show notifications, once they have something to be told.

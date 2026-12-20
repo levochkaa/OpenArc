@@ -28,6 +28,10 @@
 "browser.site_permission.camera" = "Use your camera";
 "browser.site_permission.microphone" = "Use your microphone";
 "browser.site_permission.location" = "Know your location";
+"browser.site_permission.notifications_off.title" = "Notifications are off for %@";
+"browser.site_permission.notifications_off.message" = "%1$@ can send notifications now, but macOS will show them only after you turn on notifications for %2$@ in System Settings.";
+"browser.site_permission.notifications_off.open_settings" = "Open System Settings";
+"browser.site_permission.notifications_off.not_now" = "Not Now";
 "browser.site_permission.notifications" = "Show notifications";
 "browser.site_permission.clipboard" = "See text and images you copy";
 "browser.site_permission.midi" = "Use your MIDI devices";
@@ -794,6 +798,7 @@
 "browser.save_page.format.single_file" = "Webpage, Single File";
 "browser.save_page.format.html_only" = "Webpage, HTML Only";
 "browser.save_page.default_filename" = "page";
+"browser.session.recovery.title" = "Tabs and Spaces Aren't Saved";
 "browser.session.recovery.retry_message" = "Your changes are still in this window. Retry saving them, or save a copy before closing. Sync is paused until saving succeeds.";
 "browser.session.recovery.retry" = "Retry";
 "browser.session.recovery.save_copy" = "Save a Copy…";
@@ -1154,6 +1159,10 @@
 "browser.settings.addresses" = "Addresses";
 "browser.address.none_saved" = "No saved addresses";
 "browser.settings.cards" = "Cards";
+"browser.card.save_title" = "Save this card?";
+"browser.card.fill_title" = "Fill a card";
+"browser.card.fill_detail" = "You'll confirm with Touch ID or your password";
+"browser.card.fill_reason" = "fill a saved card";
 "browser.card.none_saved" = "No saved cards";
 "browser.pinned_tab_folder.new_nested" = "New Nested Folder…";
 "browser.pinned_tab_folder.copy_all_links" = "Copy All Links";
@@ -1164,6 +1173,12 @@
 "browser.menu.getting_started" = "Getting Started";
 "browser.menu.troubleshooting" = "Troubleshooting";
 "browser.menu.record_trace" = "Record Trace…";
+"browser.trace.duration" = "How long should the trace last?";
+"browser.trace.issue" = "What's the issue you've been seeing?";
+"browser.trace.start" = "Start Tracing";
+"browser.trace.recording" = "Recording…";
+"browser.trace.note" = "The trace stays on this Mac, in your Downloads. It can include the addresses of your open tabs.";
+"browser.trace.seconds" = "%d seconds";
 "browser.menu.task_manager" = "Open Task Manager";
 "browser.task_manager.task" = "Task";
 "browser.task_manager.memory" = "Memory";
@@ -1704,6 +1719,15 @@
 
 /* Page tools: instant answers, reader, page watches and the rest (BrowserStrings+PageTools.swift). */
 "browser.instant_answer.copied" = "Copied";
+"browser.instant_answer.high_low" = "H %1$@ L %2$@";
+"browser.weather.clear" = "Clear";
+"browser.weather.partly_cloudy" = "Partly Cloudy";
+"browser.weather.cloudy" = "Cloudy";
+"browser.weather.fog" = "Fog";
+"browser.weather.drizzle" = "Drizzle";
+"browser.weather.rain" = "Rain";
+"browser.weather.snow" = "Snow";
+"browser.weather.thunderstorm" = "Thunderstorm";
 "browser.instant_answer.copy_hint" = "Click to copy";
 "browser.instant_answer.open_hint" = "Click to open";
 "browser.command_bar.search_menu" = "Search Engine and Recent Searches";

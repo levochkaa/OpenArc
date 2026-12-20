@@ -1,6 +1,7 @@
 // What the shell's page tools need from macOS: the locale's numbers, Handoff, and Notify Me's notifications.
 
 #import <Cocoa/Cocoa.h>
+#import "openarc_native_alert_mac.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <UserNotifications/UserNotifications.h>
 #import <objc/runtime.h>
@@ -484,14 +485,35 @@ void oa_page_tools_request_notifications(void) {
                     }];
 }
 
-/// Asks macOS for leave to notify once the person allowed a site its notifications on an engine whose layer posts
-/// them as the app's own (Ladybird): the layer adds the notification and asks nothing. Chrome's pages ask through
-/// Chrome's own helper.
-void oa_page_tools_request_site_notifications(void) {
-  [UNUserNotificationCenter.currentNotificationCenter
-      requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
-                    completionHandler:^(__unused BOOL granted, __unused NSError* error){
-                    }];
+@protocol OpenArcSiteAuthorization
++ (void)authorize:(NSArray<NSString*>*)kinds completion:(void (^)(BOOL allowed, BOOL notificationsOff))completion;
+@end
+
+/// The Swift host owns the location manager and the system authorization requests.
+/// Its completion and the page decision both run on the main thread.
+void oa_page_tools_authorize_site(const char* names, const char* warning, void* context,
+                                  void (*finish)(void*, bool)) {
+  Class<OpenArcSiteAuthorization> host = NSClassFromString(@"OpenArcSiteAuthorization");
+  if (!host) {
+    finish(context, false);
+    return;
+  }
+  NSArray* messages = [[NSString stringWithUTF8String:warning] componentsSeparatedByString:@"\n"];
+  [host authorize:[[NSString stringWithUTF8String:names] componentsSeparatedByString:@","]
+       completion:^(BOOL allowed, BOOL notificationsOff) {
+         finish(context, allowed);
+         if (!notificationsOff || messages.count != 4) return;
+         OAAlert* alert = [[OAAlert alloc] init];
+         alert.messageText = messages[0];
+         alert.informativeText = messages[1];
+         [alert addButtonWithTitle:messages[2]];
+         [alert addCancelButtonWithTitle:messages[3]];
+         if ([alert runModal] == NSAlertFirstButtonReturn) {
+           NSString* url = [@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id="
+               stringByAppendingString:NSBundle.mainBundle.bundleIdentifier ?: @""];
+           [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
+         }
+       }];
 }
 
 /// Tells the person what a watched page shows now; a click opens `url`.

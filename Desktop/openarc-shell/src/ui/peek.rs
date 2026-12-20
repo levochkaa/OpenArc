@@ -106,6 +106,8 @@ pub struct PeekSpace {
 /// How the card's page is made: in the window's profile, or kept nowhere for an incognito window.
 #[derive(Clone, Debug, Default)]
 pub struct PageProfile {
+    #[cfg(target_os = "macos")]
+    pub directory: String,
     pub incognito: bool,
     pub path: Option<String>,
 }
@@ -118,6 +120,10 @@ pub struct Placement {
 }
 
 pub struct PeekPanel {
+    #[cfg(target_os = "macos")]
+    form_profile: Option<String>,
+    #[cfg(target_os = "macos")]
+    form_prompt: Option<crate::ui::forms::Prompt>,
     permissions: crate::ui::permission_prompt::Permissions,
     engine: Rc<dyn PageEngine>,
     page: Option<(PageId, PageSurface)>,
@@ -182,6 +188,10 @@ impl PeekPanel {
         let card = card_frame(placement.area);
         let progress = Animated::new(0.);
         let mut this = Self {
+            #[cfg(target_os = "macos")]
+            form_prompt: None,
+            #[cfg(target_os = "macos")]
+            form_profile: (!profile.incognito).then(|| profile.directory.clone()),
             permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             page: None,
@@ -808,8 +818,25 @@ fn live_close_start(now: std::time::Instant, interval: Option<std::time::Duratio
     now.checked_sub(lead).unwrap_or(now)
 }
 
+#[cfg(target_os = "macos")]
+impl crate::ui::forms::Host for PeekPanel {
+    fn form_site(&self, page: PageId) -> Option<(&str, String)> {
+        if !self.owns_page(page) || self.hidden || self.closing {
+            return None;
+        }
+        Some((&self.url, self.form_profile.clone()?))
+    }
+    fn form_prompt(&mut self) -> &mut Option<crate::ui::forms::Prompt> {
+        &mut self.form_prompt
+    }
+}
+
 impl Render for PeekPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        let form_overlay = crate::ui::forms::overlay(self);
+        #[cfg(not(target_os = "macos"))]
+        let form_overlay = None::<gpui::Entity<crate::ui::password_prompt::PasswordPrompt>>;
         if self.common_layer && !self.closing {
             self.refresh_interval = window.refresh_interval(cx);
         }
@@ -1025,6 +1052,13 @@ impl Render for PeekPanel {
                     )
                     // Over the page's top trailing corner: the find bar, the zoom note.
                     .children(self.permissions.overlay(px(0.), px(page_top)).filter(|_| settled))
+                    .children(form_overlay.filter(|_| settled).map(|prompt| {
+                        div()
+                            .absolute()
+                            .right(crate::ui::password_prompt::INSET)
+                            .top(px(page_top) + crate::ui::password_prompt::INSET)
+                            .child(prompt)
+                    }))
                     .children(self.find_bar.as_ref().filter(|_| settled).map(|(bar, _)| {
                         div().absolute().top(px(page_top) + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
                     }))

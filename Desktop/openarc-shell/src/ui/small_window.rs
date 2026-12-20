@@ -495,6 +495,8 @@ struct SpacePicker {
 }
 
 pub struct SmallWindow {
+    #[cfg(target_os = "macos")]
+    form_prompt: Option<crate::ui::forms::Prompt>,
     permissions: crate::ui::permission_prompt::Permissions,
     engine: Rc<dyn PageEngine>,
     /// The profile the page keeps its data in, by folder: the one its site was moved to last, else the active one.
@@ -555,6 +557,8 @@ impl SmallWindow {
             crate::profiles::profiles().into_iter().map(|profile| profile.directory_name).collect();
         let profile = source.initial_profile(&url, prefs::text(prefs::key::SITE_PROFILES), profiles);
         let mut this = Self {
+            #[cfg(target_os = "macos")]
+            form_prompt: None,
             permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             profile,
@@ -1609,8 +1613,25 @@ impl Focusable for SmallWindow {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl crate::ui::forms::Host for SmallWindow {
+    fn form_site(&self, page: PageId) -> Option<(&str, String)> {
+        if self.media_owner(page, &self.url) != Some(false) {
+            return None;
+        }
+        Some((&self.url, self.profile.clone()))
+    }
+    fn form_prompt(&mut self) -> &mut Option<crate::ui::forms::Prompt> {
+        &mut self.form_prompt
+    }
+}
+
 impl Render for SmallWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        let form_overlay = crate::ui::forms::overlay(self);
+        #[cfg(not(target_os = "macos"))]
+        let form_overlay = None::<gpui::Entity<crate::ui::password_prompt::PasswordPrompt>>;
         let theme = Theme::for_window(window);
         // The window's own background, as its bar shows it.
         let background = if theme.dark { rgba(0x1b1b1bff) } else { rgba(0xececebff) };
@@ -1702,6 +1723,13 @@ impl Render for SmallWindow {
             ))
             .children(zoom_note)
             .children(self.permissions.overlay(px(0.), BAR_HEIGHT))
+            .children(form_overlay.map(|prompt| {
+                div()
+                    .absolute()
+                    .right(crate::ui::password_prompt::INSET)
+                    .top(BAR_HEIGHT + crate::ui::password_prompt::INSET)
+                    .child(prompt)
+            }))
             .children(picker)
             .children(self.search.as_ref().filter(|search| search.popup.is_none()).map(|search| {
                 let (x, y, width) = Self::search_bounds(window);

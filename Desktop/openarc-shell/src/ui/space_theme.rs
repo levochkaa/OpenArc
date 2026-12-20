@@ -231,3 +231,77 @@ pub fn sidebar_theme(theme: &CoreSpaceTheme, window_dark: bool) -> Theme {
     chrome.row_selected = color(&palette.tinted_light, if palette.is_light_content { 0.5 } else { 0.2 });
     chrome
 }
+
+/// A page reads the committed Space of its own window at document start, even when
+/// another window is active. A draft or a private window never publishes colors.
+#[cfg(target_os = "macos")]
+pub(crate) mod sharing {
+    use super::*;
+    use crate::{engine::PageId, ui::settings::prefs};
+    use std::rc::Rc;
+
+    #[derive(Default, Clone)]
+    pub struct WindowColors(Rc<RefCell<Option<String>>>);
+
+    thread_local! {
+        static OWNERS: RefCell<HashMap<PageId, WindowColors>> = RefCell::default();
+    }
+
+    pub struct Registration(PageId, WindowColors);
+
+    impl WindowColors {
+        pub fn update(&self, color: Option<&String>) {
+            if self.0.borrow().as_ref() != color {
+                *self.0.borrow_mut() = color.cloned();
+            }
+        }
+
+        pub fn attach(&self, page: PageId) -> Registration {
+            OWNERS.with(|owners| owners.borrow_mut().insert(page, self.clone()));
+            Registration(page, self.clone())
+        }
+    }
+
+    impl Drop for Registration {
+        fn drop(&mut self) {
+            OWNERS.with(|owners| {
+                let mut owners = owners.borrow_mut();
+                // A tab can already be attached to its next window.
+                if owners.get(&self.0).is_some_and(|owner| Rc::ptr_eq(&owner.0, &self.1.0)) {
+                    owners.remove(&self.0);
+                }
+            });
+        }
+    }
+
+    pub fn script(page: PageId) -> Option<String> {
+        if !prefs::flag(prefs::key::SHARES_THEME, true) || crate::userscripts::is_private_page(page) {
+            return None;
+        }
+        let color = OWNERS.with(|owners| owners.borrow().get(&page)?.0.borrow().clone())?;
+        openarc_core::space_theme::page_script(from_stored(color)?)
+    }
+
+    #[test]
+    fn colors_follow_the_page_across_windows_and_stop_on_close() {
+        let first = WindowColors::default();
+        let second = WindowColors::default();
+        let page = 872_332;
+        let old = first.attach(page);
+        let colors = openarc_core::space_theme::preset(
+            CoreThemeColor { red: 1., green: 0., blue: 0. },
+            1,
+            openarc_core::space_theme::CoreThemeWheel::Analogous,
+        );
+        let color = stored(colors);
+        first.update(color.as_ref());
+        assert!(script(page).is_some());
+        let new = second.attach(page);
+        drop(old);
+        assert!(script(page).is_none());
+        second.update(color.as_ref());
+        assert!(script(page).is_some());
+        drop(new);
+        assert!(script(page).is_none());
+    }
+}

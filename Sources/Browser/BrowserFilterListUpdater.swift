@@ -37,6 +37,11 @@ struct BrowserFilterListMetadata: Codable, Equatable {
     /// Where the downloaded lists are kept.
     nonisolated static let directory: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #if os(macOS)
+            if let suffix = BrowserRuntimeIdentity.suffix(arguments: ProcessInfo.processInfo.arguments) {
+                return base.appendingPathComponent("OpenArc/Filter Lists-\(suffix)", isDirectory: true)
+            }
+        #endif
         return base.appendingPathComponent("OpenArc/Filter Lists", isDirectory: true)
     }()
 
@@ -143,6 +148,24 @@ struct BrowserFilterListMetadata: Codable, Equatable {
             }
         }
     }
+
+    #if os(macOS)
+        /// GPUI installs the downloaded files in its own engines. Avoid building a second
+        /// set of rules here, and use the settings that were enabled when the check began.
+        fileprivate func refreshFiles(kinds: [BrowserFilterListKind], force: Bool) async -> Bool {
+            guard !isUpdating else { return false }
+            isUpdating = true
+            defer { isUpdating = false }
+            let now = Date()
+            var changed = false
+            for source in kinds.flatMap(\.sources) {
+                if await download(source, now: now, force: force) {
+                    changed = true
+                }
+            }
+            return changed
+        }
+    #endif
 
     /// Downloads a list whose period has passed, or any when forced; true when a new copy was saved.
     private func download(_ source: BrowserFilterListSource, now: Date, force: Bool) async -> Bool {
@@ -362,6 +385,20 @@ struct BrowserFilterListMetadata: Codable, Equatable {
                     guard current == generation else { return }
                     apply?(lists, sites)
                 }
+            }
+        }
+    }
+#endif
+
+#if os(macOS)
+    @MainActor @objc(OpenArcFilterLists) final class BrowserGPUIFilterLists: NSObject {
+        @objc(refresh:force:completion:) static func refresh(
+            _ lists: String, force: Bool, completion: @escaping (Bool) -> Void,
+        ) {
+            let kinds = lists.components(separatedBy: ",").compactMap(BrowserFilterListKind.init(rawValue:))
+            Task { @MainActor in
+                let changed = await BrowserFilterListUpdater.shared.refreshFiles(kinds: kinds, force: force)
+                completion(changed)
             }
         }
     }

@@ -224,7 +224,11 @@ pub(super) fn render(
 /// Export Data: the original window's session where the person chooses, as the Mac app's recovery export writes it
 /// (`BrowserSessionRecoveryExporter`): `OpenArc-session.json`, its save panel a sheet on Settings on macOS, taken when
 /// the panel closes so changes made while it was open come along. A failure shows the error under the Mac app's title.
-fn export_data(owner: gpui::WindowHandle<crate::ui::window::BrowserWindow>, window: &mut Window, cx: &mut gpui::App) {
+pub(crate) fn export_data(
+    owner: gpui::WindowHandle<crate::ui::window::BrowserWindow>,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) {
     if crate::ui::window::windows::import_profile(owner, cx).is_none() {
         return;
     }

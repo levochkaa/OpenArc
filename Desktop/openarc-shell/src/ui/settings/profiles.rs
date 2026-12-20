@@ -1099,7 +1099,7 @@ fn empty_note(key: &str, colors: &Colors) -> AnyElement {
 }
 
 /// A profile's addresses or cards: one keychain item of JSON, `[{"fields": {...}}]`.
-fn saved_fields(kind: &str, owner: &str) -> Vec<HashMap<String, String>> {
+pub(crate) fn saved_fields(kind: &str, owner: &str) -> Vec<HashMap<String, String>> {
     let Some(data) = openarc_native::settings::keychain_data(&keychain_service(kind, owner), kind) else {
         return Vec::new();
     };
@@ -1107,7 +1107,7 @@ fn saved_fields(kind: &str, owner: &str) -> Vec<HashMap<String, String>> {
     items.into_iter().filter_map(|item| serde_json::from_value(item.get("fields")?.clone()).ok()).collect()
 }
 
-fn save_fields(kind: &str, owner: &str, items: &[HashMap<String, String>]) {
+pub(crate) fn save_fields(kind: &str, owner: &str, items: &[HashMap<String, String>]) {
     let service = keychain_service(kind, owner);
     if items.is_empty() {
         openarc_native::settings::set_keychain_data(&service, kind, "", None);

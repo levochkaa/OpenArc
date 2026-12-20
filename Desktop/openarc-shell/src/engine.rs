@@ -14,6 +14,8 @@ pub mod webkit;
 
 #[cfg(target_os = "macos")]
 pub use ladybird::LadybirdEngine;
+#[cfg(target_os = "macos")]
+pub use ladybird::invalidate_lists as invalidate_ladybird_lists;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub use ladybird::{
     PAGE_TAG as LADYBIRD_PAGE_TAG, content_blocker_changed as ladybird_content_blocker_changed,
@@ -825,6 +827,20 @@ fn windows_key_code(key: &str) -> Option<i32> {
     Some(code)
 }
 
+/// The store's extension actions and the icon in Chromium's own pages.
+#[cfg(target_os = "macos")]
+fn chrome_product_script(url: &str, icon: impl FnOnce() -> Option<Vec<u8>>) -> Option<String> {
+    if url.starts_with("chrome://") {
+        return Some(
+            include_str!("engine/product_logo.js").replace("__ICON__", &openarc_core::share::png_data_url(&icon()?)),
+        );
+    }
+    if url.starts_with("https://chromewebstore.google.com/") {
+        return Some(include_str!("engine/web_store.js").to_owned());
+    }
+    None
+}
+
 /// All Chrome windows share one callback. Keep the blocker's styles on private pages,
 /// but never consult the regular profile's Boosts or userscripts, including for subframes.
 fn chrome_document_scripts(
@@ -836,10 +852,16 @@ fn chrome_document_scripts(
 ) -> Vec<String> {
     let mut scripts: Vec<String> =
         crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
+    #[cfg(target_os = "macos")]
+    if main_frame {
+        scripts.extend(chrome_product_script(frame_url, || crate::ui::assets::application_icon_png(128., 2.)));
+    }
     if crate::userscripts::is_private_page(page) {
         return scripts;
     }
     if main_frame {
+        #[cfg(target_os = "macos")]
+        scripts.extend(crate::ui::space_theme::sharing::script(page));
         scripts.push(crate::protocol_handlers::page_script());
     }
     scripts.extend(boosts(frame_url));
@@ -1676,6 +1698,22 @@ mod tests {
             });
             assert!(matches!(event, PageEvent::Opened { page: id, .. } if id == page));
             assert_eq!(crate::userscripts::is_private_page(page), private);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn internal_icon_and_store_button_are_scoped_to_their_documents() {
+        let script = super::chrome_product_script("chrome://history/", || Some(vec![0])).unwrap();
+        assert!(script.contains("data:image/png;base64,AA=="));
+        assert!(!script.contains("__ICON__"));
+        assert!(
+            super::chrome_product_script("https://chromewebstore.google.com/detail/x", || panic!())
+                .unwrap()
+                .contains("Add to OpenArc")
+        );
+        for url in ["https://chromewebstore.google.com.example.org/", "https://site.test/chrome://settings"] {
+            assert!(super::chrome_product_script(url, || panic!()).is_none());
         }
     }
 

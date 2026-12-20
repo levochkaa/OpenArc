@@ -621,6 +621,9 @@ impl BrowserWindow {
         } else {
             self.session.shown_tab().map(|tab| tab.id().to_owned())
         };
+        let show_ring = frames.len() > 1
+            && (!cfg!(target_os = "macos")
+                || crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SPLIT_FOCUS_RING, true));
         let bar_heights: Vec<_> = group.tab_ids.iter().map(|tab| self.pane_bar_height(tab)).collect();
         // Each pane's docked Developer Tools lie in its pane, under its bar, as the Mac app lays them.
         {
@@ -636,7 +639,7 @@ impl BrowserWindow {
                         point(left + px(frame.origin.x), top + px(frame.origin.y + bar)),
                         gpui::size(px(frame.size.width), px((frame.size.height - bar).max(0.))),
                     ),
-                    ring: if focused.as_deref() == Some(tab.as_str()) && frames.len() > 1 { FOCUS_RING } else { 0. },
+                    ring: if focused.as_deref() == Some(tab.as_str()) && show_ring { FOCUS_RING } else { 0. },
                     split: true,
                 })
                 .collect();
@@ -723,7 +726,7 @@ impl BrowserWindow {
             let pane_id = SharedString::from(format!("browser.split.pane.{tab_id}"));
             let focus_tab = tab_id.clone();
             // The focused pane's white glow, outside it: drawn under the pane, so the page covers its inside.
-            if is_focused && frames.len() > 1 {
+            if is_focused && show_ring {
                 area = area.child(
                     div()
                         .absolute()
@@ -791,7 +794,7 @@ impl BrowserWindow {
                             .child(page)
                     }))
                     // The focused pane's ring, over its page's edge; the empty pane has no grip.
-                    .when(is_focused && placeholder, |pane| {
+                    .when(is_focused && show_ring, |pane| {
                         pane.child(
                             div()
                                 .absolute()
@@ -801,57 +804,50 @@ impl BrowserWindow {
                                 .border_color(theme.split_focused_pane_border),
                         )
                     })
-                    .when(is_focused && !placeholder, |pane| {
-                        pane.child(
-                            div()
-                                .absolute()
-                                .size_full()
-                                .rounded(theme::CONTENT_RADIUS)
-                                .border(px(FOCUS_RING))
-                                .border_color(theme.split_focused_pane_border),
-                        )
-                        // Keep the grip above the developer buttons' hit areas.
-                        .when(
-                            frames.len() > 1 && !group.tab_ids.iter().any(|id| id == EMPTY_ANCHOR),
-                            |pane| {
-                                let grip_tab = focus_tab.clone();
-                                let dragging = self.pane_drag.is_some();
-                                pane.child(
-                                    div()
-                                        .id(SharedString::from(format!("browser.split.pane-bar.grip.{grip_tab}")))
-                                        .role(Role::Splitter)
-                                        .accessibility_id(format!("browser.split.pane-bar.grip.{grip_tab}"))
-                                        .aria_label(crate::ui::settings::strings::t("browser.split.move_pane"))
-                                        .absolute()
-                                        .left(px(((frame.size.width - 56.) / 2.).round()))
-                                        .top(px(0.))
-                                        .w(px(56.))
-                                        .h(px(if bar_height == super::developer_toolbar::HEIGHT { 6. } else { 8. }))
-                                        .cursor(if dragging {
-                                            gpui::CursorStyle::ClosedHand
-                                        } else {
-                                            gpui::CursorStyle::OpenHand
-                                        })
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(div().w(px(24.)).h(px(2.)).rounded(px(1.)).bg(if dragging {
-                                            theme.primary_text
-                                        } else {
-                                            theme.secondary_text
-                                        }))
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.pane_drag = Some((grip_tab.clone(), None));
-                                                cx.stop_propagation();
-                                                cx.notify();
-                                            }),
-                                        ),
-                                )
-                            },
-                        )
-                    })
+                    // The grip remains available when the focus ring is off.
+                    .when(
+                        is_focused
+                            && !placeholder
+                            && frames.len() > 1
+                            && !group.tab_ids.iter().any(|id| id == EMPTY_ANCHOR),
+                        |pane| {
+                            let grip_tab = focus_tab.clone();
+                            let dragging = self.pane_drag.is_some();
+                            pane.child(
+                                div()
+                                    .id(SharedString::from(format!("browser.split.pane-bar.grip.{grip_tab}")))
+                                    .role(Role::Splitter)
+                                    .accessibility_id(format!("browser.split.pane-bar.grip.{grip_tab}"))
+                                    .aria_label(crate::ui::settings::strings::t("browser.split.move_pane"))
+                                    .absolute()
+                                    .left(px(((frame.size.width - 56.) / 2.).round()))
+                                    .top(px(0.))
+                                    .w(px(56.))
+                                    .h(px(if bar_height == super::developer_toolbar::HEIGHT { 6. } else { 8. }))
+                                    .cursor(if dragging {
+                                        gpui::CursorStyle::ClosedHand
+                                    } else {
+                                        gpui::CursorStyle::OpenHand
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(div().w(px(24.)).h(px(2.)).rounded(px(1.)).bg(if dragging {
+                                        theme.primary_text
+                                    } else {
+                                        theme.secondary_text
+                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.pane_drag = Some((grip_tab.clone(), None));
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                            )
+                        },
+                    )
                     .when(drop_target, |pane| {
                         let accent: gpui::Rgba = theme::accent_color().into();
                         pane.child(

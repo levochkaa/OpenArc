@@ -1107,3 +1107,18 @@ uint8_t* oa_settings_max_picture_png(const char* feature, const char* strings, d
     return bytes;
   }
 }
+
+@protocol OpenArcFilterListsBridge
++ (void)refresh:(NSString*)lists force:(BOOL)force completion:(void (^)(BOOL))completion;
+@end
+
+void oa_settings_update_lists(const char* lists, bool force, void (*done)(void*, bool), void* context) {
+  Class bridge = NSClassFromString(@"OpenArcFilterLists");
+  if (![bridge respondsToSelector:@selector(refresh:force:completion:)]) {
+    done(context, false);
+    return;
+  }
+  [(Class<OpenArcFilterListsBridge>)bridge refresh:OpenArcString(lists) force:force completion:^(BOOL changed) {
+    done(context, changed);
+  }];
+}

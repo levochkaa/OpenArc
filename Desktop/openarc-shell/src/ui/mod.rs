@@ -20,6 +20,8 @@ pub mod file_viewer;
 pub mod find_bar;
 pub mod floating_menu;
 pub mod folder_icon;
+#[cfg(target_os = "macos")]
+pub(crate) mod forms;
 pub mod icon_picker;
 pub(crate) mod interface_theme;
 pub mod library_glyph;
@@ -56,6 +58,8 @@ pub mod text_services;
 pub mod theme;
 pub mod theme_editor;
 pub mod tooltip;
+#[cfg(target_os = "macos")]
+mod trace;
 pub mod updates;
 pub mod web_app;
 pub mod whats_new;
@@ -150,6 +154,10 @@ pub fn install(cx: &mut App) {
     // The chats, their agent and its sign-in, which every window's panel shows.
     chat::available(cx);
     about::install(cx);
+    #[cfg(target_os = "macos")]
+    trace::install(cx);
+    #[cfg(target_os = "macos")]
+    crate::content_blocking::schedule_updates(cx);
     onboarding::install(cx);
     window::menu_commands::install(cx);
     text_services::install(cx);

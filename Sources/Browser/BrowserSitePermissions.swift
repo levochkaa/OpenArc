@@ -353,3 +353,28 @@ enum BrowserLocationAuthorization {
         }
     }
 }
+
+// MARK: - BrowserGPUISiteAuthorization
+
+/// The window has already received Allow for this origin. Keep a system denial
+/// distinct from Block so the site can try again after a change in Settings.
+@MainActor @objc(OpenArcSiteAuthorization) final class BrowserGPUISiteAuthorization: NSObject {
+    @objc(authorize:completion:)
+    static func authorize(_ names: [String], completion: @escaping @MainActor @Sendable (Bool, Bool) -> Void) {
+        let kinds = names.compactMap(BrowserSitePermissionKind.init(rawValue:))
+        BrowserMediaCaptureAuthorization.request(kinds) { granted in
+            guard granted else { return completion(false, false) }
+            let finish: @MainActor (Bool) -> Void = { allowed in
+                guard allowed, kinds.contains(.notifications) else { return completion(allowed, false) }
+                BrowserNotificationAuthorization.request { outcome in
+                    Task { @MainActor in completion(true, outcome == .turnedOff) }
+                }
+            }
+            if kinds.contains(.location) {
+                BrowserLocationAuthorization.request(completion: finish)
+            } else {
+                finish(true)
+            }
+        }
+    }
+}

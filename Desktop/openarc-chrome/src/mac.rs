@@ -105,6 +105,15 @@ unsafe extern "C" {
     fn oa_chrome_set_devtools_shown(shown: extern "C" fn(*mut c_void, PageId, *mut c_void), context: *mut c_void);
     fn oa_chrome_set_devtools_dock_side(side: c_int);
     fn oa_chrome_set_fairplay(enabled: bool);
+    fn oa_chrome_record_trace(
+        seconds: i32,
+        note: *const c_char,
+        test_directory: *const c_char,
+        done: extern "C" fn(*mut c_void, bool),
+        context: *mut c_void,
+    );
+    fn oa_chrome_set_form_handler(handler: extern "C" fn(PageId, *const c_char, *const c_char, *const c_char));
+    fn oa_chrome_fill_form(page: PageId, frame: *const c_char, url: *const c_char, json: *const c_char);
     fn oa_chrome_set_media_failure(handler: extern "C" fn(PageId, *const c_char, *const c_char, *const c_char, bool));
     fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
     fn oa_chrome_set_peeks_link(
@@ -611,6 +620,54 @@ pub fn set_devtools_dock_side(side: i32) {
 pub fn set_fairplay(enabled: bool) {
     // SAFETY: called on the main thread. Does not load the engine.
     unsafe { oa_chrome_set_fairplay(enabled) }
+}
+
+/// Record locally in Downloads. A test copy writes only to its own directory.
+pub fn record_trace(seconds: i32, note: &str, test_directory: Option<&str>, done: impl FnOnce(bool) + 'static) {
+    extern "C" fn finished(context: *mut c_void, ok: bool) {
+        // SAFETY: ownership passes back exactly once on the main thread.
+        let done = unsafe { Box::from_raw(context as *mut Box<dyn FnOnce(bool)>) };
+        done(ok);
+    }
+    let (Ok(note), Ok(directory)) = (CString::new(note), test_directory.map(CString::new).transpose()) else {
+        return done(false);
+    };
+    let context = Box::into_raw(Box::new(Box::new(done) as Box<dyn FnOnce(bool)>));
+    // SAFETY: the layer copies both strings and calls finished on every path.
+    unsafe {
+        oa_chrome_record_trace(
+            seconds,
+            note.as_ptr(),
+            directory.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()),
+            finished,
+            context.cast(),
+        )
+    }
+}
+
+/// The renderer supplies the frame and its committed address separately from the form data.
+pub fn set_form_handler(handler: impl Fn(PageId, String, String, String) + 'static) {
+    type Handler = Box<dyn Fn(PageId, String, String, String)>;
+    thread_local! { static HANDLER: std::cell::OnceCell<Handler> = const { std::cell::OnceCell::new() }; }
+    extern "C" fn report(page: PageId, frame: *const c_char, url: *const c_char, json: *const c_char) {
+        HANDLER.with(|slot| {
+            if let Some(handler) = slot.get() {
+                handler(page, text(frame), text(url), text(json));
+            }
+        });
+    }
+    HANDLER.with(|slot| {
+        slot.set(Box::new(handler)).ok();
+    });
+    // SAFETY: the function lives for the process and copies the strings before returning.
+    unsafe { oa_chrome_set_form_handler(report) }
+}
+
+/// Deliver a confirmed choice to the frame that asked, while still at its address.
+pub fn fill_form(page: PageId, frame: &str, url: &str, json: &str) {
+    let [Ok(frame), Ok(url), Ok(json)] = [frame, url, json].map(CString::new) else { return };
+    // SAFETY: the strings live for the call. The engine checks the frame against this page and URL.
+    unsafe { oa_chrome_fill_form(page, frame.as_ptr(), url.as_ptr(), json.as_ptr()) }
 }
 
 /// Reports an EME error or a failure of the native player, on the main thread.

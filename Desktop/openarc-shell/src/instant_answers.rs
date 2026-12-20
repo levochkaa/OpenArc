@@ -150,11 +150,22 @@ pub fn fetch(query: &str) -> Option<InstantAnswer> {
             let forecast = core::forecast(&get(core::forecast_url(latitude, longitude, fahrenheit))?)?;
             let mut subtitle = city.unwrap_or(name);
             if let (Some(high), Some(low)) = (forecast.high, forecast.low) {
-                subtitle += &format!(" · H {}° L {}°", high.round() as i64, low.round() as i64);
+                let range = crate::ui::settings::tf(
+                    "browser.instant_answer.high_low",
+                    &[&format!("{}°", high.round() as i64), &format!("{}°", low.round() as i64)],
+                );
+                subtitle += &format!(" · {range}");
             }
             Some(InstantAnswer {
                 kind: Kind::Weather,
-                title: format!("{}° {}", forecast.temperature.round() as i64, forecast.condition.title),
+                title: format!(
+                    "{}° {}",
+                    forecast.temperature.round() as i64,
+                    crate::ui::settings::t(&format!(
+                        "browser.weather.{}",
+                        forecast.condition.title.to_ascii_lowercase().replace(' ', "_")
+                    ))
+                ),
                 subtitle,
                 source: Some("Open-Meteo".to_owned()),
                 symbol: forecast.condition.symbol,

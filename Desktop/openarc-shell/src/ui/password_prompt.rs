@@ -21,8 +21,21 @@ const BUTTON_EXTRA_WIDTH: f32 = 32.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PasswordAsk {
-    Save { host: String, username: String, update: bool },
-    Fill { host: String, accounts: Vec<String> },
+    Save {
+        host: String,
+        username: String,
+        update: bool,
+    },
+    Fill {
+        host: String,
+        accounts: Vec<String>,
+    },
+    #[cfg(target_os = "macos")]
+    Form {
+        title: String,
+        detail: String,
+        options: Option<Vec<String>>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -142,6 +155,8 @@ impl PasswordPrompt {
     /// What it asks: "save <site> <username>" or "fill <site> <username>…", for checks.
     pub fn describe(&self) -> String {
         match &self.ask {
+            #[cfg(target_os = "macos")]
+            PasswordAsk::Form { .. } => "form".to_owned(),
             PasswordAsk::Save { host, username, .. } => format!("save {host} {username}"),
             PasswordAsk::Fill { host, accounts } => format!("fill {host} {}", accounts.join(" ")),
         }
@@ -149,6 +164,10 @@ impl PasswordPrompt {
 
     pub fn height(&self) -> Pixels {
         match &self.ask {
+            #[cfg(target_os = "macos")]
+            PasswordAsk::Form { options, .. } => {
+                options.as_ref().map_or(px(96.), |items| px(62. + (items.len().min(4) + 1) as f32 * 32.))
+            }
             PasswordAsk::Save { .. } => px(96.),
             PasswordAsk::Fill { accounts, .. } => px(54. + (accounts.len().min(3) + 1) as f32 * 32. + 8.),
         }
@@ -190,11 +209,50 @@ impl Render for PasswordPrompt {
                         .text_color(ink)
                         .active(|style| style.bg(pressed))
                         .whitespace_nowrap()
-                        .child(label),
+                        .child(div().truncate().child(label)),
                 )
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(choice)))
         };
         let (title, detail, buttons) = match &self.ask {
+            #[cfg(target_os = "macos")]
+            PasswordAsk::Form { title, detail, options } => {
+                let mut row = div().mt(px(10.)).flex().gap(px(4.));
+                let cancel = button(
+                    "browser.form.dismiss".into(),
+                    t("browser.password.not_now").into(),
+                    PasswordChoice::NotNow,
+                    cx,
+                );
+                if let Some(items) = options {
+                    let mut list = div()
+                        .id("browser.form.options")
+                        .max_h(px(124.))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.));
+                    for (index, item) in items.iter().enumerate() {
+                        list = list.child(
+                            button(
+                                format!("browser.form.fill.{index}").into(),
+                                item.clone().into(),
+                                PasswordChoice::Fill(index),
+                                cx,
+                            )
+                            .flex_shrink_0(),
+                        );
+                    }
+                    row = row.flex_col().child(list).child(cancel);
+                } else {
+                    row = row.justify_end().child(cancel).child(button(
+                        "browser.form.save".into(),
+                        t("browser.password.save").into(),
+                        PasswordChoice::Save,
+                        cx,
+                    ));
+                }
+                (title.clone(), detail.clone(), row)
+            }
             PasswordAsk::Save { host, username, update } => {
                 let key = if *update { "browser.password.update_title" } else { "browser.password.save_title" };
                 let title = crate::ui::settings::tf(key, &[host]);

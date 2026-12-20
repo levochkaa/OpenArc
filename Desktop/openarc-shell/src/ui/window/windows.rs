@@ -280,6 +280,7 @@ pub(crate) fn open_first(
             }
         })
         .detach();
+        crate::ui::forms::install(cx);
         let (failures, failed) = async_channel::unbounded();
         openarc_chrome::set_media_failure(move |page, url, system, reason, native| {
             failures.try_send((page, url, system, reason, native)).ok();
@@ -3156,7 +3157,14 @@ impl BrowserWindow {
                 self.engine.set_hidden(page, hidden);
                 self.tabs_by_page.insert(page, tab.to_owned());
                 super::page_menu::note_tab_page(page);
-                let mut moved = LivePage::new(page, surface, window, cx);
+                let mut moved = LivePage::new(
+                    page,
+                    surface,
+                    window,
+                    cx,
+                    #[cfg(target_os = "macos")]
+                    &self.page_colors,
+                );
                 moved.security = live.security.clone();
                 self.pages.insert(tab.to_owned(), moved);
                 self.moved_pages.remove(tab);

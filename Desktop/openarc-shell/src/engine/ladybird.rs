@@ -99,6 +99,8 @@ pub fn scripts_after_load(page: PageId) -> Vec<String> {
     }
     let mut scripts =
         DOCUMENT_SCRIPTS.with(|provider| provider.borrow().as_ref().map(|provider| provider(&url))).unwrap_or_default();
+    #[cfg(target_os = "macos")]
+    scripts.extend(crate::ui::space_theme::sharing::script(page));
     scripts.push(crate::protocol_handlers::page_script());
     scripts.extend(crate::userscripts::loaded_page_scripts(page));
     // Each is a statement; as an expression it runs as soon as the console takes it, where the layer would first wait
@@ -230,6 +232,11 @@ pub fn content_blocker_changed() {
     #[cfg(not(target_os = "macos"))]
     super::ladybird_host::set_content_blocker(&lists, &sites);
     SENT.with(|sent| *sent.borrow_mut() = Some((names, sites)));
+}
+
+#[cfg(target_os = "macos")]
+pub fn invalidate_lists() {
+    SENT.with(|sent| *sent.borrow_mut() = None);
 }
 
 /// Ladybird runs in this process now: its blocker gets the lists.

@@ -32,7 +32,7 @@ mod max_pictures;
 pub(crate) mod passwords;
 pub use max::{feature_enabled as max_feature_enabled, set_features as set_max_features};
 pub mod prefs;
-mod profiles;
+pub(crate) mod profiles;
 pub(crate) mod shortcut_catalog;
 pub(crate) mod shortcuts;
 pub mod strings;

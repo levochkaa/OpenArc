@@ -646,6 +646,7 @@ impl BrowserWindow {
             "save-failure" => {
                 super::SAVES_REFUSED.store(argument == "on", std::sync::atomic::Ordering::Relaxed);
                 self.save_now();
+                cx.notify();
                 if self.save_watch.failed() {
                     self.schedule_save_retry(cx);
                 }

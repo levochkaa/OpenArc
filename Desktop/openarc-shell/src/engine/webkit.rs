@@ -422,6 +422,8 @@ fn webkit_document_scripts(
     }
     let mut scripts = provider(frame_url);
     if main_frame {
+        #[cfg(target_os = "macos")]
+        scripts.extend(crate::ui::space_theme::sharing::script(page));
         scripts.push(crate::protocol_handlers::page_script());
     }
     scripts.extend(crate::userscripts::page_scripts(page, main_frame));

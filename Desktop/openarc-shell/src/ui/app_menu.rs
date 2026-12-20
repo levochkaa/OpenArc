@@ -149,7 +149,7 @@ fn chat_item(toggle: bool, extra: &super::window::menu_commands::MenuExtras) -> 
     })
 }
 
-fn unavailable(title: &'static str) -> MenuItem {
+pub(super) fn unavailable(title: &'static str) -> MenuItem {
     MenuItem::action(t(title), Unavailable(title)).disabled(true)
 }
 
@@ -655,6 +655,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action(t("browser.menu.terms_of_use"), commands::TermsOfUse),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new(t("browser.menu.troubleshooting")).items([
+                #[cfg(target_os = "macos")]
+                super::trace::menu_item(),
+                #[cfg(not(target_os = "macos"))]
                 unavailable("browser.menu.record_trace"),
                 MenuItem::action(t("browser.menu.task_manager"), super::task_manager::OpenTaskManager),
                 MenuItem::action(t("browser.menu.reveal_data"), commands::RevealData),
