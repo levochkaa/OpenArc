@@ -25,6 +25,8 @@ unsafe extern "C" {
     fn oa_native_x11_set_mutter_hints(window: u64, hints: *const std::ffi::c_char);
     fn oa_native_x11_follow(overlay: u64, target: u64, geometry: *mut i32) -> i32;
     fn oa_native_x11_set_visible(window: u64, visible: i32);
+    fn oa_native_x11_supports_above() -> i32;
+    fn oa_native_x11_toggle_above(window: u64);
     fn oa_native_x11_pointer(x: *mut i32, y: *mut i32) -> i32;
     fn oa_native_x11_clip(window: u64, rects: *const i32, count: i32);
     fn oa_native_x11_pass_pointer(window: u64);
@@ -72,6 +74,18 @@ pub fn follow_window(overlay: u64, target: u64) -> Option<Option<[i32; 4]>> {
 pub fn set_window_visible(window: u64, visible: bool) {
     // SAFETY: as above.
     unsafe { oa_native_x11_set_visible(window, i32::from(visible)) };
+}
+
+/// Menu state is computed on every frame. Query the window manager's supported states only once.
+pub fn supports_stay_on_top() -> bool {
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // SAFETY: reads an X11 root property, with no caller-owned memory.
+    *SUPPORTED.get_or_init(|| unsafe { oa_native_x11_supports_above() != 0 })
+}
+
+pub fn toggle_stay_on_top(window: u64) {
+    // SAFETY: an XID, passed by value.
+    unsafe { oa_native_x11_toggle_above(window) };
 }
 
 /// The pointer's place on the screen, in pixels.

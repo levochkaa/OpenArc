@@ -1,5 +1,5 @@
 //! What the shell's menu commands need from the system: Save Page As's panel, speech, the spelling checker with its
-//! panels, Stay On Top and the find pasteboard. macOS only; elsewhere they do nothing and answer nothing.
+//! panels, Stay On Top and the find pasteboard. Text services use macOS. Window stacking follows the desktop.
 
 #[cfg(target_os = "macos")]
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -445,6 +445,38 @@ pub fn substitution_defaults() -> SubstitutionDefaults {
     }
     #[cfg(not(target_os = "macos"))]
     SubstitutionDefaults::default()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn supports_stay_on_top() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::x11::supports_stay_on_top();
+    #[cfg(not(target_os = "linux"))]
+    return cfg!(windows);
+}
+
+/// Toggle the window in place without moving it or taking focus.
+///
+/// # Safety
+///
+/// `window` is this browser's live top-level HWND or X11 ID, on the main thread.
+#[cfg(not(target_os = "macos"))]
+pub unsafe fn toggle_stay_on_top(window: *mut std::ffi::c_void) {
+    #[cfg(target_os = "linux")]
+    crate::x11::toggle_stay_on_top(window as u64);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+            SetWindowPos, WS_EX_TOPMOST,
+        };
+        // SAFETY: the caller owns the HWND. Read the actual state, including changes made outside the browser.
+        unsafe {
+            let topmost = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
+            let order = if topmost { HWND_NOTOPMOST } else { HWND_TOPMOST };
+            SetWindowPos(window, order, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        }
+    }
 }
 
 /// Window ▸ Stay On Top: the window holding `view` floats over other apps' windows, or goes back among them.

@@ -283,12 +283,14 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
     } = *facts;
     match id {
         "restoreLastClosedTab" => extra.can_restore_closed,
+        "restoreData" => !incognito && extra.can_restore_data,
+        "toggleStayOnTop" => extra.can_stay_on_top,
+        "shareTab" => has_tab && crate::platform::SHARES,
         "stopLoading" => loading,
         "developerTools"
         | "inspectElements"
         | "javaScriptConsole"
         | "networkInspector"
-        | "shareTab"
         | "savePage"
         | "printPage"
         | "toggleBookmark"
@@ -368,6 +370,22 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restore_needs_a_stored_profile_and_a_regular_window() {
+        let mut state = MenuState::default();
+        let mut facts = Facts::default();
+        assert!(!available("restoreData", &state, &facts));
+        assert!(!available("toggleStayOnTop", &state, &facts));
+        state.extra.can_restore_data = true;
+        state.extra.can_stay_on_top = true;
+        assert!(available("restoreData", &state, &facts));
+        facts.incognito = true;
+        assert!(!available("restoreData", &state, &facts));
+        assert!(available("toggleStayOnTop", &state, &facts));
+        facts.has_tab = true;
+        assert_eq!(available("shareTab", &state, &facts), crate::platform::SHARES);
+    }
 
     #[test]
     fn library_commands_follow_the_window_mode() {

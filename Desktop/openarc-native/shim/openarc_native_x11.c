@@ -627,6 +627,51 @@ int oa_native_x11_follow(uint64_t overlay, uint64_t target, int* geometry) {
   return result;
 }
 
+// The window manager owns the stacking order and advertises the EWMH states it accepts.
+int oa_native_x11_supports_above(void) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return 0;
+  }
+  Atom above = XInternAtom(display, "_NET_WM_STATE_ABOVE", False);
+  Atom type = None;
+  int format = 0;
+  unsigned long items = 0, after = 0;
+  unsigned char* data = NULL;
+  int supported = 0;
+  if (XGetWindowProperty(display, DefaultRootWindow(display), XInternAtom(display, "_NET_SUPPORTED", False),
+                         0, 4096, False, XA_ATOM, &type, &format, &items, &after, &data) == Success &&
+      type == XA_ATOM && format == 32 && data) {
+    for (unsigned long i = 0; i < items; ++i) {
+      if (((Atom*)data)[i] == above) {
+        supported = 1;
+        break;
+      }
+    }
+  }
+  if (data) {
+    XFree(data);
+  }
+  return supported;
+}
+
+void oa_native_x11_toggle_above(uint64_t window) {
+  Display* display = HolderDisplay();
+  if (!display || !window) {
+    return;
+  }
+  XEvent event = {0};
+  event.xclient.type = ClientMessage;
+  event.xclient.window = (Window)window;
+  event.xclient.message_type = XInternAtom(display, "_NET_WM_STATE", False);
+  event.xclient.format = 32;
+  event.xclient.data.l[0] = 2;  // _NET_WM_STATE_TOGGLE
+  event.xclient.data.l[1] = XInternAtom(display, "_NET_WM_STATE_ABOVE", False);
+  event.xclient.data.l[3] = 1;  // requested by the application
+  XSendEvent(display, DefaultRootWindow(display), False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
+  XFlush(display);
+}
+
 void oa_native_x11_set_visible(uint64_t window, int visible) {
   Display* display = HolderDisplay();
   if (!display) {

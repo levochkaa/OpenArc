@@ -1050,6 +1050,30 @@ pub fn native_window(window: &Window) -> *mut c_void {
     std::ptr::null_mut()
 }
 
+/// The GPUI menu on macOS uses the view. The other desktops use their native top-level window.
+pub fn can_stay_on_top(window: &Window) -> bool {
+    #[cfg(target_os = "macos")]
+    return native_view(window).is_some();
+    #[cfg(not(target_os = "macos"))]
+    return !native_window(window).is_null() && openarc_native::commands::supports_stay_on_top();
+}
+
+pub fn toggle_stay_on_top(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = native_view(window) {
+        // SAFETY: the window owns this view on the main thread.
+        unsafe {
+            let floating = openarc_native::commands::window_floating(view);
+            openarc_native::commands::set_window_floating(view, !floating);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    if can_stay_on_top(window) {
+        // SAFETY: the HWND or X11 window belongs to this live GPUI window.
+        unsafe { openarc_native::commands::toggle_stay_on_top(native_window(window)) };
+    }
+}
+
 /// Makes `popup` a pop-up window `owner` owns, at a point of the owner's content: it stays over the owner and
 /// goes with it, instead of over every app.
 pub fn own_popup(popup: &Window, owner: *mut c_void, x: gpui::Pixels, y: gpui::Pixels) {

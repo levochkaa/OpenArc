@@ -121,6 +121,8 @@ pub struct MenuExtras {
     /// Notes can come in, and there are notes to export.
     pub supports_notes: bool,
     pub can_export_notes: bool,
+    pub can_restore_data: bool,
+    pub can_stay_on_top: bool,
     pub stay_on_top: bool,
     /// The selected Space's place among the Spaces, which its Spaces item ticks.
     pub selected_space: Option<usize>,
@@ -338,6 +340,8 @@ impl BrowserWindow {
             can_browse_archive: self.archive_store().is_some(),
             supports_notes: !incognito,
             can_export_notes: !incognito && self.notes.count() > 0,
+            can_restore_data: !incognito && self.storage.as_ref().and_then(|store| store.database_path()).is_some(),
+            can_stay_on_top: crate::platform::can_stay_on_top(window),
             stay_on_top: crate::platform::native_view(window)
                 // SAFETY: the window's own view, on the main thread.
                 .is_some_and(|view| unsafe { openarc_native::commands::window_floating(view) }),
@@ -471,6 +475,9 @@ impl BrowserWindow {
     /// next launch, which follows at once.
     fn restore_data(&mut self, _: &RestoreData, _: &mut Window, cx: &mut Context<Self>) {
         use openarc_core::store::snapshots::{CoreSessionSnapshots, session_snapshot_date};
+        if self.is_incognito() {
+            return;
+        }
         let Some(database) = self.storage.as_ref().and_then(|storage| storage.database_path()) else { return };
         let snapshots = CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
         let files = snapshots.snapshots();
@@ -743,12 +750,7 @@ impl BrowserWindow {
 
     /// Window ▸ Stay On Top: the window floats over other apps' windows, or goes back among them.
     fn toggle_stay_on_top(&mut self, _: &ToggleStayOnTop, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = crate::platform::native_view(window) else { return };
-        // SAFETY: the window's own view, on the main thread.
-        unsafe {
-            let floating = openarc_native::commands::window_floating(view);
-            openarc_native::commands::set_window_floating(view, !floating);
-        }
+        crate::platform::toggle_stay_on_top(window);
         cx.notify();
     }
 

@@ -677,7 +677,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action(t("browser.menu.keyboard_shortcuts"), commands::KeyboardShortcuts),
             MenuItem::action(t("browser.menu.contact_team"), commands::ContactTeam),
             MenuItem::action(t("browser.menu.report_issue"), commands::ReportIssue),
-            MenuItem::action(t("browser.menu.restore_data"), commands::RestoreData),
+            MenuItem::action(t("browser.menu.restore_data"), commands::RestoreData).disabled(!extra.can_restore_data),
             MenuItem::separator(),
             MenuItem::action(t("browser.menu.privacy_policy"), commands::PrivacyPolicy),
             MenuItem::action(t("browser.menu.terms_of_use"), commands::TermsOfUse),
@@ -699,7 +699,9 @@ fn window_menu(extra: &super::window::menu_commands::MenuExtras) -> Menu {
     use super::window::menu_commands as commands;
     let library = if extra.library_open { "browser.menu.close_library" } else { "browser.menu.open_library" };
     Menu::new(t("browser.menu.window")).items([
-        MenuItem::action(t("browser.menu.stay_on_top"), commands::ToggleStayOnTop).checked(extra.stay_on_top),
+        MenuItem::action(t("browser.menu.stay_on_top"), commands::ToggleStayOnTop)
+            .disabled(!extra.can_stay_on_top)
+            .checked(extra.stay_on_top),
         // AppKit adds Minimize All and Zoom All as their Option alternates.
         MenuItem::os_action(t("browser.menu.minimize"), MinimizeWindow, OsAction::Minimize),
         MenuItem::os_action(t("browser.menu.zoom"), ZoomWindow, OsAction::Zoom),

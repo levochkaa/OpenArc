@@ -14,6 +14,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SWIFT = ROOT / "Sources" / "Browser"
 OUT = ROOT / "Desktop" / "openarc-shell" / "src" / "ui" / "settings" / "shortcut_catalog.rs"
+# Commands the GPUI shell also makes available without a macOS menu bar.
+SHELL_COMMANDS = [
+    ("toggleStayOnTop", "browser.menu.stay_on_top", ["stay on top", "always on top", "float window"], "pin"),
+    ("restoreData", "browser.menu.restore_data", ["restore data", "restore session", "backup", "snapshots"], "clock.arrow.circlepath"),
+]
 MODIFIERS = {"command": 1 << 20, "shift": 1 << 17, "option": 1 << 19, "control": 1 << 18}
 ARROWS = {"upArrow": "\\u{f700}", "downArrow": "\\u{f701}", "leftArrow": "\\u{f702}", "rightArrow": "\\u{f703}"}
 
@@ -113,6 +118,9 @@ def command_bar_lines(commands: list, helps: dict) -> list:
         help_key, help_argument = helps[command]
         quoted = ", ".join(f'"{word}"' for word in words)
         lines.append(f'    ("{command}", "{help_key}", "{help_argument}", &[{quoted}], "{name}"),')
+    for command, title, words, name in SHELL_COMMANDS:
+        quoted = ", ".join(f'"{word}"' for word in words)
+        lines.append(f'    ("{command}", "{title}", "", &[{quoted}], "{name}"),')
     lines.append("];")
     return lines
 
@@ -151,6 +159,8 @@ def main() -> None:
         (title, argument), (key, modifiers) = descriptors[defaults[command]]
         escaped = key.replace("\\", "\\\\").replace('"', '\\"') if not key.startswith("\\u{") else key
         lines.append(f'    ("{command}", "{title}", "{argument}", "{escaped}", {modifiers}),')
+    for command, title, _, _ in SHELL_COMMANDS:
+        lines.append(f'    ("{command}", "{title}", "", "", 0),')
     lines.append("];")
     lines += command_bar_lines(commands, help_titles(body, keys, defaults, commands))
     text = "\n".join(lines) + "\n"
@@ -159,7 +169,7 @@ def main() -> None:
             raise SystemExit(f"{OUT} is stale: run script/gpui_shell/shortcut_catalog.py")
         return
     OUT.write_text(text)
-    print(f"wrote {len(commands)} commands to {OUT.relative_to(ROOT)}")
+    print(f"wrote {len(commands) + len(SHELL_COMMANDS)} commands to {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
