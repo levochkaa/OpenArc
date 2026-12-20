@@ -66,7 +66,7 @@ pub(super) fn render(
     }
     // What draws the pages, beside the edition that carries them.
     general.push(super::engines::engine_row(colors, window));
-    general.push(language_row(view, colors, cx));
+    general.push(super::language::row(colors, cx));
     general.push(appearance_row(colors, window));
     general.push(toggle(
         "adaptive-dark-mode",
@@ -247,92 +247,6 @@ fn offered_editions() -> Vec<(&'static str, &'static str)> {
 #[cfg(target_os = "macos")]
 fn chosen_edition() -> String {
     if prefs::text(key::UPDATE_EDITION).as_deref() == Some("cef") { "chrome".to_owned() } else { installed_edition() }
-}
-
-fn language_row(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> AnyElement {
-    use super::strings::{LANGUAGES, PREFERENCE, system_label};
-    use gpui::{Focusable as _, Role};
-
-    let system = system_label();
-    let current = prefs::text(PREFERENCE).unwrap_or_default();
-    let selected = LANGUAGES.iter().find(|(code, _)| *code == current).map_or(system.as_str(), |(_, name)| *name);
-    let field = view.field("app-language", "", &t("browser.settings.search"), colors, |_, cx| cx.notify(), cx);
-    let owner = cx.entity().downgrade();
-    let control = controls::button_with(
-        "browser.settings.app-language",
-        Some("chevron.down"),
-        selected.to_owned(),
-        true,
-        colors,
-        {
-            let field = field.clone();
-            move |window, cx| {
-                owner
-                    .update(cx, |view, cx| {
-                        view.choosing_language = !view.choosing_language;
-                        if view.choosing_language {
-                            field.update(cx, |field, cx| field.set_text("", false, cx));
-                            field.read(cx).focus_handle(cx).focus(window, cx);
-                        }
-                        cx.notify();
-                    })
-                    .ok();
-            }
-        },
-    );
-    let row = controls::setting_row(Some("app-language"), t("browser.settings.app_language"), None, control, colors);
-    if !view.choosing_language {
-        return row.into_any_element();
-    }
-    let query = field.read(cx).text().trim().to_lowercase();
-    let focus = field.read(cx).focus_handle(cx);
-    let search = div()
-        .id("language-filter")
-        .role(Role::TextInput)
-        .accessibility_id("browser.settings.language-filter")
-        .track_focus(&focus)
-        .bg(colors.field_fill)
-        .border_1()
-        .border_color(colors.field_stroke)
-        .text_size(px(13.))
-        .rounded(px(6.))
-        .px(px(8.))
-        .py(px(5.))
-        .child(field);
-    let mut list = div().id("language-results").max_h(px(8. * controls::CONTROL_HEIGHT)).overflow_y_scroll();
-    for (code, name) in std::iter::once(("", system.as_str())).chain(LANGUAGES.iter().copied()) {
-        if !super::strings::matches_language(code, name, &query) {
-            continue;
-        }
-        let owner = cx.entity().downgrade();
-        let choice = controls::button_with(
-            format!("browser.settings.language.{code}"),
-            (code == current).then_some("checkmark"),
-            name.to_owned(),
-            true,
-            colors,
-            move |window, cx| {
-                prefs::set_text(PREFERENCE, (!code.is_empty()).then_some(code));
-                #[cfg(target_os = "macos")]
-                if code.is_empty() {
-                    prefs::set_text("AppleLanguages", None);
-                } else {
-                    openarc_native::set_defaults_strings("AppleLanguages", &[code.to_owned()]);
-                }
-                super::strings::apply_language(code);
-                owner
-                    .update(cx, |view, cx| {
-                        window.set_window_title(&view.pane.title());
-                        view.choosing_language = false;
-                        cx.refresh_windows();
-                        cx.notify();
-                    })
-                    .ok();
-            },
-        );
-        list = list.child(choice.w_full().justify_start().bg(gpui::transparent_black()));
-    }
-    div().flex().flex_col().gap(px(5.)).pb(px(8.)).child(row).child(search).child(list).into_any_element()
 }
 
 fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {

@@ -558,18 +558,51 @@ impl MenuAnchor {
         position: gpui::Point<gpui::Pixels>,
         items: &[openarc_native::MenuItem],
     ) -> Option<usize> {
+        self.show_at(cx, position, items, None).await
+    }
+
+    /// Lay the checked row over the button, regardless of which part of the button was pressed.
+    pub async fn show_picker(
+        self,
+        cx: &gpui::AsyncApp,
+        button: gpui::Bounds<gpui::Pixels>,
+        items: &[openarc_native::MenuItem],
+    ) -> Option<usize> {
+        let selected = items.iter().position(|item| item.checked);
+        let position = if selected.is_some() {
+            // The leading edge and vertical center of the title inside the button.
+            gpui::point(button.left() + gpui::px(12.), button.center().y)
+        } else {
+            button.bottom_left()
+        };
+        self.show_at(cx, position, items, selected).await
+    }
+
+    async fn show_at(
+        self,
+        cx: &gpui::AsyncApp,
+        position: gpui::Point<gpui::Pixels>,
+        items: &[openarc_native::MenuItem],
+        selected: Option<usize>,
+    ) -> Option<usize> {
         #[cfg(target_os = "macos")]
         {
             // SAFETY: the view was live when the anchor was taken, and the window outlives its menu's task.
             let choice = unsafe {
-                openarc_native::popup_menu(self.view, f32::from(position.x) as f64, f32::from(position.y) as f64, items)
+                openarc_native::popup_menu(
+                    self.view,
+                    f32::from(position.x) as f64,
+                    f32::from(position.y) as f64,
+                    items,
+                    selected,
+                )
             };
             // Cancellation also ends tracking, without necessarily sending the owner a mouse event.
             cx.update(|cx| self.window.update(cx, |_, window, _| crate::ui::window::resume_hover(window))).ok();
             choice
         }
         #[cfg(not(target_os = "macos"))]
-        crate::ui::popup_menu::show(self.window, cx, position, items).await
+        crate::ui::popup_menu::show(self.window, cx, position, items, selected).await
     }
 }
 

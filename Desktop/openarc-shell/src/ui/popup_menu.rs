@@ -243,6 +243,7 @@ struct MenuRoot {
     /// The menu's number among those opened, and where it opened.
     number: u64,
     place: MenuPlace,
+    selected: Option<usize>,
     answer: RefCell<Option<async_channel::Sender<Option<usize>>>>,
     windows: RefCell<Vec<AnyWindowHandle>>,
     /// The browser window's own handle (HWND on Windows), which owns every window of the menu.
@@ -308,6 +309,7 @@ pub(crate) struct MenuPanel {
     root: Rc<MenuRoot>,
     focus: FocusHandle,
     /// The row a button went down on, which its release chooses.
+    scroll: gpui::ScrollHandle,
     pressed: Option<usize>,
     opened: Instant,
     /// The window's top left on the screen.
@@ -613,6 +615,7 @@ impl Render for MenuPanel {
             }))
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .bg(style.background)
             .border_1()
             .border_color(style.border)
@@ -661,9 +664,17 @@ fn open_panel(
     let mut height = content + style.padding * 2. + 2.;
     let display = window.display(cx);
     let screen = display.as_ref().map(|display| display.visible_bounds());
-    let mut origin = at;
+    let selected = root.selected.filter(|&i| parent.is_none() && i < entries.len());
+    let mut origin = match selected {
+        Some(index) => at - point(px(1. + leading), px(1. + style.padding + (index as f32 + 0.5) * style.row_height)),
+        None => at,
+    };
     if let Some(screen) = screen {
         height = height.min(f32::from(screen.size.height) - 16.);
+        if selected.is_some() {
+            origin.x = origin.x.min(screen.right() - px(width));
+            origin.y = origin.y.min(screen.bottom() - px(height));
+        }
         if origin.x + px(width) > screen.right() {
             origin.x = match parent_width {
                 Some(parent_width) => at.x - parent_width - px(width),
@@ -735,11 +746,16 @@ fn open_panel(
                 }
             })
             .detach();
+            let scroll = gpui::ScrollHandle::new();
+            if let Some(index) = selected {
+                scroll.scroll_to_item(index);
+            }
             let mut panel = MenuPanel {
+                scroll,
                 entries,
                 style,
                 width,
-                highlighted: None,
+                highlighted: selected,
                 child: None,
                 parent,
                 root,
@@ -790,6 +806,7 @@ pub(crate) async fn show(
     cx: &AsyncApp,
     position: Point<Pixels>,
     items: &[MenuItem],
+    selected: Option<usize>,
 ) -> Option<usize> {
     let entries = Rc::new(tree(items));
     if entries.is_empty() {
@@ -813,6 +830,7 @@ pub(crate) async fn show(
                 let root = Rc::new(MenuRoot {
                     number,
                     place,
+                    selected,
                     answer: RefCell::new(Some(sender)),
                     windows: RefCell::default(),
                     owner: crate::platform::native_window(window),

@@ -441,6 +441,14 @@ pub fn text_width(value: &str, size: f32, weight: FontWeight, window: &Window) -
     window.text_system().shape_line(value.to_owned().into(), px(size), &[run], None).width
 }
 
+/// Record the whole button in window coordinates, including the pane's scroll offset.
+pub(super) fn button_bounds() -> (std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>, impl IntoElement) {
+    let bounds = std::rc::Rc::new(std::cell::Cell::default());
+    let recorded = bounds.clone();
+    let probe = gpui::canvas(move |area, _, _| recorded.set(area), |_, _, _, _| {}).absolute().inset_0().size_full();
+    (bounds, probe)
+}
+
 /// `NSPopUpButton`: the chosen item's title and the up-and-down chevrons, as wide as its widest item; a click shows
 /// the items in the system's menu, the chosen one checked.
 #[allow(clippy::too_many_arguments)]
@@ -461,6 +469,7 @@ pub fn popup(
     let chevrons = symbols::symbol("chevron.up.chevron.down", 9., Weight::Bold);
     let color = if enabled { colors.label } else { colors.tertiary };
     let choose = std::rc::Rc::new(choose);
+    let (bounds, probe) = button_bounds();
     div()
         .id(id.clone())
         .role(Role::ComboBox)
@@ -481,9 +490,10 @@ pub fn popup(
         .child(
             div().flex_1().min_w_0().text_size(px(13.)).line_height(px(16.)).text_color(color).truncate().child(title),
         )
+        .child(probe)
         .child(svg().path(chevrons.path).w(chevrons.size.width).h(chevrons.size.height).text_color(color))
         .when(enabled, |popup| {
-            popup.on_click(move |event: &ClickEvent, window, cx| {
+            popup.on_click(move |_: &ClickEvent, window, cx| {
                 let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
                 let items: Vec<openarc_native::MenuItem> = titles
                     .iter()
@@ -494,11 +504,11 @@ pub fn popup(
                         item
                     })
                     .collect();
-                let position = event.position();
+                let button = bounds.get();
                 let choose = choose.clone();
                 window
                     .spawn(cx, async move |cx| {
-                        if let Some(index) = anchor.show(cx, position, &items).await {
+                        if let Some(index) = anchor.show_picker(cx, button, &items).await {
                             cx.update(|window, cx| choose(index, window, cx)).ok();
                         }
                     })

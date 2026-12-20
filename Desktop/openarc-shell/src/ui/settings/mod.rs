@@ -25,6 +25,7 @@ mod import_access;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod import_fixture;
 mod import_secrets;
+mod language;
 pub(crate) mod links;
 mod max;
 mod max_pictures;
@@ -295,7 +296,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
 pub struct SettingsWindow {
     pub(crate) pane: Pane,
     scrolls: HashMap<Pane, ScrollHandle>,
-    choosing_language: bool,
+    language: language::Popover,
     /// Text fields by their place, kept across renders so typing survives a refresh.
     fields: HashMap<String, Entity<TextInput>>,
     /// Pictures by name (app icons), drawn once.
@@ -360,7 +361,7 @@ impl SettingsWindow {
         let mut view = Self {
             pane,
             scrolls: HashMap::new(),
-            choosing_language: false,
+            language: Default::default(),
             fields: HashMap::new(),
             pictures: HashMap::new(),
             recording: None,
@@ -396,7 +397,7 @@ impl SettingsWindow {
             return;
         }
         self.pane = pane;
-        self.choosing_language = false;
+        self.language.close(cx);
         self.recording = None;
         // Leaving the tab locks the passwords again.
         self.passwords_unlocked = false;

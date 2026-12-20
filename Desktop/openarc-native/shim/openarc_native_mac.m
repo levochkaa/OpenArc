@@ -825,7 +825,8 @@ void oa_native_watch_page_escape(void* view, bool (*callback)(void*, bool), void
 
 /// Shows a context menu at `x`, `y` (points from the top left of `view`) and waits for it: the index of the item
 /// chosen, or -1. A sharing service chosen shares there and then.
-int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_menu_item* items, int32_t count) {
+int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_menu_item* items, int32_t count,
+                             int32_t selected) {
   @autoreleasepool {
     NSView* host = (__bridge NSView*)view;
     OpenArcShellMenuTarget* target = [[OpenArcShellMenuTarget alloc] init];
@@ -918,8 +919,15 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
       [menu addItem:entry];
       last = entry;
     }
+    NSMenuItem* aligned = nil;
+    if (selected >= 0 && selected < root.numberOfItems) {
+      aligned = [root itemAtIndex:selected];
+      // The anchor is the title's leading center. NSMenu positions the item's top corner, including the check.
+      x -= 24;
+      y -= 12;
+    }
     const NSPoint point = host.isFlipped ? NSMakePoint(x, y) : NSMakePoint(x, host.bounds.size.height - y);
-    [root popUpMenuPositioningItem:nil atLocation:point inView:host];
+    [root popUpMenuPositioningItem:aligned atLocation:point inView:host];
     return (int32_t)target.chosen;
   }
 }

@@ -8510,7 +8510,7 @@
         {
           "do": "click",
           "target": "Pop-up of the row Engine (`browser.settings.engine`)",
-          "detail": "read its items; Escape"
+          "detail": "click the title, take a screenshot, press Escape, then click the chevrons and compare. Repeat after scrolling the pane"
         },
         {"do": "click", "target": "Advanced in the pane bar", "detail": "read the pane's rows"}
       ],
@@ -8518,6 +8518,7 @@
         "Archive tabs after is one row, a label and a pop-up menu, not a list of radio buttons; its items are 12 Hours, 24 Hours, 3 Days, 7 Days and 30 Days (Default)",
         "General shows Edition (macOS builds that update themselves), then one Engine pop-up that lists only the engines the build carries, then Interface (macOS only)",
         "The note under Edition is short: Chrome is the default, change only if you know what you are doing, another edition installs on the next update check; no sentence says that an edition includes itself",
+        "The checked row lines up with the value on the button wherever the click lands, including after scrolling",
         "Advanced has no switches that choose the engine"
       ],
       "needs": ["screenshot"],
@@ -12847,6 +12848,7 @@
           "target": "Language pop-up (`browser.settings.app-language`); on iOS and iPadOS tap the Language row",
           "detail": "read its first option"
         },
+        {"do": "type", "target": "Search in the desktop language popover", "detail": "type German, press Escape, then reopen App Language"},
         {"do": "click", "target": "Deutsch in the list (tap on iOS and iPadOS)", "detail": ""},
         {"do": "wait", "target": "Settings", "detail": "1 s; read the pane titles and row titles"},
         {"do": "click", "target": "The browser window", "detail": "read the sidebar's labels"},
@@ -12858,6 +12860,7 @@
       ],
       "expect": [
         "The first option reads \"System (Français)\": the word System in the interface's language with the system language's own name in brackets, not \"System Default\"",
+        "On desktop the popover leaves the settings rows in place. Search finds Deutsch, Escape cancels and reopening clears the filter and shows the selected language",
         "Within 1 s of picking German, with no restart, the Settings pane titles, the sidebar's labels (New Tab, Clear) and the tab's context menu are in German",
         "No English or French string is left in those places",
         "Both tabs are still open on their pages (state `tabs` unchanged) and the process is the same one"

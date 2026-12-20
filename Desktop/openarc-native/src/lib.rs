@@ -217,6 +217,7 @@ mod ffi {
             y: f64,
             items: *const super::MenuEntry,
             count: i32,
+            selected: i32,
         ) -> i32;
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
@@ -957,7 +958,13 @@ impl MenuItem {
 ///
 /// `view` must be a live NSView in a window, on the main thread.
 #[cfg(target_os = "macos")]
-pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[MenuItem]) -> Option<usize> {
+pub unsafe fn popup_menu(
+    view: *mut std::ffi::c_void,
+    x: f64,
+    y: f64,
+    items: &[MenuItem],
+    selected: Option<usize>,
+) -> Option<usize> {
     use std::ffi::CString;
     let text = |value: Option<&str>| value.and_then(|value| CString::new(value).ok());
     let pointer = |value: &Option<CString>| value.as_ref().map_or(std::ptr::null(), |value| value.as_ptr());
@@ -996,7 +1003,9 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
         })
         .collect();
     // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.
-    let chosen = unsafe { ffi::oa_native_popup_menu(view, x, y, entries.as_ptr(), entries.len() as i32) };
+    let chosen = unsafe {
+        ffi::oa_native_popup_menu(view, x, y, entries.as_ptr(), entries.len() as i32, selected.map_or(-1, |i| i as i32))
+    };
     usize::try_from(chosen).ok()
 }
 
