@@ -158,7 +158,6 @@ pub fn install(cx: &mut App) {
     about::install(cx);
     #[cfg(target_os = "macos")]
     trace::install(cx);
-    #[cfg(target_os = "macos")]
     crate::content_blocking::schedule_updates(cx);
     onboarding::install(cx);
     window::menu_commands::install(cx);

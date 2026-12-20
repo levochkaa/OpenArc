@@ -234,7 +234,6 @@ pub fn content_blocker_changed() {
     SENT.with(|sent| *sent.borrow_mut() = Some((names, sites)));
 }
 
-#[cfg(target_os = "macos")]
 pub fn invalidate_lists() {
     SENT.with(|sent| *sent.borrow_mut() = None);
 }

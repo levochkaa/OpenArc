@@ -1,7 +1,7 @@
 //! The built-in blocker, as the Mac app runs it (`BrowserContentBlocking.swift`, `BrowserFilterListUpdater.swift`):
 //! the settings kept where the Mac app keeps them, a filter engine per list turned on (the last download the Mac app
 //! made, else the copy in the app), and the core's blocker that the engine asks for every request and every frame's
-//! hiding styles. Downloads of newer lists stay with the Mac app, which shares the folder.
+//! hiding styles. Each platform keeps its last valid download beside the profile.
 
 use std::{
     collections::HashSet,
@@ -156,7 +156,10 @@ fn list_text_for(
 }
 
 pub(crate) fn cache_directory() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
     let mut path = PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/OpenArc");
+    #[cfg(not(target_os = "macos"))]
+    let mut path = crate::data_directory();
     let name = crate::session::runtime_suffix(crate::launch::args())
         .map_or_else(|| "Filter Lists".to_owned(), |suffix| format!("Filter Lists-{suffix}"));
     path.push(name);
@@ -168,7 +171,6 @@ pub fn updating() -> bool {
     UPDATING.get()
 }
 
-#[cfg(target_os = "macos")]
 pub fn schedule_updates(cx: &mut gpui::App) {
     if crate::session::runtime_suffix(crate::launch::args()).is_some() {
         return;
@@ -185,36 +187,126 @@ pub fn schedule_updates(cx: &mut gpui::App) {
 }
 
 pub fn update_lists(force: bool, cx: &mut gpui::App) {
-    #[cfg(not(target_os = "macos"))]
-    let _ = (force, cx);
+    let kinds = enabled_kinds();
+    if kinds.is_empty() || UPDATING.replace(true) {
+        return;
+    }
+    crate::ui::settings::refresh(cx);
+    let (send, recv) = async_channel::bounded(1);
     #[cfg(target_os = "macos")]
     {
-        let kinds = enabled_kinds();
-        if kinds.is_empty() || UPDATING.replace(true) {
-            return;
-        }
-        crate::ui::settings::refresh(cx);
         let names = kinds.iter().map(|kind| kind.raw_value()).collect::<Vec<_>>().join(",");
-        let (send, recv) = async_channel::bounded(1);
         openarc_native::settings::update_lists(&names, force, move |changed| {
             send.try_send(changed).ok();
         });
-        cx.spawn(async move |cx| {
-            let changed = recv.recv().await == Ok(true);
-            cx.update(|cx| {
-                UPDATING.set(false);
-                if changed {
-                    LOADED
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .retain(|kind| !kinds.contains(kind));
-                    crate::engine::invalidate_ladybird_lists();
-                    reload_settings();
-                }
-                crate::ui::settings::refresh(cx);
-            });
-        })
-        .detach();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let enabled = kinds.clone();
+        let languages = openarc_native::page_tools::preferred_languages();
+        let directory = cache_directory();
+        cx.background_executor()
+            .spawn(async move {
+                let changed =
+                    directory.is_some_and(|dir| updates::refresh(&dir, &enabled, languages, force, updates::download));
+                send.send(changed).await.ok();
+            })
+            .detach();
+    }
+    cx.spawn(async move |cx| {
+        let changed = recv.recv().await == Ok(true);
+        cx.update(|cx| {
+            UPDATING.set(false);
+            if changed {
+                LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|kind| !kinds.contains(kind));
+                crate::engine::invalidate_ladybird_lists();
+                reload_settings();
+            }
+            crate::ui::settings::refresh(cx);
+        });
+    })
+    .detach();
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
+mod updates {
+    use super::{CoreFilterListKind as Kind, looks_like_filter_list};
+    use openarc_core::chat::files::{uuid, write_atomically};
+    use std::path::Path;
+
+    // Files and metadata have the same names and date epoch as BrowserFilterListUpdater.
+    const SOURCES: [(Kind, &str, &str); 4] = [
+        (Kind::Ads, "ads", "https://easylist.to/easylist/easylist.txt"),
+        (Kind::Ads, "ads-ruadlist", "https://easylist-downloads.adblockplus.org/advblock.txt"),
+        (Kind::Trackers, "trackers", "https://easylist.to/easylist/easyprivacy.txt"),
+        (Kind::CookieBanners, "cookieBanners", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"),
+    ];
+
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn download(url: &str, file: &Path) -> bool {
+        matches!(openarc_native::download(url, file, &mut |written| written <= 32 << 20), Ok(200))
+    }
+
+    pub(super) fn refresh(
+        directory: &Path,
+        enabled: &[Kind],
+        languages: Vec<String>,
+        force: bool,
+        fetch: impl Fn(&str, &Path) -> bool,
+    ) -> bool {
+        let regional = openarc_core::content_blocking::content_blocking_uses_regional_ads(languages);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64()
+            - 978_307_200.;
+        if std::fs::create_dir_all(directory).is_err() {
+            return false;
+        }
+        let mut changed = false;
+        for (kind, name, url) in SOURCES {
+            if !enabled.contains(&kind) || (name == "ads-ruadlist" && !regional) {
+                continue;
+            }
+            let file = directory.join(format!("{name}.txt"));
+            let meta = directory.join(format!("{name}.json"));
+            if !force
+                && file.is_file()
+                && let Ok(data) = std::fs::read(&meta)
+                && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&data)
+                && let Some(date) = value["checkedAt"].as_f64()
+                && (0.0..4. * 86400.).contains(&(now - date))
+            {
+                continue;
+            }
+            let tmp = directory.join(format!(".{}.tmp", uuid()));
+            if fetch(url, &tmp)
+                && std::fs::read_to_string(&tmp).is_ok_and(|text| looks_like_filter_list(&text))
+                && std::fs::rename(&tmp, &file).is_ok()
+            {
+                let record = serde_json::json!({"checkedAt": now, "downloadedAt": now});
+                let _ = write_atomically(&meta, record.to_string().as_bytes());
+                changed = true;
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+                log::warn!("could not refresh filter list {name}");
+            }
+        }
+        changed
+    }
+
+    #[test]
+    fn updates_keep_the_last_valid_list_and_respect_the_interval_and_locale() {
+        let dir = std::env::temp_dir().join(uuid());
+        let valid = format!("[Adblock Plus 2.0]\n{}", "! test\n".repeat(2000));
+        let enabled = [Kind::Ads];
+        let fetch = |_: &str, file: &Path| std::fs::write(file, &valid).is_ok();
+        assert!(refresh(&dir, &enabled, vec!["en".into()], false, fetch));
+        assert!(!dir.join("ads-ruadlist.txt").exists());
+        assert!(!refresh(&dir, &enabled, vec![], false, |_, _| panic!()));
+        assert!(refresh(&dir, &enabled, vec!["ru".into()], false, fetch));
+        assert!(dir.join("ads-ruadlist.txt").exists());
+        assert!(!dir.join("trackers.txt").exists());
+        assert!(!refresh(&dir, &enabled, vec![], true, |_, file| std::fs::write(file, "error").is_ok()));
+        assert_eq!(std::fs::read_to_string(dir.join("ads.txt")).unwrap(), valid);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
 
