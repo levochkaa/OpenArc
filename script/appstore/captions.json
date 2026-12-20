@@ -66,7 +66,7 @@
       {
         "file": "switcher",
         "title": "عرض جميع علامات التبويب المفتوحة",
-        "detail": "انتقد من خلال علامات التبويب الخاصة بك كبطاقات"
+        "detail": "اضغط على علامة تبويب لفتحها"
       }
     ],
     "duo": [
@@ -93,7 +93,7 @@
       {
         "file": "switcher",
         "title": "عرض جميع علامات التبويب المفتوحة",
-        "detail": "انتقد من خلال علامات التبويب الخاصة بك كبطاقات"
+        "detail": "اضغط على علامة تبويب لفتحها"
       }
     ]
   },
@@ -164,7 +164,7 @@
       {
         "file": "switcher",
         "title": "সমস্ত খোলা ট্যাব দেখুন",
-        "detail": "কার্ড হিসাবে আপনার ট্যাব মাধ্যমে সোয়াইপ"
+        "detail": "ট্যাব খুলতে সেটিতে ট্যাপ করুন"
       }
     ],
     "duo": [
@@ -191,7 +191,7 @@
       {
         "file": "switcher",
         "title": "সমস্ত খোলা ট্যাব দেখুন",
-        "detail": "কার্ড হিসাবে আপনার ট্যাব মাধ্যমে সোয়াইপ"
+        "detail": "ট্যাব খুলতে সেটিতে ট্যাপ করুন"
       }
     ]
   },
@@ -262,7 +262,7 @@
       {
         "file": "switcher",
         "title": "Veure totes les pestanyes obertes",
-        "detail": "Feu lliscar les vostres pestanyes com a targetes"
+        "detail": "Toca una pestanya per obrir-la"
       }
     ],
     "duo": [
@@ -289,7 +289,7 @@
       {
         "file": "switcher",
         "title": "Veure totes les pestanyes obertes",
-        "detail": "Feu lliscar les vostres pestanyes com a targetes"
+        "detail": "Toca una pestanya per obrir-la"
       }
     ]
   },
@@ -360,7 +360,7 @@
       {
         "file": "switcher",
         "title": "查看所有打开的选项卡",
-        "detail": "以卡片方式浏览选项卡"
+        "detail": "轻点标签页即可打开"
       }
     ],
     "duo": [
@@ -387,7 +387,7 @@
       {
         "file": "switcher",
         "title": "查看所有打开的选项卡",
-        "detail": "以卡片方式浏览选项卡"
+        "detail": "轻点标签页即可打开"
       }
     ]
   },
@@ -458,7 +458,7 @@
       {
         "file": "switcher",
         "title": "查看所有開啟的選項卡",
-        "detail": "以卡片方式瀏覽選項卡"
+        "detail": "點一下標籤頁即可打開"
       }
     ],
     "duo": [
@@ -485,7 +485,7 @@
       {
         "file": "switcher",
         "title": "查看所有開啟的選項卡",
-        "detail": "以卡片方式瀏覽選項卡"
+        "detail": "點一下標籤頁即可打開"
       }
     ]
   },
@@ -556,7 +556,7 @@
       {
         "file": "switcher",
         "title": "Pogledajte sve otvorene kartice",
-        "detail": "Prelazite prstom kroz svoje kartice kao kartice"
+        "detail": "Dodirnite karticu da biste je otvorili"
       }
     ],
     "duo": [
@@ -583,7 +583,7 @@
       {
         "file": "switcher",
         "title": "Pogledajte sve otvorene kartice",
-        "detail": "Prelazite prstom kroz svoje kartice kao kartice"
+        "detail": "Dodirnite karticu da biste je otvorili"
       }
     ]
   },
@@ -654,7 +654,7 @@
       {
         "file": "switcher",
         "title": "Zobrazit všechny otevřené karty",
-        "detail": "Procházejte karty jako karty"
+        "detail": "Klepnutím na panel ho otevřete"
       }
     ],
     "duo": [
@@ -681,7 +681,7 @@
       {
         "file": "switcher",
         "title": "Zobrazit všechny otevřené karty",
-        "detail": "Procházejte karty jako karty"
+        "detail": "Klepnutím na panel ho otevřete"
       }
     ]
   },
@@ -752,7 +752,7 @@
       {
         "file": "switcher",
         "title": "Se alle åbne faner",
-        "detail": "Stryg gennem dine faner som kort"
+        "detail": "Tryk på en fane for at åbne den"
       }
     ],
     "duo": [
@@ -779,7 +779,7 @@
       {
         "file": "switcher",
         "title": "Se alle åbne faner",
-        "detail": "Stryg gennem dine faner som kort"
+        "detail": "Tryk på en fane for at åbne den"
       }
     ]
   },
@@ -850,7 +850,7 @@
       {
         "file": "switcher",
         "title": "Bekijk alle geopende tabbladen",
-        "detail": "Veeg door uw tabbladen als kaarten"
+        "detail": "Tik op een tabblad om het te openen"
       }
     ],
     "duo": [
@@ -877,7 +877,7 @@
       {
         "file": "switcher",
         "title": "Bekijk alle geopende tabbladen",
-        "detail": "Veeg door uw tabbladen als kaarten"
+        "detail": "Tik op een tabblad om het te openen"
       }
     ]
   },
@@ -948,7 +948,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ],
     "duo": [
@@ -975,7 +975,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ]
   },
@@ -1046,7 +1046,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ],
     "duo": [
@@ -1073,7 +1073,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ]
   },
@@ -1144,7 +1144,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ],
     "duo": [
@@ -1171,7 +1171,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ]
   },
@@ -1242,7 +1242,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ],
     "duo": [
@@ -1269,7 +1269,7 @@
       {
         "file": "switcher",
         "title": "View all open tabs",
-        "detail": "Swipe through your tabs as cards"
+        "detail": "Tap a tab to open it"
       }
     ]
   },
@@ -1340,7 +1340,7 @@
       {
         "file": "switcher",
         "title": "Näytä kaikki avoimet välilehdet",
-        "detail": "Pyyhkäise välilehtiäsi kortteina"
+        "detail": "Avaa välilehti napauttamalla sitä"
       }
     ],
     "duo": [
@@ -1367,7 +1367,7 @@
       {
         "file": "switcher",
         "title": "Näytä kaikki avoimet välilehdet",
-        "detail": "Pyyhkäise välilehtiäsi kortteina"
+        "detail": "Avaa välilehti napauttamalla sitä"
       }
     ]
   },
@@ -1438,7 +1438,7 @@
       {
         "file": "switcher",
         "title": "Afficher tous les onglets ouverts",
-        "detail": "Parcourez vos onglets sous forme de cartes"
+        "detail": "Touchez un onglet pour l’ouvrir"
       }
     ],
     "duo": [
@@ -1465,7 +1465,7 @@
       {
         "file": "switcher",
         "title": "Afficher tous les onglets ouverts",
-        "detail": "Parcourez vos onglets sous forme de cartes"
+        "detail": "Touchez un onglet pour l’ouvrir"
       }
     ]
   },
@@ -1536,7 +1536,7 @@
       {
         "file": "switcher",
         "title": "Afficher tous les onglets ouverts",
-        "detail": "Parcourez vos onglets sous forme de cartes"
+        "detail": "Touchez un onglet pour l’ouvrir"
       }
     ],
     "duo": [
@@ -1563,7 +1563,7 @@
       {
         "file": "switcher",
         "title": "Afficher tous les onglets ouverts",
-        "detail": "Parcourez vos onglets sous forme de cartes"
+        "detail": "Touchez un onglet pour l’ouvrir"
       }
     ]
   },
@@ -1634,7 +1634,7 @@
       {
         "file": "switcher",
         "title": "Alle geöffneten Tabs anzeigen",
-        "detail": "Wischen Sie als Karten durch Ihre Tabs"
+        "detail": "Tippe auf einen Tab, um ihn zu öffnen"
       }
     ],
     "duo": [
@@ -1661,7 +1661,7 @@
       {
         "file": "switcher",
         "title": "Alle geöffneten Tabs anzeigen",
-        "detail": "Wischen Sie als Karten durch Ihre Tabs"
+        "detail": "Tippe auf einen Tab, um ihn zu öffnen"
       }
     ]
   },
@@ -1732,7 +1732,7 @@
       {
         "file": "switcher",
         "title": "Προβολή όλων των ανοιχτών καρτελών",
-        "detail": "Σύρετε τις καρτέλες σας ως κάρτες"
+        "detail": "Αγγίξτε μια καρτέλα για να την ανοίξετε"
       }
     ],
     "duo": [
@@ -1759,7 +1759,7 @@
       {
         "file": "switcher",
         "title": "Προβολή όλων των ανοιχτών καρτελών",
-        "detail": "Σύρετε τις καρτέλες σας ως κάρτες"
+        "detail": "Αγγίξτε μια καρτέλα για να την ανοίξετε"
       }
     ]
   },
@@ -1830,7 +1830,7 @@
       {
         "file": "switcher",
         "title": "બધી ખુલ્લી ટેબ્સ જુઓ",
-        "detail": "કાર્ડ્સ તરીકે તમારા ટેબ દ્વારા સ્વાઇપ કરો"
+        "detail": "ટૅબ ખોલવા માટે તેના પર ટૅપ કરો"
       }
     ],
     "duo": [
@@ -1857,7 +1857,7 @@
       {
         "file": "switcher",
         "title": "બધી ખુલ્લી ટેબ્સ જુઓ",
-        "detail": "કાર્ડ્સ તરીકે તમારા ટેબ દ્વારા સ્વાઇપ કરો"
+        "detail": "ટૅબ ખોલવા માટે તેના પર ટૅપ કરો"
       }
     ]
   },
@@ -1928,7 +1928,7 @@
       {
         "file": "switcher",
         "title": "הצג את כל הכרטיסיות הפתוחות",
-        "detail": "החלק בין הכרטיסיות שלך ככרטיסים"
+        "detail": "הקישו על כרטיסייה כדי לפתוח אותה"
       }
     ],
     "duo": [
@@ -1955,7 +1955,7 @@
       {
         "file": "switcher",
         "title": "הצג את כל הכרטיסיות הפתוחות",
-        "detail": "החלק בין הכרטיסיות שלך ככרטיסים"
+        "detail": "הקישו על כרטיסייה כדי לפתוח אותה"
       }
     ]
   },
@@ -2026,7 +2026,7 @@
       {
         "file": "switcher",
         "title": "सभी खुले टैब देखें",
-        "detail": "अपने टैब को कार्ड के रूप में स्वाइप करें"
+        "detail": "टैब खोलने के लिए उस पर टैप करें"
       }
     ],
     "duo": [
@@ -2053,7 +2053,7 @@
       {
         "file": "switcher",
         "title": "सभी खुले टैब देखें",
-        "detail": "अपने टैब को कार्ड के रूप में स्वाइप करें"
+        "detail": "टैब खोलने के लिए उस पर टैप करें"
       }
     ]
   },
@@ -2124,7 +2124,7 @@
       {
         "file": "switcher",
         "title": "Az összes megnyitott lap megtekintése",
-        "detail": "Lapozzon végig a lapokon kártyaként"
+        "detail": "Koppints egy lapra a megnyitásához"
       }
     ],
     "duo": [
@@ -2151,7 +2151,7 @@
       {
         "file": "switcher",
         "title": "Az összes megnyitott lap megtekintése",
-        "detail": "Lapozzon végig a lapokon kártyaként"
+        "detail": "Koppints egy lapra a megnyitásához"
       }
     ]
   },
@@ -2222,7 +2222,7 @@
       {
         "file": "switcher",
         "title": "Lihat semua tab yang terbuka",
-        "detail": "Gesek tab Anda sebagai kartu"
+        "detail": "Ketuk tab untuk membukanya"
       }
     ],
     "duo": [
@@ -2249,7 +2249,7 @@
       {
         "file": "switcher",
         "title": "Lihat semua tab yang terbuka",
-        "detail": "Gesek tab Anda sebagai kartu"
+        "detail": "Ketuk tab untuk membukanya"
       }
     ]
   },
@@ -2320,7 +2320,7 @@
       {
         "file": "switcher",
         "title": "Visualizza tutte le schede aperte",
-        "detail": "Scorri le schede come se fossero carte"
+        "detail": "Tocca un pannello per aprirlo"
       }
     ],
     "duo": [
@@ -2347,7 +2347,7 @@
       {
         "file": "switcher",
         "title": "Visualizza tutte le schede aperte",
-        "detail": "Scorri le schede come se fossero carte"
+        "detail": "Tocca un pannello per aprirlo"
       }
     ]
   },
@@ -2418,7 +2418,7 @@
       {
         "file": "switcher",
         "title": "開いているタブをすべて表示",
-        "detail": "タブをカードとしてスワイプします"
+        "detail": "タブをタップして開く"
       }
     ],
     "duo": [
@@ -2445,7 +2445,7 @@
       {
         "file": "switcher",
         "title": "開いているタブをすべて表示",
-        "detail": "タブをカードとしてスワイプします"
+        "detail": "タブをタップして開く"
       }
     ]
   },
@@ -2516,7 +2516,7 @@
       {
         "file": "switcher",
         "title": "ಎಲ್ಲಾ ತೆರೆದ ಟ್ಯಾಬ್‌ಗಳನ್ನು ವೀಕ್ಷಿಸಿ",
-        "detail": "ನಿಮ್ಮ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಕಾರ್ಡ್‌ಗಳಂತೆ ಸ್ವೈಪ್ ಮಾಡಿ"
+        "detail": "ಟ್ಯಾಬ್ ತೆರೆಯಲು ಅದನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ"
       }
     ],
     "duo": [
@@ -2543,7 +2543,7 @@
       {
         "file": "switcher",
         "title": "ಎಲ್ಲಾ ತೆರೆದ ಟ್ಯಾಬ್‌ಗಳನ್ನು ವೀಕ್ಷಿಸಿ",
-        "detail": "ನಿಮ್ಮ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಕಾರ್ಡ್‌ಗಳಂತೆ ಸ್ವೈಪ್ ಮಾಡಿ"
+        "detail": "ಟ್ಯಾಬ್ ತೆರೆಯಲು ಅದನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ"
       }
     ]
   },
@@ -2614,7 +2614,7 @@
       {
         "file": "switcher",
         "title": "열려 있는 모든 탭 보기",
-        "detail": "탭을 카드처럼 스와이프하세요."
+        "detail": "탭을 탭하여 여세요"
       }
     ],
     "duo": [
@@ -2641,7 +2641,7 @@
       {
         "file": "switcher",
         "title": "열려 있는 모든 탭 보기",
-        "detail": "탭을 카드처럼 스와이프하세요."
+        "detail": "탭을 탭하여 여세요"
       }
     ]
   },
@@ -2712,7 +2712,7 @@
       {
         "file": "switcher",
         "title": "Lihat semua tab terbuka",
-        "detail": "Leret melalui tab anda sebagai kad"
+        "detail": "Ketik tab untuk membukanya"
       }
     ],
     "duo": [
@@ -2739,7 +2739,7 @@
       {
         "file": "switcher",
         "title": "Lihat semua tab terbuka",
-        "detail": "Leret melalui tab anda sebagai kad"
+        "detail": "Ketik tab untuk membukanya"
       }
     ]
   },
@@ -2810,7 +2810,7 @@
       {
         "file": "switcher",
         "title": "എല്ലാ തുറന്ന ടാബുകളും കാണുക",
-        "detail": "കാർഡുകളായി നിങ്ങളുടെ ടാബിലൂടെ സ്വൈപ്പ് ചെയ്യുക"
+        "detail": "ടാബ് തുറക്കാൻ അതിൽ ടാപ്പ് ചെയ്യുക"
       }
     ],
     "duo": [
@@ -2837,7 +2837,7 @@
       {
         "file": "switcher",
         "title": "എല്ലാ തുറന്ന ടാബുകളും കാണുക",
-        "detail": "കാർഡുകളായി നിങ്ങളുടെ ടാബിലൂടെ സ്വൈപ്പ് ചെയ്യുക"
+        "detail": "ടാബ് തുറക്കാൻ അതിൽ ടാപ്പ് ചെയ്യുക"
       }
     ]
   },
@@ -2908,7 +2908,7 @@
       {
         "file": "switcher",
         "title": "सर्व उघडे टॅब पहा",
-        "detail": "कार्ड म्हणून तुमच्या टॅबमधून स्वाइप करा"
+        "detail": "टॅब उघडण्यासाठी त्यावर टॅप करा"
       }
     ],
     "duo": [
@@ -2935,7 +2935,7 @@
       {
         "file": "switcher",
         "title": "सर्व उघडे टॅब पहा",
-        "detail": "कार्ड म्हणून तुमच्या टॅबमधून स्वाइप करा"
+        "detail": "टॅब उघडण्यासाठी त्यावर टॅप करा"
       }
     ]
   },
@@ -3006,7 +3006,7 @@
       {
         "file": "switcher",
         "title": "Se alle åpne faner",
-        "detail": "Sveip gjennom fanene dine som kort"
+        "detail": "Trykk på en fane for å åpne den"
       }
     ],
     "duo": [
@@ -3033,7 +3033,7 @@
       {
         "file": "switcher",
         "title": "Se alle åpne faner",
-        "detail": "Sveip gjennom fanene dine som kort"
+        "detail": "Trykk på en fane for å åpne den"
       }
     ]
   },
@@ -3104,7 +3104,7 @@
       {
         "file": "switcher",
         "title": "ସମସ୍ତ ଖୋଲା ଟ୍ୟାବ୍ ଦେଖନ୍ତୁ",
-        "detail": "କାର୍ଡ ଭାବରେ ତୁମର ଟ୍ୟାବଗୁଡ଼ିକ ମାଧ୍ୟମରେ ସ୍ୱାଇପ୍ କର"
+        "detail": "ଟ୍ୟାବ୍ ଖୋଲିବାକୁ ଏହାକୁ ଟ୍ୟାପ୍ କରନ୍ତୁ"
       }
     ],
     "duo": [
@@ -3131,7 +3131,7 @@
       {
         "file": "switcher",
         "title": "ସମସ୍ତ ଖୋଲା ଟ୍ୟାବ୍ ଦେଖନ୍ତୁ",
-        "detail": "କାର୍ଡ ଭାବରେ ତୁମର ଟ୍ୟାବଗୁଡ଼ିକ ମାଧ୍ୟମରେ ସ୍ୱାଇପ୍ କର"
+        "detail": "ଟ୍ୟାବ୍ ଖୋଲିବାକୁ ଏହାକୁ ଟ୍ୟାପ୍ କରନ୍ତୁ"
       }
     ]
   },
@@ -3202,7 +3202,7 @@
       {
         "file": "switcher",
         "title": "Wyświetl wszystkie otwarte karty",
-        "detail": "Przesuwaj karty jak karty"
+        "detail": "Stuknij w kartę, aby ją otworzyć"
       }
     ],
     "duo": [
@@ -3229,7 +3229,7 @@
       {
         "file": "switcher",
         "title": "Wyświetl wszystkie otwarte karty",
-        "detail": "Przesuwaj karty jak karty"
+        "detail": "Stuknij w kartę, aby ją otworzyć"
       }
     ]
   },
@@ -3300,7 +3300,7 @@
       {
         "file": "switcher",
         "title": "Ver todas as guias abertas",
-        "detail": "Passe pelas suas guias como cartões"
+        "detail": "Toque em uma aba para abri-la"
       }
     ],
     "duo": [
@@ -3327,7 +3327,7 @@
       {
         "file": "switcher",
         "title": "Ver todas as guias abertas",
-        "detail": "Passe pelas suas guias como cartões"
+        "detail": "Toque em uma aba para abri-la"
       }
     ]
   },
@@ -3398,7 +3398,7 @@
       {
         "file": "switcher",
         "title": "Ver todas as abas abertas",
-        "detail": "Passe pelas suas guias como cartões"
+        "detail": "Toque num separador para o abrir"
       }
     ],
     "duo": [
@@ -3425,7 +3425,7 @@
       {
         "file": "switcher",
         "title": "Ver todas as abas abertas",
-        "detail": "Passe pelas suas guias como cartões"
+        "detail": "Toque num separador para o abrir"
       }
     ]
   },
@@ -3496,7 +3496,7 @@
       {
         "file": "switcher",
         "title": "ਸਾਰੀਆਂ ਖੁੱਲ੍ਹੀਆਂ ਟੈਬਾਂ ਦੇਖੋ",
-        "detail": "ਕਾਰਡਾਂ ਦੇ ਰੂਪ ਵਿੱਚ ਆਪਣੀਆਂ ਟੈਬਾਂ ਵਿੱਚੋਂ ਸਵਾਈਪ ਕਰੋ"
+        "detail": "ਟੈਬ ਖੋਲ੍ਹਣ ਲਈ ਉਸ ’ਤੇ ਟੈਪ ਕਰੋ"
       }
     ],
     "duo": [
@@ -3523,7 +3523,7 @@
       {
         "file": "switcher",
         "title": "ਸਾਰੀਆਂ ਖੁੱਲ੍ਹੀਆਂ ਟੈਬਾਂ ਦੇਖੋ",
-        "detail": "ਕਾਰਡਾਂ ਦੇ ਰੂਪ ਵਿੱਚ ਆਪਣੀਆਂ ਟੈਬਾਂ ਵਿੱਚੋਂ ਸਵਾਈਪ ਕਰੋ"
+        "detail": "ਟੈਬ ਖੋਲ੍ਹਣ ਲਈ ਉਸ ’ਤੇ ਟੈਪ ਕਰੋ"
       }
     ]
   },
@@ -3594,7 +3594,7 @@
       {
         "file": "switcher",
         "title": "Vizualizați toate filele deschise",
-        "detail": "Glisați prin file ca carduri"
+        "detail": "Atinge o filă pentru a o deschide"
       }
     ],
     "duo": [
@@ -3621,7 +3621,7 @@
       {
         "file": "switcher",
         "title": "Vizualizați toate filele deschise",
-        "detail": "Glisați prin file ca carduri"
+        "detail": "Atinge o filă pentru a o deschide"
       }
     ]
   },
@@ -3692,7 +3692,7 @@
       {
         "file": "switcher",
         "title": "Все вкладки перед глазами",
-        "detail": "Листайте открытые страницы как карточки"
+        "detail": "Нажмите на вкладку, чтобы открыть её"
       }
     ],
     "duo": [
@@ -3719,7 +3719,7 @@
       {
         "file": "switcher",
         "title": "Все вкладки перед глазами",
-        "detail": "Листайте открытые страницы как карточки"
+        "detail": "Нажмите на вкладку, чтобы открыть её"
       }
     ]
   },
@@ -3790,7 +3790,7 @@
       {
         "file": "switcher",
         "title": "Zobraziť všetky otvorené karty",
-        "detail": "Prejdite si karty ako karty"
+        "detail": "Klepnutím na tab ho otvoríte"
       }
     ],
     "duo": [
@@ -3817,7 +3817,7 @@
       {
         "file": "switcher",
         "title": "Zobraziť všetky otvorené karty",
-        "detail": "Prejdite si karty ako karty"
+        "detail": "Klepnutím na tab ho otvoríte"
       }
     ]
   },
@@ -3888,7 +3888,7 @@
       {
         "file": "switcher",
         "title": "Ogled vseh odprtih zavihkov",
-        "detail": "Povlecite po zavihkih kot karticah"
+        "detail": "Tapnite zavihek, da ga odprete"
       }
     ],
     "duo": [
@@ -3915,7 +3915,7 @@
       {
         "file": "switcher",
         "title": "Ogled vseh odprtih zavihkov",
-        "detail": "Povlecite po zavihkih kot karticah"
+        "detail": "Tapnite zavihek, da ga odprete"
       }
     ]
   },
@@ -3986,7 +3986,7 @@
       {
         "file": "switcher",
         "title": "Ver todas las pestañas abiertas",
-        "detail": "Desliza tus pestañas como tarjetas"
+        "detail": "Toca una pestaña para abrirla"
       }
     ],
     "duo": [
@@ -4013,7 +4013,7 @@
       {
         "file": "switcher",
         "title": "Ver todas las pestañas abiertas",
-        "detail": "Desliza tus pestañas como tarjetas"
+        "detail": "Toca una pestaña para abrirla"
       }
     ]
   },
@@ -4084,7 +4084,7 @@
       {
         "file": "switcher",
         "title": "Ver todas las pestañas abiertas",
-        "detail": "Desliza tus pestañas como tarjetas"
+        "detail": "Toca una pestaña para abrirla"
       }
     ],
     "duo": [
@@ -4111,7 +4111,7 @@
       {
         "file": "switcher",
         "title": "Ver todas las pestañas abiertas",
-        "detail": "Desliza tus pestañas como tarjetas"
+        "detail": "Toca una pestaña para abrirla"
       }
     ]
   },
@@ -4182,7 +4182,7 @@
       {
         "file": "switcher",
         "title": "Visa alla öppna flikar",
-        "detail": "Svep genom dina flikar som kort"
+        "detail": "Tryck på en flik för att öppna den"
       }
     ],
     "duo": [
@@ -4209,7 +4209,7 @@
       {
         "file": "switcher",
         "title": "Visa alla öppna flikar",
-        "detail": "Svep genom dina flikar som kort"
+        "detail": "Tryck på en flik för att öppna den"
       }
     ]
   },
@@ -4280,7 +4280,7 @@
       {
         "file": "switcher",
         "title": "திறந்திருக்கும் அனைத்து தாவல்களையும் காண்க",
-        "detail": "உங்கள் தாவல்களை கார்டுகளாக ஸ்வைப் செய்யவும்"
+        "detail": "தாவலைத் திறக்க அதைத் தட்டவும்"
       }
     ],
     "duo": [
@@ -4307,7 +4307,7 @@
       {
         "file": "switcher",
         "title": "திறந்திருக்கும் அனைத்து தாவல்களையும் காண்க",
-        "detail": "உங்கள் தாவல்களை கார்டுகளாக ஸ்வைப் செய்யவும்"
+        "detail": "தாவலைத் திறக்க அதைத் தட்டவும்"
       }
     ]
   },
@@ -4378,7 +4378,7 @@
       {
         "file": "switcher",
         "title": "అన్ని తెరిచిన ట్యాబ్‌లను వీక్షించండి",
-        "detail": "మీ ట్యాబ్‌ల ద్వారా కార్డ్‌లుగా స్వైప్ చేయండి"
+        "detail": "ట్యాబ్‌ను తెరవడానికి దానిపై నొక్కండి"
       }
     ],
     "duo": [
@@ -4405,7 +4405,7 @@
       {
         "file": "switcher",
         "title": "అన్ని తెరిచిన ట్యాబ్‌లను వీక్షించండి",
-        "detail": "మీ ట్యాబ్‌ల ద్వారా కార్డ్‌లుగా స్వైప్ చేయండి"
+        "detail": "ట్యాబ్‌ను తెరవడానికి దానిపై నొక్కండి"
       }
     ]
   },
@@ -4476,7 +4476,7 @@
       {
         "file": "switcher",
         "title": "ดูแท็บที่เปิดอยู่ทั้งหมด",
-        "detail": "ปัดผ่านแท็บของคุณเป็นการ์ด"
+        "detail": "แตะแถบเพื่อเปิด"
       }
     ],
     "duo": [
@@ -4503,7 +4503,7 @@
       {
         "file": "switcher",
         "title": "ดูแท็บที่เปิดอยู่ทั้งหมด",
-        "detail": "ปัดผ่านแท็บของคุณเป็นการ์ด"
+        "detail": "แตะแถบเพื่อเปิด"
       }
     ]
   },
@@ -4574,7 +4574,7 @@
       {
         "file": "switcher",
         "title": "Tüm açık sekmeleri görüntüle",
-        "detail": "Sekmelerinizi kart olarak kaydırın"
+        "detail": "Açmak için bir sekmeye dokunun"
       }
     ],
     "duo": [
@@ -4601,7 +4601,7 @@
       {
         "file": "switcher",
         "title": "Tüm açık sekmeleri görüntüle",
-        "detail": "Sekmelerinizi kart olarak kaydırın"
+        "detail": "Açmak için bir sekmeye dokunun"
       }
     ]
   },
@@ -4672,7 +4672,7 @@
       {
         "file": "switcher",
         "title": "Переглянути всі відкриті вкладки",
-        "detail": "Гортайте вкладки як картки"
+        "detail": "Торкніться вкладки, щоб відкрити її"
       }
     ],
     "duo": [
@@ -4699,7 +4699,7 @@
       {
         "file": "switcher",
         "title": "Переглянути всі відкриті вкладки",
-        "detail": "Гортайте вкладки як картки"
+        "detail": "Торкніться вкладки, щоб відкрити її"
       }
     ]
   },
@@ -4770,7 +4770,7 @@
       {
         "file": "switcher",
         "title": "تمام کھلے ٹیبز دیکھیں",
-        "detail": "اپنے ٹیبز میں بطور کارڈ سوائپ کریں۔"
+        "detail": "ٹیب کھولنے کے لیے اسے تھپتھپائیں"
       }
     ],
     "duo": [
@@ -4797,7 +4797,7 @@
       {
         "file": "switcher",
         "title": "تمام کھلے ٹیبز دیکھیں",
-        "detail": "اپنے ٹیبز میں بطور کارڈ سوائپ کریں۔"
+        "detail": "ٹیب کھولنے کے لیے اسے تھپتھپائیں"
       }
     ]
   },
@@ -4868,7 +4868,7 @@
       {
         "file": "switcher",
         "title": "Xem tất cả các tab đang mở",
-        "detail": "Vuốt qua các tab của bạn dưới dạng thẻ"
+        "detail": "Chạm vào một tab để mở"
       }
     ],
     "duo": [
@@ -4895,7 +4895,7 @@
       {
         "file": "switcher",
         "title": "Xem tất cả các tab đang mở",
-        "detail": "Vuốt qua các tab của bạn dưới dạng thẻ"
+        "detail": "Chạm vào một tab để mở"
       }
     ]
   }

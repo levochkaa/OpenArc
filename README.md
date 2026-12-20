@@ -30,18 +30,20 @@ OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It
 
 With [Raycast Script Commands](script/raycast/README.md), you can open a URL, switch to a tab by title or address, and show the selected tab’s URL.
 
-## On iPhone and iPad
+## On iPhone, iPhone Duo and iPad
 
 <p align="center">
   <img src="docs/media/iphone-spaces.jpg" width="24%" alt="Spaces on iPhone: pinned and today tabs of a Travel Space">
   <img src="docs/media/iphone-tabs.jpg" width="24%" alt="Swiping through open tabs as cards">
-  <img src="docs/media/iphone-search.jpg" width="24%" alt="Searching open and pinned tabs across Spaces">
+  <img src="docs/media/iphone-search.jpg" width="24%" alt="A web search with an option to ask Google AI Mode">
   <img src="docs/media/iphone-blocking.jpg" width="24%" alt="Per-site settings that block ads, trackers and cookie banners">
 </p>
 <p align="center">
-  <img src="docs/media/ipad-spaces.jpg" width="49%" alt="Spaces in the iPad sidebar beside a page">
-  <img src="docs/media/ipad-pinned.jpg" width="49%" alt="Pinned sites of a Work Space on iPad">
+  <img src="docs/media/ipad-spaces.jpg" width="47%" alt="A Travel Space with pinned sites and open tabs on iPad">
+  <img src="docs/media/duo-tabs.jpg" width="50%" alt="Open tabs in a grid on an unfolded iPhone Duo">
 </p>
+
+Pinch in to see open tabs in a grid. Spread two fingers in the grid to return to cards. In Settings, choose a tab layout or leave it on Automatic for a grid on iPad and unfolded iPhone Duo. You can also choose your search engine and AI assistant separately. Press Return for a web search or tap the assistant beside your query.
 
 ## Repository
 
