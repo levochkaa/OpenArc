@@ -1912,9 +1912,17 @@ def agent_steps(driver: Driver) -> list[Step]:
             asked["answer"] = driver.agent_cli(command())
         return run
 
-    def screenshot_written(state: dict) -> list[str]:
-        output = str(asked.get("answer", "")).strip()
-        return [] if output.endswith(".png") and "error" not in output.lower() else [f"screenshot answered {output[:200]!r}"]
+    def screenshots():
+        asked["webp"] = driver.agent_cli("screenshot")
+        asked["png"] = driver.agent_cli("screenshot --format png")
+
+    def screenshots_written(state: dict) -> list[str]:
+        problems = []
+        for extension in ("webp", "png"):
+            output = str(asked.get(extension, "")).strip()
+            if not output.endswith(f".{extension}") or "error" in output.lower():
+                problems.append(f"{extension} screenshot answered {output[:200]!r}")
+        return problems
 
     return [
         ("agent-off", lambda: driver.command(f"pref-flag {AGENT_ACCESS} 0"), unreachable),
@@ -1932,7 +1940,7 @@ def agent_steps(driver: Driver) -> list[Step]:
          titled(lambda title: title.endswith("[agent text]"), "filled")),
         ("agent-scrolled", act(lambda: "scroll 300"),
          titled(lambda title: title.startswith("Input 0,") and not title.startswith("Input 0,0 "), "scrolled")),
-        ("agent-screenshot", act(lambda: "screenshot"), screenshot_written),
+        ("agent-screenshot", screenshots, screenshots_written),
         ("agent-handoff", act(lambda: "handoff"), dict(agents_heading=False,
                                                        url=lambda url: "engine-input.html" in (url or ""))),
         ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), time.sleep(1)), unreachable),
