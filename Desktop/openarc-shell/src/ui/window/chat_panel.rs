@@ -1,13 +1,5 @@
-//! The window's chat panel (docs/chat.md), placed as the AppKit interface places it (`BrowserRootView
-//! .refreshChatPanel`, `BrowserWindowChromeLayout.chatFrame`): on the window's edge across from the sidebar, with
-//! the page and its bars resizing with the panel. A preview from the edge floats over the page until pressed.
-//! It stays whichever tab shows; incognito windows have none. On the
-//! Mac the panel itself is the AppKit interface's `BrowserChatPanelView`, from the Mac app the shell runs in
-//! (`openarc_native::chat`); where the shell runs its own chats, GPUI draws it (`chat_view.rs`).
-
-use gpui::{AnyElement, Context, Entity, Pixels, Window, div, prelude::*, px};
-#[cfg(target_os = "macos")]
-use gpui::{Focusable as _, NativeView};
+//! The GPUI chat panel across from the sidebar. Hover previews float above the page.
+//! A pinned panel reserves space in the window. Private windows have no chat.
 
 use super::{
     BrowserWindow, ResizeHandle,
@@ -17,6 +9,7 @@ use crate::ui::{
     motion::{Animated, Curve},
     theme::Theme,
 };
+use gpui::{AnyElement, Context, Entity, Pixels, Window, div, prelude::*, px};
 
 const DEFAULT_WIDTH: f32 = 400.;
 const MIN_WIDTH: f32 = 320.;
@@ -33,24 +26,6 @@ const FOLLOW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(60
 fn preview_left(distance: Pixels, y: Pixels, reach: Pixels, height: Pixels) -> bool {
     let zone = super::HOVER_SIDEBAR_SAFE_ZONE;
     distance > reach || distance < -zone || y < -zone || y > height + zone
-}
-
-#[cfg(target_os = "macos")]
-struct Hosted {
-    panel: openarc_native::chat::Panel,
-    container: openarc_native::PageContainer,
-    view: NativeView,
-    chrome: Option<HostedChrome>,
-}
-
-#[cfg(target_os = "macos")]
-#[derive(PartialEq)]
-struct HostedChrome {
-    theme: Option<openarc_core::space_theme::CoreSpaceTheme>,
-    blurred: bool,
-    floating: bool,
-    covering_page: bool,
-    vertical_padding: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -73,8 +48,6 @@ impl Presentation {
 }
 
 pub(super) struct ChatPanel {
-    #[cfg(target_os = "macos")]
-    hosted: Option<Hosted>,
     /// The panel GPUI draws, where the shell runs its own chats.
     view: Option<Entity<ChatView>>,
     chat: Option<String>,
@@ -94,17 +67,11 @@ pub(super) struct ChatPanel {
     /// The width when a drag of the inner edge started, and where.
     resize: Option<(f32, Pixels)>,
     handle: ResizeHandle,
-    #[cfg(target_os = "macos")]
-    events: Option<async_channel::Sender<openarc_native::chat::PanelEvent>>,
-    #[cfg(target_os = "macos")]
-    _listen: Option<gpui::Task<()>>,
 }
 
 impl Default for ChatPanel {
     fn default() -> Self {
         Self {
-            #[cfg(target_os = "macos")]
-            hosted: None,
             view: None,
             chat: None,
             presentation: Presentation::Hidden,
@@ -118,10 +85,6 @@ impl Default for ChatPanel {
             width: DEFAULT_WIDTH,
             resize: None,
             handle: ResizeHandle::default(),
-            #[cfg(target_os = "macos")]
-            events: None,
-            #[cfg(target_os = "macos")]
-            _listen: None,
         }
     }
 }
@@ -253,6 +216,9 @@ impl BrowserWindow {
     }
 
     fn dismiss_chat(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &self.chat_panel.view {
+            view.update(cx, |view, cx| view.cancel_dictation(cx));
+        }
         self.chat_panel.dismiss();
         crate::ui::app_menu::refresh(cx);
         cx.notify();
@@ -291,84 +257,17 @@ impl BrowserWindow {
     }
 
     /// The panel's view, made on first use, whose buttons come back to this window.
-    fn chat_hosted(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !crate::ui::chat::is_native(cx) {
-            if self.chat_panel.view.is_none() {
-                let view = cx.new(|cx| ChatView::new(window, cx));
-                let pages = HtmlPages { engine: self.engine.clone(), reserve: super::reserve_shortcuts };
-                view.update(cx, |view, _| view.set_html_pages(pages));
-                cx.subscribe_in(&view, window, |this, _, event: &ChatViewEvent, window, cx| {
-                    this.chat_view_event(event.clone(), window, cx)
-                })
-                .detach();
-                self.chat_panel.view = Some(view);
-            }
-            return true;
+    fn ensure_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chat_panel.view.is_none() {
+            let view = cx.new(|cx| ChatView::new(window, cx));
+            let pages = HtmlPages { engine: self.engine.clone(), reserve: super::reserve_shortcuts };
+            view.update(cx, |view, _| view.set_html_pages(pages));
+            cx.subscribe_in(&view, window, |this, _, event: &ChatViewEvent, window, cx| {
+                this.chat_view_event(event.clone(), window, cx)
+            })
+            .detach();
+            self.chat_panel.view = Some(view);
         }
-        self.native_chat_hosted(window, cx)
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    fn native_chat_hosted(&mut self, _: &mut Window, _: &mut Context<Self>) -> bool {
-        false
-    }
-
-    /// The Mac app's panel view, made on first use.
-    #[cfg(target_os = "macos")]
-    fn native_chat_hosted(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.chat_panel.hosted.is_some() {
-            return true;
-        }
-        let events = match &self.chat_panel.events {
-            Some(sender) => sender.clone(),
-            None => {
-                let (sender, receiver) = async_channel::unbounded();
-                self.chat_panel._listen = Some(cx.spawn_in(window, async move |this, cx| {
-                    while let Ok(event) = receiver.recv().await {
-                        // In its own window, as `BrowserWindow::new`'s events.
-                        if cx
-                            .update(|window, cx| this.update(cx, |this, cx| this.chat_panel_event(event, window, cx)))
-                            .flatten()
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                }));
-                self.chat_panel.events = Some(sender.clone());
-                sender
-            }
-        };
-        let Some(panel) = openarc_native::chat::Panel::new(move |event| {
-            events.try_send(event).ok();
-        }) else {
-            return false;
-        };
-        let container = openarc_native::PageContainer::new();
-        // SAFETY: the panel's own view, which the container keeps, on the main thread.
-        unsafe { container.embed(panel.view().as_ptr()) };
-        // SAFETY: the container is a new view in no hierarchy; GPUI keeps it while the handle lives.
-        let Ok(view) = (unsafe { NativeView::new(container.view(), window, cx) }) else { return false };
-        self.chat_panel.hosted = Some(Hosted { panel, container, view, chrome: None });
-        true
-    }
-
-    #[cfg(target_os = "macos")]
-    fn chat_panel_event(
-        &mut self,
-        event: openarc_native::chat::PanelEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        use openarc_native::chat::PanelEvent;
-        let event = match event {
-            PanelEvent::Close => ChatViewEvent::Toggle,
-            PanelEvent::NewChat => ChatViewEvent::NewChat,
-            PanelEvent::Select(id) => ChatViewEvent::Select(id),
-            PanelEvent::Delete(id) => ChatViewEvent::Delete(id),
-            PanelEvent::OpenLink(url) => ChatViewEvent::OpenLink(url),
-        };
-        self.chat_view_event(event, window, cx);
     }
 
     fn chat_view_event(&mut self, event: ChatViewEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -437,19 +336,16 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.supports_chats(cx) || !self.chat_hosted(window, cx) {
+        if !self.supports_chats(cx) {
             log::debug!("the chat panel cannot show in this window");
             return;
         }
+        self.ensure_chat(window, cx);
         let unwritten = self.chat_panel.chat.as_deref().is_some_and(|chat| !crate::ui::chat::is_written(chat, cx));
         if self.chat_panel.chat.is_none() || new_chat && !unwritten {
             self.chat_panel.chat = Some(crate::ui::chat::new_chat(cx));
         }
         let Some(chat) = self.chat_panel.chat.clone() else { return };
-        #[cfg(target_os = "macos")]
-        if let Some(hosted) = &self.chat_panel.hosted {
-            hosted.panel.show(&chat);
-        }
         if let Some(view) = &self.chat_panel.view {
             view.update(cx, |view, cx| view.show(&chat, cx));
         }
@@ -465,28 +361,14 @@ impl BrowserWindow {
         }
         self.dismiss_command_bar(window, cx);
         // The message field takes the keyboard once the panel is in the window.
-        #[cfg(target_os = "macos")]
-        if let Some(hosted) = &self.chat_panel.hosted {
-            window.focus(&hosted.view.focus_handle(cx), cx);
-        }
-        // The panel's view hands the keyboard to its first control as it takes it; the message field takes it after.
-        // Without one (signed out, no agent) the page keeps it, as `BrowserChatPanelView.focus` leaves it there.
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
             this.update_in(cx, |this, window, cx| {
                 if !this.chat_pinned() {
                     return;
                 }
-                #[cfg(target_os = "macos")]
-                let focused = this.chat_panel.hosted.as_ref().is_some_and(|hosted| hosted.panel.focus());
-                #[cfg(not(target_os = "macos"))]
-                let focused = false;
-                let focused = focused
-                    || this
-                        .chat_panel
-                        .view
-                        .clone()
-                        .is_some_and(|view| view.update(cx, |view, cx| view.focus(window, cx)));
+                let focused =
+                    this.chat_panel.view.clone().is_some_and(|view| view.update(cx, |view, cx| view.focus(window, cx)));
                 // A page's own window may hold the system's keyboard (Linux): it goes back to the window, whose
                 // focus is the field's now.
                 #[cfg(not(target_os = "macos"))]
@@ -549,7 +431,7 @@ impl BrowserWindow {
         &mut self,
         theme: &Theme,
         chrome: &Theme,
-        space: Option<openarc_core::space_theme::CoreSpaceTheme>,
+        _space: Option<openarc_core::space_theme::CoreSpaceTheme>,
         away: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -607,56 +489,18 @@ impl BrowserWindow {
         let left = hidden_left + (shown_left - hidden_left) * progress + if on_right { away } else { -away };
         let opacity = progress.clamp(0., 1.);
         let radius = if floating { super::FLOATING_SIDEBAR_RADIUS } else { crate::ui::theme::CONTENT_RADIUS };
-        #[cfg(target_os = "macos")]
-        let blurred = self.blurred_background(window, theme.dark);
-        #[cfg(target_os = "macos")]
-        let native = self.chat_panel.hosted.as_mut().map(|hosted| {
-            let style = HostedChrome {
-                theme: space,
-                blurred,
-                floating,
-                covering_page: overlay > 0.,
-                vertical_padding: vertical_padding.into(),
-            };
-            if hosted.chrome.as_ref() != Some(&style) {
-                let stored = style.theme.clone().and_then(openarc_core::space_theme::stored).unwrap_or_default();
-                hosted.panel.set_chrome(&stored, blurred, style.floating, style.covering_page, style.vertical_padding);
-                hosted.chrome = Some(style);
-            }
-            // Move the native layer and its cutout in the same compositor transaction.
-            // Updating the frame alone exposes a strip of window behind the moving toolbar.
-            hosted.view.set_offset(gpui::point(left - shown_left, px(0.)), cx);
-            hosted.view.set_corner_radii(gpui::Corners::all(radius), cx);
-            // SAFETY: the container's own view, alive with the panel, on the main thread.
-            // The native panel has a cutout in the GPU surface. Fading the pinned view
-            // would expose that hole while the page is moving.
-            let alpha = if floating { opacity } else { 1. };
-            unsafe { openarc_native::set_view_alpha(hosted.container.view().as_ptr(), f64::from(alpha)) };
-            hosted.view.clone().into_any_element()
-        });
-        #[cfg(not(target_os = "macos"))]
-        let native: Option<AnyElement> = {
-            let _ = space;
-            None
-        };
-        let hosted = native.is_some();
-        let content = match &self.chat_panel.view {
-            Some(view) if native.is_none() => {
-                view.update(cx, |view, _| view.set_chrome(*chrome, floating));
-                div().size_full().py(vertical_padding).opacity(opacity).child(view.clone()).into_any_element()
-            }
-            _ => native?,
-        };
+        let view = self.chat_panel.view.as_ref()?;
+        view.update(cx, |view, _| view.set_chrome(*chrome, floating));
+        let content = div().size_full().py(vertical_padding).opacity(opacity).child(view.clone()).into_any_element();
         // The window's background under the panel until the page has moved out from under it, and the floating
         // panel's border.
-        let frame_left = if hosted { shown_left } else { left };
+        let frame_left = left;
         // The border fades in with the panel.
         let border = floating
             .then_some(gpui::Rgba { a: chrome.sidebar_overlay_border.a * opacity, ..chrome.sidebar_overlay_border });
         let height = (window_height - inset * 2.).max(px(0.));
         let frame = gpui::Bounds::new(gpui::point(frame_left, inset), gpui::size(width, height));
-        let layers =
-            (!hosted && overlay > 0.).then(|| self.floating_panel(theme, true, frame, radius, border, window, cx));
+        let layers = (overlay > 0.).then(|| self.floating_panel(theme, true, frame, radius, border, window, cx));
         let (backdrop, over) = match layers {
             Some(layers) => (Some(div().absolute().inset_0().opacity(opacity).child(layers.under)), layers.over),
             // Pages draw over the window elsewhere: while the panel slides over the page, the page gives way.

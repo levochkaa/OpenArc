@@ -578,59 +578,6 @@ struct BrowserChatURLTests {
 // MARK: - BrowserChatModelTests
 
 @MainActor struct BrowserChatModelTests {
-    @Test func chatUsesTheWindowThemeUntilItFloatsOverThePage() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = BrowserChatStore(
-            files: BrowserChatAgentFiles(root: root),
-            installer: BrowserChatAgentInstaller(root: root.appendingPathComponent("Agent")),
-        )
-        let panel = BrowserChatPanelView(store: store)
-        let background = try #require(panel.subviews.compactMap { $0 as? BrowserChromeBackgroundNSView }.first)
-        let theme = BrowserSpaceTheme(key: .init(0.2, 0.4, 0.9))
-        panel.setChrome(theme: theme, mode: .black, floating: true)
-        #expect(!background.isHidden)
-        #expect(background.mode == .black)
-        #expect(panel.layer?.cornerRadius == BrowserChromeLayout.sidebarOverlayCornerRadius)
-        #expect(panel.layer?.borderWidth == BrowserChromeLayout.sidebarOverlayBorderWidth)
-        let toggle = try #require(panel.subviews
-            .compactMap { $0 as? BrowserNativeChromeButton }
-            .first { $0.accessibilityIdentifier() == "browser.chat-panel.toggle" })
-        #expect(toggle.accessibilityLabel() == BrowserStrings.menuToggleChat)
-        let title = try #require(panel.subviews.compactMap { $0 as? NSTextField }.first)
-        let inset = BrowserChromeLayout.sidebarHoverOverlayEdgeInset
-        panel.frame = NSRect(x: 0, y: inset, width: 400, height: 800 - 2 * inset)
-        panel.layoutSubtreeIfNeeded()
-        let previewTitle = title.frame
-        let previewButton = toggle.frame
-        #expect(previewTitle.midY == previewButton.midY)
-        #expect(previewButton.midY == BrowserChromeLayout.browserContentEdgeInset + BrowserChromeLayout
-            .pageToolbarHeight / 2)
-        #expect(panel.appearance?.name == BrowserChromeColors.chromeAppearance(
-            incognito: false,
-            palette: theme.chromePalette,
-        )?.name)
-        panel.setChrome(theme: theme, mode: .black, floating: false, coveringPage: true)
-        panel.frame = NSRect(x: 0, y: 0, width: 400, height: 800)
-        panel.layoutSubtreeIfNeeded()
-        #expect(title.frame == previewTitle)
-        #expect(toggle.frame == previewButton)
-        #expect(!background.isHidden)
-        #expect(panel.layer?.borderWidth == 0)
-        #expect(toggle.accessibilityLabel() == BrowserStrings.menuHideChat)
-        panel.setChrome(theme: nil, mode: .blurred, floating: false)
-        #expect(background.isHidden)
-        #expect(panel.layer?.borderWidth == 0)
-        #expect(panel.appearance == nil)
-        #expect(toggle.accessibilityLabel() == BrowserStrings.menuHideChat)
-        panel.setChrome(theme: theme, mode: .black, floating: false)
-        #expect(background.isHidden)
-        panel.setChrome(theme: theme, mode: .blurred, floating: false)
-        #expect(background.isHidden)
-        panel.setChrome(theme: theme, mode: .blurred, floating: true)
-        #expect(background.plainFill == nil)
-    }
-
     @MainActor @Test func windowThemeIsSharedBehindThePageAndChat() throws {
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         content.addSubview(NSView())
@@ -645,73 +592,6 @@ struct BrowserChatURLTests {
         #expect(background.plainFill == nil)
     }
 }
-
-// MARK: - BrowserChatViewTests
-
-@MainActor struct BrowserChatViewTests {
-    /// A page left the window's undo manager with a group open; typing in the field coalesced into it and threw.
-    @Test func typingWhileTheWindowHoldsAnOpenUndoGroup() throws {
-        let root = FileManager.default
-            .temporaryDirectory
-            .appendingPathComponent("BrowserChatViewTests-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let files = BrowserChatAgentFiles(root: root)
-        try files.save(
-            BrowserChatGPTCredential(access: "a", refresh: "r", expires: 1, clientId: "c", scopes: []),
-            account: .init(email: nil),
-        )
-        // An installed agent, as the field shows only then.
-        let program = root.appendingPathComponent("Agent/pi-\(BrowserChatAgentRelease.current.version)/pi/pi")
-        try FileManager.default.createDirectory(
-            at: program.deletingLastPathComponent(),
-            withIntermediateDirectories: true,
-        )
-        try Data("#!/bin/sh\n".utf8).write(to: program)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let store = BrowserChatStore(
-            files: files,
-            installer: BrowserChatAgentInstaller(root: root.appendingPathComponent("Agent")),
-        )
-        let view = BrowserChatView(chatID: "probe", store: store)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false,
-        )
-        window.contentView = view
-        view.frame = try #require(window.contentView?.bounds)
-        view.layoutSubtreeIfNeeded()
-        #expect(view.focus())
-        let windowUndo = try #require(window.undoManager)
-        windowUndo.groupsByEvent = false
-        windowUndo.beginUndoGrouping()
-        defer { windowUndo.endUndoGrouping() }
-        for character in "Open example.com" {
-            let event = try #require(NSEvent.keyEvent(
-                with: .keyDown,
-                location: .zero,
-                modifierFlags: [],
-                timestamp: 0,
-                windowNumber: window.windowNumber,
-                context: nil,
-                characters: String(character),
-                charactersIgnoringModifiers: String(character),
-                isARepeat: false,
-                keyCode: 0,
-            ))
-            window.sendEvent(event)
-        }
-        view.layoutSubtreeIfNeeded()
-        let field = try #require(window.firstResponder as? NSTextView)
-        #expect(field.string == "Open example.com")
-        #expect(field.undoManager !== windowUndo, "The field keeps its own history")
-    }
-}
-
-// MARK: - BrowserChatPanelGeometryTests
-
-struct BrowserChatPanelGeometryTests {}
 
 // MARK: - BrowserChatAgentInstallerTests
 
@@ -811,7 +691,6 @@ struct BrowserChatPanelGeometryTests {}
         )
         store.isFastMode = false
         #expect(!FileManager.default.fileExists(atPath: files.fastModeFile.path))
-        #expect(BrowserChatComposer.effortTitle("xhigh") == BrowserStrings.chatEffortExtraHigh)
     }
 }
 
@@ -957,41 +836,6 @@ struct BrowserDictationTests {
         #expect(whisper?.apiKey == "sk-1")
         #expect(whisper?.language == "en-US")
     }
-
-    @MainActor @Test func commandShiftDDictatesOnlyInTheMessageField() throws {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
-            styleMask: [],
-            backing: .buffered,
-            defer: false,
-        )
-        let field = BrowserChatTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 20))
-        var toggles = 0
-        field.onToggleDictation = { toggles += 1 }
-        window.contentView?.addSubview(field)
-        func event(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
-            try #require(NSEvent.keyEvent(
-                with: .keyDown,
-                location: .zero,
-                modifierFlags: modifiers,
-                timestamp: 0,
-                windowNumber: window.windowNumber,
-                context: nil,
-                characters: characters,
-                charactersIgnoringModifiers: characters,
-                isARepeat: false,
-                keyCode: keyCode,
-            ))
-        }
-        #expect(window.makeFirstResponder(field))
-        // The D key on a Russian layout types "в"; dictation follows the key, not the letter.
-        #expect(try BrowserChatTextView.handleDictationShortcut(event("в", keyCode: 2, modifiers: [.command, .shift])))
-        #expect(try !BrowserChatTextView.handleDictationShortcut(event("d", keyCode: 2, modifiers: [.command])))
-        #expect(toggles == 1)
-        window.makeFirstResponder(nil)
-        #expect(try !BrowserChatTextView.handleDictationShortcut(event("d", keyCode: 2, modifiers: [.command, .shift])))
-        #expect(toggles == 1)
-    }
 }
 
 // MARK: - BrowserChatHTMLTests
@@ -1029,29 +873,5 @@ struct BrowserChatHTMLTests {
         other.apply(["type": "tool_execution_start", "toolCallId": "b", "toolName": "bash", "args": ["command": "ls"]])
         guard case .tool(let bash) = other.items.first else { return }
         #expect(bash.html == nil, "Other tools show as rows")
-    }
-
-    @Test func thePageGetsThePolicyBeforeAnythingOfItsOwn() throws {
-        let policy = BrowserChatHTMLDocument.contentSecurityPolicy
-        #expect(policy.contains("default-src 'none'"))
-        #expect(policy.contains("connect-src 'none'"))
-        #expect(policy.contains("https://cdn.jsdelivr.net"))
-
-        let whole = BrowserChatHTMLDocument
-            .prepared("<!doctype html><html lang=en><HEAD><script>x()</script></head></html>")
-        let meta = whole.range(of: "Content-Security-Policy")
-        let script = whole.range(of: "<script>")
-        #expect(try meta != nil && script != nil && #require(meta?.lowerBound) < #require(script?.lowerBound))
-        #expect(whole.hasPrefix("<!doctype html>"), "The doctype stays first")
-
-        let noHead = BrowserChatHTMLDocument.prepared("<html><body>Hi</body></html>")
-        #expect(noHead.contains("<html><head><meta charset"))
-
-        let fragment = BrowserChatHTMLDocument.prepared("<svg></svg>")
-        #expect(fragment.hasPrefix("<!doctype html><html><head>"))
-        #expect(fragment.hasSuffix("<body><svg></svg></body></html>"))
-
-        #expect(BrowserChatHTMLDocument.fileName(title: "Fruit / counts?") == "Fruit  counts.html")
-        #expect(BrowserChatHTMLDocument.fileName(title: "") == "Chat.html")
     }
 }

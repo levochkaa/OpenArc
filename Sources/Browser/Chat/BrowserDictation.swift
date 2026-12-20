@@ -292,7 +292,9 @@ struct BrowserWhisperTranscriber: BrowserDictationTranscriber {
 
     /// Asks for the microphone the first time, then starts recording.
     func start() async throws {
+        try Task.checkCancellation()
         guard await Self.requestMicrophone() else { throw Failure.microphoneDenied }
+        try Task.checkCancellation()
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)

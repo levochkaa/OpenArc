@@ -573,11 +573,7 @@ pub(super) fn render_chat(
         |_, _| {},
     ));
     #[cfg(target_os = "macos")]
-    if crate::ui::chat::is_native(cx) {
-        dictation_rows(&mut rows, view, colors, window, cx);
-    } else {
-        shell_dictation_rows(&mut rows, view, colors, window, cx);
-    }
+    dictation_rows(&mut rows, view, colors, window, cx);
     #[cfg(not(target_os = "macos"))]
     shell_dictation_rows(&mut rows, view, colors, window, cx);
     rows.push(controls::link_row(
@@ -591,6 +587,7 @@ pub(super) fn render_chat(
 
 /// Dictation where the shell runs its own chats: Whisper transcribes it, in the language chosen here, with the
 /// OpenAI key the system's credential store keeps (`chat::dictation`).
+#[cfg(not(target_os = "macos"))]
 fn shell_dictation_rows(
     rows: &mut Vec<AnyElement>,
     view: &mut SettingsWindow,

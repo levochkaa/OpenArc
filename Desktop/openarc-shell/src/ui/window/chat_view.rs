@@ -1,5 +1,4 @@
-//! The chat panel GPUI draws where the shell runs its own chats (Windows, Linux; docs/chat.md), as the AppKit
-//! interface's `BrowserChatPanelView` and `BrowserChatView`: a 32 pt header with the chat's title, the earlier
+//! Desktop chat. The panel has a 32 pt header with the chat's title, the earlier
 //! chats, the models, New Chat and Hide Chat; before the assistant is installed and signed in, the steps to get
 //! there; then the conversation in a centered column (720 pt at most) and the message field under it, with the
 //! model, the reasoning level, Fast and Send or Stop. Each step shows as a row, its result in the row's tooltip; a
@@ -57,16 +56,27 @@ pub(crate) fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
     ]
 }
 
+fn dictation_shortcut(keys: &gpui::Keystroke, focused: bool) -> bool {
+    let m = keys.modifiers;
+    let primary = if cfg!(target_os = "macos") { m.platform && !m.control } else { m.control && !m.platform };
+    focused && primary && m.shift && !m.alt && keys.key.eq_ignore_ascii_case("d")
+}
+
 /// Dictation in the message field (`BrowserChatDictationBar.Mode`).
 enum Dictation {
     Idle,
     Recording {
+        #[cfg(target_os = "macos")]
+        recorder: openarc_native::chat::Recorder,
+        #[cfg(not(target_os = "macos"))]
         recorder: openarc_native::microphone::Recorder,
         started: std::time::Instant,
         levels: Vec<f32>,
         _tick: gpui::Task<()>,
     },
-    Transcribing,
+    Transcribing {
+        _task: gpui::Task<()>,
+    },
     Failed(String),
 }
 
@@ -282,25 +292,17 @@ impl ChatView {
                     this.dictation = Dictation::Idle;
                     cx.notify();
                 }
-                Dictation::Transcribing => {}
+                Dictation::Transcribing { .. } => {}
                 Dictation::Idle => this.send(cx),
             },
             CodeEditorEvent::Changed => cx.notify(),
             CodeEditorEvent::Blurred => {}
         });
-        // ⌘⇧D (Ctrl+Shift+D) is View ▸ Show Toolbar's too, which the window's keys take before the field's: in the
-        // field it dictates, as the Mac app's `BrowserChatTextView.handleDictationShortcut` takes it first.
+        // In the composer, dictation takes precedence over Show Toolbar.
         let this = cx.entity().downgrade();
         let field = editor.read(cx).focus_handle(cx);
         let dictation_keys = cx.intercept_keystrokes(move |event, window, cx| {
-            let keys = &event.keystroke;
-            let primary = if cfg!(target_os = "macos") { keys.modifiers.platform } else { keys.modifiers.control };
-            if primary
-                && keys.modifiers.shift
-                && !keys.modifiers.alt
-                && keys.key.eq_ignore_ascii_case("d")
-                && field.is_focused(window)
-            {
+            if dictation_shortcut(&event.keystroke, field.is_focused(window)) {
                 cx.stop_propagation();
                 this.update(cx, |this, cx| this.toggle_dictation(cx)).ok();
             }
@@ -419,6 +421,7 @@ impl ChatView {
 
     pub(crate) fn show(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.chat.as_deref() != Some(chat) {
+            self.cancel_dictation(cx);
             let ids: Vec<String> = self.html_pages.keys().cloned().collect();
             for id in ids {
                 self.close_html_page(&id);
@@ -451,18 +454,23 @@ impl ChatView {
         match self.dictation {
             Dictation::Idle | Dictation::Failed(_) => self.start_dictation(cx),
             Dictation::Recording { .. } => self.finish_dictation(false, cx),
-            Dictation::Transcribing => {}
+            Dictation::Transcribing { .. } => {}
         }
     }
 
     fn start_dictation(&mut self, cx: &mut Context<Self>) {
         // Whisper is the only engine here: without its key nothing is recorded, as nothing could hear it.
+        #[cfg(not(target_os = "macos"))]
         if crate::chat::dictation::key(cx).trim().is_empty() {
             self.dictation = Dictation::Failed(t("browser.chat.dictation_missing_key"));
             cx.notify();
             return;
         }
-        self.dictation = match openarc_native::microphone::start() {
+        #[cfg(target_os = "macos")]
+        let recording = openarc_native::chat::Recorder::start();
+        #[cfg(not(target_os = "macos"))]
+        let recording = openarc_native::microphone::start();
+        self.dictation = match recording {
             Ok(recorder) => {
                 // The voice's levels move the bar a few times a second.
                 let tick = cx.spawn(async move |this, cx| {
@@ -471,6 +479,12 @@ impl ChatView {
                         let going = this
                             .update(cx, |this, cx| {
                                 if let Dictation::Recording { recorder, levels, .. } = &mut this.dictation {
+                                    #[cfg(target_os = "macos")]
+                                    if let Some(Err(message)) = recorder.result() {
+                                        this.dictation = Dictation::Failed(message);
+                                        cx.notify();
+                                        return false;
+                                    }
                                     levels.push(recorder.level());
                                     let excess = levels.len().saturating_sub(48);
                                     levels.drain(..excess);
@@ -493,29 +507,34 @@ impl ChatView {
         cx.notify();
     }
 
-    /// Done (or Send): the recording goes to Whisper and its words into the field at the caret, sent at once when
-    /// `send`.
+    /// Switching conversations, dismissing the panel or cancelling drops the transcription task.
     fn finish_dictation(&mut self, send: bool, cx: &mut Context<Self>) {
-        let Dictation::Recording { recorder, .. } = std::mem::replace(&mut self.dictation, Dictation::Transcribing)
-        else {
+        if !matches!(self.dictation, Dictation::Recording { .. }) {
+            return;
+        }
+        let Dictation::Recording { recorder, .. } = std::mem::replace(&mut self.dictation, Dictation::Idle) else {
             return;
         };
+        #[cfg(not(target_os = "macos"))]
         let samples = recorder.stop();
-        cx.notify();
-        cx.spawn(async move |this, cx| {
+        #[cfg(target_os = "macos")]
+        recorder.finish();
+        let task = cx.spawn(async move |this, cx| {
+            #[cfg(not(target_os = "macos"))]
             let result = crate::chat::dictation::transcribe(samples, cx).await;
+            #[cfg(target_os = "macos")]
+            let result = loop {
+                if let Some(result) = recorder.result() {
+                    break result;
+                }
+                cx.background_executor().timer(std::time::Duration::from_millis(80)).await;
+            };
             this.update(cx, |this, cx| {
                 match result {
                     Ok(text) => {
                         this.dictation = Dictation::Idle;
                         this.editor.update(cx, |editor, cx| {
-                            let current = editor.text().to_owned();
-                            let joined = if current.is_empty() || current.ends_with(char::is_whitespace) {
-                                format!("{current}{text}")
-                            } else {
-                                format!("{current} {text}")
-                            };
-                            editor.set_text(&joined, cx);
+                            editor.insert_dictation(&text, cx);
                         });
                         if send {
                             this.send(cx);
@@ -526,11 +545,12 @@ impl ChatView {
                 cx.notify();
             })
             .ok();
-        })
-        .detach();
+        });
+        self.dictation = Dictation::Transcribing { _task: task };
+        cx.notify();
     }
 
-    fn cancel_dictation(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn cancel_dictation(&mut self, cx: &mut Context<Self>) {
         if !self.dictation.is_idle() {
             // Dropping the recorder stops the microphone; nothing goes anywhere.
             self.dictation = Dictation::Idle;
@@ -590,7 +610,7 @@ impl ChatView {
                     )
                     .into_any_element()
             }
-            Dictation::Transcribing => {
+            Dictation::Transcribing { .. } => {
                 label(t("browser.chat.dictation_transcribing"), 13., FontWeight::NORMAL, theme.secondary_text)
                     .flex_1()
                     .into_any_element()
@@ -1449,7 +1469,7 @@ impl ChatView {
         .on_click(cx.listener(|this, _, _, cx| match this.dictation {
             // Send while dictating ends it and sends the words.
             Dictation::Recording { .. } => this.finish_dictation(true, cx),
-            Dictation::Transcribing => {}
+            Dictation::Transcribing { .. } => {}
             Dictation::Failed(_) => {
                 this.dictation = Dictation::Idle;
                 this.send_or_stop(cx);
@@ -1838,6 +1858,18 @@ impl Render for ChatView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dictate_only_in_the_focused_composer_even_on_a_non_latin_layout() {
+        let mut keys =
+            gpui::Keystroke::parse(if cfg!(target_os = "macos") { "cmd-shift-d" } else { "ctrl-shift-d" }).unwrap();
+        keys.key_char = Some("в".into());
+        assert!(dictation_shortcut(&keys, true));
+        assert!(!dictation_shortcut(&keys, false));
+        keys.modifiers.shift = false;
+        assert!(!dictation_shortcut(&keys, true));
+        assert_eq!(effort_title("xhigh"), t("browser.chat.effort.xhigh"));
+    }
 
     #[test]
     fn pages_go_to_files_named_by_their_title() {

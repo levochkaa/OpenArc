@@ -1,8 +1,4 @@
-//! The chats on Windows and Linux (docs/chat.md), as the Mac app's `BrowserChatStore`: the chats' list, each chat's
-//! agent (pi, installed on request), Sign in with ChatGPT, Fast and the models the menu lists. The logic shared with
-//! every platform is the core's (`openarc_core::chat`); this runs it: the agent's process, the sign-in's loopback
-//! listener and token request, the download. The Mac keeps the AppKit interface's chats (`ui::chat`) unless
-//! `OPENARC_GPUI_CHAT=1` asks for these, for checking them there.
+//! Chat sessions, agent processes, installation and sign-in for all desktop platforms.
 
 use std::{
     collections::HashMap,
@@ -28,6 +24,7 @@ use serde_json::{Map, Value, json};
 
 use crate::ui::settings::strings::{t, tf};
 
+#[cfg(not(target_os = "macos"))]
 pub mod dictation;
 pub mod process;
 mod sign_in_listener;
@@ -118,6 +115,7 @@ pub struct Chats {
     socket: Option<String>,
     next_serial: u64,
     /// The OpenAI key Whisper transcribes dictation with, as the credential store keeps it.
+    #[cfg(not(target_os = "macos"))]
     pub dictation_key: Option<String>,
 }
 
@@ -133,11 +131,6 @@ pub fn signed_in() -> bool {
 /// "macos", "linux" or "windows".
 fn os() -> &'static str {
     std::env::consts::OS
-}
-
-/// Whether this app runs these chats: always on Windows and Linux, on the Mac only when asked.
-pub fn enabled() -> bool {
-    !cfg!(target_os = "macos") || std::env::var_os("OPENARC_GPUI_CHAT").is_some_and(|value| value == "1")
 }
 
 /// The chat's folder and where its agent is installed. A check's copy keeps everything of the chat in a folder of its
@@ -182,6 +175,7 @@ pub fn install(cx: &mut App) {
         install_cancel: None,
         socket: None,
         next_serial: 0,
+        #[cfg(not(target_os = "macos"))]
         dictation_key: None,
     };
     chats.refresh_account();
@@ -193,9 +187,8 @@ pub fn install(cx: &mut App) {
     })
     .detach();
     // The Mac dictates through the app's own recorder and keychain item.
-    if !cfg!(target_os = "macos") {
-        dictation::load_key(cx);
-    }
+    #[cfg(not(target_os = "macos"))]
+    dictation::load_key(cx);
 }
 
 fn chats(cx: &App) -> Option<&Chats> {

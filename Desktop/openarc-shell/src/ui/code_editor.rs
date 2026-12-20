@@ -131,6 +131,20 @@ impl CodeEditor {
         cx.notify();
     }
 
+    /// Insert speech at the caret, replacing the selection without disturbing the rest of the draft.
+    pub fn insert_dictation(&mut self, text: &str, cx: &mut Context<Self>) {
+        let range = self.selected_range.clone();
+        let value = dictation_text(&self.content[..range.start], text);
+        let end = range.start + value.len();
+        self.content.replace_range(range, &value);
+        self.selected_range = end..end;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.edits += 1;
+        cx.emit(CodeEditorEvent::Changed);
+        cx.notify();
+    }
+
     /// The height of a line.
     pub fn line_height(&self) -> Pixels {
         self.line_height
@@ -776,4 +790,15 @@ pub fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
         bindings.push(KeyBinding::new("cmd-right", LineEnd, context));
     }
     bindings
+}
+
+fn dictation_text(before: &str, text: &str) -> String {
+    if before.is_empty() || before.ends_with(char::is_whitespace) { text.to_owned() } else { format!(" {text}") }
+}
+
+#[test]
+fn speech_spacing_uses_the_text_before_the_caret() {
+    assert_eq!(dictation_text("", "hello"), "hello");
+    assert_eq!(dictation_text("привет", "мир"), " мир");
+    assert_eq!(dictation_text("hello\n", "there"), "there");
 }

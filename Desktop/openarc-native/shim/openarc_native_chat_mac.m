@@ -1,32 +1,14 @@
-// Chat for the shell (docs/chat.md). The chats, their agent, its sign-in and the panel are the AppKit interface's,
-// in the Mac app the shell runs in: its `OpenArcChat` class (`Sources/Browser/GPUIShell/BrowserGPUIChat.swift`) keeps
-// one store for the app and makes a panel view for each window, which the shell places beside its page. Everything
-// here runs on the main thread.
-
-#import <AppKit/AppKit.h>
-
-#include <stdbool.h>
+// macOS speech services for the GPUI composer, called on the main thread.
+#import <Foundation/Foundation.h>
 #include <string.h>
 
 @protocol OpenArcChatBridge
-+ (void)configureWithStartSocket:(NSString* _Nullable (^)(void))startSocket
-                        openPage:(uint64_t (^)(NSString*))openPage
-                       closePage:(void (^)(uint64_t))closePage
-                         changed:(void (^)(void))changed;
-+ (NSView*)makePanelWithEvent:(void (^)(NSString*, NSString*))event;
-+ (void)showChat:(NSString*)chat inPanel:(NSView*)panel;
-+ (void)setPanel:(NSView*)panel theme:(NSString*)theme blurred:(BOOL)blurred floating:(BOOL)floating
-        coveringPage:(BOOL)coveringPage verticalPadding:(CGFloat)verticalPadding;
-+ (BOOL)focusPanel:(NSView*)panel;
-+ (NSString*)newChat;
-+ (BOOL)isWritten:(NSString*)chat;
-+ (void)sendPrompt:(NSString*)prompt toChat:(NSString*)chat;
-+ (void)deleteChat:(NSString*)chat;
-+ (BOOL)isSignedIn;
-+ (NSArray<NSString*>*)accountRow;
-+ (NSArray<NSString*>*)agentRow;
-+ (NSString*)agentDetail;
-+ (NSString*)accountDetail;
++ (id)recording;
+- (void)cancel;
+- (void)finish;
+- (float)level;
+- (NSString*)failure;
+- (NSString*)transcript;
 + (NSArray<NSString*>*)dictationLanguages;
 + (NSString*)dictationKey;
 + (void)setDictationKey:(NSString*)key;
@@ -34,7 +16,7 @@
 
 static Class<OpenArcChatBridge> OpenArcChatClass(void) {
   Class bridge = NSClassFromString(@"OpenArcChat");
-  return [bridge respondsToSelector:@selector(makePanelWithEvent:)] ? (Class<OpenArcChatBridge>)bridge : nil;
+  return [bridge respondsToSelector:@selector(recording)] ? (Class<OpenArcChatBridge>)bridge : nil;
 }
 
 static NSString* OpenArcChatText(const char* text) {
@@ -45,107 +27,28 @@ static char* OpenArcChatCopy(NSString* text) {
   return strdup((text ?: @"").UTF8String);
 }
 
-typedef const char* (*OpenArcChatSocket)(void* context);
-typedef uint64_t (*OpenArcChatOpenPage)(void* context, const char* url);
-typedef void (*OpenArcChatClosePage)(void* context, uint64_t token);
-typedef void (*OpenArcChatChanged)(void* context);
-typedef void (*OpenArcChatEvent)(void* context, const char* kind, const char* argument);
-
-/// Sets the shell's side up; false when the app has no chat (a shell outside the Mac app).
-bool oa_chat_configure(OpenArcChatSocket socket, OpenArcChatOpenPage open_page, OpenArcChatClosePage close_page,
-                       OpenArcChatChanged changed, void* context) {
-  Class<OpenArcChatBridge> bridge = OpenArcChatClass();
-  if (!bridge) return false;
-  [bridge
-      configureWithStartSocket:^NSString* {
-        const char* path = socket(context);
-        return path ? [NSString stringWithUTF8String:path] : nil;
-      }
-      openPage:^uint64_t(NSString* url) {
-        return open_page(context, url.UTF8String);
-      }
-      closePage:^(uint64_t token) {
-        close_page(context, token);
-      }
-      changed:^{
-        changed(context);
-      }];
-  return true;
+void* oa_chat_record(void) {
+  return (__bridge_retained void*)[OpenArcChatClass() recording];
 }
 
-/// A new panel view, retained for the caller, who gives it back with oa_chat_release_panel; `event` hears of its
-/// buttons ("close", "new", "select" and "delete" with a chat, "link" with an address).
-void* oa_chat_make_panel(OpenArcChatEvent event, void* context) {
-  NSView* panel = [OpenArcChatClass() makePanelWithEvent:^(NSString* kind, NSString* argument) {
-    event(context, kind.UTF8String, argument.UTF8String);
-  }];
-  return panel ? (__bridge_retained void*)panel : NULL;
+void oa_chat_cancel(void* token) {
+  [(__bridge_transfer id<OpenArcChatBridge>)token cancel];
 }
 
-void oa_chat_release_panel(void* panel) {
-  if (panel) CFRelease(panel);
+float oa_chat_level(void* token) {
+  return [(__bridge id<OpenArcChatBridge>)token level];
 }
 
-void oa_chat_show(void* panel, const char* chat) {
-  [OpenArcChatClass() showChat:OpenArcChatText(chat) inPanel:(__bridge NSView*)panel];
+void oa_chat_finish(void* token) {
+  [(__bridge id<OpenArcChatBridge>)token finish];
 }
 
-void oa_chat_set_chrome(void* panel, const char* theme, bool blurred, bool floating, bool covering_page, float vertical_padding) {
-  [OpenArcChatClass() setPanel:(__bridge NSView*)panel
-                        theme:OpenArcChatText(theme)
-                      blurred:blurred
-                     floating:floating
-                 coveringPage:covering_page
-              verticalPadding:vertical_padding];
-}
-
-bool oa_chat_focus(void* panel) {
-  return [OpenArcChatClass() focusPanel:(__bridge NSView*)panel];
-}
-
-char* oa_chat_new_id(void) {
-  return OpenArcChatCopy([OpenArcChatClass() newChat]);
-}
-
-bool oa_chat_is_written(const char* chat) {
-  return [OpenArcChatClass() isWritten:OpenArcChatText(chat)];
-}
-
-void oa_chat_send(const char* prompt, const char* chat) {
-  [OpenArcChatClass() sendPrompt:OpenArcChatText(prompt) toChat:OpenArcChatText(chat)];
-}
-
-void oa_chat_delete(const char* chat) {
-  [OpenArcChatClass() deleteChat:OpenArcChatText(chat)];
-}
-
-bool oa_chat_signed_in(void) {
-  return [OpenArcChatClass() isSignedIn];
-}
-
-/// Settings' rows, one string a line: the account's (0) or the agent's (1), then their details (2, 3).
-char* oa_chat_settings_text(int which) {
-  Class<OpenArcChatBridge> bridge = OpenArcChatClass();
-  switch (which) {
-    case 0:
-      return OpenArcChatCopy([[bridge accountRow] componentsJoinedByString:@"\n"]);
-    case 1:
-      return OpenArcChatCopy([[bridge agentRow] componentsJoinedByString:@"\n"]);
-    case 2:
-      return OpenArcChatCopy([bridge accountDetail]);
-    default:
-      return OpenArcChatCopy([bridge agentDetail]);
-  }
-}
-
-/// One of Settings' buttons: "signIn", "cancelSignIn", "signOut", "showFiles", "installAgent", "cancelInstall",
-/// "removeAgent".
-void oa_chat_command(const char* name) {
-  Class bridge = NSClassFromString(@"OpenArcChat");
-  SEL selector = NSSelectorFromString(OpenArcChatText(name));
-  if ([bridge respondsToSelector:selector]) {
-    ((void (*)(id, SEL))[bridge methodForSelector:selector])(bridge, selector);
-  }
+char* oa_chat_result(void* token, bool* failed) {
+  id<OpenArcChatBridge> recording = (__bridge id<OpenArcChatBridge>)token;
+  NSString* error = recording.failure;
+  *failed = error != nil;
+  NSString* result = error ?: recording.transcript;
+  return result ? OpenArcChatCopy(result) : NULL;
 }
 
 /// Dictation Language's choices, identifier and title one after the other, one a line.
