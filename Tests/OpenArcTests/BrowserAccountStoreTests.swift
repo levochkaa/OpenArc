@@ -76,14 +76,6 @@ import Testing
         }
     }
 
-    @Test func explicitKeychainNamespacesKeepDesktopAccountNames() {
-        #expect(BrowserAuthSessionNamespace.defaultProfile.keychainAccount == "auth-session")
-        #expect(BrowserAuthSessionNamespace.profile("Profile 2").keychainAccount == "auth-session.Profile 2")
-        #expect(BrowserAuthSessionNamespace.profile("mobile-main").keychainAccount == "auth-session.mobile-main")
-        #expect(BrowserChromeModel.defaultSpaceID == BrowserSessionDefaults.defaultSpaceID)
-        #expect(BrowserChromeModel.defaultSpaceIconName == BrowserSessionDefaults.defaultSpaceIconName)
-    }
-
     @Test func firstSignInRequiresExplicitAdoptionBeforeEnablingSync() async {
         let f = AccountStoreFixture()
         await f.store.signInWithApple()

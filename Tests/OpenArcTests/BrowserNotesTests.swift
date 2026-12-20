@@ -291,32 +291,6 @@ import Testing
         #expect(store.note(id: written.id) != nil, "A note with text stays")
     }
 
-    @Test func theSessionDatabaseKeepsNotesAndImages() throws {
-        let directory = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let databaseURL = directory.appendingPathComponent("OpenArc.sqlite")
-        let image = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])
-        let noteID: String
-        do {
-            let database = try BrowserSQLiteSessionStore(databaseURL: databaseURL)
-            let store = BrowserNotesStore(persistence: database)
-            let note = store.createNote(title: "Kept", markdown: "a ![](note-image:IMG-1)", images: ["IMG-1": image])
-            store.update(id: note.id, markdown: "a ![](note-image:IMG-1) b", images: ["IMG-2": image])
-            store.removeUnusedImages(noteID: note.id)
-            noteID = note.id
-            #expect(try database.loadNoteImage(id: "IMG-2") == nil, "An image the note does not show goes")
-        }
-        let reopened = try BrowserNotesStore(persistence: BrowserSQLiteSessionStore(databaseURL: databaseURL))
-        let note = try #require(reopened.note(id: noteID))
-        #expect(note.title == "Kept")
-        #expect(note.markdown == "a ![](note-image:IMG-1) b")
-        #expect(reopened.imageData(id: "IMG-1") == image)
-        reopened.delete(id: noteID)
-        let afterDelete = try BrowserSQLiteSessionStore(databaseURL: databaseURL)
-        #expect(try afterDelete.loadNotes().isEmpty)
-        #expect(try afterDelete.loadNoteImage(id: "IMG-1") == nil)
-    }
-
     @Test func noteAddressesNameTheirNote() {
         let id = UUID().uuidString
         let url = BrowserNoteURL.urlString(forNoteID: id)
@@ -333,90 +307,9 @@ import Testing
 // MARK: - BrowserNotesTransferTests
 
 @MainActor struct BrowserNotesTransferTests {
-    private static let png: Data = {
-        let image = NSImage(size: NSSize(width: 4, height: 4))
-        image.lockFocus()
-        NSColor.red.setFill()
-        NSRect(x: 0, y: 0, width: 4, height: 4).fill()
-        image.unlockFocus()
-        return BrowserNoteImages.pngData(for: image) ?? Data()
-    }()
-
     private static func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenArcNotes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
-    }
-
-    @Test func exportWritesMarkdownFilesAndAttachments() throws {
-        let folder = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let store = BrowserNotesStore()
-        store.createNote(title: "Plans: 2026/Q1", markdown: "- a\n- b ![](note-image:P1)", images: ["P1": Self.png])
-        store.createNote(title: "Plans: 2026/Q1", markdown: "second")
-        store.createNote(title: "", markdown: "no title")
-        let files = try BrowserNotesExport.export(store.notes, imageData: store.imageData(id:), to: folder)
-        let names = Set(files.map(\.lastPathComponent))
-        #expect(names == ["Plans- 2026-Q1.md", "Plans- 2026-Q1 2.md", BrowserStrings.noteUntitled + ".md"])
-        let withImage = try files.map { try String(contentsOf: $0, encoding: .utf8) }.first { $0.contains("- a") }
-        #expect(withImage == "# Plans: 2026/Q1\n\n- a\n- b ![](attachments/P1.png)\n")
-        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("attachments/P1.png").path))
-    }
-
-    @Test func importReadsBackWhatExportWrote() throws {
-        let folder = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let source = BrowserNotesStore()
-        source.createNote(title: "Trip", markdown: "## Day 1\n1. **Walk**\n2. Eat ![](note-image:I1)", images: [
-            "I1": Self.png,
-        ])
-        try BrowserNotesExport.export(source.notes, imageData: source.imageData(id:), to: folder)
-        let imported = try BrowserNotesImport.notes(from: [folder])
-        let note = try #require(imported.first)
-        #expect(imported.count == 1)
-        #expect(note.title == "Trip")
-        let imageID = try #require(note.images.keys.first)
-        #expect(note.markdown == "## Day 1\n1. **Walk**\n2. Eat ![](note-image:\(imageID))")
-        #expect(note.images[imageID] == Self.png)
-    }
-
-    @Test func zipArchivesOfHTMLNotesImport() throws {
-        let folder = try Self.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let notes = folder.appendingPathComponent("Export", isDirectory: true)
-        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
-        let html = """
-        <html><head><title>Reading list</title></head><body>
-        <h2>Books</h2>
-        <p>Start with <b>Dune</b>, then <i>Hyperion</i> and <a href="https://example.com/book">this</a>.</p>
-        <ul><li>one</li><li>two</li></ul>
-        <ol><li>first</li></ol>
-        </body></html>
-        """
-        try html.write(to: notes.appendingPathComponent("Reading.html"), atomically: true, encoding: .utf8)
-        try "plain words".write(to: notes.appendingPathComponent("Other.txt"), atomically: true, encoding: .utf8)
-        let archive = folder.appendingPathComponent("Notes-Export.zip")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-c", "-k", "--keepParent", notes.path, archive.path]
-        try process.run()
-        process.waitUntilExit()
-
-        let imported = try BrowserNotesImport.notes(from: [archive])
-        #expect(imported.map(\.title) == ["Other", "Reading list"])
-        let reading = try #require(imported.last)
-        #expect(reading.markdown.contains("## Books"), "\(reading.markdown)")
-        #expect(reading.markdown.contains("**Dune**"))
-        #expect(reading.markdown.contains("*Hyperion*"))
-        #expect(reading.markdown.contains("[this](https://example.com/book)"))
-        #expect(reading.markdown.contains("- one\n- two"))
-        #expect(reading.markdown.contains("1. first"))
-        #expect(imported.first?.markdown == "plain words")
-    }
-
-    @Test func fileNamesStayInTheirFolder() {
-        #expect(BrowserNotesExport.fileName(for: "../../etc/passwd") == "-..-etc-passwd")
-        #expect(BrowserNotesExport.fileName(for: "   ") == BrowserStrings.noteUntitled)
-        #expect(BrowserNotesExport.fileName(for: String(repeating: "a", count: 300)).count == 100)
     }
 }

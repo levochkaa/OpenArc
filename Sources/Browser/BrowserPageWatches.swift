@@ -91,8 +91,8 @@ struct BrowserPageWatch: Codable, Equatable, Identifiable {
     }
 
     func watch(forURLString urlString: String) -> BrowserPageWatch? {
-        let key = BrowserPageHighlights.pageKey(urlString)
-        return watches.first { BrowserPageHighlights.pageKey($0.urlString) == key }
+        let key = corePageHighlightsKey(url: urlString)
+        return watches.first { corePageHighlightsKey(url: $0.urlString) == key }
     }
 
     func save(_ watch: BrowserPageWatch) {

@@ -331,18 +331,12 @@ targets:
           - Downloads/*.swift
           - NativeUI/*.swift
           - ChromeEngine/*.swift
-          - WebKit/BrowserWebKitInternalPages.swift
-          - WebKit/BrowserWebKitFindStep.swift
           - Chrome/BrowserChromeColors.swift
           - Chrome/BrowserChromeLayout.swift
           - BrowserWindowGeometry.swift
-          - Sidebar/BrowserSidebarSnapshot.swift
-          - Sidebar/BrowserSidebarTodayGroupHeader.swift
           - Intelligence/*.swift
           - Chat/*.swift
           - GPUIShell/BrowserGPUIGlobalHotKey.swift
-          - Support/BrowserMouseNavigationButtons.swift
-          - Support/BrowserPeerPageInput.swift
           - OpenAPI/**
           - Resources/filter-list-*.txt
           - Resources/OpenArcToolbarColor.js
@@ -352,10 +346,7 @@ targets:
         excludes:
           - Browser*Controller.swift
           - Browser*View.swift
-          - BrowserChromiumExtensionManager.swift
           - BrowserRuntimeConfiguration.swift
-          - BrowserTabControllerDriver.swift
-          - BrowserWindowSessions.swift
       - path: Sources/Browser/Assets.xcassets
       - path: Sources/BrowseriOS/Resources/Reader/Readability.js
         group: Sources/Browser/Resources

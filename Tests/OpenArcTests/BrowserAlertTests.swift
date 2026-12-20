@@ -54,17 +54,6 @@ import Testing
         #expect(try answer(alert, code: 53, characters: "\u{1b}") == 1)
     }
 
-    @Test func stoppingSharingRequiresChoosingTheDestructiveButton() throws {
-        let alert = BrowserSettingsViewController.stopSharingAlert(title: "Reading")
-        alert.layout()
-        #expect(alert.buttons.map(\.title) == [BrowserStrings.shareCancel, BrowserStrings.settingsSharedLinksStop])
-        #expect((alert.buttons[1] as? BrowserAlertButton)?.style == .destructive)
-        #expect(alert.buttons[1].keyEquivalent.isEmpty)
-        #expect(try answer(alert, code: 53, characters: "\u{1b}") == 0)
-        #expect(try answer(alert, code: 36, characters: "\r") == 0)
-        #expect(try answer(alert, code: 76, characters: "\u{3}", flags: .numericPad) == 0)
-    }
-
     @Test func localizedCancellationAndDefaultUseTheAdvertisedKeys() throws {
         let alert = BrowserAlert()
         alert.addButton(withTitle: "Delete", role: .destructive)

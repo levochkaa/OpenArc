@@ -218,18 +218,6 @@ import Testing
     #expect(command == .toggleBookmarksBar)
 }
 
-@Test func settingsRoutesMatchChromiumButtonDestinations() {
-    #expect(BrowserInternalPageRouting.historyURL.absoluteString == "openarc://history")
-    #expect(BrowserInternalPageRouting.bookmarksURL.absoluteString == "openarc://bookmarks/")
-    #expect(BrowserSettingsRoute.searchEnginesURL.absoluteString == "openarc://settings/searchEngines")
-    #expect(BrowserSettingsRoute.privacyURL.absoluteString == "openarc://settings/privacy")
-    #expect(BrowserSettingsRoute.passwordManagerURL.absoluteString == "openarc://password-manager/passwords")
-    #expect(BrowserSettingsRoute.notificationsURL.absoluteString == "openarc://settings/content/notifications")
-    #expect(BrowserSettingsRoute.rootURL.absoluteString == "openarc://settings/")
-    #expect(BrowserSettingsRoute.languageURL.absoluteString == "openarc://settings/languages")
-    #expect(BrowserSettingsRoute.extensionShortcutsURL.absoluteString == "openarc://extensions/shortcuts")
-}
-
 @Test func quitWarningPolicyRequiresEnabledPreferenceAndOpenTabs() {
     #expect(BrowserQuitWarningPolicy(warnsBeforeQuitting: true, openTabCount: 1).shouldWarn)
     #expect(!BrowserQuitWarningPolicy(warnsBeforeQuitting: true, openTabCount: 0).shouldWarn)

@@ -33,7 +33,7 @@ AREAS = (
     "defaultbrowser", "updates", "sync", "downloads", "extensions", "media", "pages", "chat", "agents", "other",
     "l10n", "perf", "crash", "ios", "web",
 )
-PLATFORMS = ("macos-appkit", "macos-gpui", "windows", "linux", "ios", "ipados", "web")
+PLATFORMS = ("macos-gpui", "windows", "linux", "ios", "ipados", "web")
 PRIORITIES = ("p0", "p1", "p2")
 # What a person does. The last five are touch gestures, for `ios` and `ipados`.
 ACTIONS = (
@@ -365,7 +365,7 @@ def report(plan: dict) -> str:
 def markdown(plan: dict) -> str:
     """The two tables of docs/regression-journeys.md."""
     journeys = plan["journeys"]
-    short = {"macos-appkit": "AppKit", "macos-gpui": "Mac GPUI", "windows": "Windows", "linux": "Linux",
+    short = {"macos-gpui": "Mac", "windows": "Windows", "linux": "Linux",
              "ios": "iOS", "ipados": "iPadOS", "web": "web"}
     lines = ["| Area | Journeys | " + " | ".join(short[platform] for platform in PLATFORMS) + " |",
              "| --- | --- | " + " | ".join("---" for _ in PLATFORMS) + " |"]

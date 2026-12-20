@@ -140,19 +140,6 @@ import WebKit
 
     // MARK: Highlights
 
-    @Test func highlightsBelongToThePageWithoutItsFragment() {
-        let defaults = Self.defaults()
-        let highlights = BrowserPageHighlights(defaults: defaults)
-        highlights.add("first", urlString: "https://example.com/a#intro", noteID: "note-1")
-        highlights.add("second", urlString: "https://example.com/a", noteID: nil)
-        highlights.add("first", urlString: "https://example.com/a#:~:text=first", noteID: nil)
-        #expect(highlights.texts(forURLString: "https://example.com/a") == ["first", "second"])
-        #expect(highlights.noteID(forURLString: "https://example.com/a#end") == "note-1")
-        #expect(highlights.texts(forURLString: "https://example.com/b").isEmpty)
-        // Kept for the next launch.
-        #expect(BrowserPageHighlights(defaults: defaults).texts(forURLString: "https://example.com/a").count == 2)
-    }
-
     // MARK: Notify Me
 
     @Test func watchesCheckOnTheirSchedule() throws {

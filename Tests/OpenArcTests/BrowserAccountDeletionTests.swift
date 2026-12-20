@@ -146,32 +146,6 @@ import Testing
         #expect(account.session == nil && account.lastError == nil)
     }
 
-    @Test func settingsOfferDeletionOnlyWhileSignedInAndAskWithCancelAsTheDefault() async throws {
-        let f = try DeletionFixture()
-        defer { f.close() }
-        let account = f.account()
-        let settings = try DeletionSettings(account: account)
-        defer { settings.cleanup() }
-        let delete = try #require(deletionView("browser.settings.account.delete", in: settings.controller.view)
-            as? BrowserActionButton)
-        #expect(delete.isEnabled && delete.title == BrowserStrings.syncAccountDelete)
-
-        let (alert, clearBrowsingData) = BrowserSettingsViewController.accountDeletionAlert()
-        #expect(alert.alertStyle == .warning)
-        #expect(alert.buttons.map(\.title) == [
-            BrowserStrings.syncAccountDeleteConfirm, BrowserStrings.syncAccountDeleteCancel,
-        ])
-        #expect(alert.buttons[0].hasDestructiveAction && alert.buttons[0].keyEquivalent.isEmpty)
-        #expect(alert.buttons[1].keyEquivalent == "\r", "Return keeps the account")
-        #expect(clearBrowsingData.state == .off, "browsing data stays unless the user asks")
-
-        DeletionURLProtocol.respond(204)
-        #expect(await account.deleteAccount())
-        try await deletionEventually {
-            deletionView("browser.settings.account.delete", in: settings.controller.view) == nil
-        }
-    }
-
     @Test func aKeychainFailureAfterDeletionStillSignsOutAndRequiresSignIn() async throws {
         let f = try DeletionFixture()
         defer { f.close() }
@@ -252,45 +226,6 @@ import Testing
 
 // MARK: - DeletionSettings
 
-/// Settings › Accounts for the fixture's account, laid out without a window.
-@MainActor private struct DeletionSettings {
-    let suite = BrowserTestDefaults.suiteName("OpenArcAccountDeletionSettings")
-    let root: URL
-    let controller: BrowserSettingsViewController
-
-    init(account: BrowserAccountStore) throws {
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        self.root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let model = BrowserChromeModel(
-            tabDriver: FakeBrowserTabDriver(),
-            sessionSnapshotStore: InMemorySessionSnapshotStore(),
-            sessionPreferencesStore: InMemorySessionPreferencesStore(),
-            commandBarSuggestionProvider: FakeSuggestionProvider(),
-            userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
-            shortcutStore: BrowserShortcutStore(userDefaults: defaults),
-            extensionManager: FakeBrowserExtensionManager(),
-            windowTitleHandler: { _ in },
-            allTabsClosedHandler: {},
-        )
-        self.controller = BrowserSettingsViewController(
-            model: model,
-            profileStore: BrowserProfileStore(rootCacheURL: root),
-            currentProfileID: BrowserProfile.defaultProfile.id,
-            accountStore: account,
-            pane: .accounts,
-            openProfile: { _ in },
-            openURL: { _ in },
-        )
-        controller.view.layoutSubtreeIfNeeded()
-    }
-
-    func cleanup() {
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
-        try? FileManager.default.removeItem(at: root)
-    }
-}
-
 @MainActor private func deletionView(_ id: String, in view: NSView) -> NSView? {
     if view.accessibilityIdentifier() == id {
         return view
@@ -301,14 +236,6 @@ import Testing
         }
     }
     return nil
-}
-
-@MainActor private func deletionEventually(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-    while !condition(), ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(condition())
 }
 
 // MARK: - DeletionCredentials

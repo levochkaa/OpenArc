@@ -1585,7 +1585,7 @@ final class BrowserChatPanelView: NSView {
     ) { [weak self] in self?.onNewChat() }
 
     private lazy var toggleButton = BrowserNativeChromeButton(
-        symbol: BrowserSiteControlsNSView.chatSymbol,
+        symbol: "text.bubble",
         title: BrowserStrings.menuHideChat,
         style: .chrome,
         pressEffect: .compress,
@@ -1672,7 +1672,7 @@ final class BrowserChatPanelView: NSView {
             background.setTheme(theme, animated: false)
         }
         toggleButton.configureSymbol(
-            BrowserSiteControlsNSView.chatSymbol,
+            "text.bubble",
             title: floating ? BrowserStrings.menuToggleChat : BrowserStrings.menuHideChat,
         )
         layer?.cornerRadius = floating

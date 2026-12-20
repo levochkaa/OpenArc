@@ -229,25 +229,6 @@ import Testing
     #expect(store.loadSelectedSpaceIndex(spaceCount: 3) == 0)
 }
 
-@Test func sidebarWidthLoadsWithClamping() throws {
-    let harness = try PersistenceHarness()
-    defer { harness.cleanup() }
-
-    let store = BrowserSessionPreferencesStore(userDefaults: harness.userDefaults)
-    let minimumWidth = BrowserChromeModel.minSidebarWidth
-    let maximumWidth = BrowserChromeModel.maxSidebarWidth
-
-    harness.userDefaults.set(Double(maximumWidth * 4), forKey: "browser.session.sidebarWidth")
-    #expect(
-        store.loadSidebarWidth(minimum: minimumWidth, maximum: maximumWidth) == maximumWidth,
-    )
-
-    harness.userDefaults.set(Double(minimumWidth / 4), forKey: "browser.session.sidebarWidth")
-    #expect(
-        store.loadSidebarWidth(minimum: minimumWidth, maximum: maximumWidth) == minimumWidth,
-    )
-}
-
 @Test func temporaryTabLifetimeDefaultsAndPersists() throws {
     let harness = try PersistenceHarness()
     defer { harness.cleanup() }

@@ -90,63 +90,6 @@ import Testing
         #expect(theme.stored == stored, "Same theme, same bytes, or each save looks like a change")
     }
 
-    @Test func aSpacesThemeShowsWhileItIsSelected() throws {
-        let f = SidebarDragFixture(temporary: ["x"])
-        let theme = BrowserSpaceTheme(key: Self.orange)
-        #expect(f.model.selectedSpaceTheme == nil, "Spaces start neutral")
-        #expect(f.model.setTheme(theme, forSpaceID: "s"))
-        #expect(!f.model.setTheme(theme, forSpaceID: "s"))
-        #expect(!f.model.setTheme(theme, forSpaceID: "missing"))
-        #expect(f.model.selectedSpaceTheme == theme)
-        let saved = try #require(f.store.savedSnapshots.last?.spaces)
-        #expect(saved.first { $0.id == "s" }?.colorName == theme.stored)
-        f.model.selectSpace(id: "t")
-        #expect(f.model.selectedSpaceTheme == nil)
-        f.model.selectSpace(id: "s")
-        #expect(f.model.setTheme(nil, forSpaceID: "s") && f.model.selectedSpaceTheme == nil)
-    }
-
-    @Test func aThemeWithoutColorsIsTheNeutralWindow() {
-        let f = SidebarDragFixture(temporary: ["x"])
-        f.model.setTheme(BrowserSpaceTheme(key: Self.orange), forSpaceID: "s")
-        f.model.setTheme(BrowserSpaceTheme(), forSpaceID: "s")
-        #expect(f.model.selectedSpaceTheme == nil)
-    }
-
-    @Test func editsDuringAGestureDoNotSaveUntilItEnds() throws {
-        let f = SidebarDragFixture(temporary: ["x"])
-        let before = f.store.savedSnapshots.count
-        var theme = BrowserSpaceTheme(key: Self.orange)
-        #expect(f.model.setTheme(theme, forSpaceID: "s", persist: false))
-        theme.intensity = 0.5
-        #expect(f.model.setTheme(theme, forSpaceID: "s", persist: false))
-        #expect(f.store.savedSnapshots.count == before)
-        f.model.setTheme(theme, forSpaceID: "s")
-        let saved = try #require(f.store.savedSnapshots.last?.spaces)
-        #expect(saved.first { $0.id == "s" }?.colorName == theme.stored)
-    }
-
-    @Test func theSpaceMenuOpensTheEditor() throws {
-        // NSMenu sends the action through NSApp, which a lone run of this suite
-        // has not created yet.
-        _ = NSApplication.shared
-        let space = BrowserChromeModel.Space(
-            id: "s", title: "Work", systemImageName: "star", isPinnedSectionCollapsed: false, selectedTabID: nil,
-        )
-        var opened = 0
-        let menu = BrowserNativeMenus.space(
-            space,
-            canDelete: true,
-            onRename: {},
-            onChangeIcon: { _ in },
-            onEditTheme: { opened += 1 },
-            onDelete: {},
-        )
-        let index = try #require(menu.items.firstIndex { $0.title == BrowserStrings.spaceEditThemeAction })
-        menu.performActionForItem(at: index)
-        #expect(opened == 1)
-    }
-
     @Test func aThemeOnlyChangeIsNotDroppedAsADuplicateWrite() {
         func write(_ color: String?) -> BrowserSessionWrite {
             BrowserSessionWrite(
@@ -160,28 +103,6 @@ import Testing
         var buffer = BrowserSessionWriteBuffer()
         let accepted = [buffer.append(write(nil)), buffer.append(write("teal"))]
         #expect(accepted == [true, true] && buffer.writes.count == 2)
-    }
-
-    @Test func arcSpacesBringTheirThemes() throws {
-        let json = #"""
-        {"sidebar": {"containers": [{}, {
-          "spaces": ["S1", {"id": "S1", "title": "Work", "containerIDs": [], "customInfo": {"windowTheme": {"background":
-            {"single": {"_0": {"style": {"color": {"_0": {"blendedGradient": {"_0": {
-              "baseColors": [{"red": 1, "green": 0.5, "blue": 0.25, "alpha": 1}, {"red": 0.9, "green": 0.9, "blue": 0.25, "alpha": 1}],
-              "overlayColors": [{"red": 0, "green": 0, "blue": 0, "alpha": 0}, {"red": 1, "green": 0.3, "blue": 0.6, "alpha": 1}],
-              "modifiers": {"noiseFactor": 0.5, "intensityFactor": 0.25, "overlay": "denim"},
-              "wheel": {"analogous": {}}}}}}}}}}}}},
-            "S2", {"id": "S2", "title": "Home", "containerIDs": []}],
-          "items": [],
-          "topAppsContainerIDs": []
-        }]}}
-        """#
-        let sidebar = try BrowserImportedSidebar(arcData: Data(json.utf8))
-        let theme = try #require(sidebar.spaces.first?.theme)
-        #expect(theme.colors.count == 3)
-        #expect(theme.wheel == .analogous && theme.texture == .denim)
-        #expect(theme.noise == 0.5 && theme.intensity == 0.25)
-        #expect(sidebar.spaces.last?.theme == nil)
     }
 
     // MARK: Color rules
@@ -321,58 +242,6 @@ import Testing
         #expect(bottom > top, "The overlay adds coverage toward the bottom edge")
     }
 
-    @Test func editorGesturesCrossTheTopAndFollowASecondaryHandle() throws {
-        let editor = BrowserSpaceThemeEditorViewController(theme: BrowserSpaceTheme(key: .init(0, 0, 0), colorCount: 3))
-        editor.hapticsEnabled = false
-        let window = NSWindow(
-            contentRect: NSRect(origin: CGPoint(x: -10000, y: -10000), size: editor.view.frame.size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false,
-        )
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = editor.view
-        let pad = try #require(editor.view.subviews.compactMap { $0 as? BrowserSpaceThemePadView }.first)
-        let dial = try #require(editor.view.subviews.compactMap { $0 as? BrowserSpaceThemeDial }.first)
-        let slider = try #require(editor.view.subviews.compactMap { $0 as? BrowserSpaceThemeSineSlider }.first)
-        func gesture(_ view: NSView, _ points: [CGPoint]) throws {
-            func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
-                try #require(NSEvent.mouseEvent(
-                    with: type,
-                    location: view.convert(point, to: nil),
-                    modifierFlags: [],
-                    timestamp: 0,
-                    windowNumber: window.windowNumber,
-                    context: nil,
-                    eventNumber: 0,
-                    clickCount: 1,
-                    pressure: 1,
-                ))
-            }
-            try view.mouseDown(with: event(.leftMouseDown, points[0]))
-            for point in points.dropFirst() {
-                try view.mouseDragged(with: event(.leftMouseDragged, point))
-            }
-            try view.mouseUp(with: event(.leftMouseUp, points[points.count - 1]))
-        }
-        let center = CGPoint(x: 40, y: 40)
-        try gesture(dial, [center, CGPoint(x: 41, y: 39)])
-        #expect(editor.theme.noise == 0.8)
-        try gesture(dial, [center])
-        #expect(editor.theme.texture == .sand)
-        try gesture(dial, [CGPoint(x: 30, y: 8), CGPoint(x: 40, y: 6), CGPoint(x: 50, y: 8)])
-        #expect(abs(editor.theme.noise - 1.0 / 20) < 0.001)
-        editor.undo()
-        #expect(editor.theme.noise == 0.8)
-        try gesture(slider, [CGPoint(x: 216, y: 22), CGPoint(x: 112, y: 22)])
-        #expect(editor.theme.intensity == 0.5)
-        let target = CGPoint(x: 140, y: 125)
-        try gesture(pad, [editor.theme.knobPositions[2], target])
-        let end = editor.theme.knobPositions[2]
-        #expect(hypot(end.x - target.x, end.y - target.y) < 0.01)
-    }
-
     @Test func achromaticKnobsTrackTheGrabAcrossReopening() throws {
         var theme = BrowserSpaceTheme(key: .init(0, 0, 0), colorCount: 3)
         #expect(theme.knobPositions[1] != theme.knobPositions[2])
@@ -404,22 +273,6 @@ import Testing
         #expect(BrowserSpaceThemePresets.pages.allSatisfy { $0.count == 9 })
         #expect(BrowserSpaceThemePresets.pages[1].allSatisfy { $0.colors.count == 3 })
     }
-
-    @Test func theEditorEditsAndUndoes() throws {
-        let editor = BrowserSpaceThemeEditorViewController(theme: BrowserSpaceTheme(key: Self.orange))
-        var changes = [(BrowserSpaceTheme, Bool)]()
-        editor.onChange = { changes.append(($0, $1)) }
-        _ = editor.view
-        let pad = try #require(editor.view.subviews.compactMap { $0 as? BrowserSpaceThemePadView }.first)
-        pad.onBeginGesture()
-        pad.onChange({ $0.addColor() }, true)
-        #expect(editor.theme.colors.count == 2)
-        #expect(changes.last?.1 == true)
-        editor.undo()
-        #expect(editor.theme.colors.count == 1)
-        editor.undo()
-        #expect(editor.theme.colors.count == 1, "Nothing more to undo")
-    }
 }
 
 // MARK: - BrowserSpaceCreationTests
@@ -427,209 +280,6 @@ import Testing
 @Suite(.serialized)
 @MainActor struct BrowserSpaceCreationTests {
     private static let orange = BrowserSpaceTheme.Color(1, 0.522, 0.344)
-
-    @Test func nothingChangesUntilTheSpaceIsCreated() throws {
-        let f = SidebarDragFixture(temporary: ["x"])
-        let spaces = f.model.spaces.count
-        f.model.beginCreatingSpace()
-        #expect(f.model.spaces.count == spaces)
-        #expect(f.model.spaceCreationDraft != nil)
-        #expect(!f.model.commitCreatingSpace(), "A Space needs a name")
-        f.model.updateSpaceCreationDraft { $0.title = "  Work  " }
-        f.model.updateSpaceCreationDraft { $0.icon = BrowserIconImage.name(emoji: "🌴") }
-        let theme = BrowserSpaceTheme(key: Self.orange)
-        f.model.updateSpaceCreationDraft { $0.theme = theme }
-        #expect(f.model.selectedSpaceTheme == theme, "The draft's theme shows on the window")
-        #expect(f.model.commitCreatingSpace())
-        #expect(f.model.spaceCreationDraft == nil)
-        #expect(f.model.spaces.count == spaces + 1)
-        let created = try #require(f.model.spaces.last)
-        #expect(created.title == "Work")
-        #expect(created.systemImageName == "emoji:🌴")
-        #expect(f.model.selectedSpaceID == created.id)
-        #expect(f.model.selectedSpaceTheme == theme)
-    }
-
-    @Test func aNewSpaceKeepsThePreviewGradientAndUndoReturnsToThePreviousSpace() throws {
-        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
-        let previous = f.model.selectedSpaceID
-        let spaces = f.model.spaces
-        f.model.beginCreatingSpace()
-        let draft = try #require(f.model.selectedSpaceTheme)
-        #expect(draft.colors.count == 2)
-        f.model.updateSpaceCreationDraft { $0.title = "Work" }
-        #expect(f.model.commitCreatingSpace())
-        #expect(f.model.selectedSpaceTheme == draft)
-        f.model.undoManager.undo()
-        #expect(f.model.spaces.map(\.id) == spaces.map(\.id))
-        #expect(f.model.selectedSpaceID == previous)
-    }
-
-    @Test func undoMovesTheTabBackBeforeRemovingItsNewSpace() throws {
-        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
-        let id = f.id("x")
-        let original = try #require(f.model.tabs.first { $0.id == id }?.spaceID)
-        f.model.beginCreatingSpace(moving: .tab(id))
-        f.model.updateSpaceCreationDraft { $0.title = "Work" }
-        #expect(f.model.commitCreatingSpace())
-        let created = try #require(f.model.selectedSpaceID)
-        #expect(f.model.tabs.first { $0.id == id }?.spaceID == created)
-        f.model.undoManager.undo()
-        #expect(f.model.tabs.first { $0.id == id }?.spaceID == original)
-        f.model.undoManager.undo()
-        #expect(!f.model.spaces.contains { $0.id == created })
-        #expect(f.model.tabs.first { $0.id == id }?.spaceID == original)
-    }
-
-    @Test func undoNewSpacePreservesTabsAddedOutsideTheUndoStack() throws {
-        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
-        let id = f.id("x")
-        f.model.beginCreatingSpace()
-        f.model.updateSpaceCreationDraft { $0.title = "Work" }
-        #expect(f.model.commitCreatingSpace())
-        let created = try #require(f.model.selectedSpaceID)
-        f.model.undoManager.disableUndoRegistration()
-        let moved = f.model.moveTabToSpace(id: id, spaceID: created)
-        f.model.undoManager.enableUndoRegistration()
-        #expect(moved)
-        f.model.undoManager.undo()
-        #expect(f.model.spaces.contains { $0.id == created })
-        #expect(f.model.tabs.first { $0.id == id }?.spaceID == created)
-    }
-
-    @Test func undoNewSpacePreservesFoldersAddedOutsideTheUndoStack() throws {
-        let f = SidebarDragFixture()
-        f.model.beginCreatingSpace()
-        f.model.updateSpaceCreationDraft { $0.title = "Work" }
-        #expect(f.model.commitCreatingSpace())
-        let created = try #require(f.model.selectedSpaceID)
-        let folder = try #require(f.model.createEmptyPinnedFolder(title: "Reading", inSpaceID: created))
-        f.model.undoManager.undo()
-        #expect(f.model.spaces.contains { $0.id == created })
-        #expect(f.model.pinnedTabFolders.contains { $0.id == folder && $0.spaceID == created })
-    }
-
-    @Test func cancellingMoveToNewSpaceForgetsThePendingTab() {
-        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
-        let id = f.id("x")
-        f.model.beginCreatingSpace(moving: .tab(id))
-        f.model.cancelCreatingSpace()
-        f.model.beginCreatingSpace()
-        f.model.updateSpaceCreationDraft { $0.title = "Other" }
-        #expect(f.model.commitCreatingSpace())
-        #expect(f.model.tabs.first { $0.id == id }?.spaceID == "s")
-    }
-
-    @Test func aSpaceOnAnotherProfileOpensItsPagesThere() throws {
-        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
-        f.model.profileDirectories = BrowserSpaceProfileDirectories(
-            windowProfile: "Default",
-            profiles: { [] },
-            cachePath: { "/profiles/\($0)" },
-        )
-        let space = try #require(f.model.selectedSpaceID)
-        #expect(f.model.profileDirectory(forSpaceID: space) == "Default")
-        #expect(!f.model.setProfile("Default", forSpaceID: space), "Already there")
-        let requests = f.driver.createdTabRequests.count
-        let tab = try #require(f.model.tabs.first { $0.spaceID == space }?.id)
-        let syncID = try #require(f.model.tabs.first { $0.id == tab }?.syncID)
-
-        #expect(f.model.setProfile("Profile 2", forSpaceID: space))
-
-        #expect(f.model.profileDirectory(forSpaceID: space) == "Profile 2")
-        #expect(f.driver.createdTabRequests.count == requests + 1, "The page reopens in the new profile")
-        #expect(f.driver.createdTabProfilePaths.last == "/profiles/Profile 2")
-        let moved = try #require(f.model.tabs.first { $0.syncID == syncID })
-        #expect(moved.id != tab, "The old page goes away")
-        #expect(f.model.selectedTabID == moved.id)
-        f.driver.flushPendingCreateEvents()
-
-        f.model.createNewTab()
-        #expect(f.driver.createdTabProfilePaths.last == "/profiles/Profile 2", "New tabs follow the Space")
-
-        #expect(f.model.setProfile("Default", forSpaceID: space))
-        #expect(f.model.spaceProfilesByID[space] == nil, "The window's own profile needs no entry")
-        #expect(f.driver.createdTabProfilePaths.last == .some(nil))
-    }
-
-    @Test func aNewSpaceStartsOnTheChosenProfile() throws {
-        let f = SidebarDragFixture(temporary: ["x"])
-        f.model.profileDirectories = BrowserSpaceProfileDirectories(
-            windowProfile: "Default",
-            profiles: { [] },
-            cachePath: { "/profiles/\($0)" },
-        )
-        f.model.beginCreatingSpace()
-        f.model.updateSpaceCreationDraft { $0.title = "Work" }
-        f.model.updateSpaceCreationDraft { $0.profileDirectory = "Profile 2" }
-        #expect(f.model.commitCreatingSpace())
-        let created = try #require(f.model.spaces.last)
-        #expect(f.model.spaceProfilesByID[created.id] == "Profile 2")
-        f.model.createNewTab()
-        #expect(f.driver.createdTabProfilePaths.last == "/profiles/Profile 2")
-    }
-
-    @Test func aNewSpaceCanMakeAProfileNamedAfterIt() throws {
-        let f = SidebarDragFixture(temporary: ["x"])
-        var made = [String]()
-        f.model.profileDirectories = BrowserSpaceProfileDirectories(
-            windowProfile: "Default",
-            profiles: { [] },
-            cachePath: { "/profiles/\($0)" },
-            createNamedProfile: { made.append($0)
-                return "Profile 4"
-            },
-        )
-        f.model.beginCreatingSpace()
-        f.model.updateSpaceCreationDraft { $0.title = "Work" }
-        f.model.updateSpaceCreationDraft { $0.createsProfile = true }
-        f.model.cancelCreatingSpace()
-        #expect(made.isEmpty, "Nothing is made until the Space is")
-
-        f.model.beginCreatingSpace()
-        f.model.updateSpaceCreationDraft { $0.title = " Work " }
-        f.model.updateSpaceCreationDraft { $0.createsProfile = true }
-        #expect(f.model.commitCreatingSpace())
-        let created = try #require(f.model.spaces.last)
-        #expect(made == ["Work"])
-        #expect(f.model.spaceProfilesByID[created.id] == "Profile 4")
-        f.model.createNewTab()
-        #expect(f.driver.createdTabProfilePaths.last == "/profiles/Profile 4")
-
-        f.model.moveSpaceToNewProfile(spaceID: created.id)
-        #expect(made == ["Work", "Work"], "The Space menu names it after the Space as well")
-    }
-
-    @Test func aTabMovedToASpaceOnAnotherProfileReopensThere() {
-        let f = SidebarDragFixture(pinned: [], temporary: ["x", "y"])
-        f.model.profileDirectories = BrowserSpaceProfileDirectories(
-            windowProfile: "Default",
-            profiles: { [] },
-            cachePath: { "/profiles/\($0)" },
-        )
-        #expect(f.model.setProfile("Profile 2", forSpaceID: "t"))
-        let requests = f.driver.createdTabRequests.count
-        #expect(requests == 2, "Nothing is open in that Space yet")
-        let moving = f.id("y")
-
-        f.model.moveTab(withID: moving, toPlacement: .temporary, atSectionIndex: 0, targetSpaceID: "t")
-
-        #expect(f.driver.createdTabRequests.count == requests + 1)
-        #expect(f.driver.createdTabProfilePaths.last == "/profiles/Profile 2")
-        #expect(f.driver.closedTabRequests.map(\.id) == [moving])
-        #expect(f.model.tabs.first { $0.userTitleOverride == "y" }?.spaceID == "t")
-    }
-
-    @Test func cancellingLeavesEverythingAsItWas() {
-        let f = SidebarDragFixture(temporary: ["x"])
-        let spaces = f.model.spaces.count
-        let selected = f.model.selectedSpaceID
-        f.model.beginCreatingSpace()
-        f.model.updateSpaceCreationDraft { $0.theme = BrowserSpaceTheme(key: Self.orange) }
-        f.model.cancelCreatingSpace()
-        #expect(f.model.spaces.count == spaces && f.model.selectedSpaceID == selected)
-        #expect(f.model.selectedSpaceTheme == nil)
-    }
 
     @Test func iconNamesDrawSymbolsAndEmoji() {
         #expect(BrowserIconImage.emoji(from: BrowserIconImage.name(emoji: "😀")) == "😀")
@@ -650,62 +300,12 @@ import Testing
         #expect(BrowserSpaceIconCatalog.emojiCategories.allSatisfy { !$0.emoji.isEmpty })
         #expect(BrowserSpaceIconCatalog.searchName(ofEmoji: "🌴").contains("palm"))
     }
-
-    @Test func aFolderMenuOffersThePickerAndRemovalOnlyWhenAnIconIsSet() {
-        let menu = NSMenu()
-        BrowserNativeMenus.addIconMenu("Change Icon", to: menu, selected: nil, noIconTitle: "Remove") { _ in }
-        #expect(menu.items.map(\.title) == ["Change Icon…"])
-        let withIcon = NSMenu()
-        var removed = false
-        BrowserNativeMenus.addIconMenu("Change Icon", to: withIcon, selected: "star.fill", noIconTitle: "Remove") {
-            removed = $0 == nil
-        }
-        #expect(withIcon.items.map(\.title) == ["Change Icon…", "Remove"])
-        withIcon.performActionForItem(at: 1)
-        #expect(removed)
-    }
 }
 
 // MARK: - BrowserLibraryTests
 
 @Suite(.serialized)
 @MainActor struct BrowserLibraryTests {
-    @Test func theLibraryOpensOnItsLastSectionAndClosesAgain() {
-        let f = SidebarDragFixture(temporary: ["x"])
-        #expect(f.model.librarySection == nil)
-        f.model.toggleLibrary()
-        #expect(f.model.librarySection == .archive)
-        f.model.librarySection = .spaces
-        f.model.toggleLibrary()
-        #expect(f.model.librarySection == nil)
-        f.model.toggleLibrary()
-        #expect(f.model.librarySection == .spaces, "It comes back where it was")
-        f.model.closeLibrary()
-        #expect(f.model.librarySection == nil)
-    }
-
-    @Test func theLibraryClosedFromItsBackButtonOpensOnTheSameSection() {
-        let f = SidebarDragFixture(temporary: ["x"])
-        f.model.openLibrary(section: .media)
-        f.model.closeLibrary()
-        #expect(f.model.lastLibrarySection == .media)
-        f.model.toggleLibrary()
-        #expect(f.model.librarySection == .media)
-    }
-
-    @Test func theLibraryCommandIsAvailableAndBoundToCommandShiftL() {
-        let f = SidebarDragFixture(temporary: ["x"])
-        #expect(f.model.isCommandBarActionAvailable(.viewLibrary))
-        #expect(BrowserCommands.viewLibrary.shortcut == BrowserKeyboardShortcut("l", modifiers: [.command, .shift]))
-    }
-
-    @Test func allSectionsHaveTitlesAndSymbols() {
-        for section in BrowserLibrarySection.allCases {
-            #expect(!section.title.isEmpty)
-            #expect(NSImage(systemSymbolName: section.symbol, accessibilityDescription: nil) != nil)
-        }
-    }
-
     @Test func swatchesHaveSpokenColorNames() {
         let single = BrowserSpaceThemePresets.pages[0].map(\.key.spokenName)
         #expect(Array(single[3...7]) == [

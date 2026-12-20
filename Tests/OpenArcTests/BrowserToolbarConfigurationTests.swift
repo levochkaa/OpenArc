@@ -46,22 +46,6 @@ import Testing
     #expect(tight.last.map { $0.start + $0.width } == 420)
 }
 
-@Test func aDropLandsInTheNearestGap() {
-    let frames = [CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 10, y: 0, width: 10, height: 10)]
-    #expect(BrowserToolbarEditOverlay.dropIndex(at: 2, frames: frames) == 0)
-    #expect(BrowserToolbarEditOverlay.dropIndex(at: 8, frames: frames) == 1)
-    #expect(BrowserToolbarEditOverlay.dropIndex(at: 99, frames: frames) == 2)
-}
-
-@Test func mirroredToolbarKeepsStoredIndicesWhenDraggingFromTheRight() {
-    let frames = [CGRect(x: 46, y: 0, width: 28, height: 28), CGRect(x: 6, y: 0, width: 34, height: 28)]
-    for (x, index, edge) in [(72, 0, 75), (42, 1, 41), (10, 2, 5)] {
-        #expect(BrowserToolbarEditOverlay.dropIndex(at: CGFloat(x), frames: frames, mirrored: true) == index)
-        #expect(BrowserToolbarEditOverlay
-            .dropEdge(index: index, frames: frames, width: 80, mirrored: true) == CGFloat(edge))
-    }
-}
-
 @Test func mirroredToolbarKeepsNavigationAndAddressPairsInReadingOrder() {
     let original = BrowserToolbarConfiguration.standard
     var layout = original.mirroringPairs()

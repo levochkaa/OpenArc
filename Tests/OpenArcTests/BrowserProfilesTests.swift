@@ -140,55 +140,6 @@ import ZIPFoundation
     #expect(store.createProfile(named: "Work").displayName == "Work")
 }
 
-@Test func profileStoreCreatesZipBackupWithLocalStateAndProfileDirectory() throws {
-    let rootURL = try makeTemporaryProfileRootURL()
-    defer { try? FileManager.default.removeItem(at: rootURL) }
-
-    try writeLocalState([
-        "profile": [
-            "profiles_order": ["Default"],
-            "info_cache": [
-                "Default": ["name": "Personal"],
-            ],
-        ],
-    ], to: rootURL)
-
-    let profileDirectoryURL = rootURL.appendingPathComponent("Default", isDirectory: true)
-    try FileManager.default.createDirectory(at: profileDirectoryURL, withIntermediateDirectories: true)
-    try "profile preferences".write(
-        to: profileDirectoryURL.appendingPathComponent("Preferences", isDirectory: false),
-        atomically: true,
-        encoding: .utf8,
-    )
-
-    let store = BrowserProfileStore(rootCacheURL: rootURL)
-    let backupURL = try store.createBackup(for: store.defaultProfile)
-    let unzipURL = rootURL.appendingPathComponent("UnzippedBackup", isDirectory: true)
-    try FileManager.default.unzipItem(at: backupURL, to: unzipURL)
-
-    #expect(FileManager.default.fileExists(atPath: unzipURL.appendingPathComponent("Local State").path))
-    #expect(FileManager.default.fileExists(atPath: unzipURL.appendingPathComponent("manifest.json").path))
-    let preferences = try String(
-        contentsOf: unzipURL.appendingPathComponent("Default/Preferences", isDirectory: false),
-        encoding: .utf8,
-    )
-    #expect(preferences == "profile preferences")
-}
-
-@Test func chromiumProfileDirectoryCandidatesPreferExactProfileDirectory() {
-    let rootURL = URL(fileURLWithPath: "/tmp/OpenArcProfiles", isDirectory: true)
-    let profileURL = rootURL.appendingPathComponent("Profile 1", isDirectory: true)
-
-    let candidates = BrowserChromiumProfileDirectoryResolver.profileDirectoryCandidates(
-        profileDirectoryURL: profileURL,
-    )
-
-    #expect(candidates == [
-        profileURL,
-        profileURL.appendingPathComponent("Default", isDirectory: true),
-    ])
-}
-
 private func makeTemporaryProfileRootURL() throws -> URL {
     let rootURL = FileManager.default
         .temporaryDirectory

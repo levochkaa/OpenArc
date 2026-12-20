@@ -2,8 +2,8 @@
 
 The [GPUI shell](gpui-shell.md) is OpenArc's interface on macOS, Windows and Linux. The Mac app's earlier AppKit
 interface was its reference for layout, input, visual states, and animation timing
-([appkit-animations.md](appkit-animations.md), [appkit-ui.md](appkit-ui.md)); it no longer starts for a person, and
-its code is being removed. The loop below plays its scenario on the shell alone. Windows and Linux use GPUI with
+([appkit-animations.md](appkit-animations.md) records its timings); its code is gone
+([appkit-ui.md](appkit-ui.md)). The loop below plays its scenario on the shell alone. Windows and Linux use GPUI with
 platform-specific shortcuts, input, and menus.
 
 The [Chrome engine](chrome-engine.md) is the default on every desktop platform. Check the same scenarios with

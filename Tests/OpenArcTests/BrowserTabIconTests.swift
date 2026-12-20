@@ -39,23 +39,6 @@ import Testing
         )
     }
 
-    @Test func aTabsIconShowsInTheSidebarAndOutlivesItsRuntimeID() throws {
-        let f = SidebarDragFixture(pinned: [("a", nil), ("b", nil)], temporary: ["x"])
-        let b = f.id("b")
-        #expect(f.model.setIcon("leaf", forTabID: b))
-        #expect(!f.model.setIcon("leaf", forTabID: b), "Choosing the same icon changes nothing")
-        #expect(f.model.sidebarSnapshot.tabIcons[b] == "leaf")
-        let saved = try #require(f.store.savedSnapshots.last)
-        #expect(saved.tabs.first { $0.userTitleOverride == "b" }?.systemImageName == "leaf")
-
-        // The unloaded tab reopens under a new runtime ID and keeps its icon.
-        f.model.selectTab(id: b)
-        #expect(f.id("b") != b)
-        #expect(f.model.icon(forTabID: f.id("b")) == "leaf")
-        #expect(f.model.setIcon(nil, forTabID: f.id("b")))
-        #expect(f.model.sidebarSnapshot.tabIcons.isEmpty)
-    }
-
     @Test func anIconOnlyChangeIsNotDroppedAsADuplicateWrite() {
         func write(_ icon: String?) -> BrowserSessionWrite {
             BrowserSessionWrite(
@@ -67,19 +50,6 @@ import Testing
         let accepted = [buffer.append(write(nil)), buffer.append(write("leaf")), buffer.append(write("leaf"))]
         #expect(accepted == [true, true, true])
         #expect(buffer.writes.map { $0.snapshot.tabs.first?.systemImageName } == [nil, "leaf"])
-    }
-
-    @Test func splitChipsShowATabsIconInsteadOfItsFavicon() {
-        let tab = BrowserChromeModel.Tab(id: "a", syncID: "a", spaceID: "s", title: "A", urlString: "https://a.example")
-        let chip = BrowserNativeSidebarSplitChipView()
-        chip.update(tab: tab, focused: false, icon: "leaf")
-        let images = chip.subviews.compactMap { $0 as? NSImageView }.filter { !$0.isHidden }
-        #expect(images.count == 1 && !(images[0] is BrowserFaviconNSView) && images[0].image != nil)
-        chip.update(tab: tab, focused: false)
-        #expect(chip.subviews
-            .compactMap { $0 as? NSImageView }
-            .filter { !$0.isHidden }
-            .allSatisfy { $0 is BrowserFaviconNSView })
     }
 }
 

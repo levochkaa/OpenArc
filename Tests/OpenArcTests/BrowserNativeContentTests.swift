@@ -5,37 +5,6 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct BrowserNativeContentTests {
-    @Test func replacingEngineHostDetachesOldViewAndTracksViewportSize() {
-        let oldHost = NSView()
-        let nextHost = NSView()
-        let viewport = BrowserViewportClipView(hostView: oldHost)
-        viewport.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        viewport.layoutSubtreeIfNeeded()
-        #expect(oldHost.frame == viewport.bounds)
-        viewport.update(hostView: nextHost)
-        viewport.layoutSubtreeIfNeeded()
-        #expect(oldHost.superview == nil)
-        #expect(nextHost.superview === viewport)
-        #expect(nextHost.frame == viewport.bounds)
-        viewport.frame.size = NSSize(width: 340, height: 260)
-        viewport.layoutSubtreeIfNeeded()
-        #expect(nextHost.frame == viewport.bounds)
-        #expect(viewport.subviews.count == 1)
-    }
-
-    @Test func aTrailingCommandBarAnchorGrowsTowardTheWindowMiddle() {
-        let anchor = CGRect(x: 960, y: 40, width: 220, height: 36)
-        let layout = BrowserCommandBarLayout(
-            availableSize: CGSize(width: 1200, height: 800),
-            style: .compact(anchorFrame: anchor, sidebarWidth: 240, matchesAnchorWidth: false),
-            displayText: "example.com",
-            suggestionCount: 0,
-        )
-        #expect(layout.isTrailingAnchor)
-        #expect(layout.origin.x + layout.panelWidth == anchor.maxX)
-        #expect(layout.origin.x >= BrowserChromeLayout.sidebarOuterPadding)
-    }
-
     @Test func floatingSidebarStaysWhileThePointerIsInTheSafeZonePastItsEdge() {
         let sidebar = CGRect(x: 5, y: 5, width: 300, height: 790)
         let zone = BrowserChromeLayout.sidebarHoverOverlaySafeZone

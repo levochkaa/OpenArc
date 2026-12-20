@@ -128,8 +128,8 @@ own), also in a tab behind the shown one, so clicks and drags count as the perso
 gesture, and `snapshot`, refs and selectors come from a script that reads the page's DOM and keeps its
 elements by ref for as long as the page's document lives; `hover`, `check` and `choose` run on those elements too.
 PDFs, viewport sizes, downloads with the page's cookies, labelled screenshots and element screenshots
-still need Chromium's DevTools. `Tests/OpenArcTests/BrowserAgentEngineTests.swift` runs each action on both kinds of
-page.
+still need Chromium's DevTools. The smoke test's `agent-actions`, `agent-changes` and `agent-sessions` run the
+actions on each engine ([smoke-test.md](smoke-test.md)).
 
 ## Protocol
 

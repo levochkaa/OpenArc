@@ -21,33 +21,6 @@ import Testing
         #expect((0..<40).map { settle.value(at: Double($0) / 120) }.allSatisfy { $0 <= 1.0001 }, "No overshoot")
     }
 
-    @Test func springsMatchTheirStiffnessAndDamping() {
-        // Springs have unit mass: stiffness = ω², damping = 2ζω.
-        for (curve, stiffness, damping) in [
-            (BrowserNativeAnimation.Curve.rowPress, 986.96, 31.42),
-            (.floatingSidebar, 1366.02, 59.13),
-        ] {
-            guard case .spring(let response, let ratio) = curve else {
-                Issue.record("expected a spring")
-                continue
-            }
-            let omega = 2 * Double.pi / response
-            #expect(abs(omega * omega - stiffness) / stiffness < 0.002)
-            #expect(abs(2 * ratio * omega - damping) / damping < 0.002)
-        }
-        // The row press bounces visibly; the floating sidebar barely overshoots.
-        let rowPeak = stride(from: 0.0, to: 0.2, by: 0.005).map(BrowserNativeAnimation.Curve.rowPress.value).max() ?? 0
-        let sidebarPeak = stride(from: 0.0, to: 0.2, by: 0.005)
-            .map(BrowserNativeAnimation.Curve.floatingSidebar.value)
-            .max() ?? 0
-        #expect(rowPeak > 1.1)
-        #expect(sidebarPeak > 1 && sidebarPeak < 1.03)
-        #expect(BrowserNativeAnimation.Curve.hover.duration == 0.1, "Hover fills")
-        #expect(BrowserNativeAnimation.Curve.appearance.duration == 0.15, "Element appearance")
-        #expect(BrowserNativeSidebarRowNSView().pressCurve.duration == BrowserNativeAnimation.Curve.rowPress.duration)
-        #expect(BrowserNativePressableView().pressCurve.duration == BrowserNativeAnimation.Curve.press.duration)
-    }
-
     @Test func synchronousFramesKeepPageAndSidebarTogether() {
         let openSidebar = CGRect(x: 0, y: 0, width: 240, height: 700)
         let closedSidebar = openSidebar.offsetBy(dx: -240, dy: 0)
@@ -91,28 +64,5 @@ import Testing
         try await Task.sleep(for: .milliseconds(250))
         #expect(!view.isHidden)
         #expect(view.alphaValue == 1)
-    }
-
-    @Test func rowsFadeInAndOutOnTheRenderServer() throws {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 240, height: 100),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false,
-        )
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let content = try #require(window.contentView)
-        let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 240, height: 36))
-        content.addSubview(row)
-
-        row.animateInsertion()
-        #expect(row.alphaValue == 1, "Its final look is set at once")
-        #expect(row.layer?.animation(forKey: "insertion") != nil)
-
-        row.removeAnimated(rising: 36)
-        #expect(row.alphaValue == 0)
-        #expect(row.layer?.animation(forKey: "removal") != nil)
-        #expect(row.superview != nil, "It leaves once the fade ends")
     }
 }

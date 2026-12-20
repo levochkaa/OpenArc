@@ -26,7 +26,7 @@ it.
 | `id` | Stable, kebab-case, starts with the area: `toolbar-copy-url-button-copies-and-releases`. |
 | `area` | `window`, `tabs`, `pointer`, `menus`, `toolbar`, `commandbar`, `shortcuts`, `split`, `settings`, `onboarding`, `defaultbrowser`, `updates`, `sync`, `downloads`, `extensions`, `media`, `pages`, `chat`, `agents`, `other`, `l10n`, `perf`, `crash`, `ios`, `web`. |
 | `title` | The behaviour, stated positively, on one line. |
-| `platforms` | Where it is played: `macos-appkit`, `macos-gpui`, `windows`, `linux`, `ios`, `ipados`, `web`. Where the behaviour exists, not where it was reported. |
+| `platforms` | Where it is played: `macos-gpui` (the Mac app), `windows`, `linux`, `ios`, `ipados`, `web`. Where the behaviour exists, not where it was reported. |
 | `priority` | `p0`: what a person meets in the first five minutes (tabs, sidebar, toolbar buttons, command bar, Settings, shortcuts, menus, hover, window drag, updates, sign-in, default browser, import, the welcome, launch and quit). `p1`: common features. `p2`: rare paths and polish. |
 | `preconditions` | The state to start from. |
 | `steps` | `{do, target, detail}`, what a person does. `do` is `click`, `right-click`, `double-click`, `hover`, `move-away`, `drag`, `key`, `type`, `scroll`, `launch`, `relaunch`, `resize`, `wait` or `command` (something outside the window: a CLI call, an installer, a system setting); for touch also `tap`, `long-press`, `swipe`, `pinch`, `rotate`. `target` names the control by its label and place, with its accessibility identifier in backticks where it has one. |
@@ -49,9 +49,9 @@ A check is named as the plan's `automated_by` and `exercised_by` name it:
 | Name | Where |
 | --- | --- |
 | `checks.py:<step>` | a step of the shared Windows and Linux scenario, `script/gpui_shell/checks.py` |
-| `parity.py:<step>` | a step of the Mac comparison of the two interfaces, `script/gpui_shell/parity.py` |
+| `parity.py:<step>` | a step of the Mac scenario, `script/gpui_shell/parity.py` |
 | `smoke_test.py:<check>` | a check of the engine smoke test, `script/smoke_test.py` |
-| a path | a file of tests or a live script: `Tests/OpenArcTests/<File>.swift`, `Desktop/openarc-shell/src/<file>.rs`, `script/verify_appkit_window_ui.swift`, `Backend/tests/<file>.ts` |
+| a path | a file of tests or a live script: `Tests/OpenArcTests/<File>.swift`, `Desktop/openarc-shell/src/<file>.rs`, `Backend/tests/<file>.ts` |
 
 The convention for new steps:
 

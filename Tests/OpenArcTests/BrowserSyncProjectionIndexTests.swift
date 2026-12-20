@@ -3,38 +3,6 @@
 import Foundation
 import Testing
 
-@Test func projectionIndexPreservesSelectionAcrossInterleavedListsAndDefaultSpace() throws {
-    let defaultID = BrowserChromeModel.defaultSpaceID
-    let local = BrowserTabSessionSnapshot(spaces: [
-        .init(id: defaultID, title: "Default", systemImageName: "circle", selectedTabIndex: 2),
-        .init(id: "other", title: "Other", systemImageName: "square", selectedTabIndex: 1),
-    ], tabs: [
-        indexLocalTab("default-temp-a", space: nil),
-        indexLocalTab("other-temp", space: "other"),
-        indexLocalTab("favorite", space: nil, placement: .app),
-        indexLocalTab("default-pin", space: nil, placement: .spacePinned),
-        indexLocalTab("other-pin", space: "other", placement: .spacePinned),
-        indexLocalTab("default-temp-b", space: nil),
-    ])
-    let projected = indexProject([
-        indexSpace(defaultID, rank: 0), indexSpace("other", rank: 1),
-        indexTab("default-temp-b", space: defaultID, rank: 0),
-        indexTab("other-temp", space: "other", rank: 0),
-        indexTab("default-temp-a", space: defaultID, rank: 1),
-        indexTab("favorite", space: "missing-historical-parent", placement: .app, rank: 0),
-        indexTab("other-pin", space: "other", placement: .spacePinned, rank: 9),
-        indexTab("default-pin", space: defaultID, placement: .spacePinned, rank: 9),
-    ], local: local)
-    #expect(projected.tabs.compactMap(\.id) == [
-        "favorite", "default-pin", "default-temp-b", "default-temp-a", "other-pin", "other-temp",
-    ])
-    let spaces = try #require(projected.spaces)
-    // Local sidebar order is pins then temporaries. Global Favorites never use
-    // a Space's selectedTabIndex, even with a nil/default remembered Space.
-    #expect(spaces[0].selectedTabIndex == 1)
-    #expect(spaces[1].selectedTabIndex == 1)
-}
-
 @Test func projectionIndexRetainsNilIdentitySlotsAndRejectsInvalidSelectionIndices() throws {
     let changes = [indexSpace("s"), indexTab("named", space: "s", placement: .spacePinned)]
     for (selected, expected): (Int?, Int?) in [(0, nil), (1, 0), (-1, nil), (2, nil), (nil, nil)] {
@@ -116,30 +84,6 @@ import Testing
     for value in cases {
         let tab = try #require(projected.tabs.first { $0.id == value.id })
         #expect(tab.lastActivityTimestamp == value.expected)
-    }
-}
-
-@Test func projectionIndexCanonicalDatesKeepExactUTCSecondPrecisionAndSkipNilIdentity() throws {
-    let values: [(String, TimeInterval?, String?)] = [
-        ("epoch", 0, "1970-01-01T00:00:00Z"),
-        ("subsecond", 123.125, "1970-01-01T00:02:03Z"),
-        ("pre-epoch", -1.125, "1969-12-31T23:59:58Z"),
-        ("missing", nil, nil),
-    ]
-    let snapshot = BrowserTabSessionSnapshot(tabs: [
-        .init(urlString: "https://no-identity.example/", lastActivityTimestamp: 600),
-    ] + values.map { id, timestamp, _ in
-        .init(id: id, urlString: "https://example.com/", lastActivityTimestamp: timestamp)
-    })
-    let changes = BrowserSyncOutboxProjection.canonicalChanges(snapshot)
-    #expect(changes.filter { $0.entityType == .space }.map(\.entityID) == [BrowserChromeModel.defaultSpaceID])
-    #expect(changes.filter { $0.entityType == .tab }.map(\.entityID) == values.map(\.0))
-    for (index, value) in values.enumerated() {
-        let data = try #require(changes.first { $0.entityID == value.0 }?.tabData)
-        #expect(data.lastActivityAt == value.2)
-        #expect(data.spaceID == BrowserChromeModel.defaultSpaceID)
-        // Skipping an anonymous legacy row does not renumber the remaining v2 ranks.
-        #expect(data.rank == Double(index + 1))
     }
 }
 

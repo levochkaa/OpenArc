@@ -10,6 +10,9 @@ import AppKit
 
     typealias PageSource = (BrowserAppIntentsBridge.Page, BrowserGPUIScriptModel)
 
+    /// The page a new tab without an address opens.
+    private static let defaultNewTabURLString = "https://www.google.com"
+
     let isIncognito: Bool
 
     private let request: Request
@@ -82,7 +85,7 @@ import AppKit
     }
 
     func scriptOpen(url: URL?, spaceID: String?) -> String? {
-        send("open", id: spaceID ?? "", value: url?.absoluteString ?? BrowserChromeModel.defaultNewTabURLString)
+        send("open", id: spaceID ?? "", value: url?.absoluteString ?? Self.defaultNewTabURLString)
     }
 
     func scriptNavigate(id: String, url: String) {

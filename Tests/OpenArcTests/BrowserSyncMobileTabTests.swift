@@ -179,54 +179,6 @@ import Testing
 
 // MARK: - Devices through the coordinator
 
-@Test @MainActor func mobileTabsConvergeAcrossDevicesAndAComputerOnlyReadsThem() async throws {
-    let server = MobileTabSyncServer()
-    let phone = try MobileTabSyncDevice(server: server, name: "phone")
-    let tablet = try MobileTabSyncDevice(server: server, name: "tablet")
-    let mac = try MobileTabSyncDevice(server: server, name: "mac")
-    defer {
-        phone.close()
-        tablet.close()
-        mac.close()
-    }
-    // The phone had tabs before sync carried mobile tabs; its blank tab stays local.
-    phone.applier.local = [
-        .init(id: "a", record: MobileTabSyncServer.record("https://a.example", activity: 10)),
-        .init(id: "blank", record: MobileTabSyncServer.record("about:blank")),
-    ]
-    await phone.start()
-    // The upgrade reads the history once, at the newest version offered, not at each version on the way.
-    #expect(server.calls(of: "phone").starts(with: ["pull:5:1", "pull:7:0"]))
-    #expect(server.live.keys.sorted() == ["a"])
-
-    await tablet.start()
-    #expect(tablet.applier.state?.entries.map(\.id) == ["a"])
-
-    let feed = BrowserMobileTabsFeed { try mac.store.loadSyncMobileTabState() }
-    mac.applier.onChange = { feed.syncMobileTabsDidChange() }
-    await mac.start()
-    #expect(feed.tabs.map(\.record.urlString) == ["https://a.example"])
-
-    // The tablet opens a newer tab; the computer lists it first.
-    tablet.applier.queue([.upsert(id: "b", record: MobileTabSyncServer.record("https://b.example", activity: 20))])
-    await tablet.service.waitForPendingOperations()
-    await mac.pull()
-    #expect(feed.tabs.map(\.id) == ["b", "a"])
-
-    // The phone closes A while the tablet, offline, still writes it: the close wins.
-    tablet.service.setRuntimeActive(false)
-    phone.applier.queue([.delete(id: "a")])
-    await phone.service.waitForPendingOperations()
-    tablet.applier.queue([.upsert(id: "a", record: MobileTabSyncServer.record("https://a.example/late"))])
-    tablet.service.setRuntimeActive(true)
-    await tablet.service.waitForPendingOperations()
-    #expect(server.outcomes.last == .init(operationIndex: 0, status: .rejected, reason: "deleted"))
-    #expect(tablet.applier.state?.entries.map(\.id) == ["b"], "A late write does not bring the tab back")
-    await mac.pull()
-    #expect(feed.tabs.map(\.id) == ["b"])
-    #expect(server.calls(of: "mac").allSatisfy { !$0.hasPrefix("push") }, "A computer never writes mobile tabs")
-}
-
 @Test @MainActor func aServerWithoutMobileTabsKeepsEverythingElseAndMobileTabsReturnWithIt() async throws {
     let server = MobileTabSyncServer()
     let device = try MobileTabSyncDevice(server: server, name: "a")
