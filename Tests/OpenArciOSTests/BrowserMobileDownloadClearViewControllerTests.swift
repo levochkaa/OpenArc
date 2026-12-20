@@ -266,7 +266,8 @@ extension BrowserMobileUITests {
         try await host.waitUntilReady()
         host.layout()
         #expect(host.clearButton.accessibilityIdentifier == "browser.downloads.clear-completed")
-        #expect(host.clearButton.title == String(localized: "Clear Completed…", table: "Mobile"))
+        #expect(host.clearButton.image != nil)
+        #expect(host.clearButton.accessibilityLabel == String(localized: "Clear Completed…", table: "Mobile"))
         let bar = host.navigation.navigationBar
         // UIKit can render a system Done item as an icon. Identify the mounted
         // items through their public accessibility IDs, not a label subtree.

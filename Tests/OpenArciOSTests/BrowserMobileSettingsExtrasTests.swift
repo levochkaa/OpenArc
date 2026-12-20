@@ -3,6 +3,7 @@
 import Foundation
 import Testing
 import UIKit
+import WebKit
 
 /// A throwaway defaults domain for one test.
 private func scratchDefaults() throws -> UserDefaults {
@@ -710,4 +711,42 @@ private func scratchDefaults() throws -> UserDefaults {
     )
     #expect(BrowserMobileSummaries.models(from: list) == ["gpt-6-luna", "gpt-6-mini"])
     #expect(BrowserMobileSummaries.models(from: Data(#"{"data":[{"id":"gpt-6-mini"}]}"#.utf8)) == ["gpt-6-mini"])
+}
+
+@MainActor @Test func clearDataSwitchesPartitionWebKitStorage() {
+    typealias Clear = BrowserMobileClearDataViewController
+    let cache = Clear.types(for: [.cache])
+    let history = Clear.types(for: [.history])
+    let sites = Clear.types(for: [.sites])
+    #expect(cache.contains(WKWebsiteDataTypeDiskCache))
+    #expect(sites.contains(WKWebsiteDataTypeCookies))
+    #expect(sites.contains(WKWebsiteDataTypeLocalStorage))
+    #expect(cache.isDisjoint(with: sites) && cache.isDisjoint(with: history) && sites.isDisjoint(with: history))
+    #expect(Clear.types(for: Set(Clear.Category.allCases)) == WKWebsiteDataStore.allWebsiteDataTypes())
+    #expect(Clear.types(for: []).isEmpty)
+}
+
+@MainActor @Test func groupedArchiveRetainsOrderAcrossSections() {
+    let now = Date()
+    let entries = [0, 0, 1, 8, 10, 16, 75].enumerated().map { index, days in
+        BrowserTabArchiveEntry(
+            id: String(index),
+            tab: .init(id: String(index), urlString: "https://example.com", spaceID: "a"),
+            archivedAt: Calendar.current.date(byAdding: .day, value: -days, to: now)!.timeIntervalSince1970,
+        )
+    }
+    let groups = BrowserMobileArchiveViewController.Section.group(entries, now: now)
+    #expect(groups.map(\.entries.count) == [2, 1, 2, 1, 1])
+    #expect(groups.flatMap(\.entries) == entries)
+}
+
+@MainActor @Test func licenseListPreservesEachProjectsNotice() {
+    let notices = BrowserMobileLicensesViewController.notices(in: """
+    <html><head><style>pre{color:red}</style></head><body>
+    <h1>Credits</h1>Intro<h2>Zebra</h2><pre>Last</pre><h2>Alpha</h2>First</body></html>
+    """)
+    #expect(notices.map(\.name) == ["Alpha", "OpenArc", "Zebra"])
+    #expect(notices[1].html.contains("Intro") && !notices[1].html.contains("First"))
+    #expect(notices[2].html.contains("<pre>Last</pre>"))
+    #expect(notices.allSatisfy { $0.html.contains("<style>") && $0.html.hasSuffix("</body></html>") })
 }

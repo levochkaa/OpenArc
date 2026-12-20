@@ -1,6 +1,7 @@
 // BrowserMobileDownloadsViewController.swift
 
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - BrowserMobileDownloadsPresenting
 
@@ -109,14 +110,15 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         title = Self.localized("Downloads")
         tableView.accessibilityIdentifier = "browser.downloads.list"
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 140
+        tableView.estimatedRowHeight = 68
         tableView.register(BrowserMobileDownloadCell.self, forCellReuseIdentifier: "Download")
         doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         doneButton.accessibilityIdentifier = "browser.downloads.done"
         clearButton = UIBarButtonItem(
-            title: Self.localized("Clear Completed…"), style: .plain,
+            image: UIImage(systemName: "trash"), style: .plain,
             target: self, action: #selector(requestClearCompleted),
         )
+        clearButton.accessibilityLabel = Self.localized("Clear Completed…")
         clearButton.accessibilityIdentifier = "browser.downloads.clear-completed"
         placeBarButtons()
         statusLabel.font = .preferredFont(forTextStyle: .subheadline)
@@ -185,6 +187,13 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
             configure(cell, entry: entries[indexPath.row])
         }
         return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard entries.indices.contains(indexPath.row), entries[indexPath.row].status == .completed,
+              exportingID == nil, !downloads.isDeleting(id: entries[indexPath.row].id) else { return }
+        beginExport(id: entries[indexPath.row].id)
     }
 
     override func tableView(
@@ -719,6 +728,7 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
 
     // MARK: Private
 
+    private let fileIcon = UIImageView()
     private let filenameLabel = UILabel()
     private let statusLabel = UILabel()
     private let progress = UIProgressView(progressViewStyle: .default)
@@ -727,41 +737,41 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
-        let stack = UIStackView(arrangedSubviews: [filenameLabel, statusLabel, progress, actionButton])
-        stack.axis = .vertical
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
-        let actionHeight = actionButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
-        // UIStackView gives a hidden arranged view a required zero height.
-        actionHeight.priority = .init(999)
+        fileIcon.contentMode = .scaleAspectFit
+        fileIcon.preferredSymbolConfiguration = .init(pointSize: 26, weight: .regular)
+        fileIcon.isAccessibilityElement = false
+        let labels = UIStackView(arrangedSubviews: [filenameLabel, statusLabel, progress])
+        labels.axis = .vertical
+        labels.spacing = 2
+        labels.setCustomSpacing(6, after: statusLabel)
+        let row = UIStackView(arrangedSubviews: [fileIcon, labels, actionButton])
+        row.alignment = .center
+        row.spacing = 12
+        row.setCustomSpacing(6, after: labels)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(row)
+        let actionWidth = actionButton.widthAnchor.constraint(equalToConstant: 44)
+        actionWidth.priority = .init(999)
+        let bottom = row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10)
+        bottom.priority = .init(999)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor),
-            actionHeight,
+            row.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor, constant: 6),
+            row.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+            bottom,
+            fileIcon.widthAnchor.constraint(equalToConstant: 32),
+            fileIcon.heightAnchor.constraint(equalToConstant: 36),
+            actionButton.heightAnchor.constraint(equalToConstant: 44),
+            actionWidth,
         ])
-        // A self-sizing row may temporarily retain its old height while a
-        // Dynamic Type change relayouts it. Give extra space to the action.
-        actionButton.setContentHuggingPriority(.init(251), for: .vertical)
-        filenameLabel.setContentHuggingPriority(.init(252), for: .vertical)
-        statusLabel.setContentHuggingPriority(.init(253), for: .vertical)
-        progress.setContentHuggingPriority(.required, for: .vertical)
-        filenameLabel.setContentCompressionResistancePriority(.init(750), for: .vertical)
-        statusLabel.setContentCompressionResistancePriority(.init(751), for: .vertical)
-        actionButton.setContentCompressionResistancePriority(.init(752), for: .vertical)
-        progress.setContentCompressionResistancePriority(.required, for: .vertical)
+        separatorInset = UIEdgeInsets(top: 0, left: 64, bottom: 0, right: 0)
         filenameLabel.font = .preferredFont(forTextStyle: .body)
         filenameLabel.adjustsFontForContentSizeCategory = true
         filenameLabel.numberOfLines = 0
-        statusLabel.font = .preferredFont(forTextStyle: .subheadline)
+        statusLabel.font = .preferredFont(forTextStyle: .footnote)
         statusLabel.adjustsFontForContentSizeCategory = true
         statusLabel.numberOfLines = 0
-        statusLabel.textColor = .secondaryLabel
-        actionButton.titleLabel?.font = .preferredFont(forTextStyle: .body)
-        actionButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        actionButton.titleLabel?.numberOfLines = 0
+        actionButton.setPreferredSymbolConfiguration(.init(pointSize: 19, weight: .medium), forImageIn: .normal)
         actionButton.addTarget(self, action: #selector(activate), for: .touchUpInside)
     }
 
@@ -774,7 +784,16 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     func configure(entry: BrowserMobileDownload, exportPending: Bool, exportAvailable: Bool, deleting: Bool) {
         let prefix = "browser.downloads." + entry.id.uuidString
         accessibilityIdentifier = prefix
+        if filenameLabel.text != entry.filename { showFileIcon(for: entry.filename) }
         filenameLabel.text = entry.filename
+        selectionStyle = entry.status == .completed && exportAvailable && !deleting ? .default : .none
+        statusLabel.accessibilityLabel = nil
+        statusLabel.textColor = entry.status == .failed ? .systemRed : .secondaryLabel
+        actionButton.isHidden = deleting || (entry.status != .downloading && entry.status != .completed)
+        let cancel = entry.status == .downloading
+        actionButton.accessibilityLabel = Self.localized(cancel ? "Cancel" : "Save to Files")
+        actionButton.setImage(UIImage(systemName: cancel ? "xmark.circle.fill" : "square.and.arrow.down"), for: .normal)
+        actionButton.tintColor = cancel ? .secondaryLabel : .systemBlue
         filenameLabel.accessibilityIdentifier = prefix + ".filename"
         statusLabel.accessibilityIdentifier = prefix + ".status"
         progress.accessibilityIdentifier = prefix + ".progress"
@@ -787,7 +806,6 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
             progress.progress = Float(min(1, max(0, Double(entry.receivedBytes) / Double(total))))
         }
         progress.isHidden = entry.status != .downloading || (entry.totalBytes ?? 0) <= 0
-        actionButton.isHidden = entry.status != .downloading && entry.status != .completed
         actionButton.isEnabled = !deleting && (entry.status == .downloading || exportAvailable)
         if deleting {
             statusLabel.text = Self.localized("Deleting…")
@@ -797,11 +815,12 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         switch entry.status {
         case .downloading:
             statusLabel.text = Self.localized("Downloading") + " · " + amount
-            actionButton.setTitle(Self.localized("Cancel"), for: .normal)
         case .completed:
-            statusLabel.text = (exportPending ? Self.localized("Preparing File…") : Self.localized("Completed")) +
-                " · " + received
-            actionButton.setTitle(Self.localized("Save to Files"), for: .normal)
+            let detail = exportPending ? Self.localized("Preparing File…") : entry.sourceURL?.host
+            statusLabel.text = [received, detail].compactMap(\.self).joined(separator: " · ")
+            statusLabel.accessibilityLabel = exportPending
+                ? nil
+                : Self.localized("Completed") + " · " + (statusLabel.text ?? "")
         case .saving:
             statusLabel.text = Self.localized("Saving…")
         case .cancelled:
@@ -809,6 +828,23 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         case .failed:
             statusLabel.text = Self.localized("Failed") + (entry.error.map { "\n" + $0 } ?? "")
         }
+    }
+
+    private func showFileIcon(for filename: String) {
+        let type = UTType(filenameExtension: (filename as NSString).pathExtension) ?? .data
+        let symbol: String
+        let color: UIColor
+        (symbol, color) =
+            switch type {
+            case _ where type.conforms(to: .archive): ("doc.zipper", .systemOrange)
+            case _ where type.conforms(to: .pdf): ("doc.richtext.fill", .systemRed)
+            case _ where type.conforms(to: .image): ("photo.fill", .systemTeal)
+            case _ where type.conforms(to: .movie): ("film.fill", .systemIndigo)
+            case _ where type.conforms(to: .audio): ("music.note", .systemPink)
+            default: ("doc.text.fill", .systemBlue)
+            }
+        fileIcon.image = UIImage(systemName: symbol)
+        fileIcon.tintColor = color
     }
 
     @objc private func activate() { action?() }

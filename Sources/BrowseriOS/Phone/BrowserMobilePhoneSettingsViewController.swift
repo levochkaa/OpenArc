@@ -326,6 +326,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        navigationController?.setToolbarHidden(true, animated: animated)
         refreshDefaultBrowser()
         updateValue(
             BrowserMobileSummaries.signedIn ? String(mobile: "Signed In") : String(mobile: "Sign In"),
@@ -661,8 +662,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             ] + [
                 appLinksRow(),
                 .init(
-                    title: String(mobile: "Clear Website Data"),
-                    symbol: "trash.fill",
+                    title: String(mobile: "Clear Browsing Data…"),
+                    symbol: "eraser.fill",
                     color: .systemRed,
                     id: "browser.settings.clearWebsiteData",
                     isEnabled: true,
@@ -1044,46 +1045,25 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     }
 
     private func confirmClearWebsiteData() {
-        let alert = UIAlertController(
-            title: String(mobile: "Clear Website Data?"),
-            message: String(
-                mobile: "This removes cookies, caches and other data websites keep on this device. You will be signed out of websites. Your tabs stay.",
-            ),
-            preferredStyle: .actionSheet,
-        )
-        alert.addAction(UIAlertAction(
-            title: String(mobile: "Clear Website Data"), style: .destructive,
-        ) { [weak self] _ in self?.clearWebsiteData() })
-        alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
-        if let index = rows.indices
-            .first(where: { rows[$0].contains { $0.id == "browser.settings.clearWebsiteData" } }),
-           let row = rows[index].firstIndex(where: { $0.id == "browser.settings.clearWebsiteData" }),
-           let cell = tableView.cellForRow(at: IndexPath(row: row, section: index))
-        {
-            alert.popoverPresentationController?.sourceView = cell
-            alert.popoverPresentationController?.sourceRect = cell.bounds
+        let sheet = BrowserMobileClearDataViewController(store: websiteDataStore)
+        let navigation = UINavigationController(rootViewController: sheet)
+        navigation.overrideUserInterfaceStyle = traitCollection.userInterfaceStyle
+        navigation.modalPresentationStyle = .formSheet
+        if let presentation = navigation.sheetPresentationController {
+            presentation.detents =
+                if #available(iOS 16, *) {
+                    [.custom { [weak sheet] context in
+                        min(context.maximumDetentValue, sheet?.preferredContentSize.height ?? 340)
+                    }, .large()]
+                } else {
+                    [.medium(), .large()]
+                }
         }
-        present(alert, animated: true)
-    }
-
-    private func clearWebsiteData() {
-        websiteDataStore.removeData(
-            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast,
-        ) {}
+        present(navigation, animated: true)
     }
 
     private func showLicenses() {
-        guard let url = Bundle.main.url(forResource: "Credits", withExtension: "html") else { return }
-        let controller = UIViewController()
-        controller.title = String(mobile: "Open Source Licenses")
-        let webView = WKWebView(frame: .zero, configuration: {
-            let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = .nonPersistent()
-            return configuration
-        }())
-        webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        controller.view = webView
-        navigationController?.pushViewController(controller, animated: true)
+        navigationController?.pushViewController(BrowserMobileLicensesViewController(), animated: true)
     }
 }
 

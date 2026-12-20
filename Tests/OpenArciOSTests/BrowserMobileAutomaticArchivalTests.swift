@@ -193,7 +193,8 @@ extension BrowserMobileUITests {
             defer { window.isHidden = true
                 window.rootViewController = nil
             }
-            let button = try #require(archive.navigationItem.leftBarButtonItem)
+            archive.setEditing(true, animated: false)
+            let button = try #require(archive.toolbarItems?.first)
             #expect(button.accessibilityIdentifier == "browser.archive.timing" && button.isEnabled)
             let identifiers = try #require(button.menu).children.compactMap { ($0 as? UIAction)?.identifier.rawValue }
             #expect(identifiers == ["off", "12h", "24h", "3d", "7d", "30d"].map { "browser.archive.timing." + $0 })

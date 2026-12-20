@@ -352,6 +352,7 @@ extension BrowserMobileUITests {
             let host = try MobileArchivePresentation(workspace: workspace, contentView: engine.hostView)
             defer { host.close() }
             let archive = try await host.open(expectingRows: false)
+            archive.setEditing(true, animated: false)
             let clear = try #require(archive.toolbarItems?
                 .first { $0.accessibilityIdentifier == "browser.archive.clear" })
             try #require(await mobileArchiveEventually {
@@ -373,6 +374,7 @@ extension BrowserMobileUITests {
             let host = try MobileArchivePresentation(workspace: workspace, contentView: engine.hostView)
             defer { host.close() }
             let archive = try await host.open()
+            archive.setEditing(true, animated: false)
             let clear = try #require(archive.toolbarItems?
                 .first { $0.accessibilityIdentifier == "browser.archive.clear" })
             let search = try #require(archive.navigationItem.searchController)

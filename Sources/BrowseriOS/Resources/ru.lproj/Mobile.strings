@@ -433,3 +433,9 @@
 "Preview" = "Просмотр";
 "Signed In" = "Вход выполнен";
 "Chat with ChatGPT in an OpenArc tab. Conversations are saved on this device." = "Общайтесь с ChatGPT во вкладке OpenArc. Беседы сохраняются на этом устройстве.";
+"Clear Browsing Data…" = "Очистить данные браузера…";
+"Clear Data" = "Очистка данных";
+"Clear History" = "Очистить историю";
+"Clear Cache" = "Очистить кеш";
+"Clear Cookies and Site Data" = "Удалить cookie и данные сайтов";
+"Clear" = "Очистить";

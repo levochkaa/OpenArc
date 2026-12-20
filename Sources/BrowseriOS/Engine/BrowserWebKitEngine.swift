@@ -211,6 +211,8 @@ import WebKit
         return parts.count == 3 ? parts.joined(separator: "\n;\n") : ""
     }()
 
+    private static let historyCleared = Notification.Name("BrowserWebKitEngine.historyCleared")
+
     let hostView: UIView = HostView(frame: .zero)
     /// A page in sight whose process ends again this soon after loading
     /// again by itself shows the error instead of looping.
@@ -230,6 +232,7 @@ import WebKit
 
     /// This engine as an extension window, while it runs extensions.
     private var windowAdapter: AnyObject?
+    private var historyObservation: AnyCancellable?
     private let dataStore: WKWebsiteDataStore
     /// The in-memory store all private tabs share; it goes with the last of them.
     private var privateDataStore: WKWebsiteDataStore?
@@ -299,6 +302,9 @@ import WebKit
         self.dataStore = dataStore
         self.enableExtensions = enableExtensions
         super.init()
+        self.historyObservation = NotificationCenter.default
+            .publisher(for: Self.historyCleared, object: dataStore)
+            .sink { [weak self] _ in self?.resetNavigationHistory() }
         (hostView as? HostView)?.onLayout = { [weak self] in self?.applyPendingViewportInsets() }
         if #available(iOS 18.4,*), let extensions {
             self.extensionWindow = BrowserWebKitExtensionWindow(engine: self)
@@ -356,6 +362,10 @@ import WebKit
         let width = insets.left + insets.right
         let height = insets.top + insets.bottom
         return width <= 0 || height <= 0 || (size.width > width && size.height > height)
+    }
+
+    static func clearHistory(in store: WKWebsiteDataStore) {
+        NotificationCenter.default.post(name: historyCleared, object: store)
     }
 
     private static func authenticationOrigin(_ space: URLProtectionSpace) -> String? {
@@ -549,18 +559,7 @@ import WebKit
         if #available(iOS 18.4,*), let tab = extensionTabsByID.removeValue(forKey: id) as? BrowserWebKitExtensionTab {
             extensions?.controller.didCloseTab(tab, windowIsClosing: isShutDown)
         }
-        if let webView = record.webView {
-            idsByWebView.removeValue(forKey: ObjectIdentifier(webView))
-        }
-        record.observations.forEach { $0.invalidate() }
-        record.observations.removeAll()
-        record.webView?.navigationDelegate = nil
-        record.webView?.uiDelegate = nil
-        record.webView?.stopLoading()
-        record.webView?.removeFromSuperview()
-        if mountedWebView === record.webView {
-            mountedWebView = nil
-        }
+        detachWebView(record)
         if record.isPrivate, !records.values.contains(where: \.isPrivate) {
             privateDataStore = nil
         }
@@ -1040,6 +1039,43 @@ import WebKit
             }
         }
         emit(record)
+    }
+
+    private func detachWebView(_ record: Record) {
+        if let webView = record.webView {
+            idsByWebView.removeValue(forKey: ObjectIdentifier(webView))
+        }
+        record.observations.forEach { $0.invalidate() }
+        record.observations.removeAll()
+        record.webView?.navigationDelegate = nil
+        record.webView?.uiDelegate = nil
+        record.webView?.stopLoading()
+        record.webView?.removeFromSuperview()
+        if mountedWebView === record.webView {
+            mountedWebView = nil
+        }
+    }
+
+    /// WebKit owns the back/forward list. Replace only views that have history,
+    /// keeping tab identities and deferring hidden pages' loads until selection.
+    private func resetNavigationHistory() {
+        guard !isShutDown else { return }
+        lastFindText = nil
+        linkPreviewHandoff = nil
+        for record in Array(records.values) where !record.isPrivate {
+            guard let webView = record.webView, webView.canGoBack || webView.canGoForward else { continue }
+            if selectedRuntimeID == record.id { dismissFindInPage() }
+            cancelJavaScriptDialog(runtimeID: record.id)
+            cancelHTTPAuthentication(runtimeID: record.id)
+            let replacement = Record(id: record.id, url: webView.url ?? record.state.url)
+            replacement.prefersDesktop = record.prefersDesktop
+            replacement.textZoom = record.textZoom
+            replacement.state.title = record.state.title
+            records[record.id] = replacement
+            detachWebView(record)
+            emit(replacement)
+            if selectedRuntimeID == record.id { selectTab(id: record.id) }
+        }
     }
 
     private func applyObscuredInsets(to webView: WKWebView) {

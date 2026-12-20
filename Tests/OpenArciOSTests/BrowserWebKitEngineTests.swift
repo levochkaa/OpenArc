@@ -267,6 +267,30 @@ import WebKit
         #expect(BrowserWebKitEngine.viewportInsets(maximum, fit: CGSize(width: 466, height: 678)))
     }
 
+    @Test func clearingHistoryResetsOnlyTheChosenStoreAndKeepsThePage() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let store = WKWebsiteDataStore.nonPersistent()
+        let engine = BrowserWebKitEngine(dataStore: store)
+        defer { engine.shutdown() }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        let second = try fixture.url(path: "second")
+        try engine.createTab(id: "one", url: fixture.url(path: "first"))
+        engine.selectTab(id: "one")
+        try #require(await eventually { recorder.finished("one", title: "First") })
+        engine.navigate(id: "one", url: second)
+        try #require(await eventually { recorder.finished("one", title: "Second") })
+        let original = try #require(engine.webView(for: "one"))
+        BrowserWebKitEngine.clearHistory(in: .nonPersistent())
+        #expect(original.canGoBack && original === engine.webView(for: "one"))
+        BrowserWebKitEngine.clearHistory(in: store)
+        let current = try #require(engine.webView(for: "one"))
+        #expect(current !== original && current.superview === engine.hostView)
+        #expect(await eventually { current.url == second && !current.isLoading })
+        #expect(!current.canGoBack && !current.canGoForward)
+    }
+
     @Test func localHTTPNavigationBackForwardAndSingleMountedTab() async throws {
         let fixture = try LocalBrowserHTTPFixture()
         try await fixture.start()

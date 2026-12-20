@@ -7,6 +7,39 @@ import UIKit
 final class BrowserMobileArchiveViewController: UITableViewController, UISearchResultsUpdating,
     UISearchBarDelegate, UISearchControllerDelegate
 {
+    struct Section {
+        let title: String
+        var entries: [BrowserTabArchiveEntry]
+
+        static func group(
+            _ entries: [BrowserTabArchiveEntry],
+            now: Date = Date(),
+            calendar: Calendar = .current,
+        ) -> [Self] {
+            let formatter = RelativeDateTimeFormatter()
+            formatter.dateTimeStyle = .named
+            let weeks = RelativeDateTimeFormatter()
+            weeks.dateTimeStyle = .numeric
+            let today = calendar.startOfDay(for: now)
+            var result = [Self]()
+            for entry in entries {
+                let date = calendar.startOfDay(for: Date(timeIntervalSince1970: entry.archivedAt))
+                let days = max(0, calendar.dateComponents([.day], from: date, to: today).day ?? 0)
+                let title: String
+                if days == 0 { title = String(mobile: "Today") }
+                else if days < 7 { title = formatter.localizedString(from: DateComponents(day: -days)) }
+                else if days < 35 {
+                    // A standalone weekOfYear component formats as an empty string.
+                    let start = calendar.date(byAdding: .day, value: -(days / 7) * 7, to: today) ?? date
+                    title = weeks.localizedString(for: start, relativeTo: today)
+                } else { title = date.formatted(.dateTime.month(.wide).year()) }
+                if result.last?.title != title { result.append(Self(title: title, entries: [])) }
+                result[result.count - 1].entries.append(entry)
+            }
+            return result
+        }
+    }
+
     // MARK: Private
 
     private enum Removal {
@@ -52,7 +85,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
     private var isQueryInvalid = false
     private var failedRemoval: Removal?
     private var actionError: String?
-    private var entries = [BrowserTabArchiveEntry]()
+    private var sections = [Section]()
     private var cursors: [BrowserTabArchiveCursor?] = [nil]
     private var nextCursor: BrowserTabArchiveCursor?
     private var lastRevision: Int?
@@ -94,7 +127,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         tableView.accessibilityIdentifier = "browser.archive.list"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Archive")
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 80
+        tableView.estimatedRowHeight = 50
         doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         doneButton.accessibilityIdentifier = "browser.archive.done"
         timingButton = UIBarButtonItem(
@@ -117,16 +150,9 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
             image: UIImage(systemName: "trash"), style: .plain,
             target: self, action: #selector(requestClear),
         )
-        clearButton.title = String(mobile: "Clear Archive")
+        clearButton.accessibilityLabel = String(mobile: "Clear Archive")
         clearButton.tintColor = .systemRed
         clearButton.accessibilityIdentifier = "browser.archive.clear"
-        toolbarItems = [
-            newerButton,
-            UIBarButtonItem(systemItem: .flexibleSpace),
-            clearButton,
-            UIBarButtonItem(systemItem: .flexibleSpace),
-            olderButton,
-        ]
         searchController.searchResultsUpdater = self
         searchController.delegate = self
         searchController.searchBar.delegate = self
@@ -135,6 +161,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         searchController.searchBar.placeholder = String(mobile: "Search Archive")
         searchController.searchBar.searchTextField.accessibilityIdentifier = "browser.archive.search"
         navigationItem.searchController = searchController
+        if #available(iOS 26, *) { navigationItem.preferredSearchBarPlacement = .integrated }
         tableView.keyboardDismissMode = .interactive
         navigationItem.hidesSearchBarWhenScrolling = false
         definesPresentationContext = true
@@ -158,7 +185,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         placeBarButtons()
-        navigationController?.setToolbarHidden(false, animated: animated)
+        updateToolbar(animated: animated)
         render()
     }
 
@@ -176,19 +203,55 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         }
     }
 
-    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { entries.count }
+    override func numberOfSections(in _: UITableView) -> Int { max(1, sections.count) }
+
+    override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
+        sections.isEmpty ? 0 : sections[section].entries.count
+    }
+
+    override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
+        sections.isEmpty ? nil : sections[section].title
+    }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "Archive", for: indexPath)
-        let entry = entries[indexPath.row]
+        guard let entry = entry(at: indexPath) else { return cell }
+        let address = entry.tab.urlString
+        let chat = BrowserMobileChatThread.id(in: address) != nil
+        let url = URL(string: address)
         var content = cell.defaultContentConfiguration()
-        content.text = entry.tab.userTitleOverride ?? entry.title ?? entry.tab.urlString
-        let date = Date(timeIntervalSince1970: entry.archivedAt).formatted(date: .abbreviated, time: .shortened)
-        content.secondaryText = entry.tab.urlString + "\n" + date
-        content.textProperties.numberOfLines = 2
-        content.secondaryTextProperties.numberOfLines = 3
+        content.text = entry.tab.userTitleOverride ?? entry.title ?? url?.host ?? address
+        content.secondaryText = chat
+            ? "OpenArc Chat"
+            : address.replacingOccurrences(
+                of: "^https?://", with: "", options: [.regularExpression, .caseInsensitive],
+            )
+        let icons = BrowserMobileFavicons.shared
+        let icon = traitCollection.userInterfaceStyle == .dark
+            ? icons.iconOnDark(forPage: address)
+            : icons.icon(forPage: address)
+        content.image = chat
+            ? UIImage(systemName: "bubble.left.and.bubble.right.fill")
+            : icon ?? UIImage(systemName: "globe")
+        content.imageProperties.maximumSize = CGSize(width: 20, height: 20)
+        content.imageProperties.reservedLayoutSize = CGSize(width: 20, height: 20)
+        content.imageProperties.cornerRadius = 4
+        if icon == nil { content.imageProperties.tintColor = .secondaryLabel }
+        content.imageToTextPadding = 12
+        content.textToSecondaryTextVerticalPadding = 1
+        content.directionalLayoutMargins = .init(top: 6, leading: 14, bottom: 6, trailing: 14)
+        let lines = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 0 : 1
+        content.textProperties.numberOfLines = lines
+        content.textProperties.font = .preferredFont(forTextStyle: .callout)
+        content.secondaryTextProperties.numberOfLines = lines
+        content.secondaryTextProperties.font = .preferredFont(forTextStyle: .caption1)
+        content.secondaryTextProperties.color = .secondaryLabel
         cell.contentConfiguration = content
-        cell.accessoryType = .disclosureIndicator
+        cell.separatorInset = .init(top: 0, left: 46, bottom: 0, right: 0)
+        cell.accessibilityValue = Date(timeIntervalSince1970: entry.archivedAt).formatted(
+            date: .abbreviated,
+            time: .shortened,
+        )
         cell.accessibilityIdentifier = "browser.archive.entry." + entry.id
         cell.accessibilityHint = String(mobile: "Restore Tab")
         cell.selectionStyle = mayRestore ? .default : .none
@@ -198,16 +261,14 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard mayRestore, entries.indices.contains(indexPath.row) else { return }
-        let entry = entries[indexPath.row]
+        guard mayRestore, !isEditing, let entry = entry(at: indexPath) else { return }
         finishSearchThen { [weak self] in self?.selectEntry(entry) }
     }
 
     override func tableView(
         _: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath,
     ) -> UISwipeActionsConfiguration? {
-        guard mayRestore, entries.indices.contains(indexPath.row) else { return nil }
-        let id = entries[indexPath.row].id
+        guard mayRestore, let id = entry(at: indexPath)?.id else { return nil }
         let action = UIContextualAction(
             style: .destructive, title: String(mobile: "Delete"),
         ) { [weak self] _, _, completion in
@@ -219,6 +280,20 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         let configuration = UISwipeActionsConfiguration(actions: [action])
         configuration.performsFirstActionWithFullSwipe = false
         return configuration
+    }
+
+    override func setEditing(_ editing: Bool, animated: Bool) {
+        super.setEditing(editing, animated: animated)
+        updateToolbar(animated: animated)
+    }
+
+    override func tableView(
+        _: UITableView,
+        commit editingStyle: UITableViewCell.EditingStyle,
+        forRowAt indexPath: IndexPath,
+    ) {
+        guard editingStyle == .delete, mayRestore, let id = entry(at: indexPath)?.id else { return }
+        remove(.entry(id))
     }
 
     func updateSearchResults(for searchController: UISearchController) {
@@ -279,13 +354,33 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         updatePresentation()
     }
 
-    /// Shown on its own, the archive has Done and Auto-Archive on either
-    /// side; pushed inside Settings, the back button keeps its place and
-    /// Auto-Archive moves to the right.
+    private func entry(at path: IndexPath) -> BrowserTabArchiveEntry? {
+        guard sections.indices.contains(path.section), sections[path.section].entries.indices.contains(path.row)
+        else { return nil }
+        return sections[path.section].entries[path.row]
+    }
+
     private func placeBarButtons() {
         let isPushed = navigationController.map { $0.viewControllers.first !== self } ?? false
-        navigationItem.leftBarButtonItem = isPushed ? nil : timingButton
-        navigationItem.rightBarButtonItem = isPushed ? timingButton : doneButton
+        navigationItem.leftBarButtonItem = isPushed ? nil : editButtonItem
+        navigationItem.rightBarButtonItem = isPushed ? editButtonItem : doneButton
+    }
+
+    private func updateToolbar(animated: Bool) {
+        var items = [UIBarButtonItem]()
+        if isEditing {
+            items = [timingButton, UIBarButtonItem(systemItem: .flexibleSpace), clearButton]
+        } else {
+            if cursors.count > 1 { items.append(newerButton) }
+            if #available(iOS 26, *) {
+                items.append(navigationItem.searchBarPlacementBarButtonItem)
+            } else if !items.isEmpty { items.append(UIBarButtonItem(systemItem: .flexibleSpace)) }
+            if nextCursor != nil { items.append(olderButton) }
+        }
+        if toolbarItems != items { setToolbarItems(items, animated: animated) }
+        if let navigationController, navigationController.topViewController === self {
+            navigationController.setToolbarHidden(items.isEmpty, animated: animated)
+        }
     }
 
     private func setQuery(_ value: String, debounce: Bool) {
@@ -306,7 +401,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         isLoading = true
         loadError = nil
         isQueryInvalid = false
-        entries = []
+        sections = []
         nextCursor = nil
         tableView.reloadData()
         updatePresentation()
@@ -318,7 +413,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
                 try Task.checkCancellation()
                 let page = try await loader(query, cursor, 50)
                 guard let self, !Task.isCancelled, !isClosing, loadGeneration == generation else { return }
-                entries = page.entries
+                sections = Section.group(page.entries)
                 nextCursor = page.nextCursor
                 isLoading = false
                 tableView.reloadData()
@@ -388,10 +483,11 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
 
     private func updatePresentation() {
         updateTimingMenu()
+        updateToolbar(animated: false)
         newerButton.isEnabled = cursors.count > 1 && !isLoading && !isChangingArchive && !isRetrying
         olderButton.isEnabled = nextCursor != nil && !isLoading && !isChangingArchive && !isRetrying
         // An archive known to be empty, unfiltered and fully loaded has nothing to clear.
-        let knownEmpty = entries.isEmpty && query.isEmpty && cursors.count == 1 && nextCursor == nil
+        let knownEmpty = sections.isEmpty && query.isEmpty && cursors.count == 1 && nextCursor == nil
             && !isLoading && loadError == nil
         clearButton.isEnabled = mayManage && failedRemoval == nil && !knownEmpty
         errorLabel.text = workspace.sessionError ?? actionError ?? loadError ?? interactionError ?? workspace
@@ -401,7 +497,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         retryButton.isEnabled = !isRetrying && !isChangingArchive && !isCapturingBoundary
         tableView.tableHeaderView = errorLabel.text == nil ? nil : statusStack
         sizeStatusHeader()
-        if entries.isEmpty, errorLabel.text == nil {
+        if sections.isEmpty, errorLabel.text == nil {
             var empty = BrowserEmptyList()
             if isLoading || isCapturingBoundary {
                 empty.text = String(mobile: "Loading Archive…")
