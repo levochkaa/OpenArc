@@ -442,6 +442,16 @@ mod tests {
     }
 
     #[test]
+    fn public_server_rename_preserves_only_the_official_session() {
+        let current = "https://api.openarcbrowser.app";
+        let stored = session(Some("https://api.openarc.su/"));
+        assert!(belongs(&stored, current));
+        assert!(!belongs(&stored, "https://api.openarcbrowser.app/custom"));
+        assert!(!belongs(&stored, "http://api.openarcbrowser.app"));
+        assert!(!belongs(&stored, "https://api.openarcbrowser.app:8080"));
+    }
+
+    #[test]
     fn a_session_of_another_server_sends_nothing() {
         assert_eq!(
             pull("http://127.0.0.1:1", &session(Some("https://elsewhere.test")), 0, 7).unwrap_err(),
