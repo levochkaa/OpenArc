@@ -761,10 +761,7 @@ impl PageEngines {
 
     /// Hands a side engine that just started the keys the windows keep from pages.
     fn replay_reserved_keys(&self, engine: &dyn PageEngine) {
-        engine.replace_reserved_keys(&self.reserved_keys.borrow());
-        for (key, id) in self.unhandled_keys.borrow().iter() {
-            engine.reserve_unhandled_key(key, *id);
-        }
+        engine.replace_page_shortcuts(&self.reserved_keys.borrow(), &self.unhandled_keys.borrow());
     }
 
     /// Closes Ladybird's pages and pauses its downloads as the app quits; the launch engine ends the loop.
@@ -902,31 +899,19 @@ impl PageEngine for PageEngines {
 
     /// Update every running engine and the list sent to a side engine when it starts. On Windows the native
     /// hook consumes keys it handles, so Chrome only receives keys the hook left for the page.
-    fn replace_reserved_keys(&self, keys: &[(gpui::Keystroke, u32)]) {
-        self.reserved_keys.replace(keys.to_vec());
-        self.unhandled_keys.borrow_mut().clear();
-        self.launch.replace_reserved_keys(keys);
+    fn replace_page_shortcuts(&self, reserved: &[(gpui::Keystroke, u32)], unhandled: &[(gpui::Keystroke, u32)]) {
+        self.reserved_keys.replace(reserved.to_vec());
+        self.unhandled_keys.replace(unhandled.to_vec());
+        self.launch.replace_page_shortcuts(reserved, unhandled);
         #[cfg_attr(not(any(target_os = "macos", target_os = "linux", windows)), allow(unused_mut))]
         let mut sides = vec![self.webkit.borrow().clone()];
         #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         sides.push(self.ladybird.borrow().clone());
         for side in sides.into_iter().flatten() {
             if !Rc::ptr_eq(&side, &self.launch) {
-                side.replace_reserved_keys(keys);
+                side.replace_page_shortcuts(reserved, unhandled);
             }
         }
-    }
-
-    /// A WebKitGTK side page can also return keys its page has declined.
-    fn reserve_unhandled_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
-        self.unhandled_keys.borrow_mut().push((keystroke.clone(), id));
-        let mut installed = self.launch.reserve_unhandled_key(keystroke, id);
-        if let Some(side) = self.webkit.borrow().as_ref()
-            && !Rc::ptr_eq(side, &self.launch)
-        {
-            installed |= side.reserve_unhandled_key(keystroke, id);
-        }
-        installed
     }
 
     fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
@@ -1497,14 +1482,16 @@ mod tests {
         let (sender, _receiver) = async_channel::unbounded();
         let engines =
             PageEngines::install(Rc::new(crate::engine::NoEngine), EngineKind::None, EngineSetup::default(), sender);
-        engines.replace_reserved_keys(&[(gpui::Keystroke::parse("ctrl-j").unwrap(), 1)]);
-        engines.reserve_unhandled_key(&gpui::Keystroke::parse("ctrl-,").unwrap(), 3);
+        engines.replace_page_shortcuts(
+            &[(gpui::Keystroke::parse("ctrl-j").unwrap(), 1)],
+            &[(gpui::Keystroke::parse("ctrl-,").unwrap(), 3)],
+        );
         assert_eq!(engines.unhandled_keys.borrow().len(), 1);
         let moved = [(gpui::Keystroke::parse("ctrl-k").unwrap(), 2)];
-        engines.replace_reserved_keys(&moved);
+        engines.replace_page_shortcuts(&moved, &[]);
         assert_eq!(engines.reserved_keys.borrow().as_slice(), &moved);
         assert!(engines.unhandled_keys.borrow().is_empty());
-        engines.replace_reserved_keys(&[]);
+        engines.replace_page_shortcuts(&[], &[]);
         assert!(engines.reserved_keys.borrow().is_empty());
     }
 

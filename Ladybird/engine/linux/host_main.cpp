@@ -430,6 +430,18 @@ struct ReservedKey {
     u64 id { 0 };
 };
 static Vector<ReservedKey> s_reserved_keys;
+static Vector<ReservedKey> s_unhandled_keys;
+
+// Only real key-downs receive this tag, which stays in the browser while WebContent processes the key.
+struct ShortcutData final : public Web::BrowserInputData {
+    explicit ShortcutData(u64 shortcut_id)
+        : id(shortcut_id)
+    {
+    }
+
+    u64 id;
+};
+
 // Pending answers from the shell.
 static HashMap<u64, WebView::PermissionPromptCallback> s_permission_answers;
 static u64 s_next_prompt = 1;
@@ -1168,8 +1180,16 @@ static void set_up_callbacks(Page& page)
         emit("context_menu"sv, move(object));
     };
 
-    // Keys the page left alone: the shell's shortcuts were kept from the page before it saw them.
-    view.on_finish_handling_key_event = nullptr;
+    // LibWebView skips this callback if the page consumed the event or cancelled its default action.
+    view.on_finish_handling_key_event = [id](Web::KeyEvent const& event) {
+        auto* page = page_with_id(id);
+        if (!page || page->hidden || event.type != Web::KeyEvent::Type::KeyDown || !event.browser_data)
+            return;
+        auto const& shortcut = as<ShortcutData const>(*event.browser_data);
+        JsonObject object = page_object(*page);
+        object.set("id"sv, id_value(shortcut.id));
+        emit("reserved_key"sv, move(object));
+    };
 
     // A drop the page left alone opens what was dropped, the first in the tab and the rest in new tabs. Text goes into
     // the text field it was dropped on instead, and a link's text too; a link dropped elsewhere opens.
@@ -1437,7 +1457,8 @@ static void handle_window_event(OpenArcX11::Event const& event)
     case Type::KeyDown:
     case Type::KeyUp: {
         auto down = event.type == Type::KeyDown;
-        if (down) {
+        OwnPtr<Web::BrowserInputData> shortcut;
+        if (down && !(event.state & OpenArcX11::LayoutModifiers)) {
             auto name = key_name_for_keysym(event.base_keysym);
             auto modifiers = shell_modifiers(event.state);
             // Escape leaves element fullscreen before the page or the shell's shortcuts see it.
@@ -1452,6 +1473,12 @@ static void handle_window_event(OpenArcX11::Event const& event)
                     object.set("id"sv, id_value(reserved.id));
                     emit("reserved_key"sv, move(object));
                     return;
+                }
+            }
+            for (auto const& key : s_unhandled_keys) {
+                if (!name.is_empty() && key.key == name && key.modifiers == modifiers) {
+                    shortcut = make<ShortcutData>(key.id);
+                    break;
                 }
             }
         }
@@ -1471,7 +1498,9 @@ static void handle_window_event(OpenArcX11::Event const& event)
             if (typed.size() == 1)
                 code_point = typed[0];
         }
-        page->view->enqueue_input_event(key_event(down, event.keysym, event.base_keysym, event.keycode, event.state, code_point, event.repeat));
+        auto key = key_event(down, event.keysym, event.base_keysym, event.keycode, event.state, code_point, event.repeat);
+        key.browser_data = move(shortcut);
+        page->view->enqueue_input_event(move(key));
         break;
     }
     case Type::DragEnter:
@@ -2083,15 +2112,19 @@ static void handle_command(JsonObject const& command)
         return;
     }
     if (name == "reserve"sv) {
-        s_reserved_keys.clear();
-        if (auto keys = command.get_array("keys"sv); keys.has_value()) {
-            keys->for_each([](JsonValue const& value) {
-                if (!value.is_object())
-                    return;
-                auto const& key = value.as_object();
-                s_reserved_keys.append({ get_text(key, "key"sv), static_cast<unsigned>(get_number(key, "mods"sv)), get_id(key, "id"sv) });
-            });
-        }
+        auto replace = [&](StringView group, Vector<ReservedKey>& bindings) {
+            bindings.clear();
+            if (auto keys = command.get_array(group); keys.has_value()) {
+                keys->for_each([&](JsonValue const& value) {
+                    if (!value.is_object())
+                        return;
+                    auto const& key = value.as_object();
+                    bindings.append({ get_text(key, "key"sv), static_cast<unsigned>(get_number(key, "mods"sv)), get_id(key, "id"sv) });
+                });
+            }
+        };
+        replace("keys"sv, s_reserved_keys);
+        replace("unhandled"sv, s_unhandled_keys);
         return;
     }
     if (name == "permission"sv) {

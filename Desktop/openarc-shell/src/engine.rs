@@ -555,6 +555,13 @@ pub trait PageEngine {
         let _ = (page, parent);
         false
     }
+    /// Install both passes together. Out-of-process engines send a single snapshot on a rebind.
+    fn replace_page_shortcuts(&self, reserved: &[(gpui::Keystroke, u32)], unhandled: &[(gpui::Keystroke, u32)]) {
+        self.replace_reserved_keys(reserved);
+        for (key, id) in unhandled {
+            self.reserve_unhandled_key(key, *id);
+        }
+    }
     /// Replaces all keys kept from pages. A press reports the assigned id in `PageEvent::ReservedKey`.
     fn replace_reserved_keys(&self, _keys: &[(gpui::Keystroke, u32)]) {}
     /// Reports `keystroke` as [`PageEvent::ReservedKey`] with `id` when a page leaves it alone: the page sees it

@@ -87,6 +87,8 @@ constexpr unsigned ShiftMask = 1 << 0;
 constexpr unsigned ControlMask = 1 << 2;
 constexpr unsigned AltMask = 1 << 3;
 constexpr unsigned SuperMask = 1 << 6;
+// X11 Mod3/Mod5 (e.g. AltGr) select other characters, not shell shortcuts.
+constexpr unsigned LayoutModifiers = (1 << 5) | (1 << 7);
 constexpr unsigned Button1Mask = 1 << 8;
 constexpr unsigned Button2Mask = 1 << 9;
 constexpr unsigned Button3Mask = 1 << 10;

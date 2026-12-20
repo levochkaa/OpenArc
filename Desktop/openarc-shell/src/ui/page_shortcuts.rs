@@ -90,10 +90,7 @@ impl PageShortcuts {
     }
 
     pub(super) fn install(&self, engine: &dyn PageEngine) {
-        engine.replace_reserved_keys(&self.reserved);
-        for (key, id) in &self.unhandled {
-            engine.reserve_unhandled_key(key, *id);
-        }
+        engine.replace_page_shortcuts(&self.reserved, &self.unhandled);
     }
 
     pub(super) fn action(&self, id: u32) -> Option<Box<dyn Action>> {

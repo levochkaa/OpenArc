@@ -102,8 +102,8 @@ thread_local! {
     static HOST: RefCell<Option<Rc<Host>>> = const { RefCell::new(None) };
     /// Where a web sign-in's end (`openarc-auth://…`) goes.
     static SIGN_IN: RefCell<Option<Rc<dyn Fn(PageId, &str)>>> = const { RefCell::new(None) };
-    /// The keys the windows keep from pages, for the next host process.
-    static RESERVED: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
+    /// Both passes of the shell's shortcuts, for the next host process.
+    static SHORTCUTS: RefCell<Option<Value>> = const { RefCell::new(None) };
 }
 
 fn host() -> Option<Rc<Host>> {
@@ -231,9 +231,8 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
     };
     follow();
     openarc_native::settings::observe_defaults(follow);
-    let reserved = RESERVED.with_borrow(Clone::clone);
-    if !reserved.is_empty() {
-        host.send(json!({ "c": "reserve", "keys": reserved }));
+    if let Some(command) = SHORTCUTS.with_borrow(Clone::clone) {
+        host.send(command);
     }
     log::info!("Ladybird runs in its own process ({})", executable.display());
     true
@@ -1212,21 +1211,24 @@ impl PageEngine for LadybirdHostEngine {
         true
     }
 
-    /// The window's shortcuts reach the shell before the page, as the Chrome engine keeps them.
-    fn replace_reserved_keys(&self, keys: &[(gpui::Keystroke, u32)]) {
-        let keys: Vec<Value> = keys
-            .iter()
-            .map(|(keystroke, id)| {
-                let modifiers = &keystroke.modifiers;
-                let bits = u32::from(modifiers.control)
-                    | (u32::from(modifiers.alt) << 1)
-                    | (u32::from(modifiers.shift) << 2)
-                    | (u32::from(modifiers.platform) << 3);
-                json!({ "key": keystroke.key, "mods": bits, "id": id })
-            })
-            .collect();
-        send(json!({ "c": "reserve", "keys": keys }));
-        RESERVED.set(keys);
+    fn replace_page_shortcuts(&self, reserved: &[(gpui::Keystroke, u32)], unhandled: &[(gpui::Keystroke, u32)]) {
+        fn keys(strokes: &[(gpui::Keystroke, u32)]) -> Vec<Value> {
+            strokes
+                .iter()
+                .map(|(keystroke, id)| {
+                    let modifiers = &keystroke.modifiers;
+                    let bits = u32::from(modifiers.control)
+                        | (u32::from(modifiers.alt) << 1)
+                        | (u32::from(modifiers.shift) << 2)
+                        | (u32::from(modifiers.platform) << 3);
+                    json!({ "key": keystroke.key, "mods": bits, "id": id })
+                })
+                .collect()
+        }
+        // Legacy hosts ignore the extra list and never preempt a shortcut belonging to the site.
+        let command = json!({ "c": "reserve", "keys": keys(reserved), "unhandled": keys(unhandled) });
+        send(command.clone());
+        SHORTCUTS.set(Some(command));
     }
 
     fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
@@ -1436,6 +1438,18 @@ fn picture(page: PageId, full: bool, fraction: [f64; 4], pixel_width: f64, done:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restarted_host_gets_only_the_current_shortcuts_in_their_original_pass() {
+        let reserved = [(gpui::Keystroke::parse("ctrl-shift-2").unwrap(), 1)];
+        let unhandled = [(gpui::Keystroke::parse("ctrl-alt-n").unwrap(), 2)];
+        LadybirdHostEngine.replace_page_shortcuts(&reserved, &unhandled);
+        let command = SHORTCUTS.with_borrow(Clone::clone).unwrap();
+        assert_eq!(command["keys"], json!([{ "key": "2", "mods": 5, "id": 1 }]));
+        assert_eq!(command["unhandled"], json!([{ "key": "n", "mods": 3, "id": 2 }]));
+        LadybirdHostEngine.replace_page_shortcuts(&[], &[]);
+        assert_eq!(SHORTCUTS.take().unwrap(), json!({ "c": "reserve", "keys": [], "unhandled": [] }));
+    }
 
     #[test]
     fn the_apps_pages_come_from_the_shell() {
