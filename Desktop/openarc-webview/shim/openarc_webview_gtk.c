@@ -10,6 +10,7 @@
 #define G_DISABLE_CAST_CHECKS 1
 #define GDK_DISABLE_DEPRECATION_WARNINGS 1
 #include <X11/Xlib.h>
+#include <X11/XKBlib.h>
 #include <cairo.h>
 #include <dlfcn.h>
 #include <gdk/gdkx.h>
@@ -1461,7 +1462,15 @@ static gboolean DispatchKey(GdkEventKey* event, gpointer data, bool after) {
   if (!page || !g_callbacks.reserved_key) {
     return FALSE;
   }
-  const int code = VirtualKey(event->keyval);
+  // The shell binds Shift+2, not Shift+@. Resolve shifted number keys in the
+  // current layout without changing the event WebKit receives for ordinary text.
+  guint keyval = event->keyval;
+  if ((event->state & GDK_SHIFT_MASK) && event->window && event->hardware_keycode) {
+    Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(event->window));
+    const KeySym base = XkbKeycodeToKeysym(display, event->hardware_keycode, event->group, 0);
+    if (base >= GDK_KEY_0 && base <= GDK_KEY_9) keyval = (guint)base;
+  }
+  const int code = VirtualKey(keyval);
   if (!code) {
     return FALSE;
   }
