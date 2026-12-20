@@ -1136,11 +1136,12 @@ class SmokeTest:
                              f"for {COPY_BUNDLE_ID} and its helpers; for the first 10 s, macOS's NotificationCenter "
                              f"window is read every second (cua-driver) for prompts naming {COPY_NAME!r}"}
         problems = []
-        # Ladybird has neither notifications nor the Permissions API; the system log and the banners still tell.
-        unsupported = "unsupported" if self.options.engine == "ladybird" else None
-        if permission not in ("default", unsupported):
+        # WKWebView can deny notifications without prompting. Older Ladybird builds lacked both APIs.
+        engine = self.options.engine
+        if not (permission == "default" or (engine == "webkit" and permission == "denied")
+                or (engine == "ladybird" and permission == "unsupported")):
             problems.append(f"Notification.permission is {permission!r}")
-        if query not in ("prompt", unsupported):
+        if query != "prompt" and not (engine == "ladybird" and query == "unsupported"):
             problems.append(f"permissions.query is {query!r}")
         if requests:
             problems.append(f"the copy asked macOS for notification permission at launch: "

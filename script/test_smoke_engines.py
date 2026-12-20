@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import smoke_test
 
@@ -28,3 +29,27 @@ class SmokeEngineTests(unittest.TestCase):
             with binary.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapping:
                 self.assertEqual(mapping[:], b"test")
                 self.assertIn("OpenArc Framework", smoke.mapped_engines())
+
+
+class LaunchNotificationTests(unittest.TestCase):
+    def check_launch(self, engine, permission, requests=()):
+        smoke = object.__new__(smoke_test.SmokeTest)
+        smoke.options = SimpleNamespace(engine=engine)
+        smoke.server = Mock()
+        smoke.open_tab = Mock(return_value="start")
+        smoke.instance = SimpleNamespace(started_at=0, eval=Mock(side_effect=[permission, "prompt"]))
+        smoke.banners = SimpleNamespace(since=Mock(return_value=[]), samples=10, errors=[])
+        smoke.system_log = Mock()
+        smoke.system_log.requests.return_value = requests
+        return smoke.check_notifications_at_launch()
+
+    def test_only_webkit_can_deny_notifications_without_asking(self):
+        self.assertEqual(self.check_launch("webkit", "denied")["permission"], "denied")
+        for engine in ("chrome", "ladybird"):
+            with self.assertRaisesRegex(smoke_test.CheckFailed, "Notification.permission"):
+                self.check_launch(engine, "denied")
+
+    def test_webkit_still_fails_on_a_system_request(self):
+        request = {"process": "OpenArc", "message": "Requesting authorization"}
+        with self.assertRaisesRegex(smoke_test.CheckFailed, "asked macOS"):
+            self.check_launch("webkit", "denied", [request])
