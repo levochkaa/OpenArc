@@ -411,6 +411,58 @@ pub fn site_search_display_name(name: String, keyword: String) -> String {
     display_name(&name, &keyword)
 }
 
+/// Built-in IDs are generated separately by each installation.
+fn custom(site: &CoreSiteSearch) -> bool {
+    !DEFAULTS.iter().any(|&(name, key, url, color)| {
+        site.name == name && site.keyword == key && site.url_template == url && site.color_hex.as_deref() == Some(color)
+    })
+}
+
+#[uniffi::export(name = "core_site_search_custom")]
+pub fn custom_sites(sites: Vec<CoreSiteSearch>) -> Vec<CoreSiteSearch> {
+    sites.into_iter().filter(custom).collect()
+}
+
+/// Compare by ID so local sorting and edits on unrelated devices do not cause writes.
+#[derive(uniffi::Record)]
+pub struct CoreSiteSearchChanges {
+    pub upsert: Vec<CoreSiteSearch>,
+    pub removed: Vec<String>,
+}
+
+#[uniffi::export(name = "core_site_search_changes")]
+pub fn changes(previous: Vec<CoreSiteSearch>, current: Vec<CoreSiteSearch>) -> CoreSiteSearchChanges {
+    let index: std::collections::HashMap<_, _> = previous.iter().map(|site| (&site.id, site)).collect();
+    let live: std::collections::HashSet<_> = current.iter().map(|site| &site.id).collect();
+    let removed = previous.iter().filter(|site| !live.contains(&site.id)).map(|site| site.id.clone()).collect();
+    let upsert = current.into_iter().filter(|site| index.get(&site.id).copied() != Some(site)).collect();
+    CoreSiteSearchChanges { upsert, removed }
+}
+
+/// Apply a snapshot to the list that existed at request start. Preserve edits made while waiting.
+#[uniffi::export(name = "core_site_search_apply")]
+pub fn apply_snapshot(
+    sent: Vec<CoreSiteSearch>,
+    current: Vec<CoreSiteSearch>,
+    remote: Vec<CoreSiteSearch>,
+) -> Vec<CoreSiteSearch> {
+    let mut result = Vec::new();
+    let mut remaining: std::collections::HashMap<_, _> = remote.iter().map(|s| (&s.id, s)).collect();
+    let base: std::collections::HashMap<_, _> = sent.iter().map(|s| (&s.id, s)).collect();
+    for site in current {
+        let replacement = remaining.remove(&site.id);
+        if base.get(&site.id).copied() == Some(&site) {
+            if let Some(new) = replacement {
+                result.push(new.clone());
+            }
+        } else {
+            result.push(site);
+        }
+    }
+    result.extend(remote.iter().filter(|s| remaining.contains_key(&s.id) && !base.contains_key(&s.id)).cloned());
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -418,6 +470,29 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn shortcuts_sync_only_changes_and_preserve_edits_during_pull() {
+        assert!(custom_sites(defaults()).is_empty());
+        let mut sites = defaults();
+        let mut first = sites.remove(0);
+        first.name = "Personal".into();
+        let second = sites.remove(0);
+        let mut local = first.clone();
+        local.name = "Local".into();
+        let change = changes(vec![first.clone(), second.clone()], vec![local.clone()]);
+        assert_eq!(change.removed, vec![second.id.clone()]);
+        assert_eq!(change.upsert, vec![local.clone()]);
+        let other = sites.remove(0);
+        assert_eq!(
+            apply_snapshot(
+                vec![first.clone(), second.clone()],
+                vec![local.clone()],
+                vec![first, second, other.clone()]
+            ),
+            vec![local, other]
+        );
+    }
 
     #[test]
     fn queries_encode_as_chromium_does() {

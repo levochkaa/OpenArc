@@ -3,13 +3,16 @@
 import Foundation
 import Security
 
-/// Each shortcut is a separate synchronizable item, so adding one on an
-/// offline phone doesn't overwrite additions from an iPad. Built-in sites
-/// stay in the core. Only user-created entries and edits go to Keychain.
+/// The previous version stored one synchronizable Keychain item per shortcut.
+/// Import them once when protected data is available. New changes use account sync.
 enum BrowserMobileSiteSearch {
     static let catalog = coreSiteSearchDefaults()
     static let disabled = "BrowserMobileSettings.siteSearchDisabled"
     static let hidden = "BrowserMobileSettings.hiddenSites"
+
+    static let changed = Notification.Name("BrowserMobileSiteSearch.changed")
+
+    private static let key = "BrowserMobileSettings.customSiteSearches"
 
     private static var query: [String: Any] {
         [
@@ -19,34 +22,41 @@ enum BrowserMobileSiteSearch {
         ]
     }
 
-    static func custom() -> [CoreSiteSearch] {
+    static func custom() -> [CoreSiteSearch] { load() ?? [] }
+
+    static func load() -> [CoreSiteSearch]? {
+        if let data = UserDefaults.standard.data(forKey: key) {
+            return coreSiteSearchesRead(data: data)
+        }
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitAll
         var result: CFTypeRef?
-        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
-              let data = result as? [Data] else { return [] }
-        return data.compactMap { coreSiteSearchesRead(data: $0)?.first }
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        guard status == errSecSuccess || status == errSecItemNotFound, let data = status == errSecItemNotFound
+            ? []
+            : result as? [Data] else { return nil }
+        let sites = data.compactMap { coreSiteSearchesRead(data: $0)?.first }
             .filter { coreSiteSearchIsUsable(keyword: $0.keyword, urlTemplate: $0.urlTemplate) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        UserDefaults.standard.set(coreSiteSearchesWrite(searches: sites), forKey: key)
+        return sites
+    }
+
+    static func store(_ sites: [CoreSiteSearch]) {
+        UserDefaults.standard.set(coreSiteSearchesWrite(searches: sites), forKey: key)
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 
     static func save(_ site: CoreSiteSearch) -> Bool {
-        var request = query
-        request[kSecAttrAccount as String] = site.id
-        let data = coreSiteSearchesWrite(searches: [site])
-        let status = SecItemUpdate(request as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        guard status == errSecItemNotFound else { return status == errSecSuccess }
-        request[kSecValueData as String] = data
-        request[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
-        return SecItemAdd(request as CFDictionary, nil) == errSecSuccess
+        guard let sites = load() else { return false }
+        store(sites.filter { $0.id != site.id } + [site])
+        return true
     }
 
     static func remove(_ site: CoreSiteSearch) -> Bool {
-        var request = query
-        request[kSecAttrAccount as String] = site.id
-        let status = SecItemDelete(request as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
+        guard let sites = load() else { return false }
+        store(sites.filter { $0.id != site.id })
+        return true
     }
 
     static func builtIns(excluding custom: [CoreSiteSearch], defaults: UserDefaults) -> [CoreSiteSearch] {

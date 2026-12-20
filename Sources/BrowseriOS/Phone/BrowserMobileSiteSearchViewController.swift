@@ -26,6 +26,12 @@ final class BrowserMobileSiteSearchViewController: UITableViewController, UISear
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(refresh),
+            name: BrowserMobileSiteSearch.changed,
+            object: nil,
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(refresh),
             name: UIApplication.didBecomeActiveNotification,
             object: nil,
         )
@@ -40,7 +46,7 @@ final class BrowserMobileSiteSearchViewController: UITableViewController, UISear
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
         switch section {
         case 0: String(mobile: "Type a shortcut, then tap the site or press space twice.")
-        case 1: String(mobile: "Custom sites sync with iCloud Keychain on your iPhone and iPad.")
+        case 1: String(mobile: "Custom sites sync across your devices with your OpenArc account.")
         default: nil
         }
     }
@@ -157,6 +163,7 @@ final class BrowserMobileSiteSearchViewController: UITableViewController, UISear
 
     @objc private func refresh() {
         custom = BrowserMobileSiteSearch.custom()
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         builtIns = BrowserMobileSiteSearch.builtIns(excluding: custom, defaults: defaults)
         tableView.reloadData()
     }

@@ -156,6 +156,7 @@ import WebKit
                 lastSyncError = nil
             },
         )
+        service.siteSearchStorage = (BrowserMobileSiteSearch.load, BrowserMobileSiteSearch.store)
         document.attachSyncService(service)
         syncService = service
         serverURL = configuration.baseURL

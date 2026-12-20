@@ -305,6 +305,27 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
         return try await .init(push(.mobileTabs(mutation), authSession: authSession))
     }
 
+    func exchangeSites(_ changes: CoreSiteSearchChanges, auth: BrowserAuthSession) async throws -> [CoreSiteSearch] {
+        guard auth.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
+        let sites = try JSONSerialization.jsonObject(with: coreSiteSearchesWrite(searches: changes.upsert))
+        let data = try JSONSerialization.data(withJSONObject: [
+            "deviceID": auth.deviceID,
+            "upsert": sites,
+            "removed": changes.removed,
+        ])
+        let response = try await authorized(auth) {
+            try await exchange(
+                path: "/v1/sync/site-searches",
+                body: .init(body: data, gzipped: false),
+                accessToken: $0.accessToken,
+            )
+        }
+        guard let result = coreSiteSearchesRead(data: response),
+              result.allSatisfy({ coreSiteSearchIsUsable(keyword: $0.keyword, urlTemplate: $0.urlTemplate) })
+        else { throw BrowserRemoteSyncError.unexpectedResponse(response) }
+        return result
+    }
+
     /// Runs an authenticated request with the device's current access token,
     /// renewed first when it is near its end, and once more with a renewed one
     /// when the server refused it.
@@ -767,6 +788,8 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
 /// class gives it the transport, the appliers and the keychain session, and keeps the timers and the
 /// worker that runs one step at a time.
 @MainActor final class BrowserSyncService: BrowserSyncCoordinating, BrowserAccountSyncControlling {
+    typealias SiteSearchStorage = (read: () -> [CoreSiteSearch]?, write: ([CoreSiteSearch]) -> Void)
+
     // MARK: Private
 
     /// What the core asks of the app, answered on the main actor the core calls from.
@@ -843,6 +866,8 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         subsystem: Bundle.main.bundleIdentifier ?? "com.levochkaa.OpenArc", category: "Sync",
     )
 
+    var siteSearchStorage: SiteSearchStorage?
+
     private let localStore: BrowserSQLiteSessionStore
     private let remoteClient: any BrowserSyncRemoteServing
     private let authSessionStore: any BrowserSyncAuthSessionReading
@@ -868,6 +893,8 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     private weak var mobileTabApplier: (any BrowserSyncMobileTabApplying)?
     private let host = Host()
     private let core: CoreSyncService
+
+    private var siteSearchTask: Task<Void, Never>?
 
     init(
         localStore: BrowserSQLiteSessionStore,
@@ -1097,6 +1124,41 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         }
     }
 
+    /// A server without shortcut sync must not delay or break tab sync.
+    private func syncSites(_ auth: BrowserAuthSession) {
+        guard siteSearchTask == nil, let storage = siteSearchStorage,
+              let client = remoteClient as? BrowserRemoteSyncClient,
+              let context = core.currentContext(), context.session.userId == auth.userID,
+              context.session.deviceId == auth.deviceID, let current = storage.read() else { return }
+        let defaults = UserDefaults.standard
+        let key = "BrowserSiteSearch.sync"
+        let owner = client.baseURL.absoluteString + "/" + auth.userID
+        let localKey = key + ".local." + owner
+        let baselineKey = key + ".remote." + owner
+        var local = current
+        if let last = defaults.string(forKey: key), last != owner {
+            let custom = coreSiteSearchCustom(sites: current)
+            defaults.set(coreSiteSearchesWrite(searches: custom), forKey: key + ".local." + last)
+            let restored = defaults.data(forKey: localKey).flatMap { coreSiteSearchesRead(data: $0) } ?? []
+            local = coreSiteSearchApply(sent: custom, current: current, remote: restored)
+            storage.write(local)
+        }
+        defaults.set(owner, forKey: key)
+        let sent = coreSiteSearchCustom(sites: local)
+        let previous = defaults.data(forKey: baselineKey).flatMap { coreSiteSearchesRead(data: $0) } ?? []
+        let changes = coreSiteSearchChanges(previous: previous, current: sent)
+        siteSearchTask = Task { [weak self] in
+            defer { self?.siteSearchTask = nil }
+            guard let remote = try? await client.exchangeSites(changes, auth: auth),
+                  let self, core.isCurrent(context: context), defaults.string(forKey: key) == owner,
+                  let latest = storage.read() else { return }
+            let updated = coreSiteSearchApply(sent: sent, current: latest, remote: remote)
+            if coreSiteSearchesWrite(searches: updated) !=
+                coreSiteSearchesWrite(searches: latest) { storage.write(updated) }
+            defaults.set(coreSiteSearchesWrite(searches: remote), forKey: baselineKey)
+        }
+    }
+
     /// The core has already dropped the generation's work; stop its timers too.
     private func cancelPendingWork() {
         pendingPushTask?.cancel()
@@ -1190,6 +1252,7 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
                     let response = try await remoteClient.pull(
                         cursor: Int(cursor), protocolVersion: Int(protocolVersion), authSession: .init(session),
                     )
+                    syncSites(.init(session))
                     result = .pulled(response: response.core)
                 } catch {
                     transportError = error

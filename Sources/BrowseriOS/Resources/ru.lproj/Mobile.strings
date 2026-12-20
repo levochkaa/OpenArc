@@ -381,7 +381,7 @@
 "Couldn’t save site search" = "Не удалось сохранить поиск по сайту";
 "Couldn’t summarize this page. Check your summary settings." = "Не удалось составить пересказ. Проверьте настройки пересказа.";
 "Couldn’t update ChatGPT sign-in" = "Не удалось обновить данные входа в ChatGPT";
-"Custom sites sync with iCloud Keychain on your iPhone and iPad." = "Свои сайты можно синхронизировать между iPhone и iPad через Связку ключей iCloud.";
+"Custom sites sync across your devices with your OpenArc account." = "Ваши сайты синхронизируются между устройствами через аккаунт OpenArc.";
 "DNS Ad Blocking" = "Рекламные домены из DNS-фильтра";
 "Desktop Sites When Unfolded" = "Версии для ПК на внутреннем экране";
 "Enable All" = "Включить все";

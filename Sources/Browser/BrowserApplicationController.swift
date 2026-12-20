@@ -5084,6 +5084,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
             }
             boostSyncBridge = bridge
             syncCoordinator?.setBoostApplier(bridge)
+            syncCoordinator?.siteSearchStorage = (
+                { [weak userPreferencesStore] in userPreferencesStore?.siteSearches.map(\.core) },
+                { [weak userPreferencesStore] in userPreferencesStore?.siteSearches = $0.map(BrowserSiteSearch.init) },
+            )
             let feed = BrowserMobileTabsFeed(store: sqliteSessionStore)
             mobileTabsFeed = feed
             BrowserMobileTabsFeed.current = feed

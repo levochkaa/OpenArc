@@ -21787,6 +21787,63 @@ public func FfiConverterTypeCoreSiteSearch_lift(_ buf: RustBuffer) throws -> Cor
 
 
 /**
+ * Compare by ID so local sorting and edits on unrelated devices do not cause writes.
+ */
+public struct CoreSiteSearchChanges: Equatable, Hashable {
+    public var upsert: [CoreSiteSearch]
+    public var removed: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(upsert: [CoreSiteSearch], removed: [String]) {
+        self.upsert = upsert
+        self.removed = removed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSiteSearchChanges: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSiteSearchChanges: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSiteSearchChanges {
+        return
+            try CoreSiteSearchChanges(
+                upsert: FfiConverterSequenceTypeCoreSiteSearch.read(from: &buf), 
+                removed: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSiteSearchChanges, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreSiteSearch.write(value.upsert, into: &buf)
+        FfiConverterSequenceString.write(value.removed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSiteSearchChanges_lift(_ buf: RustBuffer) throws -> CoreSiteSearchChanges {
+    return try FfiConverterTypeCoreSiteSearchChanges.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSiteSearchChanges_lower(_ value: CoreSiteSearchChanges) -> RustBuffer {
+    return FfiConverterTypeCoreSiteSearchChanges.lower(value)
+}
+
+
+/**
  * What the platform does now.
  */
 public struct CoreSleepPlan: Equatable, Hashable {
@@ -53385,6 +53442,36 @@ public func coreSiteProfileRemember(stored: String?, url: String, profile: Strin
     )
 })
 }
+/**
+ * Apply a snapshot to the list that existed at request start. Preserve edits made while waiting.
+ */
+public func coreSiteSearchApply(sent: [CoreSiteSearch], current: [CoreSiteSearch], remote: [CoreSiteSearch]) -> [CoreSiteSearch]  {
+    return try!  FfiConverterSequenceTypeCoreSiteSearch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_apply(
+        FfiConverterSequenceTypeCoreSiteSearch.lower(sent),
+        FfiConverterSequenceTypeCoreSiteSearch.lower(current),
+        FfiConverterSequenceTypeCoreSiteSearch.lower(remote),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchChanges(previous: [CoreSiteSearch], current: [CoreSiteSearch]) -> CoreSiteSearchChanges  {
+    return try!  FfiConverterTypeCoreSiteSearchChanges_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_changes(
+        FfiConverterSequenceTypeCoreSiteSearch.lower(previous),
+        FfiConverterSequenceTypeCoreSiteSearch.lower(current),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchCustom(sites: [CoreSiteSearch]) -> [CoreSiteSearch]  {
+    return try!  FfiConverterSequenceTypeCoreSiteSearch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_custom(
+        FfiConverterSequenceTypeCoreSiteSearch.lower(sites),uniffiCallStatus
+    )
+})
+}
 public func coreSiteSearchDefaults() -> [CoreSiteSearch]  {
     return try!  FfiConverterSequenceTypeCoreSiteSearch.lift(try! rustCall() {
         uniffiCallStatus in
@@ -57472,6 +57559,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_profile_remember() != 49976) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_apply() != 32886) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_changes() != 35055) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_custom() != 873) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_defaults() != 49002) {
