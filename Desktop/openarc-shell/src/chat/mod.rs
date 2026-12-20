@@ -548,7 +548,7 @@ async fn start_session(id: &str, cx: &mut AsyncApp) -> bool {
 
 async fn available_models(process: &AgentProcess) -> Result<Vec<ModelChoice>, String> {
     let reply = process.send(json!({"type":"get_available_models"}).as_object().cloned().unwrap_or_default()).await?;
-    Ok(reply.get("models").and_then(Value::as_array).into_iter().flatten().filter_map(ModelChoice::from_json).collect())
+    Ok(reply.get("models").and_then(Value::as_array).map(|catalog| models::listed(catalog)).unwrap_or_default())
 }
 
 async fn refresh_catalog(chat: &str, process: &Rc<AgentProcess>, cx: &mut AsyncApp) {
@@ -575,7 +575,18 @@ pub fn refresh_models(chat: String, cx: &mut App) {
 
 /// The model in use, its reasoning level and the levels it offers.
 async fn model_state(process: &AgentProcess) -> Result<(Option<ModelChoice>, Option<String>, Vec<String>), String> {
-    let state = process.send(json!({"type": "get_state"}).as_object().cloned().unwrap_or_default()).await?;
+    let mut state = process.send(json!({"type": "get_state"}).as_object().cloned().unwrap_or_default()).await?;
+    // Pi can restore a conversation’s previous model independently of the defaults.
+    if state
+        .get("model")
+        .and_then(ModelChoice::from_json)
+        .is_some_and(|model| !models::supported(&model.provider, &model.id))
+    {
+        let command =
+            json!({"type": "set_model", "provider": files::OPENAI_PROVIDER, "modelId": files::DEFAULT_MODEL_ID});
+        process.send(command.as_object().cloned().unwrap_or_default()).await?;
+        state = process.send(json!({"type": "get_state"}).as_object().cloned().unwrap_or_default()).await?;
+    }
     let model = state.get("model").and_then(ModelChoice::from_json);
     let level = state.get("thinkingLevel").and_then(Value::as_str).map(str::to_owned);
     let levels =

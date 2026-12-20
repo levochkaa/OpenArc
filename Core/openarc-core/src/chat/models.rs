@@ -33,9 +33,19 @@ impl ModelChoice {
     }
 }
 
+/// Pi includes this alias in its catalog, but a ChatGPT account cannot use it.
+pub fn supported(provider: &str, id: &str) -> bool {
+    provider != OPENAI_PROVIDER || !id.eq_ignore_ascii_case("chat-latest")
+}
+
+/// Apply the same filter on startup and when Pi refreshes its catalog.
+pub fn listed(catalog: &[Value]) -> Vec<ModelChoice> {
+    catalog.iter().filter_map(ModelChoice::from_json).filter(|m| supported(&m.provider, &m.id)).collect()
+}
+
 /// The few current models the menu lists until the person changes it.
 pub fn default_shown() -> Vec<String> {
-    let mut shown: Vec<String> = ["chat-latest", DEFAULT_MODEL_ID, "gpt-6.3-astra", "gpt-6.1-terra"]
+    let mut shown: Vec<String> = [DEFAULT_MODEL_ID, "gpt-6.3-astra", "gpt-6.1-terra"]
         .iter()
         .map(|id| format!("{OPENAI_PROVIDER}/{id}"))
         .collect();
@@ -51,7 +61,7 @@ pub fn menu(models: &[ModelChoice], shown: &[String], current: Option<&ModelChoi
     if listed.iter().any(|model| Some(model) != current) { sorted(&listed) } else { sorted(models) }
 }
 
-/// Newest first: Chat Latest, then by the version in the model's ID (GPT-6.2 before GPT-6.1 before GPT-5), the
+/// Newest first: by the version in the model's ID (GPT-6.2 before GPT-6.1 before GPT-5), the
 /// o-series between GPT-4.1 and GPT-5, and models without a version last. One version's models go by name.
 pub fn sorted(models: &[ModelChoice]) -> Vec<ModelChoice> {
     let mut indexed: Vec<(usize, &ModelChoice)> = models.iter().enumerate().collect();
@@ -67,9 +77,6 @@ pub fn sorted(models: &[ModelChoice]) -> Vec<ModelChoice> {
 /// How new a model is, from its ID: higher is newer, and an ID without a version ranks below every version.
 fn rank(model: &ModelChoice) -> f64 {
     let id = model.id.to_lowercase();
-    if id == "chat-latest" {
-        return f64::MAX;
-    }
     if let Some(rest) = id.strip_prefix("gpt-") {
         let (major, rest) = leading_number(rest);
         if let Some(major) = major {
@@ -140,17 +147,13 @@ mod tests {
             model("gpt-4.1", "GPT-4.1"),
             model("o3", "o3"),
             model("gpt-5", "GPT-5"),
-            model("chat-latest", "Chat Latest"),
             model("codex-mini", "Codex Mini"),
             model("gpt-6.2-sol", "GPT-6.2 Sol"),
             model("gpt-6.2-astra", "GPT-6.2 Astra"),
             model("gpt-6.1-terra", "GPT-6.1 Terra"),
         ];
         let names: Vec<String> = sorted(&models).into_iter().map(|model| model.name).collect();
-        assert_eq!(
-            names,
-            ["Chat Latest", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-5", "o3", "GPT-4.1", "Codex Mini"]
-        );
+        assert_eq!(names, ["GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-5", "o3", "GPT-4.1", "Codex Mini"]);
     }
 
     #[test]
@@ -165,5 +168,23 @@ mod tests {
         let other = [model("x-1", "X"), model("y-2", "Y")];
         assert_eq!(menu(&other, &shown, Some(&other[0])).len(), 2);
         assert_eq!(ModelChoice::from_json(&serde_json::json!({"provider": "openai", "id": "unknown"})), None);
+    }
+
+    #[test]
+    fn a_model_a_chatgpt_sign_in_cannot_use_is_not_listed() {
+        let catalog = serde_json::json!([
+            {"provider": "openai", "id": "chat-latest"},
+            {"provider": "openai", "id": "gpt-6.2-sol"},
+            {"provider": "other", "id": "chat-latest"},
+            {"provider": "openai", "id": "unknown"}
+        ]);
+        let models = listed(catalog.as_array().unwrap());
+        assert_eq!(
+            models.iter().map(ModelChoice::key).collect::<Vec<_>>(),
+            ["openai/gpt-6.2-sol", "other/chat-latest"]
+        );
+        assert!(!default_shown().iter().any(|key| key.ends_with("/chat-latest")));
+        let stale = model("chat-latest", "Chat Latest");
+        assert_eq!(menu(&models, &[stale.key()], Some(&stale)).len(), 2);
     }
 }

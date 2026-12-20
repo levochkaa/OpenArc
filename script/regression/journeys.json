@@ -11688,9 +11688,9 @@
       ],
       "expect": [
         "A new installation's chat is on GPT-6.2 Sol with `Medium` reasoning and `Fast` off",
-        "The model menu lists only Chat Latest, GPT-6.3 Astra, GPT-6.2 Sol and GPT-6.1 Terra plus the model in use; o3 and the special models are not in it",
+        "The model menu lists only GPT-6.3 Astra, GPT-6.2 Sol and GPT-6.1 Terra plus the model in use; o3 and the special models are not in it",
         "The menu is ordered newest first by version; o3, once ticked in Models, comes last",
-        "The Models list shows every model the plan offers with a checkbox each",
+        "The Models list shows a checkbox for every supported model. OpenAI Chat Latest is absent from both lists, including after Reset and a catalog refresh",
         "After the relaunch the added model is in the Models list without an app update, o3 is still shown, and a model picked by hand is still the selected one",
         "`Reset` brings the default few back"
       ],

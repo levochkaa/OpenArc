@@ -224,12 +224,17 @@ impl ChatFiles {
     pub fn write_default_model(&self) -> std::io::Result<()> {
         self.make_directories();
         let mut settings = read_object(&self.settings_file());
-        if settings.contains_key("defaultModel") {
-            return Ok(());
+        if let Some(model) = settings.get("defaultModel").and_then(Value::as_str) {
+            let provider = settings.get("defaultProvider").and_then(Value::as_str).unwrap_or(OPENAI_PROVIDER);
+            if models::supported(provider, model) {
+                return Ok(());
+            }
+            // Keep the saved reasoning level when replacing an unsupported model.
+        } else {
+            settings.insert("defaultThinkingLevel".into(), json!(DEFAULT_THINKING_LEVEL));
         }
         settings.insert("defaultProvider".into(), json!(OPENAI_PROVIDER));
         settings.insert("defaultModel".into(), json!(DEFAULT_MODEL_ID));
-        settings.insert("defaultThinkingLevel".into(), json!(DEFAULT_THINKING_LEVEL));
         write_object(&settings, &self.settings_file())
     }
 
@@ -586,6 +591,13 @@ mod tests {
         assert_eq!(settings["defaultModel"], "gpt-6.1-terra");
         assert_eq!(settings["defaultThinkingLevel"], "high");
         assert_eq!(settings["deviceId"], json!(id));
+        // A default the chat no longer lists gives way to the starting model; the reasoning level stays.
+        let gone = models::ModelChoice { provider: "openai".into(), id: "chat-latest".into(), name: "C".into() };
+        files.save_defaults(Some(&gone), None).unwrap();
+        files.write_default_model().unwrap();
+        let settings = read_object(&files.settings_file());
+        assert_eq!(settings["defaultModel"], DEFAULT_MODEL_ID);
+        assert_eq!(settings["defaultThinkingLevel"], "high");
         assert!(!files.is_fast_mode());
         files.set_fast_mode(true);
         assert!(files.is_fast_mode());
