@@ -101,6 +101,12 @@ grows: when C: filled, WSL's disk returned I/O errors and the host stopped. Run 
   framework ships V8's startup snapshot instead, named per architecture as a native build names its context snapshot
   (`snapshot_blob.arm64.bin`, `snapshot_blob.x86_64.bin`; `crossfix.py` edits `gin/v8_initializer.cc` and the
   framework's bundle data, mac only), so the two architectures' frameworks merge into one.
+- For macOS arm64 the Linux host runs `mksnapshot` to generate code for the Mac. Its return address format
+  must match the target V8 stack walker. A mismatch crashed renderer processes on macOS 13.7.4 during a local
+  page load. `crossfix.py` keeps the Linux host convention out of that generator. Build and package compare
+  `V8_ENABLE_CONTROL_FLOW_INTEGRITY` in the two generated Ninja files. After a cross-build change run
+  `prepare`, `build` and `package` for both Mac architectures, then use `OPENARC_CHROME_ENGINE_ARCHS=universal`
+  with `pull`. Verify a local page with JavaScript on Ventura as well as the current Mac.
 - The GN arguments are a shipped Chrome's (official, PGO, ThinLTO, Chrome's codecs, Widevine, no DCHECKs, no field
   trial testing config), with `target_os="mac" use_system_xcode=false` against the hermetic SDK.
 - Windows cross-builds with Visual Studio's C++ tools and the Windows SDK that `script/chromium_host/win_toolchain.sh`

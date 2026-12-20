@@ -168,6 +168,10 @@ Without `--upload` the installers and feed stay in `.build/releases/windows/<ver
    executable carries the app icon (`Desktop/openarc-desktop/windows/openarc.ico`) and its version; `openarc --version`
    prints it. `chromium-version` beside it, which About reads, is the engine's `.chromium-version` (else the
    checkout's `Chromium/VERSION`).
+   Each executable needs the app-local Visual C++ runtime on a clean Windows installation. The layout step
+   copies the release DLLs from the Microsoft toolchain installed by `win-toolchain` into the app root,
+   `chrome-engine` and, when shipped, `ladybird/bin`. The x64 hosts also need `vcruntime140_1.dll` and
+   Ladybird needs `msvcp140.dll`. The release script checks PE32+ headers and architecture before signing.
 3. Signs every program and library without a signature with Authenticode, when a certificate is given (below).
 4. Writes the installer with NSIS (`script/windows/installer.nsi`; `makensis` from Debian's package, unpacked into
    `~/openarc-desktop/tools` on the build host without root), signs it and its uninstaller, and deletes the layout.
