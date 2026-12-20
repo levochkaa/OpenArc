@@ -700,7 +700,7 @@ impl WebApp {
             item(crate::ui::settings::t("browser.menu.copy"), true).nested(1),
             item(crate::ui::settings::t("browser.menu.paste"), true).nested(1),
             item(crate::ui::settings::t("browser.menu.select_all"), true).nested(1),
-            item(t("browser.web_app.cast_action"), has_page),
+            item(t("browser.web_app.cast_action"), self.shown().is_some_and(|page| self.engine.can_cast(page.id))),
         ];
         cx.spawn_in(window, async move |this, cx| {
             let Some(chosen) = anchor.show(cx, position, &items).await else { return };
@@ -723,7 +723,7 @@ impl WebApp {
                 10 => this.print(&PrintWebAppPage, window, cx),
                 11 => this.find_in_page(&FindInPage, window, cx),
                 17 => {
-                    if let Some(page) = this.shown() {
+                    if let Some(page) = this.shown().filter(|page| this.engine.can_cast(page.id)) {
                         this.engine.cast(page.id);
                     }
                 }

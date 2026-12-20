@@ -765,6 +765,9 @@ pub trait PageEngine {
     fn print(&self, page: PageId) {
         let _ = page;
     }
+    fn can_cast(&self, page: PageId) -> bool {
+        self.page_engine_name(page) == "chrome"
+    }
     /// Offers the page to a cast device through the engine's own dialog, where it has one (the Chrome engine's).
     fn cast(&self, page: PageId) {
         let _ = page;

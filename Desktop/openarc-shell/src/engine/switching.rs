@@ -1421,6 +1421,18 @@ mod tests {
     }
 
     #[test]
+    fn casting_follows_the_visible_page_even_after_switching_the_default() {
+        let (sender, _receiver) = async_channel::unbounded();
+        let engines =
+            PageEngines::install(Rc::new(crate::engine::NoEngine), EngineKind::Chrome, EngineSetup::default(), sender);
+        engines.active.set(EngineKind::WebKit);
+        assert!(engines.can_cast(42));
+        engines.active.set(EngineKind::Chrome);
+        assert!(!engines.can_cast(WEBKIT_PAGE_TAG | 42));
+        assert!(!engines.can_cast(LADYBIRD_PAGE_TAG | 42));
+    }
+
+    #[test]
     fn capture_image_uses_the_owning_engine_even_after_switching() {
         struct Fixture;
         impl PageEngine for Fixture {

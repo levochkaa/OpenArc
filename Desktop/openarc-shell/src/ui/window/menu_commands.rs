@@ -104,6 +104,7 @@ pub struct MenuExtras {
     /// The shown page is on the web: View Source and Copy URL as Quote.
     pub web_page: bool,
     pub can_step_find: bool,
+    pub can_cast: bool,
     pub can_picture_in_picture: bool,
     pub in_picture_in_picture: bool,
     /// View ▸ Open Page in WebKit (`Some(false)`) or in Chromium (`Some(true)`, a WebKit page), where the shown page
@@ -327,6 +328,7 @@ impl BrowserWindow {
             devtools_undocked: super::devtools_dock::dock_side() == super::devtools_dock::DockSide::Window,
             web_page,
             can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),
+            can_cast: self.shown_page_id().is_some_and(|page| self.engine.can_cast(page)),
             can_picture_in_picture: shown
                 .is_some_and(|tab| self.tab_media.state(tab.id()).is_some_and(|state| state.video)),
             in_picture_in_picture: shown.is_some_and(|tab| self.tab_media.in_picture_in_picture(tab.id())),
@@ -746,7 +748,7 @@ impl BrowserWindow {
     }
 
     fn cast_page(&mut self, _: &CastPage, _: &mut Window, _: &mut Context<Self>) {
-        if let Some(page) = self.shown_page_id() {
+        if let Some(page) = self.shown_page_id().filter(|&id| self.engine.can_cast(id)) {
             self.engine.cast(page);
         }
     }

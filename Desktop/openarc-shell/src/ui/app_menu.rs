@@ -509,7 +509,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(!extra.can_picture_in_picture),
                 MenuItem::action(crate::ui::settings::t("browser.calendar.join_meeting"), JoinMeeting)
                     .disabled(!extra.can_join_meeting),
-                MenuItem::action(t("browser.menu.cast"), commands::CastPage).disabled(!extra.has_tab),
+                MenuItem::action(t("browser.menu.cast"), commands::CastPage).disabled(!extra.can_cast),
                 MenuItem::action(
                     page_engine_title(extra.page_engine_switch == Some(true)),
                     crate::ui::window::OpenPageInOtherEngine,
