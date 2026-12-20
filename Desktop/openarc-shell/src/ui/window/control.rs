@@ -1150,6 +1150,8 @@ impl BrowserWindow {
         let heading = format!("{}/heading:{}:0", self.session.selected_space().id, crate::session::AGENTS_HEADING);
         let extras = format!("{extras},\"agents_heading\":{}", self.row_places.contains_key(&heading));
         let extras = format!("{extras},\"renaming\":{}", optional(self.renaming_row()));
+        let draft = self.space_draft.as_ref().map(|draft| draft.name.read(cx).text().to_owned());
+        let extras = format!("{extras},\"space_draft\":{}", optional(draft));
         let extras = format!("{extras}{}", self.gesture_state(window));
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",

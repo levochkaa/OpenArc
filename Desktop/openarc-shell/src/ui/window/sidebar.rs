@@ -1022,7 +1022,9 @@ impl BrowserWindow {
         }
         // A Space being set up is a page after the last one.
         let draft_distance = spaces.len() as f32 - position;
-        if self.space_draft.is_some() && draft_distance.abs() < 1. {
+        // The name field already has focus. Keep it in the tree even on the first frames of a
+        // slide across several Spaces, or the window hands its keyboard focus back to the page.
+        if self.space_draft.is_some() {
             let page = self.render_creation_page(width, theme, window, cx);
             // AppKit's pager ends at the line over the footer, half a section's spacing and the line above the dock:
             // the page's buttons stand from there.

@@ -1670,11 +1670,20 @@ SCENARIO: list[dict] = [
     # Its motion from its button, which opens it and closes it again: it scales around its tail while it fades.
     {"name": "create-menu-open-motion", "record_popup": 0.6, "press": "browser.sidebar.create-space"},
     {"name": "create-menu-close-motion", "record_popup": 0.6, "press": "browser.sidebar.create-space"},
+    # Cancel the focused name before committing a different Space. This must leave the current tab intact.
+    {"name": "new-space-cancel-open", "menubar_press": "Spaces > New Space…", "gpui_action": "openarc::NewSpace",
+     "capture": "window", "settle": 1.2, "expect_control": "browser.sidebar.create-space-name", "by_name": True},
+    {"name": "new-space-cancel-type", "type": "Discard me", "expect_draft": True,
+     "settle": 0.8, "by_name": True},
+    {"name": "new-space-cancel", "keys": ["escape"], "expect_draft": False,
+     "settle": 1.0, "by_name": True},
     # Spaces ▸ New Space…: the page after the last Space; a name; Create Space.
     {"name": "new-space", "menubar_press": "Spaces > New Space…", "gpui_action": "openarc::NewSpace",
      "capture": "window", "settle": 1.2},
-    {"name": "new-space-named", "type": "Errands", "settle": 0.8},
-    {"name": "new-space-created", "press": "browser.sidebar.create-space-confirm", "settle": 1.5},
+    {"name": "new-space-named", "type": "Errands", "settle": 0.8,
+     "expect_draft": True},
+    {"name": "new-space-created", "press": "browser.sidebar.create-space-confirm", "settle": 1.5,
+     "expect_draft": False, "expect_space": "Errands"},
     # From the new Space's search prompt to the previous Space's page and back: the address slides back from where
     # the prompt was, then the prompt and its magnifier slide in from where the address started (0.2 s).
     {"name": "address-slide-out", "keys": ["cmd", "alt", "left"], "record": 0.6},
@@ -3510,6 +3519,15 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         settle_both(copies, out / f"{name}.settle")
     shots = {}
     for copy in copies:
+        if "expect_draft" in step:
+            # AXValue on the enclosing GPUI field can be nil even with visible text. Inspect the
+            # resulting draft and selected Space after real typing, Escape or the Create button.
+            state = json.loads(copy.control("state"))
+            expected = step["type"] if step["expect_draft"] else None
+            if "space_draft" not in state or state["space_draft"] != expected:
+                result[f"{copy.kind}_problem"] = f"expected Space draft {expected!r}, got {state.get('space_draft')!r}"
+            if "expect_space" in step and state["space"] != step["expect_space"]:
+                result[f"{copy.kind}_problem"] = f"Create Space left {state['space']!r} selected"
         path = out / f"{name}.{copy.kind}.png"
         if "archive_sheet" in step or step.get("archive_closed"):
             problem = archive_sheet(copy, path, step.get("archive_sheet"))

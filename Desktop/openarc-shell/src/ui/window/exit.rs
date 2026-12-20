@@ -39,6 +39,7 @@ impl BrowserWindow {
     fn can_exit(&self) -> bool {
         self.portrait.is_some()
             || self.command_bar.is_some()
+            || self.space_draft.is_some()
             || self.find_bar.is_some()
             || self.is_page_fullscreen()
             || self.library.section.is_some()
@@ -58,6 +59,8 @@ impl BrowserWindow {
             // A Space card dragged in the Library goes back to its place; the Library stays.
         } else if self.command_bar.is_some() {
             self.dismiss_command_bar(window, cx);
+        } else if self.space_draft.is_some() {
+            self.cancel_creating_space(window, cx);
         } else if self.find_bar.is_some() {
             self.dismiss_find_bar(cx);
             self.focus_page(window, cx);
