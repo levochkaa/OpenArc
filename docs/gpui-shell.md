@@ -3,7 +3,7 @@
 OpenArc's desktop interface: the same window on macOS, Windows and Linux, drawn with
 [GPUI](../ThirdParty/gpui/README.md) in Rust. On the Mac the shell is a library inside the Swift app, which hands it
 the process at launch (**Launch on the Mac** below) and keeps what the shell calls on the Mac: the runtime paths and
-the engine choice, updates, the chat panel, authentication, Apple Intelligence, the scripting classes and App
+the engine choice, updates, speech recognition, authentication, Apple Intelligence, the scripting classes and App
 Intents. On Windows and Linux the shell is the whole app.
 The Mac app's earlier AppKit interface no longer starts for a person, and no check starts it either
 ([gpui-parity.md](gpui-parity.md)).
@@ -127,6 +127,10 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   name and icon: the shell names the release's PNG beside the program in `GPUI_NOTIFICATION_ICON`, which GPUI registers
   with the app id (GPUI patch 0038); on Linux the notification names the app, and its icon and desktop entry by the id
   `openarc` (GPUI patch 0040, which also shows the site's icon on both).
+  GPUI patch 0054 lets Linux close a notification or replace one with the same tag.
+  On Windows and Linux a page's context menu combines the shared layout with the actions Chromium offers
+  for the clicked frame. The shell preserves enabled states, checkmarks and submenu nesting. The engine
+  discards the previous command set when a new menu opens or the frame navigates.
   A page's `getDisplayMedia()` opens the picker in `ui/window/tab_share.rs`. macOS shows the app's own sheet
   (`openarc_native::screen_share`). On Windows and Linux the engine asks Chromium for screen and window names
   and IDs (`DesktopMediaList`, `openarc/embed_display_share.cc`). The optional `display_media_sources` callback

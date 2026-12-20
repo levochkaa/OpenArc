@@ -2921,6 +2921,10 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
          menu_has("Open Link in New Tab", "Open Link in New Window", "Open Link in Split View",
                   "Open Link in Small Window", "Copy Link Address")),
         ("page-menu-link-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        ("page-menu-video-page", open_location(f"{site}/video.html"), dict(shown="Video playing")),
+        ("page-menu-video", lambda: driver.right_click_page(0.5, 0.5),
+         menu_has("Loop", "Show All Controls", "Picture in Picture", "Copy Video Frame", "Save Video Frame As…")),
+        ("page-menu-video-controls", lambda: choose_in_menu("Show All Controls"), dict(menu=None)),
         # An image's: Capture Image… opens the picture in the capture card over the page.
         ("page-menu-image-page", open_location(f"{site}/image.html"), dict(shown="Image")),
         ("page-menu-image", lambda: driver.right_click_page(0.5, 0.5),

@@ -14,7 +14,6 @@ pub mod webkit;
 
 #[cfg(target_os = "macos")]
 pub use ladybird::LadybirdEngine;
-#[cfg(target_os = "macos")]
 pub use ladybird::invalidate_lists as invalidate_ladybird_lists;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub use ladybird::{
@@ -267,9 +266,36 @@ pub enum PageDialogKind {
     SignIn,
 }
 
+/// One row supplied by Chrome. The opaque key is valid only in the menu that issued it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ContextCommand {
+    pub key: String,
+    pub group: String,
+    pub title: String,
+    pub depth: i32,
+    pub enabled: bool,
+    pub checked: bool,
+    pub submenu: bool,
+}
+
+impl ContextCommand {
+    fn parse(row: &serde_json::Value) -> Option<Self> {
+        Some(Self {
+            key: row["key"].as_str()?.to_owned(),
+            group: row["group"].as_str()?.to_owned(),
+            title: row["title"].as_str()?.to_owned(),
+            depth: row["depth"].as_u64()?.min(8) as i32,
+            enabled: row["enabled"].as_bool().unwrap_or(false),
+            checked: row["checked"].as_bool().unwrap_or(false),
+            submenu: row["submenu"].as_bool().unwrap_or(false),
+        })
+    }
+}
+
 /// What a page's context menu was asked over, as the engine tells it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ContextMenuParams {
+    pub commands: Vec<ContextCommand>,
     /// The point, in points from the page's top-left.
     pub x: i32,
     pub y: i32,
@@ -309,6 +335,7 @@ impl ContextMenuParams {
             value.get("edit_flags").and_then(|flags| flags.get(key)).and_then(|v| v.as_bool()).unwrap_or_default()
         };
         Self {
+            commands: value["commands"].as_array().into_iter().flatten().filter_map(ContextCommand::parse).collect(),
             x: number("x"),
             y: number("y"),
             link_url: text("link_url"),

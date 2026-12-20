@@ -23,6 +23,7 @@ enum Choice {
     CopyImage,
     SaveImage(String),
     Command(&'static str),
+    Chrome(String),
     Replace(String),
     AddToDictionary(String),
     Back,
@@ -34,10 +35,16 @@ enum Choice {
     App(String),
 }
 
-/// The menu's items for what was under the pointer, in the core's layout (`openarc_core::page_menu`), as the Mac app
-/// lays out its pages' menus. The engine's items the shell has no command for here (Look Up, Emoji & Symbols,
-/// Speech, Writing Direction, a player's Loop, Show All Controls and video frame items) stay out, as Chrome on Windows
-/// and Linux leaves them out.
+/// Preserve the engine's action and submenu depth. The shared layout supplies media titles.
+fn chrome_command(command: &crate::engine::ContextCommand, title: Option<&PageMenuTitle>) -> (MenuItem, Choice) {
+    let label = title.map(words).unwrap_or_else(|| command.title.clone());
+    let mut item = MenuItem::new(label, command.enabled).nested(command.depth);
+    item.checked = command.checked;
+    let choice = if command.submenu { Choice::None } else { Choice::Chrome(command.key.clone()) };
+    (item, choice)
+}
+
+/// The menu in the core's order. Older engines supply no extra commands.
 fn items(params: &ContextMenuParams, can_go_back: bool, can_go_forward: bool) -> Vec<(MenuItem, Choice)> {
     let context = PageMenuContext {
         link: params.link_url.clone(),
@@ -45,11 +52,19 @@ fn items(params: &ContextMenuParams, can_go_back: bool, can_go_forward: bool) ->
         source: params.src_url.clone(),
         selection: params.selection_text.clone(),
         editable: params.is_editable,
-        can_loop: false,
-        can_toggle_controls: false,
+        can_loop: params.commands.iter().any(|item| item.group == "loop"),
+        can_toggle_controls: params.commands.iter().any(|item| item.group == "controls"),
     };
     // The spelling items Chrome's menu has for the word under the pointer.
-    let mut engine_items = Vec::new();
+    let mut engine_items: Vec<_> = params
+        .commands
+        .iter()
+        .map(|item| EngineMenuItem {
+            key: item.key.clone(),
+            group: item.group.clone(),
+            kind: if item.submenu { "submenu" } else { "command" }.into(),
+        })
+        .collect();
     if params.is_editable && !params.misspelled_word.is_empty() {
         let spelling = |key: String| EngineMenuItem { key, group: "spelling".to_owned(), kind: "command".to_owned() };
         if params.dictionary_suggestions.is_empty() {
@@ -124,7 +139,11 @@ fn items(params: &ContextMenuParams, can_go_back: bool, can_go_forward: bool) ->
                         .ok()
                         .and_then(|index| params.dictionary_suggestions.get(index))
                         .map(|word| (MenuItem::new(word.clone(), true), Choice::Replace(word.clone()))),
-                    _ => None,
+                    name => params
+                        .commands
+                        .iter()
+                        .find(|row| row.key == key || row.group == name && row.depth == 0)
+                        .map(|row| chrome_command(row, title.as_ref())),
                 }
             }
         };
@@ -234,6 +253,7 @@ impl BrowserWindow {
             Choice::CopyImage => engine.context_command(page, "copy_image", "", at),
             Choice::SaveImage(url) => engine.context_command(page, "save_image", &url, at),
             Choice::Command(command) => engine.context_command(page, command, "", at),
+            Choice::Chrome(key) => engine.context_command(page, "menu_item", &key, at),
             Choice::Replace(word) => engine.context_command(page, "replace_misspelling", &word, at),
             Choice::AddToDictionary(word) => engine.context_command(page, "add_to_dictionary", &word, at),
             Choice::Back => engine.command(page, crate::engine::PageCommand::Back),
@@ -373,7 +393,25 @@ mod tests {
     }
 
     #[test]
-    fn a_player_offers_cast_without_the_mac_only_items() {
+    fn chrome_commands_keep_their_group_state_and_unique_action() {
+        let params = ContextMenuParams::from_json(
+            r#"{"media_type":"video","is_editable":true,"commands":[
+          {"key":"1","depth":0,"group":"extension","title":"Tools","enabled":true,"submenu":true},
+          {"key":"2","depth":1,"group":"extension","title":"Mark","enabled":true,"checked":true},
+          {"key":"3","depth":0,"group":"autofill","title":"Fill","enabled":false},
+          {"key":"4","depth":0,"group":"pictureInPicture","title":"PiP","enabled":true}
+        ]}"#,
+        );
+        let menu = items(&params, false, false);
+        let row = |key: &str| &menu.iter().find(|(_, c)| matches!(c, Choice::Chrome(id) if id == key)).unwrap().0;
+        assert_eq!(row("2").depth, 1);
+        assert!(row("2").checked);
+        assert!(!row("3").enabled);
+        assert_eq!(row("4").title.as_deref(), Some("Picture in Picture"));
+    }
+
+    #[test]
+    fn a_player_without_engine_commands_offers_cast_only() {
         let params = ContextMenuParams {
             media_type: "video".to_owned(),
             src_url: "https://example.com/a.mp4".to_owned(),

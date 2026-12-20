@@ -34,8 +34,12 @@
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/unguessable_token.h"
 #include "base/values.h"
 #include "build/build_config.h"
+#include "chrome/app/chrome_command_ids.h"
+#include "chrome/browser/extensions/context_menu_matcher.h"
+#include "chrome/browser/ui/views/renderer_context_menu/render_view_context_menu_views.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
 #include "chrome/browser/devtools/devtools_window.h"
@@ -421,6 +425,85 @@ PageHost* HostFor(Profile* profile) {
   return host;
 }
 
+// Keep Chrome's command delegate alive while the shell shows the menu. Only return commands
+// offered at this point in this document, including children of extension and autofill submenus.
+class PageMenu {
+ public:
+  PageMenu(content::RenderFrameHost& frame, const content::ContextMenuParams& params)
+      : menu_(RenderViewContextMenuViews::Create(frame, params, true, true)) {
+    menu_->Init();
+  }
+
+  base::ListValue Items() {
+    base::ListValue items;
+    Append(menu_->menu_model(), "", 0, true, items);
+    return items;
+  }
+
+  void Choose(const std::string& key) {
+    auto it = commands_.find(key);
+    if (it != commands_.end() && menu_->IsCommandIdEnabled(it->second)) {
+      menu_->ExecuteCommand(it->second, 0);
+    }
+  }
+
+ private:
+  static std::string Group(int id) {
+    if (extensions::ContextMenuMatcher::IsExtensionsCustomCommandId(id))
+      return "extension";
+    if ((id >= IDC_CONTENT_CONTEXT_AUTOFILL_FEEDBACK &&
+         id <= IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_USE_PASSKEY_FROM_ANOTHER_DEVICE) ||
+        id == IDC_CONTENT_CONTEXT_GENERATEPASSWORD || id == IDC_CONTENT_CONTEXT_SHOWALLSAVEDPASSWORDS ||
+        id == IDC_CONTENT_CONTEXT_USE_PASSKEY_FROM_ANOTHER_DEVICE)
+      return "autofill";
+    if (RenderViewContextMenuBase::IsContentCustomCommandId(id))
+      return "custom";
+    switch (id) {
+      case IDC_CONTENT_CONTEXT_PICTUREINPICTURE: return "pictureInPicture";
+      case IDC_CONTENT_CONTEXT_LOOP: return "loop";
+      case IDC_CONTENT_CONTEXT_CONTROLS: return "controls";
+      case IDC_CONTENT_CONTEXT_SAVEVIDEOFRAMEAS: return "saveVideoFrameAs";
+      case IDC_CONTENT_CONTEXT_COPYVIDEOFRAME: return "copyVideoFrame";
+      default: return "";
+    }
+  }
+
+  void Append(const ui::MenuModel& model, const std::string& parent, int depth,
+              bool enabled, base::ListValue& items) {
+    if (depth > 8)
+      return;
+    for (size_t i = 0; i < model.GetItemCount(); ++i) {
+      if (model.GetTypeAt(i) == ui::MenuModel::TYPE_SEPARATOR || !model.IsVisibleAt(i))
+        continue;
+      const int id = model.GetCommandIdAt(i);
+      const std::string group = parent.empty() ? Group(id) : parent;
+      if (group.empty())
+        continue;
+      const bool active = enabled && model.IsEnabledAt(i);
+      auto* submenu = model.GetSubmenuModelAt(i);
+      base::DictValue entry;
+      const std::string key = token_ + ":" + base::NumberToString(items.size());
+      entry.Set("key", key);
+      entry.Set("group", group);
+      entry.Set("title", model.GetLabelAt(i));
+      entry.Set("enabled", active);
+      entry.Set("checked", model.IsItemCheckedAt(i));
+      entry.Set("depth", depth);
+      entry.Set("submenu", submenu != nullptr);
+      items.Append(std::move(entry));
+      if (submenu) {
+        Append(*submenu, group, depth + 1, active, items);
+      } else if (active && model.GetTypeAt(i) != ui::MenuModel::TYPE_TITLE) {
+        commands_.emplace(key, id);
+      }
+    }
+  }
+
+  const std::string token_ = base::UnguessableToken::Create().ToString();
+  std::unique_ptr<RenderViewContextMenu> menu_;
+  std::map<std::string, int> commands_;
+};
+
 class Page : public content::WebContentsObserver, public find_in_page::FindResultObserver {
  public:
   // A page OpenArc made, or one Chrome opened that OpenArc takes (`opened`); it shows once Attach places it.
@@ -434,6 +517,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   }
 
   ~Page() override {
+    menu_.reset();
     find_observation_.Reset();
     Observe(nullptr);
     if (web_view_) {
@@ -656,7 +740,18 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   }
 
   // The frame and point of the page's last context menu, which page_context_command acts on.
-  void SetContextMenuFrame(content::RenderFrameHost& frame) { menu_frame_ = frame.GetGlobalId(); }
+  base::ListValue OpenMenu(content::RenderFrameHost& frame, const content::ContextMenuParams& params) {
+    menu_frame_ = frame.GetGlobalId();
+    menu_ = std::make_unique<PageMenu>(frame, params);
+    return menu_->Items();
+  }
+  void ChooseMenuItem(const std::string& key) {
+    auto* frame = content::RenderFrameHost::FromID(menu_frame_);
+    if (menu_ && frame && frame->IsActive() && content::WebContents::FromRenderFrameHost(frame) == contents_) {
+      auto menu = std::move(menu_);
+      menu->Choose(key);
+    }
+  }
   content::RenderFrameHost* ContextMenuFrame() const {
     content::RenderFrameHost* frame = content::RenderFrameHost::FromID(menu_frame_);
     if (frame && content::WebContents::FromRenderFrameHost(frame) == contents_) {
@@ -667,6 +762,10 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
 
   // content::WebContentsObserver
   void DidFinishNavigation(content::NavigationHandle* navigation) override {
+    if (navigation->HasCommitted() && !navigation->IsSameDocument() &&
+        (navigation->IsInPrimaryMainFrame() || navigation->GetRenderFrameHost()->GetGlobalId() == menu_frame_)) {
+      menu_.reset();
+    }
     if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted()) {
       Notify(g_events.address_changed, id_, contents_->GetLastCommittedURL().spec().c_str());
       // A page that Back or Forward restores from the back-forward cache sets no title, so TitleWasSet never comes.
@@ -739,6 +838,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     Notify(g_events.render_process_gone, id_, static_cast<int>(status));
   }
   void WebContentsDestroyed() override {
+    menu_.reset();
     // Chrome closed the page itself (window.close()): the shell's tab goes.
     PagesByContents().erase(contents_);
     contents_ = nullptr;
@@ -814,6 +914,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   // The last level security_changed reported; -1 before the first.
   int security_level_ = -1;
   content::GlobalRenderFrameHostId menu_frame_;
+  std::unique_ptr<PageMenu> menu_;
   bool audible_ = false;
   std::set<content::MediaPlayerId> playing_;
   std::set<content::MediaPlayerId> stopped_;
@@ -1321,7 +1422,7 @@ bool PageOpenURL(content::WebContents* source,
                  bool user_gesture) {
   Page* page = PageFor(source);
   // Same-tab requests need the transition and frame checks in HandOverThrottle first.
-  return page && disposition != WindowOpenDisposition::CURRENT_TAB &&
+  return page && disposition != WindowOpenDisposition::kCurrentTab &&
          Ask(g_events.opens_elsewhere, page->id(), url.spec().c_str(), static_cast<int>(disposition), user_gesture);
 }
 
@@ -1349,7 +1450,7 @@ class HandOverThrottle : public content::NavigationThrottle {
     }
     Page* page = PageFor(handle->GetWebContents());
     return page && Ask(g_events.opens_elsewhere, page->id(), handle->GetURL().spec().c_str(),
-                       static_cast<int>(WindowOpenDisposition::CURRENT_TAB), true)
+                       static_cast<int>(WindowOpenDisposition::kCurrentTab), true)
                ? CANCEL
                : PROCEED;
   }
@@ -1410,7 +1511,6 @@ bool PageContextMenu(content::RenderFrameHost& frame, const content::ContextMenu
   if (!page || !g_events.context_menu) {
     return false;
   }
-  page->SetContextMenuFrame(frame);
   base::DictValue edit;
   edit.Set("can_undo", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanUndo) != 0);
   edit.Set("can_redo", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanRedo) != 0);
@@ -1425,6 +1525,7 @@ bool PageContextMenu(content::RenderFrameHost& frame, const content::ContextMenu
     suggestions.Append(suggestion);
   }
   base::DictValue menu;
+  menu.Set("commands", page->OpenMenu(frame, params));
   menu.Set("x", params.x);
   menu.Set("y", params.y);
   menu.Set("link_url", params.link_url.is_valid() ? params.link_url.spec() : std::string());
@@ -2033,7 +2134,9 @@ void ContextCommand(oa_chrome_page_id page, const char* command, const char* arg
   const std::string_view name = command;
   const std::string text = argument ? argument : "";
   content::RenderFrameHost* frame = found->ContextMenuFrame();
-  if (name == "inspect") {
+  if (name == "menu_item") {
+    found->ChooseMenuItem(text);
+  } else if (name == "inspect") {
     if (frame) {
       DevToolsWindow::InspectElement(frame, x, y);
     }
