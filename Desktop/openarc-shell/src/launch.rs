@@ -309,6 +309,10 @@ fn chrome_feature_switches() -> Vec<String> {
         cfg!(target_os = "linux") && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
     let mut switches =
         if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() };
+    // GPUI embeds each page in an X11 child window. On a Wayland desktop Chrome would otherwise select its
+    // native Wayland backend, which cannot draw into the XWayland window that owns the page.
+    #[cfg(target_os = "linux")]
+    switches.push("--ozone-platform=x11".to_owned());
     // An AppImage cannot carry Chrome's setuid sandbox helper; its AppRun sets this where the system forbids the
     // user namespaces Chrome's own sandbox needs, which would stop Chrome at start (script/release_linux/AppRun).
     if cfg!(target_os = "linux") && std::env::var_os("OPENARC_CHROME_NO_SANDBOX").is_some_and(|value| value == "1") {
@@ -316,6 +320,14 @@ fn chrome_feature_switches() -> Vec<String> {
         switches.push("--no-sandbox".to_owned());
     }
     switches
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn chromium_uses_the_same_window_system_as_the_page_holder() {
+    let switches = chrome_feature_switches();
+    let backends: Vec<_> = switches.iter().filter_map(|arg| arg.strip_prefix("--ozone-platform=")).collect();
+    assert_eq!(backends, ["x11"]);
 }
 
 /// Windows and Linux: Chrome owns the process, so the shell hands it over: Chrome's executable starts with the
