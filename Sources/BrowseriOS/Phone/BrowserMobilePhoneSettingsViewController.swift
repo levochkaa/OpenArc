@@ -124,7 +124,7 @@ enum BrowserMobileDefaultBrowser {
 
 /// Where Settings sends questions and the legal pages.
 enum BrowserMobileSupport {
-    static let address = "support@openarc.su"
+    static let address = "support@openarcbrowser.app"
     static let privacyPolicyURL = URL(string: "https://openarcbrowser.app/privacy/")!
     static let termsURL = URL(string: "https://openarcbrowser.app/terms/")!
 

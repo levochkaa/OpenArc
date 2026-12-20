@@ -5,7 +5,7 @@
 Report security problems privately. Do not open a public issue.
 
 - Preferred: [open a private report](https://github.com/levochkaa/OpenArc/security/advisories/new) on GitHub.
-- Or write to [support@openarc.su](mailto:support@openarc.su).
+- Or write to [support@openarcbrowser.app](mailto:support@openarcbrowser.app).
 
 Include the affected version, the steps to reproduce and what an attacker gains. We reply as soon as we can and tell you when the fix ships.
 

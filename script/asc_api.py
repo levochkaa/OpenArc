@@ -616,7 +616,7 @@ def main() -> None:
     external.add_argument("group")
     external.add_argument("build_id")
     external.add_argument("--whats-new", help="What to Test text for the build")
-    external.add_argument("--feedback-email", default="support@openarc.su")
+    external.add_argument("--feedback-email", default="support@openarcbrowser.app")
     external.set_defaults(func=cmd_external_build)
 
     status = commands.add_parser("build-status", help="print a build's processing and TestFlight state")

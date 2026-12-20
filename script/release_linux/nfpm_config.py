@@ -55,7 +55,7 @@ def main() -> None:
         "release": "1",
         "section": "web",
         "priority": "optional",
-        "maintainer": "OpenArc <support@openarc.su>",
+        "maintainer": "OpenArc <support@openarcbrowser.app>",
         "description": "A web browser with a sidebar of Spaces and tabs.",
         "vendor": "OpenArc",
         "homepage": "https://openarcbrowser.app",

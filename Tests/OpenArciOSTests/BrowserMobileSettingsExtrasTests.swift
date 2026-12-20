@@ -137,7 +137,7 @@ private func scratchDefaults() throws -> UserDefaults {
 @MainActor @Test func mobileContactWritesToSupportNamingTheVersionAndSystem() {
     let url = BrowserMobileSupport.contactURL(version: "0.4.3", build: "20", system: "iOS 27.2")
     #expect(url.scheme == "mailto")
-    #expect(url.absoluteString == "mailto:support@openarc.su?subject=OpenArc%200.4.3%20(20),%20iOS%2027.2")
+    #expect(url.absoluteString == "mailto:support@openarcbrowser.app?subject=OpenArc%200.4.3%20(20),%20iOS%2027.2")
     #expect(BrowserMobileSupport.privacyPolicyURL.absoluteString == "https://openarcbrowser.app/privacy/")
     #expect(BrowserMobileSupport.termsURL.absoluteString == "https://openarcbrowser.app/terms/")
 }
