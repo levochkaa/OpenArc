@@ -1783,7 +1783,9 @@ class SmokeTest:
         if values != ["untouched", "2026-11-12", "09:30", True, True]:
             wrong["input"] = values
         steps["popup"] = agent("click", "#child")
-        children = [t for t in agent("tabs") if t.get("yours") and t["id"] != opened["tab"]]
+        # The tab can come a moment after the click's answer (Ladybird, in a long run).
+        children = wait_until(
+            lambda: [t for t in agent("tabs") if t.get("yours") and t["id"] != opened["tab"]], 3, 0.1) or []
         if len(children) != 1 or children[0].get("selected") or children[0].get("current"):
             wrong["popup"] = children
         else:
