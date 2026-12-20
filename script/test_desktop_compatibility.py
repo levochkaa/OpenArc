@@ -42,6 +42,16 @@ class DesktopCompatibilityTests(unittest.TestCase):
         return {(row["id"], row["engine"], row["scenario"]): row
                 for row in matrix({"runs": list(runs)}, self.root)}
 
+    def test_windows_page_shortcuts_assert_the_actual_engine(self):
+        for engine in ("webview2", "ladybird"):
+            for failures, expected in (((), "pass"), (("wrong engine",), "fail")):
+                run = self.report([desktop("page-key-open", *failures), desktop("page-key-kept")],
+                                  platform="windows", engine=engine)
+                cells = self.cells(run)
+                self.assertEqual(cells["run", engine, "page-key-open"]["status"], expected)
+                self.assertEqual(cells["run", engine, "page-key-kept"]["status"],
+                                 "review" if failures else "pass")
+
     def test_shared_scenarios_and_evidence(self):
         linux = self.report([desktop("window"), desktop("find-matches", "no match")])
         mac = self.report(smoke(dict(name="find-in-page", status="pass")), "smoke", id="mac")

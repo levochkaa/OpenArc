@@ -140,8 +140,10 @@ def desktop_results(run, steps):
         elif system:
             scenario = {"shortcut-from-page": "page-shortcut", "shortcut-closed": "page-shortcut-closed"}.get(name, name)
 
+        # The Windows page shortcut fixture calls verify_engine on the visible page before sending input.
         # A direct Ladybird run omits the switch. Its page check asserts the engine of the visible tab.
         if (name in ("ladybird-switch", "ladybird-back", "webview-active", "switch-to-chromium", "switch-back")
+                or (run["platform"] == "windows" and name == "page-key-open")
                 or (engine == "ladybird" and name == "ladybird-page")):
             active = target if ok else None
         if not ok:
