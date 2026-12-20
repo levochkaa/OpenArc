@@ -71,6 +71,8 @@ const SAME_AS_MAC: &[(&str, Keep)] = &[
     ("restoreLastClosedTab", Keep::Reserved),
     ("newWindow", Keep::Reserved),
     ("newIncognitoWindow", Keep::Reserved),
+    // Ctrl+Alt can be AltGr. Give page text input and the IME priority over the launcher.
+    ("newLittleWindow", Keep::Unhandled),
     ("savePage", Keep::Unhandled),
     ("printPage", Keep::Unhandled),
     ("findNext", Keep::Unhandled),
@@ -313,6 +315,23 @@ mod tests {
         assert_eq!(for_mac_shortcut("[", COMMAND), shortcut("[", COMMAND));
         assert_eq!(extra_shortcuts("reload"), vec![shortcut(F5, 0)]);
         assert_eq!(extra_shortcuts("archiveTab"), vec![shortcut(F4, COMMAND)]);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn little_window_from_a_page_yields_to_text_input_and_custom_shortcuts() {
+        use super::super::small_window::NewSmallWindow;
+
+        let key = Keystroke::parse("ctrl-alt-n").unwrap();
+        let launcher = |overrides: &[String]| {
+            specs(overrides)
+                .into_iter()
+                .find(|(text, ..)| same_keystroke(&Keystroke::parse(super::super::keys(text.clone())).unwrap(), &key))
+        };
+        let (_, action, keep) = launcher(&[]).unwrap();
+        assert!(action.as_any().is::<NewSmallWindow>());
+        assert_eq!(keep, Keep::Unhandled);
+        assert!(launcher(&["newLittleWindow".to_owned()]).is_none());
     }
 
     #[cfg(not(target_os = "macos"))]

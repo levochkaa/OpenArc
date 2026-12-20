@@ -257,7 +257,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     let switcher = tab_switcher::key_bindings();
     page.extend(switcher.iter().cloned().map(|binding| (binding, Keep::Reserved)));
     cx.bind_keys(switcher);
-    cx.bind_keys(small_window::key_bindings(primary));
+    cx.bind_keys(leave(small_window::key_bindings(primary)));
     cx.bind_keys(peek::key_bindings(primary));
     cx.bind_keys(file_viewer::key_bindings(primary));
     cx.bind_keys(web_app::key_bindings(primary));
