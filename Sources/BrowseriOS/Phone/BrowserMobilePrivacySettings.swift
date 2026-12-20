@@ -1,5 +1,6 @@
 // BrowserMobilePrivacySettings.swift
 
+import Combine
 import WebKit
 
 // MARK: - BrowserMobilePrivacySettings
@@ -8,17 +9,44 @@ final class BrowserMobilePrivacySettings: UITableViewController {
     private typealias Filter = BrowserMobileFilter
     private typealias Privacy = BrowserMobilePrivacy
 
+    private struct Exception {
+        let site: String
+        let kinds: [BrowserFilterListKind]
+    }
+
     var defaults = UserDefaults.standard
     var store = WKWebsiteDataStore.default()
     var more = false
 
-    private var extras: [Filter] { Filter.allCases.filter { $0 != .adult } }
+    private var exceptions = [Exception]()
+    private var updaterObservation: AnyCancellable?
+
+    private var updating: Bool {
+        BrowserFilterListUpdater.shared.isUpdating || Filter.allCases.contains { Privacy.shared.loading($0) }
+    }
+
+    private var canUpdate: Bool {
+        !updating &&
+            (BrowserMobileContentBlocking.settings(defaults).isEnabled || Filter.allCases
+                .contains { $0.enabled(defaults) })
+    }
+
+    private var extras: [Filter] { Filter.allCases.filter { $0 != .adult && $0 != .annoyances } }
     private var core: [BrowserFilterListKind] { BrowserFilterListKind.mobileOrder }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = more ? String(mobile: "More Block Lists") : String(mobile: "Privacy & Security")
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: Privacy.changed, object: nil)
+        if !more {
+            tableView.accessibilityIdentifier = "browser.contentBlocking"
+            updaterObservation = BrowserFilterListUpdater.shared
+                .changes
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in
+                    MainActor.assumeIsolated { self?.refresh() }
+                }
+        }
         if more {
             navigationItem.rightBarButtonItem = UIBarButtonItem(
                 title: String(mobile: "Enable All"),
@@ -41,20 +69,26 @@ final class BrowserMobilePrivacySettings: UITableViewController {
         refresh()
     }
 
-    override func numberOfSections(in _: UITableView) -> Int { more ? 1 : 3 }
+    override func numberOfSections(in _: UITableView) -> Int { more ? 1 : (exceptions.isEmpty ? 3 : 4) }
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        more ? extras.count : [core.count + 4, 2, 1][section]
+        more ? extras.count : [core.count + 4, 2, 1, exceptions.count][section]
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        !more && section == 0 ? String(mobile: "Block") : nil
+        if section == 3 { return String(mobile: "Sites with Exceptions") }
+        return !more && section == 0 ? String(mobile: "Block") : nil
     }
 
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
         if more { return String(mobile: "Lists download when enabled. Changes apply the next time a page loads.") }
-        if section ==
-            1
-        {
+        if section == 0 {
+            if updating { return String(mobile: "Updating filter lists…") }
+            if let date = BrowserFilterListUpdater.shared.lastDownloaded {
+                return String(mobile: "Filter lists updated \(date.formatted(.relative(presentation: .named))).")
+            }
+            return nil
+        }
+        if section == 1 {
             return String(
                 mobile: "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged.",
             )
@@ -97,11 +131,16 @@ final class BrowserMobilePrivacySettings: UITableViewController {
         }
         if path.section == 0 && path.row < core.count {
             let kind = core[path.row]
-            show(kind.mobileTitle, BrowserMobileContentBlocking.settings(defaults).blocks(kind)) { [defaults] value in
+            toggle.accessibilityIdentifier = "browser.contentBlocking.\(kind.rawValue)"
+            show(kind.mobileTitle, BrowserMobileContentBlocking.settings(defaults).blocks(kind)) { [
+                weak self,
+                defaults,
+            ] value in
                 BrowserMobileContentBlocking.update(defaults) { $0.setBlocks(
                     kind,
                     value,
                 ) }
+                self?.refresh()
             }
         } else if path.section == 0 && path.row == core.count {
             filter(.annoyances)
@@ -117,11 +156,23 @@ final class BrowserMobilePrivacySettings: UITableViewController {
                 defaults.set(on, forKey: key)
                 BrowserWebKitContentRules.shared.changes.send()
             }
+        } else if path.section == 0, path.row == core.count + 3 {
+            cell.textLabel?.text = String(mobile: "Update Filter Lists")
+            cell.textLabel?.textColor = canUpdate ? tableView.tintColor : .secondaryLabel
+            cell.isUserInteractionEnabled = canUpdate
+            cell.accessibilityIdentifier = "browser.contentBlocking.update"
+        } else if path.section == 3 {
+            let exception = exceptions[path.row]
+            cell.textLabel?.text = exception.site
+            cell.detailTextLabel?.text = exception.kinds.count == BrowserFilterListKind.allCases.count
+                ? String(mobile: "Nothing blocked")
+                : exception.kinds.map(\.mobileAllowedTitle).joined(separator: ", ")
+            cell.detailTextLabel?.numberOfLines = 0
+            cell.selectionStyle = .none
+            cell.accessibilityIdentifier = "browser.contentBlocking.site.\(exception.site)"
         } else {
             cell.textLabel?.text = path.section == 0
-                ? (path.row == core.count + 2
-                    ? String(mobile: "More Block Lists")
-                    : String(mobile: "Updates and Exceptions"))
+                ? String(mobile: "More Block Lists")
                 : String(mobile: "Website Data")
             cell.accessoryType = .disclosureIndicator
         }
@@ -137,9 +188,12 @@ final class BrowserMobilePrivacySettings: UITableViewController {
             vc.defaults = defaults
             navigationController?.pushViewController(vc, animated: true)
         } else if path.section == 0, path.row == core.count + 3 {
-            let settings = BrowserMobileContentBlockingViewController()
-            settings.defaults = defaults
-            navigationController?.pushViewController(settings, animated: true)
+            guard canUpdate else { return }
+            Privacy.shared.start(defaults, force: true)
+            if BrowserMobileContentBlocking.settings(defaults).isEnabled {
+                Task { await BrowserFilterListUpdater.shared.checkForUpdates(force: true) }
+            }
+            refresh()
         } else if path.section == 2 {
             let data = BrowserMobileWebsiteData(style: .insetGrouped)
             data.store = store
@@ -147,7 +201,64 @@ final class BrowserMobilePrivacySettings: UITableViewController {
         }
     }
 
-    @objc private func refresh() { tableView.reloadData() }
+    override func tableView(
+        _: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath,
+    ) -> UISwipeActionsConfiguration? {
+        guard indexPath.section == 3 else { return nil }
+        let site = exceptions[indexPath.row].site
+        let remove = UIContextualAction(
+            style: .destructive, title: String(mobile: "Block"),
+        ) { [weak self] _, _, done in
+            guard let self else { return done(false) }
+            BrowserMobileContentBlocking.update(defaults) { $0.removeAllowedSite(site) }
+            let hadSection = !exceptions.isEmpty
+            reloadExceptions()
+            if exceptions.isEmpty, hadSection {
+                tableView.deleteSections(IndexSet(integer: 3), with: .automatic)
+            } else {
+                tableView.reloadSections(IndexSet(integer: 3), with: .automatic)
+            }
+            done(true)
+        }
+        return UISwipeActionsConfiguration(actions: [remove])
+    }
+
+    @objc private func refresh() {
+        if !more { reloadExceptions() }
+        tableView.reloadData()
+    }
+
+    /// Each site with a list allowed, and which lists.
+    private func reloadExceptions() {
+        let settings = BrowserMobileContentBlocking.settings(defaults)
+        var kindsBySite = [String: Set<BrowserFilterListKind>]()
+        for site in settings.allowedSites {
+            kindsBySite[site] = Set(BrowserFilterListKind.allCases)
+        }
+        for (rawKind, sites) in settings.allowedSitesByKind {
+            guard let kind = BrowserFilterListKind(rawValue: rawKind) else { continue }
+            for site in sites {
+                kindsBySite[site, default: []].insert(kind)
+            }
+        }
+        exceptions = kindsBySite.keys.sorted().map { site in
+            Exception(
+                site: site,
+                kinds: BrowserFilterListKind.mobileOrder.filter { kindsBySite[site]?.contains($0) == true },
+            )
+        }
+    }
+}
+
+extension BrowserFilterListKind {
+    /// What a site's exception lets through, in the list of exceptions.
+    var mobileAllowedTitle: String {
+        switch self {
+        case .ads: String(mobile: "Ads allowed")
+        case .cookieBanners: String(mobile: "Cookie banners allowed")
+        case .trackers: String(mobile: "Trackers allowed")
+        }
+    }
 }
 
 // MARK: - BrowserMobileWebsiteData

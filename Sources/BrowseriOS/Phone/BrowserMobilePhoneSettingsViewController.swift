@@ -188,6 +188,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     private let workspace: BrowserMobileWorkspace
     private var rows = [[Row]]()
+    private var pickerButtons = [String: UIButton]()
+    private var tiles = [String: UIImage]()
     private let movingRecent = UISwitch()
     private let aiFirst = UISwitch()
 
@@ -212,6 +214,12 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Row")
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "MenuRow")
         tableView.rowHeight = 52
+        tableView.estimatedRowHeight = 52
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
+            (controller: BrowserMobilePhoneSettingsViewController, _: UITraitCollection) in
+            controller.tiles.removeAll()
+            controller.tableView.reloadData()
+        }
         reloadLanguage()
     }
 
@@ -242,7 +250,11 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             content.secondaryTextProperties.color = .secondaryLabel
             content.secondaryTextProperties.font = .preferredFont(forTextStyle: .caption1)
         }
-        content.image = Self.tile(symbol: row.symbol, color: row.isEnabled ? row.color : .systemGray)
+        let tileKey = row.id + (row.isEnabled ? "" : ".disabled")
+        if tiles[tileKey] == nil {
+            tiles[tileKey] = Self.tile(symbol: row.symbol, color: row.isEnabled ? row.color : .systemGray)
+        }
+        content.image = tiles[tileKey]
         Self.layOutTile(in: &content)
         if row.opensPage { content.directionalLayoutMargins.trailing = 8 }
         content.textProperties.color = row.isEnabled ? .label : .secondaryLabel
@@ -254,7 +266,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             configuration.titleLineBreakMode = .byTruncatingTail
             configuration.baseForegroundColor = .secondaryLabel
             configuration.contentInsets = .zero
-            let button = UIButton(configuration: configuration)
+            let button = pickerButtons[row.id] ?? UIButton(configuration: configuration)
+            pickerButtons[row.id] = button
             button.showsMenuAsPrimaryAction = true
             button.changesSelectionAsPrimaryAction = true
             button.menu = picker()
@@ -495,6 +508,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     navigationController?.pushViewController(vc, animated: true)
                 },
                 choiceRow(.searchEngine, symbol: "magnifyingglass", color: .systemBlue),
+                choiceRow(.aiSearch, symbol: "text.bubble.fill", color: .systemIndigo),
                 .init(
                     title: String(mobile: "Page Summaries"),
                     symbol: "text.quote",
@@ -507,7 +521,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                         animated: true,
                     )
                 },
-                choiceRow(.aiSearch, symbol: "text.bubble.fill", color: .systemIndigo),
                 toggleRow(
                     String(mobile: "Ask AI First"),
                     symbol: "sparkles",
