@@ -6,6 +6,27 @@
 
 use openarc_core::sidebar::{CoreSidebarContainer, CoreSidebarItem};
 
+/// With no Today row to target, the list below New Tab accepts the first drop.
+pub fn empty_today_top(measured: &[(String, f32, f32)], empty: bool) -> Option<f32> {
+    if !empty {
+        return None;
+    }
+    measured.iter().find(|(key, ..)| key == "new-tab").map(|(_, top, height)| top + height)
+}
+
+pub fn empty_today_drop(space: &str, top: Option<f32>, y: f32, spacing: f32) -> Option<DropProposal> {
+    let top = top.filter(|top| y >= *top)?;
+    Some(DropProposal {
+        container: CoreSidebarContainer {
+            section: openarc_core::sidebar::CoreSidebarSection::Temporary,
+            space_id: Some(space.to_owned()),
+            folder_id: None,
+        },
+        before: None,
+        feedback: DropFeedback::Line { y: top + spacing / 2., indent: 0. },
+    })
+}
+
 /// A row of the list the drop can find.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DropRow {
@@ -243,6 +264,27 @@ mod tests {
         let rows = rows();
         let slots = slots(&rows, 2., items, |id| vec![id.to_owned()]);
         proposal(&slots, &rows, y, None)
+    }
+
+    #[test]
+    fn empty_today_accepts_the_first_drop_anywhere_below_new_tab() {
+        for row_top in [0., 56., 208.] {
+            let measured = [("new-tab".to_owned(), row_top, 36.)];
+            let top = empty_today_top(&measured, true);
+            let end = row_top + 36.;
+            assert_eq!(empty_today_drop("s", top, end - 1., 4.), None);
+            for y in [end, end + 400.] {
+                assert_eq!(
+                    empty_today_drop("s", top, y, 4.),
+                    Some(DropProposal {
+                        container: container(CoreSidebarSection::Temporary, None),
+                        before: None,
+                        feedback: DropFeedback::Line { y: end + 2., indent: 0. },
+                    })
+                );
+            }
+            assert_eq!(empty_today_top(&measured, false), None);
+        }
     }
 
     #[test]

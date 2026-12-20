@@ -837,6 +837,7 @@ pub struct BrowserWindow {
     /// A tab dragged over the sidebar: the selected Space's rows it can land among, where it would land there, and
     /// the Space whose title it is over, which lights.
     drop_rows: Vec<sidebar_drop::DropRow>,
+    empty_today_top: Option<f32>,
     sidebar_drop: Option<sidebar_drop::DropProposal>,
     space_drop_lit: Option<String>,
     /// The dock icon a dragged tab rests on, and the timer that shows its Space.
@@ -1100,6 +1101,7 @@ impl BrowserWindow {
             favorite_numbers: false,
             resize_grab: None,
             drop_rows: Vec::new(),
+            empty_today_top: None,
             sidebar_drop: None,
             space_drop_lit: None,
             dock_drop: None,

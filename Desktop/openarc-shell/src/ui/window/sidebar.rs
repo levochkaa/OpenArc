@@ -1637,6 +1637,7 @@ impl BrowserWindow {
         }
         let (drop_band, drop_line) = if selected {
             self.drop_rows = self.drop_rows_of(&space.id, &measured);
+            self.empty_today_top = sidebar_drop::empty_today_top(&measured, rows.temporary.is_empty());
             self.render_drop_marks(&measured, width, theme)
         } else {
             (None, None)
@@ -4171,12 +4172,14 @@ impl BrowserWindow {
             a: from.a + (to.a - from.a) * t,
         };
         let color = mix(theme.sidebar_clear_button_foreground, theme.secondary_text, hover);
+        // GPUI rounds both edges separately. A half-point line can vanish at 1x.
+        let thickness = theme::DIVIDER_THICKNESS.max(px(1. / window.scale_factor()));
         let line = div()
             .absolute()
             .left(theme::DIVIDER_INSET)
-            .top((theme::DIVIDER_HEIGHT - theme::DIVIDER_THICKNESS) / 2.)
+            .top((theme::DIVIDER_HEIGHT - thickness) / 2.)
             .w(px((line_end - f32::from(theme::DIVIDER_INSET)).max(0.)))
-            .h(theme::DIVIDER_THICKNESS)
+            .h(thickness)
             .bg(theme.sidebar_divider);
         let mut divider = div().relative().size_full();
         divider = match tidying {
@@ -4428,13 +4431,7 @@ impl BrowserWindow {
     /// Where a tab dragged `y` down the selected Space's list, with the picked `tabs` it carries, would land, when
     /// the core plans a change there.
     fn drop_proposal(&self, tab: &str, tabs: &[String], y: f32) -> Option<DropProposal> {
-        let slots = sidebar_drop::slots(
-            &self.drop_rows,
-            f32::from(theme::sidebar_list_spacing()),
-            |container| self.session.sidebar_items(container.clone()),
-            |folder| self.session.folder_and_descendants(folder),
-        );
-        let proposal = sidebar_drop::proposal(&slots, &self.drop_rows, y, self.sidebar_drop.as_ref())?;
+        let proposal = self.list_drop_proposal(y)?;
         self.session
             .can_drop_tabs_into(tab, tabs, proposal.container.clone(), proposal.before.clone())
             .then_some(proposal)

@@ -576,9 +576,16 @@ impl BrowserWindow {
         true
     }
 
-    /// Where files dragged `y` down the selected Space's list would open: the line a tab would take, but for the
-    /// Favorites, which take none.
-    pub(super) fn link_drop_proposal(&self, y: f32) -> Option<DropProposal> {
+    /// Shared insertion target for tabs, links and files in the selected Space.
+    pub(super) fn list_drop_proposal(&self, y: f32) -> Option<DropProposal> {
+        if let Some(proposal) = sidebar_drop::empty_today_drop(
+            &self.session.selected_space().id,
+            self.empty_today_top,
+            y,
+            f32::from(theme::sidebar_list_spacing()),
+        ) {
+            return Some(proposal);
+        }
         let slots = sidebar_drop::slots(
             &self.drop_rows,
             f32::from(theme::sidebar_list_spacing()),
@@ -586,7 +593,11 @@ impl BrowserWindow {
             |folder| self.session.folder_and_descendants(folder),
         );
         sidebar_drop::proposal(&slots, &self.drop_rows, y, self.sidebar_drop.as_ref())
-            .filter(|proposal| proposal.container.section != CoreSidebarSection::App)
+    }
+
+    /// Links and files can never land in Favorites.
+    pub(super) fn link_drop_proposal(&self, y: f32) -> Option<DropProposal> {
+        self.list_drop_proposal(y).filter(|proposal| proposal.container.section != CoreSidebarSection::App)
     }
 
     /// Files let go over the list open as background tabs at the line, in their order; the shown tab stays.
