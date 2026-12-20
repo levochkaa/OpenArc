@@ -977,7 +977,7 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                     colors,
                     move |_, cx| {
                         if model(cx).generation == generation {
-                            crate::ui::page_link::copy_plain(url.clone(), cx);
+                            crate::ui::page_link::copy_shared_link(&url, cx);
                         }
                     },
                 );

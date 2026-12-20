@@ -499,6 +499,19 @@ void oa_settings_authenticate(const char* reason, void (*done)(void* context, bo
                                                  }];
 }
 
+bool oa_settings_copy_link(const char* url) {
+  @autoreleasepool {
+    NSString* text = OpenArcString(url);
+    if (!text.length) {
+      return false;
+    }
+    NSPasteboard* board = NSPasteboard.generalPasteboard;
+    [board clearContents];
+    [board setString:text forType:NSPasteboardTypeURL];
+    return [board setString:text forType:NSPasteboardTypeString];
+  }
+}
+
 void oa_settings_copy_text(const char* text) {
   @autoreleasepool {
     [NSPasteboard.generalPasteboard clearContents];

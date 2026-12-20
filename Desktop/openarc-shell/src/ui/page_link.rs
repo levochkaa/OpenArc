@@ -59,6 +59,27 @@ pub(super) fn copy(url: &str, markdown_title: Option<&str>, cx: &mut App) -> boo
     true
 }
 
+/// Keep a published link accessible even if the pasteboard refuses it.
+pub(super) fn copy_shared_link(url: &str, cx: &mut App) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        if !openarc_native::settings::copy_link(url) {
+            use crate::ui::settings::t;
+            super::dialogs::alert_then(
+                cx,
+                &t("browser.toast.link_copy_failed"),
+                url,
+                &[&t("browser.js_dialog.ok")],
+                |_, _| {},
+            );
+            return false;
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    copy_plain(url.to_owned(), cx);
+    true
+}
+
 /// A link returned by the sharing service must be copied verbatim. On macOS BrowserMain
 /// redirects the isolated test process to its own named pasteboard.
 pub(super) fn copy_plain(link: String, cx: &mut App) {

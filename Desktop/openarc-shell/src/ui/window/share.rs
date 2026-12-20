@@ -563,8 +563,10 @@ impl BrowserWindow {
                 if !destination.current(view, cx) {
                     return;
                 }
-                crate::ui::page_link::copy_plain(link.share_url.clone(), cx);
                 crate::ui::settings::accounts::shares_changed(cx);
+                if !crate::ui::page_link::copy_shared_link(&link.share_url, cx) {
+                    return;
+                }
                 view.show_action_note(
                     t(copied_link_key(kind)),
                     t("browser.share.open_link"),

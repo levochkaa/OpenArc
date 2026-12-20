@@ -74,6 +74,7 @@ mod ffi {
             done: extern "C" fn(*mut std::ffi::c_void, bool),
             context: *mut std::ffi::c_void,
         );
+        pub fn oa_settings_copy_link(url: *const c_char) -> bool;
         pub fn oa_settings_copy_text(text: *const c_char);
         pub fn oa_settings_edit_login(
             view: *mut std::ffi::c_void,
@@ -841,6 +842,13 @@ pub unsafe fn message_sheet(view: *mut std::ffi::c_void, title: &str) {
     };
     #[cfg(not(target_os = "macos"))]
     let _ = (view, title);
+}
+
+/// Write the published URL in both web and plain text formats.
+#[cfg(target_os = "macos")]
+pub fn copy_link(url: &str) -> bool {
+    // SAFETY: the pasteboard copies the string before returning.
+    unsafe { ffi::oa_settings_copy_link(c(url).as_ptr()) }
 }
 
 /// macOS: puts text on the pasteboard.
