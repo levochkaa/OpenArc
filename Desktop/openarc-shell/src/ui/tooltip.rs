@@ -179,10 +179,39 @@ pub fn hover<V: HasTooltips>(
             if view.tooltips().hovered.as_ref() != Some(&id) {
                 return;
             }
-            show(view, id, target, content, window, cx);
+            #[cfg(windows)]
+            if pointer_left(view.tooltips(), &id, super::window::link_status::pointer_in(window)) {
+                end(view, &id, cx);
+                return;
+            }
+            show(view, id.clone(), target, content, window, cx);
         })
         .ok();
+        // A native page can take the pointer during the sidebar animation without sending
+        // the parent another move. Only watch while this particular bubble is on screen.
+        #[cfg(windows)]
+        loop {
+            cx.background_executor().timer(Duration::from_millis(80)).await;
+            let visible = this.update_in(cx, |view, window, cx| {
+                if !view.tooltips().shown.as_ref().is_some_and(|(shown, _)| *shown == id) {
+                    return false;
+                }
+                if pointer_left(view.tooltips(), &id, super::window::link_status::pointer_in(window)) {
+                    end(view, &id, cx);
+                    return false;
+                }
+                true
+            });
+            if !visible.unwrap_or(false) {
+                break;
+            }
+        }
     }));
+}
+
+#[cfg(any(windows, test))]
+fn pointer_left(tooltips: &Tooltips, id: &SharedString, pointer: Option<Point<Pixels>>) -> bool {
+    pointer.is_some_and(|position| !tooltips.anchors.borrow().get(id).is_some_and(|anchor| anchor.contains(&position)))
 }
 
 fn end<V: HasTooltips>(view: &mut V, id: &SharedString, cx: &mut Context<V>) {
@@ -523,6 +552,19 @@ impl Render for TooltipView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidebar_tip_tracks_the_live_button_when_the_page_takes_the_pointer() {
+        let tips = Tooltips::default();
+        let id = SharedString::from("sidebar");
+        let button = Bounds::new(point(px(8.), px(0.)), size(px(28.), px(28.)));
+        tips.anchors.borrow_mut().insert(id.clone(), button);
+        assert!(!pointer_left(&tips, &id, Some(button.center())));
+        assert!(!pointer_left(&tips, &id, None));
+        assert!(pointer_left(&tips, &id, Some(point(px(500.), px(420.)))));
+        tips.anchors.borrow_mut().remove(&id);
+        assert!(pointer_left(&tips, &id, Some(button.center())));
+    }
 
     #[test]
     fn sharp_corner_tracks_buttons_and_rows_on_each_display() {
