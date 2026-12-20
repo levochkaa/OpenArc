@@ -152,6 +152,22 @@ class DesktopCompatibilityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.cells(bad)
 
+    def test_windows_cross_build_needs_a_matching_executable_and_hash(self):
+        path = "target/aarch64-pc-windows-msvc/debug/openarc.exe"
+        arch = f"{path}: PE32+ executable (GUI) Aarch64, for MS Windows"
+        digest = f"{'b' * 64}  {path}"
+        def report(lines, arch="arm64"):
+            return self.report("\n".join(lines), "build", platform="windows", arch=arch, ui="gpui")
+        cells = self.cells(report([arch, digest]))
+        self.assertEqual(cells["run", "bundle", "shell-architecture"]["status"], "built")
+        self.assertEqual(cells["run", "bundle", "window"]["status"], "skip")
+        for bad in ([arch], [digest], [arch, digest, "exit 1"], [arch, digest + ".old"],
+                    [arch.replace("Aarch64", "x86-64"), digest], ["OpenArc Release build succeeded"]):
+            with self.assertRaises(ValueError):
+                self.cells(report(bad))
+        with self.assertRaises(ValueError):
+            self.cells(report([arch, digest], "x86_64"))
+
     def test_bundle_check_is_independent_of_app_compilation(self):
         log = ("error: Contents/Frameworks/helper has no x86_64 (it has arm64)\n"
                "error: 1 of 2 Mach-O files in OpenArc.app lack an architecture of 'arm64 x86_64': build")

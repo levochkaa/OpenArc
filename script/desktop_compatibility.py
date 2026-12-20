@@ -56,8 +56,8 @@ def validate(run):
     if run["ui"] not in (("appkit", "gpui", "appkit+gpui") if platform == "macos" else ("gpui",)):
         raise ValueError(f"invalid UI for {platform}")
     if kind == "build":
-        if run["mode"] != "build-only" or platform != "macos":
-            raise ValueError("build requires a Mac build-only log")
+        if run["mode"] != "build-only" or platform not in ("macos", "windows"):
+            raise ValueError("build requires a Mac or Windows build-only log")
     elif run["mode"] not in ("native", "emulated"):
         raise ValueError("runtime checks require native or emulated mode")
     if kind == "skip":
@@ -159,6 +159,21 @@ def build_result(run, data):
     lines = data.decode().strip().splitlines()
     if lines and lines[-1] == "exit 0":
         lines.pop()
+    if run["platform"] == "windows":
+        # Cargo may finish successfully for the build host. Require file(1) and sha256sum
+        # for the same PE, and report only the architecture of the shell they inspected.
+        target, machine = {"arm64": ("aarch64", "Aarch64"), "x86_64": ("x86_64", "x86-64")}[run["arch"]]
+        prefix = f"target/{target}-pc-windows-msvc/"
+        for i, line in enumerate(lines):
+            path, _, info = line.partition(": ")
+            if (path not in (prefix + "debug/openarc.exe", prefix + "release/openarc.exe")
+                    or not info.startswith(f"PE32+ executable (GUI) {machine}, for MS Windows")):
+                continue
+            hashes = lines[i + 1:]
+            if (hashes and re.fullmatch(r"[a-f0-9]{64}  " + re.escape(path), hashes[0])
+                    and all(re.fullmatch(r"[a-f0-9]{64}  .+", item) for item in hashes)):
+                return "shell-architecture", "built", line
+        raise ValueError("missing matching Windows shell architecture and hash")
     last = lines[-1] if lines else ""
     if last in ("OpenArc Debug build succeeded", "OpenArc Release build succeeded"):
         return "build", "built", last
