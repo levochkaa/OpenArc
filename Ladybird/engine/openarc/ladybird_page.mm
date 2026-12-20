@@ -1525,6 +1525,10 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
 // Ladybird's console input with its string result; one at a time per page.
 - (void)runConsoleInput:(NSString*)source completion:(void (^)(NSString* _Nullable text, BOOL answered))completion
 {
+    if (_closed) {
+        completion(nil, NO);
+        return;
+    }
     _evaluations.append({ [source copy], [completion copy] });
     [self runNextConsoleInput];
 }
@@ -1733,6 +1737,9 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         close();
     [_webView removeFromSuperview];
     [_container removeFromSuperview];
+    // A queued evaluation may own a Swift continuation. The in-flight one has its own timeout.
+    for (auto& evaluation : _evaluations)
+        evaluation.completion(nil, NO);
     _evaluations.clear();
 }
 
