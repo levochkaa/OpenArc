@@ -1,3 +1,4 @@
+import { releaseUrl } from "./releases/url";
 import { useEffect, useMemo, useState } from "react";
 
 type ReleaseChannel = "stable" | "beta";
@@ -129,7 +130,7 @@ function App() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch(releasesApiUrl, { signal: controller.signal })
+    fetch(releaseUrl(releasesApiUrl), { signal: controller.signal })
       .then((response) => {
         if (!response.ok) {
           throw new Error(`Release lookup failed with ${response.status}`);
@@ -150,9 +151,10 @@ function App() {
   // Betas are for people who opt in from the app; the page lists and downloads stable releases only.
   const stableReleases = useMemo(() => releases.filter((release) => release.channel === "stable"), [releases]);
   // A newer stable release may contain only Windows or Linux installers.
-  const latestDownloadUrl =
+  const latestDownloadUrl = releaseUrl(
     stableReleases.map((release) => getPrimaryMacOSAsset(release.assets)).find((asset) => asset !== undefined)
-      ?.downloadURL ?? fallbackDownloadUrl;
+      ?.downloadURL ?? fallbackDownloadUrl,
+  );
   const hasReleases = stableReleases.length > 0;
   const mobileDevice = useMemo(() => appStoreDevice(navigator), []);
 

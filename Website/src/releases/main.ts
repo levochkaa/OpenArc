@@ -1,3 +1,4 @@
+import { releaseUrl } from "./url";
 import "./releases.css";
 import { type ReleasesResponse, releasesApiUrl, renderReleases } from "./render";
 
@@ -23,7 +24,7 @@ function revealTarget() {
 async function refresh() {
   if (!list) return;
   try {
-    const response = await fetch(releasesApiUrl);
+    const response = await fetch(releaseUrl(releasesApiUrl));
     if (!response.ok) throw new Error(`Release lookup failed with ${response.status}`);
     const payload = (await response.json()) as ReleasesResponse;
     const html = renderReleases(payload.releases);
