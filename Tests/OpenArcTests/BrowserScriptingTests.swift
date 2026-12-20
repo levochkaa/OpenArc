@@ -4,14 +4,6 @@ import AppKit
 import Foundation
 import Testing
 
-// MARK: - BrowserScriptingTests
-
-@MainActor struct BrowserScriptingTests {
-    // MARK: Internal
-
-    // MARK: Private
-}
-
 // MARK: - InMemoryPasswordStore
 
 private final class InMemoryPasswordStore: BrowserPasswordStoring {

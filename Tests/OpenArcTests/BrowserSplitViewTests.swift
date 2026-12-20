@@ -175,3 +175,107 @@ import Testing
         height: 300,
     ))
 }
+
+@Test func splitGroupDecodingToleratesUnknownValuesAndOldSnapshots() throws {
+    let group = try JSONDecoder().decode(
+        BrowserTabSplitGroupSessionSnapshot.self,
+        from: Data(#"{"id":"g","tabIDs":["a","b"],"orientation":"diagonal","fractions":[1,2,3],"focusedTabID":"z"}"#
+            .utf8),
+    )
+    #expect(group.orientation == .horizontal)
+    #expect(group.fractions == nil)
+    #expect(group.focusedTabID == nil)
+    let legacy = try JSONDecoder().decode(
+        BrowserTabSessionSnapshot.self,
+        from: Data(#"{"version":4,"tabs":[{"urlString":"https://a.example","placement":"temporary"}]}"#.utf8),
+    )
+    #expect(legacy.splitGroups == nil)
+    let encoded = try JSONEncoder().encode(splitStoreSnapshot(ids: ["a", "b"], groups: [group]))
+    #expect(try JSONDecoder().decode(BrowserTabSessionSnapshot.self, from: encoded).splitGroups == [group])
+}
+
+@Test func sqliteSplitGroupsSurviveRestartAndForeignWritersKeepThem() throws {
+    let harness = try SplitStoreHarness()
+    defer { harness.cleanup() }
+    let group = BrowserTabSplitGroupSessionSnapshot(
+        id: "g", tabIDs: ["a", "c"], orientation: .vertical, fractions: [0.4, 0.6], focusedTabID: "c",
+    )
+    do {
+        let store = try harness.store()
+        store.saveSnapshot(splitStoreSnapshot(ids: ["a", "b", "c"], groups: [group]))
+        // A writer without split state, such as a remote projection, keeps groups.
+        store.saveRemoteProjectionSnapshot(splitStoreSnapshot(ids: ["a", "b", "c"], groups: nil))
+    }
+    let reopened = try harness.store()
+    #expect(reopened.loadSnapshot()?.splitGroups == [group])
+    // A member deleted elsewhere leaves the group; one pane is not a split.
+    reopened.saveRemoteProjectionSnapshot(splitStoreSnapshot(ids: ["a", "b"], groups: nil))
+    #expect(try harness.store().loadSnapshot()?.splitGroups == nil)
+}
+
+@Test func sqliteSplitOnlyEditsQueueNoSyncMutations() throws {
+    let harness = try SplitStoreHarness()
+    defer { harness.cleanup() }
+    let store = try harness.store()
+    let plain = splitStoreSnapshot(ids: ["a", "b"], groups: [])
+    store.saveSnapshot(plain)
+    try store.bindSyncOwner(harness.owner)
+    let pending = try store.pendingSyncMutations(for: harness.owner)
+    let split = splitStoreSnapshot(ids: ["a", "b"], groups: [.init(id: "g", tabIDs: ["a", "b"])])
+    store.saveSnapshot(split)
+    #expect(try store.pendingSyncMutations(for: harness.owner) == pending)
+    #expect(store.loadSnapshot()?.splitGroups == split.splitGroups)
+    store.saveSnapshot(plain)
+    #expect(try store.pendingSyncMutations(for: harness.owner) == pending)
+    #expect(store.loadSnapshot()?.splitGroups == nil)
+}
+
+@Test func sqliteMigrationAddsSplitGroupsToAnExistingProfile() throws {
+    let harness = try SplitStoreHarness()
+    defer { harness.cleanup() }
+    let original = splitStoreSnapshot(ids: ["a", "b"], groups: nil)
+    try harness.store().saveSnapshot(original)
+    let database = try DatabaseQueue(path: harness.databaseURL.path)
+    try database.write { db in
+        try db.execute(sql: "DROP TABLE browser_tab_split_groups")
+        try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'addTabSplitGroups'")
+    }
+    let upgraded = try harness.store()
+    #expect(upgraded.loadSnapshot() == original)
+    let split = splitStoreSnapshot(ids: ["a", "b"], groups: [.init(id: "g", tabIDs: ["b", "a"])])
+    upgraded.saveSnapshot(split)
+    #expect(try harness.store().loadSnapshot() == split)
+}
+
+// MARK: - SplitStoreHarness
+
+private struct SplitStoreHarness {
+    // MARK: Internal
+
+    let directory: URL
+    let owner: BrowserSyncOwner
+
+    var databaseURL: URL { directory.appendingPathComponent("test.sqlite") }
+
+    init() throws {
+        self.directory = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("split-store-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.owner = try BrowserSyncOwner(baseURL: #require(URL(string: "https://sync.example")), userID: "owner")
+    }
+
+    func store() throws -> BrowserSQLiteSessionStore { try BrowserSQLiteSessionStore(databaseURL: databaseURL) }
+    func cleanup() { try? FileManager.default.removeItem(at: directory) }
+}
+
+private func splitStoreSnapshot(
+    ids: [String],
+    groups: [BrowserTabSplitGroupSessionSnapshot]?,
+) -> BrowserTabSessionSnapshot {
+    BrowserTabSessionSnapshot(
+        spaces: [BrowserSpaceSessionSnapshot(id: "space", title: "Work", systemImageName: "briefcase")],
+        tabs: ids.map { BrowserTabSessionSnapshotTab(id: $0, urlString: "https://\($0).example", spaceID: "space") },
+        splitGroups: groups,
+    )
+}

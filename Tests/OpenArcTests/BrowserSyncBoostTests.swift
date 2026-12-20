@@ -251,6 +251,64 @@ private let styledRecord = BrowserSyncBoostRecord(
     ])
 }
 
+// MARK: - The profile store
+
+@Test @MainActor func boostWritesWaitForBoostSyncThenQueueAsVersion6Rows() throws {
+    let device = try BoostSyncDevice(server: BoostSyncServer(), name: "a")
+    defer { device.close() }
+    #expect(try device.store.loadSyncBoostState() == nil)
+    #expect(try device.store.enqueueSyncBoosts([.delete(id: "b")]) == false)
+    #expect(try device.store.syncPullProtocolVersion(for: device.owner) == 5)
+
+    let local = [BrowserSyncBoostEntry(id: "b", record: BoostSyncServer.record("example.com"))]
+    _ = try device.store.completeBoostSyncBootstrap(
+        events: device.server.log, cursor: device.server.seq, for: device.owner, localBoosts: local,
+    )
+    #expect(try device.store.syncPullProtocolVersion(for: device.owner) == 6)
+    let queue = try device.store.pendingSyncQueue(for: device.owner)
+    #expect(queue.map(\.protocolVersion) == [6])
+    guard case .boosts(let adoption) = queue.first else {
+        Issue.record("Adoption queues a boost row")
+        return
+    }
+    #expect(adoption.operations == [.upsert(id: "b", record: local[0].record)])
+    #expect(try device.store.loadSyncBoostState()?.entries == local, "Queued writes show before the server answers")
+
+    // Rows survive a reopen with their identity and bytes.
+    let bytes = try device.outboxBytes()
+    let reopened = try BrowserSQLiteSessionStore(databaseURL: device.databaseURL)
+    #expect(try reopened.pendingSyncQueue(for: device.owner) == queue)
+    #expect(try device.outboxBytes() == bytes)
+
+    // A receipt moves the write into the baseline and drops the row.
+    let revision = try reopened.syncBoostRevision(for: device.owner)
+    let receipt = BoostSyncServer.event(seq: device.server.seq + 1, id: "b", record: local[0].record)
+    _ = try reopened.acknowledgeSyncMutation(
+        id: adoption.id, protocolVersion: 6, events: [receipt], for: device.owner,
+    )
+    #expect(try reopened.pendingSyncQueue(for: device.owner).isEmpty)
+    #expect(try reopened.loadSyncBoostState()?.entries == local)
+    #expect(try reopened.syncBoostRevision(for: device.owner) > revision)
+    #expect(try reopened.loadSnapshotStrict() == device.snapshotBefore, "Boosts never touch Spaces or tabs")
+}
+
+@Test @MainActor func aTombstoneSurvivesARebootstrapFromCursorZero() throws {
+    let device = try BoostSyncDevice(server: BoostSyncServer(), name: "a")
+    defer { device.close() }
+    let deletion = BoostSyncServer.event(seq: 10, id: "b", record: nil)
+    _ = try device.store.completeBoostSyncBootstrap(
+        events: device.server.log + [deletion], cursor: 10, for: device.owner, localBoosts: [],
+    )
+    // A replacement device replays a history that has not reached this deletion yet.
+    let stale = BoostSyncServer.event(seq: 5, id: "b", record: BoostSyncServer.record("example.com"))
+    _ = try device.store.completeBoostSyncBootstrap(
+        events: device.server.log + [stale], cursor: 10, for: device.owner,
+        localBoosts: [.init(id: "b", record: BoostSyncServer.record("example.com"))],
+    )
+    #expect(try device.store.loadSyncBoostState()?.entries == [])
+    #expect(try device.store.pendingSyncQueue(for: device.owner).isEmpty, "A deleted boost is not uploaded again")
+}
+
 // MARK: - BoostSyncServer
 
 /// A server that keeps boosts the way the real one does: whole records, the
@@ -378,3 +436,36 @@ private let styledRecord = BrowserSyncBoostRecord(
 }
 
 // MARK: - BoostSyncDevice
+
+/// One device's profile store, already at protocol 5 for its account.
+@MainActor final class BoostSyncDevice {
+    let server: BoostSyncServer
+    let directory: URL
+    let databaseURL: URL
+    let store: BrowserSQLiteSessionStore
+    let owner: BrowserSyncOwner
+    let snapshotBefore: BrowserTabSessionSnapshot?
+
+    init(server: BoostSyncServer, name: String) throws {
+        self.server = server
+        self.directory = FileManager.default.temporaryDirectory.appendingPathComponent("BoostSync-\(name)-\(UUID())")
+        self.databaseURL = directory.appendingPathComponent("Profile.sqlite")
+        self.store = try BrowserSQLiteSessionStore(databaseURL: databaseURL)
+        self.owner = .init(baseURL: server.baseURL, userID: "owner")
+        try store.bindSyncOwner(owner)
+        let history = server.log.filter { $0.entityType != "boost" }
+        let cursor = history.last?.serverSeq ?? 0
+        _ = try store.completeFolderSyncBootstrap(events: history, cursor: cursor, for: owner)
+        self.snapshotBefore = try store.completeExpirySyncBootstrap(events: history, cursor: cursor, for: owner)
+    }
+
+    func close() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func outboxBytes() throws -> [Data] {
+        try DatabaseQueue(path: databaseURL.path).read { db in
+            try Data.fetchAll(db, sql: "SELECT payload FROM browser_sync_outbox ORDER BY position")
+        }
+    }
+}

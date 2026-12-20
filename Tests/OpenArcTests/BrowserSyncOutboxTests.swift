@@ -500,6 +500,32 @@ import Testing
     #expect(try reopened.pendingSyncMutations(for: harness.owner) == [pending[1]])
 }
 
+@Test func syncOutboxGlobalAppDoesNotRequireOrCreateImplicitParent() throws {
+    let harness = try SyncOutboxHarness()
+    defer { harness.cleanup() }
+    let store = try harness.store()
+    let app = BrowserTabSessionSnapshotTab(id: "app", urlString: "https://app.example", placement: .app)
+    store.saveSnapshot(BrowserTabSessionSnapshot(tabs: [app]))
+    try store.bindSyncOwner(harness.owner)
+    let mutation = try #require(store.pendingSyncMutations(for: harness.owner).first)
+    #expect(mutation.changes.map(\.entityID) == ["app"])
+    let projection = try store.acknowledgeSyncMutation(
+        id: mutation.id,
+        events: outboxEvents(mutation.changes, startingAt: 1),
+        for: harness.owner,
+    )
+    #expect(projection.spaces == nil)
+    #expect(projection.tabs.map(\.id) == ["app"])
+
+    let mixed = BrowserTabSessionSnapshot(tabs: [
+        app,
+        BrowserTabSessionSnapshotTab(id: "ordinary", urlString: "https://ordinary.example"),
+    ])
+    let changes = BrowserSyncOutboxProjection.changes(from: nil, to: mixed)
+    #expect(changes.first?.entityID == BrowserSessionDefaults.defaultSpaceID)
+    #expect(changes.count(where: { $0.entityType == .space }) == 1)
+}
+
 @Test func syncOutboxExplicitLocalAppDeleteDominatesOldQueuedRenameWithoutParent() throws {
     let harness = try SyncOutboxHarness()
     defer { harness.cleanup() }

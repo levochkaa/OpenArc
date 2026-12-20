@@ -197,25 +197,131 @@ mod tests {
         assert_eq!(date("2026-11-28-12-00.sqlite"), None);
     }
 
-    #[test]
-    fn launch_keeps_a_copy_a_day_and_restores_a_scheduled_one() {
+    const START: f64 = 1_795_867_200.0;
+    const DAY: f64 = 86_400.0;
+
+    /// A database holding `value`, with its restore points; the folder is removed with the returned guard.
+    fn database(value: &str) -> (Arc<CoreSessionSnapshots>, PathBuf, Scratch) {
         let directory = std::env::temp_dir().join(format!("openarc-snapshots-{}", crate::sync::uuid::random()));
         fs::create_dir_all(&directory).unwrap();
         let database = directory.join("OpenArc.sqlite");
         let connection = Connection::open(&database).unwrap();
-        connection.execute_batch("CREATE TABLE t (v TEXT); INSERT INTO t VALUES ('first');").unwrap();
-        let snapshots = CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
-        snapshots.prepare_for_launch(1_795_867_200.0).unwrap();
-        snapshots.prepare_for_launch(1_795_867_200.0 + 3600.0).unwrap();
-        assert_eq!(snapshots.snapshots().len(), 1);
-        connection.execute("UPDATE t SET v = 'second'", []).unwrap();
+        connection.execute("CREATE TABLE t (v TEXT)", []).unwrap();
+        connection.execute("INSERT INTO t VALUES (?)", [value]).unwrap();
         drop(connection);
+        (CoreSessionSnapshots::new(database.to_string_lossy().into_owned()), database, Scratch(directory))
+    }
+
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn value(database: impl AsRef<Path>) -> String {
+        Connection::open(database).unwrap().query_row("SELECT v FROM t", [], |row| row.get(0)).unwrap()
+    }
+
+    fn set(value: &str, database: &Path) {
+        Connection::open(database).unwrap().execute("UPDATE t SET v = ?", [value]).unwrap();
+    }
+
+    #[test]
+    fn launch_keeps_a_copy_a_day_and_restores_a_scheduled_one() {
+        let (snapshots, database, _scratch) = database("first");
+        snapshots.prepare_for_launch(START).unwrap();
+        snapshots.prepare_for_launch(START + 3600.0).unwrap();
+        assert_eq!(snapshots.snapshots().len(), 1);
+        set("second", &database);
         snapshots.schedule_restore(snapshots.snapshots()[0].clone()).unwrap();
-        snapshots.prepare_for_launch(1_795_867_200.0 + 7200.0).unwrap();
-        let value: String =
-            Connection::open(&database).unwrap().query_row("SELECT v FROM t", [], |row| row.get(0)).unwrap();
-        assert_eq!(value, "first");
+        snapshots.prepare_for_launch(START + 7200.0).unwrap();
+        assert_eq!(value(&database), "first");
         assert_eq!(snapshots.snapshots().len(), 2, "The restore kept what it replaced");
-        let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_copy_is_taken_once_a_day_and_the_newest_is_first() {
+        let (snapshots, _, _scratch) = database("a");
+        snapshots.prepare_for_launch(START).unwrap();
+        snapshots.prepare_for_launch(START + 3600.0).unwrap();
+        assert_eq!(snapshots.snapshots().len(), 1);
+        snapshots.prepare_for_launch(START + 25.0 * 3600.0).unwrap();
+        let copies = snapshots.snapshots();
+        assert_eq!(copies.len(), 2);
+        let newest = Path::new(&copies[0]).file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(session_snapshot_date(newest), Some(START + 25.0 * 3600.0));
+    }
+
+    #[test]
+    fn a_new_profile_has_nothing_to_copy() {
+        let directory = std::env::temp_dir().join(format!("openarc-snapshots-{}", crate::sync::uuid::random()));
+        let snapshots = CoreSessionSnapshots::new(directory.join("OpenArc.sqlite").to_string_lossy().into_owned());
+        snapshots.prepare_for_launch(START).unwrap();
+        assert!(snapshots.snapshots().is_empty());
+        assert!(!directory.exists(), "Nothing is made for a profile without a database");
+    }
+
+    #[test]
+    fn only_the_last_copies_stay() {
+        let (snapshots, _, _scratch) = database("a");
+        for day in 0..KEPT + 3 {
+            snapshots.take_snapshot(START + day as f64 * DAY).unwrap();
+        }
+        let copies = snapshots.snapshots();
+        assert_eq!(copies.len(), KEPT);
+        assert!(copies[0].ends_with(&name(START + (KEPT + 2) as f64 * DAY)), "The newest are the ones kept");
+    }
+
+    #[test]
+    fn a_restore_happens_once_at_the_next_launch_and_keeps_the_way_back() {
+        let (snapshots, database, _scratch) = database("old");
+        snapshots.take_snapshot(START).unwrap();
+        let copy = snapshots.snapshots()[0].clone();
+        set("new", &database);
+
+        snapshots.schedule_restore(copy).unwrap();
+        assert_eq!(value(&database), "new", "Nothing changes until the next launch");
+        snapshots.prepare_for_launch(START + 60.0).unwrap();
+        assert_eq!(value(&database), "old");
+        let copies = snapshots.snapshots();
+        assert_eq!(copies.len(), 2);
+        assert_eq!(value(&copies[0]), "new", "The way back");
+
+        set("later", &database);
+        snapshots.prepare_for_launch(START + 120.0).unwrap();
+        assert_eq!(value(&database), "later", "It does not repeat");
+    }
+
+    #[test]
+    fn the_oldest_copy_can_be_restored_though_its_place_is_needed() {
+        let (snapshots, database, _scratch) = database("oldest");
+        snapshots.take_snapshot(START).unwrap();
+        let oldest = snapshots.snapshots()[0].clone();
+        set("newer", &database);
+        for day in 1..KEPT {
+            snapshots.take_snapshot(START + day as f64 * DAY).unwrap();
+        }
+        snapshots.schedule_restore(oldest).unwrap();
+        snapshots.prepare_for_launch(START + 20.0 * DAY).unwrap();
+        assert_eq!(value(&database), "oldest");
+    }
+
+    #[test]
+    fn a_missing_copy_or_one_outside_the_folder_leaves_the_session_alone() {
+        let (snapshots, database, scratch) = database("kept");
+        fs::create_dir_all(snapshots.directory()).unwrap();
+        // A name that points out of the restore points: only its last part is looked for, inside them.
+        let outside = scratch.0.join("gone.sqlite");
+        fs::copy(&database, &outside).unwrap();
+        set("elsewhere", &outside);
+        snapshots
+            .schedule_restore(snapshots.directory().join("../gone.sqlite").to_string_lossy().into_owned())
+            .unwrap();
+        snapshots.prepare_for_launch(START).unwrap();
+        assert_eq!(value(&database), "kept");
+        assert_eq!(value(&outside), "elsewhere");
+        assert!(!snapshots.directory().join(PENDING).exists(), "The request is spent");
     }
 }
