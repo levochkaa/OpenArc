@@ -406,7 +406,7 @@ impl PeekPanel {
             }
             crate::platform::bring_back_child_window(parent, window);
             if let Some((bar, _)) = &self.find_bar {
-                window.focus(&bar.focus_handle(cx), cx);
+                crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
             } else {
                 self.focus_page(window, cx);
             }
@@ -504,8 +504,11 @@ impl PeekPanel {
         if self.page.is_none() || self.closing {
             return;
         }
+        if let Some((_, surface)) = &self.page {
+            surface.yield_focus();
+        }
         if let Some((bar, _)) = &self.find_bar {
-            window.focus(&bar.focus_handle(cx), cx);
+            crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
             return;
         }
         let bar = cx.new(|cx| FindBar::new(Theme::for_window(window), cx));
@@ -533,7 +536,7 @@ impl PeekPanel {
                 }
             }
         });
-        window.focus(&bar.focus_handle(cx), cx);
+        crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
         self.find_bar = Some((bar, subscription));
         cx.notify();
     }
@@ -968,6 +971,7 @@ impl Render for PeekPanel {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .size_full()
+            .child(crate::platform::over_pages::frame_start())
             .relative()
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
@@ -1085,7 +1089,11 @@ impl Render for PeekPanel {
                             .child(prompt)
                     }))
                     .children(self.find_bar.as_ref().filter(|_| settled).map(|(bar, _)| {
-                        div().absolute().top(px(page_top) + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
+                        div()
+                            .absolute()
+                            .top(px(page_top) + find_bar::INSET)
+                            .right(find_bar::INSET)
+                            .child(find_bar::panel(bar))
                     }))
                     .children(zoom_note.filter(|_| settled)),
             )

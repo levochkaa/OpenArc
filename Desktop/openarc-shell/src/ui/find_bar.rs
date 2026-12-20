@@ -24,6 +24,17 @@ pub const HEIGHT: Pixels = px(32.);
 /// From the page's top and trailing edges.
 pub const INSET: Pixels = px(10.);
 
+/// The bar in a Peek, little window or web app shares its window with the native page.
+/// Leave the bar's rectangle visible and clickable through the page holder.
+pub(super) fn panel(bar: &Entity<FindBar>) -> gpui::Div {
+    div()
+        .relative()
+        .w(WIDTH)
+        .h(HEIGHT)
+        .child(bar.clone())
+        .child(crate::platform::over_pages::marker_rounded(crate::platform::popup_card_corner(theme::FIND_BAR_RADIUS)))
+}
+
 pub fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("escape", DismissFind, Some(KEY_CONTEXT)),

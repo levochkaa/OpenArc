@@ -56,6 +56,12 @@ const PICKER_WIDTH: Pixels = px(244.);
 const PICKER_FIELD_HEIGHT: Pixels = px(48.);
 const PICKER_ROW_HEIGHT: Pixels = px(46.);
 const PICKER_INSET: Pixels = px(4.);
+const PICKER_RADIUS: Pixels = px(12.);
+
+fn picker_height(matches: usize) -> Pixels {
+    PICKER_FIELD_HEIGHT + PICKER_ROW_HEIGHT * matches as f32 + PICKER_INSET
+}
+
 /// Open in's chevron: the part of the button past its divider.
 const OPEN_IN_CHEVRON_WIDTH: Pixels = px(28.);
 /// The bar over the page.
@@ -963,8 +969,11 @@ impl SmallWindow {
             return;
         }
         self.close_search(cx);
+        if let Some((_, surface)) = &self.page {
+            surface.yield_focus();
+        }
         if let Some((bar, _)) = &self.find_bar {
-            window.focus(&bar.focus_handle(cx), cx);
+            crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
             return;
         }
         let bar = cx.new(|cx| FindBar::new(Theme::for_window(window), cx));
@@ -992,7 +1001,7 @@ impl SmallWindow {
                 }
             }
         });
-        window.focus(&bar.focus_handle(cx), cx);
+        crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
         self.find_bar = Some((bar, subscription));
         cx.notify();
     }
@@ -1224,7 +1233,10 @@ impl SmallWindow {
         });
         let focus = search.focus_handle(cx);
         self.picker = Some(SpacePicker { shown: spaces.clone(), spaces, highlighted, search, _events: events });
-        window.focus(&focus, cx);
+        if let Some((_, surface)) = &self.page {
+            surface.yield_focus();
+        }
+        crate::platform::focus_popup_field(window, &focus, cx);
         cx.notify();
     }
 
@@ -1321,8 +1333,8 @@ impl SmallWindow {
                 .top(PICKER_INSET)
                 .right(PICKER_INSET)
                 .w(PICKER_WIDTH)
-                .h(PICKER_FIELD_HEIGHT + PICKER_ROW_HEIGHT * picker.spaces.len() as f32 + px(4.))
-                .rounded(px(12.))
+                .h(picker_height(picker.shown.len()))
+                .rounded(PICKER_RADIUS)
                 .overflow_hidden()
                 .bg(gpui::Rgba { r: 0.06, g: 0.06, b: 0.06, a: 1. })
                 .border_1()
@@ -1368,6 +1380,7 @@ impl SmallWindow {
                         .child(collapse),
                 )
                 .children(rows)
+                .child(crate::platform::over_pages::marker_rounded(PICKER_RADIUS))
                 .into_any_element(),
         )
     }
@@ -1691,6 +1704,7 @@ impl Render for SmallWindow {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .size_full()
+            .child(crate::platform::over_pages::frame_start())
             .relative()
             .bg(background)
             .font_family(theme::ui_font_family())
@@ -1751,7 +1765,7 @@ impl Render for SmallWindow {
                     .child(open_in),
             )
             .children(self.find_bar.as_ref().map(|(bar, _)| {
-                div().absolute().top(BAR_HEIGHT + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
+                div().absolute().top(BAR_HEIGHT + find_bar::INSET).right(find_bar::INSET).child(find_bar::panel(bar))
             }))
             .children(self.link_status.render_panel(
                 px(0.),
@@ -1780,6 +1794,13 @@ impl Render for SmallWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filtering_spaces_only_covers_the_rows_still_shown() {
+        assert_eq!(picker_height(2), px(144.));
+        assert_eq!(picker_height(1), px(98.));
+        assert_eq!(picker_height(0), px(52.));
+    }
 
     #[test]
     fn panel_search_only_edits_the_current_url_and_never_switches_to_a_recent_tab() {

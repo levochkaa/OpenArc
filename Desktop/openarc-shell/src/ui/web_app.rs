@@ -135,8 +135,8 @@ pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, acti
     openarc_native::web_app::set_application_icon(&configuration.bundle_path, APPLICATION_ICON_SIZE);
     set_menus(&configuration, cx);
     let (sender, receiver) = async_channel::unbounded();
-    let opened =
-        cx.open_window_sync(options, |window, cx| cx.new(|cx| WebApp::new(configuration, engine, receiver, window, cx)));
+    let opened = cx
+        .open_window_sync(options, |window, cx| cx.new(|cx| WebApp::new(configuration, engine, receiver, window, cx)));
     let handle = match opened {
         Ok(handle) => handle,
         Err(error) => {
@@ -499,11 +499,10 @@ impl WebApp {
 
     /// Shows the find bar over the page, or gives it the keyboard again, as the browser window's.
     fn find_in_page(&mut self, _: &FindInPage, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shown().is_none() {
-            return;
-        }
+        let Some(page) = self.shown() else { return };
+        page.surface.yield_focus();
         if let Some((bar, _)) = &self.find_bar {
-            window.focus(&bar.focus_handle(cx), cx);
+            crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
             return;
         }
         let bar = cx.new(|cx| find_bar::FindBar::new(Theme::for_window(window), cx));
@@ -531,7 +530,7 @@ impl WebApp {
                 }
             }
         });
-        window.focus(&bar.focus_handle(cx), cx);
+        crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
         self.find_bar = Some((bar, subscription));
         cx.notify();
     }
@@ -938,6 +937,7 @@ impl Render for WebApp {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .size_full()
+            .child(crate::platform::over_pages::frame_start())
             .relative()
             .bg(background)
             .font_family(theme::ui_font_family())
@@ -1017,7 +1017,8 @@ impl Render for WebApp {
             .children(self.find_bar.as_ref().map(|(bar, _)| {
                 // 10 pt inside the page's top trailing corner, as in the browser window.
                 let x = window.viewport_size().width - inset - find_bar::INSET - find_bar::WIDTH;
-                deferred(anchored().position(point(x, top + find_bar::INSET)).child(bar.clone())).with_priority(1)
+                deferred(anchored().position(point(x, top + find_bar::INSET)).child(find_bar::panel(bar)))
+                    .with_priority(1)
             }))
     }
 }
