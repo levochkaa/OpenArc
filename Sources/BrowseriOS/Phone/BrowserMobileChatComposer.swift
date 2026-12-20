@@ -20,11 +20,15 @@ final class BrowserMobileChatComposer: UIView, UITextViewDelegate {
     private let dictation = BrowserMobileDictation()
     private var prefix = ""
 
+    var hasDraft: Bool { !field.text.isEmpty }
+
     private var draft: String { field.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     override init(frame: CGRect) {
         if #available(iOS 26, *) {
-            self.bubble = UIVisualEffectView(effect: UIGlassEffect())
+            let glass = UIGlassEffect()
+            glass.isInteractive = true
+            self.bubble = UIVisualEffectView(effect: glass)
         } else {
             self.bubble = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
             bubble.layer.borderWidth = 0.5

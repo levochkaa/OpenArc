@@ -18,12 +18,19 @@ struct BrowserMobileSession: Codable, Equatable {
         return url
     }
 
+    /// Internal tab addresses are valid in local storage only. External links
+    /// and WebKit navigations still go through allowedURL.
+    static func tabURL(_ value: String) -> URL? {
+        if let id = BrowserMobileChatThread.id(in: value) { return BrowserMobileChatThread.url(id) }
+        return allowedURL(value)
+    }
+
     func validate() throws {
         guard version == 1 else { throw BrowserMobileSessionError.unsupportedVersion(version) }
         let ids = tabs.map(\.id)
         guard ids.allSatisfy({ !$0.isEmpty }), Set(ids).count == ids.count,
               selectedTabID.map({ ids.contains($0) }) ?? true,
-              tabs.allSatisfy({ BrowserMobileSession.allowedURL($0.urlString) != nil })
+              tabs.allSatisfy({ BrowserMobileSession.tabURL($0.urlString) != nil })
         else { throw BrowserMobileSessionError.invalidSession }
     }
 }

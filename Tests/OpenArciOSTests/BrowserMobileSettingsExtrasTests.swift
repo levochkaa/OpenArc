@@ -223,7 +223,7 @@ private func scratchDefaults() throws -> UserDefaults {
         #expect(BrowserMobileAISearch.current(defaults) == choice)
         #expect(BrowserMobileSearchEngineSetting.current(defaults) == .duckDuckGo)
         let query = "C++ & Swift #1"
-        if choice == .off {
+        if choice == .off || choice == .openArcChat {
             #expect(choice.address(for: query) == nil)
             continue
         }
@@ -354,11 +354,16 @@ private func scratchDefaults() throws -> UserDefaults {
     for setting in BrowserMobileChoiceList.Setting.allCases {
         let list = BrowserMobileChoiceList(setting, defaults: defaults)
         list.loadViewIfNeeded()
-        let count = list.tableView(list.tableView, numberOfRowsInSection: 0)
-        let last = IndexPath(row: count - 1, section: 0)
+        let section = setting == .aiSearch ? 1 : 0
+        if setting == .aiSearch {
+            list.tableView(list.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+            #expect(BrowserMobileAISearch.current(defaults) == .openArcChat)
+        }
+        let count = list.tableView(list.tableView, numberOfRowsInSection: section)
+        let last = IndexPath(row: count - 1, section: section)
         list.tableView(list.tableView, didSelectRowAt: last)
         for index in 0..<count {
-            let path = IndexPath(row: index, section: 0)
+            let path = IndexPath(row: index, section: section)
             let cell = list.tableView(list.tableView, cellForRowAt: path)
             #expect(cell.accessoryType == (path == last ? .checkmark : .none))
         }

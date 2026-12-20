@@ -18,6 +18,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// A private tab lives only in this window's memory: it is never saved,
     /// synced or archived, and its page keeps website data in memory only.
     var isPrivate = false
+
+    var chatID: UUID? { BrowserMobileChatThread.id(in: urlString) }
 }
 
 // MARK: - BrowserMobileWorkspace
@@ -128,7 +130,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
     var spaceTabs: [BrowserMobileTab] {
         (profileDocument?.snapshot.tabs ?? []).compactMap { record in
             guard let id = record.id else { return nil }
-            let unavailable = BrowserMobileSession.allowedURL(record.urlString) == nil
+            let unavailable = BrowserMobileSession.tabURL(record.urlString) == nil
             return BrowserMobileTab(
                 id: id, runtimeID: "", urlString: record.urlString, title: record.pageTitle ?? "",
                 state: BrowserMobilePageState(
@@ -250,7 +252,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
         pinnedFolderID: String? = nil,
     ) -> String? {
         guard canEdit, let profileDocument, let tab = tabs.first(where: { $0.id == id }), !tab.isPrivate,
-              BrowserMobileSession.allowedURL(tab.urlString) != nil, tab.urlString != "about:blank",
+              BrowserMobileSession.tabURL(tab.urlString) != nil, tab.urlString != "about:blank",
               let space = spaceID ?? selectedSpaceID ?? spaces.first?.id,
               let id = profileDocument.createTab(
                   urlString: tab.urlString, spaceID: space, placement: placement, pinnedFolderID: pinnedFolderID,
@@ -261,9 +263,27 @@ struct BrowserMobileTab: Identifiable, Equatable {
         return id
     }
 
+    func openChat(id: UUID) {
+        guard canEdit else { return }
+        navigationError = nil
+        insertNewTab(url: BrowserMobileChatThread.url(id))
+        notify()
+    }
+
     func duplicateTab(id: String) {
-        guard canEdit, let tab = tabs.first(where: { $0.id == id }),
-              let url = BrowserMobileSession.allowedURL(tab.urlString) else { return }
+        guard canEdit, let tab = tabs.first(where: { $0.id == id }) else { return }
+        if let chatID = tab.chatID {
+            let copy = BrowserMobileChatThread(id: UUID())
+            do {
+                try copy.save(BrowserMobileChatThread(id: chatID).load())
+                openChat(id: copy.id)
+            } catch {
+                navigationError = String(mobile: "Tabs could not be saved. Try again.")
+                notify()
+            }
+            return
+        }
+        guard let url = BrowserMobileSession.allowedURL(tab.urlString) else { return }
         if tab.isPrivate {
             insertPrivateTab(url: url, selects: true)
         } else {
@@ -372,7 +392,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
         guard canEdit, let profileDocument,
               let record = profileDocument.snapshot.tabs.first(where: { $0.id == id })
         else { return nil }
-        guard let url = BrowserMobileSession.allowedURL(record.urlString) else {
+        guard let url = BrowserMobileSession.tabURL(record.urlString) else {
             navigationError = "This address is unavailable on this device."
             notify()
             return nil
@@ -427,7 +447,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             // Register every identity before the first engine call. Engine
             // state events are allowed to arrive synchronously from create.
             let restoringTabs = tabs
-            for tab in restoringTabs {
+            for tab in restoringTabs where tab.chatID == nil {
                 guard !isClosed else { break }
                 engine.createTab(id: tab.runtimeID, url: URL(string: tab.urlString)!)
             }
@@ -439,7 +459,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             if tabs.isEmpty {
                 insertNewTab(url: Self.blankURL)
             } else {
-                engine.selectTab(id: selectedTab?.runtimeID)
+                selectCurrentRuntime()
             }
             enqueueCurrentSession()
             notify()
@@ -598,6 +618,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             return
         }
         let runtimeID = tabs[index].runtimeID
+        let wasChat = tabs[index].chatID != nil
         if tabs[index].urlString != url.absoluteString {
             tabs[index].title = ""
             tabs[index].state.title = ""
@@ -606,7 +627,12 @@ struct BrowserMobileTab: Identifiable, Equatable {
         tabs[index].state.url = url
         tabs[index].state.error = nil
         enqueueCurrentSession()
-        engine.navigate(id: runtimeID, url: url)
+        if wasChat {
+            engine.createTab(id: runtimeID, url: url)
+            selectCurrentRuntime()
+        } else {
+            engine.navigate(id: runtimeID, url: url)
+        }
         notify()
     }
 
@@ -668,7 +694,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             return archiveID
         }
         removeTab(runtimeID: tab.runtimeID)
-        engine.closeTab(id: tab.runtimeID)
+        if tab.chatID == nil { engine.closeTab(id: tab.runtimeID) }
         return nil
     }
 
@@ -947,7 +973,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
                 // The title another device read, until this page reports its own.
                 tab.title = title
             }
-            if BrowserMobileSession.allowedURL(record.urlString) == nil {
+            if BrowserMobileSession.tabURL(record.urlString) == nil {
                 tab.state = BrowserMobilePageState(
                     url: URL(string: record.urlString),
                     error: "This address is unavailable on this device.",
@@ -1058,7 +1084,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             registeredRuntimeIDs.insert(tab.runtimeID)
             engine.createTab(id: tab.runtimeID, url: url)
         }
-        let id = selectedTab?.runtimeID
+        let id = selectedTab?.chatID == nil ? selectedTab?.runtimeID : nil
         engine.selectTab(id: profileDocument == nil || id.map(registeredRuntimeIDs.contains) == true ? id : nil)
     }
 
@@ -1072,12 +1098,14 @@ struct BrowserMobileTab: Identifiable, Equatable {
     }
 
     private func insertNewTab(url: URL) {
-        if BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
+        let isChat = BrowserMobileChatThread.id(in: url.absoluteString) != nil
+        let title = isChat ? BrowserMobileAISearch.openArcChat.title : nil
+        if !isChat, BrowserMobilePrivacy.shared.shouldOpenPrivately(url) {
             insertPrivateTab(url: url, selects: true)
             return
         }
         if let profileDocument {
-            guard let id = profileDocument.createMobileTab(urlString: url.absoluteString) else {
+            guard let id = profileDocument.createMobileTab(urlString: url.absoluteString, title: title) else {
                 navigationError = profileDocument.mobileTabError
                 return
             }
@@ -1088,13 +1116,17 @@ struct BrowserMobileTab: Identifiable, Equatable {
             id: UUID().uuidString,
             runtimeID: UUID().uuidString,
             urlString: url.absoluteString,
-            title: "",
+            title: title ?? "",
             state: BrowserMobilePageState(url: url),
         )
         tabs.append(tab)
         selectedTabID = tab.id
         cancelJavaScriptDialogIfSelectionChanged()
         enqueueCurrentSession()
+        guard !isChat else {
+            selectCurrentRuntime()
+            return
+        }
         engine.createTab(id: tab.runtimeID, url: url)
         if tabs.contains(where: { $0.id == tab.id }) {
             engine.selectTab(id: tab.runtimeID)
@@ -1304,7 +1336,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             insertNewTab(url: Self.blankURL)
         } else {
             enqueueCurrentSession()
-            engine.selectTab(id: selectedTab?.runtimeID)
+            selectCurrentRuntime()
         }
         notify()
     }

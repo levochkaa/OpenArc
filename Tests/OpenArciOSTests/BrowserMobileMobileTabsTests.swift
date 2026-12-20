@@ -22,6 +22,48 @@ import UIKit
         #expect(await scene.workspace.shutdown())
     }
 
+    @Test func chatStaysLocalAcrossSelectionDuplicationAndRestoration() async throws {
+        let f = try MobileTabsFixture(spaces: false)
+        defer { f.cleanup() }
+        let scene = f.workspace("scene")
+        let workspace = scene.workspace
+        await workspace.restore()
+        let original = try #require(workspace.selectedTabID)
+        let thread = BrowserMobileChatThread(id: UUID())
+        defer { thread.remove() }
+        try thread.save([.init(prompt: "Question", text: "Answer", complete: true)])
+        let created = scene.engine.created
+        workspace.openChat(id: thread.id)
+        let tab = try #require(workspace.selectedTab)
+        #expect(tab.chatID == thread.id)
+        #expect(tab.state.error == nil)
+        #expect(BrowserMobileSession.allowedURL(tab.urlString) == nil)
+        #expect(BrowserMobileSession.tabURL(tab.urlString + "?q=prompt") == nil)
+        #expect(workspace.switcherTabs.contains { $0.id == tab.id })
+        workspace.selectTab(id: original)
+        workspace.selectTab(id: tab.id)
+        workspace.duplicateTab(id: tab.id)
+        let copy = try #require(workspace.selectedTab?.chatID)
+        defer { BrowserMobileChatThread(id: copy).remove() }
+        #expect(copy != thread.id)
+        #expect(BrowserMobileChatThread(id: copy).load().first?.text == "Answer")
+        let archived = try #require(workspace.closeTab(id: tab.id))
+        let restored = try #require(workspace.restoreArchivedTab(id: archived))
+        #expect(workspace.selectedTabID == restored)
+        #expect(workspace.selectedTab?.chatID == thread.id)
+        #expect(scene.engine.created == created)
+        f.document.flushMobileTabSync()
+        #expect(try f.queuedOperations().isEmpty)
+        workspace.submit("https://example.org")
+        #expect(workspace.selectedTab?.chatID == nil)
+        #expect(scene.engine.created.count == created.count + 1)
+        let duplicate = try #require(workspace.tabs.first { $0.chatID == copy })
+        let archiveID = try #require(workspace.closeTab(id: duplicate.id))
+        #expect(await f.document.deleteArchivedTab(id: archiveID))
+        #expect(BrowserMobileChatThread(id: copy).load().isEmpty)
+        #expect(await workspace.shutdown())
+    }
+
     @Test func editsSaveAtOnceAndQueueOneWriteAfterThePause() throws {
         let f = try MobileTabsFixture()
         defer { f.cleanup() }

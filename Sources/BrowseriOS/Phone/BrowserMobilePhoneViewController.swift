@@ -85,6 +85,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // A swipe's row of cards shows the app's backdrop until it lets go.
         if let swipe, swipe.isRow, !swipe.isSettling { return .lightContent }
         // The empty state or the load error fills the page's place.
+        if currentChat != nil { return .lightContent }
         if contentView.isHidden { return traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent }
         return isStatusBandDark ? .lightContent : .darkContent
     }
@@ -147,6 +148,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var pictureTopDarkness: (image: UIImage, dark: Bool)?
     /// Darkens the page while it is the search panel's card.
     private let pageDim = UIView()
+    private var currentChat: BrowserMobileChatViewController?
+    private var chats = [UUID: BrowserMobileChatViewController]()
+    private var chatTitles = [UUID: String]()
+    private var pendingChat: (id: UUID, question: String)?
     private let bar = BrowserMobilePhoneBarView()
     private let downloadToasts = BrowserMobileDownloadToasts()
     /// Downloads confirmed in this window, newest first, while their toasts show.
@@ -602,6 +607,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// without `www.`, or the whole address for pages without a web host.
     static func displayAddress(_ urlString: String?) -> String {
         guard let urlString, urlString != "about:blank" else { return "" }
+        if BrowserMobileChatThread.id(in: urlString) != nil { return BrowserMobileAISearch.openArcChat.title }
         guard let components = URLComponents(string: urlString),
               let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
               var host = components.host, !host.isEmpty
@@ -664,6 +670,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         bar.insecureBadge.isHidden = tab?.state.url?.scheme?.lowercased() != "http"
         favicons.requestIcons(for: ordered, in: workspace)
         updateEmptyState()
+        displayChat(for: tab)
         updateStatusBand()
         bar.isHidden = workspace.isFindInPageVisible && mode == .browsing
         if mode == .pageMenu { updatePagePanel() }
@@ -790,6 +797,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             x: pageContainer.bounds.width - safe.right, y: 0, width: safe.right, height: pageContainer.bounds.height,
         )
         pageDim.frame = pageContainer.bounds
+        layoutChat()
         emptyState.frame = pageContainer.bounds.inset(by: UIEdgeInsets(
             top: view.safeAreaInsets.top, left: 24, bottom: expandedBarHeight, right: 24,
         ))
@@ -841,7 +849,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard mode != .switcher else { return }
         guard let tab = workspace.selectedTab, !contentView.isHidden else {
             // The bar sits over the home backdrop or the empty state, not a page.
-            setBackdropDark(showsHome || traitCollection.userInterfaceStyle == .dark)
+            setBackdropDark(showsHome || workspace.selectedTab?.chatID != nil || traitCollection
+                .userInterfaceStyle == .dark)
             return
         }
         if let settling = settlingTab, settling.id == tab.id {
@@ -1073,7 +1082,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let isBlank = tab == nil || tab?.urlString == "about:blank"
         let home = workspace.isReady && error == nil && isBlank
         emptyState.isHidden = home || workspace.isReady && error == nil && !isBlank
-        contentView.isHidden = !workspace.isReady || tab?.state.error != nil || isBlank
+        contentView.isHidden = !workspace.isReady || tab?.state.error != nil || isBlank || tab?.chatID != nil
         setShowsHome(home)
         let pageError = workspace.isReady && workspace.sessionError == nil ? tab?.state.error : nil
         loadError.isHidden = pageError == nil
@@ -1081,7 +1090,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         setNeedsStatusBarAppearanceUpdate()
         if contentView.isHidden {
             // The bar sits over this view, not the page it last matched.
-            setBackdropDark(home || traitCollection.userInterfaceStyle == .dark)
+            setBackdropDark(home || tab?.chatID != nil || traitCollection.userInterfaceStyle == .dark)
         }
         if !workspace.isReady {
             if !showsRestoreNotice, workspace.sessionError == nil {
@@ -1711,7 +1720,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             isInsecure: components?.scheme?.lowercased() == "http",
             canGoBack: tab?.state.canGoBack == true, canGoForward: tab?.state.canGoForward == true,
             isLoading: tab?.state.isLoading == true, canCopy: isWebPage,
-            canReload: tab != nil && tab?.urlString != "about:blank",
+            canReload: tab != nil && tab?.chatID == nil && tab?.urlString != "about:blank",
             tiles: tiles,
             display: isWebPage
                 ? .init(
@@ -1900,10 +1909,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchPanel.candidates = searchCandidates()
         searchPanel.onSubmit = { [weak self] text in self?.submitSearch(text) }
         searchPanel.onChat = { [weak self] query in
-            self?.closePanel { [weak self] in
-                let chat = BrowserMobileChatViewController(question: query)
-                self?.present(chat, animated: false)
-            }
+            self?.startChat(query)
         }
         searchPanel.onSelect = { [weak self] item in self?.selectSuggestion(item) }
         searchPanel.onPanelPull = { [weak self] offset in self?.pullSearchPanel(by: offset) }
@@ -2399,6 +2405,61 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Closes search for a page it chose; search over the switcher takes the
     /// switcher with it.
+    private func startChat(_ question: String) {
+        guard BrowserMobileSummaries.signedIn else {
+            let account = BrowserMobileSummarySettings(style: .insetGrouped)
+            account.accountOnly = true
+            account.onSignedIn = { [weak self, weak account] in
+                account?.dismiss(animated: true) { self?.startChat(question) }
+            }
+            present(UINavigationController(rootViewController: account), animated: true)
+            return
+        }
+        closeSearchForPage()
+        let id = UUID()
+        pendingChat = (id, question)
+        workspace.openChat(id: id)
+    }
+
+    private func layoutChat() {
+        guard let currentChat else { return }
+        currentChat.view.frame = pageContainer.bounds
+        currentChat.additionalSafeAreaInsets.bottom = max(0, expandedBarHeight - safeBottom)
+    }
+
+    private func displayChat(for tab: BrowserMobileTab?) {
+        let id = tab?.chatID
+        if !chats.isEmpty || !chatTitles.isEmpty {
+            let open = Set(workspace.tabs.compactMap(\.chatID))
+            chatTitles = chatTitles.filter { open.contains($0.key) }
+            for (key, chat) in chats where !open.contains(key) || (key != id && !chat.keepsState) {
+                chat.prepareToClose()
+                chats.removeValue(forKey: key)
+            }
+        }
+        guard currentChat?.thread?.id != id else { return }
+        if let currentChat, let previous = currentChat.thread?.id,
+           chats[previous] != nil { chatTitles[previous] = currentChat.tabTitle }
+        currentChat?.resignInput()
+        currentChat?.willMove(toParent: nil)
+        currentChat?.view.removeFromSuperview()
+        currentChat?.removeFromParent()
+        currentChat = nil
+        guard let id else { return }
+        let question = pendingChat?.id == id ? pendingChat?.question ?? "" : ""
+        if pendingChat?.id == id { pendingChat = nil }
+        let chat = chats[id] ?? BrowserMobileChatViewController(question: question, thread: .init(id: id))
+        chat.onOpenLink = { [weak self] in self?.workspace.openLinkInNewTab($0, inBackground: false) }
+        chat.onShowTabs = { [weak self] in self?.openSwitcher() }
+        currentChat = chat
+        chats[id] = chat
+        addChild(chat)
+        layoutChat()
+        pageContainer.insertSubview(chat.view, belowSubview: pageDim)
+        chat.didMove(toParent: self)
+        chatTitles[id] = chat.tabTitle
+    }
+
     private func closeSearchForPage() {
         let overSwitcher = searchOverSwitcher
         closePanel()
@@ -2550,7 +2611,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func switcherEntries() -> [BrowserMobileTabSwitcherView.Entry] {
         workspace.switcherTabs.map {
             // A page that failed to load keeps the title of the one before it.
-            let title = $0.state.error == nil ? $0.title : String(mobile: "Cannot Load Page")
+            let name = $0.chatID.flatMap { chatTitles[$0] } ?? $0.title
+            let title = $0.state.error == nil ? name : String(mobile: "Cannot Load Page")
             return .init(
                 id: $0.id, title: $0.userTitleOverride ?? title, urlString: $0.urlString, isPrivate: $0.isPrivate,
             )
@@ -2562,6 +2624,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func openSwitcher(pinchCenter: CGPoint? = nil) {
         guard mode == .browsing, workspace.isReady, switcher == nil else { return }
         workspace.dismissFindInPage()
+        currentChat?.resignInput()
         let entries = switcherEntries()
         guard !entries.isEmpty else {
             openSearch(text: "", replacesPage: false)
@@ -2572,7 +2635,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         mode = .switcher
         let currentID = workspace.selectedTabID
         if let currentID {
-            thumbnails.capture(currentID, workspace: workspace, width: thumbnailWidth)
+            capturePageIfFullScreen(currentID)
         }
         let switcher = BrowserMobileTabSwitcherView(frame: view.bounds)
         wireSwitcher(switcher)
@@ -2730,7 +2793,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard let tab = workspace.tabs.first(where: { $0.id == id }) else { return nil }
         var quick = [UIMenuElement]()
         var actions = [UIMenuElement]()
-        if let url = BrowserMobileSession.allowedURL(tab.urlString), url.scheme != "about" {
+        if let url = BrowserMobileSession.tabURL(tab.urlString), url.scheme != "about" {
             if !tab.isPrivate, let document = workspace.profileDocument {
                 let space = workspace.selectedSpaceID ?? workspace.spaces.first?.id
                 let saved = document.snapshot
@@ -2749,26 +2812,21 @@ final class BrowserMobilePhoneViewController: UIViewController {
                         self?.workspace.pinTab(id: id, spaceID: space)
                     }
                 })
-                let favorite = saved.first { $0.placement == .app }?.id
+            }
+            if tab.chatID == nil {
                 quick.append(UIAction(
-                    title: String(mobile: "Save"),
-                    image: UIImage(systemName: favorite == nil
-                        ? "bookmark"
-                        : "bookmark.fill"),
-                    attributes: favorite == nil ? [] : .disabled,
-                ) { [weak self] _ in
-                    self?.workspace.pinTab(id: id, spaceID: space, placement: .app)
+                    title: String(mobile: "Share"),
+                    image: UIImage(systemName: "square.and.arrow.up"),
+                ) { [
+                    weak self,
+                    weak source,
+                ] _ in
+                    self?.sharePage(from: source, address: url)
+                })
+                actions.append(UIAction(title: String(mobile: "Copy Link"), image: UIImage(systemName: "link")) { _ in
+                    UIPasteboard.general.url = url
                 })
             }
-            quick.append(UIAction(title: String(mobile: "Share"), image: UIImage(systemName: "square.and.arrow.up")) { [
-                weak self,
-                weak source,
-            ] _ in
-                self?.sharePage(from: source, address: url)
-            })
-            actions.append(UIAction(title: String(mobile: "Copy Link"), image: UIImage(systemName: "link")) { _ in
-                UIPasteboard.general.url = url
-            })
         }
         actions.append(UIAction(
             title: BrowserStrings.menuDuplicateTab,
@@ -2783,14 +2841,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
             closeSwitcher(opening: newID)
         })
         var closing = [UIMenuElement]()
-        if workspace.switcherTabs.count > 1 {
-            closing.append(UIAction(
-                title: String(mobile: "Close Other Tabs"),
-                image: UIImage(systemName: "rectangle.stack.badge.minus"),
-            ) { [weak self] _ in
-                self?.confirmClosingOtherTabs(keeping: id)
-            })
-        }
         closing.append(UIAction(
             title: String(mobile: "Close Tab"),
             image: UIImage(systemName: "xmark"),
@@ -2800,7 +2850,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         })
         var groups = [UIMenuElement]()
         if !quick.isEmpty {
-            if #available(iOS 16,*) { groups.append(UIMenu(
+            if #available(iOS 16,*), quick.count > 1 { groups.append(UIMenu(
                 options: .displayInline,
                 preferredElementSize: .medium,
                 children: quick,
@@ -2809,22 +2859,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
         groups.append(UIMenu(options: .displayInline, children: actions))
         groups.append(UIMenu(options: .displayInline, children: closing))
         return UIMenu(children: groups)
-    }
-
-    private func confirmClosingOtherTabs(keeping id: String) {
-        let others = workspace.switcherTabs.filter { $0.id != id }.map(\.id)
-        let title = String(mobile: "Close Other Tabs")
-        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: BrowserStrings.cancelAction, style: .cancel))
-        alert.addAction(UIAlertAction(title: title, style: .destructive) { [weak self] _ in
-            guard let self, workspace.tabs.contains(where: { $0.id == id }) else { return }
-            workspace.selectTabInPlace(id: id)
-            for other in others {
-                workspace.closeTab(id: other)
-                thumbnails.remove(other)
-            }
-        })
-        present(alert, animated: true)
     }
 
     private func wireSwitcher(_ switcher: BrowserMobileTabSwitcherView) {
@@ -3757,6 +3791,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             guard !isAnimatingSwitcher, presentedViewController == nil, surface == nil,
                   swipe == nil else { return false }
             if mode == .switcher { return usesTabGrid ? pinch.scale > 1 : pinch.scale < 1 }
+            if mode == .browsing, currentChat != nil { return pinch.scale < 1 }
             // Leave zoomed pages and sites that handle their own pinches alone.
             guard mode == .browsing, pinch.scale < 1, let id = workspace.selectedTabID,
                   let scroll = workspace.scrollView(tabID: id) else { return false }
@@ -3786,6 +3821,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         if gesture is UIPinchGestureRecognizer, other is UIPinchGestureRecognizer,
            let id = workspace.selectedTabID
         {
+            if let currentChat { return other.view?.isDescendant(of: currentChat.view) == true }
             return other === workspace.scrollView(tabID: id)?.pinchGestureRecognizer
         }
         // The suggestions scroll only when a drag does not move the panel;
@@ -4254,7 +4290,16 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     private func capturePageIfFullScreen(_ tabID: String) {
         let layer = pageContainer.layer.presentation() ?? pageContainer.layer
         guard pageContainer.transform.isIdentity, layer.affineTransform().isIdentity else { return }
-        thumbnails.capture(tabID, workspace: workspace, width: thumbnailWidth)
+        if let chat = currentChat, chat.view.bounds.width > 0 {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = thumbnailWidth / chat.view.bounds.width
+            let image = UIGraphicsImageRenderer(bounds: chat.view.bounds, format: format).image { _ in
+                chat.view.drawHierarchy(in: chat.view.bounds, afterScreenUpdates: false)
+            }
+            thumbnails.store(image, for: tabID, persist: false)
+        } else {
+            thumbnails.capture(tabID, workspace: workspace, width: thumbnailWidth)
+        }
     }
 
     /// The tab's last picture as the screen shows its page, from the top of

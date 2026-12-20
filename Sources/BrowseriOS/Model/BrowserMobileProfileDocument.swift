@@ -711,7 +711,8 @@ import UIKit
         _ tabs: [BrowserSyncMobileTabEntry],
         state: BrowserSyncMobileTabState?,
     ) -> CoreMobileTabPublication {
-        coreMobileTabPublication(device: mobileTabDevice, tabs: tabs.map(\.core), state: state?.core)
+        let webTabs = tabs.filter { BrowserMobileChatThread.id(in: $0.record.urlString) == nil }
+        return coreMobileTabPublication(device: mobileTabDevice, tabs: webTabs.map(\.core), state: state?.core)
     }
 
     private func recordMobileTabActivity(ids: Set<String>) -> Bool {
@@ -803,6 +804,25 @@ import UIKit
         }
     }
 
+    private func archivedChats(in archive: any BrowserTabArchiveStoring) async throws -> [BrowserTabArchiveEntry] {
+        var matches = [BrowserTabArchiveEntry]()
+        var cursor: BrowserTabArchiveCursor?
+        repeat {
+            let page = try await archive.searchArchivePage(query: "openarc://chat/", before: cursor, limit: 50)
+            matches += page.entries
+            cursor = page.nextCursor
+        } while cursor != nil
+        return matches
+    }
+
+    private func removeUnusedChat(_ address: String) {
+        guard let id = BrowserMobileChatThread.id(in: address),
+              !mobileTabs.contains(where: { $0.record.urlString == address }),
+              !snapshot.tabs.contains(where: { $0.urlString == address })
+        else { return }
+        BrowserMobileChatThread(id: id).remove()
+    }
+
     private func performArchiveMutation(_ mutation: ArchiveMutation) async -> Bool {
         guard canManageArchive, let archive = store as? any BrowserTabArchiveStoring else { return false }
         isArchiveOperationInFlight = true
@@ -814,8 +834,17 @@ import UIKit
         }
         do {
             switch mutation {
-            case .remove(let id): let _: Bool = try await archive.removeArchiveEntry(id: id)
-            case .clear(let boundary): let _: Int = try await archive.clearArchive(through: boundary)
+            case .remove(let id):
+                let address = try archive.loadArchiveEntry(id: id)?.tab.urlString
+                if try await archive.removeArchiveEntry(id: id), let address {
+                    removeUnusedChat(address)
+                }
+            case .clear(let boundary):
+                let chats = try await archivedChats(in: archive)
+                _ = try await archive.clearArchive(through: boundary)
+                for entry in chats where try archive.loadArchiveEntry(id: entry.id) == nil {
+                    removeUnusedChat(entry.tab.urlString)
+                }
             }
             // Missing/previously removed entries are successful idempotent
             // actions. Refresh other windows that may still display them.

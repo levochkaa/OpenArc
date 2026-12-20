@@ -8,12 +8,15 @@ import UIKit
 final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency SFSafariViewControllerDelegate {
     typealias Service = BrowserMobileSummaries
 
+    var accountOnly = false
+    var onSignedIn: (() -> Void)?
+
     private var registration: String?
     private var login: Task<Void, Never>?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = String(mobile: "Page Summaries")
+        title = accountOnly ? "ChatGPT" : String(mobile: "Page Summaries")
         Service.shareRegistrationIfNeeded()
         registration = Service.registeredClient
     }
@@ -22,16 +25,17 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
     override func tableView(
         _: UITableView,
         numberOfRowsInSection section: Int,
-    ) -> Int { section == 0 || (registration != nil && !Service.signedIn)
-        ? 2
-        : 1
+    ) -> Int { if accountOnly && section == 0 { return 0 }
+        return section == 0 || (registration != nil && !Service.signedIn)
+            ? 2
+            : 1
     }
 
     override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 1, registration != nil {
             return String(mobile: "iCloud Keychain shares the ChatGPT registration. Confirm sign-in on each device.")
         }
-        return section == 0
+        return section == 0 && !accountOnly
             ?
             String(
                 mobile: "Apple Intelligence processes text on your device. Choosing ChatGPT sends page text to OpenAI only when you tap Summarize. Private tabs always use Apple Intelligence.",
@@ -107,7 +111,7 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
                 if select { UserDefaults.standard.set(true, forKey: Service.preference) }
                 self?.registration = Service.registeredClient
                 self?.tableView.reloadData()
-                browser.dismiss(animated: true)
+                browser.dismiss(animated: true) { self?.onSignedIn?() }
             } catch {
                 if !Task.isCancelled { browser.dismiss(animated: true) { self?.failed() } }
             }

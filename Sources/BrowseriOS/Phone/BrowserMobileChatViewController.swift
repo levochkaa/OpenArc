@@ -4,14 +4,9 @@ import SafariServices
 import UIKit
 import WebKit
 
-/// The conversation belongs to this overlay and never enters browsing history.
+/// A local transcript hosted within a browser tab.
 final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, WKNavigationDelegate {
-    private struct Turn {
-        let prompt: String
-        var text = ""
-        var complete = false
-        var note = ""
-    }
+    private typealias Turn = BrowserMobileChatThread.Turn
 
     private final class Actions: NSObject, WKScriptMessageHandler {
         weak var chat: BrowserMobileChatViewController?
@@ -35,6 +30,9 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
 
     override var appearingViews: [UIView] { [transcript, composer] }
 
+    var onOpenLink: ((URL) -> Void)?
+    var onShowTabs: (() -> Void)?
+    let thread: BrowserMobileChatThread?
     var respond = BrowserMobileSummaries.respond
 
     private let question: String
@@ -50,7 +48,11 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
     private var turns = [Turn]()
     private var task: Task<Void, Never>?
 
-    init(question: String) {
+    var keepsState: Bool { task != nil || composer.hasDraft }
+    var tabTitle: String? { turns.first.map { String($0.prompt.prefix(100)) } }
+
+    init(question: String, thread: BrowserMobileChatThread? = nil) {
+        self.thread = thread
         self.question = question
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -74,11 +76,24 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if let thread {
+            closeButton.isHidden = true
+            view.accessibilityViewIsModal = false
+            view.backgroundColor = .secondarySystemBackground
+            turns = thread.load()
+            for index in turns.indices where !turns[index].complete {
+                turns[index].complete = true
+                turns[index].note = BrowserStrings.chatStopped
+            }
+        }
         edgeFade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         transcript.layer.mask = edgeFade
         transcript.isOpaque = false
         transcript.backgroundColor = .clear
         transcript.scrollView.contentInsetAdjustmentBehavior = .never
+        let dismissKeyboard = UITapGestureRecognizer(target: self, action: #selector(endTyping))
+        dismissKeyboard.cancelsTouchesInView = false
+        transcript.addGestureRecognizer(dismissKeyboard)
         transcript.scrollView.keyboardDismissMode = .interactive
         transcript.scrollView.alwaysBounceVertical = true
         transcript.allowsLinkPreview = false
@@ -110,7 +125,7 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
             BrowserMobileToast.show(reason, in: view, barTop: composer.frame.minY)
         }
         loadTranscript()
-        ask(question)
+        if !question.isEmpty, turns.isEmpty { ask(question) }
     }
 
     override func viewWillLayoutSubviews() {
@@ -134,6 +149,12 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
         CATransaction.commit()
     }
 
+    override func accessibilityPerformEscape() -> Bool {
+        guard let onShowTabs else { return super.accessibilityPerformEscape() }
+        onShowTabs()
+        return true
+    }
+
     override func prepareToClose() {
         task?.cancel()
         composer.stopDictation()
@@ -153,6 +174,11 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
         }
     }
 
+    func resignInput() {
+        composer.stopDictation()
+        view.endEditing(true)
+    }
+
     func webViewWebContentProcessDidTerminate(_: WKWebView) { loadTranscript() }
 
     func webView(_: WKWebView, didFinish _: WKNavigation!) {
@@ -170,10 +196,13 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if url.absoluteString == "about:blank" { return decisionHandler(.allow) }
         if action.navigationType == .linkActivated, ["http", "https"].contains(url.scheme?.lowercased()) {
-            present(SFSafariViewController(url: url), animated: true)
+            if let onOpenLink { onOpenLink(url) }
+            else { present(SFSafariViewController(url: url), animated: true) }
         }
         return decisionHandler(.cancel)
     }
+
+    @objc private func endTyping() { view.endEditing(true) }
 
     private func loadTranscript() {
         ready = false
@@ -213,6 +242,7 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
         input.append(.init(role: "user", content: question))
         let index = turns.count
         turns.append(Turn(prompt: question))
+        saveTranscript()
         composer.responding = true
         render(index)
         task = Task { [weak self, respond] in
@@ -236,11 +266,22 @@ final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, 
         }
     }
 
+    private func saveTranscript() {
+        do { try thread?.save(turns) } catch {
+            BrowserMobileToast.show(
+                String(mobile: "Tabs could not be saved. Try again."),
+                in: view,
+                barTop: composer.frame.minY,
+            )
+        }
+    }
+
     private func finish(note: String = "") {
         guard let index = turns.indices.last else { return }
         task = nil
         turns[index].complete = true
         turns[index].note = note
+        saveTranscript()
         composer.responding = false
         render(index)
     }

@@ -159,8 +159,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         var opensPage = true
         var toggle: UISwitch?
         var picker: (() -> UIMenu)?
-        /// A row that opens this menu where the finger lifts instead of acting.
-        var menu: (() -> UIMenu)?
         let action: () -> Void
     }
 
@@ -172,7 +170,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private static let exportRowID = "browser.settings.exportData"
     private static let layoutRowID = "browser.settings.tabLayout"
     private static let appLinksRowID = "browser.settings.appLinks"
-    private static let menuButtonTag = 0x0A4C
 
     private static let whisperRowID = "browser.settings.whisper"
 
@@ -227,7 +224,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         )
         tableView.accessibilityIdentifier = "browser.settingsList"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Row")
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "MenuRow")
         tableView.rowHeight = 52
         tableView.estimatedRowHeight = 52
         if #available(iOS 17,*) {
@@ -242,6 +238,10 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     override func numberOfSections(in _: UITableView) -> Int { rows.count }
 
+    override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
+        rows[section].first?.id == "browser.settings.aiSearch" ? "AI" : nil
+    }
+
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int { rows[section].count }
 
     override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
@@ -253,7 +253,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let row = rows[indexPath.section][indexPath.row]
-        let cell = tableView.dequeueReusableCell(withIdentifier: row.menu == nil ? "Row" : "MenuRow", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: "Row", for: indexPath)
         // A plain cell draws a subtitle under the title and keeps the rows' icon and text columns.
         var content: UIListContentConfiguration = row.subtitle != nil || row.value == nil ? .cell() : .valueCell()
         content.text = row.title
@@ -288,6 +288,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             button.showsMenuAsPrimaryAction = true
             button.changesSelectionAsPrimaryAction = true
             button.menu = picker()
+            button.isEnabled = row.isEnabled
             button.accessibilityLabel = row.title
             button.sizeToFit()
             button.frame.size.height = 44
@@ -296,24 +297,9 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             cell.accessoryView = row.toggle
         }
         cell.accessibilityIdentifier = row.id
-        cell.selectionStyle = row.isEnabled && row.toggle == nil && row.menu == nil && row.picker == nil
+        cell.selectionStyle = row.isEnabled && row.toggle == nil && row.picker == nil
             ? .default
             : .none
-        if let menu = row.menu {
-            let button = cell.contentView.viewWithTag(Self.menuButtonTag) as? UIButton ?? {
-                let button = UIButton(type: .system)
-                button.tag = Self.menuButtonTag
-                button.showsMenuAsPrimaryAction = true
-                button.frame = cell.contentView.bounds
-                button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                cell.contentView.addSubview(button)
-                return button
-            }()
-            button.menu = menu()
-            button.isEnabled = row.isEnabled
-            button.accessibilityLabel = row.title
-            button.accessibilityValue = row.value
-        }
         return cell
     }
 
@@ -341,8 +327,12 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshDefaultBrowser()
+        updateValue(
+            BrowserMobileSummaries.signedIn ? String(mobile: "Signed In") : String(mobile: "Sign In"),
+            ofRow: "browser.settings.chatAccount",
+        )
         // Archive's own page sets the same timing.
-        refreshArchival()
+        refreshPicker(Self.archivalRowID)
         updateSwitches()
         for choice in BrowserMobileChoiceList.Setting.allCases {
             updateValue(choice.selection(in: defaults).title, ofRow: "browser.settings." + choice.rawValue)
@@ -352,7 +342,9 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     /// Shares the open tabs' addresses through the share sheet.
     /// The tabs' addresses, one per line, leaving out private and blank tabs.
     static func exportedURLs(_ tabs: [BrowserMobileTab]) -> String? {
-        let urls = tabs.filter { !$0.isPrivate }.map(\.urlString).filter { !$0.isEmpty && $0 != "about:blank" }
+        let urls = tabs.filter { !$0.isPrivate && $0.chatID == nil }
+            .map(\.urlString)
+            .filter { !$0.isEmpty && $0 != "about:blank" }
         return urls.isEmpty ? nil : urls.joined(separator: "\n")
     }
 
@@ -528,26 +520,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     navigationController?.pushViewController(vc, animated: true)
                 },
                 choiceRow(.searchEngine, symbol: "magnifyingglass", color: .systemBlue),
-                choiceRow(.aiSearch, symbol: "text.bubble.fill", color: .systemIndigo),
-                .init(
-                    title: String(mobile: "Page Summaries"),
-                    symbol: "text.quote",
-                    color: .systemPurple,
-                    id: "browser.settings.summaries",
-                    isEnabled: true,
-                ) { [weak self] in
-                    self?.navigationController?.pushViewController(
-                        BrowserMobileSummarySettings(style: .insetGrouped),
-                        animated: true,
-                    )
-                },
-                toggleRow(
-                    String(mobile: "Ask AI First"),
-                    symbol: "sparkles",
-                    color: .systemIndigo,
-                    key: BrowserMobileAISearch.firstKey,
-                    toggle: aiFirst,
-                ),
                 .init(
                     title: BrowserStrings.settingsSiteSearchTitle,
                     symbol: "text.magnifyingglass",
@@ -560,6 +532,42 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                         BrowserMobileSiteSearchViewController(defaults: defaults),
                         animated: true,
                     )
+                },
+            ],
+            [
+                choiceRow(.aiSearch, symbol: "text.bubble.fill", color: .systemIndigo),
+                toggleRow(
+                    String(mobile: "Ask AI First"),
+                    symbol: "sparkles",
+                    color: .systemIndigo,
+                    key: BrowserMobileAISearch.firstKey,
+                    toggle: aiFirst,
+                ),
+                .init(
+                    title: String(mobile: "Page Summaries"),
+                    symbol: "text.quote",
+                    color: .systemPurple,
+                    id: "browser.settings.summaries",
+                    isEnabled: true,
+                ) { [weak self] in
+                    self?.navigationController?.pushViewController(
+                        BrowserMobileSummarySettings(style: .insetGrouped),
+                        animated: true,
+                    )
+                },
+                .init(
+                    title: "ChatGPT",
+                    symbol: "person.crop.circle",
+                    color: .systemTeal,
+                    id: "browser.settings.chatAccount",
+                    isEnabled: true,
+                    value: BrowserMobileSummaries.signedIn
+                        ? String(mobile: "Signed In")
+                        : String(mobile: "Sign In"),
+                ) { [weak self] in
+                    let account = BrowserMobileSummarySettings(style: .insetGrouped)
+                    account.accountOnly = true
+                    self?.navigationController?.pushViewController(account, animated: true)
                 },
             ],
             [
@@ -803,9 +811,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             color: .systemPurple,
             id: Self.archivalRowID,
             isEnabled: workspace.canConfigureAutomaticTabArchival,
-            value: Self.archivalTitle(archivalLifetime),
             opensPage: false,
-            menu: { [weak self] in self?.archivalMenu() ?? UIMenu(children: []) },
+            picker: { [weak self] in self?.archivalMenu() ?? UIMenu(children: []) },
         ) {}]
     }
 
@@ -829,7 +836,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private func archivalMenu() -> UIMenu {
         let current = archivalLifetime
         let choices: [BrowserTemporaryTabLifetime?] = [nil] + BrowserTemporaryTabLifetime.allCases
-        return UIMenu(children: choices.map { lifetime in
+        return UIMenu(options: .singleSelection, children: choices.map { lifetime in
             UIAction(
                 title: Self.archivalTitle(lifetime),
                 identifier: .init("browser.settings.archiveInactiveTabs." + (lifetime?.rawValue ?? "off")),
@@ -837,7 +844,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             ) { [weak self] _ in
                 guard let self else { return }
                 workspace.setAutomaticTabArchival(lifetime: lifetime)
-                refreshArchival()
+                refreshPicker(Self.archivalRowID)
             }
         })
     }
@@ -887,10 +894,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         if isViewLoaded {
             tableView.reloadRows(at: [IndexPath(row: row, section: section)], with: .none)
         }
-    }
-
-    private func refreshArchival() {
-        updateValue(Self.archivalTitle(archivalLifetime), ofRow: Self.archivalRowID)
     }
 
     /// Downloads and Archive side by side above the list.
@@ -1117,25 +1120,31 @@ final class BrowserMobileChoiceList: UITableViewController {
 
     var onSelection: ((String) -> Void)?
 
-    private let options: [Option]
+    private let options: [[Option]]
     private let setting: Setting
     private let defaults: UserDefaults
 
     init(_ setting: Setting, defaults: UserDefaults) {
         self.setting = setting
         self.defaults = defaults
-        self.options =
-            switch setting {
-            case .searchEngine: BrowserSearchEngine.allCases.map { engine in
-                    Option(id: engine.rawValue, title: engine.title) { BrowserMobileSearchEngineSetting.set(
-                        engine,
-                        defaults: defaults,
-                    ) }
-                }
-            case .aiSearch: BrowserMobileAISearch.allCases.map { provider in
-                    Option(id: provider.rawValue, title: provider.title) { provider.save(in: defaults) }
-                }
+        switch setting {
+        case .searchEngine:
+            self.options = [BrowserSearchEngine.allCases.map { engine in
+                Option(id: engine.rawValue, title: engine.title) { BrowserMobileSearchEngineSetting.set(
+                    engine,
+                    defaults: defaults,
+                ) }
+            }]
+        case .aiSearch:
+            func option(_ provider: BrowserMobileAISearch) -> Option {
+                Option(id: provider.rawValue, title: provider.title) { provider.save(in: defaults) }
             }
+            self.options = [
+                [option(.openArcChat)],
+                BrowserMobileAISearch.allCases.filter { $0 != .off && $0 != .openArcChat }.map(option),
+                [option(.off)],
+            ]
+        }
         super.init(style: .insetGrouped)
         title = setting.title
     }
@@ -1152,13 +1161,29 @@ final class BrowserMobileChoiceList: UITableViewController {
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Option")
     }
 
-    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { options.count }
+    override func numberOfSections(in _: UITableView) -> Int { options.count }
+
+    override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int { options[section].count }
+
+    override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
+        setting == .aiSearch && section == 1 ? String(mobile: "Websites") : nil
+    }
+
+    override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
+        setting == .aiSearch && section == 0
+            ? String(mobile: "Chat with ChatGPT in an OpenArc tab. Conversations are saved on this device.")
+            : nil
+    }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let option = options[indexPath.row]
+        let option = options[indexPath.section][indexPath.row]
         let cell = tableView.dequeueReusableCell(withIdentifier: "Option", for: indexPath)
         var content = UIListContentConfiguration.cell()
         content.text = option.title
+        if option.id == BrowserMobileAISearch.openArcChat.rawValue {
+            content.image = UIImage(systemName: "bubble.left.and.bubble.right.fill")
+            content.secondaryText = BrowserMobileSummaries.signedIn ? "ChatGPT" : BrowserStrings.chatSignInButton
+        }
         cell.contentConfiguration = content
         cell.accessoryType = option.id == setting.selection(in: defaults).id ? .checkmark : .none
         cell.accessibilityIdentifier = "browser." + setting.rawValue + "." + option.id
@@ -1167,7 +1192,7 @@ final class BrowserMobileChoiceList: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        let option = options[indexPath.row]
+        let option = options[indexPath.section][indexPath.row]
         option.select()
         for cell in tableView.visibleCells {
             cell.accessoryType = tableView.indexPath(for: cell) == indexPath ? .checkmark : .none

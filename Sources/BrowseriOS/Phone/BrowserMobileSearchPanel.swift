@@ -966,7 +966,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     private func askAssistant(_ assistant: BrowserMobileAISearch, query: String) {
         guard !isIncognito else { return }
-        if assistant == .chatGPT, let onChat, BrowserMobileSummaries.signedIn { onChat(query) }
+        if assistant == .openArcChat { onChat?(query) }
         else if let url = assistant.address(for: query) { onSubmit?(url) }
     }
 

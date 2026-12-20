@@ -1111,7 +1111,12 @@ extension BrowserMobileTabSwitcherView {
         }
 
         func reloadIcon() {
-            let image = BrowserMobileFavicons.shared.iconOnDark(forPage: entry?.urlString)
+            let image = BrowserMobileChatThread.id(in: entry?.urlString ?? "") == nil
+                ? BrowserMobileFavicons.shared.iconOnDark(forPage: entry?.urlString)
+                : UIImage(systemName: "bubble.left.and.bubble.right.fill")?.withTintColor(
+                    .white,
+                    renderingMode: .alwaysOriginal,
+                )
             // A site without an icon gets a faint square in its place.
             icon.image = image
             icon.backgroundColor = image == nil ? UIColor(white: 1, alpha: 0.15) : .clear

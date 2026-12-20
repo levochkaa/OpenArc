@@ -25,14 +25,19 @@ import UIKit
             }
             let row = try #require(cells.first { $0.accessibilityIdentifier == "browser.settings.archiveInactiveTabs" })
             let content = try #require(row.contentConfiguration as? UIListContentConfiguration)
-            #expect(content.secondaryText == "After 7 Days")
-            let button = try #require(row.contentView.subviews.compactMap { $0 as? UIButton }.first)
-            #expect(button.showsMenuAsPrimaryAction)
+            #expect(content.secondaryText == nil)
+            let button = try #require(row.accessoryView as? UIButton)
+            #expect(button.showsMenuAsPrimaryAction && button.changesSelectionAsPrimaryAction)
+            #expect(button.menu?.options.contains(.singleSelection) == true)
             let choices = button.menu?.children.compactMap { $0 as? UIAction } ?? []
             #expect(choices.map(\.title) == [
                 "Never", "After 12 Hours", "After 1 Day", "After 3 Days", "After 7 Days", "After 30 Days",
             ])
             #expect(choices.filter { $0.state == .on }.map(\.title) == ["After 7 Days"])
+            let control = UIButton()
+            try control.addAction(#require(choices.first), for: .touchUpInside)
+            control.sendActions(for: .touchUpInside)
+            #expect(!workspace.automaticTabArchivalEnabled)
         }
     }
 

@@ -3,7 +3,7 @@
 import UIKit
 
 enum BrowserMobileAISearch: String, CaseIterable {
-    case off, googleAI, chatGPT, claude, perplexity, gemini, deepSeek, duckAI, brave, kagi
+    case off, openArcChat, googleAI, chatGPT, claude, perplexity, gemini, deepSeek, duckAI, brave, kagi
 
     static let firstKey = "BrowserMobileSettings.askAIFirst"
 
@@ -12,6 +12,7 @@ enum BrowserMobileAISearch: String, CaseIterable {
     var title: String {
         switch self {
         case .off: String(mobile: "Off")
+        case .openArcChat: "OpenArc Chat"
         case .googleAI: "Google AI Mode"
         case .chatGPT: BrowserStrings.settingsAISearchProviderChatGPT
         case .claude: BrowserStrings.settingsAISearchProviderClaude
@@ -26,7 +27,7 @@ enum BrowserMobileAISearch: String, CaseIterable {
 
     private var provider: CoreAiSearchProvider? {
         switch self {
-        case .off: nil
+        case .off, .openArcChat: nil
         case .googleAI: .googleAi
         case .chatGPT: .chatGpt
         case .claude: .claude
