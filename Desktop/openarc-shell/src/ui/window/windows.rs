@@ -890,7 +890,14 @@ fn source_frame(source: Option<WindowHandle<BrowserWindow>>, cx: &mut App) -> Op
 fn beside(source: Option<SourceFrame>, cx: &mut App) -> WindowBounds {
     match source {
         Some((WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds), visible)) => {
-            WindowBounds::Windowed(cascaded(bounds, visible))
+            let frame = cascaded(bounds, visible);
+            #[cfg(windows)]
+            if let Some(area) = visible.map(client_area)
+                && (frame.right() > area.right() || frame.bottom() > area.bottom() || frame.top() < area.top())
+            {
+                return WindowBounds::Windowed(centered_in(area, bounds.size));
+            }
+            WindowBounds::Windowed(frame)
         }
         Some((WindowBounds::Fullscreen(_), _)) => {
             WindowBounds::Fullscreen(system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), None, cx))
@@ -926,7 +933,23 @@ pub(crate) fn system_centered(
     let Some(visible) = display.map(|display| display.visible_bounds()) else {
         return Bounds { origin: point(px(0.), px(0.)), size };
     };
-    centered_in(visible, size)
+    centered_in(client_area(visible), size)
+}
+
+// Windows positions the client rect. Its system caption and visible border sit outside it.
+pub(super) fn client_area(visible: Bounds<Pixels>) -> Bounds<Pixels> {
+    #[cfg(windows)]
+    return work_area_for_caption(visible, px(openarc_native::caption_inset()));
+    #[cfg(not(windows))]
+    visible
+}
+
+#[cfg(any(windows, test))]
+fn work_area_for_caption(visible: Bounds<Pixels>, caption: Pixels) -> Bounds<Pixels> {
+    Bounds::new(
+        point(visible.left() + px(1.), visible.top() + caption),
+        size((visible.size.width - px(2.)).max(px(1.)), (visible.size.height - caption - px(1.)).max(px(1.))),
+    )
 }
 
 /// Where `NSWindow.center` puts a window of `size` in `visible`: across the middle, a quarter of the free height above
@@ -1792,7 +1815,7 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
         None => {
             // On the display under the point, counted from its corner as a window's bounds are.
             let (display, bounds) = match screen_frames::display_at(point, cx) {
-                Some((display, at, visible)) => (Some(display), dropped_frame(at, size, visible)),
+                Some((display, at, visible)) => (Some(display), dropped_frame(at, size, client_area(visible))),
                 None => (None, Bounds::new(point, size)),
             };
             // One new window for all of them, the first shown.
@@ -3954,6 +3977,17 @@ mod tests {
         // Its top stays under the menu bar; a window taller than the area keeps its bottom at the area's.
         assert_eq!(cascaded(rect(80., -100., 1280., 820.), visible), rect(108., 30., 1280., 820.));
         assert_eq!(cascaded(rect(80., -100., 1280., 1500.), visible), rect(108., -60., 1280., 1500.));
+    }
+
+    #[test]
+    fn native_caption_fits_above_the_first_and_dropped_windows() {
+        for (x, y) in [(0., 0.), (-800., 52.)] {
+            let area = work_area_for_caption(rect(x, y, 800., 552.), px(31.));
+            let expected = rect(x + 1., y + 31., 798., 520.);
+            let requested = size(px(1360.), px(860.));
+            assert_eq!(centered_in(area, requested), expected);
+            assert_eq!(dropped_frame(point(px(x), px(y)), requested, area), expected);
+        }
     }
 
     #[test]

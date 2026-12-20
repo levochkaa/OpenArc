@@ -91,8 +91,11 @@ fn from_cocoa(frame: [f32; 4], screens: &[Screen], primary_height: f32) -> Optio
     let bounds = Bounds { origin: global.origin - screen.origin, size: global.size };
     // Repair frames saved by a larger display or by the previous oversized first launch.
     // Preserve intentional placement across adjacent displays when the frame still fits.
-    let visible = screen.visible;
-    if bounds.size.width > visible.size.width || bounds.size.height > visible.size.height {
+    let visible = super::windows::client_area(screen.visible);
+    if bounds.size.width > visible.size.width
+        || bounds.size.height > visible.size.height
+        || (cfg!(windows) && bounds.top() < visible.top())
+    {
         return Some((index, super::windows::centered_in(visible, bounds.size)));
     }
     Some((index, bounds))
@@ -288,7 +291,7 @@ mod tests {
         screen.area = rect(0., 0., 800., 600.);
         screen.visible = rect(0., 0., 800., 552.);
         let saved = to_cocoa(rect(-280., -77., 1360., 860.), screen.origin, 600.);
-        assert_eq!(from_cocoa(saved, &[screen], 600.), Some((0, screen.visible)));
+        assert_eq!(from_cocoa(saved, &[screen], 600.), Some((0, super::super::windows::client_area(screen.visible))));
     }
 
     #[test]
