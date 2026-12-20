@@ -479,12 +479,8 @@ fn civil_date(days: i64) -> (i64, i64, i64) {
 /// The selected profile's remembered camera and microphone answers, one row per site with Forget.
 pub(super) fn site_permissions(profile: &str, colors: &Colors) -> Vec<AnyElement> {
     use openarc_core::site_permissions::CoreSitePermissionKind;
-    let decisions: Vec<_> = prefs::data(key::SITE_PERMISSIONS)
-        .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|decision| decision.profile_id == profile)
-        .collect();
+    let decisions: Vec<_> =
+        prefs::site_permissions().into_iter().filter(|decision| decision.profile_id == profile).collect();
     let mut rows = vec![controls::note(t("browser.settings.site_permissions.detail"), colors)];
     let mut origins: Vec<String> = Vec::new();
     for decision in &decisions {
@@ -523,12 +519,9 @@ pub(super) fn site_permissions(profile: &str, colors: &Colors) -> Vec<AnyElement
             true,
             colors,
             move |_, cx| {
-                let decisions = prefs::data(key::SITE_PERMISSIONS)
-                    .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
-                    .unwrap_or_default();
+                let decisions = prefs::site_permissions();
                 let decisions = openarc_core::site_permissions::forgetting(decisions, profile.clone(), origin.clone());
-                let data = openarc_core::preferences::site_permission_decisions_write(decisions);
-                prefs::set_data(key::SITE_PERMISSIONS, Some(&data));
+                prefs::set_site_permissions(decisions);
                 refresh(cx);
             },
         );

@@ -21,7 +21,7 @@ use super::{
     area_capture::AreaCaptureHost as _,
     page_tools::{self, PageToolsHost as _, SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer},
 };
-use crate::ui::settings::ts;
+use crate::ui::settings::{prefs, ts};
 use crate::{
     boosts::{self, BoostTarget},
     engine::{PageEngine, PageId},
@@ -71,7 +71,6 @@ const CLOSE_DURATION: std::time::Duration = std::time::Duration::from_millis(210
 const TIP_BELOW_ROW: f32 = 34.;
 
 const DEVELOPER_MODE_HOSTS: &str = "browser.settings.developerModeHosts";
-const PERMISSION_DECISIONS: &str = "browser.settings.sitePermissionDecisions";
 
 /// The keys in the panel's two rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1223,7 +1222,7 @@ pub(crate) fn site_setting_rows(host: &impl SiteControlsHost, url: &str) -> Vec<
     let developer_host = rules::developer_mode_host(url);
     let blocking = content_blocking();
     let blocks = blocking.blocks_ads || blocking.blocks_trackers || blocking.blocks_cookie_banners;
-    let decisions = profile.as_ref().map(|_| permission_decisions()).unwrap_or_default();
+    let decisions = profile.as_ref().map(|_| prefs::site_permissions()).unwrap_or_default();
     let remembered = |kind| media_answer(&decisions, profile.as_deref(), &origin, kind);
     let engine_values = page
         .map(|page| {
@@ -1320,9 +1319,8 @@ pub(crate) fn set_site_setting(
                 CoreSitePermissionKind::Microphone
             };
             let Some(profile) = host.site_profile() else { return };
-            let decisions = change_media_answer(permission_decisions(), profile, origin, permission, value);
-            let data = openarc_core::preferences::site_permission_decisions_write(decisions);
-            openarc_native::set_defaults_data(PERMISSION_DECISIONS, Some(&data));
+            let decisions = change_media_answer(prefs::site_permissions(), profile, origin, permission, value);
+            prefs::set_site_permissions(decisions);
         }
         _ => {
             let (Some(page), Some(name)) = (page, kind.engine_kind()) else { return };
@@ -1442,12 +1440,6 @@ fn change_media_answer(
     }
     decisions.retain(|d| !(d.profile_id == profile && d.origin == origin && d.kind == kind));
     decisions
-}
-
-fn permission_decisions() -> Vec<CoreSitePermissionDecision> {
-    openarc_native::defaults_data(PERMISSION_DECISIONS)
-        .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
-        .unwrap_or_default()
 }
 
 impl BrowserWindow {

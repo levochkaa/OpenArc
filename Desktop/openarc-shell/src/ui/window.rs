@@ -2352,8 +2352,24 @@ impl BrowserWindow {
                     self.note_opened_in_background(&tab, cx);
                 }
             }
-            PageEvent::PermissionRequested { .. } | PageEvent::PermissionWithdrawn { .. } => {
-                self.permissions.event(&event, &self.engine);
+            PageEvent::PermissionRequested { page, .. } | PageEvent::PermissionWithdrawn { page, .. } => {
+                // In a split, the requesting page may not be the selected tab or use its profile.
+                let incognito = self.is_incognito();
+                let site = self.tabs_by_page.get(&page).and_then(|id| {
+                    if incognito || self.pages.get(id)?.page != page {
+                        return None;
+                    }
+                    let tab = self.session.tab(id)?;
+                    Some((
+                        self.session.tab_profile(tab).unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()),
+                        tab.url(),
+                    ))
+                });
+                self.permissions.event(
+                    &event,
+                    &self.engine,
+                    site.as_ref().map(|(profile, url)| (profile.as_str(), *url)),
+                );
                 self.sync_permission_prompt(window, cx);
             }
             PageEvent::PasswordSubmitted { page, url, username, password } => {
@@ -2368,7 +2384,7 @@ impl BrowserWindow {
                 if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {
                     self.close_password_prompt(cx);
                 }
-                self.permissions.event(&event, &self.engine);
+                self.permissions.event(&event, &self.engine, None);
                 self.sync_permission_prompt(window, cx);
                 self.closing.remove(&page);
                 self.editor_exits.remove(&page);
@@ -2506,7 +2522,7 @@ impl BrowserWindow {
                 if self.tabs_by_page.contains_key(&page) {
                     self.note_event(issue::Event::RendererExited, Some(page));
                 }
-                self.permissions.event(&event, &self.engine);
+                self.permissions.event(&event, &self.engine, None);
                 self.sync_permission_prompt(window, cx);
                 self.page_gone(page, status, window, cx)
             }

@@ -377,7 +377,13 @@ impl WebApp {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.permissions.event(&event, &self.engine);
+        let site = match &event {
+            PageEvent::PermissionRequested { page, .. } => {
+                self.pages.iter().find(|p| p.id == *page).map(|own| (crate::profiles::WINDOW_PROFILE, own.url.as_str()))
+            }
+            _ => None,
+        };
+        self.permissions.event(&event, &self.engine, site);
         match event {
             PageEvent::AddressChanged(page, url) => {
                 if let Some(page) = self.page_mut(page) {

@@ -21,6 +21,18 @@ pub fn set_text(key: &str, value: Option<&str>) {
     openarc_native::settings::set_defaults_string(key, value);
 }
 
+/// The same profile-scoped answers back the site panel, requests, and Settings' Forget action.
+pub fn site_permissions() -> Vec<openarc_core::site_permissions::CoreSitePermissionDecision> {
+    data(key::SITE_PERMISSIONS)
+        .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
+        .unwrap_or_default()
+}
+
+pub fn set_site_permissions(decisions: Vec<openarc_core::site_permissions::CoreSitePermissionDecision>) {
+    let data = openarc_core::preferences::site_permission_decisions_write(decisions);
+    set_data(key::SITE_PERMISSIONS, Some(&data));
+}
+
 pub fn data(key: &str) -> Option<Vec<u8>> {
     openarc_native::defaults_data(key)
 }

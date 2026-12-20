@@ -920,7 +920,16 @@ impl SmallWindow {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.permissions.event(&event, &self.engine);
+        let site = match &event {
+            PageEvent::PermissionRequested { page, .. }
+                if self.owns_page(*page)
+                    && !matches!(self.source, SmallWindowSource::Incognito(_) | SmallWindowSource::SignIn) =>
+            {
+                Some((self.profile.as_str(), self.url.as_str()))
+            }
+            _ => None,
+        };
+        self.permissions.event(&event, &self.engine, site);
         match event {
             PageEvent::StatusChanged(page, status) if self.owns_page(page) => {
                 self.link_status.update(&status, cx, |panel| &mut panel.link_status);

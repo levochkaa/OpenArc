@@ -3789,15 +3789,15 @@ mod request_tests {
         let recorder = Rc::new(Recorder::default());
         let engine: Rc<dyn PageEngine> = recorder.clone();
         let mut permissions = crate::ui::permission_prompt::Permissions::default();
-        permissions.event(&permission(), &engine);
-        permissions.event(&PageEvent::PermissionWithdrawn { page: 17, prompt: 5 }, &engine);
-        permissions.event(&PageEvent::Closed(17), &engine);
+        permissions.event(&permission(), &engine, None);
+        permissions.event(&PageEvent::PermissionWithdrawn { page: 17, prompt: 5 }, &engine, None);
+        permissions.event(&PageEvent::Closed(17), &engine, None);
         assert!(recorder.0.borrow().is_empty());
 
-        permissions.event(&permission(), &engine);
-        permissions.event(&permission(), &engine);
-        permissions.event(&PageEvent::PermissionWithdrawn { page: 23, prompt: 5 }, &engine);
-        permissions.event(&PageEvent::Closed(17), &engine);
+        permissions.event(&permission(), &engine, None);
+        permissions.event(&permission(), &engine, None);
+        permissions.event(&PageEvent::PermissionWithdrawn { page: 23, prompt: 5 }, &engine, None);
+        permissions.event(&PageEvent::Closed(17), &engine, None);
         drop(permissions);
         assert_eq!(*recorder.0.borrow(), [PageReply::Permission(5)]);
     }

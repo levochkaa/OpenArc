@@ -107,7 +107,6 @@ pub struct PeekSpace {
 /// How the card's page is made: in the window's profile, or kept nowhere for an incognito window.
 #[derive(Clone, Debug, Default)]
 pub struct PageProfile {
-    #[cfg(target_os = "macos")]
     pub directory: String,
     pub incognito: bool,
     pub path: Option<String>,
@@ -121,8 +120,7 @@ pub struct Placement {
 }
 
 pub struct PeekPanel {
-    #[cfg(target_os = "macos")]
-    form_profile: Option<String>,
+    regular_profile: Option<String>,
     #[cfg(target_os = "macos")]
     form_prompt: Option<crate::ui::forms::Prompt>,
     permissions: crate::ui::permission_prompt::Permissions,
@@ -209,8 +207,7 @@ impl PeekPanel {
         let mut this = Self {
             #[cfg(target_os = "macos")]
             form_prompt: None,
-            #[cfg(target_os = "macos")]
-            form_profile: (!profile.incognito).then(|| profile.directory.clone()),
+            regular_profile: (!profile.incognito).then(|| profile.directory.clone()),
             permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             page: None,
@@ -428,7 +425,13 @@ impl PeekPanel {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.permissions.event(&event, &self.engine);
+        let site = match &event {
+            PageEvent::PermissionRequested { page, .. } if self.owns_page(*page) => {
+                self.regular_profile.as_deref().map(|profile| (profile, self.url.as_str()))
+            }
+            _ => None,
+        };
+        self.permissions.event(&event, &self.engine, site);
         match event {
             PageEvent::StatusChanged(page, status) if self.owns_page(page) && !self.closing && !self.hidden => {
                 self.link_status.update(&status, cx, |panel| &mut panel.link_status);
@@ -851,7 +854,7 @@ impl crate::ui::forms::Host for PeekPanel {
         if !self.owns_page(page) || self.hidden || self.closing {
             return None;
         }
-        Some((&self.url, self.form_profile.clone()?))
+        Some((&self.url, self.regular_profile.clone()?))
     }
     fn form_prompt(&mut self) -> &mut Option<crate::ui::forms::Prompt> {
         &mut self.form_prompt

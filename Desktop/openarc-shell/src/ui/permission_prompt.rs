@@ -1,6 +1,5 @@
 //! A page's permission request, as the AppKit interface's `BrowserSitePermissionPromptView` shows it over the top of
-//! the asking page: "<site> wants to", a row for each thing it asks for, and Block or Allow. The engine keeps the
-//! answer for the site.
+//! the asking page: "<site> wants to", a row for each thing it asks for, and Block or Allow.
 
 use std::{
     rc::Rc,
@@ -14,12 +13,13 @@ use gpui::{
 };
 
 use crate::engine::{PageEngine, PageEvent, PageId};
-use crate::ui::settings::ts;
+use crate::ui::settings::{prefs, ts};
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button},
     symbols::{Weight, symbol},
     theme::{self, Theme},
 };
+use openarc_core::site_permissions::{CoreSitePermissionDecision, MediaRequest};
 
 pub const WIDTH: Pixels = px(320.);
 /// From the page's top leading corner.
@@ -42,6 +42,54 @@ pub(super) fn page_origin(page: Point<Pixels>, left: Pixels, width: Pixels) -> P
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PermissionAnswer(pub Option<bool>);
 
+/// The actual engine store and the shell's page owner must agree. No fallback to the window's
+/// profile for unknown pages, and no use of the selected tab to answer another split pane.
+#[derive(Clone)]
+struct Media {
+    request: MediaRequest,
+    path: String,
+}
+
+impl Media {
+    fn for_page(
+        site: Option<(&str, &str)>,
+        origin: &str,
+        kinds: &[String],
+        matches: impl FnOnce(&str) -> bool,
+    ) -> Option<Self> {
+        let (profile, url) = site?;
+        // WebKitGTK only reports webkit_web_view_get_uri, not the requesting frame.
+        let request = MediaRequest::new(profile, url, origin, kinds, !cfg!(target_os = "linux"))?;
+        let path = crate::profiles::directory(profile)?;
+        if !matches(&path) || (profile != crate::profiles::WINDOW_PROFILE && !crate::profiles::registered(profile)) {
+            return None;
+        }
+        Some(Self { request, path })
+    }
+
+    /// A stored answer is never written back. In particular, a grant revoked while the OS
+    /// was asking for consent must not be restored or used.
+    fn finish(
+        &self,
+        answer: bool,
+        saved: bool,
+        decisions: Vec<CoreSitePermissionDecision>,
+        write: impl FnOnce(Vec<CoreSitePermissionDecision>),
+    ) -> Option<bool> {
+        let current = self.request.remembered(decisions.clone());
+        if saved {
+            return current.filter(|value| *value == answer);
+        }
+        if answer && current == Some(false) {
+            return Some(false);
+        }
+        if let Some(next) = self.request.recording(Some(answer), decisions) {
+            write(next);
+        }
+        Some(answer)
+    }
+}
+
 /// The oldest pending request of the page on screen owns the prompt. An engine withdrawal is final;
 /// losing the window or failing to show its pop-up dismisses the request without storing a site decision.
 struct Request {
@@ -49,13 +97,14 @@ struct Request {
     prompt: u64,
     origin: String,
     kinds: Vec<String>,
-    answer: Option<Box<dyn FnOnce(Option<bool>)>>,
+    media: Option<Media>,
+    answer: Option<Box<dyn FnOnce(Option<bool>, bool)>>,
 }
 
 impl Drop for Request {
     fn drop(&mut self) {
         if let Some(answer) = self.answer.take() {
-            answer(None);
+            answer(None, false);
         }
     }
 }
@@ -93,24 +142,36 @@ impl Permissions {
         }
     }
 
-    pub(crate) fn event(&mut self, event: &PageEvent, engine: &Rc<dyn PageEngine>) {
+    pub(crate) fn event(&mut self, event: &PageEvent, engine: &Rc<dyn PageEngine>, site: Option<(&str, &str)>) {
         match event {
             PageEvent::PermissionRequested { page, prompt, origin, kinds } => {
                 if self.pending.iter().any(|request| request.page == *page && request.prompt == *prompt) {
                     return;
                 }
-                let (engine, prompt) = (engine.clone(), *prompt);
+                let (engine, page, prompt) = (engine.clone(), *page, *prompt);
+                let media = Media::for_page(site, origin, kinds, |path| engine.permission_matches(page, prompt, path));
                 #[cfg(target_os = "macos")]
                 let system = kinds
                     .iter()
                     .any(|kind| matches!(kind.as_str(), "camera" | "microphone" | "location" | "notifications"))
                     .then(|| (kinds.clone(), display_origin(origin)));
                 self.pending.push(Request {
-                    page: *page,
+                    page,
                     prompt,
+                    media: media.clone(),
                     origin: origin.clone(),
                     kinds: kinds.clone(),
-                    answer: Some(Box::new(move |answer| {
+                    answer: Some(Box::new(move |answer, saved| {
+                        let finish = move |answer| {
+                            let answer = match (&media, answer) {
+                                (Some(media), Some(allow)) if engine.permission_matches(page, prompt, &media.path) => {
+                                    media.finish(allow, saved, prefs::site_permissions(), prefs::set_site_permissions)
+                                }
+                                (Some(_), _) => None,
+                                (None, answer) => answer,
+                            };
+                            engine.answer_permission(prompt, answer);
+                        };
                         #[cfg(target_os = "macos")]
                         if answer == Some(true)
                             && let Some((kinds, site)) = system
@@ -123,11 +184,11 @@ impl Permissions {
                                 t("browser.site_permission.notifications_off.not_now"),
                             ];
                             openarc_native::page_tools::authorize_site(&kinds, messages, move |allowed| {
-                                engine.answer_permission(prompt, allowed.then_some(true))
+                                finish(allowed.then_some(true))
                             });
                             return;
                         }
-                        engine.answer_permission(prompt, answer);
+                        finish(answer);
                     })),
                 });
             }
@@ -172,8 +233,22 @@ impl Permissions {
             && self.pending[index].prompt == prompt
             && let Some(finish) = self.pending.remove(index).answer.take()
         {
-            finish(answer);
+            finish(answer, false);
         }
+    }
+
+    fn answer_remembered(&mut self, shown: Option<PageId>, read: impl Fn() -> Vec<CoreSitePermissionDecision>) -> bool {
+        let Some(index) = self.pending.iter().position(|request| Some(request.page) == shown) else {
+            return false;
+        };
+        let Some(allowed) = self.pending[index].media.as_ref().and_then(|media| media.request.remembered(read()))
+        else {
+            return false;
+        };
+        if let Some(finish) = self.pending.remove(index).answer.take() {
+            finish(Some(allowed), true);
+        }
+        true
     }
 
     /// Only a visible, still-pending prompt can answer. Changing pages hides the old prompt and keeps its
@@ -202,6 +277,10 @@ impl Permissions {
         get: fn(&mut T) -> &mut Self,
         refresh: impl Fn(&mut T, &mut Window, &mut Context<T>) + Copy + 'static,
     ) {
+        while self.answer_remembered(shown, prefs::site_permissions) {
+            // A different split pane may now own the next visible prompt.
+            cx.notify();
+        }
         let showing = self.showing(cx);
         let moved = self.open.as_ref().is_some_and(|open| open.popup.is_some() && open.origin != origin);
         if !moved && showing == self.wanted(shown).map(|request| (request.page, request.prompt)) {
@@ -477,6 +556,56 @@ impl Render for PermissionPrompt {
 mod tests {
     use super::*;
 
+    fn capture() -> Media {
+        let origin = "https://meeting.test";
+        Media {
+            request: MediaRequest::new("Profile 7", origin, origin, &["camera".into()], true).unwrap(),
+            path: "cache/Profile 7".into(),
+        }
+    }
+
+    #[test]
+    fn only_a_matching_visible_request_uses_the_sites_saved_answer() {
+        let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut state = Permissions::default();
+        let media = capture();
+        let origin = "https://meeting.test";
+        let kinds = vec!["camera".into()];
+        // An incognito or unidentified owner must not even consult the engine store.
+        assert!(Media::for_page(None, origin, &kinds, |_| unreachable!()).is_none());
+        assert!(Media::for_page(Some(("Default", origin)), origin, &kinds, |_| false).is_none());
+        for (page, binding) in [(17, None), (19, Some(media.clone()))] {
+            let seen = seen.clone();
+            state.pending.push(Request {
+                page,
+                prompt: page,
+                origin: origin.into(),
+                kinds: kinds.clone(),
+                media: binding,
+                answer: Some(Box::new(move |choice, saved| seen.borrow_mut().push((page, choice, saved)))),
+            });
+        }
+        assert!(!state.answer_remembered(None, || unreachable!()));
+        assert!(!state.answer_remembered(Some(17), || unreachable!()));
+        assert!(!state.answer_remembered(Some(19), Vec::new));
+        let blocked = media.request.recording(Some(false), Vec::new()).unwrap();
+        assert!(state.answer_remembered(Some(19), || blocked.clone()));
+        assert_eq!(*seen.borrow(), [(19, Some(false), true)]);
+        assert_eq!(state.prompt_page(Some(17), &[19]), Some(17));
+    }
+
+    #[test]
+    fn a_revoked_or_forgotten_grant_cannot_be_replayed_after_system_consent() {
+        let media = capture();
+        let mut decisions = Vec::new();
+        assert_eq!(media.finish(true, false, vec![], |next| decisions = next), Some(true));
+        assert_eq!(media.finish(true, true, decisions.clone(), |_| unreachable!()), Some(true));
+        assert_eq!(media.finish(true, true, vec![], |_| unreachable!()), None);
+        let blocked = media.request.recording(Some(false), decisions).unwrap();
+        assert_eq!(media.finish(true, true, blocked.clone(), |_| unreachable!()), None);
+        assert_eq!(media.finish(true, false, blocked, |_| unreachable!()), Some(false));
+    }
+
     #[test]
     fn a_camera_prompt_stays_below_the_asking_panes_bar() {
         let left = px(228.);
@@ -501,6 +630,7 @@ mod tests {
                 prompt,
                 origin: "https://example.test".into(),
                 kinds: vec!["camera".into()],
+                media: None,
                 answer: None,
             });
         }
@@ -523,7 +653,8 @@ mod tests {
                 prompt,
                 origin: "https://example.test".into(),
                 kinds: vec!["notifications".into()],
-                answer: Some(Box::new(move |choice| answers.borrow_mut().push((prompt, choice)))),
+                media: None,
+                answer: Some(Box::new(move |choice, _| answers.borrow_mut().push((prompt, choice)))),
             });
         }
         state.dismiss(19, 1);
@@ -545,7 +676,8 @@ mod tests {
                 prompt,
                 origin: "https://example.test".into(),
                 kinds: vec!["camera".into()],
-                answer: Some(Box::new(move |choice| answers.borrow_mut().push((prompt, choice)))),
+                media: None,
+                answer: Some(Box::new(move |choice, _| answers.borrow_mut().push((prompt, choice)))),
             });
         }
         assert!(state.wanted(None).is_none());

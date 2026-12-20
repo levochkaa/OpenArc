@@ -298,7 +298,6 @@ impl BrowserWindow {
         let profile = PageProfile {
             incognito: self.windows.incognito,
             path,
-            #[cfg(target_os = "macos")]
             directory: state.directory.clone().unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()),
         };
         let url = state.url.clone();
