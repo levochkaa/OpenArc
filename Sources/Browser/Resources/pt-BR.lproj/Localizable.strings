@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Abrir extensões";
 "browser.settings.downloads" = "Downloads";
 "browser.settings.download_location" = "Local de download";
-"browser.settings.download_location.choose" = "Escolher…";
+"browser.settings.choose" = "Escolher…";
 "browser.settings.download_location.reset" = "Usar downloads";
 "browser.menu.select_previous_tab" = "Guia Anterior";
 "browser.menu.go_to_sidebar_item" = "Vá para o item da barra lateral %d";

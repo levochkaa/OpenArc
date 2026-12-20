@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "ایکسٹینشن کھولیں";
 "browser.settings.downloads" = "ڈاؤن لوڈز";
 "browser.settings.download_location" = "ڈاؤن لوڈ کا مقام";
-"browser.settings.download_location.choose" = "منتخب کریں…";
+"browser.settings.choose" = "منتخب کریں…";
 "browser.settings.download_location.reset" = "ڈاؤن لوڈز فولڈر استعمال کریں";
 "browser.menu.select_previous_tab" = "پچھلا ٹیب";
 "browser.menu.go_to_sidebar_item" = "سائڈبار آئٹم %d پر جائیں";

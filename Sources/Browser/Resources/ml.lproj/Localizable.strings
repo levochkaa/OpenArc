@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "വിപുലീകരണങ്ങൾ തുറക്കുക";
 "browser.settings.downloads" = "ഡൗൺലോഡുകൾ";
 "browser.settings.download_location" = "ഡൗൺലോഡ് ലൊക്കേഷൻ";
-"browser.settings.download_location.choose" = "തിരഞ്ഞെടുക്കുക…";
+"browser.settings.choose" = "തിരഞ്ഞെടുക്കുക…";
 "browser.settings.download_location.reset" = "ഡൗൺലോഡുകൾ ഉപയോഗിക്കുക";
 "browser.menu.select_previous_tab" = "മുമ്പത്തെ ടാബ്";
 "browser.menu.go_to_sidebar_item" = "സൈഡ്‌ബാർ ഇനത്തിലേക്ക് പോകുക %d";

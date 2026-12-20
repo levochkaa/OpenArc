@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "확장 프로그램 열기";
 "browser.settings.downloads" = "다운로드";
 "browser.settings.download_location" = "다운로드 위치";
-"browser.settings.download_location.choose" = "선택…";
+"browser.settings.choose" = "선택…";
 "browser.settings.download_location.reset" = "다운로드 사용";
 "browser.menu.select_previous_tab" = "이전 탭";
 "browser.menu.go_to_sidebar_item" = "사이드바 항목 바로가기 %d";

@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "పొడిగింపులను తెరవండి";
 "browser.settings.downloads" = "డౌన్‌లోడ్‌లు";
 "browser.settings.download_location" = "డౌన్‌లోడ్ స్థానం";
-"browser.settings.download_location.choose" = "ఎంచుకోండి…";
+"browser.settings.choose" = "ఎంచుకోండి…";
 "browser.settings.download_location.reset" = "డౌన్‌లోడ్‌లను ఉపయోగించండి";
 "browser.menu.select_previous_tab" = "మునుపటి ట్యాబ్";
 "browser.menu.go_to_sidebar_item" = "సైడ్‌బార్ అంశం %dకి వెళ్లండి";

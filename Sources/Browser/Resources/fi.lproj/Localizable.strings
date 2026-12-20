@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Avaa Laajennukset";
 "browser.settings.downloads" = "Lataukset";
 "browser.settings.download_location" = "Latausten sijainti";
-"browser.settings.download_location.choose" = "Valitse…";
+"browser.settings.choose" = "Valitse…";
 "browser.settings.download_location.reset" = "Käytä Lataukset-kansiota";
 "browser.menu.select_previous_tab" = "Edellinen välilehti";
 "browser.menu.go_to_sidebar_item" = "Siirry sivupalkin kohteeseen %d";

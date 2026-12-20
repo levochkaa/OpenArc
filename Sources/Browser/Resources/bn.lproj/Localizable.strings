@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "এক্সটেনশন খুলুন";
 "browser.settings.downloads" = "ডাউনলোড";
 "browser.settings.download_location" = "ডাউনলোডের অবস্থান";
-"browser.settings.download_location.choose" = "বেছে নিন…";
+"browser.settings.choose" = "বেছে নিন…";
 "browser.settings.download_location.reset" = "ডাউনলোড ফোল্ডার ব্যবহার করুন";
 "browser.menu.select_previous_tab" = "পূর্ববর্তী ট্যাব";
 "browser.menu.go_to_sidebar_item" = "সাইডবার আইটেম %d এ যান";

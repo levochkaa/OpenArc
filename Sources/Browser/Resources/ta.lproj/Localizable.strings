@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "நீட்டிப்புகளைத் திறக்கவும்";
 "browser.settings.downloads" = "பதிவிறக்கங்கள்";
 "browser.settings.download_location" = "பதிவிறக்க இருப்பிடம்";
-"browser.settings.download_location.choose" = "தேர்ந்தெடு…";
+"browser.settings.choose" = "தேர்ந்தெடு…";
 "browser.settings.download_location.reset" = "பதிவிறக்கங்களைப் பயன்படுத்தவும்";
 "browser.menu.select_previous_tab" = "முந்தைய தாவல்";
 "browser.menu.go_to_sidebar_item" = "பக்கப்பட்டி உருப்படிக்கு செல்க %d";

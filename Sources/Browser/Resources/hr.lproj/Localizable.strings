@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Otvori proširenja";
 "browser.settings.downloads" = "Preuzimanja";
 "browser.settings.download_location" = "Lokacija preuzimanja";
-"browser.settings.download_location.choose" = "Odaberi…";
+"browser.settings.choose" = "Odaberi…";
 "browser.settings.download_location.reset" = "Koristi mapu Preuzimanja";
 "browser.menu.select_previous_tab" = "Prethodna kartica";
 "browser.menu.go_to_sidebar_item" = "Idite na stavku bočne trake %d";

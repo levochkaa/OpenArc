@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Buka Ekstensi";
 "browser.settings.downloads" = "Unduhan";
 "browser.settings.download_location" = "Lokasi pengunduhan";
-"browser.settings.download_location.choose" = "Pilih…";
+"browser.settings.choose" = "Pilih…";
 "browser.settings.download_location.reset" = "Gunakan Unduhan";
 "browser.menu.select_previous_tab" = "Tab Sebelumnya";
 "browser.menu.go_to_sidebar_item" = "Buka Item Sidebar %d";

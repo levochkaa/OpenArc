@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Открыть расширения";
 "browser.settings.downloads" = "Загрузки";
 "browser.settings.download_location" = "Папка загрузок";
-"browser.settings.download_location.choose" = "Выбрать…";
+"browser.settings.choose" = "Выбрать…";
 "browser.settings.download_location.reset" = "Вернуть «Загрузки»";
 "browser.menu.select_previous_tab" = "Предыдущая вкладка";
 "browser.menu.go_to_sidebar_item" = "Перейти к элементу боковой панели %d";

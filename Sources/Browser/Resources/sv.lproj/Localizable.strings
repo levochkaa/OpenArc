@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Öppna tillägg";
 "browser.settings.downloads" = "Nedladdningar";
 "browser.settings.download_location" = "Nedladdningsplats";
-"browser.settings.download_location.choose" = "Välj…";
+"browser.settings.choose" = "Välj…";
 "browser.settings.download_location.reset" = "Använd Nedladdningar";
 "browser.menu.select_previous_tab" = "Föregående flik";
 "browser.menu.go_to_sidebar_item" = "Gå till Sidebar Item %d";

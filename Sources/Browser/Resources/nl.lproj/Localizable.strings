@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Extensies openen";
 "browser.settings.downloads" = "Downloads";
 "browser.settings.download_location" = "Downloadlocatie";
-"browser.settings.download_location.choose" = "Kies…";
+"browser.settings.choose" = "Kies…";
 "browser.settings.download_location.reset" = "Gebruik Downloads";
 "browser.menu.select_previous_tab" = "Vorig tabblad";
 "browser.menu.go_to_sidebar_item" = "Ga naar Zijbalkitem %d";

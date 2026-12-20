@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Deschide Extensii";
 "browser.settings.downloads" = "Descărcări";
 "browser.settings.download_location" = "Locația descărcărilor";
-"browser.settings.download_location.choose" = "Alege…";
+"browser.settings.choose" = "Alege…";
 "browser.settings.download_location.reset" = "Folosește Descărcări";
 "browser.menu.select_previous_tab" = "Fila anterioară";
 "browser.menu.go_to_sidebar_item" = "Accesați elementul din bara laterală %d";

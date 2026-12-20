@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "विस्तार उघडा";
 "browser.settings.downloads" = "डाउनलोड";
 "browser.settings.download_location" = "डाउनलोड स्थान";
-"browser.settings.download_location.choose" = "निवडा…";
+"browser.settings.choose" = "निवडा…";
 "browser.settings.download_location.reset" = "डाउनलोड फोल्डर वापरा";
 "browser.menu.select_previous_tab" = "मागील टॅब";
 "browser.menu.go_to_sidebar_item" = "साइडबार आयटम %d वर जा";

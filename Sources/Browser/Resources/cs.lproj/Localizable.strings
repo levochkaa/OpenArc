@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Otevřít rozšíření";
 "browser.settings.downloads" = "Stahování";
 "browser.settings.download_location" = "Umístění stahování";
-"browser.settings.download_location.choose" = "Vybrat…";
+"browser.settings.choose" = "Vybrat…";
 "browser.settings.download_location.reset" = "Použít složku Stahování";
 "browser.menu.select_previous_tab" = "Předchozí karta";
 "browser.menu.go_to_sidebar_item" = "Přejděte na položku postranního panelu %d";

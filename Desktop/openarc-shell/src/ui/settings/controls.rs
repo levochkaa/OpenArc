@@ -449,6 +449,10 @@ pub(super) fn button_bounds() -> (std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixel
     (bounds, probe)
 }
 
+fn popup_title(titles: &[String], selected: Option<usize>) -> String {
+    selected.and_then(|index| titles.get(index)).cloned().unwrap_or_else(|| super::t("browser.settings.choose"))
+}
+
 /// `NSPopUpButton`: the chosen item's title and the up-and-down chevrons, as wide as its widest item; a click shows
 /// the items in the system's menu, the chosen one checked.
 #[allow(clippy::too_many_arguments)]
@@ -463,9 +467,12 @@ pub fn popup(
     choose: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
-    let widest =
-        titles.iter().map(|title| f32::from(text_width(title, 13., FontWeight::NORMAL, window))).fold(0., f32::max);
-    let title = selected.and_then(|index| titles.get(index)).cloned().unwrap_or_default();
+    let title = popup_title(&titles, selected);
+    let widest = titles
+        .iter()
+        .chain(selected.is_none().then_some(&title))
+        .map(|title| f32::from(text_width(title, 13., FontWeight::NORMAL, window)))
+        .fold(0., f32::max);
     let chevrons = symbols::symbol("chevron.up.chevron.down", 9., Weight::Bold);
     let color = if enabled { colors.label } else { colors.tertiary };
     let choose = std::rc::Rc::new(choose);
@@ -599,4 +606,17 @@ pub fn link_row(
         .child(svg().path(chevron.path).w(chevron.size.width).h(chevron.size.height).text_color(colors.secondary))
         .on_click(move |_: &ClickEvent, window, cx| press(window, cx))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::popup_title;
+
+    #[test]
+    fn a_mixed_choice_prompts_without_claiming_all_blockers_are_off() {
+        let titles = ["Built-in Blocker".into(), "uBlock Origin Lite".into(), "None".into()];
+        assert_eq!(popup_title(&titles, None), "Choose…");
+        assert_eq!(popup_title(&titles, Some(2)), "None");
+        assert_eq!(popup_title(&titles, Some(1)), "uBlock Origin Lite");
+    }
 }

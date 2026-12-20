@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "開啟擴充功能";
 "browser.settings.downloads" = "下載";
 "browser.settings.download_location" = "下載位置";
-"browser.settings.download_location.choose" = "選擇…";
+"browser.settings.choose" = "選擇…";
 "browser.settings.download_location.reset" = "使用下載";
 "browser.menu.select_previous_tab" = "上一個選項卡";
 "browser.menu.go_to_sidebar_item" = "前往側邊欄項目 %d";

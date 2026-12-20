@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "فتح الملحقات";
 "browser.settings.downloads" = "التنزيلات";
 "browser.settings.download_location" = "موقع التنزيل";
-"browser.settings.download_location.choose" = "اختيار…";
+"browser.settings.choose" = "اختيار…";
 "browser.settings.download_location.reset" = "استخدام مجلد التنزيلات";
 "browser.menu.select_previous_tab" = "علامة التبويب السابقة";
 "browser.menu.go_to_sidebar_item" = "انتقل إلى عنصر الشريط الجانبي %d";

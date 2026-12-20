@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "拡張機能を開く";
 "browser.settings.downloads" = "ダウンロード";
 "browser.settings.download_location" = "ダウンロード場所";
-"browser.settings.download_location.choose" = "選択…";
+"browser.settings.choose" = "選択…";
 "browser.settings.download_location.reset" = "ダウンロードを使用する";
 "browser.menu.select_previous_tab" = "前のタブ";
 "browser.menu.go_to_sidebar_item" = "サイドバー項目へ移動 %d";

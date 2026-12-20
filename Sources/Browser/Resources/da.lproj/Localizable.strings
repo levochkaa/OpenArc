@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Åbn udvidelser";
 "browser.settings.downloads" = "Downloads";
 "browser.settings.download_location" = "Downloadplacering";
-"browser.settings.download_location.choose" = "Vælg…";
+"browser.settings.choose" = "Vælg…";
 "browser.settings.download_location.reset" = "Brug Downloads";
 "browser.menu.select_previous_tab" = "Forrige faneblad";
 "browser.menu.go_to_sidebar_item" = "Gå til sidepanelelement %d";

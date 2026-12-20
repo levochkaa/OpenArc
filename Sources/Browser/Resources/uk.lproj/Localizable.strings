@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "Відкрити розширення";
 "browser.settings.downloads" = "Завантаження";
 "browser.settings.download_location" = "Місце завантаження";
-"browser.settings.download_location.choose" = "Вибрати…";
+"browser.settings.choose" = "Вибрати…";
 "browser.settings.download_location.reset" = "Використовувати «Завантаження»";
 "browser.menu.select_previous_tab" = "Попередня вкладка";
 "browser.menu.go_to_sidebar_item" = "Перейдіть до елемента бічної панелі %d";

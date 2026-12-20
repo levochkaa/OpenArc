@@ -334,20 +334,19 @@ fn ad_blocking_extensions(directory: &str, cx: &App) -> Vec<(String, String, boo
 }
 
 /// Ad Blocker, as the Mac app's `adBlockerPicker`: the built-in blocker, one of the profile's ad-blocking extensions,
-/// or none, once the profile has such an extension; and whether several run there.
-fn ad_blocker_picker(directory: &str, colors: &Colors, window: &Window, cx: &App) -> (Option<AnyElement>, bool) {
+/// or none. Keep its explanatory text with the picker, clear of the profile actions.
+fn ad_blocker_row(directory: &str, colors: &Colors, window: &Window, cx: &App) -> Option<AnyElement> {
     use openarc_core::content_blocking::profiles::{
-        CoreProfileAdBlocker, CoreProfileExtension, ad_blocker_count, choose_ad_blocker, current_ad_blocker,
+        CoreProfileAdBlocker, CoreProfileExtension, choose_ad_blocker, current_ad_blocker,
     };
     let extensions = ad_blocking_extensions(directory, cx);
+    if extensions.is_empty() {
+        return None;
+    }
     let core: Vec<CoreProfileExtension> =
         extensions.iter().map(|(id, _, enabled)| CoreProfileExtension { id: id.clone(), enabled: *enabled }).collect();
     let builtin_on = crate::content_blocking::stored_settings().blocks_ads
         && !crate::content_blocking::ad_blocker_off_profiles().iter().any(|off| off == directory);
-    let several = ad_blocker_count(builtin_on, core.clone()) > 1;
-    if extensions.is_empty() {
-        return (None, several);
-    }
     let choices: Vec<CoreProfileAdBlocker> = std::iter::once(CoreProfileAdBlocker { extension_id: None, none: false })
         .chain(extensions.iter().map(|(id, ..)| CoreProfileAdBlocker { extension_id: Some(id.clone()), none: false }))
         .chain(std::iter::once(CoreProfileAdBlocker { extension_id: None, none: true }))
@@ -385,7 +384,13 @@ fn ad_blocker_picker(directory: &str, colors: &Colors, window: &Window, cx: &App
             refresh(cx);
         },
     );
-    (Some(popup.into_any_element()), several)
+    // No running blocker selects the explicit “None” entry. Only a mix leaves the menu unchecked.
+    let detail = selected.is_none().then(|| t("browser.settings.profiles.ad_blocker.several"));
+    Some(
+        controls::setting_row(None, t("browser.settings.profiles.ad_blocker"), detail, popup, colors)
+            .pl(px(34.))
+            .into_any_element(),
+    )
 }
 
 fn open_profile(directory: String, cx: &mut App) {
@@ -423,7 +428,6 @@ fn profile_rows(
             let directory = profile.directory_name.clone();
             let name = crate::profiles::name(&profile);
             let current = directory == owner;
-            let (ad_blocker, several) = ad_blocker_picker(&directory, colors, window, cx);
             let label = div()
                 .flex()
                 .flex_row()
@@ -432,12 +436,8 @@ fn profile_rows(
                 .child(div().size(px(24.)).flex().items_center().justify_center().child(
                     svg().path(icon.path.clone()).w(icon.size.width).h(icon.size.height).text_color(colors.label),
                 ))
-                .child(controls::title_detail(
-                    name.clone(),
-                    several.then(|| t("browser.settings.profiles.ad_blocker.several")),
-                    colors,
-                ));
-            let mut actions = div().flex().flex_row().items_center().gap(px(16.)).children(ad_blocker);
+                .child(controls::title_detail(name.clone(), None, colors));
+            let mut actions = div().flex().flex_row().items_center().gap(px(16.));
             actions = if current {
                 actions.child(controls::text(
                     t("browser.settings.profiles.current_profile"),
@@ -522,7 +522,12 @@ fn profile_rows(
                 )
                 .when(can_delete, |button| button.text_color(controls::SystemColor::Red.rgba(colors.dark))),
             );
-            controls::row(label, actions).into_any_element()
+            div()
+                .flex()
+                .flex_col()
+                .child(controls::row(label, actions))
+                .children(ad_blocker_row(&directory, colors, window, cx))
+                .into_any_element()
         })
         .collect()
 }
@@ -1050,13 +1055,13 @@ fn download_location_row(profile: &str, colors: &Colors) -> AnyElement {
     }
     buttons = buttons.child(controls::button(
         "browser.settings.download-location.choose",
-        t("browser.settings.download_location.choose"),
+        t("browser.settings.choose"),
         true,
         colors,
         move |window, cx| {
             let owner = window.window_handle().window_id();
             let profile = profile.clone();
-            let prompt = t("browser.settings.download_location.choose");
+            let prompt = t("browser.settings.choose");
             #[cfg(target_os = "macos")]
             let chosen = {
                 let start = folder.clone();

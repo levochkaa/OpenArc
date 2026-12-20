@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "פתח את ההרחבות";
 "browser.settings.downloads" = "הורדות";
 "browser.settings.download_location" = "מיקום הורדה";
-"browser.settings.download_location.choose" = "בחר…";
+"browser.settings.choose" = "בחר…";
 "browser.settings.download_location.reset" = "השתמש בהורדות";
 "browser.menu.select_previous_tab" = "הכרטיסייה הקודמת";
 "browser.menu.go_to_sidebar_item" = "עבור אל פריט בסרגל הצד %d";

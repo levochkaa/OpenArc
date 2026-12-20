@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "ਐਕਸਟੈਂਸ਼ਨਾਂ ਖੋਲ੍ਹੋ";
 "browser.settings.downloads" = "ਡਾਊਨਲੋਡ";
 "browser.settings.download_location" = "ਡਾਊਨਲੋਡ ਟਿਕਾਣਾ";
-"browser.settings.download_location.choose" = "ਚੁਣੋ…";
+"browser.settings.choose" = "ਚੁਣੋ…";
 "browser.settings.download_location.reset" = "ਡਾਉਨਲੋਡਸ ਦੀ ਵਰਤੋਂ ਕਰੋ";
 "browser.menu.select_previous_tab" = "ਪਿਛਲੀ ਟੈਬ";
 "browser.menu.go_to_sidebar_item" = "ਸਾਈਡਬਾਰ ਆਈਟਮ %d 'ਤੇ ਜਾਓ";

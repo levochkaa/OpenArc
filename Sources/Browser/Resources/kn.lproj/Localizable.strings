@@ -449,7 +449,7 @@
 "browser.menu.open_extensions" = "ವಿಸ್ತರಣೆಗಳನ್ನು ತೆರೆಯಿರಿ";
 "browser.settings.downloads" = "ಡೌನ್‌ಲೋಡ್‌ಗಳು";
 "browser.settings.download_location" = "ಡೌನ್‌ಲೋಡ್ ಸ್ಥಳ";
-"browser.settings.download_location.choose" = "ಆಯ್ಕೆಮಾಡಿ…";
+"browser.settings.choose" = "ಆಯ್ಕೆಮಾಡಿ…";
 "browser.settings.download_location.reset" = "ಡೌನ್‌ಲೋಡ್‌ಗಳನ್ನು ಬಳಸಿ";
 "browser.menu.select_previous_tab" = "ಹಿಂದಿನ ಟ್ಯಾಬ್";
 "browser.menu.go_to_sidebar_item" = "ಸೈಡ್‌ಬಾರ್ ಐಟಂ %d ಗೆ ಹೋಗಿ";
