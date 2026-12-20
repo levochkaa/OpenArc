@@ -107,6 +107,8 @@ impl BrowserWindow {
         let tab = if background { self.session.open_background_tab(url) } else { self.session.open_tab(url) };
         if background {
             self.load_page(&tab, true, window, cx);
+        } else if self.session.tab(&tab).is_some() {
+            self.dismiss_startup_bar(window, cx);
         }
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
@@ -121,7 +123,16 @@ impl BrowserWindow {
     }
 
     pub(crate) fn agent_select(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss_startup_bar(window, cx);
         self.select_tab(tab, window, cx);
+    }
+
+    /// A foreground open or selection replaces the empty launch prompt. Background
+    /// work, an explicit New Tab and text being composed must leave the field alone.
+    fn dismiss_startup_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.command_bar.as_ref().is_some_and(|open| open.startup && open.bar.read(cx).field(cx).is_empty()) {
+            self.dismiss_command_bar(window, cx);
+        }
     }
 
     pub(crate) fn agent_tab_visible(&self, tab: &str) -> bool {

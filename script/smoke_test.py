@@ -1444,7 +1444,11 @@ class SmokeTest:
 
     def check_navigation(self) -> dict:
         tab = self.start_tab()
-        steps = {}
+        # This foreground open is the first tab in a fresh window. A hidden page can still execute JS.
+        state = json.loads(self.instance.control("state"))
+        steps = {"startup_command_bar": state.get("command_bar")}
+        if steps["startup_command_bar"] is not False:
+            raise CheckFailed("the startup command bar covers the first foreground page", {"steps": steps})
         steps["script"] = self.instance.eval("document.getElementById('sum').textContent", tab)
         steps["navigate"] = self.instance.cli("navigate", "--tab", tab, self.server.url("two.html"))
         steps["navigated_title"] = self.instance.eval("document.title", tab)

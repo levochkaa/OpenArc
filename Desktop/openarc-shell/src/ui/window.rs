@@ -328,6 +328,8 @@ impl LivePage {
 
 /// The command bar while it is open, and where it shows.
 struct OpenCommandBar {
+    /// Only the untouched bar shown automatically when a window starts without a tab.
+    startup: bool,
     bar: Entity<CommandBar>,
     mode: CommandBarMode,
     /// The address it opened from, whose place it takes; none for a bar centered over the page.
@@ -1242,6 +1244,9 @@ impl BrowserWindow {
         this.start_live_calendars(window, cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
+            if let Some(open) = &mut this.command_bar {
+                open.startup = true;
+            }
         }
         this
     }
@@ -3678,6 +3683,9 @@ impl BrowserWindow {
         });
         let events = command_bar::subscribe(&bar, window, cx, |this, bar, event, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
+                if let Some(open) = &mut this.command_bar {
+                    open.startup = false;
+                }
                 this.command_bar_field = bar.read(cx).field(cx);
                 if let Some(rows) = bar.read(cx).site_rows(query) {
                     // Scoped text stays local until Return. Cancel any work for the original keyword.
@@ -3724,8 +3732,15 @@ impl BrowserWindow {
         self.command_bar_field = bar.read(cx).field(cx);
         let suggestions = self.suggestions_here(bar.read(cx), &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
-        self.command_bar =
-            Some(OpenCommandBar { bar, mode, anchor, focus_before, popup, _subscriptions: vec![events] });
+        self.command_bar = Some(OpenCommandBar {
+            startup: false,
+            bar,
+            mode,
+            anchor,
+            focus_before,
+            popup,
+            _subscriptions: vec![events],
+        });
         self.fit_command_bar_popup(cx);
         cx.notify();
     }
