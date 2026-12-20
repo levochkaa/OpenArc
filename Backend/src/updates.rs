@@ -379,6 +379,7 @@ impl UpdatesService {
             return Ok(entry.value.clone());
         }
         let text = self.fetch_asset(asset).await?.text().await?;
+        let text = canonical_feed_urls(text);
         cached.retain(|_, entry| entry.fresh());
         cached.insert(asset.id, Cached { fetched: Instant::now(), value: text.clone() });
         Ok(text)
@@ -555,6 +556,13 @@ pub(crate) fn encode_uri_component(text: &str) -> String {
     output
 }
 
+// Published Sparkle and desktop feeds embed the old URLs. The signatures cover
+// the downloaded files. Keep the archived manifests and their assets intact.
+fn canonical_feed_urls(text: String) -> String {
+    text.replace("https://api.openarc.su/downloads/", "https://api.openarcbrowser.app/downloads/")
+        .replace("https://openarc.su/", "https://openarcbrowser.app/")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,6 +624,22 @@ mod tests {
         assert!(parse_edition(Some("WebKit")).is_err());
         assert!(parse_edition(Some("")).is_err());
         assert_eq!(edition_appcast_asset("appcast.xml", "ladybird"), "appcast-ladybird.xml");
+    }
+
+    #[test]
+    fn archived_feeds_use_the_current_download_and_website_hosts() {
+        let xml = r#"<enclosure url="https://api.openarc.su/downloads/x.zip" sparkle:edSignature="abc"/>"#;
+        assert_eq!(
+            canonical_feed_urls(xml.to_string()),
+            r#"<enclosure url="https://api.openarcbrowser.app/downloads/x.zip" sparkle:edSignature="abc"/>"#
+        );
+        let feed = r#"{"page":"https://openarc.su/download","url":"https://api.openarc.su/downloads/x.exe"}"#;
+        assert_eq!(
+            canonical_feed_urls(feed.to_string()),
+            r#"{"page":"https://openarcbrowser.app/download","url":"https://api.openarcbrowser.app/downloads/x.exe"}"#
+        );
+        let other = "https://openarc.su.example.com/ https://api.openarc.su/custom/";
+        assert_eq!(canonical_feed_urls(other.to_string()), other);
     }
 
     #[test]
