@@ -667,21 +667,18 @@ slot.
   its confined plugin host, and Windows starts no plugin host yet.
 - On the Mac's WebKit and Ladybird pages Adaptive Dark Mode starts once a page has loaded, so a light page shows
   light first; the AppKit interface's WebKit pages ran the script as each document started, in frames too.
-- A copy that never becomes the active app (`--parity-background`): its menu items stay disabled, an extension's
-  popup opens only once a page took the keyboard, and what Chrome anchors to its hidden window (the print preview)
-  opens out of sight and holds its page: the engine's layer puts that window over OpenArc's only once a page there
-  took the keyboard in a key window (`pageFocused` in `Chromium/engine/openarc/chrome_page.mm`). A window whose
-  pages never had the keyboard has the same gap for a person; following the window as soon as a page shows there
-  (`activateInChrome`) closes it and needs an engine rebuild.
-- On the Mac a Chrome page opened without an opener (`window.open` with `noopener`, a form sent to a new tab) goes
-  to the profile's last focused page (`PageHost::Adopt`, `LastPages` in `chrome_page.mm`), and is destroyed when
-  that page has closed and no other took the keyboard since: the usual state after an agent closed a tab its own
-  page had opened, with OpenArc behind another app. The smoke test's `agent-sessions` fails there on the form sent
-  to a new tab. The Windows and Linux layer takes the profile's latest live page instead (`embed_page.cc`); the Mac
-  layer needs the same and an engine rebuild. Until then a plain link in an agent's tab is caught in the page and
-  opened by the agent service (`quiet_watch_script`), without its referrer. The shell already asks DevTools for the
-  real opener of such a page (`asks_agent_opener` in `ui/window/windows.rs`), so it becomes the agent's own
-  background tab and not the person's.
+- A copy that never becomes the active app (`--parity-background`): its menu items stay disabled, and an
+  extension's popup opens only once a page took the keyboard. What Chrome anchors to its hidden window (the print
+  preview, a JavaScript dialog) shows over OpenArc's window from the moment a page shows there: the engine's layer
+  puts the hidden window over it then (`activateInChrome` in `Chromium/engine/openarc/chrome_page.mm`), not only
+  once a page took the keyboard, which a window whose keyboard stayed in the sidebar never did.
+- On the Mac a Chrome page opened without an opener (`window.open` with `noopener`, a link or a form sent to a new
+  tab) is handed to the profile's last focused page, or, when that page has closed and no other took the keyboard
+  since, to the page the window shows or the profile's latest one (`PageHost::Adopt`), as the Windows and Linux
+  layer takes the latest page (`embed_page.cc`). When an agent's own tab may have opened it, the shell asks
+  DevTools for the real opener (`asks_agent_opener` in `ui/window/windows.rs`), so it becomes the agent's own
+  background tab and not the person's, with its referrer. On WebKit and Ladybird a link to a new tab in an
+  agent's tab is caught in the page and opened by the agent service (`quiet_watch_script`), without its referrer.
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
   and unit-tested there but not yet signed in live. Web sign-in needs the Chrome engine (its callback is handed over
