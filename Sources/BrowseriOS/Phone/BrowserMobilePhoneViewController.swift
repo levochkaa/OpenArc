@@ -2761,7 +2761,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             image: UIImage(systemName: "xmark"),
             attributes: .destructive,
         ) { [weak self] _ in
-            self?.switcher?.onClose?(id)
+            self?.switcher?.requestClose(id)
         })
         var groups = [UIMenuElement]()
         if !quick.isEmpty {

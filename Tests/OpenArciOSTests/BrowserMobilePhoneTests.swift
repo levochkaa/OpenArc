@@ -984,3 +984,32 @@ private func barHidden(
     #expect(line.string.hasSuffix(" to create a shortcut"))
     #expect(line.attribute(.attachment, at: 8, effectiveRange: nil) is NSTextAttachment)
 }
+
+@MainActor @Test func gridSwipeClosesOnlyOnLeftwardIntent() {
+    func commits(_ dx: CGFloat, _ velocity: CGFloat) -> Bool {
+        BrowserMobileTabSwitcherView.commitsGridSwipe(translation: dx, velocity: velocity, width: 200)
+    }
+    #expect(commits(-86, 0))
+    #expect(commits(-18, -810))
+    #expect(!commits(-23, -50))
+    #expect(!commits(-100, 620))
+    #expect(!commits(115, 810))
+}
+
+@MainActor @Test func gridCloseRetainsSurvivingPreviewsAndFillsTheGap() throws {
+    let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    let entries = (0..<5).map { BrowserMobileTabSwitcherView.Entry(id: String($0), title: "", urlString: "") }
+    view.setGrid(true, animated: false)
+    view.setEntries(entries, focus: 0)
+    let survivor = try #require(view.card(for: "2"))
+    let target = try #require(view.cardFrame(for: "1"))
+    var closed = [String]()
+    view.onClose = { closed.append($0) }
+    view.requestClose("1")
+    view.requestClose("1")
+    #expect(closed == ["1"])
+    #expect(view.card(for: "1") == nil)
+    #expect(view.card(for: "2") === survivor)
+    #expect(view.cardFrame(for: "2") == target)
+    #expect(view.entries.map(\.id) == ["0", "2", "3", "4"])
+}

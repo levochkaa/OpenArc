@@ -124,7 +124,6 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         addSubview(backdrop)
         addSubview(cardsLayer)
         scroller.delegate = self
-        scroller.panGestureRecognizer.maximumNumberOfTouches = 1
         scroller.showsHorizontalScrollIndicator = false
         scroller.decelerationRate = .fast
         // The row pages by its own offset: a safe-area inset (the camera's
@@ -190,8 +189,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === liftGesture, let pan = gesture as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: self)
-        guard abs(velocity.y) > abs(velocity.x) * 1.2 else { return false }
-        return entryIndex(at: pan.location(in: self)) != nil
+        guard !holdsCards, pinchFocus == nil else { return false }
+        if isGrid {
+            guard velocity.x < -abs(velocity.y) * 1.2 else { return false }
+        } else if abs(velocity.y) <= abs(velocity.x) * 1.2 {
+            return false
+        }
+        return entryIndex(at: dragOrigin(pan)) != nil
     }
 
     /// How much smaller an older card is than the one in the middle, `back`
@@ -205,6 +209,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// gives harder further, never past 175 points.
     nonisolated static func liftedOffset(translation: CGFloat) -> CGFloat {
         translation < 0 ? translation : 175 * tanh(translation / 175)
+    }
+
+    static func commitsGridSwipe(translation: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
+        guard translation < 0, velocity < 300 else { return false }
+        return -translation > width * 0.35 || velocity < -500
     }
 
     func beginLayoutPinch(at point: CGPoint) {
@@ -368,13 +377,16 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         if let index = focus ?? (isGrid ? entryIndex(at: CGPoint(x: bounds.midX, y: bounds.midY)) : nil) {
             position = CGFloat(index)
         }
+        if liftedCard != nil {
+            liftGesture?.isEnabled = false
+            liftGesture?.isEnabled = true
+        }
         isGrid = enabled
         revealFocus = enabled
         scroller.alwaysBounceHorizontal = !enabled
         scroller.alwaysBounceVertical = enabled
         scroller.showsVerticalScrollIndicator = enabled
         scroller.decelerationRate = enabled ? .normal : .fast
-        liftGesture?.isEnabled = !enabled
         setNeedsLayout()
         if animated, !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.28, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
@@ -398,7 +410,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             let card = cards[entry.id] ?? Card()
             card.show(entry)
             card.openTab = { [weak self] in self?.onOpen?(entry.id) }
-            card.closeTab = { [weak self] in self?.onClose?(entry.id) }
+            card.closeTab = { [weak self] in self?.requestClose(entry.id) }
             applyCrop(card)
             if cards[entry.id] == nil {
                 cards[entry.id] = card
@@ -516,6 +528,16 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     func scrollViewWillBeginDragging(_: UIScrollView) {
         stopSettle()
+    }
+
+    func requestClose(_ id: String) {
+        if isGrid { closeGridTab(id) } else { onClose?(id) }
+    }
+
+    private func dragOrigin(_ pan: UIPanGestureRecognizer) -> CGPoint {
+        let point = pan.location(in: self)
+        let delta = pan.translation(in: self)
+        return CGPoint(x: point.x - delta.x, y: point.y - delta.y)
     }
 
     private func gridOffset(revealing index: Int) -> CGFloat {
@@ -639,32 +661,96 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         }
     }
 
-    private func closeGridTab(_ id: String) {
-        guard isGrid, !holdsCards, cards[id] != nil else { return }
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState]) {
-            self.onClose?(id)
-            self.layoutIfNeeded()
+    private func closeGridTab(_ id: String, swipeVelocity: CGFloat? = nil) {
+        guard isGrid, !holdsCards, let card = cards.removeValue(forKey: id) else { return }
+        // Keep the old view alive while the surviving cards move into their new cells.
+        entries.removeAll { $0.id == id }
+        let last = entries.isEmpty
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        let duration = reduce ? 0.15 : 0.28
+        card.isAccessibilityElement = false
+        if !last {
+            UIView.animate(
+                springDuration: reduce ? 0 : 0.34,
+                bounce: 0,
+                initialSpringVelocity: 0,
+                delay: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+            ) {
+                self.position = self.clampedPosition(self.position)
+                self.setNeedsLayout()
+                self.layoutIfNeeded()
+            }
+        }
+        let distance = max(0, card.frame.maxX + 32)
+        let speed = max(0, -(swipeVelocity ?? 0))
+        let flight = swipeVelocity == nil || reduce ? duration : min(duration, max(0.12, distance / max(speed, 1)))
+        UIView.animate(withDuration: flight, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
+            card.alpha = 0
+            guard !reduce else { return }
+            if swipeVelocity != nil {
+                card.center.x -= distance
+            } else {
+                card.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            }
+        } completion: { [onClose] _ in
+            card.removeFromSuperview()
+            // Closing the last tab tears down the whole selector.
+            if last { onClose?(id) }
+        }
+        if !last { onClose?(id) }
+    }
+
+    private func dragGridCard(_ card: Card, id: String, gesture: UIPanGestureRecognizer, frame: CGRect) {
+        let dx = gesture.translation(in: self).x
+        let velocity = gesture.velocity(in: self).x
+        if gesture.state == .began || gesture.state == .changed {
+            card.center.x = frame.midX + min(0, dx)
+            return
+        }
+        if gesture.state == .ended, Self.commitsGridSwipe(translation: dx, velocity: velocity, width: frame.width) {
+            closeGridTab(id, swipeVelocity: velocity)
+        } else {
+            UIView.animate(
+                springDuration: 0.3,
+                bounce: 0.12,
+                initialSpringVelocity: 0,
+                delay: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+            ) {
+                card.center.x = frame.midX
+            } completion: { [weak self] _ in
+                if self?.liftedCard !== card { card.layer.zPosition = 0 }
+            }
         }
     }
 
     @objc private func lifted(_ gesture: UIPanGestureRecognizer) {
-        switch gesture.state {
-        case .began:
-            guard let index = entryIndex(at: gesture.location(in: self)), let card = cards[entries[index].id]
-            else { return }
+        if gesture.state == .began {
+            guard let index = entryIndex(at: dragOrigin(gesture)), let card = cards[entries[index].id] else { return }
             liftedCard = card
             liftedID = entries[index].id
+            if isGrid { card.layer.zPosition = 1 }
+        }
+        defer {
+            if gesture.state != .began, gesture.state != .changed {
+                liftedCard = nil
+                liftedID = nil
+            }
+        }
+        guard let card = liftedCard, let id = liftedID, let frame = cardFrame(for: id) else { return }
+        if isGrid {
+            dragGridCard(card, id: id, gesture: gesture, frame: frame)
+            return
+        }
+        switch gesture.state {
         case .changed:
-            guard let card = liftedCard, let id = liftedID, let frame = cardFrame(for: id) else { return }
             let translation = gesture.translation(in: self).y
             let y = Self.liftedOffset(translation: translation)
             card.center = CGPoint(x: frame.midX, y: frame.midY + y)
         case .cancelled, .ended, .failed:
-            guard let card = liftedCard, let id = liftedID, let frame = cardFrame(for: id) else { return }
             let translation = gesture.translation(in: self).y
             let velocity = gesture.velocity(in: self).y
-            liftedCard = nil
-            liftedID = nil
             if gesture.state == .ended, velocity < -500 || translation < -frame.height * 0.3 {
                 close(card: card, id: id, velocity: velocity)
             } else {
