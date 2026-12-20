@@ -154,13 +154,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         isResizing = true
         defer { isResizing = false }
         backdrop.frame = bounds
-        scroller.frame = bounds
+        // Assigning the same frame or content size mid-drag cancels UIKit’s rubber band.
+        if scroller.frame != bounds { scroller.frame = bounds }
         cardsLayer.bounds.size = bounds.size
         cardsLayer.center = CGPoint(x: bounds.midX, y: bounds.midY)
         cards.values.forEach(applyCrop)
         if isGrid {
             let grid = grid
-            scroller.contentSize = CGSize(width: bounds.width, height: grid.contentHeight)
+            let size = CGSize(width: bounds.width, height: grid.contentHeight)
+            if scroller.contentSize != size { scroller.contentSize = size }
             if revealFocus, !entries.isEmpty {
                 scroller.contentOffset = CGPoint(x: 0, y: gridOffset(revealing: Int(position.rounded())))
                 revealFocus = false
@@ -403,6 +405,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         revealFocus = enabled
         scroller.alwaysBounceHorizontal = !enabled
         scroller.alwaysBounceVertical = enabled
+        scroller.contentInsetAdjustmentBehavior = .never
         scroller.showsVerticalScrollIndicator = enabled
         scroller.decelerationRate = enabled ? .normal : .fast
         setNeedsLayout()

@@ -636,6 +636,21 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(Translator.excluded(defaults, preferred: []) == ["en", "de"])
 }
 
+@MainActor @Test func shortGridLayoutPreservesRubberBandOffset() throws {
+    let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+    view.setGrid(true, animated: false)
+    view.setEntries([.init(id: "a", title: "Tab", urlString: "")], focus: 0)
+    view.layoutIfNeeded()
+    let scroll = try #require(view.subviews.compactMap { $0 as? UIScrollView }.first)
+    #expect(scroll.alwaysBounceVertical)
+    for y: CGFloat in [-32, 32] {
+        scroll.contentOffset.y = y
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        #expect(scroll.contentOffset.y == y)
+    }
+}
+
 @MainActor @Test func chatChoosesAvailableLightTextModels() {
     let list = Data(
         #"{"models":[{"slug":"gpt-6-image"},{"slug":"gpt-6-mini"},{"slug":"gpt-6-luna"},{"slug":"gpt-6-nano","visibility":"hide"}]}"#
