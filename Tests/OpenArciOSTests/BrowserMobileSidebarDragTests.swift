@@ -104,8 +104,7 @@ extension BrowserMobileUITests {
         defer { destination.cleanup()
             source.cleanup()
         }
-        // Bootstrap carries the shared tree, while expansion is local state.
-        // Collapse through the document before capturing either sidebar.
+        // Collapse the initially expanded folders before capturing either sidebar.
         for index in 0..<40 {
             #expect(source.document.setFolderExpanded(id: "folder-\(index)", isExpanded: false))
         }
@@ -1888,6 +1887,12 @@ extension BrowserMobileUITests {
                 let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(change)) as! [String: Any]
                 var payload = object["data"] as? [String: Any] ?? [:]
                 payload["id"] = change.entityID
+                // The v4 projection omits expansion. A folder with no state now arrives closed.
+                // Include the fixture's explicit state as a current server would.
+                if change.entityType == .folder {
+                    let folder = try #require(snapshot.pinnedTabFolders?.first { $0.id == change.entityID })
+                    payload["isExpanded"] = folder.isExpanded
+                }
                 let wire: [String: Any] = [
                     "serverSeq": offset + 1, "deviceID": NSNull(), "entityType": change.entityType.rawValue,
                     "entityID": change.entityID, "op": change.op.rawValue, "data": payload,
@@ -2323,7 +2328,7 @@ private func sidebarLongFolderSnapshot() -> BrowserTabSessionSnapshot {
             id: "folder-\($0)",
             spaceID: "source",
             title: "Folder \($0)",
-            isExpanded: false,
+            isExpanded: true,
             pinnedSiblingRank: Double($0),
         )
     }, tabs: (0..<40).map {

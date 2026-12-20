@@ -56,6 +56,18 @@ extension BrowserMobileUITests {
             let webView = try await f.load()
             let saved = try f.durableState()
             let commands: [UIKeyCommand] = f.root.keyCommands ?? []
+            let escapeCommand: UIKeyCommand? = commands.first { $0.input == UIKeyCommand.inputEscape }
+            let escape = try #require(escapeCommand)
+            // The phone can open address search on launch. Return to the page before sending Command-F.
+            if f.root.mode == .search {
+                #expect(try UIApplication.shared.sendAction(
+                    #require(escape.action),
+                    to: f.root,
+                    from: escape,
+                    for: nil,
+                ))
+            }
+            try #require(await mobileFindEventually { f.root.mode == .browsing && f.workspace.canFindInPage })
             let findCommand: UIKeyCommand? = commands.first {
                 $0.input == "f" && $0.modifierFlags == .command
             }
@@ -70,8 +82,6 @@ extension BrowserMobileUITests {
             try #require(await mobileFindEventually { session.resultCount == 3 })
             #expect(try f.durableState() == saved)
 
-            let escapeCommand: UIKeyCommand? = commands.first { $0.input == UIKeyCommand.inputEscape }
-            let escape = try #require(escapeCommand)
             #expect(try UIApplication.shared.sendAction(#require(escape.action), to: f.root, from: escape, for: nil))
             try #require(await mobileFindEventually { !interaction.isFindNavigatorVisible })
             #expect(!webView.isFindInteractionEnabled)
