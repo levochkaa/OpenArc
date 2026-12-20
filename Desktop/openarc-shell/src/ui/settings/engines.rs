@@ -11,41 +11,11 @@ use super::{
     refresh, t,
 };
 
-/// Which engines this bundle carries, by the frameworks it holds (`BrowserEngineChoice`). WebKit is the system's: on
-/// Windows and Linux the system's web view (WebView2, WebKitGTK), where it is installed.
-struct Engines {
-    chrome: bool,
-    ladybird: bool,
-    webkit: bool,
-}
+use crate::engine::switching::{Availability, EnginePrefs, preferred_engine};
 
-/// Windows and Linux: the engines the launch found beside the program (`EngineSetup`).
-#[cfg(not(target_os = "macos"))]
-fn bundled_engines() -> Engines {
-    let available = crate::engine::engines().map(|engines| engines.available()).unwrap_or_default();
-    Engines { chrome: available.chrome, ladybird: available.ladybird, webkit: available.webkit }
-}
-
-#[cfg(target_os = "macos")]
-fn bundled_engines() -> Engines {
-    let frameworks = std::env::current_exe()
-        .ok()
-        .and_then(|program| {
-            program
-                .ancestors()
-                .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
-                .map(|contents| contents.join("Frameworks"))
-        })
-        .unwrap_or_default();
-    let has = |name: &str| frameworks.join(format!("{name}.framework")).exists();
-    Engines { chrome: has("OpenArc Framework"), ladybird: has("OpenArc Ladybird"), webkit: true }
-}
-
-/// `BrowserEngineChoice.preferredAvailableEngine`: the chosen engine, or the one this bundle runs the choice on.
-fn preferred_engine(engines: &Engines) -> &'static str {
-    use crate::engine::switching::{self, Availability, EnginePrefs};
-    let available = Availability { chrome: engines.chrome, webkit: engines.webkit, ladybird: engines.ladybird };
-    switching::preferred_engine(&EnginePrefs::read(), available).key()
+/// Use the launcher's compatibility checks, including the minimum OS in each framework.
+fn bundled_engines() -> Availability {
+    crate::engine::engines().map(|engines| engines.available()).unwrap_or_default()
 }
 
 /// `BrowserEngineChoice.setPreferredEngine`: Chrome turns WebKit and Ladybird off; WebKit or Ladybird turns the other
@@ -69,12 +39,8 @@ fn set_preferred_engine(engine: &str) {
     }
 }
 
-/// Engine: the engines this bundle carries, dimmed when it carries one. The pages move to the choice at once where the
-/// running process can (`engine::apply_preferred_engine`, as AppKit's `applyPreferredEngine`); the Chrome engine,
-/// when the process did not launch with it, asks to relaunch.
-pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
-    let engines = bundled_engines();
-    let options: Vec<(&'static str, &'static str)> = [
+fn engine_options(engines: Availability) -> Vec<(&'static str, &'static str)> {
+    [
         (engines.chrome, "chrome", "browser.settings.engine.chrome_option"),
         (engines.webkit, "webkit", "browser.settings.engine.webkit_option"),
         (engines.ladybird, "ladybird", "browser.settings.engine.ladybird_option"),
@@ -82,8 +48,16 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
     .into_iter()
     .filter(|(carried, ..)| *carried)
     .map(|(_, value, title)| (value, title))
-    .collect();
-    let current = preferred_engine(&engines);
+    .collect()
+}
+
+/// Engine: the engines this bundle carries, dimmed when it carries one. The pages move to the choice at once where the
+/// running process can (`engine::apply_preferred_engine`, as AppKit's `applyPreferredEngine`); the Chrome engine,
+/// when the process did not launch with it, asks to relaunch.
+pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
+    let engines = bundled_engines();
+    let options = engine_options(engines);
+    let current = preferred_engine(&EnginePrefs::read(), engines).key();
     let several = options.len() > 1;
     let popup = controls::popup(
         "browser.settings.engine",
@@ -96,7 +70,7 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
         move |index, window, cx| {
             let Some((value, _)) = options.get(index) else { return };
             let engines = bundled_engines();
-            if preferred_engine(&engines) == *value {
+            if preferred_engine(&EnginePrefs::read(), engines).key() == *value {
                 return;
             }
             if let Some(kind) = crate::engine::EngineKind::from_key(value)
@@ -124,15 +98,13 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
             }
         },
     );
-    let detail = if several { "browser.settings.engine.detail" } else { "browser.settings.engine.webkit.only" };
-    controls::setting_row(
-        Some("engine"),
-        t("browser.settings.engine"),
-        Some(engine_detail(detail)),
-        controls::picker_column(popup),
-        colors,
-    )
-    .into_any_element()
+    let detail = if several {
+        Some(engine_detail("browser.settings.engine.detail"))
+    } else {
+        engines.webkit.then(|| engine_detail("browser.settings.engine.webkit.only"))
+    };
+    controls::setting_row(Some("engine"), t("browser.settings.engine"), detail, controls::picker_column(popup), colors)
+        .into_any_element()
 }
 
 /// The Engine row's note: on Windows and Linux it names the system's web view where the Mac's names WebKit.
@@ -171,4 +143,20 @@ fn offer_relaunch(title: &str, message: &str, setting: RelaunchSetting, window: 
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_incompatible_framework_is_neither_offered_nor_selected() {
+        let prefs = EnginePrefs { webkit: false, ladybird: true };
+        for (ladybird, current) in [(false, "chrome"), (true, "ladybird")] {
+            let available = Availability { chrome: true, webkit: true, ladybird };
+            let keys = engine_options(available).into_iter().map(|(key, _)| key).collect::<Vec<_>>();
+            assert_eq!(keys.contains(&"ladybird"), ladybird);
+            assert_eq!(preferred_engine(&prefs, available).key(), current);
+        }
+    }
 }
