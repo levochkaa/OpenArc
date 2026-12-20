@@ -65,8 +65,8 @@ def validate(run):
         if "source" in run:
             raise ValueError("skip cannot discard a report")
     elif kind == "ui":
-        if run["ui"] != "appkit+gpui":
-            raise ValueError("UI comparisons require appkit+gpui")
+        if platform != "macos" or run["ui"] not in ("gpui", "appkit+gpui"):
+            raise ValueError("UI comparisons require a Mac GPUI run or a historical Mac AppKit and GPUI pair")
     elif kind == "smoke":
         if platform != "macos" or run["ui"] == "appkit+gpui":
             raise ValueError("smoke requires one Mac UI")

@@ -4,7 +4,7 @@ Compare the same OpenArc scenario across GPUI builds, engines, operating systems
 
 ## Collect the reports
 
-Run the [Mac UI scenario](gpui-parity.md) on an isolated copy against the accepted reference. Save its `results.json` with the captures, curves and strips. Run the pointer steps when the Mac is free. Repeat motion checks in Release. Inspect the same state, input, curve shape, onset within one frame and end within 16 ms. Record the observed frame rate.
+Run the [Mac UI scenario](gpui-parity.md) on an isolated copy against the accepted reference. Save its `results.json` with the captures, curves and strips. Use `ui: gpui` for a Mac comparison against the stored reference. The matrix also accepts `ui: appkit+gpui` for archived comparisons between two copies. Run the pointer steps when the Mac is free. Repeat motion checks in Release. Inspect the same state, input, curve shape, onset within one frame and end within 16 ms. Record the observed frame rate.
 
 Keep the [smoke test](smoke-test.md) `report.json` for each engine. On Windows and Linux, save the [GPUI checks](gpui-shell.md) `results.json` and screenshots from `windows_check.py` and `linux_check.py` before the next invocation overwrites them. Record `--engine=webkit` as `webview2` on Windows and `webkitgtk` on Linux. Keep Xvfb and the live desktop separate.
 
@@ -34,7 +34,7 @@ python3 -m unittest discover -s script -p 'test_desktop_compatibility.py'
 
 Pivot the CSV by `scenario` and `(id, engine)`. Every cell keeps `build` and `mode`. For observed checks, `source` points to the log or to the exact JSON entry with a JSON Pointer. `sha256` identifies the original report. Keep old and new runs in one manifest to see missing coverage. A successful command means the input parsed. Read the `status` column for failures.
 
-Start with the shared steps in `script/gpui_shell/checks.py`. Select a favorite, pinned and temporary tab. Open New Tab, type `47731` and press Escape. Collapse and expand a folder, reload, find text, hide and show the sidebar, switch Spaces and open Downloads. Exercise the same steps on both Mac interfaces. Compare address clicks on both sides and in the toolbar, Open Location with the sidebar hidden, and Add Split View. Add regression steps to the relevant runner and keep their names stable. `COMMON` preserves shared rows in filtered runs. The union of all reported steps adds the others.
+Start with the shared steps in `script/gpui_shell/checks.py`. Select a favorite, pinned and temporary tab. Open New Tab, type `47731` and press Escape. Collapse and expand a folder, reload, find text, hide and show the sidebar, switch Spaces and open Downloads. Exercise the same steps on the Mac GPUI copy. Compare address clicks on both sides and in the toolbar, Open Location with the sidebar hidden, and Add Split View. Add regression steps to the relevant runner and keep their names stable. `COMMON` preserves shared rows in filtered runs. The union of all reported steps adds the others.
 
 On macOS, run `address-edit`, `address-submit`, `address-library`, `address-split`, `address-split-submit`, `address-split-click`, `address-split-closed`, and `address-split-page-key` in order. After Escape, B must reach only the newly opened pane. Check each interface's titles in `results.json` to confirm they read `Address Blue` and `Address Orange B`. Repeat with the sidebar on each side and with the toolbar. After submitting a new address, confirm the new page receives keyboard input and the other pane stays unchanged.
 

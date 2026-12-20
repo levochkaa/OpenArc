@@ -108,6 +108,20 @@ class DesktopCompatibilityTests(unittest.TestCase):
             self.assertEqual(cells["run", "chrome", name]["status"], status)
         self.assertIn("needs hover", cells["run", "chrome", "download"]["reason"])
 
+    def test_mac_gpui_reference_and_legacy_comparison(self):
+        steps = [dict(name="window", differs=0), dict(name="agent-heading", differs=0, unreferenced=True),
+                 dict(name="agent-handoff", differs=1, clipboard_problem="clipboard changed")]
+        run = self.report(steps, "ui", ui="gpui")
+        legacy = self.report([dict(name="window", differs=0.1)], "ui", id="legacy")
+        cells = self.cells(run, legacy)
+        self.assertEqual(cells["run", "chrome", "window"]["status"], "review")
+        self.assertEqual(cells["run", "chrome", "agent-heading"]["status"], "review")
+        self.assertEqual(cells["run", "chrome", "agent-handoff"]["status"], "fail")
+        self.assertEqual(cells["legacy", "chrome", "window"]["status"], "review")
+        for invalid in (dict(run, platform="linux"), dict(run, ui="appkit")):
+            with self.assertRaises(ValueError):
+                self.cells(invalid)
+
     def test_smoke_engine_and_rosetta(self):
         run = self.report(smoke(
             dict(name="architecture", status="pass", details={"host": "arm64", "wanted": "x86_64"}),

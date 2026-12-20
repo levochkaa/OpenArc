@@ -673,8 +673,9 @@ Learned on the way, for the loop and for GPUI:
 
 ## Inventory
 
-What the AppKit interface does and the GPUI shell does not, by surface. "Spec" points to the timing table in
-[animations.md](animations.md). Everything listed is missing in GPUI unless the row says otherwise.
+These notes record the migration by surface. The dated comparisons and references to both interfaces describe
+earlier builds. The Mac now runs only GPUI. See [the remaining differences](gpui-shell.md#not-done-yet) and
+[the animation timings](animations.md).
 
 ### Window
 
@@ -2416,12 +2417,12 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     key given to it); the browser's text fields keep theirs. A modified Escape can be recorded for it. Open
     Extensions (⌘E) held: each further E while Command stays down opens the next pinned extension's popup, wrapping
     around (`core_extension_cycle_next`, Command let go or 1.5 s without a press ends it).
-  - **Engine and Interface** (Settings ▸ General, `engines.rs`): the Engine pop-up offers the engines the bundle
+  - **Engine** (Settings ▸ General, `engines.rs`): the Engine pop-up offers the engines the bundle
     carries and writes AppKit's keys; a choice the running process cannot switch to (`engine::apply_preferred_engine`)
     asks to relaunch in a sheet with AppKit's text and buttons, and Relaunch Now starts the app again with the same
     arguments. With the Chrome engine the only Chromium engine, only a process launched on WebKit alone asks; the
-    parity step that chose Chrome, then CEF (`settings-engine-relaunch`) is gone with CEF. The Interface pop-up's
-    AppKit asks to relaunch into the AppKit interface ([gpui-shell.md](gpui-shell.md)).
+    parity step that chose Chrome, then CEF (`settings-engine-relaunch`) is gone with CEF. The Interface pop-up is gone.
+    A previously saved interface choice has no effect ([gpui-shell.md](gpui-shell.md)).
   - **Userscripts** (`userscripts.rs`): Chrome engine pages run `<config>/scripts/*.user.js` as each document
     starts, with the Boosts, as the Mac app's Chrome engine tabs do (`@noframes` in the main frame only, none in
     private pages; the folder is read again when a file changes). Step `userscript` 0.4 % (run by name).
