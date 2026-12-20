@@ -78,7 +78,7 @@ pub(super) fn thumbnail_png(path: &str, points: f64, scale: f64) -> Option<Vec<u
 }
 
 #[cfg(any(windows, target_os = "linux"))]
-fn read_local(path: &str, limit: u64) -> Option<Vec<u8>> {
+pub(super) fn read_local(path: &str, limit: u64) -> Option<Vec<u8>> {
     let file = platform::open_local(path)?;
     let metadata = file.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > limit {
@@ -110,7 +110,7 @@ fn thumbnail(path: &str, points: f64, scale: f64, read: impl FnOnce(&str) -> Opt
     png(&image.thumbnail(side, side))
 }
 
-fn decode(bytes: &[u8], format: ImageFormat) -> Option<DynamicImage> {
+pub(super) fn decode(bytes: &[u8], format: ImageFormat) -> Option<DynamicImage> {
     if image::guess_format(bytes).ok()? != format {
         return None;
     }

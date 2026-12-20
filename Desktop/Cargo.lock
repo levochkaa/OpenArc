@@ -3943,6 +3943,8 @@ dependencies = [
  "image",
  "jiff 0.2.46",
  "rustix",
+ "tiny-skia",
+ "ttf-parser",
  "windows",
  "windows-future",
  "windows-sys 0.61.2",

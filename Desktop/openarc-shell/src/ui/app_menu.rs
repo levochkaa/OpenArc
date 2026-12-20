@@ -347,7 +347,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action(t("browser.site.capture_full_page"), commands::CaptureFullPage)
                     .disabled(!extra.has_tab),
                 MenuItem::action(t("browser.capture.portrait"), super::window::CaptureInPortraitMode)
-                    .disabled(!state.can_capture_area || !cfg!(target_os = "macos")),
+                    .disabled(!state.can_capture_area),
                 MenuItem::action(t("browser.menu.save_page_as"), commands::SavePageAs).disabled(!has_page),
                 MenuItem::action(t("browser.menu.print"), commands::PrintPage).disabled(!has_page),
                 MenuItem::separator(),

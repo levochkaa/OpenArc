@@ -986,8 +986,10 @@ pub enum PortraitBackdrop {
     SiteColor,
 }
 
-/// macOS: Capture in Portrait Mode's hue slider with its knob at `value`, `width` by 30 points at `scale`, as a PNG.
-/// `None` elsewhere.
+#[cfg(any(not(target_os = "macos"), test))]
+mod portrait;
+
+/// Capture in Portrait Mode's hue slider with its knob at `value`, `width` by 30 points at `scale`, as a PNG.
 pub fn portrait_slider(value: f64, width: f64, scale: f64) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {
@@ -1004,14 +1006,13 @@ pub fn portrait_slider(value: f64, width: f64, scale: f64) -> Option<Vec<u8>> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (value, width, scale);
-        None
+        portrait::slider(value, width, scale)
     }
 }
 
-/// macOS: Capture in Portrait Mode's picture of a page's PNG on `backdrop`, as the Mac app draws it, with the
+/// Capture in Portrait Mode's picture of a page's PNG on `backdrop`, with the
 /// OpenArc mark in its corner when `watermark`, `canvas` points large, or at the copy's size from the page's without
-/// one. `None` elsewhere or when the picture does not read.
+/// one. `None` when the picture does not read.
 pub fn portrait_compose(
     page_png: &[u8],
     backdrop: PortraitBackdrop,
@@ -1052,8 +1053,7 @@ pub fn portrait_compose(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (page_png, backdrop, watermark, canvas);
-        None
+        portrait::compose(page_png, backdrop, watermark, canvas)
     }
 }
 

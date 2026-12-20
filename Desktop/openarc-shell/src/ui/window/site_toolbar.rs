@@ -1031,8 +1031,7 @@ impl BrowserWindow {
             (MenuItem::new(item_title("command:captureArea"), has_tab), Choice::Capture),
             (MenuItem::new(t("browser.site.capture_full_page"), has_tab), Choice::CaptureFullPage),
             (
-                // Portrait Mode's pictures are drawn by AppKit, so it is the Mac's alone.
-                MenuItem::new(item_title("command:capturePortrait"), this_can_capture && cfg!(target_os = "macos")),
+                MenuItem::new(item_title("command:capturePortrait"), this_can_capture),
                 Choice::CapturePortrait,
             ),
             (MenuItem::separator(), Choice::None),

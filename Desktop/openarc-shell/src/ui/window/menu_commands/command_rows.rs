@@ -354,7 +354,7 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "togglePinTab" => extra.can_toggle_pin || state.shown_pinned,
         "pasteURLAsNewTab" => extra.can_paste_url,
         "resetSpaceTabs" => extra.can_reset_space,
-        "captureArea" => state.can_capture_area,
+        "captureArea" | "capturePortrait" => state.can_capture_area,
         "tidyTodayTabs" => extra.can_tidy_tabs,
         "selectNextSpace" | "selectPreviousSpace" => state.spaces.len() > 1,
         "closeSplitPane"
@@ -370,6 +370,15 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portrait_requires_a_capturable_page() {
+        let mut state = MenuState::default();
+        let facts = Facts::default();
+        assert!(!available("capturePortrait", &state, &facts));
+        state.can_capture_area = true;
+        assert!(available("capturePortrait", &state, &facts));
+    }
 
     #[test]
     fn restore_needs_a_stored_profile_and_a_regular_window() {

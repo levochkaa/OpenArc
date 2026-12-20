@@ -3,8 +3,7 @@
 //! the backdrop's hue, or a plain gray or black at its ends; the row under it puts the desktop picture or the site's
 //! color behind the page and the OpenArc mark in its corner (`browser.portrait.watermark`, the Mac app's setting). The
 //! button on top copies the result, with the capture's sound and note, the one beside it saves it. Escape or a click
-//! outside closes it. The pictures are drawn by the system as AppKit draws them
-//! (`openarc_native::commands::portrait_compose`), so the copy is the same.
+//! outside closes it.
 
 use std::sync::Arc;
 
@@ -96,8 +95,7 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Its pictures are drawn by AppKit (`portrait_compose`), so it is the Mac's alone.
-        if !cfg!(target_os = "macos") || !self.can_capture_area() {
+        if !self.can_capture_area() {
             return;
         }
         let Some(page) = self.shown_page_id() else { return };
@@ -111,7 +109,12 @@ impl BrowserWindow {
         );
         cx.spawn_in(window, async move |this, cx| {
             let Some(png) = receiver.recv().await.ok().flatten() else { return };
-            this.update_in(cx, |this, window, cx| this.present_portrait(png, window, cx)).ok();
+            this.update_in(cx, |this, window, cx| {
+                if this.shown_page_id() == Some(page) {
+                    this.present_portrait(png, window, cx);
+                }
+            })
+            .ok();
         })
         .detach();
     }
@@ -358,6 +361,7 @@ impl BrowserWindow {
                 .border_color(gpui::rgba(0xffffff26))
                 .occlude()
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| this.dismiss_portrait(cx)))
+                .child(crate::platform::over_pages::marker_rounded(px(20.)))
                 .child(button)
                 .child(save)
                 .child(preview)
