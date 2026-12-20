@@ -57,11 +57,19 @@ import UIKit
     }
 
     private(set) var buttons = [SpaceButton]()
-    let more = UIButton(configuration: .glass())
+    let more = UIButton(configuration: .plain())
     var onSelect: ((String) -> Void)?
 
     private var colored = [SpaceButton]()
 
+    private let group: UIVisualEffectView = {
+        let effect = UIGlassContainerEffect()
+        // The separate More button sits 12 points beyond the strip.
+        effect.spacing = 30
+        return UIVisualEffectView(effect: effect)
+    }()
+
+    private let moreGlass = UIVisualEffectView()
     private let glass = UIVisualEffectView(effect: UIGlassEffect())
     private let normal = UIView()
     private let selected = UIView()
@@ -81,7 +89,8 @@ import UIKit
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        addSubview(glass)
+        addSubview(group)
+        group.contentView.addSubview(glass)
         glass.clipsToBounds = true
         glass.cornerConfiguration = .capsule()
         let strip = glass.contentView
@@ -100,7 +109,11 @@ import UIKit
         press.minimumPressDuration = 0
         press.allowableMovement = .greatestFiniteMagnitude
         glass.addGestureRecognizer(press)
-        addSubview(more)
+        group.contentView.addSubview(moreGlass)
+        moreGlass.cornerConfiguration = .capsule()
+        moreGlass.contentView.addSubview(more)
+        more.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        more.frame = moreGlass.bounds
         more.showsMenuAsPrimaryAction = true
         more.accessibilityIdentifier = "browser.spaces.more"
         more.accessibilityLabel = String(mobile: "Spaces")
@@ -111,6 +124,7 @@ import UIKit
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        group.frame = bounds
         let vertical = bounds.height > bounds.width
         let available = vertical ? bounds.height : bounds.width
         let model = Layout(spaces: spaces.count, available: available, vertical: vertical)
@@ -126,7 +140,7 @@ import UIKit
             ? CGRect(x: bounds.midX - width / 2, y: start, width: width, height: length)
             : CGRect(x: start, y: bounds.midY - 26, width: length, height: 52)
         glass.isHidden = model.count == 0
-        more.frame = CGRect(
+        moreGlass.frame = CGRect(
             x: vertical ? bounds.midX - 24 : start + length + 12,
             y: vertical ? available - 48 : bounds.midY - 24,
             width: 48,
@@ -164,7 +178,7 @@ import UIKit
     }
 
     override func point(inside point: CGPoint, with _: UIEvent?) -> Bool {
-        glass.frame.contains(point) || (!more.isHidden && more.frame.contains(point))
+        glass.frame.contains(point) || (!more.isHidden && moreGlass.frame.contains(point))
     }
 
     func update(_ spaces: [BrowserSpaceSessionSnapshot], selectedID: String?) {
@@ -232,6 +246,7 @@ import UIKit
     }
 
     private func updateMenu(_ layout: Layout) {
+        moreGlass.isHidden = !layout.overflow
         more.isHidden = !layout.overflow
         guard layout.overflow else {
             more.menu = nil
@@ -239,8 +254,10 @@ import UIKit
         }
         let extra = spaces.dropFirst(layout.count)
         let current = extra.first { $0.id == selectedID }
-        more.configuration = current == nil ? .glass() : .prominentGlass()
-        more.configuration?.cornerStyle = .capsule
+        let effect = UIGlassEffect()
+        effect.isInteractive = true
+        effect.tintColor = current == nil ? nil : .systemBlue
+        moreGlass.effect = effect
         more.configuration?.image = UIImage(systemName: current?.systemImageName ?? "ellipsis")
         more.configuration?.baseForegroundColor = current == nil ? .label : .white
         more.accessibilityValue = current?.title

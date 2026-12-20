@@ -3122,24 +3122,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
             refreshSwitcherEntries()
             closeSwitcher(opening: id)
         }
-        var configuration = UIButton.Configuration.glass()
-        configuration.image = UIImage(systemName: "xmark")
-        configuration.baseForegroundColor = .label
-        configuration.cornerStyle = .capsule
-        let close = UIButton(configuration: configuration)
+        // The system Close item always draws a separate glass circle.
+        // A regular bar item can share the actions button's background.
+        let close = UIBarButtonItem(
+            image: UIImage(systemName: "xmark"),
+            primaryAction: UIAction { [weak controller] _ in controller?.dismiss(animated: true) },
+        )
         close.accessibilityLabel = String(mobile: "Close")
         close.accessibilityIdentifier = "browser.spaces.close"
-        close.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            close.widthAnchor.constraint(equalToConstant: 44), close.heightAnchor.constraint(equalToConstant: 44),
-        ])
-        close.addAction(
-            UIAction { [weak controller] _ in controller?.dismiss(animated: true) },
-            for: .primaryActionTriggered,
-        )
-        let closeItem = UIBarButtonItem(customView: close)
-        closeItem.hidesSharedBackground = true
-        controller.navigationItem.rightBarButtonItem = closeItem
+        if #available(iOS 27.1, *) { close.axisBehavior = .horizontalOnly }
+        controller.navigationItem.rightBarButtonItem = close
         let navigation = UINavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.detents = [.large()]

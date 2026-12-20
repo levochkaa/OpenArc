@@ -1049,9 +1049,16 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             clip.isUserInteractionEnabled = false
             bar.insertSubview(clip, at: 0)
         }
-        let close = navigationItem.rightBarButtonItem?.customView
-        let end = close.flatMap { $0.window == nil ? nil : $0.convert($0.bounds, to: bar).minX } ?? bar.bounds.width
-        clip.frame = CGRect(x: 0, y: 0, width: end, height: bar.bounds.height)
+        // Both buttons sit in the top bar on the inner display. On the
+        // cover, the actions button moves into the side column.
+        let buttons = navigationItem.rightBarButtonItems ?? []
+        let end = buttons.compactMap { item -> CGFloat? in
+            guard let screen = bar.window?.screen, !item.accessibilityFrame.isEmpty else { return nil }
+            let frame = bar.convert(item.accessibilityFrame, from: screen.coordinateSpace)
+            return bar.bounds.intersects(frame) ? frame.minX : nil
+        }
+        .min() ?? bar.layoutMarginsGuide.layoutFrame.maxX - bar.bounds.height
+        clip.frame = CGRect(x: 0, y: 0, width: max(0, end), height: bar.bounds.height)
         return clip
     }
 
