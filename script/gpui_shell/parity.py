@@ -1494,7 +1494,7 @@ SCENARIO: list[dict] = [
     {"name": "drag-to-pinned", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -236], "hold": True,
      "record_release": 0.6, "motion_crop": SIDEBAR_CROP, "slow": True, "settle": 1.0, "pointer": True},
     {"name": "drag-to-pinned-dropped", "settle": 1.0},
-    {"name": "drag-into-folder", "drag": "browser.sidebar.tab.", "label": "Orange", "by": [0, -140], "hold": True,
+    {"name": "drag-into-folder", "drag": "browser.sidebar.tab.", "label": "Orange", "into_folder": True, "hold": True,
      "slow": True, "settle": 1.0, "pointer": True},
     {"name": "drag-into-folder-dropped", "settle": 1.0},
     {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
@@ -3128,8 +3128,15 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         if frame is None:
             return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['drag']}*"}
         x, y, width, height = frame
-        bx, by = step["by"]
         start = (x + width / 2, y + min(height / 2, 60))
+        if step.get("into_folder"):
+            folder = hover_frame({"hover": "browser.sidebar.folder."}, copies)
+            if not folder:
+                return {"name": name, "differs": 1.0, "gpui_problem": "no folder for the drop"}
+            fx, fy, fw, fh = folder
+            bx, by = fx + fw / 2 - start[0], fy + fh / 2 - start[1]
+        else:
+            bx, by = step["by"]
         released: dict = {}
         landing_dir = out / "frames" / f"{name}-release"
         shutil.rmtree(landing_dir, ignore_errors=True)
@@ -3201,6 +3208,12 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             time.sleep(0.3)
             move_pointer(x + 900, y + 300)
         time.sleep(step.get("settle", 1.0))
+        if step.get("into_folder"):
+            # A lit folder during the drag is not proof that mouse-up reached the list.
+            for copy in copies:
+                pinned = json.loads(copy.control("state"))["pinned"]
+                if not any(row.endswith(" (open)") and tab == step["label"] for row, tab in zip(pinned, pinned[1:])):
+                    result[f"{copy.kind}_problem"] = f"tab missing below the open folder after drop: {pinned}"
         if step.get("record_release") and len(released) == len(copies):
             result["motion"] = analyse_motion(f"{name}-release", landing_dir, copies, released, out,
                                               crop=step.get("motion_crop"))

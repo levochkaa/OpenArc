@@ -2670,8 +2670,9 @@ impl BrowserWindow {
             1.,
             width,
         )
-        // A second press belongs to the folder, not the empty sidebar's New Tab shortcut.
-        .block_mouse_except_scroll()
+        // A double click belongs to the folder. During a drag the list behind it must stay
+        // hovered, since GPUI dispatches the drop to that list on mouse up.
+        .when(!cx.has_active_drag(), |row| row.block_mouse_except_scroll())
         .role(Role::Button)
         .accessibility_id(row_id)
         .aria_label(title.to_owned())
