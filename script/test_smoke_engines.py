@@ -36,7 +36,7 @@ class LaunchNotificationTests(unittest.TestCase):
         smoke = object.__new__(smoke_test.SmokeTest)
         smoke.options = SimpleNamespace(engine=engine)
         smoke.server = Mock()
-        smoke.open_tab = Mock(return_value="start")
+        smoke.start_tab = Mock(return_value="start")
         smoke.instance = SimpleNamespace(started_at=0, eval=Mock(side_effect=[permission, "prompt"]))
         smoke.banners = SimpleNamespace(since=Mock(return_value=[]), samples=10, errors=[])
         smoke.system_log = Mock()
@@ -53,3 +53,26 @@ class LaunchNotificationTests(unittest.TestCase):
         request = {"process": "OpenArc", "message": "Requesting authorization"}
         with self.assertRaisesRegex(smoke_test.CheckFailed, "asked macOS"):
             self.check_launch("webkit", "denied", [request])
+
+
+class EngineIsolationTests(unittest.TestCase):
+    def test_webkit_opens_a_document_before_inspecting_processes(self):
+        smoke = object.__new__(smoke_test.SmokeTest)
+        smoke.options = SimpleNamespace(engine="webkit")
+        smoke.instance = SimpleNamespace(app=Path("Test.app"))
+        smoke.start_tab = Mock(return_value="start")
+        smoke.check_no_chromium = Mock(side_effect=lambda _: smoke.start_tab.assert_called_once())
+        smoke.check_chromium_engine()
+
+    def test_navigation_catches_a_late_chromium_load(self):
+        for engine in ("webkit", "ladybird"):
+            with self.subTest(engine=engine):
+                smoke = object.__new__(smoke_test.SmokeTest)
+                smoke.options = SimpleNamespace(engine=engine)
+                smoke.server = Mock()
+                smoke.instance = Mock()
+                smoke.instance.eval.side_effect = ["42", "Smoke Two", "Smoke One", "Smoke Two", 2]
+                smoke.start_tab = Mock(return_value="start")
+                smoke.mapped_engines = Mock(return_value=["OpenArc Framework"])
+                with self.assertRaisesRegex(smoke_test.CheckFailed, "Chromium"):
+                    smoke.check_navigation()

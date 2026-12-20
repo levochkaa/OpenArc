@@ -1140,7 +1140,7 @@ class SmokeTest:
     # MARK: Checks
 
     def check_notifications_at_launch(self) -> dict:
-        tab = self.open_tab("start", self.server.url("index.html"))
+        tab = self.start_tab()
         permission = self.instance.eval(
             "typeof Notification === 'function' && Notification.permission ? Notification.permission"
             " : 'unsupported'", tab)
@@ -1215,6 +1215,7 @@ class SmokeTest:
         """Pages run where --engine says: renderers from the Chrome engine's framework, WebKit, or Ladybird."""
         frameworks = self.instance.app / "Contents" / "Frameworks"
         if self.options.engine == "webkit":
+            self.start_tab()
             return self.check_no_chromium(frameworks)
         if self.options.engine == "ladybird":
             return self.check_ladybird_processes(frameworks)
@@ -1457,6 +1458,11 @@ class SmokeTest:
         wrong = {k: steps[k] for k, v in expected.items() if steps[k] != v}
         if wrong:
             raise CheckFailed(f"unexpected values: {wrong}", {"steps": steps})
+        if self.options.engine in ("webkit", "ladybird"):
+            loaded = steps["loaded_frameworks"] = self.mapped_engines()
+            if any(name != "OpenArc Ladybird" or self.options.engine != "ladybird" for name in loaded):
+                raise CheckFailed(f"Unexpected engine after navigation (Chromium must stay unloaded): {loaded}",
+                                  {"steps": steps})
         return {"evidence": "script wrote 42; navigate → 'Smoke Two'; back → 'Smoke One'; forward → 'Smoke Two'; "
                             f"history.length {steps['history_length']}", "steps": steps}
 
