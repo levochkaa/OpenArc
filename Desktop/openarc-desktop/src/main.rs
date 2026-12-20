@@ -29,22 +29,30 @@ fn attach_console() {
 #[cfg(not(windows))]
 fn attach_console() {}
 
+/// File associations and desktop links pass the address as the first argument. Decide before
+/// parsing commands, since the agent accepts arbitrary method names, including dotted ones.
+fn is_command(first: &str) -> bool {
+    if first.starts_with('-') {
+        return matches!(first, "--headless" | "--version" | "--help" | "-h" | "--json");
+    }
+    !first.is_empty()
+        && !first.contains([':', '/', '\\'])
+        && !(first.contains('.') && std::path::Path::new(first).is_file())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    // The command line's own words (`--version`, the agents' commands and their help) answer in the console.
-    if args
-        .get(1)
-        .is_some_and(|arg| !arg.starts_with('-') || ["--version", "--help", "-h", "--json"].contains(&arg.as_str()))
-    {
-        attach_console();
-    }
-    if args.get(1).is_some_and(|arg| arg == "--version") {
-        println!("OpenArc {} ({})", openarc_update::VERSION, openarc_update::BUILD);
-        return;
-    }
-    // `openarc mcp`, `openarc tabs` and the rest of the command line agents run, as the Mac app's `openarc` tool.
-    if let Some(code) = openarc_shell::agent::client::run(&args[1.min(args.len())..]) {
-        std::process::exit(code);
+    if let Some(first) = args.get(1).filter(|first| is_command(first)) {
+        if first != "--headless" {
+            attach_console();
+        }
+        if first == "--version" {
+            println!("OpenArc {} ({})", openarc_update::VERSION, openarc_update::BUILD);
+            return;
+        }
+        if let Some(code) = openarc_shell::agent::client::run(&args[1..]) {
+            std::process::exit(code);
+        }
     }
     // An installed site's app keeps its own data, apart from the browser's (as the Mac app's own runtime suffix
     // keeps it), and runs as a Chrome of its own: its folder in the data folder's `Web App Data`.
@@ -66,4 +74,49 @@ fn main() {
     let options =
         LaunchOptions { engine, profile: ProfilePaths::default(), session_directory: Some(data.join("Session")), args };
     std::process::exit(openarc_shell::run(options));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_targets_start_the_browser() {
+        for first in [
+            "https://example.test/",
+            "file:///C:/Test%20file.html",
+            "openarc:settings",
+            "about:blank",
+            "/tmp/Test file.html",
+            "./Test file.html",
+            r"C:\Test file.html",
+            r"\\server\folder\Test file.html",
+            "Cargo.toml",
+            "--incognito",
+            "--new-window",
+            "--openarc-shell-open=https://example.test",
+        ] {
+            assert!(!is_command(first), "{first}");
+        }
+    }
+
+    #[test]
+    fn agent_verbs_and_console_options_keep_their_arguments() {
+        for first in [
+            "open",
+            "mcp",
+            "tabs",
+            "space.new",
+            "account",
+            "serve",
+            "service",
+            "--headless",
+            "--json",
+            "--version",
+            "-h",
+            "--help",
+        ] {
+            assert!(is_command(first), "{first}");
+        }
+    }
 }

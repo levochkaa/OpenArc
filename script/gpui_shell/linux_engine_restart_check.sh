@@ -27,8 +27,9 @@ printf 'parity\n' | "$CHECK_KEYRING" --login > keyring.log 2>&1 &
 keyring=$!
 trap 'kill "$keyring" 2>/dev/null || true' EXIT
 sleep 1
-"$BROWSER_BIN" --no-activate --openarc-engine=webkit --runtime-suffix=restart-safety \
-    --openarc-shell-log=debug --openarc-shell-log-file="$PWD/shell.log" "file://$PWD/stored.html" > app.log 2>&1 &
+# Desktop associations pass the URL first. A leading switch would mask routing it to the agent CLI.
+"$BROWSER_BIN" "file://$PWD/stored.html" --no-activate --openarc-engine=webkit --runtime-suffix=restart-safety \
+    --openarc-shell-log=debug --openarc-shell-log-file="$PWD/shell.log" > app.log 2>&1 &
 pid=$!
 window() { xdotool search --onlyvisible --maxdepth 1 --name "$1"; }
 shot() { sleep .8; import -window root "$1.png"; }
