@@ -34,7 +34,7 @@ type ReleasesResponse = {
 const sourceUrl = "https://github.com/levochkaa/OpenArc";
 const appStoreUrl = "https://apps.apple.com/app/openarc/id6832347016";
 const fallbackDownloadUrl = "https://github.com/levochkaa/OpenArc/releases/latest";
-const releasesApiUrl = import.meta.env.VITE_RELEASES_API_URL ?? "https://api.openarc.su/v1/releases";
+const releasesApiUrl = import.meta.env.VITE_RELEASES_API_URL ?? "https://api.openarcbrowser.app/v1/releases";
 const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",

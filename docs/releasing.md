@@ -2,7 +2,7 @@
 
 This covers the Mac app, and the Windows app in **Windows** below. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
 
-Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the server in `Backend` at `https://api.openarc.su`. The app reads its Sparkle feed from `https://api.openarc.su/appcast.xml?edition=<edition>` ([Editions](#editions)): the newest release that is not a pre-release, or with `channel=beta`, which the Beta channel in Settings adds, the newest release of any kind. The server reads releases with `GITHUB_RELEASE_TOKEN` and proxies their downloads, so updates work while the repository is private. Publish with `--prerelease` to reach only the Beta channel.
+Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the server in `Backend` at `https://api.openarcbrowser.app`. The app reads its Sparkle feed from `https://api.openarcbrowser.app/appcast.xml?edition=<edition>` ([Editions](#editions)): the newest release that is not a pre-release, or with `channel=beta`, which the Beta channel in Settings adds, the newest release of any kind. The server reads releases with `GITHUB_RELEASE_TOKEN` and proxies their downloads, so updates work while the repository is private. Publish with `--prerelease` to reach only the Beta channel.
 
 Sparkle compares build numbers, so every release needs a higher `CURRENT_PROJECT_VERSION` in `project.yml` than any earlier release.
 
@@ -111,7 +111,7 @@ Then, for each edition, in `.build/releases/work/<tag>/<edition>`:
 2. Copies the bundle and turns the copy into the edition with `script/release_edition.sh`.
 3. Signs the copy with `script/sign_release_app.sh`: Developer ID, the hardened runtime, secure timestamps (the GPUI shell's library too), `Support/OpenArc-Distribution.entitlements` and the helper entitlements. Apple does not offer Sign in with Apple to Developer ID apps, so these builds leave it out. The script embeds a Developer ID provisioning profile for the app's bundle ID (`OPENARC_PROVISIONING_PROFILE`, or the first one found in `~/Library/MobileDevice/Provisioning Profiles` or Xcode's profiles) and adds the `<team>.<bundle ID>.webauthn` keychain group, which Touch ID passkeys need. Without a profile the group is left out, since macOS stops an app whose keychain group no profile allows, and passkeys fall back to a phone or a security key. Xcode makes the profile when it exports an archive with the `developer-id` method and automatic signing.
 4. Notarizes and staples that copy.
-5. Zips it and generates the appcast, with the notes embedded and download links through `https://api.openarc.su/downloads/`, and deltas from the earlier archives in the edition's Sparkle directory. Keep those directories between releases so later updates stay small.
+5. Zips it and generates the appcast, with the notes embedded and download links through `https://api.openarcbrowser.app/downloads/`, and deltas from the earlier archives in the edition's Sparkle directory. Keep those directories between releases so later updates stay small.
 6. Packs the same app into a disk image with `script/make_dmg.sh`: the app next to an `Applications` link, signed with the Developer ID, notarized and stapled. It is written to `.build/releases/work/<tag>`, outside the Sparkle directory, so updates keep using the zip while the website offers the disk image.
 7. For `chrome`, also writes the main `appcast.xml`: its appcast without the `<sparkle:deltas>` blocks, for the apps from before the Chrome engine replaced CEF ([Moving from CEF](#moving-from-cef)). Sparkle signs each archive and delta, not the appcast, so the copy needs no signature of its own.
 8. Last, uploads every edition's archive, disk image, appcast and deltas, the main `appcast.xml`, and the notes, to the GitHub release.
@@ -126,7 +126,7 @@ RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt 
 
 ### Release notes page
 
-`https://openarc.su/releases` lists every published release, newest first: version, build, date, channel (Stable or Beta, and Latest on the newest stable) and the release body. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core).
+`https://openarcbrowser.app/releases` lists every published release, newest first: version, build, date, channel (Stable or Beta, and Latest on the newest stable) and the release body. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core).
 
 `script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and uploads that page and its assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays. `create_sparkle_release.sh` runs it after publishing:
 
@@ -135,7 +135,7 @@ OPENARC_WEBSITE_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_WEBSITE_SSH
   ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --notes notes.md
 ```
 
-In the browser the page fetches `https://api.openarc.su/v1/releases?limit=100` again and adds releases published since its upload, so a release, a promotion to stable or edited notes show within the API's minute of caching even without the upload.
+In the browser the page fetches `https://api.openarcbrowser.app/v1/releases?limit=100` again and adds releases published since its upload, so a release, a promotion to stable or edited notes show within the API's minute of caching even without the upload.
 
 ## Architectures
 
@@ -220,7 +220,7 @@ OPENARC_UPDATE_PUBLIC_KEY=$(cat /tmp/test.pub) SPARKLE_ED_KEY_FILE=/tmp/test.key
 
 ### Updates
 
-The app reads `https://api.openarc.su/v1/desktop/windows/<channel>.json` (the newest release in the channel with a
+The app reads `https://api.openarcbrowser.app/v1/desktop/windows/<channel>.json` (the newest release in the channel with a
 `desktop-windows.json`, served by `Backend`) at launch and every six hours while Automatic Updates is on, downloads
 the installer for its own processor into `%LOCALAPPDATA%\OpenArc\Updates`, and checks its size, SHA-256 and signature against the key the
 build trusts (`OPENARC_SPARKLE_PUBLIC_KEY` in `project.yml`). Then the update toast offers Restart and Update; the app
@@ -309,7 +309,7 @@ On a Mac the script copies the checkout's files to the build host (`OPENARC_DESK
    an engine out.
 3. **package** (`--formats appimage,deb,rpm`): the AppImage from AppImage's type 2 runtime (the pinned `20251108`
    release) and a zstd SquashFS written by `script/release_linux/pack_appimage.py`, with update information
-   `zsync|https://api.openarc.su/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync` (`--channel`, stable by
+   `zsync|https://api.openarcbrowser.app/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync` (`--channel`, stable by
    default), and the `.zsync` from `zsyncmake`; the .deb and .rpm with nfpm (pinned, downloaded into
    `~/openarc-release/tools`). Their dependencies come from the libraries the ELF files load and do not carry
    (`depends.py`: the build host's packages for the .deb, sonames for the .rpm), plus EGL, which GPUI opens itself;
@@ -354,7 +354,7 @@ it.
 
 ### Updates
 
-As on Windows, the app reads `https://api.openarc.su/v1/desktop/linux/<channel>.json` at launch and every six hours
+As on Windows, the app reads `https://api.openarcbrowser.app/v1/desktop/linux/<channel>.json` at launch and every six hours
 while Automatic Updates is on. What it does depends on how it was installed (`install-kind` beside the program, or
 `$APPIMAGE`):
 
@@ -375,7 +375,7 @@ The .deb and .rpm add OpenArc's apt or dnf repository, so the package manager up
 
 | | apt | dnf |
 | --- | --- | --- |
-| Repository | `https://api.openarc.su/linux/apt`, suites `stable` and `beta`, component `main` | `https://api.openarc.su/linux/rpm/stable` (or `beta`) |
+| Repository | `https://api.openarcbrowser.app/linux/apt`, suites `stable` and `beta`, component `main` | `https://api.openarcbrowser.app/linux/rpm/stable` (or `beta`) |
 | File the postinst writes | `/etc/apt/sources.list.d/openarc.list` | `/etc/yum.repos.d/openarc.repo` |
 | Key, a file of the package | `/usr/share/keyrings/openarc.gpg` (`signed-by`) | `/etc/pki/rpm-gpg/RPM-GPG-KEY-openarc` (`repo_gpgcheck=1`) |
 
@@ -388,7 +388,7 @@ refuses an unsigned package; `dnf install ./openarc-….rpm` takes it.
 The .rpm has epoch 1 (`1:<version>.<build>-1`): Fedora ships an unrelated `openarc` (the ARC mail milter, `0:1.3.2`),
 which dnf would otherwise install over OpenArc as a newer version. Debian and Ubuntu have no such package.
 
-The server keeps only the metadata, in `/var/www/openarc-packages` (served as `/linux/` by Caddy's `api.openarc.su`
+The server keeps only the metadata, in `/var/www/openarc-packages` (served as `/linux/` by Caddy's `api.openarcbrowser.app`
 block): `apt/dists/<suite>/{InRelease,Release,Release.gpg,main/binary-amd64/Packages*}`,
 `rpm/<suite>/repodata/` with `repomd.xml.asc`, and the key as `openarc.asc`. The metadata names the packages
 `apt/pool/<file>` and `rpm/<suite>/packages/<file>`, which Caddy redirects (302) to `/downloads/<file>`, the
@@ -411,8 +411,8 @@ package's own copy does not replace it; the postinst leaves such a file alone:
 
 ```bash
 sudo install -d /etc/apt/keyrings
-curl -fsSL https://api.openarc.su/linux/openarc.asc | sudo gpg --dearmor -o /etc/apt/keyrings/openarc.gpg
-echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/openarc.gpg] https://api.openarc.su/linux/apt stable main" |
+curl -fsSL https://api.openarcbrowser.app/linux/openarc.asc | sudo gpg --dearmor -o /etc/apt/keyrings/openarc.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/openarc.gpg] https://api.openarcbrowser.app/linux/apt stable main" |
   sudo tee /etc/apt/sources.list.d/openarc.list
 sudo apt update && sudo apt install openarc
 ```

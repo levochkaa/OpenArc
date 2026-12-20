@@ -58,7 +58,7 @@ def main() -> None:
         "maintainer": "OpenArc <support@openarc.su>",
         "description": "A web browser with a sidebar of Spaces and tabs.",
         "vendor": "OpenArc",
-        "homepage": "https://openarc.su",
+        "homepage": "https://openarcbrowser.app",
         "license": "Proprietary",
         "provides": ["www-browser"] if args.format == "deb" else ["webclient"],
         "depends": depends,

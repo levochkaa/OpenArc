@@ -29,7 +29,7 @@ Options:
   --without-ladybird         Leave Ladybird out.
   --formats LIST             Packages to make, comma-separated: appimage,deb,rpm (all).
   --notes FILE               Release notes (Markdown) for the feed.
-  --download-base URL        Where the feed's assets are downloaded from (https://api.openarc.su/downloads).
+  --download-base URL        Where the feed's assets are downloaded from (https://api.openarcbrowser.app/downloads).
   --key-file FILE            The update signing key's file (openarc-update-tool keygen); a test build's own key.
   --public-key KEY           The key updates are checked with, for a test build signed with its own key
                              (default: OPENARC_SPARKLE_PUBLIC_KEY in project.yml).
@@ -56,7 +56,7 @@ with_chrome=1
 with_ladybird=1
 formats="appimage,deb,rpm"
 notes=""
-download_base="https://api.openarc.su/downloads"
+download_base="https://api.openarcbrowser.app/downloads"
 key_file=""
 public_key=""
 publish=""
@@ -104,7 +104,7 @@ fi
 [[ "$repo_suites" =~ ^[a-z]+(,[a-z]+)*$ ]] || { echo "error: --repo-suites takes lowercase names" >&2; exit 2; }
 has_step() { [[ " ${steps[*]} " == *" $1 "* ]]; }
 
-# The repositories' metadata, to the folder the server serves as https://api.openarc.su/linux. Each channel's folder is
+# The repositories' metadata, to the folder the server serves as https://api.openarcbrowser.app/linux. Each channel's folder is
 # replaced whole, the files moved into place together at the end; the others stay as they are.
 upload_repo() {
   local repo="$1"
@@ -200,7 +200,7 @@ NFPM_SHA256="381db5efc5b65219f14b91aae0493577191ac399d1108abd5d1387a6ff900dd6"
 package_version="$version.$build"
 # "Linux" in place of an edition title keeps the release index from counting it among the Mac editions.
 appimage_name="OpenArc-Linux-$version-$build-x86_64.AppImage"
-update_information="zsync|https://api.openarc.su/v1/desktop/linux/$channel/OpenArc-x86_64.AppImage.zsync"
+update_information="zsync|https://api.openarcbrowser.app/v1/desktop/linux/$channel/OpenArc-x86_64.AppImage.zsync"
 
 log() { printf '\n== %s\n' "$*"; }
 
@@ -391,7 +391,7 @@ do_feed() {
   local notes_arguments=()
   [[ -z "$notes" ]] || notes_arguments=(--notes "$notes")
   "$tool" feed --os linux --version "$version" --build "$build" ${key_arguments[@]+"${key_arguments[@]}"} \
-    --page "https://openarc.su/download" ${notes_arguments[@]+"${notes_arguments[@]}"} "${assets[@]}" \
+    --page "https://openarcbrowser.app/download" ${notes_arguments[@]+"${notes_arguments[@]}"} "${assets[@]}" \
     > "$OUT/desktop-linux.json"
   echo "$OUT/desktop-linux.json"
 }

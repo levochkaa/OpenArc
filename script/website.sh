@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the website (Website/) and puts its release notes page, https://openarc.su/releases, on the server
+# Builds the website (Website/) and puts its release notes page, https://openarcbrowser.app/releases, on the server
 # (docs/releasing.md, "Release notes page"). The page lists every published GitHub release, newest first; the list is
-# built into the page from the releases `gh` reads, and the page fetches it again from https://api.openarc.su in the
+# built into the page from the releases `gh` reads, and the page fetches it again from https://api.openarcbrowser.app in the
 # browser, so a release published after the last upload shows too.
 set -euo pipefail
 
@@ -71,7 +71,7 @@ upload_releases() {
   files=(fonts releases/index.html $(grep -o 'assets/[^"]*' "$WEBSITE_DIR/dist/releases/index.html" | sort -u))
   (cd "$WEBSITE_DIR/dist" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - "${files[@]}") |
     ssh "${ssh_args[@]}" "$host" 'tar -xf - --no-same-owner -C /var/www/openarc.su'
-  printf 'Uploaded https://openarc.su/releases/ (%s files)\n' "${#files[@]}"
+  printf 'Uploaded https://openarcbrowser.app/releases/ (%s files)\n' "${#files[@]}"
 }
 
 case "$action" in

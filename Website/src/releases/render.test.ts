@@ -21,10 +21,10 @@ describe("release notes page", () => {
   });
 
   it("renders headings, lists and inline marks, escaping the rest", () => {
-    const html = renderNotes("Summary with `code` and **bold** <b>.\n\n## Fixed\n\n- **Sync:** works [now](https://openarc.su).");
+    const html = renderNotes("Summary with `code` and **bold** <b>.\n\n## Fixed\n\n- **Sync:** works [now](https://openarcbrowser.app).");
     expect(html).toBe(
       "<p>Summary with <code>code</code> and <strong>bold</strong> &#60;b&#62;.</p><h3>Fixed</h3>" +
-        '<ul><li><strong>Sync:</strong> works <a href="https://openarc.su">now</a>.</li></ul>',
+        '<ul><li><strong>Sync:</strong> works <a href="https://openarcbrowser.app">now</a>.</li></ul>',
     );
     expect(renderNotes("")).toBe("<p>Fixes and improvements.</p>");
     expect(renderNotes("[x](javascript:alert(1))")).not.toContain("<a");

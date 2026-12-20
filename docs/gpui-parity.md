@@ -192,7 +192,7 @@ row in both copies (AppKit's download rows list no identifier: the GPUI copy len
 | A tab row's close button (`close-button-press`) | Hovered, held (darkens), dragged off over the title (lets go), back (presses again), let go off it (nothing closes), clicked (closes): 0.2–0.4 % each. GPUI had pressed nothing on the way back, dropped the hover fill and the tooltip while held, and left the row that slid under the pointer unhovered; fixed (the close button's entry below) |
 | Space on a hovered download row | Quick Look over the window in both (`download-space-preview` 0.0 %; AppKit's had never been played with the real pointer) |
 | Docked Developer Tools, real clicks and wheel | Docked right after the page menu's Inspect: Computed, Layout, Styles, a node of the tree and Elements act on the first click, the wheel scrolls the Styles pane and back, the tools' close button closes them; docked at the bottom: Console, Network, Elements, Computed, the wheel and the close button. Every step 0.1–0.2 %, the same state in both after each, no freeze (`devtools-click-*`, `devtools-bottom-*`) |
-| What's New | Help ▸ What's New in OpenArc and the command bar's command open `openarc.su/releases/#0.5.12` in a new tab in both (`whats-new-menu`, `whats-new-command` 0.1 %) |
+| What's New | Help ▸ What's New in OpenArc and the command bar's command open `openarcbrowser.app/releases/#0.5.12` in a new tab in both (`whats-new-menu`, `whats-new-command` 0.1 %) |
 | The answer card with the mouse | Clicked, the article opens in both (`answer-mouse-click` opened 0.1 %); arrows as before. GPUI showed no "Click to open" hint and no press: the card now shows its hint as a button's tooltip and draws in to 0.985 held, as `BrowserInstantAnswerCardView` (hovered 1.2 % to 0.8 %) |
 
 Found and fixed in the shell: an Easel's title of several lines (typed with Return) aborted the app as its row shaped
@@ -1808,7 +1808,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     GPUI `window/whats_new_card.rs`), its state in the core (`whats_new`) and the defaults both read
     (`browser.whatsNew.lastRunVersion`, `browser.whatsNew.hintVersion`): the app's icon (40 pt, drawn once at the
     screen's pixels in AppKit), "Updated to 0.5.12" and "See what's new" laid out as a downloads tray row, a quiet fill
-    that deepens under the pointer, and a 20 pt row cross. A click opens `https://openarc.su/releases#<version>` in a
+    that deepens under the pointer, and a 20 pt row cross. A click opens `https://openarcbrowser.app/releases#<version>` in a
     new tab and takes the card away in every window; Help ▸ What's New in OpenArc and its command (`whatsNew`) open
     the same page. `whats-new-card` starts both copies again with 0.5.11 stored as the last version run: the window
     0.2 %, the card alone 1.5 % (GPUI's text advances without SF's tracking), and both open the notes at `#0.5.12`

@@ -440,7 +440,7 @@ def scenario(driver: Driver) -> list[Step]:
         # The site answers /releases with a redirect to /releases/, which keeps the anchor.
         ("whats-new-opened", press("whats-new-press"),
          dict(whats_new=None,
-              url=lambda url: re.fullmatch(r"https://openarc\.su/releases/?#\d+(\.\d+)*", url or "") is not None)),
+              url=lambda url: re.fullmatch(r"https://openarcbrowser\.app/releases/?#\d+(\.\d+)*", url or "") is not None)),
         ("next-space", press("action openarc::NextSpace"), dict(space="Work", shown="Gray")),
         ("previous-space", press("action openarc::PreviousSpace"), dict(space=lambda title: title != "Work")),
         ("next-tab", press("action openarc::NextTab"), dict(shown=lambda title: bool(title))),

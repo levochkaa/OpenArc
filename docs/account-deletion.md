@@ -46,6 +46,6 @@ Migration `010_account_deletion.sql` adds two nullable columns to `auth_identiti
 1. Back up the database: `docker compose exec -T postgres pg_dump -U openarc openarc | gzip > backup-before-010.sql.gz`.
 2. Create a Sign in with Apple key in the developer account (Keys › +, Sign in with Apple, primary App ID `com.levochkaa.OpenArc`), and add `OPENARC_APPLE_TEAM_ID`, `OPENARC_APPLE_KEY_ID` and `OPENARC_APPLE_PRIVATE_KEY` to `/home/agent/openarc/.env`. Without them the server still deletes accounts, without Apple revocation.
 3. Apply the migrations with `docker compose run --rm api openarc-sync-server migrate` from the new image, then `OPENARC_IMAGE_TAG=<sha> docker compose up -d api`.
-4. Check: `curl -i -X DELETE https://api.openarc.su/v1/account` answers 401, and `/openapi.yaml` lists `deleteAccount`.
+4. Check: `curl -i -X DELETE https://api.openarcbrowser.app/v1/account` answers 401, and `/openapi.yaml` lists `deleteAccount`.
 
 Ship the server before the apps: older servers answer 404 to `DELETE /v1/account`, which the apps show as an error.

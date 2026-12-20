@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App, { appStoreDevice } from "./App";
 
-const releasesApiUrl = "https://api.openarc.su/v1/releases";
+const releasesApiUrl = "https://api.openarcbrowser.app/v1/releases";
 
 const releaseResponse = {
   releases: [
@@ -22,7 +22,7 @@ const releaseResponse = {
           contentType: "text/plain",
           size: 96,
           downloadCount: 4,
-          downloadURL: "https://api.openarc.su/downloads/OpenArc-1.4.0.sha256",
+          downloadURL: "https://api.openarcbrowser.app/downloads/OpenArc-1.4.0.sha256",
         },
         {
           id: 201,
@@ -30,7 +30,7 @@ const releaseResponse = {
           contentType: "application/x-apple-diskimage",
           size: 125_829_120,
           downloadCount: 42,
-          downloadURL: "https://api.openarc.su/downloads/OpenArc-1.4.0.dmg",
+          downloadURL: "https://api.openarcbrowser.app/downloads/OpenArc-1.4.0.dmg",
         },
       ],
     },
@@ -159,7 +159,7 @@ describe("App", () => {
               contentType: "application/zip",
               size: 120_000_000,
               downloadCount: 1,
-              downloadURL: "https://api.openarc.su/downloads/OpenArc-0.3.0-3.zip",
+              downloadURL: "https://api.openarcbrowser.app/downloads/OpenArc-0.3.0-3.zip",
             },
           ],
         },
@@ -182,7 +182,7 @@ describe("App", () => {
 
   it("lists stable releases without betas or downloads and points download actions at the latest stable", async () => {
     const fetchMock = mockFetchResponse(releaseResponse);
-    const installerDownloadURL = "https://api.openarc.su/downloads/OpenArc-1.4.0.dmg";
+    const installerDownloadURL = "https://api.openarcbrowser.app/downloads/OpenArc-1.4.0.dmg";
 
     render(<App />);
 
@@ -246,7 +246,7 @@ describe("App", () => {
               contentType: "application/zip",
               size: 8_388_608,
               downloadCount: 7,
-              downloadURL: "https://api.openarc.su/downloads/OpenArc-1.4.0-symbols.zip",
+              downloadURL: "https://api.openarcbrowser.app/downloads/OpenArc-1.4.0-symbols.zip",
             },
             {
               id: 203,
@@ -254,7 +254,7 @@ describe("App", () => {
               contentType: "application/x-apple-diskimage",
               size: 125_829_120,
               downloadCount: 42,
-              downloadURL: "https://api.openarc.su/downloads/OpenArc-1.4.0.dmg",
+              downloadURL: "https://api.openarcbrowser.app/downloads/OpenArc-1.4.0.dmg",
             },
           ],
         },
@@ -266,12 +266,12 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute(
         "href",
-        "https://api.openarc.su/downloads/OpenArc-1.4.0.dmg",
+        "https://api.openarcbrowser.app/downloads/OpenArc-1.4.0.dmg",
       );
     });
     expect(screen.getByRole("link", { name: /download latest/i })).toHaveAttribute(
       "href",
-      "https://api.openarc.su/downloads/OpenArc-1.4.0.dmg",
+      "https://api.openarcbrowser.app/downloads/OpenArc-1.4.0.dmg",
     );
   });
 
@@ -281,7 +281,7 @@ describe("App", () => {
     contentType: "application/x-apple-diskimage",
     size: 125_829_120,
     downloadCount: 1,
-    downloadURL: `https://api.openarc.su/downloads/${name}`,
+    downloadURL: `https://api.openarcbrowser.app/downloads/${name}`,
     edition: editionName,
   });
 
@@ -306,7 +306,7 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute(
         "href",
-        "https://api.openarc.su/downloads/OpenArc-Chrome-1.4.0-9.dmg",
+        "https://api.openarcbrowser.app/downloads/OpenArc-Chrome-1.4.0-9.dmg",
       );
     });
   });
@@ -330,7 +330,7 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute(
         "href",
-        "https://api.openarc.su/downloads/OpenArc-CEF-1.4.0-9.dmg",
+        "https://api.openarcbrowser.app/downloads/OpenArc-CEF-1.4.0-9.dmg",
       );
     });
   });

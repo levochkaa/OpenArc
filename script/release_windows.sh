@@ -21,7 +21,7 @@ Usage: script/release_windows.sh [--version V] [--build N] [--notes FILE] [--out
   --out DIR           Where the installers and the feed go (default .build/releases/windows/<version>-<build>).
   --arch ARCH         Build only that processor's installer (repeatable); by default x64 and arm64, each with its
                       own Chrome engine (OPENARC_CHROME_ENGINE_TARGET=win and win-arm64). The feed lists what was built.
-  --base-url URL      The server the feed's downloads point at (default https://api.openarc.su).
+  --base-url URL      The server the feed's downloads point at (default https://api.openarcbrowser.app).
   --certum            Require a Certum code signing certificate in SimplySign Desktop on the WSL host's Windows account.
   --app-id ID         Another app id and name (a test install beside a real one: its own folder, profile and
                       registry entries); --app-name NAME names it in Start and Installed apps.
@@ -47,7 +47,7 @@ version="$(project_setting MARKETING_VERSION)"
 build="$(project_setting CURRENT_PROJECT_VERSION)"
 notes=""
 out=""
-base_url="https://api.openarc.su"
+base_url="https://api.openarcbrowser.app"
 app_id="OpenArc"
 app_name=""
 upload_tag=""
@@ -201,7 +201,7 @@ CHECK_PE
       scp -q "$OPENARC_WINDOWS_SIGN_PKCS12" "$HOST:$HOST_ROOT/certificate.pfx"
       # The password goes to the host on standard input, never on a command line.
       printf '%s' "$OPENARC_WINDOWS_SIGN_PASSWORD" | ssh "$HOST" "umask 077; cat > \$HOME/$HOST_ROOT/certificate.pass"
-      signer="$tools/bin/osslsigncode sign -pkcs12 \$HOME/$HOST_ROOT/certificate.pfx -readpass \$HOME/$HOST_ROOT/certificate.pass -h sha256 -n '$app_name' -i https://openarc.su -t $timestamp"
+      signer="$tools/bin/osslsigncode sign -pkcs12 \$HOME/$HOST_ROOT/certificate.pfx -readpass \$HOME/$HOST_ROOT/certificate.pass -h sha256 -n '$app_name' -i https://openarcbrowser.app -t $timestamp"
       sign_line="$signer -in \"\$1\" -out \"\$1.signed\" && mv \"\$1.signed\" \"\$1\""
     else
       sign_line="$OPENARC_WINDOWS_SIGN_COMMAND \"\$1\""
@@ -277,7 +277,7 @@ if [[ -z "$key_file" && -z "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
 fi
 trap '[[ -z "$cleanup_key" ]] || rm -f "$cleanup_key"' EXIT
 feed_args=(feed --os windows --version "$version" --build "$build" --base-url "$base_url"
-  --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --page "https://openarc.su/download" "${feed_args[@]}")
+  --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --page "https://openarcbrowser.app/download" "${feed_args[@]}")
 [[ -z "$notes" ]] || feed_args+=(--notes "$notes")
 if [[ -n "$key_file" ]]; then
   feed_args+=(--key-file "$key_file")

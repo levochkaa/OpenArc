@@ -51,8 +51,8 @@ With [Raycast Script Commands](script/raycast/README.md), you can open a URL, sw
 | `Sources/Shared` | Page scripts and protected media code the app shares with the Chrome engine's renderer |
 | `Sources/BrowseriOS` | iPhone and iPad app, on the App Store |
 | `Chromium` | The Chrome engine: OpenArc's layer, patches and overrides for a plain Chromium checkout, and its version (`VERSION`) |
-| `Backend` | Rust server for accounts, sync, and shared links at `api.openarc.su` ([README](Backend/README.md)) |
-| `Website` | The openarc.su site: landing page, privacy policy, terms, and support |
+| `Backend` | Rust server for accounts, sync, and shared links at `api.openarcbrowser.app` ([README](Backend/README.md)) |
+| `Website` | The openarcbrowser.app site: landing page, privacy policy, terms, and support |
 | `docs` | Design notes for individual features |
 
 ## Building
@@ -87,7 +87,7 @@ DEVELOPMENT_TEAM=YOURTEAMID ./build.sh build
 
 `./build.sh --help` lists every action.
 
-Accounts and sync use `https://api.openarc.su`. Set `OPENARC_SYNC_BASE_URL` in the environment to use another server, such as a local instance from `Backend/README.md`. `BrowserHostedService.isEnabled` in `Sources/Browser/BrowserSyncPlatformConfiguration.swift` disables accounts, sync, and the Beta update channel for a local-only build.
+Accounts and sync use `https://api.openarcbrowser.app`. Set `OPENARC_SYNC_BASE_URL` in the environment to use another server, such as a local instance from `Backend/README.md`. `BrowserHostedService.isEnabled` in `Sources/Browser/BrowserSyncPlatformConfiguration.swift` disables accounts, sync, and the Beta update channel for a local-only build.
 
 [docs/releasing.md](docs/releasing.md) covers signing, notarization and updates. [docs/ios-testflight.md](docs/ios-testflight.md) covers iOS builds for TestFlight.
 

@@ -400,8 +400,8 @@ def ensure_beta_test_information(app_id: str, feedback_email: str) -> None:
     attributes = {
         "description": BETA_DESCRIPTION,
         "feedbackEmail": feedback_email,
-        "marketingUrl": "https://openarc.su",
-        "privacyPolicyUrl": "https://openarc.su/privacy/",
+        "marketingUrl": "https://openarcbrowser.app",
+        "privacyPolicyUrl": "https://openarcbrowser.app/privacy/",
     }
     if localizations:
         for localization in localizations:

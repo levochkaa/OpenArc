@@ -19,7 +19,7 @@ IPAD
 Keep Favorites, pinned folders, and Today tabs in the sidebar beside the page. Open multiple windows, drag tabs between windows or into folders and Spaces, and use keyboard shortcuts.
 
 OPTIONAL SYNC AND EXTRAS
-Sign in with an account or an email code to sync Spaces, pinned tabs, folders, and tabs with OpenArc on Mac (free and open source at openarc.su). Browsing history, passwords, cookies, and website data are never synced. Without an account, everything stays on your device. Delete Account is in Account & Sync. Downloads save to Files, and OpenArc includes a Home Screen widget, quick actions for search and voice search, and alternate app icons.
+Sign in with an account or an email code to sync Spaces, pinned tabs, folders, and tabs with OpenArc on Mac (free and open source at openarcbrowser.app). Browsing history, passwords, cookies, and website data are never synced. Without an account, everything stays on your device. Delete Account is in Account & Sync. Downloads save to Files, and OpenArc includes a Home Screen widget, quick actions for search and voice search, and alternate app icons.
 
 PRIVACY
 OpenArc is free and open source, with no ads, no analytics, and no crash reports.

@@ -17,7 +17,7 @@ export type Release = {
 
 export type ReleasesResponse = { releases: Release[] };
 
-export const releasesApiUrl = "https://api.openarc.su/v1/releases?limit=100";
+export const releasesApiUrl = "https://api.openarcbrowser.app/v1/releases?limit=100";
 
 /** A release's version and build from its tag (`v0.5.11-28`), else from its name (`OpenArc 0.5.11 (28)`). */
 export function versionOf(release: Pick<Release, "tagName" | "name">): { version: string; build: string | null } {

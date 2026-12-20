@@ -23,7 +23,7 @@ if [ "$kind" = deb ] && [ -d /etc/apt/sources.list.d ]; then
   suite=stable
   if [ -f "$list" ]; then
     if grep -q "^$marker" "$list"; then
-      suite="$(sed -n 's|^deb .*https://api\.openarc\.su/linux/apt \([a-z]*\) main$|\1|p' "$list" | head -n 1)"
+      suite="$(sed -n 's|api\.openarc\.su/|api.openarcbrowser.app/|;s|^deb .*https://api\.openarcbrowser\.app/linux/apt \([a-z]*\) main$|\1|p' "$list" | head -n 1)"
     else
       suite=""
     fi
@@ -32,7 +32,7 @@ if [ "$kind" = deb ] && [ -d /etc/apt/sources.list.d ]; then
   if [ -n "$suite" ]; then
     cat > "$list" <<EOF
 $marker and removed with it. "beta" in place of "stable" follows beta builds.
-deb [arch=amd64 signed-by=/usr/share/keyrings/openarc.gpg] https://api.openarc.su/linux/apt $suite main
+deb [arch=amd64 signed-by=/usr/share/keyrings/openarc.gpg] https://api.openarcbrowser.app/linux/apt $suite main
 EOF
     chmod 644 "$list"
   fi
@@ -43,7 +43,7 @@ if [ "$kind" = rpm ] && [ -d /etc/yum.repos.d ]; then
   enabled=1
   if [ -f "$repo" ]; then
     if grep -q "^$marker" "$repo"; then
-      suite="$(sed -n 's|^baseurl=https://api\.openarc\.su/linux/rpm/\([a-z]*\)$|\1|p' "$repo" | head -n 1)"
+      suite="$(sed -n 's|api\.openarc\.su/|api.openarcbrowser.app/|;s|^baseurl=https://api\.openarcbrowser\.app/linux/rpm/\([a-z]*\)$|\1|p' "$repo" | head -n 1)"
       enabled="$(sed -n 's|^enabled=\([01]\)$|\1|p' "$repo" | head -n 1)"
     else
       suite=""
@@ -55,7 +55,7 @@ if [ "$kind" = rpm ] && [ -d /etc/yum.repos.d ]; then
 $marker and removed with it. "beta" in place of "stable" follows beta builds.
 [openarc]
 name=OpenArc
-baseurl=https://api.openarc.su/linux/rpm/$suite
+baseurl=https://api.openarcbrowser.app/linux/rpm/$suite
 enabled=${enabled:-1}
 gpgcheck=0
 repo_gpgcheck=1

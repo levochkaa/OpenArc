@@ -1524,7 +1524,7 @@
       "expect": [
         "State `whats_new` holds the build's version before the click",
         "The gap between the card's bottom edge and the footer row's top edge is no larger than the 10 pt spacing between other sidebar blocks, and is the same on all four platforms within 1 pt",
-        "After the click the release notes open in a new tab (state `url` starts with https://openarc.su/releases) and state `whats_new` is empty",
+        "After the click the release notes open in a new tab (state `url` starts with https://openarcbrowser.app/releases) and state `whats_new` is empty",
         "The card's opacity or height changes over several frames and the rows around it move smoothly: nothing jumps in one frame"
       ],
       "needs": ["real-pointer", "screenshot", "geometry"],
@@ -9957,7 +9957,7 @@
         {
           "do": "command",
           "target": "the update feed",
-          "detail": "`curl -s 'https://api.openarc.su/appcast.xml?edition=chrome'` and read the newest item's description"
+          "detail": "`curl -s 'https://api.openarcbrowser.app/appcast.xml?edition=chrome'` and read the newest item's description"
         },
         {"do": "click", "target": "`Release notes` in the site's footer (`/releases/`)", "detail": ""},
         {
@@ -10102,7 +10102,7 @@
       ],
       "expect": [
         "The signed-out pane reads `Keep your Spaces and tabs in sync across your devices.`; it does not read `Sign-in is unavailable. Please try again later.` and shows no hint to set a server address",
-        "The code request and the sign-in go to the production API host, `api.openarc.su`, and the mail arrives",
+        "The code request and the sign-in go to the production API host, `api.openarcbrowser.app`, and the mail arrives",
         "After `Sign In` the pane shows the account as signed in, with `Sign Out`",
         "Sync starts by itself: the status reads `Syncing…`, then `Last synced: <time>`; there is no `Enable Sync for This Profile` button to press first",
         "With `Sync Sidebar` off the status reads `Paused. Spaces and tabs stay on this computer.` (`on this Mac` on macOS); on resumes syncing"
@@ -10124,7 +10124,7 @@
     {
       "id": "sync-provider-sign-in-through-the-web-completes",
       "area": "sync",
-      "title": "Continue with Apple, Google or GitHub opens the provider's page from openarc.su and ends signed in",
+      "title": "Continue with Apple, Google or GitHub opens the provider's page from openarcbrowser.app and ends signed in",
       "platforms": ["macos-appkit", "macos-gpui", "windows", "linux", "ios", "ipados", "web"],
       "priority": "p0",
       "preconditions": [
@@ -10161,7 +10161,7 @@
           "target": "`Sign Out`, then `Continue with Apple`, later `Continue with Google`",
           "detail": "the same steps for each"
         },
-        {"do": "command", "target": "a terminal", "detail": "`curl -sIL https://openarc.su/signin/apple`"},
+        {"do": "command", "target": "a terminal", "detail": "`curl -sIL https://openarcbrowser.app/signin/apple`"},
         {
           "do": "click",
           "target": "Settings ▸ `General` ▸ `Engine` ▸ `Ladybird`, relaunch, then `Continue with GitHub` again",
@@ -10169,10 +10169,10 @@
         }
       ],
       "expect": [
-        "Where the system asks first, its alert names `openarc.su`, not `api.openarc.su`",
+        "Where the system asks first, its alert names `openarcbrowser.app`, not `api.openarcbrowser.app`",
         "The provider's page opens (a small sign-in window with the Chrome engine; a tab with Ladybird) and stays until the form is finished; the pane does not show `Sign-in did not complete. Try again.` right after `Continue`",
         "When the provider returns to the app's callback the page closes, the tab shown before is selected again and the pane shows the account signed in",
-        "`https://openarc.su/signin/<provider>` answers with redirects that end at the provider's authorization page",
+        "`https://openarcbrowser.app/signin/<provider>` answers with redirects that end at the provider's authorization page",
         "With the Ladybird engine the buttons are there and enabled in both interfaces, the page opens in a tab, and that tab closes once the sign-in ends",
         "Apple's own dialog names the app `OpenArc` and shows the app's icon",
         "Closing the sign-in page by hand cancels quietly: no error text, the buttons enabled again",
@@ -16544,7 +16544,7 @@
         }
       ],
       "expect": [
-        "The three download buttons share one address on `api.openarc.su` that ends in status 200 with a file, without any GitHub sign-in",
+        "The three download buttons share one address on `api.openarcbrowser.app` that ends in status 200 with a file, without any GitHub sign-in",
         "The file is a `.dmg` of the newest stable release, not a pre-release and not the updater's zip",
         "The disk image is signed, notarized and stapled, and shows OpenArc beside an Applications link",
         "No link on the page answers 404 to a signed-out visitor",
@@ -16564,7 +16564,7 @@
       "priority": "p1",
       "preconditions": ["The site deployed, or built and served locally", "A browser window 1440 px wide with its console open"],
       "steps": [
-        {"do": "command", "target": "browser", "detail": "open https://openarc.su/"},
+        {"do": "command", "target": "browser", "detail": "open https://openarcbrowser.app/"},
         {"do": "scroll", "target": "the page", "detail": "to the bottom and back to the top"},
         {"do": "resize", "target": "the browser window", "detail": "from 1440 px to 390 px wide"},
         {"do": "scroll", "target": "the page", "detail": "to the bottom and back"},
@@ -16594,7 +16594,7 @@
     {
       "id": "web-site-serves-only-its-files-and-www-redirects",
       "area": "web",
-      "title": "openarc.su serves no stray system files and www.openarc.su redirects to it",
+      "title": "openarcbrowser.app serves no stray system files and www.openarcbrowser.app redirects to it",
       "platforms": ["web"],
       "priority": "p1",
       "preconditions": ["The production site deployed"],
@@ -16602,21 +16602,21 @@
         {
           "do": "command",
           "target": "a terminal",
-          "detail": "`curl -s -o /dev/null -w '%{http_code}' https://openarc.su/._index.html`"
+          "detail": "`curl -s -o /dev/null -w '%{http_code}' https://openarcbrowser.app/._index.html`"
         },
         {
           "do": "command",
           "target": "the web host",
           "detail": "list the deployed web root for names that start with `._`"
         },
-        {"do": "command", "target": "a terminal", "detail": "`dig +short www.openarc.su`"},
-        {"do": "command", "target": "a terminal", "detail": "`curl -sIL https://www.openarc.su/`"}
+        {"do": "command", "target": "a terminal", "detail": "`dig +short www.openarcbrowser.app`"},
+        {"do": "command", "target": "a terminal", "detail": "`curl -sIL https://www.openarcbrowser.app/`"}
       ],
       "expect": [
         "Every `._*` path answers 404",
         "The deployed web root holds no file whose name starts with `._`",
-        "`www.openarc.su` resolves to an address",
-        "The request to www ends at `https://openarc.su/` with status 200 after a redirect"
+        "`www.openarcbrowser.app` resolves to an address",
+        "The request to www ends at `https://openarcbrowser.app/` with status 200 after a redirect"
       ],
       "needs": ["network"],
       "sources": ["web-002", "web-004"],
@@ -16696,7 +16696,7 @@
       "priority": "p2",
       "preconditions": ["The site deployed", "A browser window 1440 px wide; captures at 1x and at 2x"],
       "steps": [
-        {"do": "command", "target": "browser", "detail": "open https://openarc.su/"},
+        {"do": "command", "target": "browser", "detail": "open https://openarcbrowser.app/"},
         {
           "do": "scroll",
           "target": "the page",
@@ -16741,7 +16741,7 @@
         {
           "do": "command",
           "target": "a terminal",
-          "detail": "`dig +short api.openarc.su`, then `whois` on that address"
+          "detail": "`dig +short api.openarcbrowser.app`, then `whois` on that address"
         }
       ],
       "expect": [

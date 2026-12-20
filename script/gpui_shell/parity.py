@@ -4200,7 +4200,7 @@ def whats_new_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 pages = [t["url"] for t in json.load(answer) if t.get("type") == "page"]
         except OSError:
             pages = []
-        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarc.su/releases")), None)
+        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarcbrowser.app/releases")), None)
         if opened[copy.kind] is None or not opened[copy.kind].endswith(f"#{version}"):
             result[f"{copy.kind}_problem"] = f"no release notes at #{version}: {pages}"
         if any(e["id"] == "browser.sidebar.whats-new" for e in copy.elements("browser.sidebar.whats-new")):
@@ -4242,7 +4242,7 @@ def whats_new_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dic
                 pages = [t["url"] for t in json.load(answer) if t.get("type") == "page"]
         except OSError:
             pages = []
-        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarc.su/releases")), None)
+        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarcbrowser.app/releases")), None)
         if opened[copy.kind] is None or not opened[copy.kind].endswith(f"#{version}"):
             result[f"{copy.kind}_problem"] = f"no release notes at #{version}: {pages}"
     result["opened"] = opened

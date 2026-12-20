@@ -136,7 +136,7 @@ release_root="${RELEASE_OUTPUT_DIR:-$ROOT_DIR/.build/releases}"
 sparkle_updates_dir="${SPARKLE_UPDATES_DIR:-$release_root/sparkle-updates}"
 work_dir="$release_root/work/$tag"
 # The server proxies downloads, so they work while the repository is private.
-download_url_prefix="${OPENARC_UPDATE_DOWNLOAD_URL_PREFIX:-https://api.openarc.su/downloads/}"
+download_url_prefix="${OPENARC_UPDATE_DOWNLOAD_URL_PREFIX:-https://api.openarcbrowser.app/downloads/}"
 # A prefix without a trailing slash loses its last path component.
 download_url_prefix="${download_url_prefix%/}/"
 maximum_versions="${SPARKLE_MAXIMUM_VERSIONS:-1}"
@@ -300,7 +300,7 @@ if [[ "$publish" == true ]]; then
     gh release create "${release_create_args[@]}"
   fi
 
-  # The release notes page (https://openarc.su/releases) with this release built in; the page also reads the API.
+  # The release notes page (https://openarcbrowser.app/releases) with this release built in; the page also reads the API.
   if [[ -n "${OPENARC_WEBSITE_HOST:-}" ]]; then
     "$ROOT_DIR/script/website.sh" releases --repo "$repo"
   else

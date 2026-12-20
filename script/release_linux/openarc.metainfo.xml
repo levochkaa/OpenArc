@@ -5,7 +5,7 @@
   <name>OpenArc</name>
   <summary>A web browser with a sidebar of Spaces and tabs</summary>
   <launchable type="desktop-id">openarc.desktop</launchable>
-  <url type="homepage">https://openarc.su</url>
+  <url type="homepage">https://openarcbrowser.app</url>
   <provides>
     <binary>openarc</binary>
   </provides>

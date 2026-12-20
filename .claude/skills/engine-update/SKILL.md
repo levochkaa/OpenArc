@@ -116,7 +116,7 @@ Promote the approved tag in place. The release commit is already on `main`.
 
 ```bash
 gh release edit <tag> --repo levochkaa/OpenArc --prerelease=false --latest
-curl -s https://api.openarc.su/appcast.xml | grep -o 'sparkle:version="[0-9]*"'   # shows the new build
+curl -s https://api.openarcbrowser.app/appcast.xml | grep -o 'sparkle:version="[0-9]*"'   # shows the new build
 ```
 
 Then notify the owner that it is on stable.
