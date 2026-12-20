@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - BrowserMobileTabSwitcherView
 
-/// The phone's tab switcher: tab pictures in an overlapping row, the newest on
+/// The tab switcher shows a scrolling grid or an overlapping row, the newest on
 /// the right and on top. Swiping sideways moves through them, a tap opens one,
 /// flicking one up closes it, and a tap between them goes back to the tab
 /// that was open. The bar's Spaces, New Tab and Settings sit over it.
@@ -73,12 +73,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         }
     }
 
+    // MARK: Private
+
+    private(set) var isGrid = false
+
     /// Laying out for a new size: the scroll view's offset moves with it and
     /// no longer tells the card in the middle.
     private var isResizing = false
 
-    // MARK: Private
-
+    private var revealFocus = false
     private let cardsLayer = UIView()
     private let scroller = UIScrollView()
     private var cards = [String: Card]()
@@ -99,6 +102,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         return CGSize(width: height * bounds.width / pageHeight, height: height)
     }
 
+    private var grid: BrowserMobileTabGrid {
+        BrowserMobileTabGrid(size: bounds.size, insets: safeAreaInsets, count: entries.count)
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "browser.tabSwitcher"
@@ -106,6 +113,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         addSubview(backdrop)
         addSubview(cardsLayer)
         scroller.delegate = self
+        scroller.panGestureRecognizer.maximumNumberOfTouches = 1
         scroller.showsHorizontalScrollIndicator = false
         scroller.decelerationRate = .fast
         // The row pages by its own offset: a safe-area inset (the camera's
@@ -119,6 +127,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         scroller.addGestureRecognizer(tap)
         let lift = UIPanGestureRecognizer(target: self, action: #selector(lifted(_:)))
         lift.delegate = self
+        lift.maximumNumberOfTouches = 1
         scroller.addGestureRecognizer(lift)
         scroller.panGestureRecognizer.require(toFail: lift)
         self.liftGesture = lift
@@ -135,11 +144,25 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             view.frame = bounds
         }
         cards.values.forEach(applyCrop)
+        if isGrid {
+            let grid = grid
+            scroller.contentSize = CGSize(width: bounds.width, height: grid.contentHeight)
+            if revealFocus, !entries.isEmpty {
+                let focus = grid.frame(at: Int(position.rounded()))
+                scroller.contentOffset = CGPoint(x: 0, y: min(
+                    max(0, focus.maxY + 130 + safeAreaInsets.bottom - bounds.height),
+                    grid.contentHeight - bounds.height,
+                ))
+                revealFocus = false
+            }
+            if !holdsCards { layoutCards() }
+            return
+        }
         let step = bounds.width * Self.scrollStep
         scroller.contentSize = CGSize(width: bounds.width + step * CGFloat(max(entries.count - 1, 0)), height: 1)
         guard !holdsCards else { return }
         if !scroller.isDragging, !scroller.isDecelerating, settle == nil {
-            scroller.contentOffset.x = position * step
+            scroller.contentOffset = CGPoint(x: position * step, y: 0)
         }
         layoutCards()
     }
@@ -169,6 +192,29 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         translation < 0 ? translation : 175 * tanh(translation / 175)
     }
 
+    func setGrid(_ enabled: Bool, animated: Bool) {
+        guard enabled != isGrid else { return }
+        stopSettle()
+        if isGrid, let index = entryIndex(at: CGPoint(x: bounds.midX, y: bounds.midY)) {
+            position = CGFloat(index)
+        }
+        isGrid = enabled
+        revealFocus = enabled
+        scroller.alwaysBounceHorizontal = !enabled
+        scroller.alwaysBounceVertical = enabled
+        scroller.showsVerticalScrollIndicator = enabled
+        scroller.decelerationRate = enabled ? .normal : .fast
+        liftGesture?.isEnabled = !enabled
+        setNeedsLayout()
+        if animated, !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.28, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                self.layoutIfNeeded()
+            }
+        } else {
+            layoutIfNeeded()
+        }
+    }
+
     /// Replaces the cards, keeping pictures of tabs that stay.
     func setEntries(_ newEntries: [Entry], focus: CGFloat) {
         let ids = Set(newEntries.map(\.id))
@@ -176,10 +222,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             card.removeFromSuperview()
             cards.removeValue(forKey: id)
         }
+        if entries.isEmpty { revealFocus = isGrid }
         entries = newEntries
         for entry in entries {
             let card = cards[entry.id] ?? Card()
             card.show(entry)
+            card.openTab = { [weak self] in self?.onOpen?(entry.id) }
+            card.closeTab = { [weak self] in self?.onClose?(entry.id) }
             applyCrop(card)
             if cards[entry.id] == nil {
                 cards[entry.id] = card
@@ -209,6 +258,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     /// Where a tab's card sits when the row is still at `position`.
     func cardFrame(index: Int, position: CGFloat) -> CGRect {
+        if isGrid {
+            return grid.frame(at: index).offsetBy(dx: 0, dy: -scroller.contentOffset.y)
+        }
         let size = cardSize
         let offset = CGFloat(index) - position
         let width = bounds.width
@@ -267,6 +319,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             let frame = cardFrame(index: index, position: position)
             card.bounds = CGRect(origin: .zero, size: frame.size)
             card.center = CGPoint(x: frame.midX, y: frame.midY)
+            card.showsClose = isGrid
+            if isGrid {
+                card.titleAlpha = 1
+                card.nameAlpha = 1
+                card.depthDim = 0
+                card.titleRoom = nil
+                continue
+            }
             let offset = CGFloat(index) - position
             // The neighbors keep their icons; only the middle card shows its title,
             // which ends before the next card's icon.
@@ -282,7 +342,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard !isResizing else { return }
+        guard !isResizing, !holdsCards else { return }
+        if isGrid {
+            layoutCards()
+            return
+        }
         let step = max(bounds.width * Self.scrollStep, 1)
         // UIScrollView rounds the offset to a physical pixel. Keep whole card
         // positions exact when the target is within that rounding error.
@@ -297,6 +361,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>,
     ) {
         let step = max(bounds.width * Self.scrollStep, 1)
+        guard !isGrid else { return }
         // A flick carries the row on for 0.14 s at its speed (`velocity` is in
         // points per millisecond): a quick one moves it two cards.
         let projected = (scrollView.contentOffset.x + velocity.x * 1000 * Self.flickReach) / step
@@ -325,7 +390,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private func applyCrop(_ card: Card) {
         card.crop = Card.Crop(
             left: pageSideInsets.left, right: pageSideInsets.right, top: pageTopInset,
-            screenWidth: bounds.width, restingWidth: cardSize.width,
+            screenWidth: bounds.width, restingWidth: isGrid ? grid.cardSize.width : cardSize.width,
         )
     }
 
@@ -368,7 +433,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private func entryIndex(at point: CGPoint) -> Int? {
         for index in entries.indices.reversed() {
             let frame = cardFrame(index: index, position: position)
-            let hit = CGRect(x: frame.minX, y: frame.minY - 36, width: frame.width, height: frame.height + 36)
+            let hit = CGRect(
+                x: frame.minX,
+                y: frame.minY - (isGrid ? 0 : 36),
+                width: frame.width,
+                height: frame.height + 36,
+            )
             if hit.contains(point) { return index }
         }
         return nil
@@ -379,7 +449,22 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             onDismiss?()
             return
         }
-        onOpen?(entries[index].id)
+        let frame = cardFrame(index: index, position: position)
+        if isGrid, CGRect(x: frame.maxX - 44, y: frame.minY, width: 44, height: 44)
+            .contains(gesture.location(in: self))
+        {
+            closeGridTab(entries[index].id)
+        } else {
+            onOpen?(entries[index].id)
+        }
+    }
+
+    private func closeGridTab(_ id: String) {
+        guard isGrid, !holdsCards, cards[id] != nil else { return }
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState]) {
+            self.onClose?(id)
+            self.layoutIfNeeded()
+        }
     }
 
     @objc private func lifted(_ gesture: UIPanGestureRecognizer) {
@@ -464,7 +549,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 // MARK: BrowserMobileTabSwitcherView.Card
 
 extension BrowserMobileTabSwitcherView {
-    /// One tab in the switcher: its picture with the site's icon and title above it.
+    /// The site's icon and title sit above a stacked card and below a grid preview.
     final class Card: UIView {
         /// What of the page's width the picture leaves out at each side,
         /// fully once the card is at rest and none while it fills the screen.
@@ -508,7 +593,10 @@ extension BrowserMobileTabSwitcherView {
         }
 
         var titleAlpha: CGFloat = 1 {
-            didSet { header.alpha = titleAlpha }
+            didSet {
+                header.alpha = titleAlpha
+                closeIcon.alpha = titleAlpha
+            }
         }
 
         /// The title's alpha within the header; the icon stays.
@@ -530,6 +618,18 @@ extension BrowserMobileTabSwitcherView {
             didSet { dim.alpha = depthDim }
         }
 
+        var openTab: (() -> Void)?
+        var closeTab: (() -> Void)?
+
+        var showsClose = false {
+            didSet {
+                guard showsClose != oldValue else { return }
+                closeIcon.isHidden = !showsClose
+                clip.layer.cornerRadius = showsClose ? 16 : BrowserMobileTabSwitcherView.cornerRadius
+                setNeedsLayout()
+            }
+        }
+
         private let clip = UIView()
         /// White for a card without a picture. The clip itself stays clear: a
         /// white clip shows as a hairline along the picture's edge when it
@@ -543,6 +643,8 @@ extension BrowserMobileTabSwitcherView {
         private let privateGlyph = UIImageView(image: UIImage(
             systemName: "eyes", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium),
         ))
+        private let closeIcon = UIImageView(image: UIImage(systemName: "xmark.circle.fill"))
+
         private let titleLabel = UILabel()
         private var entry: Entry?
 
@@ -579,6 +681,13 @@ extension BrowserMobileTabSwitcherView {
             privateGlyph.tintColor = UIColor(white: 1, alpha: 0.75)
             privateGlyph.contentMode = .center
             privateGlyph.isHidden = true
+            closeIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(paletteColors: [
+                .white,
+                UIColor.black.withAlphaComponent(0.66),
+            ])
+            closeIcon.isHidden = true
+            closeIcon.contentMode = .scaleAspectFit
+            addSubview(closeIcon)
             header.addSubview(icon)
             header.addSubview(privateGlyph)
             header.addSubview(titleLabel)
@@ -589,20 +698,34 @@ extension BrowserMobileTabSwitcherView {
 
         @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
+        override func accessibilityActivate() -> Bool {
+            guard let openTab else { return false }
+            openTab()
+            return true
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             clip.frame = bounds
             dim.frame = clip.bounds
             layer.shadowPath = UIBezierPath(
-                roundedRect: bounds, cornerRadius: BrowserMobileTabSwitcherView.cornerRadius,
+                roundedRect: bounds, cornerRadius: clip.layer.cornerRadius,
             ).cgPath
             layoutPicture()
-            header.frame = CGRect(x: Self.headerInset, y: -29, width: bounds.width - Self.headerInset, height: 20)
+            let textWidth = titleLabel.intrinsicContentSize.width + (privateGlyph.isHidden ? 26 : 50)
+            let inset: CGFloat = showsClose ? max(4, (bounds.width - textWidth) / 2) : Self.headerInset
+            header.frame = CGRect(
+                x: inset,
+                y: showsClose ? bounds.height + 8 : -29,
+                width: max(0, bounds.width - inset),
+                height: 20,
+            )
+            closeIcon.frame = CGRect(x: bounds.width - 34, y: 7, width: 27, height: 27)
             icon.frame = CGRect(x: 0, y: 0, width: 20, height: 20)
             // A private tab's eyes sit between the icon and the title.
             let titleX: CGFloat = privateGlyph.isHidden ? 26 : 26 + 24
             privateGlyph.frame = CGRect(x: 26, y: 0, width: 20, height: 20)
-            var titleWidth = header.bounds.width - titleX - 10
+            var titleWidth = header.bounds.width - titleX - (showsClose ? 4 : 10)
             if let titleRoom {
                 // 4 points short of the next card's icon.
                 titleWidth = min(titleWidth, titleRoom - titleX - 4)
@@ -639,6 +762,12 @@ extension BrowserMobileTabSwitcherView {
                 ? String(mobile: "\(title), Incognito")
                 : title
             accessibilityIdentifier = "browser.tabCard." + entry.id
+            accessibilityCustomActions =
+                [UIAccessibilityCustomAction(name: String(mobile: "Close Tab")) { [weak self] _ in
+                    guard let self else { return false }
+                    closeTab?()
+                    return true
+                }]
             setNeedsLayout()
             reloadIcon()
         }

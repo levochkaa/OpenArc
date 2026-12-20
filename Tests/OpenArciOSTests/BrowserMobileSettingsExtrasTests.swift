@@ -250,3 +250,47 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(BrowserMobileSearchSuggestions(query: "coffee", candidates: [], ai: .off).assistant == nil)
     #expect(BrowserMobileSearchSuggestions(query: "coffee", candidates: [], ai: .claude, limit: 1).items.count == 1)
 }
+
+@Test func tabLayoutFollowsTheDeviceUntilOverridden() throws {
+    let defaults = try scratchDefaults()
+    let layout = BrowserMobileTabLayout.current(defaults)
+    let open = CGSize(width: 951, height: 669)
+    let folded = CGSize(width: 466, height: 678)
+    #expect(layout == .automatic)
+    #expect(layout.usesGrid(idiom: .pad, size: folded))
+    #expect(layout.usesGrid(idiom: .phone, size: open))
+    #expect(!layout.usesGrid(idiom: .phone, size: folded))
+    #expect(!layout.usesGrid(idiom: .phone, size: CGSize(width: 956, height: 440)))
+    BrowserMobileTabLayout.grid.save(in: defaults)
+    #expect(BrowserMobileTabLayout.current(defaults).usesGrid(idiom: .phone, size: folded))
+    BrowserMobileTabLayout.cards.save(in: defaults)
+    #expect(!BrowserMobileTabLayout.current(defaults).usesGrid(idiom: .pad, size: open))
+}
+
+@MainActor @Test func tabGridStartsAtTopScrollsToSelectionAndReturnsToCards() throws {
+    let size = CGSize(width: 402, height: 874)
+    let entries = (0..<18).map { BrowserMobileTabSwitcherView.Entry(id: String($0), title: "Page", urlString: "") }
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(origin: .zero, size: size))
+    switcher.setGrid(true, animated: false)
+    switcher.setEntries(entries, focus: 17)
+    let last = try #require(switcher.cardFrame(for: "17"))
+    #expect(last.maxY < size.height - 80)
+    #expect(last.minY > 0)
+    let first = try #require(switcher.cardFrame(for: "0"))
+    #expect(first.minY < 0)
+    switcher.setGrid(false, animated: false)
+    #expect(switcher.card(for: "17")?.showsClose == false)
+    let small = BrowserMobileTabGrid(size: size, insets: .zero, count: 2)
+    #expect(small.frame(at: 0).minY == small.frame(at: 1).minY)
+    #expect(small.frame(at: 0).maxX < small.frame(at: 1).minX)
+    #expect(small.frame(at: 0).minY < 24)
+    let single = BrowserMobileTabGrid(size: size, insets: .zero, count: 1)
+    #expect(single.frame(at: 0).minY == small.frame(at: 0).minY)
+}
+
+@Test func foldedGridKeepsTwoRowsAboveTheBar() {
+    let size = CGSize(width: 466, height: 678)
+    let grid = BrowserMobileTabGrid(size: size, insets: .init(top: 0, left: 0, bottom: 20, right: 0), count: 3)
+    #expect(grid.contentHeight == size.height)
+    #expect(grid.frame(at: 2).maxY + 36 < size.height - 80)
+}

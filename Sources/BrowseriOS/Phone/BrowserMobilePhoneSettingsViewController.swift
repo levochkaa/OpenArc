@@ -420,6 +420,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                         }
                     },
                 ) {},
+                tabLayoutRow(),
                 .init(
                     title: BrowserAppLanguage.title,
                     symbol: "globe",
@@ -625,6 +626,34 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             opensPage: false,
             menu: { [weak self] in self?.archivalMenu() ?? UIMenu(children: []) },
         ) {}]
+    }
+
+    private func tabLayoutRow() -> Row {
+        let id = "browser.settings.tabLayout"
+        return .init(
+            title: String(mobile: "Tab Layout"),
+            symbol: "square.grid.2x2.fill",
+            color: .systemTeal,
+            id: id,
+            isEnabled: true,
+            value: BrowserMobileTabLayout.current(defaults).title,
+            opensPage: false,
+            menu: { [weak self] in
+                guard let self else { return UIMenu(children: []) }
+                let current = BrowserMobileTabLayout.current(defaults)
+                return UIMenu(children: BrowserMobileTabLayout.allCases.map { layout in
+                    UIAction(
+                        title: layout.title,
+                        identifier: .init(id + "." + layout.rawValue),
+                        state: current == layout ? .on : .off,
+                    ) { [weak self] _ in
+                        guard let self else { return }
+                        layout.save(in: defaults)
+                        updateValue(layout.title, ofRow: id)
+                    }
+                })
+            },
+        ) {}
     }
 
     private func archivalMenu() -> UIMenu {

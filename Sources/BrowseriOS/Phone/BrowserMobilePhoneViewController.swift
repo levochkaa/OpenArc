@@ -367,6 +367,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         return min(bar.frame.minY, tops.min() ?? bar.frame.minY)
     }
 
+    private var usesTabGrid: Bool {
+        BrowserMobileTabLayout.current().usesGrid(idiom: UIDevice.current.userInterfaceIdiom, size: view.bounds.size)
+    }
+
     init(workspace: BrowserMobileWorkspace, contentView: UIView) {
         self.workspace = workspace
         self.contentView = contentView
@@ -384,6 +388,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
         NotificationCenter.default.addObserver(
             self, selector: #selector(languageChanged), name: BrowserAppLanguage.didChange, object: nil,
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(tabLayoutChanged),
+            name: BrowserMobileTabLayout.didChange,
+            object: UserDefaults.standard,
+        )
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(tabPinched(_:)))
+        pinch.delegate = self
+        pinch.cancelsTouchesInView = false
+        view.addGestureRecognizer(pinch)
         translator.install(in: self)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             if self.contentView.isHidden { self.setBackdropDark(self.traitCollection.userInterfaceStyle == .dark) }
@@ -516,6 +530,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             layoutBar()
         }
         switcher?.frame = view.bounds
+        switcher?.setGrid(usesTabGrid, animated: false)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -2350,6 +2365,20 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     // MARK: Switcher
 
+    @objc private func tabLayoutChanged() {
+        switcher?.setGrid(usesTabGrid, animated: true)
+    }
+
+    @objc private func tabPinched(_ pinch: UIPinchGestureRecognizer) {
+        guard pinch.state == .ended, !isAnimatingSwitcher, presentedViewController == nil else { return }
+        if pinch.scale < 0.75 {
+            if !usesTabGrid { BrowserMobileTabLayout.grid.save() }
+            if mode == .browsing { openSwitcher() }
+        } else if pinch.scale > 1.3, mode == .switcher, usesTabGrid {
+            BrowserMobileTabLayout.cards.save()
+        }
+    }
+
     private func refreshSwitcherEntries() {
         guard let switcher else { return }
         let entries = switcherEntries()
@@ -2388,10 +2417,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let switcher = BrowserMobileTabSwitcherView(frame: view.bounds)
         wireSwitcher(switcher)
+        switcher.setGrid(usesTabGrid, animated: false)
         switcher.pageSideInsets = (view.safeAreaInsets.left, view.safeAreaInsets.right)
         switcher.pageTopInset = view.safeAreaInsets.top
         let currentIndex = entries.firstIndex { $0.id == currentID } ?? entries.count - 1
-        let focus = CGFloat(max(currentIndex - 1, 0))
+        let focus = CGFloat(usesTabGrid ? currentIndex : max(currentIndex - 1, 0))
         switcher.setEntries(entries, focus: focus)
         for entry in entries {
             switcher.setPicture(thumbnails.image(for: entry.id), for: entry.id)
@@ -3439,6 +3469,16 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     nonisolated static let followStiffness: CGFloat = 14
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if let pinch = gesture as? UIPinchGestureRecognizer {
+            guard !isAnimatingSwitcher, presentedViewController == nil, surface == nil,
+                  swipe == nil else { return false }
+            if mode == .switcher { return true }
+            // Leave zoomed pages and sites that handle their own pinches alone.
+            guard mode == .browsing, pinch.scale < 1, let id = workspace.selectedTabID,
+                  let scroll = workspace.scrollView(tabID: id) else { return false }
+            return scroll.zoomScale <= scroll.minimumZoomScale + 0.01 && scroll.maximumZoomScale > scroll
+                .minimumZoomScale
+        }
         if let edgePan = gesture as? UIScreenEdgePanGestureRecognizer {
             return edgeAction(for: edgePan.edges) != nil
         }
@@ -3462,6 +3502,13 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         // A page scrolls only once a swipe from the screen's edge fails.
         (gesture === surfacePan || gesture is UIScreenEdgePanGestureRecognizer && gesture.view === view)
             && other === (other.view as? UIScrollView)?.panGestureRecognizer
+    }
+
+    func gestureRecognizer(
+        _ gesture: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer,
+    ) -> Bool {
+        gesture is UIPinchGestureRecognizer && other is UIPinchGestureRecognizer
     }
 
     private func configureBarSwipe() {
