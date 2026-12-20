@@ -3752,7 +3752,8 @@ SCENARIO.extend(WHATS_NEW_STEPS)
 # the small window gone a GPUI copy in the background has no key window, whose menus GPUI enables only, so its Reload
 # goes through the control file.
 CRASH_CLOSES_STEPS: list[dict] = [
-    {"name": "crash-peek-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    # Back must return to the pinned fixture page, not the release notes opened by the previous group.
+    {"name": "crash-peek-page-open", "seeded_profile": True, "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "crash-peek-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
     {"name": "crash-peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0,
      "settle": 1.5},
