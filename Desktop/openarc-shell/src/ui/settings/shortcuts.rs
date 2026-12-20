@@ -123,6 +123,11 @@ pub(crate) fn overridden_commands() -> Vec<String> {
     overrides().into_iter().map(|item| item.command).collect()
 }
 
+/// An empty override explicitly clears the command. An unsupported key must leave its default intact.
+fn supported(shortcut: &CoreShortcut) -> bool {
+    shortcut.key_equivalent.is_empty() || crate::ui::shortcut_overrides::keystroke(shortcut).is_some()
+}
+
 /// The overrides stored, the commands' and every Space's, also of Spaces not listed now.
 fn overrides() -> Vec<CoreCommandShortcut> {
     let Some(data) = prefs::data(key::SHORTCUT_OVERRIDES) else { return Vec::new() };
@@ -137,6 +142,9 @@ fn overrides() -> Vec<CoreCommandShortcut> {
         .unwrap_or_default();
     let commands = COMMANDS.iter().map(|(command, ..)| (*command).to_owned()).chain(spaces).collect();
     openarc_core::shortcuts::overrides_read(data.into(), commands)
+        .into_iter()
+        .filter(|row| supported(&row.shortcut))
+        .collect()
 }
 
 /// Spaces took new identities as the device joined its account: the shortcuts the person gave them follow.
@@ -239,7 +247,7 @@ fn table(overrides: Vec<CoreCommandShortcut>) -> Arc<CoreShortcutTable> {
     let defaults = defaults();
     let listed = overrides
         .into_iter()
-        .filter(|item| defaults.iter().any(|row| row.command == item.command))
+        .filter(|item| supported(&item.shortcut) && defaults.iter().any(|row| row.command == item.command))
         .map(|item| CoreCommandShortcut { command: item.command, shortcut: platform_shortcut(item.shortcut) })
         .collect();
     CoreShortcutTable::new(
@@ -319,7 +327,8 @@ fn captured(event: &KeyDownEvent) -> Option<CoreShortcut> {
             bits |= bit;
         }
     }
-    Some(platform_shortcut(CoreShortcut { key_equivalent: key, modifiers: bits }))
+    let shortcut = platform_shortcut(CoreShortcut { key_equivalent: key, modifiers: bits });
+    supported(&shortcut).then_some(shortcut)
 }
 
 pub(super) fn render(
@@ -568,6 +577,10 @@ fn merge_imported(imported: Vec<CoreCommandShortcut>, overrides: &mut Vec<CoreCo
         let (command, ..) = COMMANDS[index];
         // Imported Control and Command both bind Ctrl on Windows and Linux.
         let shortcut = platform_shortcut(item.shortcut);
+        if !supported(&shortcut) {
+            taken += 1;
+            continue;
+        }
         let table = table(overrides.clone());
         // Brought before: nothing to set again.
         if table.shortcuts().get(index) == Some(&shortcut) {
@@ -618,6 +631,28 @@ fn apply(index: usize, shortcut: CoreShortcut, window: &Window, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsupported_keys_never_silently_unbind_a_command() {
+        let row = |key: &str| CoreCommandShortcut {
+            command: "toggleSidebar".into(),
+            shortcut: CoreShortcut { key_equivalent: key.into(), modifiers: COMMAND },
+        };
+        let original = defaults().into_iter().find(|item| item.command == "toggleSidebar").unwrap();
+        let index = table(vec![]).command(original.shortcut.clone());
+        assert!(index.is_some());
+        let ev = KeyDownEvent {
+            keystroke: gpui::Keystroke::parse("ctrl-ж").unwrap(),
+            is_held: false,
+            prefer_character_input: false,
+        };
+        assert!(captured(&ev).is_none());
+        let mut overrides = Vec::new();
+        assert_eq!(merge_imported(vec![row("ж")], &mut overrides), (0, 1));
+        assert!(overrides.is_empty());
+        assert_eq!(table(vec![row("ж")]).command(original.shortcut.clone()), index);
+        assert_eq!(table(vec![row("")]).command(original.shortcut), None);
+    }
 
     #[test]
     fn shows_shortcuts_as_the_mac_app_does() {
