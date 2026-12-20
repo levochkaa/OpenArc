@@ -1678,7 +1678,8 @@ SCENARIO: list[dict] = [
     # Capture in Portrait Mode: the page on a backdrop; Wallpaper and Site Color put the desktop picture or the site's
     # color behind it, Watermark the OpenArc mark in its corner (turned off again, as it is remembered).
     {"name": "portrait", "menubar_press": "File > Capture in Portrait Mode",
-     "gpui_action": "openarc::CaptureInPortraitMode", "settle": 1.5},
+     "gpui_action": "openarc::CaptureInPortraitMode", "capture": "window",
+     "expect_control": "browser.capture.portrait.wallpaper", "settle": 1.5},
     {"name": "portrait-wallpaper", "press": "browser.capture.portrait.wallpaper", "settle": 1.0},
     {"name": "portrait-site-color", "press": "browser.capture.portrait.site-color", "settle": 1.0},
     {"name": "portrait-watermark", "press": "browser.capture.portrait.watermark", "settle": 1.0},
@@ -1880,8 +1881,8 @@ SCENARIO: list[dict] = [
     {"name": "library-download-thumbnails", "menubar_press": "Window > View Downloads…",
      "gpui_action": "openarc::ViewDownloads", "capture": "window", "settle": 2.0},
     # A click previews the file over the window, with arrows to the other.
-    {"name": "library-download-preview", "press_label_only": "paper.pdf", "popup": True, "popup_inset": 0,
-     "settle": 2.0},
+    {"name": "library-download-preview", "download_open": "paper.pdf", "expect": "viewer",
+     "close_after_capture": True, "settle": 2.0},
     {"name": "library-download-preview-closed", "press": "browser.library.back", "settle": 1.0},
     # A click on a finished download opens it in the app the system has for it (an archive, a disk image: the run
     # takes the request instead, nothing mounts) or, for a video, a song, a picture or a PDF, in the file viewer over
@@ -3236,6 +3237,10 @@ def play_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         time.sleep(step.get("settle", 1.0))
         if step.get("capture") == "window":
             # The item changes the window, not a popover.
+            if identifier := step.get("expect_control"):
+                for copy in copies:
+                    if not wait_until(lambda: copy.elements(identifier), 5, 0.3):
+                        result[f"{copy.kind}_problem"] = f"no control {identifier}"
             settle_both(copies, out / f"{name}.settle", step)
             shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
             result.update(compare(name, shots["gpui"], out))
@@ -4505,9 +4510,12 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     for copy in copies:
         window = web_app_window(copy)
         if window:
-            # The title as each draws it: its text and frame.
-            result[f"{copy.kind}_title"] = run([str(BIN / "ax"), "list", str(WEB_APPS[copy.kind]),
-                                                "browser.webapp.title"], check=False).stdout.strip()
+            # The first accessibility request starts building a new GPUI window's tree.
+            def read_title():
+                return run([str(BIN / "ax"), "list", str(WEB_APPS[copy.kind]),
+                            "browser.webapp.title"], check=False).stdout.strip()
+
+            result[f"{copy.kind}_title"] = (wait_until(read_title, 5) or "") if step["web_app"] == "open" else read_title()
             if step["web_app"] == "open" and not result[f"{copy.kind}_title"]:
                 result.setdefault(f"{copy.kind}_problem", "missing accessible web app title")
             path = out / f"{name}.{copy.kind}.png"
@@ -4566,8 +4574,7 @@ PEEK_STEPS: list[dict] = [
     # Escape then closes the card, which peek-closed does in GPUI.
     {"name": "peek-find", "peek": "keys", "keys": ["cmd", "f"], "record": 0.6, "settle": 0.5},
     {"name": "peek-find-closed", "peek": "keys", "keys": ["escape"], "record": 0.6, "settle": 0.5},
-    # The card again where the Escape above closed it (AppKit's always; both in a front run, whose click into the card
-    # takes the keyboard from its find bar), for the steps in front below.
+    # Reopen from the page. In the background the first Escape closes just the find bar.
     {"name": "peek-reopened", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0,
      "settle": 1.5, "card_color": "green"},
     # The same with each copy in front, as a person zooms and finds there.
@@ -5087,6 +5094,15 @@ def peek_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     shutil.rmtree(frames_dir, ignore_errors=True)
     sent = {}
     for copy in copies:
+        if name == "peek-reopened" and (previous := copy.peek_windows.get(step["card_color"])):
+            def previous_visible():
+                return any(w["window_id"] == previous and w.get("is_on_screen")
+                           for w in cua("list_windows", {"pid": copy.pid}).get("windows", []))
+
+            if previous_visible():
+                copy.keys(["escape"])
+                if not wait_until(lambda: not previous_visible(), 5):
+                    result[f"{copy.kind}_problem"] = "the previous Peek card stayed open"
         if step["peek"] == "keys":
             if step.get("front") or FRONT_ALLOWED:
                 # `front`: the copy comes to the front first, as a person's keys reach the app in front (a pointer
@@ -5529,6 +5545,12 @@ def download_open_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
             if step["expect"] == "viewer" and (opened or viewer is None):
                 result[f"{copy.kind}_problem"] = f"{label} did not open in the viewer"
             shots[copy.kind] = capture_with_viewer(copy, out / f"{name}.{copy.kind}.png")
+            if step.get("close_after_capture") and viewer is not None:
+                if not result.get("gpui_viewer_state", "").startswith(f"shown {label} "):
+                    result[f"{copy.kind}_problem"] = f"the viewer did not show {label}"
+                copy.keys(["escape"], post=True)
+                if not wait_until(lambda: viewer_window(copy) is None, 5, 0.3):
+                    result[f"{copy.kind}_problem"] = "the viewer stayed open"
         elif "download_viewer_close" in step:
             copy.keys(["escape"], post=True)
             time.sleep(step.get("settle", 1.0))
