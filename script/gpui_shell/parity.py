@@ -2271,6 +2271,19 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
             if str(WORK) not in path:
                 person_front = pid
             try:
+                # These groups start from the original tab list, appearance and approval state.
+                # A full run may have changed all three before reaching a group.
+                if step.get("seeded_profile") and index > 1:
+                    for copy in copies:
+                        copy.stop()
+                        copy.reset_defaults()
+                        copy.restore_profile()
+                        if not step.get("whats_new") and "relaunch_defaults" not in step:
+                            copy.launch()
+                            copy.find_window()
+                            time.sleep(6)
+                            copy.place()
+                            copy.elements("browser.sidebar.")
                 if step.get("share_frames"):
                     results.append(share_frames_step(copies, pages, out))
                 elif ("easel_nudge" in step and results and results[-1]["name"] == "easel-fixture-all"
@@ -3698,7 +3711,7 @@ SCENARIO.extend(UPDATE_STEPS)
 # so the sidebar offers the new version's notes on a card above the dock. The card alone is compared (at most 2 %
 # apart), then pressed in both: the release notes page opens in a new tab at the version's anchor and the card goes.
 WHATS_NEW_STEPS: list[dict] = [
-    {"name": "whats-new-card", "whats_new": True, "settle": 2.5},
+    {"name": "whats-new-card", "seeded_profile": True, "whats_new": True, "settle": 2.5},
 ]
 SCENARIO.extend(WHATS_NEW_STEPS)
 
@@ -4635,7 +4648,7 @@ def web_app_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
 # DevTools port, so the pointer stays where it is and both cards grow from there. The window and the card's window over
 # it are recorded together.
 PEEK_STEPS: list[dict] = [
-    {"name": "peek-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "peek-page-open", "seeded_profile": True, "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "peek-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
     {"name": "peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0, "settle": 1.5,
      "card_color": "green"},
@@ -5267,7 +5280,7 @@ def peek_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
 # there, so both copies show the same time and keep their controls up. Each copy's video window and the controls over
 # it are captured together; Back to Tab closes the window and shows the video's tab again.
 PIP_STEPS: list[dict] = [
-    {"name": "pip-video-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "pip-video-open", "seeded_profile": True, "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "pip-video", "type": "openarc-parity.localhost:47731/video.html\n", "settle": 3.0},
     # Each copy's video window moves to a place of its own as it opens, clear of the other's and of the pointer, so
     # neither covers the other and neither is under the pointer.
@@ -5489,6 +5502,12 @@ def pip_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
         windows = captured[copy.kind][1] if copy.kind in captured else pip_windows(copy)
         result[f"{copy.kind}_pip"] = ([round(windows[0]["bounds"][key]) for key in ("x", "y", "width", "height")]
                                       if windows else None)
+        if name == "pip-back":
+            state = json.loads(copy.control("state"))
+            if windows or not state["url"].endswith("/video.html"):
+                result[f"{copy.kind}_problem"] = "Back to Tab did not close the video window and restore its page"
+        elif not windows:
+            result[f"{copy.kind}_problem"] = "missing video window"
         if copy.kind in captured:
             if captured[copy.kind][0]:
                 shots[copy.kind] = captured[copy.kind][0]
@@ -6815,9 +6834,13 @@ def outcome(result: dict) -> str:
     if any(key.endswith("_pane_titles") for key in result):
         missed = sorted(key[:-len("_page_key_problem")] for key in result if key.endswith("_page_key_problem"))
         return f"wrong keyboard focus in {', '.join(missed)}" if missed else "page focus restored"
+    if "gpui_pip" in result and "compare" not in result:
+        # The main window's pixel difference is independent of whether the video closed.
+        return ("video window not as expected" if any(k != "screen_problem" for k in problems)
+                else "video window as expected") + flagged
     if "compare" not in result:
         criterion = next((label for key, label in (("moved", "window frames"), ("frames", "window frames"),
-                                                   ("gpui_enabled", "switch states"), ("gpui_pip", "video window"))
+                                                   ("gpui_enabled", "switch states"))
                           if key in result), None)
         if criterion:
             return f"{criterion} {'as expected' if result.get('differs', 1.0) == 0 else 'not as expected'}{flagged}"
@@ -7264,7 +7287,7 @@ SCENARIO.extend(AUTO_ARCHIVE_STEPS)
 # own site with a link to another one (127.0.0.1), and the link clicked opens in Peek, the tab keeping its page. With
 # OPENARC_PARITY_ENGINE=webkit the shell's own pages ask too.
 PINNED_PEEK_STEPS: list[dict] = [
-    {"name": "pinned-peek-ready", "relaunch_defaults": {"browser.settings.peeksLinksToOtherSites": True},
+    {"name": "pinned-peek-ready", "seeded_profile": True, "relaunch_defaults": {"browser.settings.peeksLinksToOtherSites": True},
      "settle": 2.0},
     {"name": "pinned-peek-consent", "agent": "consent", "settle": 1.0},
     {"name": "pinned-peek-page", "agent": "run", "args": ["navigate", "PAGE:other-site.html"], "settle": 1.5},

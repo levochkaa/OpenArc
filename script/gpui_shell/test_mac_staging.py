@@ -9,6 +9,12 @@ import parity as runner
 
 
 class MacStagingTests(unittest.TestCase):
+    def test_pip_return_uses_window_state_independently_of_pixel_noise(self):
+        result = {"name": "pip-back", "gpui_pip": None, "differs": 0.0002}
+        self.assertEqual(runner.outcome(result), "video window as expected")
+        result["gpui_problem"] = "button not found"
+        self.assertIn("not as expected", runner.outcome(result))
+
     def test_binary_changes_are_detected_even_if_the_filename_is_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             contents = Path(tmp) / "Contents"
