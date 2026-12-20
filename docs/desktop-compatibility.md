@@ -547,3 +547,25 @@ native view's shortcut reservations, the x64 rerun passed 4/4 and closed normall
 handled Ctrl+P and Ctrl+S hid and reopened the sidebar. A refused key now fails the check even
 when the expected state was already present. On macOS the same page with a Command handler
 opened print preview in both the earlier AppKit build and the GPUI build. Nothing was printed.
+
+### 2026-12-20 · Sidebar motion beside pinned chat
+
+Chrome 160.0.8195.45, isolated profiles. Pin a new chat, then hide and show the
+tab sidebar. The page and its toolbar must stop at the panel gap throughout
+the transition. Check both sidebar positions, including intermediate frames.
+
+| Host | Method | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, native | Debug, 1280 × 820 pt, ScreenCaptureKit at half size, local chat provider | Before the fix the page crossed into the chat by up to 206 pt. Resizing the renderer on each frame briefly exposed blank space. With a clipped wide view the edge beside chat was fixed in 384 frames across four clips (71–77 fps). |
+| macOS 26.7.1 arm64, native | Isolated Full Release copy, shell SHA-256 prefix `3c599896c446` before re-signing | 419 frames (80–83 fps). At capture scale the page ended at x=410 with chat on the right and began at x=192 with chat on the left. Neither edge moved in either direction. Debug build and tests, Developer ID signing, deep signature verification and 708 shell tests passed. |
+| Ubuntu 22.04 WSL x86_64, native Linux on Xvfb | Ctrl+S twice, pinned chat on the right, X11 geometry sampled during motion | Page and holder ended at x=1074 in all 400 records. 715 shell tests passed. On a second X11 display with Openbox the welcome showed OpenArc. Import and the small window also received that title until a page supplied its own. |
+
+The thin gray lines in the screen-sharing test came from the full-viewport HTML
+button. The plain page on the same build had no such border. No Windows, Wayland,
+physical Linux display, emulation, other engine or extension panel run in this
+focused check.
+
+At the moving edge opposite the chat, some captures show the page one frame
+ahead of the toolbar. This also occurred before the fix. Waiting for GPU
+completion and explicitly flushing the layer transaction each failed to
+eliminate it. Neither experiment is in the build.

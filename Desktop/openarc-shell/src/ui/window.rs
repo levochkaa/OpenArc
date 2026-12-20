@@ -4475,6 +4475,7 @@ impl BrowserWindow {
         left: Pixels,
         width: Pixels,
         frame_left: Pixels,
+        extra_width: Pixels,
         window_height: Pixels,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -4499,7 +4500,10 @@ impl BrowserWindow {
         // beside docked tools, nor moved aside into a clip of its own), so the window's background shows around
         // them, blurred too.
         let beside = self.devtools_page(width, height);
-        let native_corners = aside.is_none() && !fills;
+        // During a sidebar slide next to a dock, clip the Mac view's container to the visible frame.
+        // Resizing the renderer at every step would expose its background until the next page paint.
+        let clip_wide_page = extra_width > px(0.) && aside.is_none() && beside.is_none() && behind.is_none();
+        let native_corners = aside.is_none() && !fills && !clip_wide_page;
         let page = live.map(|live| {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
             // The card moves on its native layer. Fade the page on its layer too, instead of
@@ -4560,9 +4564,8 @@ impl BrowserWindow {
         }));
         self.content_frame(left, width).child(
             self.content_backdrop(aside.is_none().then_some(theme.content_background))
-                // A page view is never clipped here: a clip that changes as the page moves would resize it. A page
-                // moved aside for a held tab has a clip of its own, and the place it left shows the window.
-                .when(page.is_none(), |frame| frame.overflow_hidden())
+                // A page moved aside for a held tab has a clip of its own.
+                .when(page.is_none() || clip_wide_page, |frame| frame.overflow_hidden())
                 .map(|frame| match (page, note) {
                     (_, Some(note)) => frame.child(note),
                     (Some(page), None) => frame
@@ -4595,9 +4598,18 @@ impl BrowserWindow {
                                         .h(beside.size.height)
                                         .child(page),
                                 ),
-                                None => frame.child(
-                                    div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page),
-                                ),
+                                None => {
+                                    let view_width = if clip_wide_page { width + extra_width } else { width };
+                                    frame.child(
+                                        div()
+                                            .absolute()
+                                            .top(px(0.))
+                                            .bottom(px(0.))
+                                            .left(-shift)
+                                            .w(view_width)
+                                            .child(page),
+                                    )
+                                }
                             },
                         })
                         // Where the page stays opaque, paint the dimming over it instead.
@@ -4802,14 +4814,15 @@ impl BrowserWindow {
         let leading = if self.sidebar_visible { self.sidebar_width } else { inset };
         let width = window_width - leading - inset;
         let left = self.from_sidebar_edge(leading, width, window_width);
-        let (left, _, width) = self.beside_chat(left, left, (width - self.trailing_panel_reserve()).max(px(0.)));
+        let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
+        let width = (width - self.trailing_panel_reserve()).max(px(0.));
+        let (left, _, width) = self.beside_chat(left, left, width, chat);
         (left, width)
     }
 
     /// The page's frame narrowed for the chat panel: from its leading side with the sidebar on the right.
-    fn beside_chat(&self, left: Pixels, frame_left: Pixels, width: Pixels) -> (Pixels, Pixels, Pixels) {
-        let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
-        if crate::ui::settings::prefs::sidebar_on_right() {
+    fn beside_chat(&self, left: Pixels, frame_left: Pixels, width: Pixels, chat: Pixels) -> (Pixels, Pixels, Pixels) {
+        if self.sidebar_on_right {
             (left + chat, frame_left + chat, (width - chat).max(px(0.)))
         } else {
             (left, frame_left, (width - chat).max(px(0.)))
@@ -5032,12 +5045,21 @@ impl Render for BrowserWindow {
         // there it keeps the wider place under the fingers too, not only on the spring.
         let library_moving_page = library_moving
             || (crate::platform::PAGES_COVER_THE_WINDOW && !page_fullscreen && self.library_follows_fingers());
-        let page_width_left = if library_moving_page {
-            sidebar_content_left.min(library_width_edge)
+        let settled_edge = sidebar_content_left + (library_width_edge - sidebar_content_left) * library_shown;
+        let wide_edge = if library_moving_page {
+            Some(sidebar_content_left.min(library_width_edge))
         } else if moving || self.page_widened {
-            inset
+            Some(inset)
         } else {
-            sidebar_content_left + (library_width_edge - sidebar_content_left) * library_shown
+            None
+        };
+        let panel = self.trailing_panel_reserve();
+        let chat = if page_fullscreen { px(0.) } else { self.chat_reserve() };
+        let page_width_left = page_width_edge(settled_edge, wide_edge, chat + panel);
+        let extra_width = if crate::platform::PAGES_COVER_THE_WINDOW || content_left != page_width_left {
+            px(0.)
+        } else {
+            (page_width_left - wide_edge.unwrap_or(page_width_left)).max(px(0.))
         };
         let page_frame_left =
             if library_moving_page || moving || self.page_widened { page_width_left } else { content_left };
@@ -5046,9 +5068,9 @@ impl Render for BrowserWindow {
         let page_frame_left = self.from_sidebar_edge(page_frame_left, content_width, window_width);
         // An extension's side panel takes the frame's trailing end, and the chat panel the window's edge across from
         // the sidebar.
-        let content_width = (content_width - self.trailing_panel_reserve()).max(px(0.));
+        let content_width = (content_width - panel).max(px(0.));
         let (content_left, page_frame_left, content_width) =
-            self.beside_chat(content_left, page_frame_left, content_width);
+            self.beside_chat(content_left, page_frame_left, content_width, chat);
         {
             let width = self.library_width(window_width);
             let left = self.from_sidebar_edge(-width * (1. - library_shown), width, window_width);
@@ -5568,6 +5590,7 @@ impl Render for BrowserWindow {
                             content_left,
                             content_width,
                             page_frame_left,
+                            extra_width,
                             window_height,
                             cx,
                         )
@@ -5771,6 +5794,28 @@ pub(crate) fn activate_after_update(window: gpui::AnyWindowHandle, cx: &mut App)
             })
             .ok();
     });
+}
+
+/// A wide page can slide past the window edge, but never into a docked panel. Keep its
+/// width in step with the sidebar there. Spaces can still slide the page and chat away together.
+fn page_width_edge(current: Pixels, wide: Option<Pixels>, reserved: Pixels) -> Pixels {
+    if reserved > px(0.) { current } else { wide.unwrap_or(current) }
+}
+
+#[test]
+fn sliding_the_sidebar_keeps_the_page_against_the_docked_panel() {
+    let window = px(1280.);
+    let inset = px(10.);
+    let chat = px(448.);
+    for leading in [px(216.), px(135.), px(10.)] {
+        for wide in [Some(inset), Some(px(216.)), None] {
+            let width = window - page_width_edge(leading, wide, chat) - inset - chat;
+            assert_eq!(leading + width, window - inset - chat);
+            assert_eq!(window - leading - width, inset + chat);
+        }
+        assert_eq!(page_width_edge(leading, Some(inset), px(0.)), inset);
+        assert_eq!(page_width_edge(leading, None, px(0.)), leading);
+    }
 }
 
 /// The page's corners rounded where they are its frame's, `width` by `height`: all four, or beside docked tools
