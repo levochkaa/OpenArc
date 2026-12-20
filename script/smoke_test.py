@@ -1610,6 +1610,7 @@ class SmokeTest:
                 raise CheckFailed(f"the interactive snapshot has no {role} \"{name}\" with a ref",
                                   {"snapshot": outline})
             refs[name] = "@" + found.group(1)
+        steps["refs"] = refs
         wrong = {}
         # Results come from a 700 ms request: settling waits for it, and the answer lists them with refs.
         loaded = self.instance.cli("click", "--tab", tab, refs["Load results"])
@@ -1662,14 +1663,34 @@ class SmokeTest:
             steps["gone"] = str(error)
             if "gone from the page" not in str(error) or "Accept" not in str(error):
                 wrong["gone"] = str(error)
-        page = self.instance.eval("window.smoke", tab) or {}
+        # Keep the original refs for the entire check. A fresh snapshot here could mask a stale-ref bug.
+        probe = ("({page: window.smoke || {}, url: location.href, timeOrigin: performance.timeOrigin,"
+                 " next: document.getElementById('next')?.href || null})")
+        before = self.instance.eval(probe, tab)
+        page = before.pop("page")
+        steps["before_navigation"] = before
+        if before["url"] != self.server.url("agent-changes.html") or before["next"] != self.server.url("two.html"):
+            wrong["before_navigation"] = before
         steps["page"] = page
         if (page.get("saved") or {}).get("title") != "Smoke title":
             wrong["saved"] = page.get("saved")
         if not page.get("deleted"):
             wrong["deleted"] = "the accepted confirm didn't reach the page"
         # A navigation answers with the new address and the new page's controls.
-        moved = self.instance.cli("click", "--tab", tab, refs["Next page"])
+        try:
+            moved = self.instance.cli("click", "--tab", tab, refs["Next page"])
+        except RuntimeError as error:
+            # Record whether the document changed before the click. Preserve the first error even if
+            # the page or the copy is no longer available for the diagnostic read or cleanup.
+            try:
+                steps["navigation_failure"] = self.instance.eval(probe, tab)
+            except (RuntimeError, subprocess.TimeoutExpired) as read_error:
+                steps["navigation_failure"] = str(read_error)
+            try:
+                self.instance.cli("close", tab)
+            except (RuntimeError, subprocess.TimeoutExpired) as close_error:
+                steps["close_error"] = str(close_error)
+            raise CheckFailed(f"Next page: {error}", {"steps": steps, "wrong": wrong}) from error
         steps["navigate"] = moved.get("changes")
         if "two.html" not in (steps["navigate"] or "").split("\n")[0]:
             wrong["navigate"] = steps["navigate"]
