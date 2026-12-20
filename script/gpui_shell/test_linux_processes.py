@@ -85,6 +85,28 @@ class LinuxProcessTests(unittest.TestCase):
         self.assertTrue(host.LOCK.exists())
         self.assertFalse(host.receipt(self.token).exists())
 
+    def test_restart_accepts_unreaped_leader_after_pidfd_confirms_exit(self):
+        proc = self.process(10, "./openarc --no-activate")
+        self.leader(10)
+        stat = proc / "stat"
+        with self.mock(host.signal, "pidfd_send_signal", side_effect=lambda fd, sig:
+                       stat.write_text(stat.read_text().replace(") S ", ") Z "))):
+            host.control(self.token, "restart")
+        self.assertFalse(host.receipt(self.token).exists())
+        self.assertTrue(host.LOCK.exists())
+
+    def test_restart_refuses_a_live_leader_and_never_signals_a_reused_pid(self):
+        self.process(10, "./openarc --no-activate")
+        self.leader(10)
+        with self.assertRaisesRegex(SystemExit, "could not confirm"):
+            host.control(self.token, "restart")
+        self.assertTrue(host.receipt(self.token).exists())
+        self.browser(10, 10, start=990)
+        self.sent.clear()
+        host.control(self.token, "restart")
+        self.assertFalse(self.sent)
+        self.assertTrue(host.LOCK.exists())
+
     def test_same_commands_other_runs_and_unmarked_services_survive(self):
         commands = [self.chrome + " --openarc-shell=test", "./openarc --no-activate", "python3 -m http.server 47731",
                     "python3 auth_server.py 47732", f"python3 {host.ROOT}/chat_stub.py 47758",

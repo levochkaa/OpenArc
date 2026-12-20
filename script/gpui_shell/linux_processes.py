@@ -117,6 +117,20 @@ def belongs(pid, owner):
         return False
 
 
+def leader_stopped(owner):
+    """A pidfd is readable on exit. The parent may not yet have reaped its zombie."""
+    _, pid, start = owner
+    try:
+        stat = (PROC / str(pid) / "stat").read_text()
+        if identity(stat) != (pid, pid, start):
+            return True  # The PID has been reused. Never signal its new owner.
+        return stat.rpartition(") ")[2].split()[0] in ("Z", "X")
+    except FileNotFoundError:
+        return True
+    except (ValueError, IndexError, PermissionError):
+        return False
+
+
 def arguments(pid):
     raw = (PROC / str(pid) / "cmdline").read_bytes().rstrip(b"\0")
     # Chromium rewrites its title into one flattened argv[0]. Preserve normal arguments containing spaces.
@@ -193,7 +207,7 @@ def control(token, action):
         for fd in handles:
             os.close(fd)
     if action in ("restart", "stop"):
-        if action == "restart" and (not owner or launch(token) != owner or belongs(owner[1], owner)):
+        if action == "restart" and (not owner or launch(token) != owner or not leader_stopped(owner)):
             raise SystemExit("could not confirm the test browser stopped")
         receipt(token).unlink(missing_ok=True)
     if action == "stop":
