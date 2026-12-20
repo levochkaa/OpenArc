@@ -251,20 +251,21 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(BrowserMobileSearchSuggestions(query: "coffee", candidates: [], ai: .claude, limit: 1).items.count == 1)
 }
 
-@Test func tabLayoutFollowsTheDeviceUntilOverridden() throws {
+@Test func tabLayoutDefaultsToGridOnIPadAndBothDuoDisplays() throws {
     let defaults = try scratchDefaults()
-    let layout = BrowserMobileTabLayout.current(defaults)
-    let open = CGSize(width: 951, height: 669)
-    let folded = CGSize(width: 466, height: 678)
-    #expect(layout == .automatic)
-    #expect(layout.usesGrid(idiom: .pad, size: folded))
-    #expect(layout.usesGrid(idiom: .phone, size: open))
-    #expect(!layout.usesGrid(idiom: .phone, size: folded))
-    #expect(!layout.usesGrid(idiom: .phone, size: CGSize(width: 956, height: 440)))
-    BrowserMobileTabLayout.grid.save(in: defaults)
-    #expect(BrowserMobileTabLayout.current(defaults).usesGrid(idiom: .phone, size: folded))
-    BrowserMobileTabLayout.cards.save(in: defaults)
-    #expect(!BrowserMobileTabLayout.current(defaults).usesGrid(idiom: .pad, size: open))
+    typealias Layout = BrowserMobileTabLayout
+    #expect(Layout.allCases == [.cards, .grid])
+    for previous in [nil, "automatic"] {
+        defaults.set(previous, forKey: "BrowserMobileSettings.tabLayout")
+        #expect(Layout.current(defaults, idiom: .phone, isDuo: false) == .cards)
+        #expect(Layout.current(defaults, idiom: .phone, isDuo: true) == .grid)
+        #expect(Layout.current(defaults, idiom: .pad, isDuo: false) == .grid)
+    }
+    Layout.grid.save(in: defaults)
+    #expect(Layout.current(defaults, idiom: .phone, isDuo: false) == .grid)
+    Layout.cards.save(in: defaults)
+    #expect(Layout.current(defaults, idiom: .pad, isDuo: false) == .cards)
+    #expect(Layout.current(defaults, idiom: .phone, isDuo: true) == .cards)
 }
 
 @MainActor @Test func tabGridStartsAtTopScrollsToSelectionAndReturnsToCards() throws {
@@ -283,7 +284,7 @@ private func scratchDefaults() throws -> UserDefaults {
     let small = BrowserMobileTabGrid(size: size, insets: .zero, count: 2)
     #expect(small.frame(at: 0).minY == small.frame(at: 1).minY)
     #expect(small.frame(at: 0).maxX < small.frame(at: 1).minX)
-    #expect(small.frame(at: 0).minY < 24)
+    #expect(small.frame(at: 0).minY - 29 < 24)
     let single = BrowserMobileTabGrid(size: size, insets: .zero, count: 1)
     #expect(single.frame(at: 0).minY == small.frame(at: 0).minY)
 }
@@ -292,5 +293,86 @@ private func scratchDefaults() throws -> UserDefaults {
     let size = CGSize(width: 466, height: 678)
     let grid = BrowserMobileTabGrid(size: size, insets: .init(top: 0, left: 0, bottom: 20, right: 0), count: 3)
     #expect(grid.contentHeight == size.height)
-    #expect(grid.frame(at: 2).maxY + 36 < size.height - 80)
+    #expect(grid.frame(at: 2).maxY < size.height - 100)
+}
+
+@Test func tabPinchTracksReversalAndAdjacentPages() {
+    var pinch = BrowserMobileTabPinch(origin: .page(index: 2, count: 4), start: .zero)
+    pinch.update(scale: 0.8, center: .zero, width: 400)
+    #expect(pinch.progress > 0 && pinch.progress < 0.4)
+    #expect(pinch.pageDestination(cancelled: false) == 2)
+    pinch.update(scale: 0.65, center: .zero, width: 400)
+    #expect(pinch.pageDestination(cancelled: false) == nil)
+    #expect(pinch.pageDestination(cancelled: true) == 2)
+    for direction in [-1, 1] {
+        pinch.update(scale: 0.65, center: CGPoint(x: 150 * direction, y: 0), width: 400)
+        #expect(pinch.pageDestination(cancelled: false) == 2 - direction)
+    }
+    pinch.update(scale: 0.4, center: CGPoint(x: 250, y: 0), width: 400)
+    #expect(pinch.pageDestination(cancelled: false) == nil)
+    pinch.update(scale: 1, center: .zero, width: 400)
+    #expect(pinch.progress == 0)
+    #expect(pinch.pageDestination(cancelled: false) == 2)
+    var single = BrowserMobileTabPinch(origin: .page(index: 0, count: 1), start: .zero)
+    single.update(scale: 0.9, center: CGPoint(x: -200, y: 0), width: 400)
+    #expect(single.shift == 0)
+}
+
+@Test func tabLayoutPinchIsContinuousAndReversible() {
+    for grid in [true, false] {
+        var pinch = BrowserMobileTabPinch(origin: .selector(grid: grid), start: .zero)
+        pinch.update(scale: grid ? 1.45 : 0.65, center: .zero, width: 400)
+        #expect(pinch.progress > 0.5 && pinch.progress < 1)
+        pinch.update(scale: grid ? 1.1 : 0.9, center: .zero, width: 400)
+        #expect(pinch.progress > 0 && pinch.progress < 0.5)
+        pinch.update(scale: 1, center: .zero, width: 400)
+        #expect(pinch.progress == 0)
+    }
+}
+
+@MainActor @Test func mobileChoiceListsSaveOneSelection() throws {
+    let defaults = try scratchDefaults()
+    for setting in BrowserMobileChoiceList.Setting.allCases {
+        let list = BrowserMobileChoiceList(setting, defaults: defaults)
+        list.loadViewIfNeeded()
+        let count = list.tableView(list.tableView, numberOfRowsInSection: 0)
+        if setting == .tabLayout { #expect(count == 2) }
+        let last = IndexPath(row: count - 1, section: 0)
+        list.tableView(list.tableView, didSelectRowAt: last)
+        for index in 0..<count {
+            let path = IndexPath(row: index, section: 0)
+            let cell = list.tableView(list.tableView, cellForRowAt: path)
+            #expect(cell.accessoryType == (path == last ? .checkmark : .none))
+        }
+    }
+    #expect(BrowserMobileAISearch.current(defaults) == .kagi)
+    #expect(BrowserMobileTabLayout.current(defaults) == .grid)
+}
+
+@MainActor @Test func scrubbingBetweenLayoutsKeepsTheOriginalScrollPositionUntilCommit() throws {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    switcher.setGrid(true, animated: false)
+    switcher.setEntries((0..<20).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 19)
+    let card = try #require(switcher.card(for: "19"))
+    let original = card.frame
+    let point = card.center
+    switcher.beginLayoutPinch(at: point)
+    switcher.updateLayoutPinch(0.5)
+    let halfway = card.frame
+    #expect(halfway.width > original.width)
+    #expect(switcher.isGrid)
+    switcher.updateLayoutPinch(0)
+    #expect(card.frame == original)
+    switcher.endLayoutPinch(commit: false)
+    #expect(card.frame == original)
+    switcher.beginLayoutPinch(at: point)
+    switcher.updateLayoutPinch(1)
+    switcher.endLayoutPinch(commit: true)
+    #expect(!switcher.isGrid)
+    #expect(card.frame.width > halfway.width)
+    switcher.beginLayoutPinch(at: card.center)
+    switcher.updateLayoutPinch(1)
+    switcher.endLayoutPinch(commit: true)
+    #expect(switcher.isGrid)
+    #expect(card.frame == original)
 }

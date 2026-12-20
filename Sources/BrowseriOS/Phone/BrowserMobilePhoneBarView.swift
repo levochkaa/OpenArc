@@ -205,7 +205,7 @@ final class BrowserMobilePhoneBarView: UIView {
     /// inside an animation to crossfade them, the bar's material with them.
     func setShowsSwitcherControls(_ shows: Bool, showsMaterial: Bool? = nil) {
         showsSwitcherControls = shows
-        // Over the switcher the bar has no material of its own.
+        // Keep the material over scrolling tiles. The card stack has its own backdrop.
         background.showsMaterial = showsMaterial ?? !shows
         for (view, visible) in [
             (tabStack, !shows), (moreButton, !shows), (spacesButton, shows), (settingsButton, shows),

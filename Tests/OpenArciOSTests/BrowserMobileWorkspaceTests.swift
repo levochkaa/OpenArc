@@ -573,3 +573,26 @@ private actor ControlledMobileStore: BrowserMobileSessionStoring {
     func savedSessions() -> [BrowserMobileSession] { sessions }
     func maximumConcurrentSaves() -> Int { maximumSaves }
 }
+
+@MainActor @Test func duplicatingABackgroundTabUsesItsAddressAndPrivacy() async throws {
+    let f = MobileWorkspaceFixture()
+    defer { f.cleanup() }
+    let workspace = BrowserMobileWorkspace(
+        engine: MobileWorkspaceEngine(),
+        store: BrowserMobileFileSessionStore(fileURL: f.url),
+    )
+    await workspace.restore()
+    workspace.submit("https://example.com/one")
+    let first = try #require(workspace.selectedTab)
+    workspace.submitInNewPrivateTab("https://example.com/two")
+    let second = try #require(workspace.selectedTab)
+    workspace.duplicateTab(id: first.id)
+    #expect(workspace.selectedTab?.urlString == first.urlString)
+    #expect(workspace.selectedTabID != first.id)
+    #expect(workspace.selectedTab?.isPrivate == false)
+    workspace.duplicateTab(id: second.id)
+    #expect(workspace.selectedTab?.urlString == second.urlString)
+    #expect(workspace.selectedTabID != second.id)
+    #expect(workspace.selectedTab?.isPrivate == true)
+    #expect(await workspace.shutdown())
+}

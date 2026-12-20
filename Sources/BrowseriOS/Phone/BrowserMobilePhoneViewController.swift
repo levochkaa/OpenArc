@@ -255,6 +255,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Switcher.
     private var switcher: BrowserMobileTabSwitcherView?
+    private var tabPinch: BrowserMobileTabPinch?
     private var reviewTask: Task<Void, Never>?
     /// Holds the cards flying between the switcher and the tab stack, over the bar.
     private var switcherFlight: UIView?
@@ -368,7 +369,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private var usesTabGrid: Bool {
-        BrowserMobileTabLayout.current().usesGrid(idiom: UIDevice.current.userInterfaceIdiom, size: view.bounds.size)
+        BrowserMobileTabLayout.current() == .grid
     }
 
     init(workspace: BrowserMobileWorkspace, contentView: UIView) {
@@ -534,7 +535,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
             layoutBar()
         }
         switcher?.frame = view.bounds
-        switcher?.setGrid(usesTabGrid, animated: false)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -2384,16 +2384,76 @@ final class BrowserMobilePhoneViewController: UIViewController {
     // MARK: Switcher
 
     @objc private func tabLayoutChanged() {
-        switcher?.setGrid(usesTabGrid, animated: true)
+        guard let switcher, !isAnimatingSwitcher else { return }
+        switcher.setGrid(usesTabGrid, animated: true)
+        bar.setShowsSwitcherControls(true, showsMaterial: usesTabGrid)
     }
 
     @objc private func tabPinched(_ pinch: UIPinchGestureRecognizer) {
-        guard pinch.state == .ended, !isAnimatingSwitcher, presentedViewController == nil else { return }
-        if pinch.scale < 0.75 {
-            if !usesTabGrid { BrowserMobileTabLayout.grid.save() }
-            if mode == .browsing { openSwitcher() }
-        } else if pinch.scale > 1.3, mode == .switcher, usesTabGrid {
-            BrowserMobileTabLayout.cards.save()
+        let point = pinch.location(in: view)
+        if pinch.state == .began {
+            guard !isAnimatingSwitcher, presentedViewController == nil else { return }
+            if let switcher, mode == .switcher {
+                tabPinch = .init(origin: .selector(grid: switcher.isGrid), start: point)
+                switcher.beginLayoutPinch(at: point)
+                isAnimatingSwitcher = true
+            } else if mode == .browsing {
+                openSwitcher(pinchCenter: point)
+            }
+        }
+        guard var motion = tabPinch, let switcher else { return }
+        if pinch.state == .began || pinch.state == .changed {
+            motion.update(scale: pinch.scale, center: point, width: view.bounds.width)
+            tabPinch = motion
+            switch motion.origin {
+            case .page:
+                switcher.updatePageZoom(motion.progress, shift: motion.shift)
+            case .selector:
+                switcher.updateLayoutPinch(motion.progress)
+            }
+            return
+        }
+        tabPinch = nil
+        let cancelled = pinch.state != .ended
+        switch motion.origin {
+        case .selector(let grid):
+            let commit = !cancelled && motion.progress >= 0.5
+            isAnimatingSwitcher = false
+            switcher.endLayoutPinch(commit: commit)
+            if commit { (grid ? BrowserMobileTabLayout.cards : .grid).save() }
+            refreshSwitcherEntries()
+        case .page(let index, _):
+            settlePageZoom(switcher, from: index, to: motion.pageDestination(cancelled: cancelled))
+        }
+    }
+
+    private func settlePageZoom(_ switcher: BrowserMobileTabSwitcherView, from index: Int, to target: Int?) {
+        if let target {
+            let id = switcher.entries[target].id
+            if workspace.selectedTabID != id {
+                if index == target { workspace.selectTab(id: id) }
+                else { workspace.selectTabInPlace(id: id) }
+            }
+            matchBackdrop(toPictureOf: id)
+            isLeavingSwitcher = true
+            setNeedsStatusBarAppearanceUpdate()
+        }
+        UIView.animate(
+            withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.26,
+            delay: 0,
+            options: [.beginFromCurrentState, .curveEaseOut],
+        ) {
+            switcher.updatePageZoom(target == nil ? 1 : 0, shift: CGFloat(index - (target ?? index)))
+            self.bar.setShowsSwitcherControls(target == nil, showsMaterial: target != nil || switcher.isGrid)
+        } completion: { [weak self] _ in
+            guard let self, self.switcher === switcher else { return }
+            switcher.endPageZoom()
+            if target != nil {
+                finishSwitcher()
+            } else {
+                isAnimatingSwitcher = false
+                refreshSwitcherEntries()
+            }
         }
     }
 
@@ -2419,7 +2479,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Shrinks the page into its card at the right while the other tabs grow
     /// out of the tab stack's cards into the row, centered on the previous tab.
-    private func openSwitcher() {
+    private func openSwitcher(pinchCenter: CGPoint? = nil) {
         guard mode == .browsing, workspace.isReady, switcher == nil else { return }
         workspace.dismissFindInPage()
         let entries = switcherEntries()
@@ -2439,7 +2499,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         switcher.pageSideInsets = (view.safeAreaInsets.left, view.safeAreaInsets.right)
         switcher.pageTopInset = view.safeAreaInsets.top
         let currentIndex = entries.firstIndex { $0.id == currentID } ?? entries.count - 1
-        let focus = CGFloat(usesTabGrid ? currentIndex : max(currentIndex - 1, 0))
+        let focus = CGFloat(usesTabGrid || pinchCenter != nil ? currentIndex : max(currentIndex - 1, 0))
         switcher.setEntries(entries, focus: focus)
         for entry in entries {
             switcher.setPicture(thumbnails.image(for: entry.id), for: entry.id)
@@ -2454,6 +2514,20 @@ final class BrowserMobilePhoneViewController: UIViewController {
         self.switcher = switcher
         isAnimatingSwitcher = true
         setNeedsStatusBarAppearanceUpdate()
+        if usesTabGrid || pinchCenter != nil {
+            setBackdropDark(true, blendsColors: true)
+            pageContainer.isHidden = true
+            view.layoutIfNeeded()
+            switcher.layoutIfNeeded()
+            switcher.beginPageZoom(at: currentIndex, neighbors: pinchCenter != nil)
+            switcher.updatePageZoom(0)
+            if let pinchCenter {
+                tabPinch = .init(origin: .page(index: currentIndex, count: entries.count), start: pinchCenter)
+            } else {
+                settlePageZoom(switcher, from: currentIndex, to: nil)
+            }
+            return
+        }
         // The tabs' cards take the place of the stack's pictures, hidden
         // before the bar's crossfade pictures it; a blank card fades with the bar.
         let slots = stackSlots(around: currentID, in: entries.map(\.id))
@@ -2566,7 +2640,105 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
     }
 
+    private func switcherMenu(id: String, source: UIView) -> UIMenu? {
+        guard let tab = workspace.tabs.first(where: { $0.id == id }) else { return nil }
+        var quick = [UIMenuElement]()
+        var actions = [UIMenuElement]()
+        if let url = BrowserMobileSession.allowedURL(tab.urlString), url.scheme != "about" {
+            if !tab.isPrivate, let document = workspace.profileDocument {
+                let space = workspace.selectedSpaceID ?? workspace.spaces.first?.id
+                let saved = document.snapshot
+                    .tabs
+                    .filter { $0.urlString == tab.urlString && $0.placement != .temporary }
+                let pinned = saved.first { $0.spaceID == space && $0.placement == .spacePinned }?.id
+                quick.append(UIAction(
+                    title: pinned == nil ? String(mobile: "Pin") : String(mobile: "Unpin"),
+                    image: UIImage(systemName: pinned == nil
+                        ? "pin"
+                        : "pin.slash"),
+                ) { [weak self] _ in
+                    if let pinned {
+                        document.removeTab(id: pinned)
+                    } else {
+                        self?.workspace.pinTab(id: id, spaceID: space)
+                    }
+                })
+                let favorite = saved.first { $0.placement == .app }?.id
+                quick.append(UIAction(
+                    title: String(mobile: "Save"),
+                    image: UIImage(systemName: favorite == nil
+                        ? "bookmark"
+                        : "bookmark.fill"),
+                    attributes: favorite == nil ? [] : .disabled,
+                ) { [weak self] _ in
+                    self?.workspace.pinTab(id: id, spaceID: space, placement: .app)
+                })
+            }
+            quick.append(UIAction(title: String(mobile: "Share"), image: UIImage(systemName: "square.and.arrow.up")) { [
+                weak self,
+                weak source,
+            ] _ in
+                self?.sharePage(from: source, address: url)
+            })
+            actions.append(UIAction(title: String(mobile: "Copy Link"), image: UIImage(systemName: "link")) { _ in
+                UIPasteboard.general.url = url
+            })
+        }
+        actions.append(UIAction(
+            title: BrowserStrings.menuDuplicateTab,
+            image: UIImage(systemName: "plus.square.on.square"),
+        ) { [weak self] _ in
+            guard let self, let switcher else { return }
+            let before = workspace.selectedTabID
+            workspace.duplicateTab(id: id)
+            guard let newID = workspace.selectedTabID, newID != before else { return }
+            refreshSwitcherEntries()
+            switcher.setPicture(thumbnails.image(for: id), for: newID)
+            closeSwitcher(opening: newID)
+        })
+        var closing = [UIMenuElement]()
+        if workspace.switcherTabs.count > 1 {
+            closing.append(UIAction(
+                title: String(mobile: "Close Other Tabs"),
+                image: UIImage(systemName: "rectangle.stack.badge.minus"),
+            ) { [weak self] _ in
+                self?.confirmClosingOtherTabs(keeping: id)
+            })
+        }
+        closing.append(UIAction(
+            title: String(mobile: "Close Tab"),
+            image: UIImage(systemName: "xmark"),
+            attributes: .destructive,
+        ) { [weak self] _ in
+            self?.switcher?.onClose?(id)
+        })
+        var groups = [UIMenuElement]()
+        if !quick.isEmpty {
+            groups.append(UIMenu(options: .displayInline, preferredElementSize: .medium, children: quick))
+        }
+        groups.append(UIMenu(options: .displayInline, children: actions))
+        groups.append(UIMenu(options: .displayInline, children: closing))
+        return UIMenu(children: groups)
+    }
+
+    private func confirmClosingOtherTabs(keeping id: String) {
+        let others = workspace.switcherTabs.filter { $0.id != id }.map(\.id)
+        let title = String(mobile: "Close Other Tabs")
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: BrowserStrings.cancelAction, style: .cancel))
+        alert.addAction(UIAlertAction(title: title, style: .destructive) { [weak self] _ in
+            guard let self, workspace.tabs.contains(where: { $0.id == id }) else { return }
+            workspace.selectTabInPlace(id: id)
+            for other in others {
+                workspace.closeTab(id: other)
+                thumbnails.remove(other)
+            }
+        })
+        present(alert, animated: true)
+    }
+
     private func wireSwitcher(_ switcher: BrowserMobileTabSwitcherView) {
+        switcher.menuForTab = { [weak self] id, source in self?.switcherMenu(id: id, source: source) }
         switcher.onOpen = { [weak self] id in self?.closeSwitcher(opening: id) }
         switcher.onClose = { [weak self] id in
             guard let self else { return }
@@ -2603,6 +2775,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func closeSwitcher(opening id: String) {
         guard let switcher, mode == .switcher, !isAnimatingSwitcher, let card = switcher.card(for: id) else { return }
         isAnimatingSwitcher = true
+        if switcher.isGrid, let index = switcher.entries.firstIndex(where: { $0.id == id }) {
+            switcher.beginPageZoom(at: index, neighbors: false)
+            switcher.updatePageZoom(1)
+            settlePageZoom(switcher, from: index, to: index)
+            return
+        }
         let wasOpen = id == workspace.selectedTabID
         if !wasOpen {
             workspace.selectTab(id: id)
@@ -2671,6 +2849,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let selected = workspace.selectedTabID.flatMap { switcher.card(for: $0) == nil ? nil : $0 }
         guard let id = selected ?? switcher.entries.last?.id, let card = switcher.card(for: id) else {
             finishSwitcher()
+            return
+        }
+        if switcher.isGrid {
+            closeSwitcher(opening: id)
             return
         }
         isAnimatingSwitcher = true
@@ -2856,6 +3038,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let id = workspace.selectedTabID
         // The page that was live before the switcher opened needs no cover.
         let picture = id.flatMap { switcher?.card(for: $0)?.livePicture == nil ? pagePicture(for: $0) : nil }
+        tabPinch = nil
         switcher?.removeFromSuperview()
         switcher = nil
         isLeavingSwitcher = false
@@ -3336,8 +3519,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// The sheet grows out of `source`, the control that opened it: on an
     /// iPhone the sheet morphs from it, on an iPad its popover points at it.
-    private func sharePage(from source: UIView?, completion: (() -> Void)? = nil) {
-        guard let url = shareURL, presentedViewController == nil else {
+    private func sharePage(from source: UIView?, address: URL? = nil, completion: (() -> Void)? = nil) {
+        guard let url = address ?? shareURL, presentedViewController == nil else {
             completion?()
             return
         }
@@ -3490,7 +3673,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         if let pinch = gesture as? UIPinchGestureRecognizer {
             guard !isAnimatingSwitcher, presentedViewController == nil, surface == nil,
                   swipe == nil else { return false }
-            if mode == .switcher { return true }
+            if mode == .switcher { return usesTabGrid ? pinch.scale > 1 : pinch.scale < 1 }
             // Leave zoomed pages and sites that handle their own pinches alone.
             guard mode == .browsing, pinch.scale < 1, let id = workspace.selectedTabID,
                   let scroll = workspace.scrollView(tabID: id) else { return false }
@@ -3526,7 +3709,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         _ gesture: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer,
     ) -> Bool {
-        gesture is UIPinchGestureRecognizer && other is UIPinchGestureRecognizer
+        guard gesture is UIPinchGestureRecognizer else { return false }
+        // A sideways pinch can start scrolling WebKit before the distance
+        // between the fingers has changed enough for the pinch to begin.
+        return other is UIPinchGestureRecognizer || other is UIPanGestureRecognizer
     }
 
     private func configureBarSwipe() {

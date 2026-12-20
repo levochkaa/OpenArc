@@ -140,7 +140,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     /// rises out of the bar.
     static let panelGlass = UIBlurEffect(style: .systemUltraThinMaterialDark)
 
-    /// Off over the switcher, where the bar shows what is behind it.
+    /// Transparent over the card stack. The grid scrolls behind the material.
     var showsMaterial = true {
         didSet { updateEffect() }
     }

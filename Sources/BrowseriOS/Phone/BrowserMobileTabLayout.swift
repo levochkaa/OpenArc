@@ -5,35 +5,44 @@ import UIKit
 // MARK: - BrowserMobileTabLayout
 
 enum BrowserMobileTabLayout: String, CaseIterable {
-    case automatic, cards, grid
+    case cards, grid
 
     static let didChange = Notification.Name("BrowserMobileTabLayout.didChange")
 
     private static let key = "BrowserMobileSettings.tabLayout"
 
+    /// The folded and open displays share one preference. Window size changes
+    /// on rotation and in multitasking, so it cannot determine the default.
+    private static let isDuo: Bool = {
+        #if targetEnvironment(simulator)
+        ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4"
+        #else
+        var info = utsname()
+        uname(&info)
+        return withUnsafeBytes(of: &info.machine) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self) == "iPhone19,4"
+        }
+        #endif
+    }()
+
     var title: String {
         switch self {
-        case .automatic: BrowserStrings.settingsAppearanceSystem
         case .cards: String(mobile: "Tab Cards")
         case .grid: String(mobile: "Grid")
         }
     }
 
-    static func current(_ defaults: UserDefaults = .standard) -> Self {
-        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .automatic
+    @MainActor static func current(_ defaults: UserDefaults = .standard) -> Self {
+        current(defaults, idiom: UIDevice.current.userInterfaceIdiom, isDuo: isDuo)
+    }
+
+    static func current(_ defaults: UserDefaults, idiom: UIUserInterfaceIdiom, isDuo: Bool) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? (idiom == .pad || isDuo ? .grid : .cards)
     }
 
     func save(in defaults: UserDefaults = .standard) {
         defaults.set(rawValue, forKey: Self.key)
         NotificationCenter.default.post(name: Self.didChange, object: defaults)
-    }
-
-    func usesGrid(idiom: UIUserInterfaceIdiom, size: CGSize) -> Bool {
-        switch self {
-        case .automatic: idiom == .pad || min(size.width, size.height) >= 600
-        case .cards: false
-        case .grid: true
-        }
     }
 }
 
@@ -72,7 +81,7 @@ struct BrowserMobileTabGrid {
         let span = CGFloat(min(count, columns)) * (width + gap) - gap
         self.start = CGPoint(
             x: insets.left + (available - span) / 2,
-            y: top,
+            y: top + 29,
         )
     }
 
@@ -83,5 +92,41 @@ struct BrowserMobileTabGrid {
             width: cardSize.width,
             height: cardSize.height,
         )
+    }
+}
+
+// MARK: - BrowserMobileTabPinch
+
+/// Page and selector gestures have different destinations. Only a pinch that
+/// started in the selector can change the stored preference.
+struct BrowserMobileTabPinch {
+    enum Origin: Equatable {
+        case page(index: Int, count: Int)
+        case selector(grid: Bool)
+    }
+
+    let origin: Origin
+    let start: CGPoint
+    private(set) var progress: CGFloat = 0
+    private(set) var shift: CGFloat = 0
+
+    mutating func update(scale: CGFloat, center: CGPoint, width: CGFloat) {
+        switch origin {
+        case .selector(let grid):
+            progress = min(1, max(0, grid ? (scale - 1) / 0.72 : (1 - scale) / 0.52))
+        case .page(let index, let count):
+            progress = min(1, max(0, (1 - scale) / 0.68))
+            // Keep the lateral choice when the fingers spread again.
+            let travel = (center.x - start.x) / max(width * 0.56, 1)
+            shift = min(index > 0 ? 1 : 0, max(index + 1 < count ? -1 : 0, travel))
+        }
+    }
+
+    func pageDestination(cancelled: Bool) -> Int? {
+        guard case .page(let index, _) = origin else { return nil }
+        if cancelled { return index }
+        if progress >= 0.66 { return nil }
+        if abs(shift) > 0.42 { return index - (shift > 0 ? 1 : -1) }
+        return progress >= 0.4 ? nil : index
     }
 }

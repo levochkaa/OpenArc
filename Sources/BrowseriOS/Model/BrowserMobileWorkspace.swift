@@ -224,7 +224,17 @@ struct BrowserMobileTab: Identifiable, Equatable {
     @discardableResult func pinSelectedTab(
         spaceID: String? = nil, placement: BrowserTabPlacement = .spacePinned, pinnedFolderID: String? = nil,
     ) -> String? {
-        guard canEdit, let profileDocument, let tab = selectedTab, !tab.isPrivate,
+        guard let selectedTabID else { return nil }
+        return pinTab(id: selectedTabID, spaceID: spaceID, placement: placement, pinnedFolderID: pinnedFolderID)
+    }
+
+    @discardableResult func pinTab(
+        id: String,
+        spaceID: String? = nil,
+        placement: BrowserTabPlacement = .spacePinned,
+        pinnedFolderID: String? = nil,
+    ) -> String? {
+        guard canEdit, let profileDocument, let tab = tabs.first(where: { $0.id == id }), !tab.isPrivate,
               BrowserMobileSession.allowedURL(tab.urlString) != nil, tab.urlString != "about:blank",
               let space = spaceID ?? selectedSpaceID ?? spaces.first?.id,
               let id = profileDocument.createTab(
@@ -234,6 +244,17 @@ struct BrowserMobileTab: Identifiable, Equatable {
             profileDocument.setPageTitle(tabID: id, title: tab.title)
         }
         return id
+    }
+
+    func duplicateTab(id: String) {
+        guard canEdit, let tab = tabs.first(where: { $0.id == id }),
+              let url = BrowserMobileSession.allowedURL(tab.urlString) else { return }
+        if tab.isPrivate {
+            insertPrivateTab(url: url, selects: true)
+        } else {
+            insertNewTab(url: url)
+        }
+        notify()
     }
 
     func pageText(completion: @escaping @MainActor (BrowserMobilePageText?) -> Void) {

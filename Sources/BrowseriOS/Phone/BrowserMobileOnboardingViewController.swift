@@ -391,16 +391,33 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         card.layer.cornerRadius = 14
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = .init(top: 6, leading: 16, bottom: 6, trailing: 12)
-        func picker(_ title: String, value: String) -> UIButton {
+        func picker(_ setting: BrowserMobileChoiceList.Setting) {
+            let title = setting.title
+            let value = setting.selection(in: defaults).title
             let button = UIButton(configuration: .plain())
             button.configuration?.title = value
-            button.configuration?.image = UIImage(systemName: "chevron.up.chevron.down")
+            button.configuration?.image = UIImage(systemName: "chevron.forward")
             button.configuration?.imagePlacement = .trailing
             button.configuration?.imagePadding = 6
             button.tintColor = Palette.brandBlue
-            button.showsMenuAsPrimaryAction = true
             button.accessibilityLabel = title
             button.accessibilityValue = value
+            button.addAction(UIAction { [weak self, weak button] _ in
+                guard let self else { return }
+                let list = BrowserMobileChoiceList(setting, defaults: defaults)
+                list.onSelection = { [weak button, weak list] value in
+                    button?.configuration?.title = value
+                    button?.accessibilityValue = value
+                    list?.dismiss(animated: true)
+                }
+                list.navigationItem.rightBarButtonItem = UIBarButtonItem(
+                    systemItem: .close,
+                    primaryAction: UIAction { [weak list] _ in
+                        list?.dismiss(animated: true)
+                    },
+                )
+                present(UINavigationController(rootViewController: list), animated: true)
+            }, for: .touchUpInside)
             let name = label(title, style: .body, size: 17, weight: .medium, color: Palette.ink)
             name.setContentHuggingPriority(.defaultLow, for: .horizontal)
             button.setContentHuggingPriority(.required, for: .horizontal)
@@ -410,22 +427,9 @@ final class BrowserMobileOnboardingViewController: UIViewController {
             row.spacing = 8
             row.heightAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
             card.addArrangedSubview(row)
-            return button
         }
-        let engine = BrowserMobileSearchEngineSetting.current(defaults)
-        let web = picker(String(mobile: "Search Engine"), value: engine.title)
-        web.menu = UIMenu(options: .singleSelection, children: BrowserSearchEngine.allCases.map { choice in
-            UIAction(title: choice.title, state: choice == engine ? .on : .off) { [weak web, defaults] _ in
-                BrowserMobileSearchEngineSetting.set(choice, defaults: defaults)
-                web?.configuration?.title = choice.title
-                web?.accessibilityValue = choice.title
-            }
-        })
-        let ai = picker(BrowserStrings.settingsAISearchProvider, value: BrowserMobileAISearch.current(defaults).title)
-        ai.menu = BrowserMobileAISearch.menu(defaults: defaults) { [weak ai] value in
-            ai?.configuration?.title = value
-            ai?.accessibilityValue = value
-        }
+        picker(.searchEngine)
+        picker(.aiSearch)
         return card
     }
 

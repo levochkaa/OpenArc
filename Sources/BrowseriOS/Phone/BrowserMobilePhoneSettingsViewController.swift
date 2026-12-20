@@ -277,12 +277,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         refreshDefaultBrowser()
         // Archive's own page sets the same timing.
         refreshArchival()
-        // The search engine may have changed on its page.
-        if let index = rows.indices.first(where: { rows[$0].contains { $0.id == "browser.settings.searchEngine" } }),
-           let row = rows[index].firstIndex(where: { $0.id == "browser.settings.searchEngine" })
-        {
-            rows[index][row].value = BrowserMobileSearchEngineSetting.current(defaults).title
-            tableView.reloadRows(at: [IndexPath(row: row, section: index)], with: .none)
+        for choice in BrowserMobileChoiceList.Setting.allCases {
+            updateValue(choice.selection(in: defaults).title, ofRow: "browser.settings." + choice.rawValue)
         }
     }
 
@@ -400,27 +396,9 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 },
             ],
             [
-                .init(
-                    title: String(mobile: "Search Engine"),
-                    symbol: "magnifyingglass",
-                    color: .systemBlue,
-                    id: "browser.settings.searchEngine",
-                    isEnabled: true,
-                    value: BrowserMobileSearchEngineSetting.current(defaults).title,
-                )
-                    { [weak self] in self?.showSearchEngines() },
-                .init(
-                    title: BrowserStrings.settingsAISearchProvider,
-                    symbol: "text.bubble.fill", color: .systemIndigo, id: "browser.settings.aiSearch",
-                    isEnabled: true, value: BrowserMobileAISearch.current(defaults).title, opensPage: false,
-                    menu: { [weak self] in
-                        guard let self else { return UIMenu(children: []) }
-                        return BrowserMobileAISearch.menu(defaults: defaults) { [weak self] value in
-                            self?.updateValue(value, ofRow: "browser.settings.aiSearch")
-                        }
-                    },
-                ) {},
-                tabLayoutRow(),
+                choiceRow(.searchEngine, symbol: "magnifyingglass", color: .systemBlue),
+                choiceRow(.aiSearch, symbol: "text.bubble.fill", color: .systemIndigo),
+                choiceRow(.tabLayout, symbol: "square.grid.2x2.fill", color: .systemTeal),
                 .init(
                     title: BrowserAppLanguage.title,
                     symbol: "globe",
@@ -628,32 +606,21 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         ) {}]
     }
 
-    private func tabLayoutRow() -> Row {
-        let id = "browser.settings.tabLayout"
-        return .init(
-            title: String(mobile: "Tab Layout"),
-            symbol: "square.grid.2x2.fill",
-            color: .systemTeal,
-            id: id,
+    private func choiceRow(_ choice: BrowserMobileChoiceList.Setting, symbol: String, color: UIColor) -> Row {
+        .init(
+            title: choice.title,
+            symbol: symbol,
+            color: color,
+            id: "browser.settings." + choice.rawValue,
             isEnabled: true,
-            value: BrowserMobileTabLayout.current(defaults).title,
-            opensPage: false,
-            menu: { [weak self] in
-                guard let self else { return UIMenu(children: []) }
-                let current = BrowserMobileTabLayout.current(defaults)
-                return UIMenu(children: BrowserMobileTabLayout.allCases.map { layout in
-                    UIAction(
-                        title: layout.title,
-                        identifier: .init(id + "." + layout.rawValue),
-                        state: current == layout ? .on : .off,
-                    ) { [weak self] _ in
-                        guard let self else { return }
-                        layout.save(in: defaults)
-                        updateValue(layout.title, ofRow: id)
-                    }
-                })
-            },
-        ) {}
+            value: choice.selection(in: defaults).title,
+        ) { [weak self] in
+            guard let self else { return }
+            navigationController?.pushViewController(
+                BrowserMobileChoiceList(choice, defaults: defaults),
+                animated: true,
+            )
+        }
     }
 
     private func archivalMenu() -> UIMenu {
@@ -849,11 +816,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         navigationController?.pushViewController(archive, animated: true)
     }
 
-    private func showSearchEngines() {
-        let controller = BrowserMobileSearchEnginesViewController(defaults: defaults)
-        navigationController?.pushViewController(controller, animated: true)
-    }
-
     private func exportTabURLs() {
         guard let text = Self.exportedURLs(workspace.tabs) else { return }
         let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
@@ -911,49 +873,102 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     }
 }
 
-// MARK: - BrowserMobileSearchEnginesViewController
+// MARK: - BrowserMobileChoiceList
 
-/// The search engines to choose from, the chosen one checked.
-final class BrowserMobileSearchEnginesViewController: UITableViewController {
-    // MARK: Private
+final class BrowserMobileChoiceList: UITableViewController {
+    enum Setting: String, CaseIterable {
+        case searchEngine, aiSearch, tabLayout
 
+        var title: String {
+            switch self {
+            case .searchEngine: String(mobile: "Search Engine")
+            case .aiSearch: BrowserStrings.settingsAISearchProvider
+            case .tabLayout: String(mobile: "Tab Layout")
+            }
+        }
+
+        @MainActor func selection(in defaults: UserDefaults) -> (id: String, title: String) {
+            switch self {
+            case .searchEngine:
+                let engine = BrowserMobileSearchEngineSetting.current(defaults)
+                return (engine.rawValue, engine.title)
+            case .aiSearch:
+                let provider = BrowserMobileAISearch.current(defaults)
+                return (provider.rawValue, provider.title)
+            case .tabLayout:
+                let layout = BrowserMobileTabLayout.current(defaults)
+                return (layout.rawValue, layout.title)
+            }
+        }
+    }
+
+    private struct Option {
+        let id: String
+        let title: String
+        let select: () -> Void
+    }
+
+    var onSelection: ((String) -> Void)?
+
+    private let options: [Option]
+    private let setting: Setting
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults) {
+    init(_ setting: Setting, defaults: UserDefaults) {
+        self.setting = setting
         self.defaults = defaults
+        self.options =
+            switch setting {
+            case .searchEngine: BrowserSearchEngine.allCases.map { engine in
+                    Option(id: engine.rawValue, title: engine.title) { BrowserMobileSearchEngineSetting.set(
+                        engine,
+                        defaults: defaults,
+                    ) }
+                }
+            case .aiSearch: BrowserMobileAISearch.allCases.map { provider in
+                    Option(id: provider.rawValue, title: provider.title) { provider.save(in: defaults) }
+                }
+            case .tabLayout: BrowserMobileTabLayout.allCases.map { layout in
+                    Option(id: layout.rawValue, title: layout.title) { layout.save(in: defaults) }
+                }
+            }
         super.init(style: .insetGrouped)
-        title = String(mobile: "Search Engine")
+        title = setting.title
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        tableView.accessibilityIdentifier = "browser.searchEngines"
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Engine")
+        tableView.accessibilityIdentifier =
+            switch setting {
+            case .searchEngine: "browser.searchEngines"
+            case .aiSearch: "browser.aiSearchProviders"
+            case .tabLayout: "browser.tabLayouts"
+            }
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Option")
     }
 
-    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
-        BrowserSearchEngine.allCases.count
-    }
+    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { options.count }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let engine = BrowserSearchEngine.allCases[indexPath.row]
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Engine", for: indexPath)
+        let option = options[indexPath.row]
+        let cell = tableView.dequeueReusableCell(withIdentifier: "Option", for: indexPath)
         var content = UIListContentConfiguration.cell()
-        content.text = engine.title
+        content.text = option.title
         cell.contentConfiguration = content
-        cell.accessoryType = engine == BrowserMobileSearchEngineSetting.current(defaults) ? .checkmark : .none
-        cell.accessibilityIdentifier = "browser.searchEngine.\(engine.rawValue)"
+        cell.accessoryType = option.id == setting.selection(in: defaults).id ? .checkmark : .none
+        cell.accessibilityIdentifier = "browser." + setting.rawValue + "." + option.id
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        BrowserMobileSearchEngineSetting.set(BrowserSearchEngine.allCases[indexPath.row], defaults: defaults)
+        let option = options[indexPath.row]
+        option.select()
         for cell in tableView.visibleCells {
-            guard let path = tableView.indexPath(for: cell) else { continue }
-            cell.accessoryType = path == indexPath ? .checkmark : .none
+            cell.accessoryType = tableView.indexPath(for: cell) == indexPath ? .checkmark : .none
         }
+        onSelection?(option.title)
     }
 }

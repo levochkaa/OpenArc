@@ -41,20 +41,6 @@ enum BrowserMobileAISearch: String, CaseIterable {
         defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .googleAI
     }
 
-    @MainActor static func menu(defaults: UserDefaults, changed: @escaping (String) -> Void) -> UIMenu {
-        let selected = current(defaults)
-        return UIMenu(options: .singleSelection, children: allCases.map { choice in
-            UIAction(
-                title: choice.title,
-                identifier: .init("browser.aiSearch." + choice.rawValue),
-                state: choice == selected ? .on : .off,
-            ) { _ in
-                choice.save(in: defaults)
-                changed(choice.title)
-            }
-        })
-    }
-
     func save(in defaults: UserDefaults) {
         defaults.set(rawValue, forKey: Self.key)
     }
