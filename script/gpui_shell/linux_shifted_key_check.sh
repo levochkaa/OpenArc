@@ -29,15 +29,25 @@ check() {
         failures=$((failures + 1))
     fi
 }
-xdotool windowraise "$browser" windowfocus "$browser" mousemove 733 673 click 1 sleep .5 key ctrl+shift+2
+focus_page() {
+    # The first click can give the shell focus while a new split is settling.
+    xdotool mousemove "$1" "$2" click 1 sleep .6 click 1 sleep .45
+    local focused
+    focused=$(xdotool getwindowfocus -f)
+    [[ $focused != "$browser" ]]
+    xwininfo -id "$browser" -tree | grep -i " $(printf '%#x' "$focused") " >/dev/null
+}
+xdotool windowraise "$browser" windowfocus "$browser"
+focus_page 733 673
+xdotool key ctrl+shift+2
 check capture '"capture_overlay":true'
 xdotool key Escape sleep .6 mousemove 211 641 click 1 sleep .35 key alt+shift+equal sleep 1.3
 xdotool mousemove 561 593 click 1 sleep 1.1
-xdotool mousemove 1170 345 click 1
+focus_page 1170 345
 check initial '"shown":"Blue"'
 xdotool key alt+shift+1
 check left '"shown":"Green"'
-xdotool mousemove 466 355 click 1
+focus_page 466 355
 check control '"shown":"Green"'
 xdotool key alt+shift+2
 check right '"shown":"Blue"'
