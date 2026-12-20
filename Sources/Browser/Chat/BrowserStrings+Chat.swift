@@ -174,40 +174,9 @@ extension BrowserStrings {
         )
     }
 
-    static var settingsDictationEngine: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.dictation_engine",
-        comment: "Settings picker: what turns the chat's dictation into text.",
-    ) }
-    static var settingsDictationEngineDetail: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.dictation_engine_detail",
-        comment: "Under the dictation picker in Settings.",
-    ) }
-    static var settingsDictationSystem: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.dictation_system",
-        comment: "Dictation choice: macOS's own, on the Mac.",
-    ) }
-    static var settingsDictationWhisper: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.dictation_whisper",
-        comment: "Dictation choice: OpenAI's Whisper with the person's API key.",
-    ) }
-    static var settingsDictationLanguage: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.dictation_language",
-        comment: "Settings picker: the language dictation listens for.",
-    ) }
     static var settingsDictationLanguageAutomatic: String { BrowserAppLanguage.localized(
         "browser.settings.chat.dictation_language_automatic",
         comment: "Dictation language choice: the system's for macOS, any for Whisper.",
-    ) }
-    static var settingsDictationKey: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.dictation_key",
-        comment: "Settings field for the OpenAI API key dictation uses.",
-    ) }
-    static var settingsCreateDictationKey: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.create_key", comment: "Link to the OpenAI API keys page",
-    ) }
-    static var settingsDictationKeyDetail: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.dictation_key_detail",
-        comment: "Under the OpenAI key field in Settings.",
     ) }
 
     static var menuToggleChat: String { BrowserAppLanguage.localized(
@@ -221,14 +190,6 @@ extension BrowserStrings {
     static var chatHistory: String { BrowserAppLanguage.localized(
         "browser.chat.history",
         comment: "Button in the chat panel that lists earlier chats.",
-    ) }
-    static var settingsChatButton: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.button",
-        comment: "Settings switch that shows a Chat button next to the site controls.",
-    ) }
-    static var settingsChatButtonDetail: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.button_detail",
-        comment: "Under the Chat button switch in Settings.",
     ) }
     static var chatHTMLOpenInTab: String { BrowserAppLanguage.localized(
         "browser.chat.html_open_in_tab",
@@ -266,17 +227,9 @@ extension BrowserStrings {
         "browser.chat.delete",
         comment: "Removes the shown chat and its conversation.",
     ) }
-    static var chatClosePanel: String { BrowserAppLanguage.localized(
-        "browser.chat.close_panel",
-        comment: "Button that hides the chat panel.",
-    ) }
     static var menuNewChat: String { BrowserAppLanguage.localized(
         "browser.menu.new_chat",
         comment: "Menu and command that opens a new chat with the browser's assistant.",
-    ) }
-    static var commandBarAskChat: String { BrowserAppLanguage.localized(
-        "browser.command_bar.ask_chat",
-        comment: "Command bar row that starts a chat with the typed text.",
     ) }
     static var chatCallerName: String { BrowserAppLanguage.localized(
         "browser.chat.caller",
@@ -441,10 +394,6 @@ extension BrowserStrings {
     static var chatToolAppsReady: String { BrowserAppLanguage.localized(
         "browser.chat.tool.apps_ready",
         comment: "Assistant step: loaded what it needs to see and control the computer's apps.",
-    ) }
-    static var settingsChatSection: String { BrowserAppLanguage.localized(
-        "browser.settings.chat.section",
-        comment: "Settings section for the chat with the browser's assistant.",
     ) }
     static var settingsChatSignedOut: String { BrowserAppLanguage.localized(
         "browser.settings.chat.signed_out",

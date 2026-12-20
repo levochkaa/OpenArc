@@ -10,10 +10,7 @@
 "browser.space.delete_action" = "Delete Space";
 "browser.pinned_tab_folder.default_title" = "Untitled";
 "browser.pinned_tab_folder.new_action" = "New Folder";
-"browser.pinned_tab_folder.rename_action" = "Rename…";
-"browser.pinned_tab_folder.change_icon_action" = "Change Icon";
 "browser.pinned_tab_folder.no_icon_action" = "No Icon";
-"browser.pinned_tab_folder.delete_action" = "Delete";
 "browser.pinned_tab.back_to_pinned_url" = "Back to Pinned URL";
 "browser.pinned_tab.replace_url_with_current_action" = "Replace Pinned URL with Current";
 "browser.pinned_tab.edit_url_action" = "Edit Pinned URL…";
@@ -25,7 +22,6 @@
 "browser.navigation.refresh" = "Reload this page";
 "browser.navigation.stop_loading" = "Stop Loading";
 "browser.command_bar.placeholder" = "Search or Enter URL...";
-"browser.command_bar.ask_ai" = "Ask %@";
 "browser.command_bar.site_search.placeholder" = "Search...";
 "browser.command_bar.site_search.offer" = "Search %@";
 "browser.command_bar.site_search.scope" = "Searching %@";
@@ -49,16 +45,11 @@
 "browser.site_permission.other.linux" = "Use other features of your computer";
 "browser.site_permission.allow" = "Allow";
 "browser.site_permission.block" = "Block";
-"browser.site_permission.dismiss" = "Close";
 "browser.settings.site_permissions" = "Camera and Microphone";
 "browser.settings.site_permissions.detail" = "Sites remember your answer. Forget one to be asked again.";
 "browser.settings.site_permissions.empty" = "No sites have asked yet.";
 "browser.settings.site_permissions.forget" = "Forget";
 "browser.site_permission.title" = "%@ wants to";
-"browser.site_permission.notifications_off.title" = "Notifications are off for %@";
-"browser.site_permission.notifications_off.message" = "%1$@ can send notifications now, but macOS will show them only after you turn on notifications for %2$@ in System Settings.";
-"browser.site_permission.notifications_off.open_settings" = "Open System Settings";
-"browser.site_permission.notifications_off.not_now" = "Not Now";
 "browser.site_setting.camera" = "Camera";
 "browser.site_setting.microphone" = "Microphone";
 "browser.site_setting.location" = "Location";
@@ -190,7 +181,6 @@
 "browser.onboarding.import_primary_password" = "%1$@'s passwords stayed behind: a Primary Password locks them. Turn it off in %1$@'s settings, then import again.";
 "browser.screen_share.title" = "Share your screen with %@";
 "browser.screen_share.screens" = "Entire Screen";
-"browser.screen_share.windows" = "Windows";
 "browser.screen_share.share" = "Share";
 "browser.screen_share.cancel" = "Cancel";
 "browser.screen_share.needs_permission" = "Turn on OpenArc under Screen & System Audio Recording to choose a window. You can still share the entire screen.";
@@ -224,18 +214,11 @@
 "browser.bookmarks.cancel" = "Cancel";
 "browser.bookmarks.more_items" = "More Bookmarks";
 "browser.bookmarks.empty_folder" = "Empty";
-"browser.bookmarks.edit_address_action" = "Edit Address...";
-"browser.bookmarks.move_to_action" = "Move to";
 "browser.bookmarks.bar_destination" = "Bookmarks Bar";
-"browser.bookmarks.new_folder_action" = "New Folder...";
 "browser.bookmarks.delete_action" = "Delete";
 "browser.bookmarks.manage_action" = "Manage Bookmarks...";
-"browser.bookmarks.rename_prompt.title" = "Rename Bookmark";
-"browser.bookmarks.edit_address_prompt.title" = "Edit Address";
 "browser.bookmarks.new_folder_prompt.title" = "New Folder";
 "browser.bookmarks.open_all_action" = "Open All (%d)";
-"browser.bookmarks.import" = "Import Bookmarks";
-"browser.bookmarks.import.from" = "Import from %@";
 "browser.bookmarks.imported_from" = "Imported from %@";
 "browser.bookmarks.imported_html_folder" = "Imported Bookmarks";
 "browser.bookmarks.untitled_folder" = "Untitled Folder";
@@ -276,8 +259,6 @@
 "browser.find_bar.previous_match" = "Previous Match";
 "browser.find_bar.next_match" = "Next Match";
 "browser.find_bar.close" = "Close Find";
-"browser.loading.launching" = "Launching browser...";
-"browser.loading.opening_tab" = "Opening tab…";
 "browser.tab.creation_failed.title" = "Couldn’t Open This Tab";
 "browser.tab.creation_failed.message" = "Try opening this tab again.";
 "browser.tab.creation_failed.retry" = "Retry";
@@ -311,7 +292,6 @@
 "browser.about.made_possible.suffix" = ".";
 "browser.menu.undo" = "Undo";
 "browser.undo.move_action" = "Move";
-"browser.undo.copy_action" = "Copy";
 "browser.undo.rename_action" = "Rename";
 "browser.menu.redo" = "Redo";
 "browser.menu.cut" = "Cut";
@@ -332,7 +312,6 @@
 "browser.peek.address_placeholder" = "Search or enter address";
 "browser.peek.open_in" = "Open In";
 "browser.peek.open_in_prefix" = "Open in ";
-"browser.incognito.banner.title" = "Incognito";
 "browser.incognito.close.title" = "Close Incognito Window?";
 "browser.incognito.close.message" = "Closing this window will cancel downloads in progress.";
 "browser.incognito.tabs.title" = "Incognito Tabs";
@@ -523,7 +502,6 @@
 "browser.tab.move_to_new_window_action" = "Move to New Window";
 "browser.menu.close_tab" = "Close Tab";
 "browser.menu.enter_full_screen" = "Enter Full Screen";
-"browser.menu.exit_full_screen" = "Exit Full Screen";
 "browser.content.moved_page_show_here" = "Shown in Another Window";
 "browser.tab.archive_tabs_below_action" = "Archive Tabs Below";
 "browser.tab.duplicate_action" = "Duplicate";
@@ -542,7 +520,6 @@
 "browser.sad_tab.reload" = "reload";
 "browser.sad_tab.error_code" = "Error code: %d";
 "browser.mini_player.back_to_tab" = "Back to Tab";
-"browser.picture_in_picture.title" = "Picture in Picture";
 "browser.picture_in_picture.back_to_tab" = "Back to Tab";
 "browser.picture_in_picture.minimize" = "Minimize";
 "browser.picture_in_picture.close" = "Close";
@@ -553,7 +530,6 @@
 "browser.picture_in_picture.mute" = "Mute";
 "browser.picture_in_picture.unmute" = "Unmute";
 "browser.picture_in_picture.progress" = "Playback Position";
-"browser.picture_in_picture.live" = "LIVE";
 "browser.mini_player.previous_track" = "Previous Track";
 "browser.mini_player.next_track" = "Next Track";
 "browser.mini_player.play" = "Play";
@@ -575,7 +551,6 @@
 "browser.tab.copy_url_action" = "Copy URL";
 "browser.site_control_center.action" = "Site Control Center";
 "browser.menu.capture_area" = "Capture…";
-"browser.capture_area.accessibility" = "Drag to outline the part of the page to copy";
 "browser.site.capture_full_page" = "Capture Full Page";
 "browser.site.show_as_toolbar" = "Show as Toolbar";
 "browser.site.show_in_sidebar" = "Show in Sidebar";
@@ -647,7 +622,6 @@
 "browser.sync.account.delete_message" = "This deletes your account from the sync server, with the Spaces, tabs and Boosts synced to it. Your other devices stop syncing. You can’t undo this.\n\nSpaces, tabs, Boosts, history and passwords on this Mac stay here.";
 "browser.sync.account.delete_message.windows" = "This deletes your account from the sync server, with the Spaces, tabs and Boosts synced to it. Your other devices stop syncing. You can’t undo this.\n\nSpaces, tabs, Boosts, history and passwords on this computer stay here.";
 "browser.sync.account.delete_message.linux" = "This deletes your account from the sync server, with the Spaces, tabs and Boosts synced to it. Your other devices stop syncing. You can’t undo this.\n\nSpaces, tabs, Boosts, history and passwords on this computer stay here.";
-"browser.sync.account.delete_clear_browsing_data" = "Then clear browsing data on this Mac";
 "browser.sync.account.delete_confirm" = "Delete Account";
 "browser.sync.account.delete_cancel" = "Cancel";
 "browser.sync.account.deleting" = "Deleting account…";
@@ -811,24 +785,8 @@
 "browser.settings.temporary_tabs.sync_unavailable" = "Automatic archiving is off for synced profiles on this Mac.";
 "browser.settings.temporary_tabs.save_failed" = "Couldn’t save the archive timing. Try again.";
 "browser.settings.temporary_tabs.load_failed" = "Couldn’t load auto-archive settings. Try again.";
-"browser.permissions.notifications.title" = "Allow notifications for this site?";
-"browser.permissions.notifications.message" = "%@ wants to send notifications.";
-"browser.permissions.allow" = "Allow";
-"browser.permissions.dont_allow" = "Don't Allow";
 "browser.save_page.error.title" = "Unable to Save Page";
-"browser.save_page.error.default" = "The page could not be saved.";
 "browser.save_page.error.browser_save_failed" = "The browser could not save the page.";
-"browser.save_page.error.devtools_detached" = "The browser detached from DevTools before the page save completed.";
-"browser.save_page.error.inspect_resources" = "The browser could not inspect the page resources.";
-"browser.save_page.error.invalid_resource_payload" = "The browser returned an invalid resource payload.";
-"browser.save_page.error.serialize_document" = "The browser could not serialize the page document.";
-"browser.save_page.error.invalid_resource_tree" = "The browser returned an invalid resource tree.";
-"browser.save_page.error.create_snapshot" = "The browser could not create a single-file snapshot.";
-"browser.save_page.error.invalid_snapshot_payload" = "The browser returned an invalid snapshot payload.";
-"browser.save_page.error.empty_snapshot" = "The browser returned an empty single-file snapshot.";
-"browser.save_page.error.snapshot_detached" = "The browser detached from DevTools before the single-file snapshot completed.";
-"browser.save_page.error.invalid_location" = "The selected save location is invalid.";
-"browser.save_page.error.start_snapshot" = "The browser could not start a single-file snapshot.";
 "browser.save_page.title" = "Save Page";
 "browser.save_page.prompt" = "Save";
 "browser.save_page.format" = "Format:";
@@ -836,16 +794,13 @@
 "browser.save_page.format.single_file" = "Webpage, Single File";
 "browser.save_page.format.html_only" = "Webpage, HTML Only";
 "browser.save_page.default_filename" = "page";
-"browser.session.recovery.title" = "Tabs and Spaces Aren't Saved";
 "browser.session.recovery.retry_message" = "Your changes are still in this window. Retry saving them, or save a copy before closing. Sync is paused until saving succeeds.";
-"browser.session.recovery.terminal_message" = "These changes can't be saved. Save a copy before closing without saving. Sync is paused to protect your changes.";
 "browser.session.recovery.retry" = "Retry";
 "browser.session.recovery.save_copy" = "Save a Copy…";
 "browser.session.recovery.export_failed" = "Unable to Save Session Copy";
 "browser.session.recovery.close_title" = "Close Without Saving Your Changes?";
 "browser.session.recovery.close_message" = "Some changes to tabs and Spaces have not been saved. Cancel to return to your windows and save a copy. Closing without saving loses those changes.";
 "browser.session.recovery.close_without_saving" = "Close Without Saving";
-"browser.session.recovery.close_profile_before_deleting" = "Close this profile's window before deleting it.";
 
 // Durable profile Archive.
 "browser.archive.title" = "Archive";
@@ -900,7 +855,6 @@
 "browser.space.creation.create" = "Create Space";
 "browser.space.creation.cancel" = "Cancel";
 "browser.dock_menu.new_space" = "New Space";
-"browser.dock_menu.new_folder" = "New Folder";
 "browser.dock_menu.new_split" = "New Split";
 "browser.dock_menu.new_tab" = "New Tab";
 "browser.menu.view_library" = "View Library";
@@ -941,8 +895,6 @@
 "browser.context.cast" = "Cast…";
 "browser.context.translate_to" = "Translate to %@";
 "browser.context.speech" = "Speech";
-"browser.context.start_speaking" = "Start Speaking";
-"browser.context.stop_speaking" = "Stop Speaking";
 "browser.context.open_link_split_view" = "Open Link in Split View";
 "browser.context.open_link_little_window" = "Open Link in Small Window";
 "browser.context.open_link_incognito" = "Open Link in Incognito Window";
@@ -962,8 +914,6 @@
 "browser.context.language_settings" = "Language Settings";
 "browser.context.writing_direction" = "Writing Direction";
 "browser.context.direction_default" = "Default";
-"browser.context.direction_ltr" = "Left to Right";
-"browser.context.direction_rtl" = "Right to Left";
 "browser.context.copy_media_address" = "Copy Video Address";
 "browser.context.undo" = "Undo";
 "browser.context.redo" = "Redo";
@@ -1017,7 +967,6 @@
 "browser.context.media_controls" = "Show All Controls";
 "browser.context.save_video_frame" = "Save Video Frame As…";
 "browser.context.copy_video_frame" = "Copy Video Frame";
-"browser.context.video_frame_file_name" = "Video Frame.png";
 
 "browser.menu.import_from_browser" = "Import from Another Browser…";
 "browser.menu.blank_window" = "Blank Window";
@@ -1173,13 +1122,10 @@
 "browser.settings.recent_pages_previews" = "Preview recent pages on Linear, Notion and Figma";
 "browser.capture.portrait" = "Capture in Portrait Mode";
 "browser.live_folders.menu" = "Live Folders";
-"browser.live_folders.github" = "GitHub";
 "browser.site_setting.sidebar_preview" = "Hover Preview";
 "browser.site_setting.developer_mode" = "Developer Mode";
 "browser.site_setting.on" = "On";
 "browser.site_setting.off" = "Off";
-"browser.site_setting.turn_on" = "On";
-"browser.site_setting.turn_off" = "Off";
 "browser.settings.sound_effects" = "Play sound effects";
 "browser.password.save_title" = "Save password for %@?";
 "browser.password.update_title" = "Update password for %@?";
@@ -1207,10 +1153,6 @@
 "browser.address.fill_detail" = "Only empty fields change";
 "browser.settings.addresses" = "Addresses";
 "browser.address.none_saved" = "No saved addresses";
-"browser.card.save_title" = "Save this card?";
-"browser.card.fill_title" = "Fill a card";
-"browser.card.fill_detail" = "You'll confirm with Touch ID or your password";
-"browser.card.fill_reason" = "fill a saved card";
 "browser.settings.cards" = "Cards";
 "browser.card.none_saved" = "No saved cards";
 "browser.pinned_tab_folder.new_nested" = "New Nested Folder…";
@@ -1223,12 +1165,6 @@
 "browser.menu.troubleshooting" = "Troubleshooting";
 "browser.menu.record_trace" = "Record Trace…";
 "browser.menu.task_manager" = "Open Task Manager";
-"browser.trace.duration" = "How long should the trace last?";
-"browser.trace.issue" = "What's the issue you've been seeing?";
-"browser.trace.start" = "Start Tracing";
-"browser.trace.recording" = "Recording…";
-"browser.trace.note" = "The trace stays on this Mac, in your Downloads. It can include the addresses of your open tabs.";
-"browser.trace.seconds" = "%d seconds";
 "browser.task_manager.task" = "Task";
 "browser.task_manager.memory" = "Memory";
 "browser.task_manager.cpu" = "CPU";
@@ -1358,18 +1294,11 @@
 "browser.settings.protected_video.reset.detail" = "Websites you opened in the other engine with View › Open Page in WebKit or Chromium, or that moved to WebKit for their video, open as recommended again.";
 "browser.settings.protected_video.reset.detail.windows" = "Websites you opened in the other engine from the View menu, or that moved to the system's web view for their video, open as recommended again.";
 "browser.settings.protected_video.reset.detail.linux" = "Websites you opened in the other engine from the View menu, or that moved to the system's web view for their video, open as recommended again.";
-"browser.protected_video.prompt.title" = "This video may need WebKit";
-"browser.protected_video.prompt.detail" = "%@ has protected video that Chromium can't play. WebKit plays it with Apple's FairPlay.";
-"browser.protected_video.prompt.open" = "Open in WebKit";
-"browser.protected_video.prompt.stay" = "Stay on Page";
-"browser.protected_video.prompt.never" = "Don't Ask Again";
 "browser.menu.boost_this_site" = "New Boost";
 "browser.menu.edit_boost" = "Edit Boost";
 "browser.menu.view_boosts" = "View Boosts";
 "browser.menu.view_boosts_ellipsis" = "View Boosts…";
-"browser.boost.new_menu" = "New Boost";
 "browser.boost.default_title" = "My Boost";
-"browser.boost_editor.title" = "Boost";
 "browser.boost_editor.close" = "Close";
 "browser.boost_editor.undo" = "Undo";
 "browser.boost_editor.rename" = "Rename this Boost…";
@@ -1395,8 +1324,6 @@
 "browser.boost_editor.zap_hint" = "Click parts of the page to zap them. Press Esc when you're done.";
 "browser.boost_editor.remove_hidden_element" = "Restore";
 "browser.boost_editor.code" = "Code";
-"browser.boost_editor.css" = "CSS";
-"browser.boost_editor.javascript" = "JavaScript";
 "browser.boost_editor.css_detail" = "Applies as you type.";
 "browser.boost_editor.javascript_detail" = "Runs once each page has loaded. Saving it reloads this site's pages.";
 "browser.boost.rename_title" = "Rename this Boost";
@@ -1410,7 +1337,6 @@
 "browser.boost.rename_menu" = "Rename…";
 "browser.boost.delete_menu" = "Delete…";
 "browser.boost.edit" = "Edit Boost";
-"browser.boost.state_on" = "On";
 "browser.boost.state_off" = "Off";
 "browser.library.boosts" = "Boosts";
 "browser.library.empty_boosts" = "Nothing Boosted yet! Open the site control center on any site and press New Boost.";
@@ -1619,7 +1545,6 @@
 "browser.easel.delete_message" = "Doing so will delete the Easel permanently.";
 "browser.easel.delete_confirm" = "Delete";
 "browser.easel.open_menu" = "Open";
-"browser.capture.toast_new_easel" = "Send to New Easel";
 "browser.easel.text_larger" = "Larger Text";
 "browser.easel.text_smaller" = "Smaller Text";
 "browser.easel.text_font" = "Change Font";
@@ -1703,7 +1628,6 @@
 
 /* Max */
 "browser.max.title" = "Max";
-"browser.max.banner" = "Max, powered by Apple Intelligence";
 "browser.max.intro" = "Max uses Apple Intelligence on this Mac to tidy your tabs and downloads, preview links, and answer questions.";
 "browser.max.enable" = "Enable Max";
 "browser.max.turn_on_all" = "Turn On All";
@@ -1777,18 +1701,9 @@
 "browser.max.picture.ask" = "Ask anything";
 
 /* Page tools: instant answers, reader, page watches and the rest (BrowserStrings+PageTools.swift). */
-"browser.instant_answer.high_low" = "H %1$@ L %2$@";
 "browser.instant_answer.copied" = "Copied";
 "browser.instant_answer.copy_hint" = "Click to copy";
 "browser.instant_answer.open_hint" = "Click to open";
-"browser.weather.clear" = "Clear";
-"browser.weather.partly_cloudy" = "Partly Cloudy";
-"browser.weather.cloudy" = "Cloudy";
-"browser.weather.fog" = "Fog";
-"browser.weather.drizzle" = "Drizzle";
-"browser.weather.rain" = "Rain";
-"browser.weather.snow" = "Snow";
-"browser.weather.thunderstorm" = "Thunderstorm";
 "browser.command_bar.search_menu" = "Search Engine and Recent Searches";
 "browser.command_bar.search_engine_section" = "Search Engine";
 "browser.command_bar.recent_searches_section" = "Recent Searches";
@@ -1810,8 +1725,6 @@
 "browser.reader.theme.sepia" = "Sepia";
 "browser.reader.theme.gray" = "Gray";
 "browser.reader.theme.dark" = "Dark";
-"browser.reader.unavailable" = "Reader is not available for this page";
-"browser.video_viewer.no_video" = "No video on this page";
 "browser.hide_items.hint" = "Click parts of the page to hide them. Press Esc when you're done.";
 "browser.highlight.no_selection" = "Select text on the page to highlight it";
 "browser.highlight.added" = "Highlighted and added to the note “%@”";

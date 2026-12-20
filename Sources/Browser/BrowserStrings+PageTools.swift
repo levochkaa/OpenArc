@@ -7,86 +7,6 @@ import Foundation
 extension BrowserStrings {
     // MARK: Instant answers
 
-    static func instantAnswerHighLow(_ high: String, low: String) -> String {
-        String(
-            format: BrowserAppLanguage.localized(
-                "browser.instant_answer.high_low",
-                comment: "Today's highest and lowest temperature in the command bar's weather answer.",
-            ),
-            high, low,
-        )
-    }
-
-    static var instantAnswerCopied: String { BrowserAppLanguage.localized(
-        "browser.instant_answer.copied",
-        comment: "Shown on the command bar's answer after a click copied it.",
-    ) }
-
-    static var instantAnswerCopyHint: String { BrowserAppLanguage.localized(
-        "browser.instant_answer.copy_hint",
-        comment: "Tooltip of a command bar answer that a click copies.",
-    ) }
-
-    static var instantAnswerOpenHint: String { BrowserAppLanguage.localized(
-        "browser.instant_answer.open_hint",
-        comment: "Tooltip of a command bar answer that a click opens.",
-    ) }
-
-    static var weatherClear: String { BrowserAppLanguage.localized(
-        "browser.weather.clear",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var weatherPartlyCloudy: String { BrowserAppLanguage.localized(
-        "browser.weather.partly_cloudy",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var weatherCloudy: String { BrowserAppLanguage.localized(
-        "browser.weather.cloudy",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var weatherFog: String { BrowserAppLanguage.localized(
-        "browser.weather.fog",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var weatherDrizzle: String { BrowserAppLanguage.localized(
-        "browser.weather.drizzle",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var weatherRain: String { BrowserAppLanguage.localized(
-        "browser.weather.rain",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var weatherSnow: String { BrowserAppLanguage.localized(
-        "browser.weather.snow",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var weatherThunderstorm: String { BrowserAppLanguage.localized(
-        "browser.weather.thunderstorm",
-        comment: "Weather condition in the command bar's weather answer.",
-    ) }
-
-    static var commandBarSearchMenu: String { BrowserAppLanguage.localized(
-        "browser.command_bar.search_menu",
-        comment: "Tooltip and accessibility label of the magnifier in the command bar's field, which opens a menu.",
-    ) }
-
-    static var commandBarSearchEngineSection: String { BrowserAppLanguage.localized(
-        "browser.command_bar.search_engine_section",
-        comment: "Section heading in the menu of the command bar's magnifier.",
-    ) }
-
-    static var commandBarRecentSearchesSection: String { BrowserAppLanguage.localized(
-        "browser.command_bar.recent_searches_section",
-        comment: "Section heading in the menu of the command bar's magnifier.",
-    ) }
-
     // MARK: Page tools
 
     static var menuBackToSearchResults: String { BrowserAppLanguage.localized(
@@ -129,16 +49,6 @@ extension BrowserStrings {
         comment: "Command: turns Adaptive Dark Mode on, or off or back on for the shown site.",
     ) }
 
-    static var menuRecentlyClosed: String { BrowserAppLanguage.localized(
-        "browser.menu.recently_closed",
-        comment: "Submenu and menu heading listing the latest closed tabs.",
-    ) }
-
-    static var menuRecentlyClosedEmpty: String { BrowserAppLanguage.localized(
-        "browser.menu.recently_closed_empty",
-        comment: "Disabled item in the Recently Closed menu when there are none.",
-    ) }
-
     static var readerSummarize: String { BrowserAppLanguage.localized(
         "browser.reader.summarize",
         comment: "Button at the top of Reader that asks Apple Intelligence for a summary.",
@@ -179,81 +89,11 @@ extension BrowserStrings {
         comment: "Reader theme name.",
     ) }
 
-    static var readerUnavailable: String { BrowserAppLanguage.localized(
-        "browser.reader.unavailable",
-        comment: "Note at the page's corner when the page has no article to show in Reader.",
-    ) }
-
-    static var videoViewerNoVideo: String { BrowserAppLanguage.localized(
-        "browser.video_viewer.no_video",
-        comment: "Note at the page's corner when the video viewer finds no video.",
-    ) }
-
-    static var hideDistractingItemsHint: String { BrowserAppLanguage.localized(
-        "browser.hide_items.hint",
-        comment: "Note at the page's corner while Hide Distracting Items runs.",
-    ) }
-
-    static var highlightNoSelection: String { BrowserAppLanguage.localized(
-        "browser.highlight.no_selection",
-        comment: "Note at the page's corner when Highlight Selection finds no selected text.",
-    ) }
-
-    static func highlightAdded(_ title: String) -> String {
-        String(
-            format: BrowserAppLanguage.localized(
-                "browser.highlight.added",
-                comment: "Note at the page's corner after a highlight; the argument is the page's title, which is the note's.",
-            ),
-            title,
-        )
-    }
-
-    static var backToSearchResultsNone: String { BrowserAppLanguage.localized(
-        "browser.back_to_search_results.none",
-        comment: "Note at the page's corner when Back to Search Results finds no results page.",
-    ) }
-
-    static var contextHighlight: String { BrowserAppLanguage.localized(
-        "browser.context.highlight",
-        comment: "Page context menu item on selected text: marks it and adds it to the page's note.",
-    ) }
-
     // MARK: Notify Me
 
     static var menuWatchPage: String { BrowserAppLanguage.localized(
         "browser.menu.watch_page",
         comment: "Command: OpenArc checks the page and notifies when it changes the way the person describes.",
-    ) }
-
-    static var pageWatchTitle: String { BrowserAppLanguage.localized(
-        "browser.page_watch.title",
-        comment: "Title of the sheet that sets up a page watch.",
-    ) }
-
-    static var pageWatchIntro: String { BrowserAppLanguage.localized(
-        "browser.page_watch.intro",
-        comment: "Text under the Notify Me title.",
-    ) }
-
-    static var pageWatchQuestion: String { BrowserAppLanguage.localized(
-        "browser.page_watch.question",
-        comment: "Label above the field of the Notify Me sheet.",
-    ) }
-
-    static var pageWatchPlaceholder: String { BrowserAppLanguage.localized(
-        "browser.page_watch.placeholder",
-        comment: "Placeholder of the Notify Me field.",
-    ) }
-
-    static var pageWatchFrequency: String { BrowserAppLanguage.localized(
-        "browser.page_watch.frequency",
-        comment: "Label of the Notify Me frequency menu.",
-    ) }
-
-    static var pageWatchTime: String { BrowserAppLanguage.localized(
-        "browser.page_watch.time",
-        comment: "Label of the Notify Me time of day.",
     ) }
 
     static var pageWatchHourly: String { BrowserAppLanguage.localized(
@@ -291,29 +131,9 @@ extension BrowserStrings {
         )
     }
 
-    static var pageWatchWithoutIntelligence: String { BrowserAppLanguage.localized(
-        "browser.page_watch.without_intelligence",
-        comment: "Note in the Notify Me sheet when Apple Intelligence is unavailable.",
-    ) }
-
     static var pageWatchChanged: String { BrowserAppLanguage.localized(
         "browser.page_watch.changed",
         comment: "Notification text when a watched page changed and Apple Intelligence is unavailable.",
-    ) }
-
-    static var pageWatchDone: String { BrowserAppLanguage.localized(
-        "browser.page_watch.done",
-        comment: "Button that saves the Notify Me watch.",
-    ) }
-
-    static var pageWatchCancel: String { BrowserAppLanguage.localized(
-        "browser.page_watch.cancel",
-        comment: "Button that closes a page tool sheet without saving.",
-    ) }
-
-    static var pageWatchStop: String { BrowserAppLanguage.localized(
-        "browser.page_watch.stop",
-        comment: "Button that removes the page's watch.",
     ) }
 
     // MARK: Boost from a description
@@ -321,41 +141,6 @@ extension BrowserStrings {
     static var menuDescribeBoost: String { BrowserAppLanguage.localized(
         "browser.menu.describe_boost",
         comment: "Command: Apple Intelligence writes a Boost from what the person describes.",
-    ) }
-
-    static var boostDescriptionTitle: String { BrowserAppLanguage.localized(
-        "browser.boost_description.title",
-        comment: "Title of the sheet that writes a Boost from a description.",
-    ) }
-
-    static func boostDescriptionIntro(_ host: String) -> String {
-        String(
-            format: BrowserAppLanguage.localized(
-                "browser.boost_description.intro",
-                comment: "Text under the title; the argument is the site's host.",
-            ),
-            host,
-        )
-    }
-
-    static var boostDescriptionPlaceholder: String { BrowserAppLanguage.localized(
-        "browser.boost_description.placeholder",
-        comment: "Placeholder of the Boost description field.",
-    ) }
-
-    static var boostDescriptionCreate: String { BrowserAppLanguage.localized(
-        "browser.boost_description.create",
-        comment: "Button that writes the Boost.",
-    ) }
-
-    static var boostDescriptionBack: String { BrowserAppLanguage.localized(
-        "browser.boost_description.back",
-        comment: "Button that goes back to the kinds of Boosts.",
-    ) }
-
-    static var boostDescriptionWorking: String { BrowserAppLanguage.localized(
-        "browser.boost_description.working",
-        comment: "Status while Apple Intelligence writes the Boost.",
     ) }
 
     static var boostDescriptionEmpty: String { BrowserAppLanguage.localized(
@@ -461,15 +246,5 @@ extension BrowserStrings {
     static var boostExampleShowHeadings: String { BrowserAppLanguage.localized(
         "browser.boost_example.show_headings",
         comment: "Example Boost request.",
-    ) }
-
-    static var settingsAdaptiveDarkMode: String { BrowserAppLanguage.localized(
-        "browser.settings.general.adaptive_dark_mode",
-        comment: "Setting: websites show dark while the appearance is dark.",
-    ) }
-
-    static var settingsAdaptiveDarkModeDetail: String { BrowserAppLanguage.localized(
-        "browser.settings.general.adaptive_dark_mode.detail",
-        comment: "Adaptive Dark Mode setting description.",
     ) }
 }
