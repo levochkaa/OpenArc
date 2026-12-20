@@ -55,6 +55,30 @@ for mode in cancel restart; do
         xvfb-run -a -n 357 -s "-screen 0 1440x960x24 -nolisten tcp" dbus-run-session -- bash -seu <<'CHECK'
 windows() { xdotool search --onlyvisible --class openarc || true; }
 capture() { import -window root "$1.png"; }
+# Both Restart and Ctrl+Q show the same confirmation. Verify each transition
+# before sending the next input, or a missed Restart could pass as Cancel + Quit.
+check_dialog() {
+    python3 - "$1" <<'PYTHON'
+import subprocess, sys
+
+def crop(frame, bounds):
+    return subprocess.check_output(["convert", frame + ".png", "-crop", bounds,
+                                    "+repage", "-depth", "8", "RGB:-"])
+
+frame = sys.argv[1]
+# Inspect the primary button around the confirmation click, allowing for its
+# white label, keycap and hover changes. The fixture underneath is pale green.
+button = crop(frame, "80x30+834+500")
+blue = sum(b > max(r, g) + 50 for r, g, b in zip(button[::3], button[1::3], button[2::3]))
+if frame == "cancelled":
+    # Compare only the dialog area. The update toast can change independently.
+    bounds = "450x211+495+350"
+    if blue or crop(frame, bounds) != crop("downloaded", bounds):
+        sys.exit("Cancel did not restore the page before Ctrl+Q")
+elif blue < 1200:
+    sys.exit(f"{frame}: expected the confirmation dialog before clicking")
+PYTHON
+}
 wait_log() {
     for _ in {1..180}; do
         grep -Fq "$1" shell.log && return
@@ -83,14 +107,17 @@ capture downloaded
 xdotool mousemove 156 815 sleep .6 mousemove 150 806 sleep .3 click 1
 sleep 1
 capture prompt
+check_dialog prompt
 if [[ ${PWD##*/} == cancel ]]; then
     xdotool mousemove 759 515 click 1
     sleep 1
     sha256sum -c before.sha256
     capture cancelled
+    check_dialog cancelled
     xdotool windowfocus "$(windows | head -1)" key ctrl+q
     sleep 1
     capture quit
+    check_dialog quit
 fi
 xdotool mousemove 871 512 click 1
 wait_log "installed update $version"
@@ -99,10 +126,10 @@ sha256sum -c ../expected.sha256
 if [[ ${PWD##*/} == cancel ]]; then
     sleep 6
     capture stopped
-    [[ -z $(windows) ]] && ! grep -Fq "updates: version $version," shell.log || {
+    if [[ -n $(windows) ]] || grep -Fq "updates: version $version," shell.log; then
         echo "An ordinary Quit restarted the app after cancellation" >&2
         exit 1
-    }
+    fi
 else
     wait_log "updates: version $version,"
     sleep 5
