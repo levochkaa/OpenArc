@@ -137,6 +137,7 @@ impl Look {
             .justify_center()
             .child(gpui::svg().path(symbol.path).w(symbol.size.width).h(symbol.size.height).text_color(look.symbol))
     }
+    #[cfg(not(target_os = "macos"))]
     pub(crate) fn checkbox(self, id: &'static str, label: String, ticked: bool) -> gpui::Stateful<gpui::Div> {
         let look = self;
         div()

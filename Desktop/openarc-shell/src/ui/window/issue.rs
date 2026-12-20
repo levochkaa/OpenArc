@@ -1,4 +1,4 @@
-//! Help and the command bar open the same report. The preview is the exact attachment frozen when the form opens.
+//! Help and the command bar open the same report. The optional attachment is frozen when the form opens.
 use super::BrowserWindow;
 use crate::ui::{
     code_editor::{CodeEditor, CodeEditorEvent},
@@ -56,10 +56,10 @@ pub(super) fn open(cx: &mut App) {
     let diagnostics = owner
         .and_then(|handle| handle.read(cx).ok())
         .filter(|owner| !owner.is_incognito())
-        .map(|owner| owner.journal.preview())
+        .map(|owner| owner.journal.attachment())
         .unwrap_or_default();
     let display = crate::ui::front_display(cx);
-    let size = size(px(card::WIDTH), px(if diagnostics.is_empty() { 410. } else { 530. }));
+    let size = size(px(card::WIDTH), px(if diagnostics.is_empty() { 410. } else { 446. }));
     let bounds = display
         .as_ref()
         .map(|screen| WindowBounds::Windowed(super::windows::centered_in(screen.visible_bounds(), size)))
@@ -265,34 +265,35 @@ impl Render for Report {
                     }),
             )
             .when(!self.diagnostics.is_empty(), |v| {
-                v.child(
-                    look.checkbox("browser.report.attach", t("browser.report.attach"), self.attach)
-                        .accessibility_id("browser.report.attach")
-                        .when(!sending, |v| {
-                            v.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
-                                this.attach = !this.attach;
-                                cx.notify();
-                            }))
-                        }),
-                )
-            })
-            .when(self.attach, |v| {
+                let label = t("browser.report.attach");
+                let view = cx.entity().downgrade();
                 v.child(
                     div()
-                        .id("report-preview")
-                        .mt(px(9.))
-                        .h(px(106.))
+                        .flex()
                         .flex_none()
-                        .overflow_y_scroll()
-                        .rounded(px(card::FIELD_RADIUS))
-                        .p(px(8.))
-                        .bg(look.tile)
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
+                        .mt(px(16.))
                         .child(
-                            controls::text(self.diagnostics.clone(), 12., FontWeight::NORMAL, look.message)
-                                .font_family("monospace")
-                                .line_height(px(15.))
-                                .flex_none(),
-                        ),
+                            controls::text(label.clone(), card::TEXT_SIZE, FontWeight::NORMAL, look.message)
+                                .line_height(px(card::TEXT_LINE))
+                                .min_w_0(),
+                        )
+                        .child(controls::switch(
+                            "browser.report.attach",
+                            label,
+                            self.attach,
+                            !sending,
+                            &colors,
+                            move |on, _, cx| {
+                                view.update(cx, |this, cx| {
+                                    this.attach = on;
+                                    cx.notify();
+                                })
+                                .ok();
+                            },
+                        )),
                 )
             })
             .when(matches!(self.state, State::Failed | State::Limited), |v| {

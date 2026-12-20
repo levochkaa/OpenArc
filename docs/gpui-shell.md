@@ -325,14 +325,23 @@ Windows and Linux:
 ## Reporting a problem
 
 Help ▸ Report an Issue and the command bar (try `bug report` or `отправить баг`) open the same form. Each
-browser window has its own draft. The form previews the diagnostic attachment and lets you leave it out.
+browser window has its own draft. A switch includes or leaves out the diagnostic attachment.
 Describe the steps to reproduce the problem and what happened. Include a contact address if you want a reply.
 
-A regular window keeps up to 64 recent events in memory. The preview covers the last 15 minutes at the time
-the form opened. It shows the app and OS versions, architecture, relative times, page loads, renderer exits,
-tab selections and closes, session save failures and recoveries. Page events include the engine. The journal
-has no fields for addresses, titles, user input, browsing history or account identifiers. Private windows
-keep no journal. The form sends only what you enter and the preview if enabled.
+The first regular window starts a log for the browser process. All regular windows share one file in
+the session directory, `Diagnostics/session-<unix-nanoseconds>-<pid>.log`. The browser keeps the last
+five launches. Each file is capped at 10 MiB. When full, it drops the oldest quarter of the events,
+keeping the header and complete recent lines. Writes run on a worker. If the queue fills, the browser
+can skip disk entries to keep the UI responsive.
+
+Each entry records a window number, elapsed time, event and, for page events, engine. Events cover
+window opens and closes, page creation and loads, renderer exits, tab selections and closes, session
+save failures and recoveries. The header gives the app and OS versions and architecture. Private
+windows record nothing. No event accepts an address, title, user input, browsing history or account ID.
+
+When the form opens, it takes the recent events of that window only, up to 8192 bytes including the
+header. The switch includes that snapshot in the report. The form never reads a file for upload.
+Return adds a line, Command-Return (Ctrl-Enter on Windows and Linux) sends, and Escape closes the form.
 
 Send posts to `https://api.openarcbrowser.app/v1/issues` without account credentials. The server mails
 `support@openarcbrowser.app` and acknowledges the report after SMTP accepts it. After a failure the draft
@@ -685,8 +694,8 @@ slot.
 - The agent's `repl` ([agent-access.md](agent-access.md)) runs on the Mac alone (`agent/service/repl.rs`): the core
   has a sandboxed launch of the interpreter only there (`core_agent_repl_launch_command`). Linux needs the same for
   its confined plugin host, and Windows starts no plugin host yet.
-- On the Mac's WebKit and Ladybird pages Adaptive Dark Mode starts once a page has loaded, so a light page shows
-  light first; the AppKit interface's WebKit pages ran the script as each document started, in frames too.
+- Ladybird applies Adaptive Dark Mode after loading. WebKit on macOS installs the script at document start
+  in every frame while the feature is enabled.
 - A copy that never becomes the active app (`--parity-background`): its menu items stay disabled, and an
   extension's popup opens only once a page took the keyboard. What Chrome anchors to its hidden window (the print
   preview, a JavaScript dialog) shows over OpenArc's window from the moment a page shows there: the engine's layer

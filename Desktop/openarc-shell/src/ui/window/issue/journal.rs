@@ -168,7 +168,7 @@ impl Journal {
         self.recent.push_str(&line);
         trim_lines(&mut self.recent, ATTACHMENT_LIMIT);
     }
-    pub(super) fn preview(&self) -> String {
+    pub(super) fn attachment(&self) -> String {
         if self.window == 0 {
             return String::new();
         }
@@ -196,7 +196,7 @@ mod tests {
     fn private_windows_do_not_record_events() {
         let mut journal = Journal::new(true);
         journal.push(Event::RendererExited, None);
-        assert!(journal.recent.is_empty() && journal.preview().is_empty());
+        assert!(journal.recent.is_empty() && journal.attachment().is_empty());
     }
     #[test]
     fn the_attachment_keeps_whole_lines_and_fits_the_server_limit() {
