@@ -94,16 +94,20 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private var settleLink: CADisplayLink?
     private var settle: (start: CGFloat, target: CGFloat, began: CFTimeInterval)?
 
-    /// While scrubbing we draw between the two layouts without changing the
-    /// scroll view's axis, offset or gesture recognizers under the fingers.
     private var pinchFocus: Int?
+    private var pinchAnchor = CGPoint.zero
+    private var gridFocusY: CGFloat?
 
     /// During a page pinch, the page and its immediate neighbors travel above
     /// the stationary selector. Only three previews ever need a second view.
     private let zoomLayer = UIView()
     private let zoomBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
-    private var zoomCards = [Int: Card]()
+    private var zoomCards = [Int: (source: Card, copy: Card)]()
     private var zoomIndex = 0
+    private var zoomStart: UIUpdateLink?
+    private var zoomTracking: UIUpdateLink?
+    private var zoomTarget: BrowserMobileTabPinch?
+    private var zoomMotion = BrowserMobilePageZoom()
 
     var cardSize: CGSize {
         // A card is the page below the status bar, as wide as that is for
@@ -131,6 +135,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // The row pages by its own offset: a safe-area inset (the camera's
         // side in landscape) would shift every card off its place.
         scroller.contentInsetAdjustmentBehavior = .never
+        scroller.panGestureRecognizer.maximumNumberOfTouches = 1
         scroller.alwaysBounceHorizontal = true
         scroller.backgroundColor = .clear
         scroller.isAccessibilityElement = false
@@ -153,9 +158,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // Turning keeps the same card in the middle.
         isResizing = true
         defer { isResizing = false }
-        for view in [backdrop, cardsLayer, scroller] as [UIView] {
-            view.frame = bounds
-        }
+        backdrop.frame = bounds
+        scroller.frame = bounds
+        cardsLayer.bounds.size = bounds.size
+        cardsLayer.center = CGPoint(x: bounds.midX, y: bounds.midY)
         cards.values.forEach(applyCrop)
         if isGrid {
             let grid = grid
@@ -178,7 +184,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
-        if newWindow == nil { stopSettle() }
+        if newWindow == nil {
+            stopSettle()
+            zoomStart?.isEnabled = false
+            zoomStart = nil
+            stopTrackingPageZoom()
+        }
     }
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
@@ -202,33 +213,46 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func beginLayoutPinch(at point: CGPoint) {
+        guard !entries.isEmpty else { return }
         stopSettle()
+        // Capture the visible card before cancelling a pan or momentum.
+        // In the stack the exposed edge of a neighbor is not the focus.
+        pinchFocus = isGrid ? nearestIndex(to: point) : Int(clampedPosition(position).rounded())
+        pinchAnchor = point
         scroller.stopScrollingAndZooming()
-        pinchFocus = nearestIndex(to: point)
+        scroller.isScrollEnabled = false
     }
 
     func updateLayoutPinch(_ progress: CGFloat) {
-        guard let pinchFocus else { return }
-        layoutCards(
-            gridShare: isGrid ? 1 - progress : progress,
-            row: isGrid ? CGFloat(pinchFocus) : position,
-            scroll: isGrid ? scroller.contentOffset.y : gridOffset(revealing: pinchFocus),
+        guard pinchFocus != nil else { return }
+        // The layout stays intact under the fingers. Resistance increases
+        // smoothly past the switching threshold, even on a very wide pinch.
+        let delta = (isGrid ? 0.36 : -0.32) * tanh(progress)
+        let scale = 1 + delta
+        cardsLayer.transform = CGAffineTransform(
+            a: scale, b: 0, c: 0, d: scale,
+            tx: (bounds.midX - pinchAnchor.x) * delta,
+            ty: (bounds.midY - pinchAnchor.y) * delta,
         )
-        cards.values.forEach { $0.layoutIfNeeded() }
     }
 
     func endLayoutPinch(commit: Bool) {
-        let focus = pinchFocus
+        guard let focus = pinchFocus else { return }
         pinchFocus = nil
+        if commit, isGrid {
+            gridFocusY = cardFrame(index: focus, position: position).midY
+        }
         UIView.animate(
-            withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.19,
-            delay: 0,
-            options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction],
+            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32,
+            bounce: 0.13, initialSpringVelocity: 0, delay: 0,
+            options: [.beginFromCurrentState, .allowUserInteraction],
         ) {
+            self.cardsLayer.transform = .identity
             if commit { self.setGrid(!self.isGrid, animated: false, focus: focus) }
             self.layoutCards()
             self.cards.values.forEach { $0.layoutIfNeeded() }
         }
+        scroller.isScrollEnabled = true
     }
 
     func beginPageZoom(at index: Int, neighbors: Bool) {
@@ -243,28 +267,71 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         for i in entries.indices where i == index || (neighbors && abs(i - index) == 1) {
             let entry = entries[i]
             guard let source = cards[entry.id] else { continue }
-            let copy = source.previewCopy()
-            zoomCards[i] = copy
+            let copy = source.previewCopy(movingLivePicture: true)
+            zoomCards[i] = (source, copy)
             zoomLayer.addSubview(copy)
         }
     }
 
-    func updatePageZoom(_ progress: CGFloat, shift: CGFloat = 0) {
-        let landing = min(1, max(0, (progress - 0.55) / 0.45))
+    /// Commit the grid and full-size page before starting the animation
+    /// clock. Decoding the tiles in that first commit can take several frames.
+    func afterFirstGridFrame(_ start: @escaping @MainActor () -> Void) {
+        let link = UIUpdateLink(view: self)
+        link.addAction(to: .afterCATransactionCommit) { [weak self] link, _ in
+            link.isEnabled = false
+            self?.zoomStart = nil
+            start()
+        }
+        zoomStart = link
+        link.requiresContinuousUpdates = true
+        link.isEnabled = true
+    }
+
+    func trackPageZoom(_ motion: BrowserMobileTabPinch) {
+        zoomTarget = motion
+        guard zoomTracking == nil else { return }
+        zoomMotion = BrowserMobilePageZoom()
+        zoomMotion.follow(motion, at: CACurrentMediaTime())
+        // A held pinch sends no more gesture events. Keep following its
+        // position and timing the pause until the fingers lift.
+        let link = UIUpdateLink(view: self) { [weak self] _, _ in
+            guard let self, let zoomTarget else { return }
+            zoomMotion.follow(zoomTarget, at: CACurrentMediaTime())
+            updatePageZoom(zoomMotion.progress, shift: zoomMotion.shift, neighbors: zoomMotion.neighbors)
+        }
+        link.requiresContinuousUpdates = true
+        zoomTracking = link
+        link.isEnabled = true
+    }
+
+    func stopTrackingPageZoom() {
+        zoomTracking?.isEnabled = false
+        zoomTracking = nil
+        zoomTarget = nil
+    }
+
+    func updatePageZoom(_ progress: CGFloat, shift: CGFloat = 0, neighbors: CGFloat = 0) {
+        let t = min(1, max(0, (progress - 0.57) / 0.43))
+        let landing = t * t * (3 - 2 * t)
         zoomBlur.alpha = 1 - landing
-        let width = bounds.width * (1 - 0.55 * min(progress, 0.55))
+        let shrink = 1 - pow(1 - min(1, progress / 0.65), 1.45)
+        let width = bounds.width * (1 - 0.39 * shrink)
         let height = width * bounds.height / max(bounds.width, 1)
-        for (index, copy) in zoomCards {
+        for (index, pair) in zoomCards {
+            let copy = pair.copy
             let slot = CGFloat(index - zoomIndex) + shift
             let target = cardFrame(index: index, position: position)
-            let x = bounds.midX + slot * (width + 16)
+            let side = CGFloat(index - zoomIndex)
+            let gap = min(36, bounds.width * 0.035)
+            let entrance = side * bounds.width * 0.42 * (1 - neighbors)
+            let x = bounds.midX + slot * (width + gap) + entrance
             let y = bounds.midY
             copy.center = CGPoint(x: x + (target.midX - x) * landing, y: y + (target.midY - y) * landing)
             copy.bounds.size = CGSize(
                 width: width + (target.width - width) * landing,
                 height: height + (target.height - height) * landing,
             )
-            copy.alpha = index == zoomIndex ? 1 : 1 - landing
+            copy.alpha = index == zoomIndex ? 1 : (1 - landing) * min(1, neighbors * 3)
             copy.setZoomCorner(progress: progress, grid: isGrid)
             copy.layoutIfNeeded()
         }
@@ -273,7 +340,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func endPageZoom() {
         zoomLayer.removeFromSuperview()
         zoomBlur.removeFromSuperview()
-        zoomCards.values.forEach { $0.removeFromSuperview() }
+        for (source, copy) in zoomCards.values {
+            if let live = copy.livePicture {
+                copy.livePicture = nil
+                source.livePicture = live
+            }
+            copy.removeFromSuperview()
+        }
         zoomCards.removeAll()
     }
 
@@ -371,7 +444,20 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     /// Places the cards of the tabs `includes` picks, all of them by default.
     func layoutCards(where includes: (String) -> Bool = { _ in true }) {
-        layoutCards(gridShare: isGrid ? 1 : 0, row: position, scroll: scroller.contentOffset.y, where: includes)
+        for (index, entry) in entries.enumerated() where includes(entry.id) {
+            guard let card = cards[entry.id], card !== liftedCard, !card.isDetached else { continue }
+            let frame = cardFrame(index: index, position: position)
+            card.bounds.size = frame.size
+            card.center = CGPoint(x: frame.midX, y: frame.midY)
+            card.gridShare = isGrid ? 1 : 0
+            let offset = CGFloat(index) - position
+            card.titleAlpha = isGrid ? 1 : (offset < 0 ? max(0, 1 + 0.32 * offset) : min(1, max(0, 2 - offset)))
+            card.nameAlpha = isGrid ? 1 : max(0, 1 - abs(offset) * 1.4)
+            card.depthDim = isGrid ? 0 : 0.17 * min(max(-offset, 0), 2)
+            card.titleRoom = !isGrid && index + 1 < entries.count
+                ? rowFrame(index: index + 1, position: position).minX - frame.minX
+                : nil
+        }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -421,10 +507,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     private func gridOffset(revealing index: Int) -> CGFloat {
-        min(
-            max(0, grid.frame(at: index).maxY + 96 + safeAreaInsets.bottom - bounds.height),
-            grid.contentHeight - bounds.height,
-        )
+        let tile = grid.frame(at: index)
+        let top = safeAreaInsets.top + 29
+        let bottom = bounds.height - 96 - safeAreaInsets.bottom
+        let center = min(bottom - tile.height / 2, max(top + tile.height / 2, gridFocusY ?? bottom))
+        return min(max(0, tile.midY - center), grid.contentHeight - bounds.height)
     }
 
     private func rowFrame(index: Int, position: CGFloat) -> CGRect {
@@ -457,32 +544,6 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             x: frame.minX, y: frame.minY + frame.height * (1 - shrink) / 2,
             width: frame.width * shrink, height: frame.height * shrink,
         )
-    }
-
-    private func layoutCards(
-        gridShare: CGFloat,
-        row: CGFloat,
-        scroll: CGFloat,
-        where includes: (String) -> Bool = { _ in true },
-    ) {
-        let grid = grid
-        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * gridShare }
-        for (index, entry) in entries.enumerated() where includes(entry.id) {
-            guard let card = cards[entry.id], card !== liftedCard, !card.isDetached else { continue }
-            let tile = grid.frame(at: index).offsetBy(dx: 0, dy: -scroll)
-            let stack = gridShare == 1 ? tile : rowFrame(index: index, position: row)
-            card.bounds.size = CGSize(width: mix(stack.width, tile.width), height: mix(stack.height, tile.height))
-            card.center = CGPoint(x: mix(stack.midX, tile.midX), y: mix(stack.midY, tile.midY))
-            card.gridShare = gridShare
-            let offset = CGFloat(index) - row
-            // Neighbors keep their icons. In the row, only the focused card has a title.
-            card.titleAlpha = mix(offset < 0 ? max(0, 1 + 0.32 * offset) : min(1, max(0, 2 - offset)), 1)
-            card.nameAlpha = mix(max(0, 1 - abs(offset) * 1.4), 1)
-            card.depthDim = (1 - gridShare) * 0.17 * min(max(-offset, 0), 2)
-            card.titleRoom = gridShare < 1 && index + 1 < entries.count
-                ? mix(rowFrame(index: index + 1, position: row).minX - stack.minX, tile.width)
-                : nil
-        }
     }
 
     private func nearestIndex(to point: CGPoint) -> Int? {
@@ -881,14 +942,21 @@ extension BrowserMobileTabSwitcherView {
             reloadIcon()
         }
 
-        func previewCopy() -> Card {
+        func previewCopy(movingLivePicture: Bool = false) -> Card {
             let copy = Card()
             if let entry { copy.show(entry) }
             copy.titleAlpha = 0
             copy.crop = crop
             copy.picture = picture
             if let livePicture {
-                copy.livePicture = livePicture.snapshotView(afterScreenUpdates: false)
+                // A fresh page snapshot may not have rendered yet. The zoom
+                // borrows it directly, while the context menu needs a copy.
+                if movingLivePicture {
+                    self.livePicture = nil
+                    copy.livePicture = livePicture
+                } else {
+                    copy.livePicture = livePicture.snapshotView(afterScreenUpdates: false)
+                }
             }
             return copy
         }

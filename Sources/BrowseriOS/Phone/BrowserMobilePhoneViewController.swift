@@ -2395,6 +2395,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             guard !isAnimatingSwitcher, presentedViewController == nil else { return }
             if let switcher, mode == .switcher {
                 tabPinch = .init(origin: .selector(grid: switcher.isGrid), start: point)
+                rowSnapHaptic.prepare()
                 switcher.beginLayoutPinch(at: point)
                 isAnimatingSwitcher = true
             } else if mode == .browsing {
@@ -2407,7 +2408,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             tabPinch = motion
             switch motion.origin {
             case .page:
-                switcher.updatePageZoom(motion.progress, shift: motion.shift)
+                switcher.trackPageZoom(motion)
             case .selector:
                 switcher.updateLayoutPinch(motion.progress)
             }
@@ -2420,7 +2421,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             let commit = !cancelled && motion.progress >= 0.5
             isAnimatingSwitcher = false
             switcher.endLayoutPinch(commit: commit)
-            if commit { (grid ? BrowserMobileTabLayout.cards : .grid).save() }
+            if commit {
+                rowSnapHaptic.impactOccurred(intensity: 0.55)
+                (grid ? BrowserMobileTabLayout.cards : .grid).save()
+            }
             refreshSwitcherEntries()
         case .page(let index, _):
             settlePageZoom(switcher, from: index, to: motion.pageDestination(cancelled: cancelled))
@@ -2428,6 +2432,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private func settlePageZoom(_ switcher: BrowserMobileTabSwitcherView, from index: Int, to target: Int?) {
+        switcher.stopTrackingPageZoom()
         if let target {
             let id = switcher.entries[target].id
             if workspace.selectedTabID != id {
@@ -2439,11 +2444,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
             setNeedsStatusBarAppearanceUpdate()
         }
         UIView.animate(
-            withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.26,
-            delay: 0,
-            options: [.beginFromCurrentState, .curveEaseOut],
+            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.33,
+            bounce: 0.05, initialSpringVelocity: 0, delay: 0,
+            options: [.beginFromCurrentState],
         ) {
-            switcher.updatePageZoom(target == nil ? 1 : 0, shift: CGFloat(index - (target ?? index)))
+            switcher.updatePageZoom(
+                target == nil ? 1 : 0,
+                shift: CGFloat(index - (target ?? index)),
+                neighbors: target != nil && target != index ? 1 : 0,
+            )
             self.bar.setShowsSwitcherControls(target == nil, showsMaterial: target != nil || switcher.isGrid)
         } completion: { [weak self] _ in
             guard let self, self.switcher === switcher else { return }
@@ -2523,8 +2532,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
             switcher.updatePageZoom(0)
             if let pinchCenter {
                 tabPinch = .init(origin: .page(index: currentIndex, count: entries.count), start: pinchCenter)
-            } else {
+            } else if UIAccessibility.isReduceMotionEnabled {
                 settlePageZoom(switcher, from: currentIndex, to: nil)
+            } else {
+                switcher.afterFirstGridFrame { [weak self, weak switcher] in
+                    guard let self, let switcher, self.switcher === switcher else { return }
+                    settlePageZoom(switcher, from: currentIndex, to: nil)
+                }
             }
             return
         }
@@ -3698,10 +3712,17 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     func gestureRecognizer(
         _ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer,
     ) -> Bool {
+        // Let WebKit zoom only if this pinch stays on the page. Otherwise
+        // spreading the fingers to cancel also zooms the hidden web view.
+        if gesture is UIPinchGestureRecognizer, other is UIPinchGestureRecognizer,
+           let id = workspace.selectedTabID
+        {
+            return other === workspace.scrollView(tabID: id)?.pinchGestureRecognizer
+        }
         // The suggestions scroll only when a drag does not move the panel;
         // their other gestures, such as a row's menu, do not wait for it.
         // A page scrolls only once a swipe from the screen's edge fails.
-        (gesture === surfacePan || gesture is UIScreenEdgePanGestureRecognizer && gesture.view === view)
+        return (gesture === surfacePan || gesture is UIScreenEdgePanGestureRecognizer && gesture.view === view)
             && other === (other.view as? UIScrollView)?.panGestureRecognizer
     }
 
@@ -3712,7 +3733,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         guard gesture is UIPinchGestureRecognizer else { return false }
         // A sideways pinch can start scrolling WebKit before the distance
         // between the fingers has changed enough for the pinch to begin.
-        return other is UIPinchGestureRecognizer || other is UIPanGestureRecognizer
+        return other is UIPanGestureRecognizer
     }
 
     private func configureBarSwipe() {

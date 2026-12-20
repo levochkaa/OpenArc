@@ -358,8 +358,16 @@ private func scratchDefaults() throws -> UserDefaults {
     let point = card.center
     switcher.beginLayoutPinch(at: point)
     switcher.updateLayoutPinch(0.5)
-    let halfway = card.frame
+    let halfway = card.convert(card.bounds, to: switcher)
     #expect(halfway.width > original.width)
+    #expect(card.frame == original)
+    #expect(card.showsClose)
+    switcher.updateLayoutPinch(1)
+    let wide = card.convert(card.bounds, to: switcher)
+    switcher.updateLayoutPinch(1.6)
+    let overshoot = card.convert(card.bounds, to: switcher)
+    #expect(overshoot.width > wide.width)
+    #expect(overshoot.width < original.width * 1.4)
     #expect(switcher.isGrid)
     switcher.updateLayoutPinch(0)
     #expect(card.frame == original)
@@ -370,9 +378,102 @@ private func scratchDefaults() throws -> UserDefaults {
     switcher.endLayoutPinch(commit: true)
     #expect(!switcher.isGrid)
     #expect(card.frame.width > halfway.width)
+    #expect(switcher.position == 19)
+    let scroll = try #require(switcher.subviews.compactMap { $0 as? UIScrollView }.first)
+    #expect(abs(scroll.contentOffset.x - 19 * switcher.bounds.width * BrowserMobileTabSwitcherView.scrollStep) < 1)
+    switcher.scrollViewDidScroll(scroll)
+    #expect(switcher.position == 19)
     switcher.beginLayoutPinch(at: card.center)
     switcher.updateLayoutPinch(1)
     switcher.endLayoutPinch(commit: true)
     #expect(switcher.isGrid)
     #expect(card.frame == original)
+}
+
+@MainActor @Test func gridZoomMovesTheOriginalPageSnapshotAndKeepsTheTilesStill() throws {
+    for size in [CGSize(width: 466, height: 678), CGSize(width: 951, height: 669)] {
+        let switcher = BrowserMobileTabSwitcherView(frame: CGRect(origin: .zero, size: size))
+        switcher.setGrid(true, animated: false)
+        switcher.setEntries((0..<6).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 5)
+        let tile = try #require(switcher.card(for: "5"))
+        let destination = tile.frame
+        let page = UIView(frame: switcher.bounds)
+        switcher.setLivePicture(page, for: "5")
+        switcher.beginPageZoom(at: 5, neighbors: false)
+        switcher.updatePageZoom(0)
+        #expect(page.isDescendant(of: switcher))
+        #expect(!page.isDescendant(of: tile))
+        #expect(page.convert(page.bounds, to: switcher) == switcher.bounds)
+        switcher.updatePageZoom(0.5)
+        let middle = page.convert(page.bounds, to: switcher)
+        #expect(middle.width < size.width)
+        #expect(middle.width > destination.width)
+        #expect(tile.frame == destination)
+        switcher.updatePageZoom(1)
+        switcher.endPageZoom()
+        #expect(tile.livePicture === page)
+        #expect(page.isDescendant(of: tile))
+        #expect(tile.frame == destination)
+    }
+}
+
+@MainActor @Test func pinchKeepsTheFocusedTabWhenReturningFromTheEdgeOfTheStack() throws {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 951, height: 669))
+    switcher.setGrid(true, animated: false)
+    switcher.setEntries((0..<18).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 0)
+    let scroll = try #require(switcher.subviews.compactMap { $0 as? UIScrollView }.first)
+    scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+    switcher.scrollViewDidScroll(scroll)
+    let card = try #require(switcher.card(for: "12"))
+    let initial = card.frame
+    #expect(switcher.bounds.contains(card.center))
+    switcher.beginLayoutPinch(at: card.center)
+    switcher.updateLayoutPinch(1.5)
+    switcher.endLayoutPinch(commit: true)
+    #expect(switcher.position == 12)
+    scroll.contentOffset.x += 8
+    switcher.scrollViewDidScroll(scroll)
+    #expect(switcher.position.rounded() == 12)
+    switcher.beginLayoutPinch(at: CGPoint(x: 895, y: 324))
+    switcher.updateLayoutPinch(0.7)
+    #expect(!card.showsClose)
+    switcher.endLayoutPinch(commit: true)
+    #expect(switcher.isGrid)
+    #expect(switcher.position == 12)
+    #expect(abs(card.frame.midY - initial.midY) < 1)
+}
+
+@Test func quickPinchBypassesNeighborsWhileHoldingAndSlidingRevealThem() {
+    var pinch = BrowserMobileTabPinch(origin: .page(index: 2, count: 5), start: .zero)
+    var quick = BrowserMobilePageZoom()
+    for frame in 0...24 {
+        pinch.update(scale: 1 - CGFloat(frame) / 36, center: .zero, width: 400)
+        quick.follow(pinch, at: Double(frame) / 60)
+        #expect(quick.neighbors == 0)
+    }
+    #expect(pinch.pageDestination(cancelled: false) == nil)
+
+    var hold = BrowserMobilePageZoom()
+    pinch.update(scale: 0.69, center: .zero, width: 400)
+    hold.follow(pinch, at: 0)
+    hold.follow(pinch, at: 0.1)
+    #expect(hold.neighbors == 0)
+    #expect(hold.progress > 0 && hold.progress < pinch.progress)
+    hold.follow(pinch, at: 0.15)
+    hold.follow(pinch, at: 0.23)
+    #expect(hold.neighbors > 0 && hold.neighbors < 1)
+    hold.follow(pinch, at: 0.45)
+    #expect(hold.neighbors == 1)
+
+    var slide = BrowserMobilePageZoom()
+    pinch.update(scale: 0.68, center: CGPoint(x: -120, y: 0), width: 400)
+    slide.follow(pinch, at: 0)
+    slide.follow(pinch, at: 0.08)
+    #expect(slide.neighbors > 0)
+    #expect(slide.shift > pinch.shift && slide.shift < 0)
+    #expect(pinch.pageDestination(cancelled: false) == 3)
+    pinch.update(scale: 1, center: .zero, width: 400)
+    slide.follow(pinch, at: 0.5)
+    #expect(abs(slide.shift) < 0.001)
+    #expect(pinch.pageDestination(cancelled: false) == 2)
 }

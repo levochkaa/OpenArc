@@ -113,7 +113,7 @@ struct BrowserMobileTabPinch {
     mutating func update(scale: CGFloat, center: CGPoint, width: CGFloat) {
         switch origin {
         case .selector(let grid):
-            progress = min(1, max(0, grid ? (scale - 1) / 0.72 : (1 - scale) / 0.52))
+            progress = max(0, grid ? (scale - 1) / 0.72 : (1 - scale) / 0.52)
         case .page(let index, let count):
             progress = min(1, max(0, (1 - scale) / 0.68))
             // Keep the lateral choice when the fingers spread again.
@@ -128,5 +128,42 @@ struct BrowserMobileTabPinch {
         if progress >= 0.66 { return nil }
         if abs(shift) > 0.42 { return index - (shift > 0 ? 1 : -1) }
         return progress >= 0.4 ? nil : index
+    }
+}
+
+// MARK: - BrowserMobilePageZoom
+
+/// A quick pinch goes straight to the selector. Holding the page partway
+/// down or moving it sideways brings the neighboring pages into reach.
+struct BrowserMobilePageZoom {
+    private(set) var progress: CGFloat = 0
+    private(set) var shift: CGFloat = 0
+    private(set) var neighbors: CGFloat = 0
+
+    private var lastTime: CFTimeInterval?
+    private var hold: (time: CFTimeInterval, depth: CGFloat)?
+    private var revealTime: CFTimeInterval?
+
+    mutating func follow(_ motion: BrowserMobileTabPinch, at time: CFTimeInterval) {
+        let elapsed = max(0, time - (lastTime ?? time))
+        lastTime = time
+        let step = 1 - exp(-elapsed / 0.043)
+        progress += (motion.progress - progress) * step
+        shift += (motion.shift - shift) * step
+
+        if revealTime == nil {
+            if !(0.24...0.65).contains(motion.progress) {
+                hold = nil
+            } else if let hold, abs(hold.depth - motion.progress) < 0.055 {
+                if time - hold.time >= 0.14 { revealTime = time }
+            } else {
+                hold = (time, motion.progress)
+            }
+            if abs(motion.shift) >= 0.12, motion.progress < 0.66 { revealTime = time }
+        }
+        if let revealTime {
+            let t = min(1, max(0, (time - revealTime) / 0.24))
+            neighbors = 1 - pow(1 - t, 3)
+        }
     }
 }
