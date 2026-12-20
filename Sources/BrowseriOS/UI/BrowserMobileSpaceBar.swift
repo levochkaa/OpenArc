@@ -99,7 +99,6 @@ import UIKit
     private var expanded = false
     private var lifted = false
     private var hold: Task<Void, Never>?
-    private let feedback = UISelectionFeedbackGenerator()
 
     var usesSystemLens: Bool { lens != nil }
 
@@ -243,7 +242,6 @@ import UIKit
             tracking = (axis, index, CACurrentMediaTime())
             position = CGFloat(index)
             lifted = true
-            feedback.prepare()
             animateLayout(duration: 0.25)
             if layout.vertical {
                 hold = Task { [weak self] in
@@ -257,9 +255,7 @@ import UIKit
             guard let tracking else { return }
             let delta = axis - tracking.start
             let travel = abs(delta) > 4 ? delta / layout.pitch : 0
-            let next = min(CGFloat(layout.count - 1), max(0, CGFloat(tracking.index) + travel))
-            if next.rounded() != position?.rounded() { feedback.selectionChanged() }
-            position = next
+            position = min(CGFloat(layout.count - 1), max(0, CGFloat(tracking.index) + travel))
             expanded = expanded || (layout.vertical && abs(delta) > 4)
             animateLayout(duration: 0.17)
         default:
