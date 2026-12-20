@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 
 /// The release notes page on the website: every published version, newest first, each under its own anchor.
-pub const RELEASE_NOTES_URL: &str = "https://openarc.su/releases";
+pub const RELEASE_NOTES_URL: &str = "https://openarcbrowser.app/releases";
 
 /// What a launch leaves stored.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -170,9 +170,9 @@ mod tests {
 
     #[test]
     fn links_point_at_the_version() {
-        assert_eq!(release_notes_url(Some("0.5.12".into())), "https://openarc.su/releases#0.5.12");
-        assert_eq!(release_notes_url(None), "https://openarc.su/releases");
-        assert_eq!(release_notes_url(Some("0.5.12\"><x".into())), "https://openarc.su/releases");
-        assert_eq!(release_notes_url(Some(" ".into())), "https://openarc.su/releases");
+        assert_eq!(release_notes_url(Some("0.5.12".into())), "https://openarcbrowser.app/releases#0.5.12");
+        assert_eq!(release_notes_url(None), "https://openarcbrowser.app/releases");
+        assert_eq!(release_notes_url(Some("0.5.12\"><x".into())), "https://openarcbrowser.app/releases");
+        assert_eq!(release_notes_url(Some(" ".into())), "https://openarcbrowser.app/releases");
     }
 }

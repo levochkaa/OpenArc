@@ -33,8 +33,8 @@ settings:
     OPENARC_SENTRY_TRACES_SAMPLE_RATE: "0.2"
     OPENARC_SENTRY_PROFILES_SAMPLE_RATE: "0.0"
     OPENARC_SENTRY_USAGE_ANALYTICS_ENABLED: YES
-    OPENARC_SPARKLE_FEED_URL: https://api.openarc.su/appcast.xml
-    OPENARC_SYNC_BASE_URL: https://api.openarc.su
+    OPENARC_SPARKLE_FEED_URL: https://api.openarcbrowser.app/appcast.xml
+    OPENARC_SYNC_BASE_URL: https://api.openarcbrowser.app
     OPENARC_SPARKLE_PUBLIC_KEY: K2RmhxJLUxN8YeRS4I7Tz7cYrzkbcZB1axGePxRHflM=
     OTHER_SWIFT_FLAGS: $(inherited) $(OPENARC_DYNAMIC_ACTOR_ISOLATION_FLAGS)
     # The OpenArcCore template sets it, so targets that keep their own linker flags still link the Rust core.

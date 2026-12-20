@@ -24,7 +24,7 @@ pub const BUILD: u64 = parse_build(env!("OPENARC_BUILD_NUMBER"));
 /// The release key's public half, base64: Sparkle's EdDSA key.
 pub const PUBLIC_KEY: &str = env!("OPENARC_UPDATE_PUBLIC_KEY");
 /// The server that serves the feed.
-pub const SERVER: &str = "https://api.openarc.su";
+pub const SERVER: &str = "https://api.openarcbrowser.app";
 /// Replaces the feed's whole URL (`{os}` and `{channel}` filled in), for a test server.
 pub const FEED_URL_VARIABLE: &str = "OPENARC_UPDATE_FEED_URL";
 /// The switch of the launch that follows an update (the Windows installer's, the replaced AppImage's): where the

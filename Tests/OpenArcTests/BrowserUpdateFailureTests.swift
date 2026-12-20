@@ -6,7 +6,7 @@ import Testing
 // MARK: - BrowserUpdateFailureTests
 
 struct BrowserUpdateFailureTests {
-    private static let archive = URL(string: "https://api.openarc.su/downloads/OpenArc-0.3.1-4.zip")!
+    private static let archive = URL(string: "https://api.openarcbrowser.app/downloads/OpenArc-0.3.1-4.zip")!
 
     @Test func theRunningUpdaterPicksUpFeedChangesFromDesktopSettings() throws {
         let suite = "UpdateSettings.\(UUID().uuidString)"

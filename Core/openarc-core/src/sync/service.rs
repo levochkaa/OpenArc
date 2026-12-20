@@ -42,7 +42,11 @@ impl CoreAuthSession {
     fn same(&self, other: &Self) -> bool {
         same(&self.user_id, &other.user_id)
             && same(&self.device_id, &other.device_id)
-            && self.server_url == other.server_url
+            && match (&self.server_url, &other.server_url) {
+                (Some(a), Some(b)) => crate::web::owner::same_server(a, b),
+                (None, None) => true,
+                _ => false,
+            }
     }
 }
 

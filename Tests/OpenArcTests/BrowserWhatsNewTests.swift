@@ -37,7 +37,7 @@ import Testing
 
     @Test func theNotesOpenAtTheVersionsAnchor() {
         #expect(BrowserWhatsNew.releaseNotesURL(version: "0.5.12")?.absoluteString
-            == "https://openarc.su/releases#0.5.12")
+            == "https://openarcbrowser.app/releases#0.5.12")
     }
 
     @Test func theCommandIsInTheCommandBar() {

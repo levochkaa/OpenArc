@@ -51,7 +51,7 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         BrowserSharedLink(
             id: id,
             kind: kind,
-            url: URL(string: "https://openarc.su/\(kind == .quote ? "q" : "s")/\(id)")!,
+            url: URL(string: "https://openarcbrowser.app/\(kind == .quote ? "q" : "s")/\(id)")!,
             sourceID: sourceID,
             title: title,
             excerpt: nil,
@@ -495,7 +495,7 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
             title: "x",
             urlString: "https://x.example#:~:text=Example%20text",
         )))
-        #expect(pasteboard.string(forType: .string)?.hasPrefix("https://openarc.su/q/") == true)
+        #expect(pasteboard.string(forType: .string)?.hasPrefix("https://openarcbrowser.app/q/") == true)
 
         transport.publishError = .server(statusCode: 503, message: nil)
         #expect(await f.model.copySelectedTextAsQuoteLink())

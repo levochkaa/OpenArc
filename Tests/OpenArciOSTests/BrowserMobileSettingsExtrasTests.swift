@@ -130,8 +130,8 @@ private func scratchDefaults() throws -> UserDefaults {
     let url = BrowserMobileSupport.contactURL(version: "0.4.3", build: "20", system: "iOS 27.2")
     #expect(url.scheme == "mailto")
     #expect(url.absoluteString == "mailto:support@openarc.su?subject=OpenArc%200.4.3%20(20),%20iOS%2027.2")
-    #expect(BrowserMobileSupport.privacyPolicyURL.absoluteString == "https://openarc.su/privacy/")
-    #expect(BrowserMobileSupport.termsURL.absoluteString == "https://openarc.su/terms/")
+    #expect(BrowserMobileSupport.privacyPolicyURL.absoluteString == "https://openarcbrowser.app/privacy/")
+    #expect(BrowserMobileSupport.termsURL.absoluteString == "https://openarcbrowser.app/terms/")
 }
 
 // MARK: - App Store reviews

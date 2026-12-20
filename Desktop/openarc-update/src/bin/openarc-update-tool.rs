@@ -11,7 +11,7 @@
 //!
 //! The private key comes from `--key-file` (base64, as Sparkle's `generate_keys -x` writes it) or from
 //! `OPENARC_UPDATE_PRIVATE_KEY`. An asset's URL defaults to `<base>/downloads/<file name>`, the server's download
-//! proxy (`https://api.openarc.su`).
+//! proxy (`https://api.openarcbrowser.app`).
 
 use std::path::Path;
 

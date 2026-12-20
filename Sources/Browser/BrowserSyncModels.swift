@@ -98,7 +98,9 @@ struct BrowserAuthSession: Codable, Equatable {
 
     /// The same signed-in device, whatever its tokens: a renewed session is still this one.
     func isSameSession(as other: Self) -> Bool {
-        userID == other.userID && deviceID == other.deviceID && serverURL == other.serverURL
+        guard userID == other.userID, deviceID == other.deviceID else { return false }
+        guard let serverURL = other.serverURL else { return serverURL == nil }
+        return belongs(to: serverURL)
     }
 
     func belongs(to baseURL: URL) -> Bool {

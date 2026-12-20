@@ -10,8 +10,8 @@ use crate::sync::service::CoreSyncBindingState;
 use crate::web::components::{QueryItem, UrlComponents, percent_decode};
 
 /// The server OpenArc runs, whose sign-in pages start at `OFFICIAL_SIGN_IN_HOST`.
-pub const OFFICIAL_API_HOST: &str = "api.openarc.su";
-pub const OFFICIAL_SIGN_IN_HOST: &str = "openarc.su";
+pub const OFFICIAL_API_HOST: &str = "api.openarcbrowser.app";
+pub const OFFICIAL_SIGN_IN_HOST: &str = "openarcbrowser.app";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Error, thiserror::Error)]
 pub enum CoreWebSignInCallbackError {
@@ -46,11 +46,11 @@ pub fn random_verifier() -> String {
 }
 
 /// The page that starts a web sign-in with a provider (`apple`, `google`, `github`). The system asks before
-/// opening a sign-in page and names its host, so OpenArc's own server starts at openarc.su, which sends it
+/// opening a sign-in page and names its host, so OpenArc's own server starts at openarcbrowser.app, which sends it
 /// on to the API; any other server starts at `v1/auth/web/<provider>/start`.
 pub fn web_sign_in_url(base_url: &str, provider: &str, verifier: &str) -> Option<String> {
     let base = UrlComponents::parse(base_url)?;
-    let mut start = if base.url_host().as_deref() == Some(OFFICIAL_API_HOST) {
+    let mut start = if matches!(base.url_host().as_deref(), Some(OFFICIAL_API_HOST | "api.openarc.su")) {
         UrlComponents::parse(&format!("https://{OFFICIAL_SIGN_IN_HOST}/signin/{provider}"))?
     } else {
         // `URL.appending(path:)`: one slash between the path and the addition.

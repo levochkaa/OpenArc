@@ -66,7 +66,7 @@ impl AuthSession {
 
     /// Whether the session came from the server at `base_url` (`BrowserAuthSession.belongs(to:)`).
     pub fn belongs_to(&self, base_url: &str) -> bool {
-        self.server_url.as_deref().is_some_and(|server| server.trim_end_matches('/') == base_url.trim_end_matches('/'))
+        self.server_url.as_deref().is_some_and(|server| openarc_core::web::owner::same_server(server, base_url))
     }
 }
 
@@ -595,7 +595,7 @@ mod tests {
         assert_eq!(AuthSession::from_json(&serde_json::from_str(stored).unwrap()), Some(session.clone()));
         assert_eq!(AuthSession::from_json(&session.json()), Some(session.clone()));
         assert!(session.belongs_to("http://127.0.0.1:47750/"));
-        assert!(!session.belongs_to("https://api.openarc.su"));
+        assert!(!session.belongs_to("https://api.openarcbrowser.app"));
     }
 
     #[test]

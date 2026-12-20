@@ -26,7 +26,17 @@ pub fn normalized_base_url(text: &str) -> Option<String> {
     }
     components.set_percent_encoded_path(&path);
     components.clear_fragment();
-    Some(components.string().unwrap_or_else(|| text.to_owned()))
+    let normalized = components.string().unwrap_or_else(|| text.to_owned());
+    // Keep sessions and stored sync owners across the public server rename. A custom port,
+    // path or non-HTTPS endpoint still identifies a separate server.
+    if normalized == "https://api.openarc.su" {
+        return Some(format!("https://{}", crate::account::OFFICIAL_API_HOST));
+    }
+    Some(normalized)
+}
+
+pub fn same_server(left: &str, right: &str) -> bool {
+    left == right || matches!((normalized_base_url(left), normalized_base_url(right)), (Some(a), Some(b)) if a == b)
 }
 
 #[uniffi::export(name = "core_sync_owner_base_url")]
@@ -37,6 +47,21 @@ pub fn sync_owner_base_url(text: String) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_only_the_official_https_server_alias() {
+        let current = "https://api.openarcbrowser.app";
+        assert!(same_server("https://API.openarc.su:443/", current));
+        for other in [
+            "http://api.openarc.su",
+            "https://api.openarc.su:444",
+            "https://api.openarc.su/custom",
+            "https://api.openarc.su.example.org",
+            "https://api.openarc.su@another.example",
+        ] {
+            assert!(!same_server(other, current), "{other}");
+        }
+    }
 
     #[test]
     fn spells_one_address_one_way() {

@@ -29,12 +29,12 @@ import Testing
             "https://sync.example/v1/auth/web/github/start?code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
 
         let official = try #require(BrowserAccountStore.webSignInURL(
-            baseURL: signInTestURL("https://api.openarc.su/"),
+            baseURL: signInTestURL("https://api.openarcbrowser.app/"),
             provider: .apple,
             challenge: challenge,
         ))
         #expect(official.absoluteString
-            == "https://openarc.su/signin/apple?code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+            == "https://openarcbrowser.app/signin/apple?code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
 
         #expect(try BrowserAccountStore.code(fromWebSignInCallback: signInTestURL("openarc-auth://callback?code=abc"))
             == "abc")
@@ -382,7 +382,7 @@ private final class SignInURLProtocol: URLProtocol, @unchecked Sendable {
         let service = BrowserWebSignInService(openInApp: { opened.append($0)
             return true
         }, isDefaultBrowser: { true })
-        let start = signInTestURL("https://openarc.su/signin/apple?code_challenge=x")
+        let start = signInTestURL("https://openarcbrowser.app/signin/apple?code_challenge=x")
         let sign = Task { try await service.signIn(at: start, callbackScheme: "openarc-auth") }
         await Task.yield()
         #expect(opened == [start])
@@ -398,7 +398,7 @@ private final class SignInURLProtocol: URLProtocol, @unchecked Sendable {
     @Test func closingTheWindowCancels() async {
         let service = BrowserWebSignInService(openInApp: { _ in true }, isDefaultBrowser: { true })
         let sign = Task { try await service.signIn(
-            at: signInTestURL("https://openarc.su/"),
+            at: signInTestURL("https://openarcbrowser.app/"),
             callbackScheme: "openarc-auth",
         ) }
         await Task.yield()
@@ -409,7 +409,7 @@ private final class SignInURLProtocol: URLProtocol, @unchecked Sendable {
     @Test func noWindowToSignInFails() async {
         let service = BrowserWebSignInService(openInApp: { _ in false }, isDefaultBrowser: { true })
         await #expect(throws: BrowserAccountSignInError.providerFailed) {
-            try await service.signIn(at: signInTestURL("https://openarc.su/"), callbackScheme: "openarc-auth")
+            try await service.signIn(at: signInTestURL("https://openarcbrowser.app/"), callbackScheme: "openarc-auth")
         }
     }
 

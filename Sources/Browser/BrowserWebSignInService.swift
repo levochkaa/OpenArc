@@ -55,7 +55,7 @@ import Foundation
 
     /// Whether http and https links open in this app.
     static func appIsDefaultBrowser() -> Bool {
-        guard let page = URL(string: "https://openarc.su"),
+        guard let page = URL(string: "https://openarcbrowser.app"),
               let browser = NSWorkspace.shared.urlForApplication(toOpen: page).flatMap(Bundle.init(url:)),
               let browserID = browser.bundleIdentifier,
               let appID = Bundle.main.bundleIdentifier

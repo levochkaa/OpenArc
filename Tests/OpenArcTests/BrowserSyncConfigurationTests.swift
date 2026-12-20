@@ -41,7 +41,7 @@ import Testing
 }
 
 @Test func syncConfigurationUsesThePackagedServerUnlessTheEnvironmentNamesAnother() {
-    let packaged = "https://api.openarc.su"
+    let packaged = "https://api.openarcbrowser.app"
     #expect(BrowserSyncConfiguration.current(environment: [:], packagedBaseURL: packaged)?
         .baseURL
         .absoluteString == packaged)
@@ -58,7 +58,7 @@ import Testing
 }
 
 @Test func aRuntimeSuffixInstanceSyncsOnlyWithAServerNamedInTheEnvironment() {
-    let packaged = "https://api.openarc.su"
+    let packaged = "https://api.openarcbrowser.app"
     let arguments = ["/OpenArc", "--runtime-suffix=probe"]
     #expect(BrowserSyncConfiguration.current(environment: [:], arguments: arguments, packagedBaseURL: packaged) == nil)
     #expect(BrowserSyncConfiguration.current(

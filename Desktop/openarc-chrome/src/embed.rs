@@ -1256,6 +1256,6 @@ mod tests {
         assert!(is_sign_in_or_share("openarc://share/abc", true));
         assert!(!is_sign_in_or_share("openarc://share/abc", false));
         assert!(!is_sign_in_or_share("openarc://settings", true));
-        assert!(!is_sign_in_or_share("https://openarc.su/share/abc", true));
+        assert!(!is_sign_in_or_share("https://openarcbrowser.app/share/abc", true));
     }
 }

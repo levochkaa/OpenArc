@@ -3220,12 +3220,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
         })
         menu.addItem(.separator())
         menu.addItem(BrowserNativeMenuItem(BrowserStrings.menuPrivacyPolicy) { [weak self] in
-            if let url = URL(string: "https://openarc.su/privacy/") {
+            if let url = URL(string: "https://openarcbrowser.app/privacy/") {
                 self?.activeChromeModel?.openURLInNewTab(url)
             }
         })
         menu.addItem(BrowserNativeMenuItem(BrowserStrings.menuTermsOfUse) { [weak self] in
-            if let url = URL(string: "https://openarc.su/terms/") {
+            if let url = URL(string: "https://openarcbrowser.app/terms/") {
                 self?.activeChromeModel?.openURLInNewTab(url)
             }
         })

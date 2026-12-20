@@ -47,7 +47,7 @@ struct BrowserUpdateToast: Identifiable, Equatable {
 /// so the toast that offered the restart offers the update's download instead.
 struct BrowserUpdateToastState {
     /// Offered when the full archive of the failed update is unknown.
-    static let downloadPageURL = URL(string: "https://openarc.su")!
+    static let downloadPageURL = URL(string: "https://openarcbrowser.app")!
 
     private(set) var isBundleReplaced = false
 

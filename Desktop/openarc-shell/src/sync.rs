@@ -64,7 +64,7 @@ impl std::fmt::Display for TransportError {
 
 /// `BrowserAuthSession.belongs(to:)`: the session came from the server at `base_url`.
 fn belongs(session: &CoreAuthSession, base_url: &str) -> bool {
-    session.server_url.as_deref().is_some_and(|server| server.trim_end_matches('/') == base_url.trim_end_matches('/'))
+    session.server_url.as_deref().is_some_and(|server| openarc_core::web::owner::same_server(server, base_url))
 }
 
 /// `POST` of a sync body with the session's token; the answer's body when it succeeded.

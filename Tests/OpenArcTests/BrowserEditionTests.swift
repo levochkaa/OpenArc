@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 struct BrowserEditionTests {
-    private static let feed = URL(string: "https://api.openarc.su/appcast.xml")!
+    private static let feed = URL(string: "https://api.openarcbrowser.app/appcast.xml")!
 
     @Test func infoPlistNamesTheEditionAndABundleWithoutOneIsFull() {
         #expect(BrowserEdition(infoDictionary: nil) == .full)
@@ -35,23 +35,23 @@ struct BrowserEditionTests {
     @Test func everyEditionAsksForItsOwnAppcastOnEveryChannel() {
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .stable, edition: .chrome)?.absoluteString
-                == "https://api.openarc.su/appcast.xml?edition=chrome",
+                == "https://api.openarcbrowser.app/appcast.xml?edition=chrome",
         )
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .stable, edition: .webkit)?.absoluteString
-                == "https://api.openarc.su/appcast.xml?edition=webkit",
+                == "https://api.openarcbrowser.app/appcast.xml?edition=webkit",
         )
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .stable, edition: .full)?.absoluteString
-                == "https://api.openarc.su/appcast.xml?edition=full",
+                == "https://api.openarcbrowser.app/appcast.xml?edition=full",
         )
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .beta, edition: .full)?.absoluteString
-                == "https://api.openarc.su/appcast.xml?channel=beta&edition=full",
+                == "https://api.openarcbrowser.app/appcast.xml?channel=beta&edition=full",
         )
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .beta, edition: .chrome)?.absoluteString
-                == "https://api.openarc.su/appcast.xml?channel=beta&edition=chrome",
+                == "https://api.openarcbrowser.app/appcast.xml?channel=beta&edition=chrome",
         )
     }
 
@@ -70,15 +70,15 @@ struct BrowserEditionTests {
     @Test func anEditionChosenInSettingsNamesTheInstalledOneSoTheServerDropsDeltas() {
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .stable, edition: .webkit, installed: .chrome)?
-                .absoluteString == "https://api.openarc.su/appcast.xml?edition=webkit&from=chrome",
+                .absoluteString == "https://api.openarcbrowser.app/appcast.xml?edition=webkit&from=chrome",
         )
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .beta, edition: .chrome, installed: .full)?
-                .absoluteString == "https://api.openarc.su/appcast.xml?channel=beta&edition=chrome&from=full",
+                .absoluteString == "https://api.openarcbrowser.app/appcast.xml?channel=beta&edition=chrome&from=full",
         )
         #expect(
             BrowserUpdateFeed.url(configured: Self.feed, channel: .stable, edition: .full, installed: .full)?
-                .absoluteString == "https://api.openarc.su/appcast.xml?edition=full",
+                .absoluteString == "https://api.openarcbrowser.app/appcast.xml?edition=full",
         )
     }
 

@@ -88,8 +88,8 @@ const EXTENSIONS_URL: &str = "openarc://extensions/";
 const WEB_STORE_URL: &str = "https://chromewebstore.google.com/";
 const CONTACT_URL: &str = "mailto:support@openarc.su";
 const ISSUES_URL: &str = "https://github.com/levochkaa/OpenArc/issues";
-const PRIVACY_URL: &str = "https://openarc.su/privacy/";
-const TERMS_URL: &str = "https://openarc.su/terms/";
+const PRIVACY_URL: &str = "https://openarcbrowser.app/privacy/";
+const TERMS_URL: &str = "https://openarcbrowser.app/terms/";
 /// How long Use Selection to Find waits for the page to write its selection to the find pasteboard, which Chromium
 /// does on its own time.
 const FIND_PASTEBOARD_WAIT: std::time::Duration = std::time::Duration::from_millis(50);

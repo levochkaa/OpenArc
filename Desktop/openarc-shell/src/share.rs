@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn shared_content_reads_back_with_its_counts() {
         let body = json!({
-            "id": "abcdefghij", "kind": "space", "shareURL": "https://openarc.su/s/abcdefghij", "title": "Work",
+            "id": "abcdefghij", "kind": "space", "shareURL": "https://openarcbrowser.app/s/abcdefghij", "title": "Work",
             "icon": "star", "colors": ["#FF0000"],
             "items": [{"type": "folder", "title": "Docs"}, {"type": "tab", "title": "A", "url": "https://a.example/", "parent": 0}],
             "createdAt": "2026-12-07T10:00:00.000Z", "updatedAt": "2026-12-07T10:00:00.000Z"
