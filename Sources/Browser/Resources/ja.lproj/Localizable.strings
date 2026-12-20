@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "このサイトのダークモード";
 "browser.menu.recently_closed" = "最近閉じたタブ";
 "browser.menu.recently_closed_empty" = "閉じたタブはありません";
+"browser.reader.unavailable" = "このページではリーダーを使用できません";
+"browser.video_viewer.no_video" = "このページにはビデオがありません";
 "browser.reader.summarize" = "要約する";
 "browser.reader.summary" = "要約";
 "browser.reader.close" = "閉じる";

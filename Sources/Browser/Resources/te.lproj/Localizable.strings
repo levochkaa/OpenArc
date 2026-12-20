@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "ఈ సైట్ కోసం డార్క్ మోడ్";
 "browser.menu.recently_closed" = "ఇటీవల మూసివేయబడింది";
 "browser.menu.recently_closed_empty" = "మూసివేసిన ట్యాబ్‌లు లేవు";
+"browser.reader.unavailable" = "ఈ పేజీకి రీడర్ అందుబాటులో లేదు";
+"browser.video_viewer.no_video" = "ఈ పేజీలో వీడియో లేదు";
 "browser.reader.summarize" = "సంగ్రహించండి";
 "browser.reader.summary" = "సారాంశం";
 "browser.reader.close" = "మూసివేయి";

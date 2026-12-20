@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "ਇਸ ਸਾਈਟ ਲਈ ਡਾਰਕ ਮੋਡ";
 "browser.menu.recently_closed" = "ਹਾਲ ਹੀ ਵਿੱਚ ਬੰਦ";
 "browser.menu.recently_closed_empty" = "ਕੋਈ ਬੰਦ ਟੈਬਾਂ ਨਹੀਂ";
+"browser.reader.unavailable" = "ਇਸ ਪੰਨੇ ਲਈ ਰੀਡਰ ਉਪਲਬਧ ਨਹੀਂ ਹੈ";
+"browser.video_viewer.no_video" = "ਇਸ ਪੰਨੇ 'ਤੇ ਕੋਈ ਵੀਡੀਓ ਨਹੀਂ ਹੈ";
 "browser.reader.summarize" = "ਸੰਖੇਪ ਕਰੋ";
 "browser.reader.summary" = "ਸੰਖੇਪ";
 "browser.reader.close" = "ਬੰਦ ਕਰੋ";

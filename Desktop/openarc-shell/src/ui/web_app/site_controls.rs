@@ -44,6 +44,7 @@ pub(super) struct WebAppSiteControls {
     popup: Option<gpui::AnyWindowHandle>,
     /// Which pages show Reader, the video viewer or dark mode.
     page_tools: PageToolsState<PageId>,
+    pub(super) tool_note: Option<(PageId, &'static str, gpui::Task<()>)>,
     /// Capture…'s overlay and card.
     area_capture: AreaCaptureState,
     /// The Boost editor and zapping.
@@ -263,6 +264,20 @@ impl PageToolsHost for WebApp {
 
     fn page_tools_ref(&self) -> &PageToolsState<PageId> {
         &self.site_controls.page_tools
+    }
+
+    fn tool_note(&mut self, text: &'static str, cx: &mut Context<Self>) {
+        let Some(page) = self.shown().map(|page| page.id) else { return };
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
+            this.update(cx, |this, cx| {
+                this.site_controls.tool_note = None;
+                cx.notify();
+            })
+            .ok();
+        });
+        self.site_controls.tool_note = Some((page, text, timer));
+        cx.notify();
     }
 
     fn tools_engine(&self) -> Rc<dyn PageEngine> {

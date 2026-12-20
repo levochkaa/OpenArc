@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Mode fosc per a aquest lloc";
 "browser.menu.recently_closed" = "Tancades recentment";
 "browser.menu.recently_closed_empty" = "Sense pestanyes tancades";
+"browser.reader.unavailable" = "El lector no està disponible per a aquesta pàgina";
+"browser.video_viewer.no_video" = "No hi ha cap vídeo en aquesta pàgina";
 "browser.reader.summarize" = "Resumeix";
 "browser.reader.summary" = "Resum";
 "browser.reader.close" = "Tanca";

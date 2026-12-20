@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Mod Gelap untuk Tapak Ini";
 "browser.menu.recently_closed" = "Baru Ditutup";
 "browser.menu.recently_closed_empty" = "Tiada Tab Tertutup";
+"browser.reader.unavailable" = "Pembaca tidak tersedia untuk halaman ini";
+"browser.video_viewer.no_video" = "Tiada video di halaman ini";
 "browser.reader.summarize" = "Rumuskan";
 "browser.reader.summary" = "Ringkasan";
 "browser.reader.close" = "Tutup";

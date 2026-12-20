@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Modalità oscura per questo sito";
 "browser.menu.recently_closed" = "Chiuse di recente";
 "browser.menu.recently_closed_empty" = "Nessuna scheda chiusa";
+"browser.reader.unavailable" = "Il lettore non è disponibile per questa pagina";
+"browser.video_viewer.no_video" = "Nessun video in questa pagina";
 "browser.reader.summarize" = "Riassumi";
 "browser.reader.summary" = "Riepilogo";
 "browser.reader.close" = "Chiudi";

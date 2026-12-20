@@ -1746,6 +1746,8 @@
 "browser.menu.toggle_site_dark_mode" = "Dark Mode for This Site";
 "browser.menu.recently_closed" = "Recently Closed";
 "browser.menu.recently_closed_empty" = "No Closed Tabs";
+"browser.reader.unavailable" = "Reader is not available for this page";
+"browser.video_viewer.no_video" = "No video on this page";
 "browser.reader.summarize" = "Summarize";
 "browser.reader.summary" = "Summary";
 "browser.reader.close" = "Close";

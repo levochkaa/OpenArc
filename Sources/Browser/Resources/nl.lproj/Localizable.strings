@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Donkere modus voor deze site";
 "browser.menu.recently_closed" = "Onlangs gesloten";
 "browser.menu.recently_closed_empty" = "Geen gesloten tabbladen";
+"browser.reader.unavailable" = "Reader is niet beschikbaar voor deze pagina";
+"browser.video_viewer.no_video" = "Geen video op deze pagina";
 "browser.reader.summarize" = "Samenvatten";
 "browser.reader.summary" = "Samenvatting";
 "browser.reader.close" = "Sluiten";

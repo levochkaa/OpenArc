@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Tmavý režim pro tento web";
 "browser.menu.recently_closed" = "Nedávno zavřeno";
 "browser.menu.recently_closed_empty" = "Žádné zavřené karty";
+"browser.reader.unavailable" = "Čtečka není pro tuto stránku dostupná";
+"browser.video_viewer.no_video" = "Na této stránce není žádné video";
 "browser.reader.summarize" = "Shrnout";
 "browser.reader.summary" = "Shrnutí";
 "browser.reader.close" = "Zavřít";

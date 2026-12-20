@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "இந்த தளத்திற்கான டார்க் மோடு";
 "browser.menu.recently_closed" = "சமீபத்தில் மூடப்பட்டது";
 "browser.menu.recently_closed_empty" = "மூடிய தாவல்கள் இல்லை";
+"browser.reader.unavailable" = "இந்தப் பக்கத்திற்கு ரீடர் கிடைக்கவில்லை";
+"browser.video_viewer.no_video" = "இந்தப் பக்கத்தில் வீடியோ இல்லை";
 "browser.reader.summarize" = "சுருக்கவும்";
 "browser.reader.summary" = "சுருக்கம்";
 "browser.reader.close" = "மூடு";

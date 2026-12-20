@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Sötét mód erre a webhelyre";
 "browser.menu.recently_closed" = "Nemrég bezárt";
 "browser.menu.recently_closed_empty" = "Nincsenek bezárt lapok";
+"browser.reader.unavailable" = "Az olvasó nem érhető el ehhez az oldalhoz";
+"browser.video_viewer.no_video" = "Nincs videó ezen az oldalon";
 "browser.reader.summarize" = "Összegzés készítése";
 "browser.reader.summary" = "Összegzés";
 "browser.reader.close" = "Bezárás";

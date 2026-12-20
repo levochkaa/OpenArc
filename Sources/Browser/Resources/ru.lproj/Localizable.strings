@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Тёмный режим для этого сайта";
 "browser.menu.recently_closed" = "Недавно закрытые";
 "browser.menu.recently_closed_empty" = "Нет закрытых вкладок";
+"browser.reader.unavailable" = "Режим чтения недоступен для этой страницы";
+"browser.video_viewer.no_video" = "На этой странице нет видео";
 "browser.reader.summarize" = "Кратко";
 "browser.reader.summary" = "Краткое содержание";
 "browser.reader.close" = "Закрыть";

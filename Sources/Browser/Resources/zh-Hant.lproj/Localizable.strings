@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "本網站的深色模式";
 "browser.menu.recently_closed" = "最近關閉";
 "browser.menu.recently_closed_empty" = "沒有關閉的標籤";
+"browser.reader.unavailable" = "此頁面無法使用閱讀器";
+"browser.video_viewer.no_video" = "該頁面沒有視頻";
 "browser.reader.summarize" = "總結";
 "browser.reader.summary" = "總結";
 "browser.reader.close" = "關閉";

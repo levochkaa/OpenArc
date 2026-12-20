@@ -993,6 +993,27 @@ impl Render for WebApp {
             )
             .children(toolbar)
             .children(self.permissions.overlay(inset, top))
+            .children(self.site_controls.tool_note.as_ref().and_then(|(id, text, _)| {
+                (self.shown()?.id == *id).then(|| {
+                    div()
+                        .absolute()
+                        .top(top + px(8.))
+                        .right(inset + px(8.))
+                        .max_w((window.viewport_size().width - (inset + px(8.)) * 2.).max(px(0.)))
+                        .rounded(px(12.))
+                        .shadow_lg()
+                        .bg(background)
+                        .child(crate::platform::over_pages::marker_rounded(px(12.)))
+                        .child(
+                            div()
+                                .px(px(14.))
+                                .py(px(11.))
+                                .text_size(px(14.))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child(*text),
+                        )
+                })
+            }))
             .children(self.find_bar.as_ref().map(|(bar, _)| {
                 // 10 pt inside the page's top trailing corner, as in the browser window.
                 let x = window.viewport_size().width - inset - find_bar::INSET - find_bar::WIDTH;

@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "מצב כהה עבור אתר זה";
 "browser.menu.recently_closed" = "נסגרו לאחרונה";
 "browser.menu.recently_closed_empty" = "אין כרטיסיות סגורות";
+"browser.reader.unavailable" = "Reader אינו זמין עבור דף זה";
+"browser.video_viewer.no_video" = "אין סרטון בדף זה";
 "browser.reader.summarize" = "סכם";
 "browser.reader.summary" = "סיכום";
 "browser.reader.close" = "סגור";

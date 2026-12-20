@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "ಈ ಸೈಟ್‌ಗಾಗಿ ಡಾರ್ಕ್ ಮೋಡ್";
 "browser.menu.recently_closed" = "ಇತ್ತೀಚೆಗೆ ಮುಚ್ಚಲಾಗಿದೆ";
 "browser.menu.recently_closed_empty" = "ಯಾವುದೇ ಮುಚ್ಚಿದ ಟ್ಯಾಬ್‌ಗಳಿಲ್ಲ";
+"browser.reader.unavailable" = "ಈ ಪುಟಕ್ಕೆ ರೀಡರ್ ಲಭ್ಯವಿಲ್ಲ";
+"browser.video_viewer.no_video" = "ಈ ಪುಟದಲ್ಲಿ ಯಾವುದೇ ವೀಡಿಯೊ ಇಲ್ಲ";
 "browser.reader.summarize" = "ಸಾರಾಂಶಗೊಳಿಸಿ";
 "browser.reader.summary" = "ಸಾರಾಂಶ";
 "browser.reader.close" = "ಮುಚ್ಚಿ";

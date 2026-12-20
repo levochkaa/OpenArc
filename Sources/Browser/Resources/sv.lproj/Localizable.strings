@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Mörkt läge för den här webbplatsen";
 "browser.menu.recently_closed" = "Nyligen stängda";
 "browser.menu.recently_closed_empty" = "Inga stängda flikar";
+"browser.reader.unavailable" = "Reader är inte tillgänglig för den här sidan";
+"browser.video_viewer.no_video" = "Ingen video på den här sidan";
 "browser.reader.summarize" = "Sammanfatta";
 "browser.reader.summary" = "Sammanfattning";
 "browser.reader.close" = "Stäng";

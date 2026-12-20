@@ -175,6 +175,11 @@ pub(crate) fn answer_to<T: 'static>(
     })
 }
 
+/// Summarize has its own fallback card even if the page has no readable article.
+fn tool_failure(answer: Option<&str>, message: &'static str) -> Option<&'static str> {
+    (answer != Some("opened")).then(|| ts(message))
+}
+
 /// A window whose pages the tools work in: the browser window's tabs, an installed site's pages (as the Mac app's
 /// web-app windows run the same `BrowserChromeModel` tools).
 pub(crate) trait PageToolsHost: Sized + 'static {
@@ -184,6 +189,7 @@ pub(crate) trait PageToolsHost: Sized + 'static {
     fn page_tools(&mut self) -> &mut PageToolsState<Self::Key>;
     fn page_tools_ref(&self) -> &PageToolsState<Self::Key>;
     fn tools_engine(&self) -> Rc<dyn PageEngine>;
+    fn tool_note(&mut self, text: &'static str, cx: &mut Context<Self>);
     /// The page shown, its engine page and its address.
     fn shown_tool_page(&self) -> Option<(Self::Key, PageId, String)>;
     /// Every page of the window with its engine page and address.
@@ -259,11 +265,11 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         let script =
             call(&format!("window.__openArcMacTools.openReader({})", reader_options(can_summarize, dark)), true);
         let done = answer_to(window, cx, move |this: &mut Self, answer, window, cx| {
-            if answer.as_deref() != Some("opened") {
+            if let Some(reason) = tool_failure(answer.as_deref(), "browser.reader.unavailable") {
                 if summarize {
                     this.show_summary_card(key, page, window, cx);
-                } else {
-                    log::info!("Reader is not available for this page");
+                } else if this.shown_web_page().is_some_and(|(_, current)| current == page) {
+                    this.tool_note(reason, cx);
                 }
                 return;
             }
@@ -361,8 +367,10 @@ pub(crate) trait PageToolsHost: Sized + 'static {
             },
         });
         let done = answer_to(window, cx, move |this: &mut Self, answer, window, cx| {
-            if answer.as_deref() != Some("opened") {
-                log::info!("the page has no video to view");
+            if let Some(reason) = tool_failure(answer.as_deref(), "browser.video_viewer.no_video") {
+                if this.shown_web_page().is_some_and(|(_, current)| current == page) {
+                    this.tool_note(reason, cx);
+                }
                 return;
             }
             this.page_tools().video.insert(key);
@@ -538,6 +546,10 @@ pub(crate) trait PageToolsHost: Sized + 'static {
 }
 
 impl PageToolsHost for BrowserWindow {
+    fn tool_note(&mut self, text: &'static str, cx: &mut Context<Self>) {
+        self.show_page_tool_note(text, cx);
+    }
+
     fn keeps_highlights(&self) -> bool {
         !self.is_incognito()
     }
@@ -612,6 +624,16 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_explain_an_unavailable_page_even_without_a_script_result() {
+        assert_eq!(tool_failure(Some("opened"), "browser.reader.unavailable"), None);
+        assert_eq!(
+            tool_failure(Some("unavailable"), "browser.reader.unavailable"),
+            Some("Reader is not available for this page")
+        );
+        assert_eq!(tool_failure(None, "browser.video_viewer.no_video"), Some("No video on this page"));
+    }
 
     #[test]
     fn a_call_runs_the_tools_then_answers_with_the_expression() {

@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Tumma tila tälle sivustolle";
 "browser.menu.recently_closed" = "Äskettäin suljetut";
 "browser.menu.recently_closed_empty" = "Ei suljettuja välilehtiä";
+"browser.reader.unavailable" = "Reader ei ole käytettävissä tälle sivulle";
+"browser.video_viewer.no_video" = "Tällä sivulla ei ole videota";
 "browser.reader.summarize" = "Tee yhteenveto";
 "browser.reader.summary" = "Yhteenveto";
 "browser.reader.close" = "Sulje";

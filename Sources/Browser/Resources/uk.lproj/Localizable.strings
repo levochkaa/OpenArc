@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Темний режим для цього сайту";
 "browser.menu.recently_closed" = "Нещодавно закриті";
 "browser.menu.recently_closed_empty" = "Немає закритих вкладок";
+"browser.reader.unavailable" = "Reader недоступний для цієї сторінки";
+"browser.video_viewer.no_video" = "На цій сторінці немає відео";
 "browser.reader.summarize" = "Підсумувати";
 "browser.reader.summary" = "Підсумок";
 "browser.reader.close" = "Закрити";

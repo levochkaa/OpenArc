@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Modul întunecat pentru acest site";
 "browser.menu.recently_closed" = "Închis recent";
 "browser.menu.recently_closed_empty" = "Fără file închise";
+"browser.reader.unavailable" = "Reader nu este disponibil pentru această pagină";
+"browser.video_viewer.no_video" = "Niciun videoclip pe această pagină";
 "browser.reader.summarize" = "Rezumă";
 "browser.reader.summary" = "Rezumat";
 "browser.reader.close" = "Închide";

@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Tryb ciemny dla tej witryny";
 "browser.menu.recently_closed" = "Niedawno zamknięte";
 "browser.menu.recently_closed_empty" = "Brak zamkniętych kart";
+"browser.reader.unavailable" = "Czytnik nie jest dostępny dla tej strony";
+"browser.video_viewer.no_video" = "Brak wideo na tej stronie";
 "browser.reader.summarize" = "Podsumuj";
 "browser.reader.summary" = "Podsumowanie";
 "browser.reader.close" = "Zamknij";

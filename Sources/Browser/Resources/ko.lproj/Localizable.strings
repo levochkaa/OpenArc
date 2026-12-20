@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "이 사이트의 다크 모드";
 "browser.menu.recently_closed" = "최근에 닫은 탭";
 "browser.menu.recently_closed_empty" = "닫힌 탭 없음";
+"browser.reader.unavailable" = "이 페이지에서는 리더를 사용할 수 없습니다.";
+"browser.video_viewer.no_video" = "이 페이지에 동영상이 없습니다";
 "browser.reader.summarize" = "요약";
 "browser.reader.summary" = "요약";
 "browser.reader.close" = "닫기";

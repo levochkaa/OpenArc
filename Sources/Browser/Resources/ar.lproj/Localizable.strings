@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "الوضع المظلم لهذا الموقع";
 "browser.menu.recently_closed" = "مغلق مؤخرا";
 "browser.menu.recently_closed_empty" = "لا علامات تبويب مغلقة";
+"browser.reader.unavailable" = "القارئ غير متوفر لهذه الصفحة";
+"browser.video_viewer.no_video" = "لا يوجد فيديو على هذه الصفحة";
 "browser.reader.summarize" = "تلخيص";
 "browser.reader.summary" = "ملخص";
 "browser.reader.close" = "إغلاق";

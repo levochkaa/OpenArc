@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "এই সাইটের জন্য ডার্ক মোড";
 "browser.menu.recently_closed" = "সম্প্রতি বন্ধ";
 "browser.menu.recently_closed_empty" = "কোন বন্ধ ট্যাব";
+"browser.reader.unavailable" = "পাঠক এই পৃষ্ঠার জন্য উপলব্ধ নয়";
+"browser.video_viewer.no_video" = "এই পৃষ্ঠায় কোন ভিডিও নেই";
 "browser.reader.summarize" = "সারসংক্ষেপ করুন";
 "browser.reader.summary" = "সারাংশ";
 "browser.reader.close" = "বন্ধ করুন";

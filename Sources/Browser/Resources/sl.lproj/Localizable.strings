@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Temni način za to spletno mesto";
 "browser.menu.recently_closed" = "Pred kratkim zaprto";
 "browser.menu.recently_closed_empty" = "Brez zaprtih zavihkov";
+"browser.reader.unavailable" = "Reader ni na voljo za to stran";
+"browser.video_viewer.no_video" = "Na tej strani ni videa";
 "browser.reader.summarize" = "Povzemi";
 "browser.reader.summary" = "Povzetek";
 "browser.reader.close" = "Zapri";

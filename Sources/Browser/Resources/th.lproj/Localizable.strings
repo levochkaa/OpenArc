@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "โหมดมืดสำหรับไซต์นี้";
 "browser.menu.recently_closed" = "เพิ่งปิด";
 "browser.menu.recently_closed_empty" = "ไม่มีแท็บปิด";
+"browser.reader.unavailable" = "Reader ไม่พร้อมใช้งานสำหรับหน้านี้";
+"browser.video_viewer.no_video" = "ไม่มีวิดีโอในหน้านี้";
 "browser.reader.summarize" = "สรุป";
 "browser.reader.summary" = "สรุป";
 "browser.reader.close" = "ปิด";

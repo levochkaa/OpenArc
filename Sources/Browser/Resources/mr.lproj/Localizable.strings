@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "या साइटसाठी गडद मोड";
 "browser.menu.recently_closed" = "अलीकडे बंद";
 "browser.menu.recently_closed_empty" = "बंद केलेले टॅब नाहीत";
+"browser.reader.unavailable" = "या पृष्ठासाठी वाचक उपलब्ध नाही";
+"browser.video_viewer.no_video" = "या पृष्ठावर कोणताही व्हिडिओ नाही";
 "browser.reader.summarize" = "सारांश द्या";
 "browser.reader.summary" = "सारांश";
 "browser.reader.close" = "बंद करा";

@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "ഈ സൈറ്റിനായുള്ള ഡാർക്ക് മോഡ്";
 "browser.menu.recently_closed" = "അടുത്തിടെ അടച്ചു";
 "browser.menu.recently_closed_empty" = "അടച്ച ടാബുകളൊന്നുമില്ല";
+"browser.reader.unavailable" = "ഈ പേജിന് റീഡർ ലഭ്യമല്ല";
+"browser.video_viewer.no_video" = "ഈ പേജിൽ വീഡിയോ ഇല്ല";
 "browser.reader.summarize" = "സംഗ്രഹിക്കുക";
 "browser.reader.summary" = "സംഗ്രഹം";
 "browser.reader.close" = "അടയ്ക്കുക";

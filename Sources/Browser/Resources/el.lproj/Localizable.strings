@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Σκοτεινή λειτουργία για αυτόν τον ιστότοπο";
 "browser.menu.recently_closed" = "Κλείστηκαν πρόσφατα";
 "browser.menu.recently_closed_empty" = "Δεν υπάρχουν κλειστές καρτέλες";
+"browser.reader.unavailable" = "Ο αναγνώστης δεν είναι διαθέσιμος για αυτήν τη σελίδα";
+"browser.video_viewer.no_video" = "Δεν υπάρχει βίντεο σε αυτή τη σελίδα";
 "browser.reader.summarize" = "Δημιουργία περίληψης";
 "browser.reader.summary" = "Περίληψη";
 "browser.reader.close" = "Κλείσιμο";

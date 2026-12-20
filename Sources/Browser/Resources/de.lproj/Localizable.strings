@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Dunkler Modus für diese Site";
 "browser.menu.recently_closed" = "Kürzlich geschlossen";
 "browser.menu.recently_closed_empty" = "Keine geschlossenen Tabs";
+"browser.reader.unavailable" = "Der Reader ist für diese Seite nicht verfügbar";
+"browser.video_viewer.no_video" = "Kein Video auf dieser Seite";
 "browser.reader.summarize" = "Zusammenfassen";
 "browser.reader.summary" = "Zusammenfassung";
 "browser.reader.close" = "Schließen";

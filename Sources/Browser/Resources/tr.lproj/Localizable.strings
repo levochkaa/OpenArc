@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Bu Site için Karanlık Mod";
 "browser.menu.recently_closed" = "Son Kapatılanlar";
 "browser.menu.recently_closed_empty" = "Kapalı Sekme Yok";
+"browser.reader.unavailable" = "Okuyucu bu sayfa için kullanılamıyor";
+"browser.video_viewer.no_video" = "Bu sayfada video yok";
 "browser.reader.summarize" = "Özetle";
 "browser.reader.summary" = "Özet";
 "browser.reader.close" = "Kapat";

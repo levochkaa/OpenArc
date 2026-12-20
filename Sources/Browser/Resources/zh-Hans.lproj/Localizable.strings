@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "本网站的深色模式";
 "browser.menu.recently_closed" = "最近关闭";
 "browser.menu.recently_closed_empty" = "没有关闭的标签";
+"browser.reader.unavailable" = "此页面无法使用阅读器";
+"browser.video_viewer.no_video" = "该页面没有视频";
 "browser.reader.summarize" = "总结";
 "browser.reader.summary" = "总结";
 "browser.reader.close" = "关闭";

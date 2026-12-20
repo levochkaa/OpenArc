@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Mørk tilstand for dette websted";
 "browser.menu.recently_closed" = "Lukket for nylig";
 "browser.menu.recently_closed_empty" = "Ingen lukkede faner";
+"browser.reader.unavailable" = "Reader er ikke tilgængelig for denne side";
+"browser.video_viewer.no_video" = "Ingen video på denne side";
 "browser.reader.summarize" = "Opsummer";
 "browser.reader.summary" = "Resumé";
 "browser.reader.close" = "Luk";

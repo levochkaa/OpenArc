@@ -1727,6 +1727,8 @@
 "browser.menu.toggle_site_dark_mode" = "Chế độ tối cho trang web này";
 "browser.menu.recently_closed" = "Đã đóng gần đây";
 "browser.menu.recently_closed_empty" = "Không có tab đã đóng";
+"browser.reader.unavailable" = "Trình đọc không có sẵn cho trang này";
+"browser.video_viewer.no_video" = "Không có video trên trang này";
 "browser.reader.summarize" = "Tóm tắt";
 "browser.reader.summary" = "Tóm tắt";
 "browser.reader.close" = "Đóng";
