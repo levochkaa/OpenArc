@@ -1067,18 +1067,45 @@ fn download_location_row(profile: &str, colors: &Colors) -> AnyElement {
         t("browser.settings.download_location.choose"),
         true,
         colors,
-        move |_, cx| {
-            let start = folder.clone();
+        move |window, cx| {
+            let owner = window.window_handle().window_id();
             let profile = profile.clone();
-            cx.defer(move |cx| {
-                if let Some(path) = openarc_native::settings::choose_directory(
-                    &start,
-                    Some(&t("browser.settings.download_location.choose")),
-                ) {
-                    prefs::update_profile_settings(&profile, |settings| settings.download_directory = path);
+            let prompt = t("browser.settings.download_location.choose");
+            #[cfg(target_os = "macos")]
+            let chosen = {
+                let start = folder.clone();
+                async move {
+                    openarc_native::settings::choose_directory(&start, Some(&prompt)).map(std::path::PathBuf::from)
                 }
-                refresh(cx);
-            });
+            };
+            #[cfg(not(target_os = "macos"))]
+            let chosen = {
+                let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some(prompt.into()),
+                });
+                async move { paths.await.ok()?.ok()??.into_iter().next() }
+            };
+            window
+                .spawn(cx, async move |cx| {
+                    let Some(path) = chosen.await else { return };
+                    cx.update(|_, cx| {
+                        let Some(path) = profile_reply(owner, current_settings(cx), Some(path)) else { return };
+                        if profile != crate::profiles::WINDOW_PROFILE
+                            && !crate::profiles::profiles().iter().any(|item| item.directory_name == profile)
+                        {
+                            return;
+                        }
+                        prefs::update_profile_settings(&profile, |settings| {
+                            settings.download_directory = path.to_string_lossy().into_owned()
+                        });
+                        refresh(cx);
+                    })
+                    .ok();
+                })
+                .detach();
         },
     ));
     controls::row(controls::with_badge(Some("download-location"), label, colors), buttons).into_any_element()
@@ -1168,6 +1195,15 @@ fn card_rows(owner: &str, colors: &Colors) -> Vec<AnyElement> {
 mod tests {
     use super::{archival_reply, available_profiles, profile_reply};
     use openarc_core::profiles::{CoreProfile, CoreProfileStore};
+
+    #[test]
+    fn the_download_folder_reply_cannot_cross_settings_windows() {
+        let directory = std::path::Path::new("Downloads");
+        assert_eq!(profile_reply(7, Some(7), Some(directory)), Some(directory));
+        assert_eq!(profile_reply(7, Some(8), Some(directory)), None);
+        assert_eq!(profile_reply(7, None, Some(directory)), None);
+        assert_eq!(profile_reply(7, Some(7), None::<&std::path::Path>), None);
+    }
 
     #[test]
     fn archive_picker_keeps_its_browser_and_ignores_late_replies() {
