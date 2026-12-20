@@ -356,3 +356,25 @@ Not run: a headless start from a published AppImage, .deb or .rpm and an update 
 a sign-in to a real account; a start at boot after the host restarts; Windows and macOS, where `serve` only says
 the mode is Linux's. On the Mac the same commit built without warnings (`./build.sh build`) and passed
 `./build.sh test`, `script/gpui_shell.sh test` (639) and `script/rust_core.sh test` (571).
+
+## Ladybird 2026.51.1, OpenArc 0.5.15 (38)
+
+On 2026-12-21, macOS 26.7.1, native arm64 AppKit, Debug executable SHA-256 starting with `65e31b4f3`.
+The local matrix under `~/Library/Caches/OpenArcBuild/release-38` retains each attempt.
+
+| Engine | Passed | Warnings | Failed | Skipped |
+| --- | ---: | ---: | ---: | --- |
+| Ladybird | 24 | 1 | 0 | 6. Chromium extensions (two), request blocking, Cast, screen sharing and translation |
+| Chrome | 29 | 2 | 0 | 0 |
+| WebKit | 22 | 2 | 0 | 7. The same six capabilities and site notifications |
+
+No launch prompt appeared. An existing macOS decision or an unavailable site prompt left that check inconclusive.
+The re-signed copy lacked the passkey access group on Chrome and WebKit. Background runs omitted the foreground
+plugin menu and Settings edits. Earlier attempts exposed an open framework directory counted as loaded, an agent
+report taken before mouse release, WebKit's notification denial and a script running in the initial blank document.
+Chrome translation timed out once and passed on repeat.
+
+The signed arm64 Full app on Ladybird loaded a news page, scrolled, took text on a sign-in page, played video,
+downloaded the expected file, opened Print, delivered Copy and Cut to the page and returned a menu selection.
+The Intel engine was built on Apple silicon. No native Intel Mac, other macOS versions, Windows or Linux were
+exercised in this Mac update.
