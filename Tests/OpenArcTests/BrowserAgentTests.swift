@@ -18,9 +18,9 @@ private final class OneLoginStore: BrowserPasswordStoring {
     #expect(BrowserScreenShareSource.window(id: 9, title: "Doc", app: "Pages").mediaID == "window:9:0")
 }
 
-@Test(arguments: [1, 2]) func aQueuedClickWaitsForTheLastRelease(count: Int) throws {
+@Test(arguments: [1, 2], [true, false]) func aQueuedClickWaitsForTheLastRelease(count: Int, capture: Bool) throws {
     let context = try #require(JSContext())
-    let watch = coreAgentQuietWatchScript(key: "watch", captureLinks: true)
+    let watch = coreAgentQuietWatchScript(key: "watch", captureLinks: capture)
     let poll = coreAgentQuietSettleScript(key: "watch", quietMs: 30, idleMs: 15)
     context.evaluateScript("""
     var window = this, parent = window, now = 0, performance = {now: () => now};
@@ -37,11 +37,11 @@ private final class OneLoginStore: BrowserPasswordStoring {
         protocol = "https:"
         href = "https://example.test/"
     }
-    var prevented = 0;
+    var prevented = 0, anchor = new HTMLAnchorElement();
     function release() {
         listeners.mouseup({button: 0});
-        listeners.click({
-            button: 0, cancelable: true, composedPath: () => [new HTMLAnchorElement()],
+        listeners.click?.({
+            button: 0, cancelable: true, composedPath: () => [anchor],
             preventDefault() { prevented++ }
         });
     }
@@ -55,10 +55,14 @@ private final class OneLoginStore: BrowserPasswordStoring {
     }
     #expect(context.evaluateScript("\(poll).done")?.toBool() == false)
     context.evaluateScript("now += 15")
-    #expect(context.evaluateScript("prevented")?.toInt32() == Int32(count))
+    #expect(context.evaluateScript("prevented")?.toInt32() == Int32(capture ? count : count - 1))
     let result = try #require(context.evaluateScript("\(poll)"))
     #expect(result.forProperty("done")?.toBool() == true)
-    #expect(result.forProperty("link")?.toString() == "https://example.test/")
+    if capture {
+        #expect(result.forProperty("link")?.toString() == "https://example.test/")
+    } else {
+        #expect(result.forProperty("link")?.isNull == true)
+    }
     #expect(context.evaluateScript("!listeners.mouseup && !window.watch")?.toBool() == true)
     #expect(context.exception == nil)
 }

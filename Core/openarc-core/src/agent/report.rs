@@ -400,9 +400,12 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
   }};
   state.expectReleases = count => {{
     state.releases = count;
+    if (count > 1) window.addEventListener('click', follow);
     window.addEventListener('mouseup', released, true);
   }};
-  // A new tab with no opener loses its source before Chromium hands it to the shell.
+  // Chromium handles the first navigation itself, preserving its referrer. For a double
+  // click on the same link suppress just the second default action, not the DOM event.
+  let nativeAnchor, nativeHref;
   // Let page handlers run first. Capture only ordinary web links, never form submissions.
   const follow = (event) => {{
     if (event.defaultPrevented || !event.cancelable || event.button !== 0) return;
@@ -410,7 +413,14 @@ pub fn quiet_watch_script(key: String, capture_links: bool) -> String {
     if (!a || a.hasAttribute('download') || a.relList.contains('opener') ||
         (a.target || document.querySelector('base[target]')?.target || '').toLowerCase() !== '_blank' ||
         !['https:', 'http:'].includes(a.protocol)) return;
-    // Both clicks in a double click have a default action. The shell opens this link once.
+    if (!{capture_links}) {{
+      if (nativeAnchor === a && nativeHref === a.href) event.preventDefault();
+      nativeAnchor = a;
+      nativeHref = a.href;
+      if (!state.releases) window.removeEventListener('click', follow);
+      return;
+    }}
+    // WebKit and Ladybird hand the link to the shell once.
     if (state.link && state.link !== a.href) return;
     event.preventDefault();
     state.link = a.href;

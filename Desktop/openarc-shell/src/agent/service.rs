@@ -1963,10 +1963,11 @@ async fn center(cx: &AsyncApp, page: PageId, node: &Value) -> Result<(f64, f64),
 }
 
 /// Waits a moment for a disabled control to turn on, as a form often enables its button after the last field.
-async fn wait_until_enabled(cx: &AsyncApp, page: PageId, node: &Value) -> Result<(), String> {
+async fn wait_until_enabled(cx: &AsyncApp, page: PageId, node: &Value, count: i64) -> Result<(), String> {
     let start = Instant::now();
     loop {
-        let check = call(cx, page, &report::click_check_function(), vec![(-1).into(), (-1).into()], node).await?;
+        let args = vec![(-1).into(), (-1).into(), quiet_key().into(), count.into()];
+        let check = call(cx, page, &report::click_check_function(), args, node).await?;
         if check.get("disabled").and_then(Value::as_bool) != Some(true) {
             return Ok(());
         }
@@ -2042,7 +2043,7 @@ async fn click_node(cx: &AsyncApp, node: &Value, params: &Params, target: &Targe
         crate::engine::engines().is_none_or(|engines| engines.kind_of(page) == crate::engine::EngineKind::Chrome);
     let hidden = chrome && run(cx, page, "document.visibilityState").await?.as_str() == Some("hidden");
     if hidden {
-        wait_until_enabled(cx, page, node).await?;
+        wait_until_enabled(cx, page, node, count).await?;
         call(cx, page, &core::click_script(), vec![count.into()], node).await?;
         return Ok(summary(cx, &target.tab.id).into());
     }
@@ -2777,14 +2778,19 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str, fast_local: b
         (15, QUIET_SPAN_MS, IDLE_SPAN_MS, 15)
     };
     sleep(cx, initial_ms).await;
-    let found = cx.update(|cx| find(tab, cx));
-    if found.as_ref().is_some_and(|found| found.tab.loading || found.tab.url != url) {
-        return finish_navigation(cx, tab, page).await;
-    }
+    // pushState or a fragment can change the URL between releases without replacing
+    // the document. After waiting for a load, keep polling any surviving watcher.
+    let mut waited_for_load = false;
     let start = Instant::now();
     let script = report::quiet_settle_script(quiet_key(), quiet_ms, idle_ms);
 
     loop {
+        if !waited_for_load
+            && cx.update(|cx| find(tab, cx)).is_some_and(|found| found.tab.loading || found.tab.url != url)
+        {
+            wait_for_load(cx, tab, page, 15., None).await;
+            waited_for_load = true;
+        }
         let elapsed = start.elapsed().as_secs_f64();
         let state = run(cx, page, &script).await.ok()?;
         if state.get("done")?.as_bool()? {
@@ -2794,19 +2800,8 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str, fast_local: b
         if elapsed >= if pending > 0 { PENDING_LIMIT } else { QUIET_LIMIT } {
             break;
         }
-        // A request the action sent may load another page.
-        if cx.update(|cx| find(tab, cx)).is_some_and(|found| found.tab.url != url) {
-            return finish_navigation(cx, tab, page).await;
-        }
         sleep(cx, poll_ms).await;
     }
-    stop_watching(cx, page).await
-}
-
-// A fragment or pushState changes the URL without replacing the document. Retire its
-// watcher too, otherwise it will intercept the next link after the agent has finished.
-async fn finish_navigation(cx: &AsyncApp, tab: &str, page: PageId) -> Option<String> {
-    wait_for_load(cx, tab, page, 15., None).await;
     stop_watching(cx, page).await
 }
 

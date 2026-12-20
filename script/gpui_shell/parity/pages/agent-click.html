@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Agent click</title>
+<h1>Releases 0</h1>
+<button>Count releases</button>
+<a href="violet.html?child=1" target="_blank">Child</a>
+<script>
+let count = 0;
+document.querySelector("a").addEventListener("click", () => history.pushState(null, "", "#click-" + history.length));
+document.querySelector("button").addEventListener("mouseup", () => {
+    document.querySelector("h1").textContent = "Releases " + ++count;
+});
+</script>

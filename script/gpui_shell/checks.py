@@ -1929,6 +1929,45 @@ def agent_steps(driver: Driver) -> list[Step]:
             problems.append(f"no tab of the agent's among {output.strip()[:300]!r}")
         return problems
 
+    def click_and_open():
+        def tabs():
+            try:
+                rows = json.loads(driver.agent_cli("tabs --json"))
+            except ValueError as error:
+                raise RuntimeError("could not read the agent's tab list") from error
+            return {tab["id"]: tab for tab in rows}
+
+        driver.agent_cli(f"navigate http://{site}/agent-click.html")
+        driver.agent_cli("dblclick button")
+        asked["releases"] = driver.agent_cli("read h1").strip()
+        for method in ("click", "dblclick"):
+            before = tabs()
+            driver.agent_cli(f"{method} a --no-changes")
+            added = {}
+
+            def collect():
+                added.update((key, tab) for key, tab in tabs().items() if key not in before)
+                return len(added) > 1
+
+            wait(collect, 4)
+            asked[method] = list(added.values())
+            for tab in added.values():
+                if tab.get("yours"):
+                    driver.agent_cli(f"close {tab['id']}")
+        evidence = {key: asked[key] for key in ("releases", "click", "dblclick")}
+        (driver.report / "agent-clicks.json").write_text(json.dumps(evidence, indent=2))
+
+    def one_child(state: dict) -> list[str]:
+        problems = []
+        if asked.get("releases") != "Releases 2":
+            problems.append(f"after double click: {asked.get('releases')!r}")
+        for method in ("click", "dblclick"):
+            children = asked.get(method, [])
+            if (len(children) != 1 or not children[0].get("yours") or children[0].get("selected")
+                    or children[0].get("current") or "violet.html?child=1" not in children[0].get("url", "")):
+                problems.append(f"{method}: expected one background child of this agent, got {children!r}")
+        return problems
+
     def page_title() -> str:
         line = next((line for line in str(driver.agent_cli("tabs")).splitlines()
                      if "engine-input.html" in line), "")
@@ -1975,6 +2014,7 @@ def agent_steps(driver: Driver) -> list[Step]:
         # An action in its tab shows the agent's pill (reading and opening show none).
         ("agent-opened", open_and_act, opened),
         ("agent-heading", lambda: None, dict(agents_heading=True)),
+        ("agent-click-link", click_and_open, one_child),
         # The page commands, through the engine's DevTools call (on Windows and Linux its table's page_devtools): an
         # outline with refs, a field filled by its ref, the wheel, a screenshot.
         ("agent-input-page", act(lambda: f"navigate http://{site}/engine-input.html"),

@@ -1826,6 +1826,27 @@ class SmokeTest:
                 wrong["handoff"] = tabs
             self.instance.cli("close", child)
 
+        # Keep the same document through a URL change during a double click.
+        self.instance.eval("""document.getElementById('child').addEventListener('click',
+            () => history.pushState(null, '', '#clicked'), {once:true}); true""", opened["tab"])
+        before_ids = {t["id"] for t in agent("tabs")}
+        steps["double-click"] = agent("dblclick", "#child", "--no-changes")
+        observed = {}
+
+        def duplicate():
+            observed.update((t["id"], t) for t in agent("tabs") if t["id"] not in before_ids)
+            return len(observed) > 1
+
+        wait_until(duplicate, 4, 0.25)
+        added = list(observed.values())
+        steps["double-click-tabs"] = added
+        if (len(added) != 1 or not added[0].get("yours") or added[0].get("selected")
+                or added[0].get("current") or not added[0].get("url", "").endswith("/read.html")):
+            wrong["double-click"] = added
+        for tab in added:
+            if tab.get("yours"):
+                agent("close", tab["id"])
+
         if self.instance.engine == "chrome":
             # With noopener Chrome may hand the popup to the last focused page in the profile.
             # Even with two agents open, the real initiator must get it, with its request intact.
