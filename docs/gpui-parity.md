@@ -21,6 +21,15 @@ script/gpui_shell/parity.py run --accept              # the same, and keep this 
 script/gpui_shell/parity.py stop
 ```
 
+For Release timing, pass `--bundled-shell` to both commands. This keeps the library that shipped with the app
+in the isolated, re-signed copy. The run checks it against the prepared binaries and saves SHA-256 hashes of
+the executables, libraries and engines before and after playback. A mismatch stops the run.
+
+```sh
+script/gpui_shell/parity.py prepare .build/local-release/OpenArc.app --bundled-shell
+script/gpui_shell/parity.py run sidebar-hide sidebar-show --bundled-shell --out /tmp/openarc-release-motion
+```
+
 It compared the AppKit interface and the shell side by side until the AppKit interface stopped starting; the
 measurements below (**Where it stands**, the inventory) are from those runs. Now:
 

@@ -187,7 +187,7 @@ class Copy:
         self.peek_scales: tuple[float, float] | None = None
         self.peek_page_heights: dict[str, int] = {}
 
-    def make(self, source: Path) -> None:
+    def make(self, source: Path, bundled: bool = False) -> None:
         self.stop()
         shutil.rmtree(self.app, ignore_errors=True)
         run(["/bin/cp", "-cR", str(source), str(self.app)], timeout=300)
@@ -204,7 +204,7 @@ class Copy:
             helper_id = plistlib.loads(plist.read_bytes()).get("CFBundleIdentifier", "")
             if helper_id.startswith(original):
                 set_identity(plist, self.bundle_id + helper_id[len(original):], None)
-        if self.gpui:
+        if self.gpui and not bundled:
             shutil.copy2(shell_library(), frameworks / LIBRARY)
             run(["/usr/bin/install_name_tool", "-id", f"@rpath/{LIBRARY}", str(frameworks / LIBRARY)])
         entitlements = WORK / "entitlements.plist"
@@ -863,17 +863,25 @@ class RunDisplay:
                 self.process.kill()
 
 
-def prepare(source: Path) -> None:
+def prepare(source: Path, bundled: bool = False) -> None:
     if not (source / "Contents" / "Frameworks" / "OpenArc Framework.framework").exists():
         raise SystemExit(f"{source} has no Chrome engine (OpenArc Framework.framework); see docs/chrome-engine.md")
     WORK.mkdir(parents=True, exist_ok=True)
     build_tools()
-    log("Building the GPUI shell …")
-    subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
+    stamp = WORK / "bundled-shell.json"
+    stamp.unlink(missing_ok=True)
+    if bundled:
+        if not (source / "Contents" / "Frameworks" / LIBRARY).is_file():
+            raise SystemExit(f"{source} has no bundled GPUI shell")
+    else:
+        log("Building the GPUI shell …")
+        subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
     gpui = Copy("gpui")
     for copy in (gpui, Copy("peer")):
         log(f"Copying {source.name} as {copy.app.name} …")
-        copy.make(source)
+        copy.make(source, bundled)
+    if bundled:
+        stamp.write_text(json.dumps({c.kind: bundle_hashes(c.app) for c in (gpui, Copy("peer"))}, indent=2))
     seed(gpui)
     import_home()
 
@@ -2086,7 +2094,26 @@ def bundle_uuids(app: Path) -> dict[str, dict[str, str]]:
     return binaries
 
 
-def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) -> list[dict]:
+def bundle_hashes(app: Path) -> dict[str, str]:
+    hashes = {}
+    for name in bundle_uuids(app):
+        digest = hashlib.sha256()
+        with (app / "Contents" / name).open("rb") as binary:
+            for chunk in iter(lambda: binary.read(1 << 20), b""):
+                digest.update(chunk)
+        hashes[name] = digest.hexdigest()
+    return hashes
+
+
+def check_bundled_shell(hashes: dict) -> None:
+    stamp = WORK / "bundled-shell.json"
+    prepared = json.loads(stamp.read_bytes()) if stamp.exists() else {}
+    if any(prepared.get(kind) != actual for kind, actual in hashes.items()):
+        raise RuntimeError("the bundled copy is missing or changed, run prepare APP --bundled-shell again")
+
+
+def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False,
+         bundled: bool = False) -> list[dict]:
     check_frames = any(step.get("share_frames") for step in steps)
     if check_frames and (ENGINE != "chrome" or any(s["name"] not in ("window", "share-frames") for s in steps)):
         raise ValueError("run share-frames on its own with the Chrome engine")
@@ -2157,7 +2184,13 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             add_note_fixture(SUPPORT / f"Session-{copy.suffix}")
         if any(step.get("bookmarks_fixture") for step in steps):
             add_bookmarks_fixture(SUPPORT / f"CEF-{copy.suffix}" / "Default")
-    gpui.refresh_library()
+    if not bundled:
+        gpui.refresh_library()
+    measured = copies + (Copy("peer"),) if any(step.get("sync") for step in steps) else copies
+    before = {copy.kind: bundle_hashes(copy.app) for copy in measured}
+    (out / "before.sha256.json").write_text(json.dumps(before, indent=2))
+    if bundled:
+        check_bundled_shell(before)
     (out / "binaries.json").write_text(json.dumps({copy.kind: bundle_uuids(copy.app) for copy in copies}, indent=2))
     idle = input_idle()
     try:
@@ -2279,6 +2312,10 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 copy.stop()
             DISPLAY[0].close()
             DISPLAY[0] = None
+        after = {copy.kind: bundle_hashes(copy.app) for copy in measured}
+        (out / "after.sha256.json").write_text(json.dumps(after, indent=2))
+        if after != before:
+            raise RuntimeError("the binaries changed during the run")
     return results
 
 
@@ -7926,13 +7963,15 @@ def main() -> None:
     parser.add_argument("--mac-free", action="store_true",
                         help="with --pointer: the owner said nobody uses the Mac, so pointer steps skip the idle check")
     parser.add_argument("--keep", action="store_true", help="leave the copy running after the run")
+    parser.add_argument("--bundled-shell", action="store_true",
+                        help="prepare and run with the app's own shell, without a Debug rebuild")
     parser.add_argument("--accept", action="store_true",
                         help="keep this run's pictures and facts as the reference later runs are compared with")
     options = parser.parse_args()
     if options.action == "prepare":
         if not options.names:
             parser.error("prepare needs the built OpenArc.app")
-        prepare(Path(options.names[0]).resolve())
+        prepare(Path(options.names[0]).resolve(), options.bundled_shell)
     elif options.action == "seed":
         seed(Copy("gpui"))
     elif options.action == "stop":
@@ -7955,7 +7994,7 @@ def main() -> None:
         options.out.mkdir(parents=True)
         ACCEPT[0] = options.accept
         try:
-            results = play(steps, options.out, options.pointer, options.mac_free)
+            results = play(steps, options.out, options.pointer, options.mac_free, options.bundled_shell)
         finally:
             if not options.keep:
                 Copy("gpui").stop()
