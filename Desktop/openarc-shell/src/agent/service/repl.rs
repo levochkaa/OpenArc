@@ -48,8 +48,8 @@ fn forget(cx: &AsyncApp, name: &str, repl: &Rc<Repl>) {
 }
 
 pub(super) async fn repl(cx: &AsyncApp, params: &Params, caller: Option<&Caller>) -> Answer {
-    let name = session_of(params)
-        .ok_or("Set OPENARC_SESSION once for this conversation, then run openarc repl again.")?;
+    let name =
+        session_of(params).ok_or("Set OPENARC_SESSION once for this conversation, then run openarc repl again.")?;
     let existing = cx.update(|cx| cx.global::<Agents>().service.repls.get(&name).cloned());
     if let Some(previous) = &existing {
         if previous.caller.as_ref().map(|caller| &caller.key) != caller.map(|caller| &caller.key) {
@@ -117,8 +117,9 @@ fn start(cx: &AsyncApp, name: &str, caller: Option<&Caller>) -> Result<Rc<Repl>,
     cx.spawn(async move |cx| {
         while let Ok(request) = requests.recv().await {
             let Some(interpreter) = weak.upgrade() else { break };
-            let current = cx
-                .update(|cx| cx.global::<Agents>().service.repls.get(&name).is_some_and(|it| Rc::ptr_eq(it, &interpreter)));
+            let current = cx.update(|cx| {
+                cx.global::<Agents>().service.repls.get(&name).is_some_and(|it| Rc::ptr_eq(it, &interpreter))
+            });
             if !current || !interpreter.busy.get() {
                 continue;
             }
@@ -146,8 +147,7 @@ async fn action(cx: &AsyncApp, name: &str, interpreter: &Rc<Repl>, method: &str,
     if !interpreter.host.is_running() {
         return Err("The REPL is no longer active.".into());
     }
-    let mut params: Params =
-        serde_json::from_str(arguments).map_err(|_| "The REPL is no longer active.".to_owned())?;
+    let mut params: Params = serde_json::from_str(arguments).map_err(|_| "The REPL is no longer active.".to_owned())?;
     params.insert("session".into(), name.into());
     match interpreter.profile.borrow().clone() {
         Some(profile) => params.insert("profile".into(), profile),
@@ -165,9 +165,9 @@ async fn action(cx: &AsyncApp, name: &str, interpreter: &Rc<Repl>, method: &str,
             return Ok(Value::Array(own.unwrap_or_default()));
         }
         "open" => {}
-        "back" | "check" | "choose" | "click" | "close" | "dblclick" | "eval" | "fill" | "find" | "form" | "forward"
-        | "hover" | "mouse" | "navigate" | "press" | "read" | "reload" | "screenshot" | "scroll" | "snapshot"
-        | "type" | "uncheck" | "use" | "wait" => {
+        "back" | "check" | "choose" | "click" | "close" | "dblclick" | "eval" | "fill" | "find" | "form"
+        | "forward" | "hover" | "mouse" | "navigate" | "press" | "read" | "reload" | "screenshot" | "scroll"
+        | "snapshot" | "type" | "uncheck" | "use" | "wait" => {
             let tab = target(cx, &params)?.tab.id;
             if !cx.update(|cx| cx.global::<Agents>().service.sessions.owns(name, &tab)) {
                 return Err("The REPL only controls this agent's own background tabs.".into());

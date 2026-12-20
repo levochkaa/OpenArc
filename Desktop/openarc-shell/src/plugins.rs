@@ -1367,7 +1367,9 @@ impl ReplHost {
         match self.0.call(json!({ "code": code }), Duration::from_secs(90), cx).await {
             Ok(value) => Ok(value),
             // The host's own words for a timeout and for a host that is gone (`Host::call`).
-            Err(message) if message == "The plugin didn't answer in time." || message == "The plugin isn't running." => {
+            Err(message)
+                if message == "The plugin didn't answer in time." || message == "The plugin isn't running." =>
+            {
                 Err(ReplError::Host)
             }
             Err(message) => Err(ReplError::Code(message)),
