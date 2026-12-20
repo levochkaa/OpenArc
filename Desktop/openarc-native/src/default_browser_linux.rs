@@ -132,7 +132,14 @@ fn launcher() -> Option<PathBuf> {
     if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_file()) {
         return Some(image);
     }
-    std::env::current_exe().ok()
+    let exe = std::env::current_exe().ok()?;
+    launcher_for(&exe).filter(|launcher| launcher.is_file())
+}
+
+/// Chrome hosts the shell in chrome-engine/chrome. Launching that file opens a stock browser.
+fn launcher_for(exe: &Path) -> Option<PathBuf> {
+    let folder = exe.parent()?;
+    if folder.ends_with("chrome-engine") { Some(folder.parent()?.join("openarc")) } else { Some(exe.to_owned()) }
 }
 
 /// Whether a system-wide desktop file starts this very program (a package's install).
@@ -217,8 +224,7 @@ pub fn make_default() {
         let applications = data_home().join("applications");
         if std::fs::create_dir_all(&applications).is_ok() {
             std::fs::write(applications.join(DESKTOP_FILE), desktop_entry(&program)).ok();
-            let code = std::env::current_exe().ok();
-            if let Some(dir) = code.as_deref().and_then(Path::parent) {
+            if let Some(dir) = program.parent() {
                 install_icons(dir);
             }
             run("update-desktop-database", &[&applications.to_string_lossy()]);
@@ -340,6 +346,14 @@ pub fn set_email_app(on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_start_the_shell_even_when_chrome_hosts_it() {
+        let shell = Path::new("/opt/openarc/openarc");
+        for executable in [shell, Path::new("/opt/openarc/chrome-engine/chrome")] {
+            assert_eq!(launcher_for(executable).as_deref(), Some(shell));
+        }
+    }
 
     #[test]
     fn trial_never_assumes_mixed_or_missing_handlers_were_one_browser() {

@@ -720,7 +720,7 @@ pub(super) fn render(
     let button = controls::button(
         "browser.settings.default-browser",
         t("browser.settings.default_browser.action"),
-        !default_browser,
+        !default_browser && crate::launch::may_change_system_handlers(),
         colors,
         |_, cx| {
             crate::ui::default_browser_prompt::make_default();
@@ -733,7 +733,11 @@ pub(super) fn render(
             vec![
                 controls::setting_row(
                     Some("default-browser"),
-                    t("browser.settings.default_browser.prompt"),
+                    t(if default_browser {
+                        "browser.onboarding.default_done"
+                    } else {
+                        "browser.settings.default_browser.prompt"
+                    }),
                     None,
                     button,
                     colors,
