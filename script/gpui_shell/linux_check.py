@@ -45,7 +45,10 @@ def ssh(command: str, check: bool = True, timeout: int = 120) -> str:
 
 
 def x(command: str) -> str:
-    return ssh(f"export DISPLAY={DISPLAY}; {command}", check=False)
+    try:
+        return ssh(f"export DISPLAY={DISPLAY}; {command}")
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RuntimeError("X11 command did not finish") from error
 
 
 class Linux(Driver):
@@ -217,7 +220,9 @@ class Linux(Driver):
                 continue
             if width < 1600 and (best is None or width * height > best[2] * best[3]):
                 best = (left, top, width, height)
-        return best or (162, 90, 1280, 820)
+        if best is None:
+            raise RuntimeError("no visible browser window on the test display")
+        return best
 
     def take_keyboard(self) -> None:
         left, top, _, _ = self.window()
@@ -285,10 +290,10 @@ class Linux(Driver):
         return "window id" in x("xprop -root _NET_SUPPORTING_WM_CHECK").lower()
 
     def control_tab(self) -> None:
-        x("xdotool keydown ctrl; sleep 0.2; xdotool key Tab; sleep 0.6; xdotool keyup ctrl")
+        x("xdotool keydown ctrl sleep 0.2 key Tab sleep 0.6 keyup ctrl")
 
     def control_tab_held(self) -> None:
-        x("xdotool keydown ctrl; sleep 0.2; xdotool key Tab")
+        x("xdotool keydown ctrl sleep 0.2 key Tab")
 
     def release_control(self) -> None:
         x("xdotool keyup ctrl")
@@ -323,7 +328,7 @@ class Linux(Driver):
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
             f"(setsid -f dbus-monitor --address unix:path={IBUS} \"member='SetCursorLocation'\" "
             f"\"member='SetCursorLocationRelative'\" > {IBUS_CURSOR_LOG} 2>&1); "
-            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine libpinyin", check=False)
+            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine libpinyin")
         time.sleep(0.5)
         x(f"xdotool type --delay 80 {shlex.quote(keys)}")
         time.sleep(1.5)
@@ -342,7 +347,7 @@ class Linux(Driver):
         time.sleep(1)
         self.processes("cursor")
         ssh(f"export OPENARC_TEST_RUN={self.token}; "
-            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng", check=False)
+            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng")
 
     def dialog_windows(self, title: str) -> list[str]:
         # xdotool search misses UTF-8 titles such as Archive's em dash. getwindowname reads the full title.

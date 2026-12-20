@@ -38,3 +38,16 @@ class LinuxCaptureTests(unittest.TestCase):
             capture.assert_called_once()
             self.assertIn("import -window root png:-", capture.call_args.args[0][-1])
         self.assertEqual(self.output.read_bytes(), png)
+
+    def test_failed_keyboard_and_pointer_input_are_reported(self):
+        failure = subprocess.CompletedProcess(["ssh"], 1, stdout="", stderr="input failed")
+        with patch("linux_check.subprocess.run", return_value=failure):
+            with self.assertRaisesRegex(RuntimeError, "input failed"):
+                self.driver.key("Escape")
+            with self.assertRaisesRegex(RuntimeError, "input failed"):
+                self.driver.x_click(10, 10)
+
+    def test_no_click_at_guessed_coordinates_when_window_is_missing(self):
+        with patch("linux_check.x", return_value=""):
+            with self.assertRaisesRegex(RuntimeError, "window"):
+                self.driver.click_page(0.5, 0.5)
