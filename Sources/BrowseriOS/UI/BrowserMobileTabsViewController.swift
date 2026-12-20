@@ -161,6 +161,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private var planCache: PlanCache?
     private var terminalRefreshTask: Task<Void, Never>?
 
+    private let spaceActions = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: nil)
+    private var moreSpaces: UIBarButtonItem?
+    private var renderedCapacity = 0
     private let phoneTitleButton = UIButton(type: .system)
     private var phoneSpaceItems = [String: UIBarButtonItem]()
     /// Set while the Spaces page sideways, by a drag or a Space's button.
@@ -205,11 +208,19 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     /// The Space tab the open mobile tab shows, marked in the rows.
     private var highlightedTabID: String? { highlightedTabID(inSpace: workspace.selectedSpaceID) }
 
-    /// A page is as wide as the rows, without a status column at the side
-    /// (iPhone Duo), so the neighbor's rows come in right beside them.
-    private var phonePageWidth: CGFloat {
-        let safe = tableView.safeAreaInsets
-        return max(tableView.bounds.width - safe.left - safe.right, 1)
+    /// Previews include the side insets. A full-width step takes every row
+    /// past the screen edge, including the area under a vertical tab bar.
+    private var phonePageWidth: CGFloat { max(tableView.bounds.width, 1) }
+
+    private var spaceCapacity: Int {
+        guard BrowserMobileTabLayout.isDuo else { return .max }
+        // A folded rail shares its height with status and Space actions.
+        // When unfolded, the horizontal toolbar uses 56 pt per button.
+        let insets = tableView.safeAreaInsets
+        if max(insets.left, insets.right) > 0 || tableView.bounds.width < 500 {
+            return max(2, Int((tableView.bounds.height - 272) / 52))
+        }
+        return max(2, Int((tableView.bounds.width - 48) / 56))
     }
 
     init(
@@ -272,6 +283,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         keepPhoneToolbarBlurred()
+        if BrowserMobileTabLayout.isDuo, renderedCapacity != spaceCapacity {
+            renderPhoneSheet(workspace.profileDocument)
+        }
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -861,6 +875,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         title.hidesSharedBackground = true
         // New Tab, Archive and Account live in the switcher and Settings.
         navigationItem.leftBarButtonItems = [title]
+        if BrowserMobileTabLayout.isDuo, let close = navigationItem.rightBarButtonItem {
+            spaceActions.accessibilityLabel = String(mobile: "Spaces")
+            spaceActions.accessibilityIdentifier = "browser.space.actions"
+            if #available(iOS 27.1, *) { spaceActions.axisBehavior = .verticalPreferred }
+            navigationItem.rightBarButtonItems = [close, spaceActions]
+        }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(phoneSpacePanned(_:)))
         pan.delegate = self
         tableView.addGestureRecognizer(pan)
@@ -882,9 +902,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     private func highlightPhoneSpace(_ id: String?) {
         for (spaceID, item) in phoneSpaceItems {
-            item.tintColor = spaceID == id ? .white : UIColor(white: 1, alpha: 0.3)
+            if BrowserMobileTabLayout.isDuo { item.isSelected = spaceID == id }
+            else { item.tintColor = spaceID == id ? .white : UIColor(white: 1, alpha: 0.3) }
             item.accessibilityTraits = spaceID == id ? [.button, .selected] : [.button]
         }
+        moreSpaces?.isSelected = !phoneSpaceItems.keys.contains { $0 == id }
     }
 
     private func phoneSpaceTitle(_ id: String?) -> String {
@@ -1111,9 +1133,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     /// selected Space's as scrolled, another's from the top.
     private func phoneSpacePreview(for spaceID: String) -> UIView {
         let preview = UIView(frame: CGRect(origin: .zero, size: tableView.bounds.size))
-        // The sheet's color shows through: a page there is narrower than the
-        // table beside a status column, so the neighbor overlaps it.
-        preview.backgroundColor = .clear
+        preview.backgroundColor = Self.phoneSheetColor
         preview.clipsToBounds = true
         preview.isUserInteractionEnabled = false
         guard let document = workspace.profileDocument else { return preview }
@@ -1165,26 +1185,56 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         phoneTitleButton.menu = document.map(spaceMenu)
         phoneTitleButton.isEnabled = workspace.isReady && document != nil
         phoneTitleButton.frame.size = CGSize(width: max(view.bounds.width - 140, 120), height: 44)
+        let duo = BrowserMobileTabLayout.isDuo
+        if duo { spaceActions.menu = phoneTitleButton.menu }
+        let spaces = workspace.spaces
+        // Leave a separate menu button at the end of the rail when the
+        // remaining Spaces would otherwise collapse into toolbar actions.
+        renderedCapacity = spaceCapacity
+        let visible = spaces.count > renderedCapacity ? renderedCapacity - 1 : spaces.count
+        moreSpaces = nil
         var items = [UIBarButtonItem.flexibleSpace()]
         phoneSpaceItems.removeAll()
-        for (index, space) in workspace.spaces.enumerated() {
-            if index > 0 { items.append(.fixedSpace(28)) }
+        for (index, space) in spaces.prefix(visible).enumerated() {
+            if !duo, index > 0 { items.append(.fixedSpace(28)) }
             let selected = space.id == workspace.selectedSpaceID
             let item = UIBarButtonItem(
                 title: space.title, image: UIImage(systemName: space.systemImageName),
                 primaryAction: UIAction { [weak self] _ in self?.selectPhoneSpace(space.id) },
             )
-            item.tintColor = selected ? .white : UIColor(white: 1, alpha: 0.3)
-            item.hidesSharedBackground = true
+            item.tintColor = duo ? nil : selected ? .white : UIColor(white: 1, alpha: 0.3)
+            item.hidesSharedBackground = !duo
+            if duo { item.isSelected = selected }
             item.accessibilityTraits = selected ? [.button, .selected] : [.button]
             item.accessibilityIdentifier = "browser.space.\(space.id)"
             // Held, the Space's icon offers renaming and deleting it.
             item.menu = document.map { spaceItemMenu(spaceID: space.id, document: $0) }
+            // UIKit otherwise substitutes the long-press edit menu for
+            // the tap action when it compresses a narrow toolbar.
+            item.menuRepresentation = spaceChoice(space)
             phoneSpaceItems[space.id] = item
             items.append(item)
         }
-        items.append(.flexibleSpace())
-        setToolbarItems(workspace.spaces.count > 1 ? items : [], animated: false)
+        if visible < spaces.count {
+            let menu = UIMenu(children: spaces.dropFirst(visible).map(spaceChoice))
+            let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
+            more.sharesBackground = false
+            more.accessibilityIdentifier = "browser.spaces.more"
+            more.accessibilityLabel = String(mobile: "Spaces")
+            more.isSelected = spaces.dropFirst(visible).contains { $0.id == workspace.selectedSpaceID }
+            moreSpaces = more
+            items.append(more)
+        }
+        if !duo || tableView.bounds.width >= 500 { items.append(.flexibleSpace()) }
+        setToolbarItems(spaces.count > 1 ? items : [], animated: false)
+    }
+
+    private func spaceChoice(_ space: BrowserSpaceSessionSnapshot) -> UIAction {
+        UIAction(
+            title: space.title,
+            image: UIImage(systemName: space.systemImageName),
+            state: workspace.selectedSpaceID == space.id ? .on : .off,
+        ) { [weak self] _ in self?.selectPhoneSpace(space.id) }
     }
 
     /// The pages slide to the Space, as on the Mac.
@@ -1890,16 +1940,18 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     private func spaceMenu(_ document: BrowserMobileProfileDocument) -> UIMenu {
-        var actions: [UIMenuElement] = workspace.spaces.map { space in
-            UIAction(
-                title: space.title,
-                image: UIImage(systemName: space.systemImageName),
-                state: workspace.selectedSpaceID == space.id ? .on : .off,
-            ) { [weak self] _ in
-                self?.workspace.selectSpace(id: space.id)
-                self?.render()
+        var actions: [UIMenuElement] = BrowserMobileTabLayout.isDuo
+            ? []
+            : workspace.spaces.map { space in
+                UIAction(
+                    title: space.title,
+                    image: UIImage(systemName: space.systemImageName),
+                    state: workspace.selectedSpaceID == space.id ? .on : .off,
+                ) { [weak self] _ in
+                    self?.workspace.selectSpace(id: space.id)
+                    self?.render()
+                }
             }
-        }
         let disabled: UIMenuElement.Attributes = document.canEdit ? [] : .disabled
         var edits: [UIMenuElement] = [UIAction(
             title: String(mobile: "New Space"),

@@ -53,7 +53,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// The page's side insets on screen, such as the strip beside the
     /// camera on iPhone Duo; card pictures leave them out.
     var pageSideInsets: (left: CGFloat, right: CGFloat) = (0, 0) {
-        didSet { cards.values.forEach(applyCrop) }
+        didSet { setNeedsLayout() }
     }
 
     /// The status bar's strip above the page, which the tabs' pictures
@@ -119,7 +119,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     private var grid: BrowserMobileTabGrid {
-        BrowserMobileTabGrid(size: bounds.size, insets: safeAreaInsets, count: entries.count)
+        // The status column can disappear for a frame when the switcher hides it.
+        // Reserve the page's camera strip even before UIKit attaches this view.
+        var insets = safeAreaInsets
+        insets.left = max(insets.left, pageSideInsets.left)
+        insets.right = max(insets.right, pageSideInsets.right)
+        insets.top = max(insets.top, pageTopInset)
+        return BrowserMobileTabGrid(size: bounds.size, insets: insets, count: entries.count)
     }
 
     override init(frame: CGRect) {
@@ -319,30 +325,38 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func updatePageZoom(
         _ progress: CGFloat, shift: CGFloat = 0, neighbors: CGFloat = 0, verticalOffset: CGFloat = 0,
     ) {
-        let t = min(1, max(0, (progress - 0.66) / 0.34))
-        let landing = t * t * (3 - 2 * t)
-        zoomBlur.alpha = 1 - landing
+        // A deep pinch uncovers the grid, but the page stays under the fingers.
+        let depth = min(1, max(0, (progress - 0.66) / 0.34))
+        let blur = 1 - depth * depth * (3 - 2 * depth)
+        zoomBlur.alpha = blur
         let scale = 1 - 0.68 * progress
-        let width = bounds.width * scale
-        let height = bounds.height * scale
         let stride = BrowserMobileTabPinch.pageStride(scale: scale, width: bounds.width)
+        let fullStride = BrowserMobileTabPinch.pageStride(scale: 1, width: bounds.width)
         for (index, pair) in zoomCards {
             let copy = pair.copy
-            let slot = CGFloat(index - zoomIndex) + shift
-            let target = cardFrame(index: index, position: position)
             let side = CGFloat(index - zoomIndex)
-            let entrance = side * (bounds.width - width) / 2 * (1 - neighbors)
-            let x = bounds.midX + slot * stride + entrance
-            let y = bounds.midY + verticalOffset
-            copy.center = CGPoint(x: x + (target.midX - x) * landing, y: y + (target.midY - y) * landing)
-            copy.bounds.size = CGSize(
-                width: width + (target.width - width) * landing,
-                height: height + (target.height - height) * landing,
+            // A neighbor starts full size one screen away and shrinks into the
+            // moving row. The active page follows the midpoint throughout.
+            let reveal = side == 0 ? 1 : neighbors * blur
+            let pageScale = 1 + (scale - 1) * reveal
+            let pageStride = fullStride + (stride - fullStride) * reveal
+            copy.center = CGPoint(
+                x: bounds.midX + side * pageStride + shift * stride * reveal,
+                y: bounds.midY + verticalOffset * reveal,
             )
-            copy.alpha = index == zoomIndex ? 1 : (1 - landing) * min(1, neighbors * 3)
+            copy.bounds.size = CGSize(width: bounds.width * pageScale, height: bounds.height * pageScale)
+            copy.alpha = side == 0 ? 1 : blur
             copy.setZoomCorner(progress: progress, grid: isGrid)
             copy.layoutIfNeeded()
         }
+    }
+
+    /// Only a released gesture or a tap has a fixed destination in the selector.
+    func placeZoomInSelector() {
+        updatePageZoom(1)
+        guard let copy = zoomCards[zoomIndex]?.copy else { return }
+        copy.frame = cardFrame(index: zoomIndex, position: position)
+        copy.layoutIfNeeded()
     }
 
     func endPageZoom() {
@@ -517,7 +531,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     private func gridOffset(revealing index: Int) -> CGFloat {
         let tile = grid.frame(at: index)
-        let top = safeAreaInsets.top + 29
+        let top = max(safeAreaInsets.top, pageTopInset) + 29
         let bottom = bounds.height - 96 - safeAreaInsets.bottom
         let center = min(bottom - tile.height / 2, max(top + tile.height / 2, gridFocusY ?? bottom))
         return min(max(0, tile.midY - center), grid.contentHeight - bounds.height)

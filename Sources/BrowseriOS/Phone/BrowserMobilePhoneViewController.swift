@@ -534,7 +534,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         if surface == nil {
             layoutBar()
         }
-        switcher?.frame = view.bounds
+        if let switcher, switcher.bounds.size != view.bounds.size {
+            switcher.frame = view.bounds
+            switcher.pageSideInsets = (view.safeAreaInsets.left, view.safeAreaInsets.right)
+            switcher.pageTopInset = view.safeAreaInsets.top
+        }
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -2456,11 +2460,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 UIViewPropertyAnimator(duration: reduced ? 0 : 0.35, dampingRatio: 1)
             }
         animator.addAnimations {
-            switcher.updatePageZoom(
-                target == nil ? 1 : 0,
-                shift: CGFloat(index - (target ?? index)),
-                neighbors: target != nil && target != index ? 1 : 0,
-            )
+            if let target {
+                switcher.updatePageZoom(0, shift: CGFloat(index - target), neighbors: target == index ? 0 : 1)
+            } else {
+                switcher.placeZoomInSelector()
+            }
             self.bar.alpha = 1
             self.bar.setShowsSwitcherControls(target == nil, showsMaterial: target != nil || switcher.isGrid)
         }
@@ -2507,6 +2511,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             openSearch(text: "", replacesPage: false)
             return
         }
+        let pageInsets = view.safeAreaInsets
         setBarCollapsed(false, animated: false)
         mode = .switcher
         let currentID = workspace.selectedTabID
@@ -2515,9 +2520,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let switcher = BrowserMobileTabSwitcherView(frame: view.bounds)
         wireSwitcher(switcher)
+        switcher.pageSideInsets = (pageInsets.left, pageInsets.right)
+        switcher.pageTopInset = pageInsets.top
         switcher.setGrid(usesTabGrid, animated: false)
-        switcher.pageSideInsets = (view.safeAreaInsets.left, view.safeAreaInsets.right)
-        switcher.pageTopInset = view.safeAreaInsets.top
         let currentIndex = entries.firstIndex { $0.id == currentID } ?? entries.count - 1
         let focus = CGFloat(usesTabGrid || pinchCenter != nil ? currentIndex : max(currentIndex - 1, 0))
         switcher.setEntries(entries, focus: focus)
@@ -2803,7 +2808,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         isAnimatingSwitcher = true
         if switcher.isGrid, let index = switcher.entries.firstIndex(where: { $0.id == id }) {
             switcher.beginPageZoom(at: index, neighbors: false)
-            switcher.updatePageZoom(1)
+            switcher.placeZoomInSelector()
             settlePageZoom(switcher, from: index, to: index)
             return
         }

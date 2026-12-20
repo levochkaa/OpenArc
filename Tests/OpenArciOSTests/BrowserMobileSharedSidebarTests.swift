@@ -78,10 +78,47 @@ extension BrowserMobileUITests {
         #expect(first.accessibilityTraits.contains(.selected))
         #expect(!second.accessibilityTraits.contains(.selected))
 
-        try performSidebarAction(#require(second.primaryAction))
+        let overflow = try #require(second.menuRepresentation as? UIAction)
+        #expect(overflow.title == "Second")
+        performSidebarAction(overflow)
         #expect(f.workspace.selectedSpaceID == "second")
         let selected = (f.sidebar.toolbarItems ?? []).filter { $0.accessibilityTraits.contains(.selected) }
         #expect(selected.map(\.accessibilityIdentifier) == ["browser.space.second"])
+        try performSidebarAction(#require(first.primaryAction))
+        #expect(f.workspace.selectedSpaceID == "first")
+        #expect(await f.workspace.shutdown())
+    }
+
+    @Test func settingsShowsPopupChoicesAndCurrentLanguage() async throws {
+        let f = try SharedSidebarFixture()
+        defer { f.cleanup() }
+        await f.workspace.restore()
+        let settings = BrowserMobilePhoneSettingsViewController(workspace: f.workspace)
+        settings.defaults = f.preferences
+        BrowserMobileTabLayout.grid.save(in: f.preferences)
+        BrowserMobileAppLinksSetting.set(false, defaults: f.preferences)
+        settings.loadViewIfNeeded()
+        let table = try #require(settings.tableView)
+        let rows = (0..<table.numberOfSections).flatMap { section in
+            (0..<table.numberOfRows(inSection: section)).map {
+                settings.tableView(table, cellForRowAt: IndexPath(row: $0, section: section))
+            }
+        }
+        func row(_ id: String) throws -> UITableViewCell {
+            try #require(rows.first { $0.accessibilityIdentifier == "browser.settings." + id })
+        }
+        for id in ["tabLayout", "appLinks"] {
+            let button = try #require(row(id).accessoryView as? UIButton)
+            #expect(button.showsMenuAsPrimaryAction && button.changesSelectionAsPrimaryAction)
+            let actions = try #require(button.menu?.children.compactMap { $0 as? UIAction })
+            #expect(actions.count == 2)
+            #expect(actions.filter { $0.state == .on }.count == 1)
+            try performSidebarAction(#require(actions.first { $0.state == .off }))
+        }
+        #expect(BrowserMobileTabLayout.current(f.preferences) == .cards)
+        #expect(BrowserMobileAppLinksSetting.opensInApps(f.preferences))
+        let language = try #require(row("app-language").contentConfiguration as? UIListContentConfiguration)
+        #expect(language.secondaryText == BrowserAppLanguage.name(BrowserAppLanguage.selected(f.preferences)))
         #expect(await f.workspace.shutdown())
     }
 

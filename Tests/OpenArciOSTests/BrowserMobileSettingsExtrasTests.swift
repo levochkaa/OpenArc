@@ -296,6 +296,17 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(grid.frame(at: 2).maxY < size.height - 100)
 }
 
+@Test @MainActor func gridReservesCameraSpaceBeforeEnteringTheWindow() throws {
+    let size = CGSize(width: 466, height: 678)
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(origin: .zero, size: size))
+    switcher.pageSideInsets = (0, 84)
+    switcher.setGrid(true, animated: false)
+    switcher.setEntries((0..<2).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 1)
+    switcher.layoutIfNeeded()
+    let right = try #require(switcher.card(for: "1"))
+    #expect(right.frame.maxX == size.width - 84 - 12)
+}
+
 @Test func tabPinchTracksReversalAndAdjacentPages() {
     let center = CGPoint(x: 200, y: 0)
     var pinch = BrowserMobileTabPinch(origin: .page(index: 2, count: 4), start: center)
@@ -316,7 +327,8 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(pinch.pageDestination(cancelled: false) == 2)
     var single = BrowserMobileTabPinch(origin: .page(index: 0, count: 1), start: center)
     single.update(scale: 0.9, center: CGPoint(x: -200, y: 0), width: 400)
-    #expect(single.shift == 0)
+    #expect(single.lateralTravel == 0)
+    #expect(single.pageDestination(cancelled: false) == 0)
 }
 
 @Test func tabLayoutPinchIsContinuousAndReversible() {
@@ -337,7 +349,6 @@ private func scratchDefaults() throws -> UserDefaults {
         let list = BrowserMobileChoiceList(setting, defaults: defaults)
         list.loadViewIfNeeded()
         let count = list.tableView(list.tableView, numberOfRowsInSection: 0)
-        if setting == .tabLayout { #expect(count == 2) }
         let last = IndexPath(row: count - 1, section: 0)
         list.tableView(list.tableView, didSelectRowAt: last)
         for index in 0..<count {
@@ -347,7 +358,6 @@ private func scratchDefaults() throws -> UserDefaults {
         }
     }
     #expect(BrowserMobileAISearch.current(defaults) == .kagi)
-    #expect(BrowserMobileTabLayout.current(defaults) == .grid)
 }
 
 @MainActor @Test func scrubbingBetweenLayoutsKeepsTheOriginalScrollPositionUntilCommit() throws {
@@ -414,7 +424,12 @@ private func scratchDefaults() throws -> UserDefaults {
         #expect(tile.frame == destination)
         #expect(tile.isHidden)
         #expect(!other.isHidden && other.frame == fixed)
-        switcher.updatePageZoom(1)
+        switcher.updatePageZoom(1, shift: 0.25, verticalOffset: 30)
+        let held = page.convert(page.bounds, to: switcher)
+        #expect(abs(held.midY - size.height / 2 - 30) < 1)
+        #expect(held.midX > size.width / 2)
+        #expect(abs(held.width - size.width * 0.32) < 1)
+        switcher.placeZoomInSelector()
         #expect(tile.isHidden)
         switcher.endPageZoom()
         #expect(!tile.isHidden)
@@ -460,21 +475,29 @@ private func scratchDefaults() throws -> UserDefaults {
     }
     #expect(pinch.pageDestination(cancelled: false) == nil)
 
+    var diagonal = BrowserMobilePageZoom()
+    for frame in 0...48 {
+        let t = CGFloat(frame) / 48
+        pinch.update(scale: 1 - 0.74 * t, center: CGPoint(x: t * 76, y: 0), width: 400)
+        diagonal.follow(pinch, at: Double(t))
+        #expect(diagonal.neighbors == 0)
+    }
+
     var hold = BrowserMobilePageZoom()
     pinch.update(scale: 0.69, center: .zero, width: 400)
     hold.follow(pinch, at: 0)
     hold.follow(pinch, at: 0.1)
     #expect(hold.neighbors == 0)
     #expect(hold.progress > 0 && hold.progress < pinch.progress)
-    hold.follow(pinch, at: 0.3)
+    hold.follow(pinch, at: 0.45)
     #expect(hold.neighbors == 0)
-    hold.follow(pinch, at: 0.39)
-    hold.follow(pinch, at: 0.47)
-    #expect((0.4...0.45).contains(hold.neighbors))
-    hold.follow(pinch, at: 0.55)
-    #expect((0.76...0.81).contains(hold.neighbors))
-    hold.follow(pinch, at: 0.89)
-    #expect(hold.neighbors > 0.998)
+    hold.follow(pinch, at: 0.5)
+    hold.follow(pinch, at: 0.58)
+    #expect((0.29...0.32).contains(hold.neighbors))
+    hold.follow(pinch, at: 0.62)
+    #expect((0.49...0.51).contains(hold.neighbors))
+    hold.follow(pinch, at: 1)
+    #expect(hold.neighbors > 0.99)
 
     var slide = BrowserMobilePageZoom()
     pinch.update(scale: 0.68, center: CGPoint(x: -120, y: 0), width: 400)
@@ -487,6 +510,30 @@ private func scratchDefaults() throws -> UserDefaults {
     slide.follow(pinch, at: 0.5)
     #expect(abs(slide.shift) < 0.001)
     #expect(pinch.pageDestination(cancelled: false) == 2)
+}
+
+@MainActor @Test func neighboringPagesShrinkFromBeyondBothScreenEdges() {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 1376, height: 1032))
+    switcher.setGrid(true, animated: false)
+    switcher.setEntries((0..<3).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 1)
+    let pages = (0..<3).map { _ in UIView(frame: switcher.bounds) }
+    for (index, page) in pages.enumerated() {
+        switcher.setLivePicture(page, for: String(index))
+    }
+    switcher.beginPageZoom(at: 1, neighbors: true)
+    for reveal: CGFloat in [0, 0.3, 0.5, 1] {
+        switcher.updatePageZoom(0.46, shift: 0.07, neighbors: reveal, verticalOffset: 20)
+        let frames = pages.map { $0.convert($0.bounds, to: switcher) }
+        let active = frames[1]
+        #expect(abs(active.height - 709) < 1)
+        for frame in [frames[0], frames[2]] {
+            #expect(abs(frame.height - (1032 - 323 * reveal)) < 1)
+            #expect(abs(frame.midY - (516 + 20 * reveal)) < 1)
+        }
+        #expect(abs(frames[0].maxX - (active.minX * reveal - 27.52)) < 1)
+        #expect(abs(frames[2].minX - (1376 + 27.52 - (1376 - active.maxX) * reveal)) < 1)
+    }
+    switcher.endPageZoom()
 }
 
 @MainActor @Test func pagePinchKeepsTheTouchedPointAndNeighborSpacing() throws {
@@ -519,6 +566,11 @@ private func scratchDefaults() throws -> UserDefaults {
         #expect(abs(visible.minX - previous.maxX - 27.52) < 1)
         #expect(tile.isHidden && !neighbor.isHidden)
     }
+    let far = CGPoint(x: 1260, y: 360)
+    motion.update(scale: 0.32, center: far, width: 1376, height: 1032)
+    switcher.updatePageZoom(motion.progress, shift: motion.shift, verticalOffset: motion.verticalOffset)
+    let held = page.convert(motion.start, to: switcher)
+    #expect(abs(held.x - far.x) < 1 && abs(held.y - far.y) < 1)
     switcher.endPageZoom()
     #expect(!tile.isHidden && !neighbor.isHidden)
 }

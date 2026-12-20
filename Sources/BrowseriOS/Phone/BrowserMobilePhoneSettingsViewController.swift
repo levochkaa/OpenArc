@@ -151,6 +151,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         var value: String?
         var opensPage = true
         var toggle: UISwitch?
+        var picker: (() -> UIMenu)?
         /// A row that opens this menu where the finger lifts instead of acting.
         var menu: (() -> UIMenu)?
         let action: () -> Void
@@ -162,6 +163,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private static let defaultBrowserRowID = "browser.settings.defaultBrowser"
     private static let archivalRowID = "browser.settings.archiveInactiveTabs"
     private static let exportRowID = "browser.settings.exportData"
+    private static let layoutRowID = "browser.settings.tabLayout"
     private static let appLinksRowID = "browser.settings.appLinks"
     private static let menuButtonTag = 0x0A4C
 
@@ -236,9 +238,27 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         content.textProperties.color = row.isEnabled ? .label : .secondaryLabel
         cell.contentConfiguration = content
         cell.accessoryType = row.opensPage ? .disclosureIndicator : .none
-        cell.accessoryView = row.toggle
+        if let picker = row.picker {
+            var configuration = UIButton.Configuration.plain()
+            configuration.indicator = .popup
+            configuration.titleLineBreakMode = .byTruncatingTail
+            configuration.baseForegroundColor = .secondaryLabel
+            configuration.contentInsets = .zero
+            let button = UIButton(configuration: configuration)
+            button.showsMenuAsPrimaryAction = true
+            button.changesSelectionAsPrimaryAction = true
+            button.menu = picker()
+            button.accessibilityLabel = row.title
+            button.sizeToFit()
+            button.frame.size.height = 44
+            cell.accessoryView = button
+        } else {
+            cell.accessoryView = row.toggle
+        }
         cell.accessibilityIdentifier = row.id
-        cell.selectionStyle = row.isEnabled && row.toggle == nil && row.menu == nil ? .default : .none
+        cell.selectionStyle = row.isEnabled && row.toggle == nil && row.menu == nil && row.picker == nil
+            ? .default
+            : .none
         if let menu = row.menu {
             let button = cell.contentView.viewWithTag(Self.menuButtonTag) as? UIButton ?? {
                 let button = UIButton(type: .system)
@@ -269,7 +289,11 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         tableView.deselectRow(at: indexPath, animated: true)
         let row = rows[indexPath.section][indexPath.row]
         guard row.isEnabled else { return }
-        row.action()
+        if row.picker != nil {
+            (tableView.cellForRow(at: indexPath)?.accessoryView as? UIButton)?.performPrimaryAction()
+        } else {
+            row.action()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -398,13 +422,33 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             [
                 choiceRow(.searchEngine, symbol: "magnifyingglass", color: .systemBlue),
                 choiceRow(.aiSearch, symbol: "text.bubble.fill", color: .systemIndigo),
-                choiceRow(.tabLayout, symbol: "square.grid.2x2.fill", color: .systemTeal),
+                .init(
+                    title: String(mobile: "Tab Layout"),
+                    symbol: "square.grid.2x2.fill",
+                    color: .systemTeal,
+                    id: Self.layoutRowID,
+                    isEnabled: true,
+                    opensPage: false,
+                    picker: { [weak self, defaults] in
+                        let current = BrowserMobileTabLayout.current(defaults)
+                        return UIMenu(
+                            options: .singleSelection,
+                            children: BrowserMobileTabLayout.allCases.map { layout in
+                                UIAction(title: layout.title, state: layout == current ? .on : .off) { _ in
+                                    layout.save(in: defaults)
+                                    self?.refreshPicker(Self.layoutRowID)
+                                }
+                            },
+                        )
+                    },
+                ) {},
                 .init(
                     title: BrowserAppLanguage.title,
                     symbol: "globe",
                     color: .systemBlue,
                     id: "browser.settings.app-language",
                     isEnabled: true,
+                    value: BrowserAppLanguage.name(BrowserAppLanguage.selected(defaults)),
                 ) { [weak self] in
                     guard let self else { return }
                     navigationController?.pushViewController(
@@ -647,15 +691,14 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             color: .systemBlue,
             id: Self.appLinksRowID,
             isEnabled: true,
-            value: Self.appLinksTitle(inApps: BrowserMobileAppLinksSetting.opensInApps(defaults)),
             opensPage: false,
-            menu: { [weak self] in self?.appLinksMenu() ?? UIMenu(children: []) },
+            picker: { [weak self] in self?.appLinksMenu() ?? UIMenu(children: []) },
         ) {}
     }
 
     private func appLinksMenu() -> UIMenu {
         let current = BrowserMobileAppLinksSetting.opensInApps(defaults)
-        return UIMenu(children: [true, false].map { inApps in
+        return UIMenu(options: .singleSelection, children: [true, false].map { inApps in
             UIAction(
                 title: Self.appLinksTitle(inApps: inApps),
                 identifier: .init("browser.settings.appLinks." + (inApps ? "app" : "browser")),
@@ -663,9 +706,18 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             ) { [weak self] _ in
                 guard let self else { return }
                 BrowserMobileAppLinksSetting.set(inApps, defaults: defaults)
-                updateValue(Self.appLinksTitle(inApps: inApps), ofRow: Self.appLinksRowID)
+                refreshPicker(Self.appLinksRowID)
             }
         })
+    }
+
+    /// A table accessory keeps its frame when UIKit changes the selected
+    /// action. Reconfigure it so the new title gets its own intrinsic width.
+    private func refreshPicker(_ id: String) {
+        guard let index = tableView.indexPathsForVisibleRows?.first(where: {
+            rows[$0.section][$0.row].id == id
+        }) else { return }
+        tableView.reconfigureRows(at: [index])
     }
 
     private func updateValue(_ value: String, ofRow id: String) {
@@ -877,13 +929,12 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
 final class BrowserMobileChoiceList: UITableViewController {
     enum Setting: String, CaseIterable {
-        case searchEngine, aiSearch, tabLayout
+        case searchEngine, aiSearch
 
         var title: String {
             switch self {
             case .searchEngine: String(mobile: "Search Engine")
             case .aiSearch: BrowserStrings.settingsAISearchProvider
-            case .tabLayout: String(mobile: "Tab Layout")
             }
         }
 
@@ -895,9 +946,6 @@ final class BrowserMobileChoiceList: UITableViewController {
             case .aiSearch:
                 let provider = BrowserMobileAISearch.current(defaults)
                 return (provider.rawValue, provider.title)
-            case .tabLayout:
-                let layout = BrowserMobileTabLayout.current(defaults)
-                return (layout.rawValue, layout.title)
             }
         }
     }
@@ -928,9 +976,6 @@ final class BrowserMobileChoiceList: UITableViewController {
             case .aiSearch: BrowserMobileAISearch.allCases.map { provider in
                     Option(id: provider.rawValue, title: provider.title) { provider.save(in: defaults) }
                 }
-            case .tabLayout: BrowserMobileTabLayout.allCases.map { layout in
-                    Option(id: layout.rawValue, title: layout.title) { layout.save(in: defaults) }
-                }
             }
         super.init(style: .insetGrouped)
         title = setting.title
@@ -944,7 +989,6 @@ final class BrowserMobileChoiceList: UITableViewController {
             switch setting {
             case .searchEngine: "browser.searchEngines"
             case .aiSearch: "browser.aiSearchProviders"
-            case .tabLayout: "browser.tabLayouts"
             }
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "Option")
     }

@@ -9,11 +9,9 @@ enum BrowserMobileTabLayout: String, CaseIterable {
 
     static let didChange = Notification.Name("BrowserMobileTabLayout.didChange")
 
-    private static let key = "BrowserMobileSettings.tabLayout"
-
     /// The folded and open displays share one preference. Window size changes
     /// on rotation and in multitasking, so it cannot determine the default.
-    private static let isDuo: Bool = {
+    static let isDuo: Bool = {
         #if targetEnvironment(simulator)
         ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4"
         #else
@@ -24,6 +22,8 @@ enum BrowserMobileTabLayout: String, CaseIterable {
         }
         #endif
     }()
+
+    private static let key = "BrowserMobileSettings.tabLayout"
 
     var title: String {
         switch self {
@@ -127,14 +127,14 @@ struct BrowserMobileTabPinch {
             // should count as a request to change tabs.
             let scale = 1 - progress * 0.68
             let stride = max(1, Self.pageStride(scale: scale, width: width))
-            // At the ends of the row, limit travel toward a missing page
+            // At the ends of the row, ignore requests for a missing page
             // without recentering an off-axis pinch.
             let travel = (center.x - start.x) / stride
             let atEdge = travel > 0 ? index == 0 : index == count - 1
             lateralTravel = atEdge ? 0 : travel
             verticalOffset = center.y - start.y + (start.y - height / 2) * (1 - scale)
-            let offset = lateralTravel + (start.x - width / 2) * (1 - scale) / stride
-            shift = min(1, max(-1, offset))
+            let offset = travel + (start.x - width / 2) * (1 - scale) / stride
+            shift = offset
         }
     }
 
@@ -175,18 +175,19 @@ struct BrowserMobilePageZoom {
             if !(0.24...0.65).contains(motion.progress) {
                 hold = nil
             } else if let hold, abs(hold.depth - motion.progress) < 0.055 {
-                if time - hold.time >= 0.38 { revealTime = time }
+                if time - hold.time >= 0.5 { revealTime = time }
             } else {
                 hold = (time, motion.progress)
             }
-            if abs(motion.lateralTravel) >= 0.04, (0.12..<0.66).contains(motion.progress) {
+            // A diagonal pinch can move the midpoint considerably even when
+            // the fingers are simply bringing the page down to the grid.
+            if abs(motion.lateralTravel) >= max(0.04, 0.35 * motion.progress), (0.12..<0.66).contains(motion.progress) {
                 revealTime = time
             }
         }
         if let revealTime {
-            // Critically damped entrance: about 50% at 90 ms, 80% at
-            // 160 ms. The first frames accelerate before the long tail.
-            let t = max(0, time - revealTime) * 18
+            // Both size and position reach half their travel in about 120 ms.
+            let t = max(0, time - revealTime) * 14
             neighbors = 1 - (1 + t) * exp(-t)
         }
     }
