@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Settings shortcut</title>
+<style>body{margin:48px;font:32px system-ui,sans-serif}</style>
+<body>Settings shortcut</body>
+<script>
+// Posted Win32 messages can carry the virtual key without a physical scan code.
+let count = 0;
+addEventListener('keydown', event => {
+  if (!event.isTrusted || !event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+  if (event.code !== 'Comma' && event.key !== ',') return;
+  if (++count === 1) event.preventDefault();
+  document.title = document.body.textContent = event.defaultPrevented ? 'Kept Ctrl+,' : 'Passed Ctrl+,';
+});
+</script>

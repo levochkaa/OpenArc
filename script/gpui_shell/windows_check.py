@@ -9,6 +9,7 @@ folder and sign-ins (`--runtime-suffix`), which it takes out of the credential s
   script/gpui_shell/windows_check.py STEP...    run those steps only, in the scenario's order
   script/gpui_shell/windows_check.py --profile-extensions  check a closed profile before its first page opens
 
+  script/gpui_shell/windows_check.py --engine=webkit --page-keys  Ctrl+, handled by the page, then by Settings
   script/gpui_shell/windows_check.py --split-keys  switch split panes from the sidebar and the page
   script/gpui_shell/windows_check.py --portrait  check the Portrait card over the page (requires Pillow)
 
@@ -34,7 +35,7 @@ import shlex
 from pathlib import Path
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, profile_extension_steps, run, wait)
+                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, profile_extension_steps, run, verify_engine, wait)
 
 WSL = "wsl"
 WIN = "win"
@@ -708,6 +709,47 @@ def portrait_steps(driver: Windows):
     ]
 
 
+def page_key_steps(driver: Windows):
+    """The first Ctrl+, is the site's. The second opens Settings from the same native view."""
+    url = f"http://{driver.local_site}/engine-comma.html"
+
+    def open_fixture():
+        driver.take_keyboard()
+        driver.key("ctrl+t")
+        if not wait(lambda: driver.state().get("command_bar"), 5):
+            raise RuntimeError("Ctrl+T did not open the command bar")
+        driver.type_text(url)
+        driver.key("Return")
+
+    def press():
+        driver.click_page(0.63, 0.53)
+        owner = windows("focused").split(" active=", 1)[0].strip()
+        expected = "OpenArcLadybirdPage" if driver.engine == "ladybird" else "Chrome_WidgetWin_1"
+        if not owner.endswith(" " + expected):
+            raise RuntimeError(f"expected focus on {expected}, got {owner}")
+        windows("key", "188", "ctrl")  # VK_OEM_COMMA
+
+    def expect(title, settings):
+        def check(state):
+            problems = list(verify_engine(driver, state, driver.engine))
+            if state.get("url") != url or state.get("shown") != title:
+                problems.append(f"expected the fixture to report {title!r}")
+            reply = windows("titled", "Accounts").strip()
+            if settings and re.fullmatch(r"shown [1-9][0-9]*", reply):
+                driver.window_shot("Accounts", "page-key-settings")
+            elif settings or reply != "none":
+                problems.append(f"expected Settings visible={settings}, got {reply!r}")
+            return problems
+        return check
+
+    return [
+        ("page-key-open", open_fixture, expect("Settings shortcut", False)),
+        ("page-key-kept", press, expect("Kept Ctrl+,", False)),
+        ("page-key-passed", press, expect("Passed Ctrl+,", True)),
+        ("page-key-closed", lambda: driver.close_app_window("Accounts"), expect("Passed Ctrl+,", False)),
+    ]
+
+
 def split_key_steps(driver: Windows):
     """Win32 and the page report shifted digits and brackets differently. Exercise both input paths."""
     def prepare():
@@ -755,6 +797,8 @@ if __name__ == "__main__":
         selected.extend(profile_extension_steps(driver, lambda: ssh(WSL, f'mkdir "{MOUNT}/{DATA}/Chrome/Profile 1"')))
     if "--portrait" in arguments:
         selected.extend(portrait_steps(driver))
+    if "--page-keys" in arguments:
+        selected.extend(page_key_steps(driver))
     if "--split-keys" in arguments:
         selected.extend(split_key_steps(driver))
     run(driver, {argument for argument in arguments if not argument.startswith("--")},
