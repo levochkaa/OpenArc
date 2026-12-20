@@ -2489,6 +2489,52 @@ pub(crate) fn split_small_window(source: &SmallWindowSource, url: &str, cx: &mut
         .unwrap_or(false)
 }
 
+/// A settings page acts on its Space's data store. A window's profile alone is not enough:
+/// every Space can override it and a Favorite can show a different store from its Space.
+fn settings_space(session: &Session, directory: &str) -> Option<String> {
+    std::iter::once(session.selected_space()).chain(session.spaces()).find_map(|space| {
+        let effective = session.space_profile(&space.id);
+        (effective.as_deref().unwrap_or(DEFAULT_PROFILE_ID) == directory).then(|| space.id.clone())
+    })
+}
+
+pub(crate) fn open_profile_settings(directory: &str, url: &str, cx: &mut App) -> anyhow::Result<()> {
+    anyhow::ensure!(can_open_profile(directory, cx), "unsupported profile");
+    anyhow::ensure!(directory == DEFAULT_PROFILE_ID || crate::profiles::registered(directory), "missing profile");
+    let windows = cx.global::<Windows>();
+    let activate = windows.activate;
+    let existing = windows
+        .entries
+        .iter()
+        .filter(|entry| !entry.incognito)
+        .filter_map(|entry| {
+            let session = &entry.handle.read(cx).ok()?.session;
+            let space = settings_space(session, directory)?;
+            let priority = (entry.profile == directory, session.selected_space().id == space, entry.forward);
+            Some((priority, entry.handle))
+        })
+        .max_by_key(|(priority, _)| *priority);
+    let handle = match existing {
+        Some((_, handle)) => handle,
+        None => open_profile(directory, cx)?,
+    };
+    handle.update(cx, |view, window, cx| {
+        let Some(space) = settings_space(&view.session, directory) else {
+            anyhow::bail!("no Space uses this profile");
+        };
+        let previous = view.session.selected_space().id.clone();
+        view.session.select_space(&space);
+        view.session.open_tab(url);
+        view.space_selected(previous, window, cx);
+        if activate || cfg!(target_os = "macos") {
+            view.came_forward(cx);
+            window.activate_window();
+        }
+        cx.notify();
+        Ok(())
+    })?
+}
+
 /// An address from outside the browser windows opens as a tab of the front window, shown.
 pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };
@@ -3836,6 +3882,24 @@ mod tests {
         let private = SmallWindowSource::Incognito(30.into());
         assert_eq!(PanelOwner::small_window(&private, "Default", other).browser, Some(30.into()));
         assert!(PanelOwner::small_window(&SmallWindowSource::SignIn, "Default", || None).browser.is_none());
+    }
+
+    #[test]
+    fn settings_follow_the_requested_store_even_when_a_space_overrides_its_window() {
+        let mut session = Session::for_profile("Profile 2", None);
+        let work = session.selected_space().id.clone();
+        let other = session.create_space("Other", None, None).unwrap();
+        assert_eq!(settings_space(&session, "Profile 2").as_deref(), Some(other.as_str()));
+        assert!(session.set_space_profile(&other, DEFAULT_PROFILE_ID));
+        assert_eq!(settings_space(&session, DEFAULT_PROFILE_ID), Some(other.clone()));
+        assert_eq!(settings_space(&session, "Profile 2"), Some(work.clone()));
+        assert_eq!(settings_space(&session, "Profile 3"), None);
+        assert_eq!(session.selected_space().id, other);
+        session.select_space(&work);
+        let id = session.open_tab("openarc://settings/clearBrowserData");
+        assert_eq!(session.tab_profile(session.tab(&id).unwrap()).as_deref(), Some("Profile 2"));
+        assert!(session.set_space_profile(&work, "Profile 3"));
+        assert_eq!(settings_space(&session, "Profile 2"), None);
     }
 
     #[test]

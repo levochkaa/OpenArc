@@ -1186,8 +1186,9 @@ fn confirm_deletion(window: &mut Window, cx: &mut App) {
 }
 
 /// This is a request to open the browser's own confirmation, never consent to erase anything.
-fn after_deletion(clear: bool) -> Option<&'static str> {
-    clear.then_some(super::profiles::CLEAR_DATA_URL)
+fn after_deletion(clear: bool) -> Option<(&'static str, &'static str)> {
+    // Accounts is bound to the primary profile, even if a secondary window is now in front.
+    clear.then_some((crate::profiles::WINDOW_PROFILE, super::profiles::CLEAR_DATA_URL))
 }
 
 /// Deletes the account on the server, then this profile forgets it.
@@ -1224,8 +1225,8 @@ fn delete_account(clear: bool, cx: &mut App) {
                         &t("browser.sync.account.deleted_message"),
                         &[&t("browser.js_dialog.ok")],
                         move |_, cx| {
-                            if let Some(url) = after_deletion(clear) {
-                                super::open_url(url, cx);
+                            if let Some((profile, url)) = after_deletion(clear) {
+                                super::profiles::open_data_page(profile.to_owned(), url, cx);
                             }
                         },
                     );
@@ -1508,7 +1509,8 @@ mod tests {
     #[test]
     fn local_data_cleanup_only_opens_the_browser_confirmation_when_requested() {
         assert_eq!(after_deletion(false), None);
-        let url = after_deletion(true).unwrap();
+        let (profile, url) = after_deletion(true).unwrap();
+        assert_eq!(profile, "Default");
         assert_eq!(
             openarc_core::web::internal_urls::chrome_engine_load_url(url.into()),
             "chrome://settings/clearBrowserData"

@@ -19,6 +19,27 @@ const NOTIFICATIONS_URL: &str = "openarc://settings/content/notifications";
 const SITE_SEARCH_NAME_WIDTH: f32 = 140.;
 const SITE_SEARCH_KEYWORD_WIDTH: f32 = 120.;
 
+/// Keep the selected directory across the deferred open, including after the Settings window closes.
+pub(super) fn open_data_page(profile: String, url: &'static str, cx: &mut App) {
+    cx.defer(move |cx| {
+        if let Err(error) = crate::ui::window::windows::open_profile_settings(&profile, url, cx) {
+            log::error!("cannot open profile settings: {error:#}");
+            crate::ui::dialogs::alert_then(
+                cx,
+                &t("browser.settings.profiles.open_failed"),
+                "",
+                &[&t("browser.js_dialog.ok")],
+                |_, _| {},
+            );
+        }
+    });
+}
+
+fn data_page(profile: &str, url: &'static str) -> impl Fn(&mut Window, &mut App) + 'static {
+    let directory = profile.to_owned();
+    move |_, cx| open_data_page(directory.clone(), url, cx)
+}
+
 /// The worker can outlive Settings. Reopening it must still protect the directory being archived.
 struct ProfileBackup(Option<String>);
 
@@ -113,19 +134,19 @@ pub(super) fn render(
                 "browser.settings.privacy-and-security",
                 t("browser.settings.profiles.privacy_and_security"),
                 colors,
-                |_, cx| super::open_url(PRIVACY_URL, cx),
+                data_page(&profile, PRIVACY_URL),
             ),
             controls::link_row(
                 "browser.settings.notifications",
                 t("browser.settings.profiles.notifications"),
                 colors,
-                |_, cx| super::open_url(NOTIFICATIONS_URL, cx),
+                data_page(&profile, NOTIFICATIONS_URL),
             ),
             controls::link_row(
                 "browser.settings.clear-browsing-data",
                 t("browser.settings.profiles.clear_browsing_data"),
                 colors,
-                |_, cx| super::open_url(CLEAR_DATA_URL, cx),
+                data_page(&profile, CLEAR_DATA_URL),
             ),
         ],
         colors,
@@ -651,7 +672,7 @@ fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElemen
         "browser.settings.manage-search",
         t("browser.settings.manage_search"),
         colors,
-        |_, cx| super::open_url(SEARCH_ENGINES_URL, cx),
+        data_page(profile, SEARCH_ENGINES_URL),
     ));
     rows
 }
