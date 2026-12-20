@@ -519,11 +519,13 @@ final class BrowserSQLiteSessionStore: BrowserTabSessionSnapshotStoring, Browser
     }
 
     func loadLocalAutomaticArchivalOff() -> Bool {
-        stringPreference(for: Key.localAutomaticTabArchivalOff) == "1"
+        if let explicit = stringPreference(for: Key.localAutomaticTabArchivalOff) { return explicit != "0" }
+        // Older versions stored only the interval when the user chose a lifetime.
+        return stringPreference(for: Key.temporaryTabLifetime) == nil
     }
 
     func saveLocalAutomaticArchivalOff(_ off: Bool) {
-        setPreference(off ? "1" : nil, for: Key.localAutomaticTabArchivalOff)
+        setPreference(off ? "1" : "0", for: Key.localAutomaticTabArchivalOff)
     }
 
     func loadAutomaticTabArchivalSettings() throws -> (enabled: Bool, lifetime: BrowserTemporaryTabLifetime) {

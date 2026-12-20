@@ -151,7 +151,7 @@ import Testing
         }
     }
 
-    @Test func neverBoundLifetimePickerKeepsExistingDefaultAndBindingSwitchesToOffWithoutRebuildingPane() async throws {
+    @Test func neverBoundLifetimePickerDefaultsToNeverAndBindingSwitchesToOffWithoutRebuildingPane() async throws {
         try await withNativeAutomaticArchive(state: "local") { f in
             let controller = f.controller()
             let local = try f.popup("temporary-tab-lifetime", in: controller)
@@ -160,7 +160,7 @@ import Testing
             #expect(synchronized.isHiddenOrHasHiddenAncestor)
             #expect(local.itemTitles == [BrowserStrings.settingsAutomaticArchivalNever]
                 + BrowserTemporaryTabLifetime.allCases.map(BrowserStrings.title))
-            #expect(local.titleOfSelectedItem == BrowserStrings.title(for: .thirtyDays))
+            #expect(local.titleOfSelectedItem == BrowserStrings.settingsAutomaticArchivalNever)
             try f.choose(3, popup: local)
             #expect(f.model.temporaryTabLifetime == .threeDays)
             #expect(try !f.store.loadAutomaticTabArchivalSettings().enabled)
@@ -235,8 +235,8 @@ import Testing
                 lastActivityTimestamp: 100,
             )],
         ), origin: .local(syncMove: nil))])
-        try store.saveTemporaryTabLifetimeStrict(.thirtyDays)
         if state != "local" {
+            try store.saveTemporaryTabLifetimeStrict(.thirtyDays)
             try store.bindSyncOwner(owner)
         }
         if state == "paused" {

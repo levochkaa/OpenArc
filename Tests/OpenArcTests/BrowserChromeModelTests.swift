@@ -2453,7 +2453,7 @@ import Testing
     currentDate = Date(timeIntervalSince1970: 8 * 24 * 60 * 60)
     model.createNewTab()
     driver.flushPendingCreateEvents()
-    model.setTemporaryTabLifetime(.sevenDays)
+    model.setLocalAutomaticArchival(lifetime: .sevenDays)
 
     #expect(preferencesStore.storedTemporaryTabLifetime == .sevenDays)
     #expect(model.temporaryTabLifetime == .sevenDays)

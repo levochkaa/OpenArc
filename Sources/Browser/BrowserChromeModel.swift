@@ -294,7 +294,7 @@ enum BrowserWindowMode: Equatable {
     @Published private(set) var temporaryTabLifetime: BrowserTemporaryTabLifetime
     @Published private(set) var automaticTabArchivalEnabled = false
     /// Never in Settings without sync: temporary tabs stay until closed.
-    @Published private(set) var localAutomaticArchivalOff = false
+    @Published private(set) var localAutomaticArchivalOff = true
     @Published private(set) var automaticArchivalSettingsError: String?
     @Published private(set) var archiveRevision = 0
     @Published private(set) var archiveError: String?

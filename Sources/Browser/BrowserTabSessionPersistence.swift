@@ -461,7 +461,7 @@ protocol BrowserSessionPreferencesStoring {
 }
 
 extension BrowserSessionPreferencesStoring {
-    func loadLocalAutomaticArchivalOff() -> Bool { false }
+    func loadLocalAutomaticArchivalOff() -> Bool { true }
     func saveLocalAutomaticArchivalOff(_: Bool) {}
 }
 
@@ -674,5 +674,14 @@ final class BrowserSessionPreferencesStore: BrowserSessionPreferencesStoring {
 
     func saveTemporaryTabLifetime(_ lifetime: BrowserTemporaryTabLifetime) {
         userDefaults.set(lifetime.rawValue, forKey: Key.temporaryTabLifetime)
+    }
+
+    func loadLocalAutomaticArchivalOff() -> Bool {
+        userDefaults.object(forKey: "browser.settings.localAutomaticTabArchivalOff") as? Bool
+            ?? (userDefaults.object(forKey: Key.temporaryTabLifetime) == nil)
+    }
+
+    func saveLocalAutomaticArchivalOff(_ off: Bool) {
+        userDefaults.set(off, forKey: "browser.settings.localAutomaticTabArchivalOff")
     }
 }

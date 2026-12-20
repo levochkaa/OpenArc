@@ -40,6 +40,10 @@ fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(f64::NAN, |since| since.as_secs_f64())
 }
 
+pub(crate) fn local_archival_off(off: Option<String>, lifetime: Option<String>) -> bool {
+    off.as_deref().map_or(lifetime.is_none(), |flag| flag != "0")
+}
+
 impl BrowserWindow {
     /// Looks for expired tabs every hour while the window is open.
     pub(super) fn start_automatic_archival(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -66,7 +70,7 @@ impl BrowserWindow {
             return;
         }
         let Some(storage) = self.storage.clone() else { return };
-        if storage.preference(LOCAL_ARCHIVAL_OFF).as_deref() == Some("1") {
+        if local_archival_off(storage.preference(LOCAL_ARCHIVAL_OFF), storage.preference(TEMPORARY_TAB_LIFETIME)) {
             return;
         }
         // A synced profile's tabs expire through sync, so every device archives the same ones.

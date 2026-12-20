@@ -248,6 +248,8 @@ import Testing
     @Test func neverBoundProfileRetainsThirtyDayActiveSpaceTimerAndCreatesDurableArchive() throws {
         let f = try DesktopAutomaticArchiveFixture(bound: false)
         defer { f.close() }
+        #expect(f.store.loadLocalAutomaticArchivalOff())
+        f.model.setLocalAutomaticArchival(lifetime: .thirtyDays)
         f.restore()
         #expect(f.model.temporaryTabLifetime == .thirtyDays)
         #expect(!f.model.usesSynchronizedAutomaticArchival)

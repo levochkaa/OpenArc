@@ -988,7 +988,12 @@ fn temporary_tab_rows(
         );
         return vec![picker, controls::note(t("browser.settings.automatic_archival.sync_description"), colors)];
     }
-    let off = storage.as_ref().and_then(|storage| storage.preference(LOCAL_ARCHIVAL_OFF)).as_deref() == Some("1");
+    let off = storage.as_ref().is_none_or(|storage| {
+        crate::ui::window::auto_archive::local_archival_off(
+            storage.preference(LOCAL_ARCHIVAL_OFF),
+            storage.preference(TEMPORARY_TAB_LIFETIME),
+        )
+    });
     let lifetime = storage
         .as_ref()
         .and_then(|storage| storage.preference(TEMPORARY_TAB_LIFETIME))
@@ -1011,7 +1016,7 @@ fn temporary_tab_rows(
             if storage.core_store().is_some_and(|store| !matches!(store.sync_owner(), Ok(None))) {
                 return;
             }
-            storage.set_preference(LOCAL_ARCHIVAL_OFF, value.is_empty().then_some("1"));
+            storage.set_preference(LOCAL_ARCHIVAL_OFF, Some(if value.is_empty() { "1" } else { "0" }));
             if !value.is_empty() {
                 storage.set_preference(TEMPORARY_TAB_LIFETIME, Some(value));
             }

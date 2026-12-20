@@ -303,6 +303,7 @@ enum LocalAutomaticInvalidation: CaseIterable {
         try store.writeSessionBatch([.init(snapshot: snapshot, origin: .local(syncMove: nil))])
         store.saveSelectedSpaceIndex(0)
         store.saveSelectedTabIndex(2)
+        store.saveLocalAutomaticArchivalOff(false)
         driver.automaticallyConfirmsCloseRequests = false
         let fixtureClock = clock
         self.model = BrowserChromeModel(

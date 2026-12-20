@@ -754,17 +754,23 @@ final class InMemorySessionPreferencesStore: BrowserSessionPreferencesStoring {
     private(set) var savedSidebarWidths = [CGFloat]()
     private(set) var savedTemporaryTabLifetimes = [BrowserTemporaryTabLifetime]()
 
+    private var archivalOff: Bool
+
     init(
         storedSelectedTabIndex: Int? = nil,
         storedSelectedSpaceIndex: Int? = nil,
         storedSidebarWidth: CGFloat? = nil,
-        storedTemporaryTabLifetime: BrowserTemporaryTabLifetime = .defaultValue,
+        storedTemporaryTabLifetime: BrowserTemporaryTabLifetime? = nil,
     ) {
         self.storedSelectedTabIndex = storedSelectedTabIndex
         self.storedSelectedSpaceIndex = storedSelectedSpaceIndex
         self.storedSidebarWidth = storedSidebarWidth
-        self.storedTemporaryTabLifetime = storedTemporaryTabLifetime
+        self.storedTemporaryTabLifetime = storedTemporaryTabLifetime ?? .defaultValue
+        self.archivalOff = storedTemporaryTabLifetime == nil
     }
+
+    func loadLocalAutomaticArchivalOff() -> Bool { archivalOff }
+    func saveLocalAutomaticArchivalOff(_ off: Bool) { archivalOff = off }
 
     func loadSelectedTabIndex(tabCount: Int) -> Int? {
         guard tabCount > 0, let storedSelectedTabIndex else {
