@@ -2987,10 +2987,15 @@ class SmokeTest:
 
         def dismissed():
             live = self.copy_windows()
-            return owner_id in live and popup_id not in live and panel_open() is False
+            details["windows_after_escape"] = sorted(live)
+            details["shell_popup_after_escape"] = panel_open()
+            return owner_id in live and popup_id not in live and details["shell_popup_after_escape"] is False
 
         closed = wait_until(dismissed, 5, 0.5)
         details["closed_on_escape"] = bool(closed)
+        if not closed:
+            details["owner_id"] = owner_id
+            details["screenshots"].append(self.shot("extension-after-escape", owner_id))
         if not report or report.get("error"):
             raise CheckFailed(f"the popup's chrome.tabs.query gave no answer: {report}", details)
         if report.get("title") != title:
