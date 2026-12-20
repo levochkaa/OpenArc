@@ -1,8 +1,10 @@
 """Stage the app-local MSVC runtime, or verify the complete Windows payload before signing."""
 from argparse import ArgumentParser
 from pathlib import Path
+import re
 import shutil
 import struct
+from xml.etree import ElementTree
 
 
 def runtime_files(layout, arch):
@@ -37,6 +39,29 @@ def verify(path, arch):
         raise SystemExit(f"error: {path} has machine 0x{actual:04x}, expected {arch}")
 
 
+def verify_engine_resources(engine):
+    def required(name):
+        path = engine / name
+        if not path.is_file() or not path.stat().st_size:
+            raise SystemExit(f"error: missing or empty {path}")
+        return path
+
+    marker = required(".chromium-version")
+    version = marker.read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){3}", version):
+        raise SystemExit(f"error: invalid Chromium version in {marker}")
+    manifest = required(f"{version}.manifest")
+    try:
+        identity = ElementTree.parse(manifest).find("{urn:schemas-microsoft-com:asm.v1}assemblyIdentity")
+    except ElementTree.ParseError as error:
+        raise SystemExit(f"error: malformed {manifest}: {error}") from error
+    if identity is None or identity.get("name") != version or identity.get("version") != version:
+        raise SystemExit(f"error: expected assembly {version} in {manifest}")
+    for name in ("icudtl.dat", "resources.pak", "chrome_100_percent.pak", "chrome_200_percent.pak",
+                 "locales/en-US.pak", "snapshot_blob.bin"):
+        required(name)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["stage", "verify"])
@@ -57,9 +82,11 @@ def main():
         for path in files:
             shutil.copyfile(dirs[0] / path.name, path)
     else:
+        verify_engine_resources(layout / "chrome-engine")
         files.extend(layout / name for name in (
             "openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
-            "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll"))
+            "chrome-engine/chrome_elf.dll", "chrome-engine/chrome_renderer.dll",
+            "chrome-engine/openarc_chrome_shell.dll"))
         ladybird = layout / "ladybird/bin/openarc-ladybird.exe"
         if ladybird.exists():
             files.append(ladybird)

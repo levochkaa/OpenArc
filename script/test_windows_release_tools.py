@@ -15,7 +15,8 @@ PREPARE = RELEASE.read_text().split("build_installer() {", 1)[1].split("  # Abou
 
 def payload_files(arch):
     yield from ("openarc.exe", "chrome-engine/chrome.exe", "chrome-engine/chrome.dll",
-                "chrome-engine/chrome_elf.dll", "chrome-engine/openarc_chrome_shell.dll")
+                "chrome-engine/chrome_elf.dll", "chrome-engine/chrome_renderer.dll",
+                "chrome-engine/openarc_chrome_shell.dll")
     if arch == "x64":
         yield from ("ladybird/bin/openarc-ladybird.exe", "ladybird/bin/msvcp140.dll",
                     "ladybird/bin/vcruntime140.dll", "ladybird/bin/vcruntime140_1.dll")
@@ -66,6 +67,26 @@ test "$(wc -l < hits)" -ne {fail_at}
             # Synthetic PE headers are enough for the preflight. The signature stub treats these as signed.
             payload = root / "payload"
             (payload / "chrome-engine").mkdir(parents=True)
+            tag = "160.0.8195.45"
+            resources = {
+                ".chromium-version": tag,
+                f"{tag}.manifest": f'<assembly xmlns="urn:schemas-microsoft-com:asm.v1">'
+                                   f'<assemblyIdentity name="{tag}" version="{tag}"/></assembly>',
+                "resources.pak": "pak",
+                "locales/en-US.pak": "locale",
+                "icudtl.dat": "icu",
+                "chrome_100_percent.pak": "1x",
+                "chrome_200_percent.pak": "2x",
+                "snapshot_blob.bin": "snapshot",
+            }
+            for name, data in resources.items():
+                path = payload / "chrome-engine" / name
+                if invalid and path == payload / invalid[0]:
+                    if invalid[1] == "missing":
+                        continue
+                    data = data.replace(tag, "159.0.0.1") if invalid[1] == "stale" else ""
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(data)
             for file in payload_files(arch):
                 image = bytearray(512)
                 struct.pack_into("<2s58xI", image, 0, b"MZ", 128)
@@ -74,7 +95,9 @@ test "$(wc -l < hits)" -ne {fail_at}
                 if invalid and file == invalid[0]:
                     if invalid[1] == "missing":
                         continue
-                    if invalid[1] == "truncated":
+                    if invalid[1] == "empty":
+                        image = b""
+                    elif invalid[1] == "truncated":
                         image = image[:154]
                     elif invalid[1] == "pe32":
                         struct.pack_into("<H", image, 152, 0x10b)
@@ -180,6 +203,15 @@ build_installer() {
             for reason in ("missing", "truncated", "pe32"):
                 with self.subTest(arch=arch, reason=reason):
                     self.assertEqual(self.prepare(arch, "pfx", "both", ("chrome-engine/chrome.dll", reason)), [])
+
+    def test_rejects_incomplete_chrome_before_certificate_transfer(self):
+        for arch in ("x64", "arm64"):
+            for name in ("chrome_renderer.dll", "resources.pak", "icudtl.dat", "locales/en-US.pak",
+                         "chrome_100_percent.pak", "chrome_200_percent.pak", "snapshot_blob.bin",
+                         ".chromium-version", "160.0.8195.45.manifest"):
+                for reason in ("missing", "stale" if name.endswith(".manifest") else "empty"):
+                    with self.subTest(arch=arch, name=name, reason=reason):
+                        self.assertEqual(self.prepare(arch, "pfx", "both", ("chrome-engine/" + name, reason)), [])
 
     def test_certum_pins_one_certificate_and_passes_the_timestamp_and_file(self):
         for arch in ("x64", "arm64"):
