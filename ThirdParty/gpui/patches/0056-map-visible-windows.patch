@@ -1,0 +1,17 @@
+Honor WindowOptions.show on X11 so the first browser window can stay hidden until setup finishes.
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 5aa3eb276..36d04c3e9 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -2665,7 +2665,9 @@ impl Window {
+             platform_window.set_app_id(&app_id);
+         }
+
+-        platform_window.map_window().unwrap();
++        if show {
++            platform_window.map_window().unwrap();
++        }
+
+         Ok(Window {
+             handle,

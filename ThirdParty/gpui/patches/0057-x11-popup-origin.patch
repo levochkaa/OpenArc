@@ -1,0 +1,44 @@
+Position override-redirect X11 popups exactly over their anchors.
+
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index 3ef12c125..5da80c624 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -581,6 +581,10 @@ impl X11WindowState {
+             bounds.size.height = 600.into();
+         }
+
++        // Override-redirect popups use exact root coordinates. Keep the GNOME workaround
++        // below for managed windows only, including when the popup is at (0, 0).
++        let managed = params.kind != WindowKind::PopUp;
++        let initial_x = bounds.origin.x.0 + if managed { 2 } else { 0 };
+         check_reply(
+             || {
+                 format!(
+@@ -588,7 +592,7 @@ impl X11WindowState {
+                     visual.depth,
+                     x_window,
+                     visual_set.root,
+-                    bounds.origin.x.0 + 2,
++                    initial_x,
+                     bounds.origin.y.0,
+                     bounds.size.width.0,
+                     bounds.size.height.0
+@@ -598,7 +602,7 @@ impl X11WindowState {
+                 visual.depth,
+                 x_window,
+                 visual_set.root,
+-                (bounds.origin.x.0 + 2) as i16,
++                initial_x as i16,
+                 bounds.origin.y.0 as i16,
+                 bounds.size.width.0 as u16,
+                 bounds.size.height.0 as u16,
+@@ -624,7 +628,7 @@ impl X11WindowState {
+             )?;
+
+             let reply = get_reply(|| "X11 GetGeometry failed.", xcb.get_geometry(x_window))?;
+-            if reply.x == 0 && reply.y == 0 {
++            if managed && reply.x == 0 && reply.y == 0 {
+                 bounds.origin.x.0 += 2;
+                 // Work around a bug where our rendered content appears
+                 // outside the window bounds when opened at the default position
