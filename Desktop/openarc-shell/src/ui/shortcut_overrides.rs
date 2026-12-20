@@ -235,6 +235,15 @@ mod tests {
         assert_eq!(keystroke(&shortcut("é", COMMAND)), None);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn every_enabled_mac_command_has_a_handler() {
+        for &(id, ..) in super::settings::shortcut_catalog::COMMANDS {
+            // The reserved Find and Replace entry has always been disabled.
+            assert_eq!(action(id).is_some(), id != "findAndReplace", "{id}");
+        }
+    }
+
     #[test]
     fn commands_the_shell_does_have_actions() {
         for command in ["newTab", "toggleSidebar", "toggleSidebarPosition", "selectNextTabAlternate", "openSettings"] {

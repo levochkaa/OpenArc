@@ -458,3 +458,32 @@ fixed engine choices were checked separately. These checks used no commercial st
 A report opened from search went through the local API to a test SMTP server. After a temporary
 rejection the retry preserved the attachment. Disabling diagnostics sent only the description.
 A private window had no diagnostic log. No report went to a live mailbox.
+
+### Mac command coverage, early dark mode and diagnostics
+
+On 2026-12-20, the signed Full build 0.5.15 (37) at `dcbc65cd4` passed six checks per engine on
+macOS 26.7.1 arm64, built with Xcode 27.2. Chromium, WebKit and Ladybird each passed architecture,
+engine processes, navigation with JavaScript, history, adaptive dark mode and background launch.
+There were no warnings, failures or skips. WebKit and Ladybird started no Chromium processes.
+
+The WebKit fixture held the load open while checking the main document and a child frame.
+Both were dark at the interactive stage and after load. A separate check switched the setting
+off and on in both frames. The command catalog matched all 126 Mac identifiers. The handler test
+covers every enabled command. Find and Replace remains a disabled entry.
+
+In an isolated Debug copy, a saved test capture offered its source URL, sharing, deletion and
+Reveal in Finder. Copy and Open used the original URL. Cancel kept the file, confirming deletion
+removed both file and index entry, and an unindexed image offered only Reveal. No file was shared.
+With page creation deliberately suppressed in a test build, Retry reopened the same tab after
+the failure was lifted. The final builds contain no failure injection.
+
+In the build with the report switch (`8e63935d1`), searching for `bug` opened the shared alert.
+The local HTTP receiver rejected a first submission and received the same report on retry.
+Switching diagnostics off sent only the description. A private window had no switch, sent only
+the description and added no events to the log. The regular window wrote a single session file.
+The UI showed no log text. No request reached the live support service.
+
+The GPUI suite passed 742 tests on macOS. Linux x86_64 on WSL passed a build-only check of
+`openarc-shell`. No emulated run or Windows retest was part of these checks.
+
+The signed Full build with the switch passed the same six WebKit checks again on macOS arm64.
