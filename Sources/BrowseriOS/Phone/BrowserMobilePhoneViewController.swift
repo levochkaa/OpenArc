@@ -1902,7 +1902,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchPanel.onChat = { [weak self] query in
             self?.closePanel { [weak self] in
                 let chat = BrowserMobileChatViewController(question: query)
-                self?.present(UINavigationController(rootViewController: chat), animated: true)
+                self?.present(chat, animated: false)
             }
         }
         searchPanel.onSelect = { [weak self] item in self?.selectSuggestion(item) }

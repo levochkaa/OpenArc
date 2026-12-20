@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<style>
+:root {
+  font: -apple-system-body;
+  color: white;
+  --muted: #ffffffb3;
+  --line: #ffffff26;
+  --surface: #12121480;
+  --bubble: #ffffff24;
+  --link: #9fd5ff;
+  -webkit-text-size-adjust: 100%;
+}
+body { margin: 0 auto; padding: 16px 20px 14px; max-width: 640px; line-height: 1.35; overflow-wrap: anywhere }
+section + section { margin-top: 24px }
+.question {
+  margin-inline-start: auto; width: fit-content; max-width: 82%; padding: 10px 16px;
+  box-sizing: border-box; background: var(--bubble); border-radius: 22px; white-space: pre-wrap;
+}
+body > section > article { margin-top: 22px; color: #fffc }
+article > p:first-child { color: white; font: -apple-system-title3; line-height: 1.25 }
+article :is(h1,h2,h3,h4,h5,h6), strong { color: white }
+article { overflow: hidden }
+article > :not(.code) { animation: reveal .15s ease-out }
+@keyframes reveal { from { opacity: .88 } }
+@media (prefers-reduced-motion: reduce) { article > :not(.code) { animation: none } }
+article > :first-child, li > :first-child { margin-top: 0 }
+article > :last-child, li > :last-child { margin-bottom: 0 }
+p, ul, ol, blockquote, pre, .table, .code, .preview { margin: 0.85em 0 }
+h1, h2, h3, h4, h5, h6 { margin: 1.15em 0 .45em; line-height: 1.25; letter-spacing: -.02em; font: -apple-system-headline }
+h1 { font-size: 1.21em }
+:is(h1,h2,h3,h4,h5,h6) + * { margin-top: 0 }
+ul, ol { padding-inline-start: 1.35em }
+li { margin: .38em 0; padding-inline-start: .12em }
+li > ul, li > ol { margin: .4em 0 }
+blockquote { border-inline-start: 3px solid var(--line); padding-inline-start: 14px; color: var(--muted) }
+hr { border: 0; border-top: 1px solid var(--line); margin: 1.35em 0 }
+a { color: var(--link); text-underline-offset: 3px }
+pre, code { font: .89em/1.55 ui-monospace, monospace }
+code { background: var(--surface); border-radius: 5px; padding: 2px 4px }
+.code { background: var(--surface); border-radius: 16px; overflow: hidden }
+.code header { display: flex; align-items: center; padding: 0 8px 0 14px; color: var(--muted); font: -apple-system-footnote; border-bottom: 1px solid var(--line) }
+.code header span { flex: 1; font-weight: 600 }
+pre { overflow: auto; margin: 0; padding: 14px; tab-size: 4 }
+pre code { font: inherit; padding: 0; background: transparent }
+.preview { overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 16px }
+.code .preview { background: Canvas; border: 0; border-radius: 0; margin: 0 }
+.table { overflow: auto }
+table { border-spacing: 0; border-collapse: collapse; min-width: 100%; font-size: .93em }
+td, th { text-align: start; padding: .65em .8em; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: normal }
+thead, th { font-weight: 600 }
+td:first-child, th:first-child { padding-inline-start: 0 }
+.actions { display: flex; margin: 6px -11px 0; gap: 3px }
+button {
+  font: -apple-system-footnote; color: var(--muted); background: transparent; border: 0;
+  min-width: 42px; height: 42px; padding: 0 10px; border-radius: 20px;
+  display: inline-flex; justify-content: center; align-items: center; gap: 7px;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none;
+}
+button:active { background: var(--line) }
+svg { width: 19px; height: 19px }
+.note { margin: 10px 0; font: -apple-system-subheadline; color: var(--muted) }
+.waiting::after { content: ''; display: inline-block; background: currentColor; height: 12px; width: 12px; border-radius: 50%; animation: pulse .85s ease-in-out infinite alternate }
+@keyframes pulse { to { transform: scale(.66); opacity: .35 } }
+@media (prefers-reduced-motion: reduce) { .waiting::after { animation: none } }
+</style>
+</head>
+<body></body>
+</html>

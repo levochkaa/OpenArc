@@ -117,14 +117,13 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
 
 // MARK: - BrowserMobileSummaryViewController
 
-final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePresentationControllerDelegate {
+final class BrowserMobileSummaryViewController: BrowserMobileAnswerViewController,
+UIAdaptivePresentationControllerDelegate {
     private typealias Service = BrowserMobileSummaries
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var appearingViews: [UIView] { [metadata, answer, progress, settings] }
 
     private let pageTab: BrowserMobileTab
-    private let backdrop = UIVisualEffectView()
-    private let heading = UILabel()
     private let scroll = UIScrollView()
     private let preview = UIView()
     private let snapshot: UIView
@@ -132,30 +131,20 @@ final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePres
     private let answer = UILabel()
     private let progress = UIActivityIndicatorView(style: .medium)
     private let settings = UIButton(type: .system)
-    private let closeButton = UIButton(type: .system)
     private var task: Task<Void, Never>?
     private var page: BrowserMobilePageText?
-    private var isVisible = false
-    private var isClosing = false
     private var lastUpdate: CFTimeInterval = 0
-
-    private var motion: Bool { !UIAccessibility.isReduceMotionEnabled }
 
     init(tab: BrowserMobileTab, source: UIView) {
         self.pageTab = tab
         self.snapshot = source.snapshotView(afterScreenUpdates: false) ?? UIView()
-        super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .overFullScreen
-        modalPresentationCapturesStatusBarAppearance = true
+        super.init(title: String(mobile: "Summary"))
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
-        view.accessibilityViewIsModal = true
-        view.addSubview(backdrop)
         view.addSubview(scroll)
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.alwaysBounceVertical = true
@@ -169,12 +158,6 @@ final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePres
         preview.isAccessibilityElement = false
         progress.alpha = 0
         snapshot.accessibilityElementsHidden = true
-        view.addSubview(heading)
-        heading.text = String(mobile: "Summary")
-        heading.font = .preferredFont(forTextStyle: .headline)
-        heading.textAlignment = .center
-        heading.accessibilityTraits.insert(.header)
-
         let host = URL(string: pageTab.urlString)?.host ?? ""
         let title = UILabel()
         title.font = .preferredFont(forTextStyle: .headline)
@@ -205,16 +188,7 @@ final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePres
         settings.addAction(UIAction { [weak self] _ in self?.showSettings() }, for: .touchUpInside)
         scroll.addSubview(settings)
         updateSettingsTitle()
-        var configuration = UIButton.Configuration.filled()
-        configuration.image = UIImage(systemName: "xmark")
-        configuration.baseForegroundColor = .black
-        configuration.baseBackgroundColor = .white.withAlphaComponent(0.84)
-        configuration.cornerStyle = .capsule
-        closeButton.configuration = configuration
-        closeButton.accessibilityLabel = String(mobile: "Close")
-        closeButton.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
-        view.addSubview(closeButton)
-        for child in [heading, metadata, answer, settings, closeButton] {
+        for child in [metadata, answer, settings] {
             child.alpha = 0
         }
     }
@@ -222,9 +196,7 @@ final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePres
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard !isClosing else { return }
-        backdrop.frame = view.bounds
         let safe = view.safeAreaLayoutGuide.layoutFrame
-        heading.frame = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: 48)
         closeButton.frame = CGRect(x: safe.midX - 56, y: safe.maxY - 52, width: 112, height: 48)
         scroll.frame = CGRect(
             x: safe.minX,
@@ -263,29 +235,21 @@ final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePres
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: settings.frame.maxY + 12)
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        guard !isVisible, !isClosing else { return }
-        view.layoutIfNeeded()
-        isVisible = true
-        UIView.animate(withDuration: motion ? 0.43 : 0, delay: 0, options: [.curveEaseInOut]) {
-            self.backdrop.effect = UIBlurEffect(style: .systemChromeMaterialDark)
-            self.view.setNeedsLayout()
-            self.view.layoutIfNeeded()
-        } completion: { _ in
-            self.scroll.clipsToBounds = true
-            self.scroll.isScrollEnabled = true
-        }
-        UIView.animate(withDuration: motion ? 0.26 : 0, delay: motion ? 0.19 : 0) {
-            for child in [self.heading, self.metadata, self.answer, self.progress, self.settings, self.closeButton] {
-                child.alpha = 1
-            }
-        }
+    override func didRevealAnswer() {
+        scroll.clipsToBounds = true
+        scroll.isScrollEnabled = true
     }
 
-    override func accessibilityPerformEscape() -> Bool {
-        close()
-        return true
+    override func prepareToClose() {
+        task?.cancel()
+        let frame = scroll.convert(preview.frame, to: view)
+        view.addSubview(preview)
+        preview.frame = frame
+    }
+
+    override func animateClosing() {
+        scroll.alpha = 0
+        placePreview(in: view.bounds)
     }
 
     static func formatted(_ text: String) -> NSAttributedString {
@@ -367,23 +331,6 @@ final class BrowserMobileSummaryViewController: UIViewController, UIAdaptivePres
         let scale = max(rect.width / size.width, rect.height / size.height)
         snapshot.transform = CGAffineTransform(scaleX: scale, y: scale)
         snapshot.center = CGPoint(x: rect.width / 2, y: size.height * scale / 2)
-    }
-
-    private func close() {
-        guard !isClosing else { return }
-        isClosing = true
-        task?.cancel()
-        let frame = scroll.convert(preview.frame, to: view)
-        view.addSubview(preview)
-        preview.frame = frame
-        isVisible = false
-        UIView.animate(withDuration: motion ? 0.32 : 0, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-            self.backdrop.effect = nil
-            self.heading.alpha = 0
-            self.scroll.alpha = 0
-            self.closeButton.alpha = 0
-            self.placePreview(in: self.view.bounds)
-        } completion: { _ in self.dismiss(animated: false) }
     }
 
     private func updateSettingsTitle() {

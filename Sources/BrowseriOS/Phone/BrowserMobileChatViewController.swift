@@ -1,145 +1,247 @@
 // BrowserMobileChatViewController.swift
 
+import SafariServices
 import UIKit
+import WebKit
 
-/// Keep a conversation in memory only while the sheet is open.
-final class BrowserMobileChatViewController: UIViewController, UITextFieldDelegate {
+/// The conversation belongs to this overlay and never enters browsing history.
+final class BrowserMobileChatViewController: BrowserMobileAnswerViewController, WKNavigationDelegate {
+    private struct Turn {
+        let prompt: String
+        var text = ""
+        var complete = false
+        var note = ""
+    }
+
+    private final class Actions: NSObject, WKScriptMessageHandler {
+        weak var chat: BrowserMobileChatViewController?
+
+        func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let body = message.body as? [String: Any], let chat else { return }
+            switch body["name"] as? String {
+            case "copy":
+                if let text = body["value"] as? String { UIPasteboard.general.string = text }
+            case "retry":
+                if let id = body["value"] as? Int, id == chat.turns.indices.last,
+                   let prompt = chat.turns.last?.prompt, chat.task == nil
+                {
+                    chat.turns.removeLast()
+                    chat.ask(prompt)
+                }
+            default: break
+            }
+        }
+    }
+
+    override var appearingViews: [UIView] { [transcript, composer] }
+
+    var respond = BrowserMobileSummaries.respond
+
     private let question: String
-    private let scroll = UIScrollView()
-    private let messages = UIStackView()
-    private let field = UITextField()
-    private let send = UIButton(type: .system)
-    private var history = [BrowserMobileSummaries.Message]()
+    private let composer = BrowserMobileChatComposer()
+    private lazy var height = composer.heightAnchor.constraint(equalToConstant: 54)
+    private let transcript: WKWebView
+    private let edgeFade = CAGradientLayer()
+    private lazy var transcriptTop = transcript.topAnchor.constraint(
+        equalTo: view.safeAreaLayoutGuide.topAnchor,
+        constant: 48,
+    )
+    private var ready = false
+    private var turns = [Turn]()
     private var task: Task<Void, Never>?
 
     init(question: String) {
         self.question = question
-        super.init(nibName: nil, bundle: nil)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        let actions = Actions()
+        config.userContentController.add(actions, contentWorld: .defaultClient, name: "chatAction")
+        let bundle = Bundle(for: BrowserMobileChatViewController.self)
+        if let url = bundle.url(forResource: "BrowserMobileChat", withExtension: "js"),
+           let script = try? String(contentsOf: url, encoding: .utf8)
+        {
+            config.userContentController.addUserScript(WKUserScript(
+                source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient,
+            ))
+        }
+        self.transcript = WKWebView(frame: .zero, configuration: config)
+        super.init(title: BrowserMobileAISearch.chatGPT.title)
+        actions.chat = self
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "ChatGPT"
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            systemItem: .close,
-            primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) },
-        )
-        view.backgroundColor = .systemBackground
-        messages.axis = .vertical
-        messages.spacing = 18
-        scroll.keyboardDismissMode = .interactive
-        scroll.alwaysBounceVertical = true
-        scroll.addSubview(messages)
-        field.borderStyle = .roundedRect
-        field.font = .preferredFont(forTextStyle: .body)
-        field.adjustsFontForContentSizeCategory = true
-        field.placeholder = String(mobile: "Ask a follow-up…")
-        field.returnKeyType = .send
-        field.delegate = self
-        send.setImage(
-            UIImage(systemName: "arrow.up.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 27)),
-            for: .normal,
-        )
-        send.accessibilityLabel = String(mobile: "Send")
-        send.addAction(UIAction { [weak self] _ in self?.submit() }, for: .touchUpInside)
-        let input = UIStackView(arrangedSubviews: [field, send])
-        input.spacing = 6
-        view.addSubview(scroll)
-        view.addSubview(input)
-        for child in [messages, scroll, input] {
+        edgeFade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+        transcript.layer.mask = edgeFade
+        transcript.isOpaque = false
+        transcript.backgroundColor = .clear
+        transcript.scrollView.contentInsetAdjustmentBehavior = .never
+        transcript.scrollView.keyboardDismissMode = .interactive
+        transcript.scrollView.alwaysBounceVertical = true
+        transcript.allowsLinkPreview = false
+        transcript.navigationDelegate = self
+        for child in appearingViews {
+            child.alpha = 0
+            view.addSubview(child)
             child.translatesAutoresizingMaskIntoConstraints = false
         }
-        let guide = view.readableContentGuide
-        let content = scroll.contentLayoutGuide
+        let safe = view.safeAreaLayoutGuide
+        let width = composer.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -24)
+        width.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -12),
-            messages.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
-            messages.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            messages.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            messages.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
-            messages.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
-            input.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            input.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            input.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
-            send.widthAnchor.constraint(equalToConstant: 44),
-            input.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            composer.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            width, composer.widthAnchor.constraint(lessThanOrEqualToConstant: 656), height,
+            composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
+            transcriptTop,
+            transcript.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            transcript.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            transcript.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -8),
         ])
-        field.text = question
-        submit()
+        composer.onSend = { [weak self] in self?.ask($0) }
+        composer.onStop = { [weak self] in
+            self?.task?.cancel()
+            self?.finish(note: BrowserStrings.chatStopped)
+        }
+        composer.onError = { [weak self] reason in
+            guard let self else { return }
+            BrowserMobileToast.show(reason, in: view, barTop: composer.frame.minY)
+        }
+        loadTranscript()
+        ask(question)
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        transcriptTop.constant = 48 + max(0, 10 - safe.minY)
+        let size = CGSize(width: min(656, safe.width - 24), height: safe.height / 3)
+        height.constant = composer.sizeThatFits(size).height
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        heading.frame.origin.y = max(10, safe.minY)
+        closeButton.frame = CGRect(x: safe.maxX - 68, y: heading.frame.minY + 2, width: 52, height: 44)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        edgeFade.frame = transcript.bounds
+        let edge = min(0.1, 14 / max(1, transcript.bounds.height))
+        edgeFade.locations = [0, NSNumber(value: Double(edge)), NSNumber(value: Double(1 - edge)), 1]
+        CATransaction.commit()
+    }
+
+    override func prepareToClose() {
+        task?.cancel()
+        composer.stopDictation()
+        view.endEditing(true)
+    }
+
+    override func animateClosing() {
+        transcript.alpha = 0
+        composer.alpha = 0
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        task?.cancel()
+        if isBeingDismissed || isClosing {
+            task?.cancel()
+            composer.stopDictation()
+        }
     }
 
-    func textFieldShouldReturn(_: UITextField) -> Bool {
-        submit()
-        return false
+    func webViewWebContentProcessDidTerminate(_: WKWebView) { loadTranscript() }
+
+    func webView(_: WKWebView, didFinish _: WKNavigation!) {
+        ready = true
+        for index in turns.indices {
+            render(index)
+        }
     }
 
-    private func label(_ text: String) -> UILabel {
-        let label = UILabel()
-        label.font = .preferredFont(forTextStyle: .body)
-        label.adjustsFontForContentSizeCategory = true
-        label.numberOfLines = 0
-        label.text = text
-        messages.addArrangedSubview(label)
-        return label
+    func webView(
+        _: WKWebView,
+        decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void,
+    ) {
+        guard let url = action.request.url else { return decisionHandler(.cancel) }
+        if url.absoluteString == "about:blank" { return decisionHandler(.allow) }
+        if action.navigationType == .linkActivated, ["http", "https"].contains(url.scheme?.lowercased()) {
+            present(SFSafariViewController(url: url), animated: true)
+        }
+        return decisionHandler(.cancel)
     }
 
-    private func submit() {
-        guard task == nil, let text = field.text?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else { return }
-        field.text = nil
-        send.isEnabled = false
-        let prompt = label(text)
-        prompt.textAlignment = .right
-        prompt.font = .preferredFont(forTextStyle: .headline)
-        prompt.textColor = view.tintColor
-        let answer = label("…")
-        view.layoutIfNeeded()
-        scroll.scrollRectToVisible(answer.frame, animated: true)
-        let input = Array(history.suffix(12)) + [BrowserMobileSummaries.Message(role: "user", content: text)]
-        task = Task { [weak self] in
-            defer {
-                self?.send.isEnabled = true
-                self?.task = nil
-            }
+    private func loadTranscript() {
+        ready = false
+        let bundle = Bundle(for: BrowserMobileChatViewController.self)
+        guard let url = bundle.url(forResource: "BrowserMobileChat", withExtension: "html"),
+              let html = try? String(contentsOf: url, encoding: .utf8) else { return }
+        transcript.loadHTMLString(html, baseURL: nil)
+    }
+
+    private func render(_ index: Int) {
+        guard ready else { return }
+        let turn = turns[index]
+        let data: [String: Any] = [
+            "id": index, "prompt": turn.prompt, "text": turn.text, "html": BrowserMobileChatMarkup.render(turn.text),
+            "complete": turn.complete, "note": turn.note,
+        ]
+        let labels = [
+            "copy": BrowserStrings.menuCopy, "retry": String(mobile: "Retry"),
+            "code": String(mobile: "Code"), "preview": String(mobile: "Preview"),
+        ]
+        transcript.callAsyncJavaScript(
+            "window.renderTurn(turn, labels)",
+            arguments: ["turn": data, "labels": labels],
+            in: nil,
+            in: .defaultClient,
+            completionHandler: nil,
+        )
+    }
+
+    private func ask(_ question: String) {
+        guard task == nil, !isClosing else { return }
+        var input = [BrowserMobileSummaries.Message]()
+        for turn in turns.suffix(6) where turn.note.isEmpty {
+            input.append(.init(role: "user", content: turn.prompt))
+            input.append(.init(role: "assistant", content: turn.text))
+        }
+        input.append(.init(role: "user", content: question))
+        let index = turns.count
+        turns.append(Turn(prompt: question))
+        composer.responding = true
+        render(index)
+        task = Task { [weak self, respond] in
             do {
-                var output = ""
                 var last: CFTimeInterval = 0
-                try await BrowserMobileSummaries.respond(
-                    to: input,
-                    instructions: "Answer concisely in the user’s language. Use plain text, with ## for headings only.",
-                ) { value in
-                    output = value
-                    guard let self, CACurrentMediaTime() - last >= 0.1 else { return }
+                try await respond(input, """
+                Answer in the user's language. Use Markdown for structure and name languages in code fences.
+                For a requested visual HTML preview, use an html-preview fence with self-contained static HTML,
+                inline styles, no scripts or external resources. Use html fences for HTML source code.
+                """) { value in
+                    guard !Task.isCancelled, let self else { return }
+                    self.turns[index].text = value
+                    guard CACurrentMediaTime() - last >= 0.1 else { return }
                     last = CACurrentMediaTime()
-                    let scroll = self.scroll
-                    let follows = scroll.contentOffset.y + scroll.bounds.height >= scroll.contentSize.height - 44
-                    answer.attributedText = BrowserMobileSummaryViewController.formatted(value)
-                    if follows, !scroll.isDragging {
-                        self.view.layoutIfNeeded()
-                        scroll.setContentOffset(
-                            CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)),
-                            animated: false,
-                        )
-                    }
+                    self.render(index)
                 }
-                try Task.checkCancellation()
-                answer.attributedText = BrowserMobileSummaryViewController.formatted(output)
-                self?.history = input + [.init(role: "assistant", content: output)]
+                if !Task.isCancelled { self?.finish() }
             } catch {
-                answer.text = error.localizedDescription
-                answer.textColor = .secondaryLabel
-                if self?.field.text?.isEmpty == true { self?.field.text = text }
+                if !Task.isCancelled { self?.finish(note: error.localizedDescription) }
             }
         }
+    }
+
+    private func finish(note: String = "") {
+        guard let index = turns.indices.last else { return }
+        task = nil
+        turns[index].complete = true
+        turns[index].note = note
+        composer.responding = false
+        render(index)
     }
 }
