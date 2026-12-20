@@ -158,6 +158,15 @@ impl Permissions {
         self.pending.iter().find(|request| Some(request.page) == shown)
     }
 
+    pub(super) fn showing(&self, cx: &App) -> Option<(PageId, u64)> {
+        self.open.as_ref().map(|open| (open.page, open.view.read(cx).prompt))
+    }
+
+    /// Escape cancels this one request without recording a site decision.
+    pub(super) fn dismiss(&mut self, page: PageId, prompt: u64) {
+        self.answer(Some(page), prompt, None);
+    }
+
     fn answer(&mut self, shown: Option<PageId>, prompt: u64, answer: Option<bool>) {
         if let Some(index) = self.pending.iter().position(|request| Some(request.page) == shown)
             && self.pending[index].prompt == prompt
@@ -193,7 +202,7 @@ impl Permissions {
         get: fn(&mut T) -> &mut Self,
         refresh: impl Fn(&mut T, &mut Window, &mut Context<T>) + Copy + 'static,
     ) {
-        let showing = self.open.as_ref().map(|open| (open.page, open.view.read(cx).prompt));
+        let showing = self.showing(cx);
         let moved = self.open.as_ref().is_some_and(|open| open.popup.is_some() && open.origin != origin);
         if !moved && showing == self.wanted(shown).map(|request| (request.page, request.prompt)) {
             if let Some(open) = &mut self.open {
@@ -501,6 +510,28 @@ mod tests {
         assert_eq!(state.prompt_page(None, &[]), None);
         state.withdraw(17, 2);
         assert_eq!(state.prompt_page(Some(17), &[19]), Some(19));
+    }
+
+    #[test]
+    fn escape_dismisses_only_the_current_permission_without_blocking_the_site() {
+        let answers = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut state = Permissions::default();
+        for (page, prompt) in [(17, 1), (19, 2), (17, 3)] {
+            let answers = answers.clone();
+            state.pending.push(Request {
+                page,
+                prompt,
+                origin: "https://example.test".into(),
+                kinds: vec!["notifications".into()],
+                answer: Some(Box::new(move |choice| answers.borrow_mut().push((prompt, choice)))),
+            });
+        }
+        state.dismiss(19, 1);
+        state.dismiss(17, 1);
+        state.dismiss(17, 1);
+        assert_eq!(*answers.borrow(), [(1, None)]);
+        assert_eq!(state.prompt_page(Some(17), &[19]), Some(19));
+        assert_eq!(state.wanted(Some(17)).unwrap().prompt, 3);
     }
 
     #[test]

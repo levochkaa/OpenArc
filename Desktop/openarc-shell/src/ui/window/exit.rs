@@ -1,12 +1,10 @@
-//! Exit (Settings ▸ Shortcuts, Escape by default): leaves the window's top layer, the first of a Space card dragged
-//! in the Library (it goes back to its place), the command bar, find, a page's fullscreen, Library and an expanded
-//! split pane, as the Mac app's `performExit`. Over a page the website takes the
-//! first Escape and a second within half a second runs Exit; the window's own text fields keep theirs; elsewhere it
-//! runs at once (`core_escape_runs_exit`). Another shortcut given to it runs it at once, as a key binding.
+//! Exit (Settings ▸ Shortcuts, Escape by default) leaves the window's top layer. A permission prompt takes
+//! Escape immediately. Otherwise a website takes the first Escape and a second within half a second runs
+//! Exit. The window's own text fields keep theirs. Elsewhere Exit runs at once (`core_escape_runs_exit`).
 
+use std::cell::Cell;
 #[cfg(target_os = "macos")]
 use std::time::Instant;
-use std::{cell::Cell, rc::Rc};
 
 use gpui::{Context, KeyDownEvent, Window};
 use openarc_core::shortcuts::{CoreEscapeTarget, escape_runs_exit};
@@ -22,6 +20,8 @@ pub struct Exit;
 #[derive(Default)]
 pub(super) struct ExitWatch {
     can_exit: Cell<bool>,
+    #[cfg(target_os = "macos")]
+    permission: Cell<Option<(crate::engine::PageId, u64)>>,
     #[cfg(target_os = "macos")]
     last_escape: Cell<Option<Instant>>,
 }
@@ -40,6 +40,7 @@ impl BrowserWindow {
         self.portrait.is_some()
             || self.command_bar.is_some()
             || self.space_draft.is_some()
+            || self.permissions.open.is_some()
             || self.find_bar.is_some()
             || self.is_page_fullscreen()
             || self.library.section.is_some()
@@ -61,6 +62,9 @@ impl BrowserWindow {
             self.dismiss_command_bar(window, cx);
         } else if self.space_draft.is_some() {
             self.cancel_creating_space(window, cx);
+        } else if let Some((page, prompt)) = self.permissions.showing(cx) {
+            self.permissions.dismiss(page, prompt);
+            self.sync_permission_prompt(window, cx);
         } else if self.find_bar.is_some() {
             self.dismiss_find_bar(cx);
             self.focus_page(window, cx);
@@ -99,17 +103,17 @@ impl BrowserWindow {
     /// Keeps the page's Escape watch up to date, and on the Mac starts it once: Escape in a page goes there before
     /// the page sees it, and a second one within half a second runs Exit when there is a layer to leave.
     pub(super) fn watch_exit_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let can_exit = self.can_exit();
-        if let Some(watch) = &self.exit_watch {
-            watch.can_exit.set(can_exit);
+        let watch = self.exit_watch.clone().unwrap_or_default();
+        watch.can_exit.set(self.can_exit());
+        #[cfg(target_os = "macos")]
+        watch.permission.set(self.permissions.showing(cx));
+        if self.exit_watch.is_some() {
             return;
         }
-        let watch = Rc::new(ExitWatch::default());
-        watch.can_exit.set(can_exit);
         self.exit_watch = Some(watch.clone());
         #[cfg(target_os = "macos")]
         if let Some(view) = crate::platform::native_view(window) {
-            let (sender, receiver) = async_channel::unbounded::<()>();
+            let (sender, receiver) = async_channel::unbounded();
             // SAFETY: the window's own view, on the main thread.
             unsafe {
                 openarc_native::watch_page_escape(view, move |same_page| {
@@ -117,19 +121,30 @@ impl BrowserWindow {
                         watch.last_escape.set(None);
                         return false;
                     }
+                    if let Some(request) = watch.permission.get() {
+                        watch.last_escape.set(None);
+                        return sender.try_send(Some(request)).is_ok();
+                    }
                     let now = Instant::now();
                     let since = watch.last_escape.replace(Some(now)).map(|last| (now - last).as_secs_f64());
                     if !same_page || !escape_runs_exit(CoreEscapeTarget::Page, since) {
                         return false;
                     }
                     watch.last_escape.set(None);
-                    sender.try_send(()).ok();
-                    true
+                    sender.try_send(None).is_ok()
                 })
             };
             cx.spawn_in(window, async move |this, cx| {
-                while receiver.recv().await.is_ok() {
-                    if this.update_in(cx, |this, window, cx| this.perform_exit(window, cx)).is_err() {
+                while let Ok(request) = receiver.recv().await {
+                    // Never dismiss the next request with an Escape queued for its predecessor.
+                    if this
+                        .update_in(cx, |this, window, cx| {
+                            if this.permissions.showing(cx) == request {
+                                this.perform_exit(window, cx);
+                            }
+                        })
+                        .is_err()
+                    {
                         break;
                     }
                 }

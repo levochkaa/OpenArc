@@ -4965,7 +4965,6 @@ impl Render for BrowserWindow {
         self.track_file_viewer(window, cx);
         self.keep_keyboard_from_crashed_pages(window, cx);
         self.watch_capture_drag(window, cx);
-        self.watch_exit_escape(window, cx);
         // A drag let go or given up leaves the hover where it was until the pointer moves.
         let dragging = cx.has_active_drag();
         if self.was_dragging && !dragging {
@@ -5712,6 +5711,7 @@ impl Render for BrowserWindow {
             .children({
                 // A divider, focus change or overlay can move, hide or reveal a pending prompt.
                 self.sync_permission_prompt(window, cx);
+                self.watch_exit_escape(window, cx);
                 self.permissions.open.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                     let position = open.origin + point(permission_prompt::INSET, permission_prompt::INSET);
                     deferred(anchored().position(position).snap_to_window().child(open.view.clone())).with_priority(1)
